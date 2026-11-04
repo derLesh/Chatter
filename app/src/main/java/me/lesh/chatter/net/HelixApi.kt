@@ -35,12 +35,23 @@ interface TwitchBadgeApi {
     suspend fun channelBadges(channelId: String): List<HelixBadgeSet>
 }
 
+/** EventSub subscriptions, as the EventSub socket needs them. */
+interface EventSubApi {
+    /** Subscribes [sessionId] and returns the subscription's id. */
+    suspend fun subscribe(type: String, version: String, condition: Map<String, String>, sessionId: String): String
+
+    suspend fun unsubscribe(subscriptionId: String)
+
+    /** The id of the subscription [sessionId] already has for [type] and [condition], if Twitch lists one. */
+    suspend fun findSubscription(type: String, condition: Map<String, String>, sessionId: String): String?
+}
+
 /** Client for the parts of the Twitch Helix API the app uses. */
 class HelixApi(
     private val http: OkHttpClient,
     /** A currently valid access token, refreshed if needed. */
     private val token: suspend () -> String?,
-) : TwitchEmoteApi, TwitchBadgeApi, TwitchCheermoteApi {
+) : TwitchEmoteApi, TwitchBadgeApi, TwitchCheermoteApi, EventSubApi {
     /**
      * The same API for something done as one account: once [stillLoggedIn] says no, its requests
      * throw [NotLoggedInException] instead of going out with the next account's token. Checked after
@@ -310,6 +321,39 @@ class HelixApi(
         http.send("PUT", url("chat/color", "user_id" to userId, "color" to color), headers())
     }
 
+    /** Lets a message AutoMod held into the chat, or throws it away. */
+    suspend fun resolveHeldMessage(modId: String, messageId: String, allow: Boolean) {
+        val body = buildJsonObject {
+            put("user_id", modId)
+            put("msg_id", messageId)
+            put("action", if (allow) "ALLOW" else "DENY")
+        }
+        http.send("POST", url("moderation/automod/message"), headers(), body.toString())
+    }
+
+    override suspend fun subscribe(type: String, version: String, condition: Map<String, String>, sessionId: String): String {
+        val body = buildJsonObject {
+            put("type", type)
+            put("version", version)
+            putJsonObject("condition") { condition.forEach { (k, v) -> put(k, v) } }
+            putJsonObject("transport") {
+                put("method", "websocket")
+                put("session_id", sessionId)
+            }
+        }
+        val answer = http.send("POST", url("eventsub/subscriptions"), headers(), body.toString())
+        return AppJson.decodeFromString<HelixList<HelixSubscription>>(answer).data.firstOrNull()?.id.orEmpty()
+    }
+
+    override suspend fun unsubscribe(subscriptionId: String) {
+        http.send("DELETE", url("eventsub/subscriptions", "id" to subscriptionId), headers())
+    }
+
+    override suspend fun findSubscription(type: String, condition: Map<String, String>, sessionId: String): String? =
+        // Twitch takes one filter per request and refuses type and status together.
+        allPages<HelixSubscription>("eventsub/subscriptions", "type" to type)
+            .firstOrNull { it.status == "enabled" && it.transport.sessionId == sessionId && it.condition == condition }?.id
+
     companion object {
         /** The body of [updateChannel]: only what is not null, and empty [tags] as an empty list. */
         internal fun channelUpdate(title: String?, categoryId: String?, tags: List<String>?, language: String?): JsonObject =
@@ -321,6 +365,17 @@ class HelixApi(
             }
     }
 }
+
+@Serializable
+data class HelixSubscription(
+    val id: String = "",
+    val status: String = "",
+    val condition: Map<String, String> = emptyMap(),
+    val transport: HelixTransport = HelixTransport(),
+)
+
+@Serializable
+data class HelixTransport(@SerialName("session_id") val sessionId: String? = null)
 
 @Serializable
 data class ValidateResponse(

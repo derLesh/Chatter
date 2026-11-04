@@ -24,6 +24,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,7 +54,7 @@ class SendAsAccountTest {
             context, irc, MessageBuilder(emotes, badges, chatters), emotes, badges, CheermoteRepository(helix),
             ChannelRepository(MemoryStore(), helix, scope), thirdParty, helix, auth,
             CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth)), NoNotices, chatters,
-            BlockedUsersRepository(helix, scope), NoStats, MutableStateFlow(emptyList()), MutableStateFlow(Settings()), scope,
+            BlockedUsersRepository(helix, scope), NoStats, MutableStateFlow(emptyList()), MutableStateFlow(Settings()), emptyFlow(), scope,
             onWrote = { _, _ -> },
         )
     }

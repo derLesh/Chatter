@@ -13,6 +13,8 @@ import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.emotes.label
+import me.lesh.chatter.eventsub.EventSubDelivery
+import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.HelixApi
@@ -97,6 +99,8 @@ class ChatRepository(
     private val stats: ChatStats,
     private val rules: StateFlow<List<ChatRule>>,
     private val settings: StateFlow<Settings>,
+    /** What EventSub reports; see [me.lesh.chatter.eventsub.EventSubClient]. */
+    private val events: Flow<EventSubDelivery>,
     private val scope: CoroutineScope,
     /** See [IncomingMessages]. */
     onWrote: (userId: String, channelId: String) -> Unit,
@@ -124,6 +128,9 @@ class ChatRepository(
 
     /** Conversations whose replies count as mentions; see [FollowedThreads]. */
     val threads = FollowedThreads()
+
+    /** Messages AutoMod holds where the user moderates; see [AutoModQueue]. */
+    val autoMod = AutoModQueue(builder, rooms)
 
     // --- state touched only on `worker` ---
     // What is timed here for [send] is SystemClock.elapsedRealtime: with the phone's clock set back,
@@ -269,6 +276,9 @@ class ChatRepository(
                 }
             }
         }
+        scope.launch(worker) { events.collect(::onEvent) }
+        // A mod no more: the held messages are not the user's to decide.
+        scope.launch(worker) { rooms.moderated.collect { autoMod.keepOnly(it) } }
 
         // Only what the filters are made of: another setting or a token refresh must not send every
         // message in memory through them again.
@@ -556,6 +566,20 @@ class ChatRepository(
         }
     }
 
+    /**
+     * Lets a held message into the chat or denies it. If Twitch did not take it, the chat says why and
+     * the message is offered again.
+     */
+    fun resolveHeld(held: HeldMessage, allow: Boolean) = scope.launch(worker) {
+        if (!autoMod.decide(held)) return@launch
+        // Shown before a switch: the next account was not asked about it.
+        val account = auth.account?.takeIf { it.userId == held.owner } ?: return@launch
+        commands.resolveHeld(held.item.id, allow, account)?.let { refusal ->
+            system(held.item.channel, refusal.text)
+            if (refusal.worthRetrying && auth.account?.userId == held.owner) autoMod.putBack(held)
+        }
+    }
+
     /** Drops all buffers, e.g. after logout. */
     fun reset() = scope.launch(worker) {
         buffers.clearAll()
@@ -567,6 +591,7 @@ class ChatRepository(
         threads.clear()
         pins.clear()
         rewards.clear()
+        autoMod.clear()
         loadedChannels.clear()
         held.clear()
         historyMissing.clear()
@@ -605,6 +630,7 @@ class ChatRepository(
             rooms.forget(ch)
             sharedChats.forget(ch)
             pins.forget(ch)
+            autoMod.forget(ch)
             loadedChannels.remove(ch)
             held.remove(ch)
             missed.forget(ch)
@@ -846,6 +872,21 @@ class ChatRepository(
         }
         val partners = users.map { ChatPartner(it.id, it.login, it.displayName, it.profileImageUrl.ifEmpty { null }) }
         withContext(worker) { sharedChats.described(partners) }
+    }
+
+    private fun onEvent(delivery: EventSubDelivery) {
+        // Delivered just before an account switch.
+        if (delivery.owner != auth.account?.userId) return
+        when (val event = delivery.event) {
+            is EventSubEvent.AutoModHeld -> {
+                autoMod.onHeld(event, delivery.owner)
+                scope.launch(worker) {
+                    delay(AutoModQueue.LIFETIME_MS)
+                    autoMod.dropExpired()
+                }
+            }
+            is EventSubEvent.AutoModResolved -> autoMod.onResolved(event)
+        }
     }
 
     /** A built mention: inbox, unread count and notification. */

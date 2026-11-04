@@ -106,7 +106,7 @@ class ChatRepositoryTest {
         ChannelRepository(MemoryStore(preferencesOf(stringPreferencesKey("channels") to "forsen,xqc")), helix, scope),
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth)), notices,
         ChatterRegistry(), BlockedUsersRepository(helix, scope), stats, MutableStateFlow(emptyList()),
-        MutableStateFlow(Settings()), scope, onWrote = { _, _ -> }, worker = dispatcher,
+        MutableStateFlow(Settings()), emptyFlow(), scope, onWrote = { _, _ -> }, worker = dispatcher,
     )
 
     @Before

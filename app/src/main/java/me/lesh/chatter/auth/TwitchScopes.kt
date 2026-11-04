@@ -30,14 +30,16 @@ object TwitchScopes {
         "channel:read:redemptions",
         // Title and category of the user's own channel, from the channel settings.
         "channel:manage:broadcast",
+        // Messages AutoMod holds, over EventSub, and letting them in or denying them.
+        "moderator:manage:automod",
 
         // Not used yet. Chat and whispers over EventSub, the channels the user moderates, their
         // subs, and /clip.
         "user:read:chat", "user:write:chat", "user:read:whispers",
         "user:read:moderated_channels", "user:read:subscriptions", "clips:edit",
-        // Not used yet. More moderation: /warn, AutoMod, blocked terms, shield mode, unban requests,
+        // Not used yet. More moderation: /warn, AutoMod settings, blocked terms, shield mode, unban requests,
         // suspicious users, /mods, /vips and how long someone follows.
-        "moderator:manage:warnings", "moderator:manage:automod", "moderator:manage:automod_settings",
+        "moderator:manage:warnings", "moderator:manage:automod_settings",
         "moderator:manage:blocked_terms", "moderator:manage:shield_mode", "moderator:manage:unban_requests",
         "moderator:manage:suspicious_users", "moderator:read:moderators", "moderator:read:vips",
         "moderator:read:followers",
