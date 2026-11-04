@@ -105,8 +105,8 @@ class ChatRepositoryTest {
         context, connection, MessageBuilder(emotes, badges), emotes, badges, CheermoteRepository(helix),
         ChannelRepository(MemoryStore(preferencesOf(stringPreferencesKey("channels") to "forsen,xqc")), helix, scope),
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth)), notices,
-        { _, _ -> null }, ChatterRegistry(), BlockedUsersRepository(helix, scope), stats, MutableStateFlow(emptyList()),
-        MutableStateFlow(Settings()), emptyFlow(), scope, onWrote = { _, _ -> }, worker = dispatcher,
+        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), BlockedUsersRepository(helix, scope), stats,
+        MutableStateFlow(emptyList()), MutableStateFlow(Settings()), emptyFlow(), scope, onWrote = { _, _ -> }, worker = dispatcher,
     )
 
     @Before
