@@ -313,11 +313,12 @@ class AppContainer(
         settings.stored().let { it.ownSevenTvStyleForOthers && BadgeProvider.SevenTv in it.badgeProviders }
     })
     private val eventSub = EventSubClient(socketHttp, { owner -> helix.onlyWhile { auth.account?.userId == owner } }, scope)
+    private val chatNotices = AppChatNotices(context)
 
     val chat: ChatRepository = ChatRepository(
         context, irc, MessageBuilder(emotes, badges, chatters, cheermotes, ::emoteOptions), emotes, badges, cheermotes, channels,
         thirdParty, helix, auth,
-        CommandExecutor(context, helix, auth, whisperSender), AppChatNotices(context), chatters, blocked, stats,
+        CommandExecutor(context, helix, auth, whisperSender), chatNotices, chatNotices, chatters, blocked, stats,
         rules.rules, settings.settings, eventSub.events, scope,
         onWrote = sevenTvPresence::wrote,
     )

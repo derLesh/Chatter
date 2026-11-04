@@ -53,7 +53,7 @@ class SendAsAccountTest {
         return ChatRepository(
             context, irc, MessageBuilder(emotes, badges, chatters), emotes, badges, CheermoteRepository(helix),
             ChannelRepository(MemoryStore(), helix, scope), thirdParty, helix, auth,
-            CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth)), NoNotices, chatters,
+            CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth)), NoNotices, { _, _ -> null }, chatters,
             BlockedUsersRepository(helix, scope), NoStats, MutableStateFlow(emptyList()), MutableStateFlow(Settings()), emptyFlow(), scope,
             onWrote = { _, _ -> },
         )

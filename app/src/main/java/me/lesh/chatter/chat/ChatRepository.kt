@@ -94,6 +94,7 @@ class ChatRepository(
     private val auth: AuthRepository,
     private val commands: CommandExecutor,
     private val notices: ChatNotices,
+    private val modNotices: ModLogNotices,
     private val chatterRegistry: ChatterRegistry,
     private val blocked: BlockedUsersRepository,
     private val stats: ChatStats,
@@ -131,6 +132,9 @@ class ChatRepository(
 
     /** Messages AutoMod holds where the user moderates; see [AutoModQueue]. */
     val autoMod = AutoModQueue(builder, rooms)
+
+    /** Who moderated what, where the user moderates; see [ModLog]. */
+    private val modLog = ModLog(buffers, modNotices)
 
     // --- state touched only on `worker` ---
     // What is timed here for [send] is SystemClock.elapsedRealtime: with the phone's clock set back,
@@ -182,6 +186,8 @@ class ChatRepository(
         onReward = rewards::seen,
         onWrote = onWrote,
         threads = threads,
+        modLog = modLog,
+        moderates = { it in rooms.moderated.value },
     )
 
     /** What the reconnects have to catch up on; see [MissedMessages]. */
@@ -483,8 +489,9 @@ class ChatRepository(
         // A guest connection is read-only, and every command needs a login.
         val sender = auth.account?.takeIf { it.userId == account } ?: return@withContext SendResult.NotConnected
         CommandParser.parse(text)?.let { command ->
+            val asked = System.currentTimeMillis()
             val outcome = commands.execute(command, rooms.id(channel), sender)
-            system(channel, outcome.text)
+            report(channel, command, outcome, asked)
             return@withContext if (outcome.worked) SendResult.Ok else SendResult.CommandError
         }
 
@@ -555,12 +562,33 @@ class ChatRepository(
         if (text.startsWith("/me ")) "$CTCP_ACTION${text.substring(4)}$CTCP_END" else text
 
     /**
+     * The command's result as a line in the chat. For a timeout, ban or clear that worked, IRC's
+     * CLEARCHAT says it a moment later and the mod log names who did it; only if neither came, e.g.
+     * while IRC rejoins after a network change, is the command's own line shown. [asked] is when the
+     * command went out, epoch millis: CLEARCHAT can arrive before Helix's answer.
+     */
+    private fun report(channel: String, command: ChatCommand, outcome: CommandOutcome, asked: Long) {
+        val (target, timeout) = when (command) {
+            is ChatCommand.Timeout -> command.user to true
+            is ChatCommand.Ban -> command.user to false
+            ChatCommand.Clear -> null to false
+            else -> return system(channel, outcome.text)
+        }
+        if (!outcome.worked) return system(channel, outcome.text)
+        scope.launch(worker) {
+            delay(CONFIRMATION_FALLBACK_MS)
+            if (!modLog.saidSince(channel, target, timeout, asked)) system(channel, outcome.text)
+        }
+    }
+
+    /**
      * Runs a moderation command (e.g. from the message actions) and reports the result in the chat.
      */
     fun runCommand(channel: String, command: ChatCommand) {
         val account = auth.account
         scope.launch(worker) {
-            system(channel, commands.execute(command, rooms.id(channel), account).text)
+            val asked = System.currentTimeMillis()
+            report(channel, command, commands.execute(command, rooms.id(channel), account), asked)
             // Twitch announces no pin, so the bar would wait for the next check.
             if (command is ChatCommand.Pin || command is ChatCommand.Unpin) scope.launch { pins.refresh(channel) }
         }
@@ -592,6 +620,7 @@ class ChatRepository(
         pins.clear()
         rewards.clear()
         autoMod.clear()
+        modLog.clear()
         loadedChannels.clear()
         held.clear()
         historyMissing.clear()
@@ -886,6 +915,8 @@ class ChatRepository(
                 }
             }
             is EventSubEvent.AutoModResolved -> autoMod.onResolved(event)
+            is EventSubEvent.Moderation -> rooms.channelOf(event.channelId)?.takeIf { it in rooms.moderated.value }
+                ?.let { modLog.fromEventSub(it, event.moderator, event.action) }
         }
     }
 
@@ -933,6 +964,9 @@ class ChatRepository(
 
     private companion object {
         const val TAG = "ChatRepository"
+
+        /** IRC's CLEARCHAT follows a command within a second; this leaves room for a slow network. */
+        const val CONFIRMATION_FALLBACK_MS = 5_000L
 
         /** Twitch's least time between two messages of a viewer in one channel. */
         const val CHANNEL_SEND_INTERVAL_MS = 1_000L
