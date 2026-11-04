@@ -94,6 +94,7 @@ class ChatRepository(
     private val auth: AuthRepository,
     private val commands: CommandExecutor,
     private val notices: ChatNotices,
+    private val modNotices: ModLogNotices,
     private val chatterRegistry: ChatterRegistry,
     private val blocked: BlockedUsersRepository,
     private val stats: ChatStats,
@@ -131,6 +132,9 @@ class ChatRepository(
 
     /** Messages AutoMod holds where the user moderates; see [AutoModQueue]. */
     val autoMod = AutoModQueue(builder, rooms)
+
+    /** Who moderated what, where the user moderates; see [ModLog]. */
+    private val modLog = ModLog(buffers, modNotices)
 
     // --- state touched only on `worker` ---
     // What is timed here for [send] is SystemClock.elapsedRealtime: with the phone's clock set back,
@@ -182,6 +186,8 @@ class ChatRepository(
         onReward = rewards::seen,
         onWrote = onWrote,
         threads = threads,
+        modLog = modLog,
+        moderates = { it in rooms.moderated.value },
     )
 
     /** What the reconnects have to catch up on; see [MissedMessages]. */
@@ -592,6 +598,7 @@ class ChatRepository(
         pins.clear()
         rewards.clear()
         autoMod.clear()
+        modLog.clear()
         loadedChannels.clear()
         held.clear()
         historyMissing.clear()
@@ -886,6 +893,8 @@ class ChatRepository(
                 }
             }
             is EventSubEvent.AutoModResolved -> autoMod.onResolved(event)
+            is EventSubEvent.Moderation -> rooms.channelOf(event.channelId)?.takeIf { it in rooms.moderated.value }
+                ?.let { modLog.fromEventSub(it, event.moderator, event.action) }
         }
     }
 
