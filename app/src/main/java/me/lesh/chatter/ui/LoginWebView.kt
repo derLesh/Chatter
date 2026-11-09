@@ -54,10 +54,14 @@ fun LoginWebView(
                     clearCache(true)
                     clearFormData()
                     webViewClient = object : WebViewClient() {
+                        // Twitch's page can navigate to the redirect twice; only the first one counts.
+                        private var answered = false
+
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val target = request.url.toString()
                             if (isRedirect(target)) {
-                                onRedirect(target)
+                                if (!answered) onRedirect(target)
+                                answered = true
                                 return true
                             }
                             // Frames inside the page (e.g. the captcha) belong to it.
