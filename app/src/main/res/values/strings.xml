@@ -368,7 +368,7 @@
     <string name="settings_media">Links &amp; images</string>
     <string name="settings_media_summary">Image previews, GIFs, links, uploads</string>
     <string name="settings_typing">Typing</string>
-    <string name="settings_typing_summary">Read only, suggestions, input, send later</string>
+    <string name="settings_typing_summary">Read only, suggestions, input</string>
     <string name="settings_backup_summary">Save and restore your settings</string>
     <string name="settings_storage">Storage &amp; data</string>
     <string name="settings_storage_summary">Data used, space on the phone, cache</string>
@@ -1508,14 +1508,8 @@
     <string name="settings_colorful_categories_hint">Gives every settings category its own color</string>
     <string name="settings_catch_up">Sum up what you missed</string>
     <string name="settings_catch_up_hint">From 30 new messages on, Gemini Nano sums up on your phone what happened. Google only gets usage numbers.</string>
-    <string name="settings_send_later">Send later</string>
-    <string name="settings_send_later_hint">Plan a message, e.g. in 5 minutes or at 22:00. In the background it may go out a few minutes late.</string>
-    <string name="settings_send_later_button">How to plan</string>
-    <string name="settings_send_later_button_hint">A button next to Send, or hold Send to plan</string>
     <string name="settings_send_repeats">Send the same message again</string>
     <string name="settings_send_repeats_hint">Twitch blocks the same message twice within 30 seconds. Chatter adds an unseen space so it goes through.</string>
-    <string name="send_later_own_button">Extra button</string>
-    <string name="send_later_hold_send">Hold Send</string>
     <string name="send_later">Send later</string>
     <string name="send_later_in_minutes">In %d min</string>
     <string name="send_later_in_hours">In %d h</string>

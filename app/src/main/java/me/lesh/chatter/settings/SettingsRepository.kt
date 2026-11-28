@@ -89,7 +89,6 @@ enum class NameStyle { DisplayName, Login, OtherScripts, Both }
 enum class EmoteSize { Normal, Large }
 
 /** How a message is planned for later: with a button of its own next to Send, or by holding Send. */
-enum class SendLaterButton { OwnButton, HoldSend }
 
 /** What tapping a message or its name does. Holding always opens the user card. */
 enum class TapAction { Reply, UserCard, Mention, Nothing }
@@ -241,9 +240,6 @@ data class Settings(
     val assistantActions: Boolean = false,
     /** Beta: a colour of its own for each category in the settings, instead of the theme's one. */
     val colorfulCategories: Boolean = false,
-    /** Plan a message to go out later, e.g. in 5 minutes or at 22:00. */
-    val sendLater: Boolean = false,
-    val sendLaterButton: SendLaterButton = SendLaterButton.OwnButton,
     /** Send the same line again within 30 seconds, which Twitch would refuse; see `RepeatedMessages`. */
     val sendRepeats: Boolean = false,
 ) {
@@ -337,9 +333,6 @@ class SettingsRepository(
             catchUpSummary = p[CATCH_UP_SUMMARY] ?: false,
             assistantActions = p[ASSISTANT_ACTIONS] ?: false,
             colorfulCategories = p[COLORFUL_CATEGORIES] ?: false,
-            sendLater = p[SEND_LATER] ?: false,
-            sendLaterButton = p[SEND_LATER_BUTTON]?.let { v -> SendLaterButton.entries.firstOrNull { it.name == v } }
-                ?: SendLaterButton.OwnButton,
             sendRepeats = p[SEND_REPEATS] ?: false,
             nameTap = p[NAME_TAP]?.let { v -> TapAction.entries.firstOrNull { it.name == v } } ?: TapAction.UserCard,
             badgeProviders = badgeProviders(p),
@@ -360,8 +353,6 @@ class SettingsRepository(
     suspend fun setCatchUpSummary(v: Boolean) = store.edit { it[CATCH_UP_SUMMARY] = v }
     suspend fun setAssistantActions(v: Boolean) = store.edit { it[ASSISTANT_ACTIONS] = v }
     suspend fun setColorfulCategories(v: Boolean) = store.edit { it[COLORFUL_CATEGORIES] = v }
-    suspend fun setSendLater(v: Boolean) = store.edit { it[SEND_LATER] = v }
-    suspend fun setSendLaterButton(v: SendLaterButton) = store.edit { it[SEND_LATER_BUTTON] = v.name }
     suspend fun setSendRepeats(v: Boolean) = store.edit { it[SEND_REPEATS] = v }
     suspend fun setMessageLimit(v: Int) = store.edit { it[LIMIT] = v }
     // List settings are changed from the stored value inside one edit, so quick successive changes
@@ -592,8 +583,6 @@ class SettingsRepository(
         p[CATCH_UP_SUMMARY] = s.catchUpSummary
         p[ASSISTANT_ACTIONS] = s.assistantActions
         p[COLORFUL_CATEGORIES] = s.colorfulCategories
-        p[SEND_LATER] = s.sendLater
-        p[SEND_LATER_BUTTON] = s.sendLaterButton.name
         p[SEND_REPEATS] = s.sendRepeats
         writeBadgeProviders(p, s.badgeProviders)
         p[EMOTE_PROVIDERS] = s.emoteProviders.joinToString(",") { it.name }
@@ -736,8 +725,6 @@ class SettingsRepository(
         val CATCH_UP_SUMMARY = booleanPreferencesKey("catch_up_summary")
         val ASSISTANT_ACTIONS = booleanPreferencesKey("assistant_actions")
         val COLORFUL_CATEGORIES = booleanPreferencesKey("colorful_categories")
-        val SEND_LATER = booleanPreferencesKey("send_later")
-        val SEND_LATER_BUTTON = stringPreferencesKey("send_later_button")
         val SEND_REPEATS = booleanPreferencesKey("send_repeats")
         val SEEN_VERSION = stringPreferencesKey("seen_changelog_version")
         val NOTIFICATION_INTRO_SEEN = booleanPreferencesKey("notification_intro_seen")

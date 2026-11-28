@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.RoomState
-import me.lesh.chatter.settings.SendLaterButton
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
@@ -31,7 +30,7 @@ import me.lesh.chatter.ui.chat.InputBar
 
 /**
  * Writing messages: whether there is an input at all, suggestions as you type and how a mention is
- * written, how the input looks, with a preview of it, and ways of sending.
+ * written, how the input looks, with a preview of it, and how a repeated message is sent.
  */
 @Composable
 internal fun TypingPage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
@@ -68,25 +67,11 @@ internal fun TypingPage(settings: Settings, vm: MainViewModel, open: (SettingsSu
         }
     }
     SettingsGroup(R.string.settings_group_sending) {
-        item(R.string.settings_send_later) {
-            SwitchItem(R.string.settings_send_later, settings.sendLater, vm::setSendLater, R.string.settings_send_later_hint)
-        }
-        if (settings.sendLater) item(R.string.settings_send_later_button) {
-            SegmentedItem(
-                R.string.settings_send_later_button, settings.sendLaterButton, SEND_LATER_BUTTONS, vm::setSendLaterButton,
-                hint = R.string.settings_send_later_button_hint,
-            )
-        }
         item(R.string.settings_send_repeats) {
             SwitchItem(R.string.settings_send_repeats, settings.sendRepeats, vm::setSendRepeats, R.string.settings_send_repeats_hint)
         }
     }
 }
-
-internal val SEND_LATER_BUTTONS = listOf(
-    SendLaterButton.OwnButton to R.string.send_later_own_button,
-    SendLaterButton.HoldSend to R.string.send_later_hold_send,
-)
 
 /**
  * The real input on the chat's background, to try out: what is typed stays here, sending only

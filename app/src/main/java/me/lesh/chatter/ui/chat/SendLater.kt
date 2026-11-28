@@ -4,9 +4,6 @@ import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,10 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
@@ -36,21 +31,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -59,11 +47,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.ScheduledMessages
-import me.lesh.chatter.settings.SendLaterButton
 import me.lesh.chatter.ui.FormSheet
 import java.time.Instant
 import java.time.LocalDate
@@ -71,13 +57,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/**
- * Sending later (Labs). [button] is how a message is planned, null while the feature is off;
- * [waiting] are the planned messages of the channel the input sends to, shown above it either way,
- * so one planned before turning it off can still be dropped.
- */
+/** Sending later. [waiting] are the planned messages of the channel the input sends to. */
 class SendLater(
-    val button: SendLaterButton?,
     val waiting: List<ScheduledMessage>,
     val onPlan: (sendAt: Long) -> Unit,
     val onTakeBack: (ScheduledMessage) -> Unit,
@@ -217,47 +198,6 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.scheduled_drop), tint = content)
         }
     }
-}
-
-/** The opening of the planning sheet, next to Send. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun SendLaterIconButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
-        Icon(painterResource(R.drawable.ic_schedule_send), contentDescription = stringResource(R.string.send_later))
-    }
-}
-
-/**
- * Runs [onHold] when the finger stays down, and keeps that press from also sending: the rest of it
- * is consumed before the button underneath sees it. Works on a disabled button too, so a message
- * can be planned during slow mode's countdown. TalkBack offers no long press on a disabled
- * button, so it gets a custom action instead, which works in both states.
- */
-@Composable
-internal fun Modifier.holdToSendLater(enabled: Boolean, onHold: () -> Unit): Modifier {
-    if (!enabled) return this
-    val hold by rememberUpdatedState(onHold)
-    val haptics = LocalHapticFeedback.current
-    val label = stringResource(R.string.send_later)
-    return semantics { customActions = listOf(CustomAccessibilityAction(label) { hold(); true }) }
-        .pointerInput(Unit) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                var letGo = false
-                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                    waitForUpOrCancellation(PointerEventPass.Initial)
-                    letGo = true
-                }
-                if (letGo) return@awaitEachGesture
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                hold()
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    event.changes.forEach { it.consume() }
-                } while (event.changes.any { it.pressed })
-            }
-        }
 }
 
 /** The time alone today, with the date on any other day; to the second, as it goes out to the millisecond. */

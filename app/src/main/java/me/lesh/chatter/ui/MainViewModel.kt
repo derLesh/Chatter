@@ -91,7 +91,6 @@ import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.LineSpacing
 import me.lesh.chatter.settings.MobileData
 import me.lesh.chatter.settings.PostCardSettings
-import me.lesh.chatter.settings.SendLaterButton
 import me.lesh.chatter.settings.SettingsBackup
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.settings.SpecialMessage
@@ -1591,8 +1590,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     fun setCatchUpSummary(v: Boolean) = saveSetting { setCatchUpSummary(v) }
     fun setAssistantActions(v: Boolean) = saveSetting { setAssistantActions(v) }
     fun setColorfulCategories(v: Boolean) = saveSetting { setColorfulCategories(v) }
-    fun setSendLater(v: Boolean) = saveSetting { setSendLater(v) }
-    fun setSendLaterButton(v: SendLaterButton) = saveSetting { setSendLaterButton(v) }
     fun setSendRepeats(v: Boolean) = saveSetting { setSendRepeats(v) }
     fun setShowDeleted(v: Boolean) = saveSetting { setShowDeleted(v) }
     fun setEmoteSuggestions(v: Boolean) = saveSetting { setEmoteSuggestions(v) }

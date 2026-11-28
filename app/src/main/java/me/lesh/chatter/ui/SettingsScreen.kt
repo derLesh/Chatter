@@ -140,7 +140,6 @@ import me.lesh.chatter.ui.settings.RecentUploadsPage
 import me.lesh.chatter.ui.settings.MediaPage
 import me.lesh.chatter.ui.settings.MessagesPage
 import me.lesh.chatter.ui.settings.MOBILE_DATA
-import me.lesh.chatter.ui.settings.SEND_LATER_BUTTONS
 import me.lesh.chatter.ui.settings.NAME_STYLES
 import me.lesh.chatter.ui.settings.NotificationsPage
 import me.lesh.chatter.ui.settings.Provider
@@ -348,8 +347,6 @@ private val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_bot_commands, typing, R.string.settings_bot_commands_hint, also = Bot.entries.map(::botName), shownWhen = unlessReadOnly))
         add(SearchEntry(R.string.settings_mention_with_at, typing, R.string.settings_mention_with_at_hint, shownWhen = unlessReadOnly))
         if (BuildStripe.offered) add(SearchEntry(R.string.settings_build_stripe, typing, R.string.settings_build_stripe_hint, shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_send_later, typing, R.string.settings_send_later_hint, shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_send_later_button, typing, also = SEND_LATER_BUTTONS.map { it.second }, shownWhen = ShownWhen(R.string.settings_send_later) { s, _ -> !s.readOnly && s.sendLater }))
         add(SearchEntry(R.string.settings_send_repeats, typing, R.string.settings_send_repeats_hint, shownWhen = unlessReadOnly))
         val emotes = SettingsPage.Emotes
         add(SearchEntry(R.string.settings_emotes_enabled, emotes, R.string.settings_emotes_new_messages_hint))
