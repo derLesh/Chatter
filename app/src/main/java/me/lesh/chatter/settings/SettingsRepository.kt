@@ -152,10 +152,6 @@ data class Settings(
     val botCommands: Set<Bot> = Bot.entries.toSet(),
     /** Put an "@" in front of a suggested name. */
     val mentionWithAt: Boolean = true,
-    /** Suggestions lie over the chat instead of pushing it up while typing. */
-    val suggestionsOverChat: Boolean = true,
-    /** Beta: who a reply answers as a card with their picture, instead of a one-line strip. */
-    val replyCard: Boolean = true,
     /** A strip of the build's icon at the left of the input; only offered in Dev and Nightly. */
     val buildStripe: Boolean = true,
     /** Show deleted messages struck through instead of hiding them. */
@@ -245,10 +241,10 @@ data class Settings(
     val assistantActions: Boolean = false,
     /** Beta: a colour of its own for each category in the settings, instead of the theme's one. */
     val colorfulCategories: Boolean = false,
-    /** Beta: plan a message to go out later, e.g. in 5 minutes or at 22:00. */
+    /** Plan a message to go out later, e.g. in 5 minutes or at 22:00. */
     val sendLater: Boolean = false,
     val sendLaterButton: SendLaterButton = SendLaterButton.OwnButton,
-    /** Beta: send the same line again within 30 seconds, which Twitch would refuse; see `RepeatedMessages`. */
+    /** Send the same line again within 30 seconds, which Twitch would refuse; see `RepeatedMessages`. */
     val sendRepeats: Boolean = false,
 ) {
     /** The emote providers whose lists are loaded: none while emotes are off. */
@@ -305,8 +301,6 @@ class SettingsRepository(
             userSuggestions = p[USER_SUGGESTIONS] ?: true,
             botCommands = Bot.entries.toSet() - botCommandsOff(p[BOT_COMMANDS_OFF]),
             mentionWithAt = p[MENTION_WITH_AT] ?: true,
-            suggestionsOverChat = p[SUGGESTIONS_OVER_CHAT] ?: true,
-            replyCard = p[REPLY_CARD] ?: true,
             buildStripe = p[BUILD_STRIPE] ?: true,
             showDeleted = p[SHOW_DELETED] ?: true,
             updateCheck = p[UPDATE_CHECK] ?: true,
@@ -402,8 +396,6 @@ class SettingsRepository(
         p[BOT_COMMANDS_OFF] = (if (on) off - bot else off + bot).joinToString(",") { it.name }
     }
     suspend fun setMentionWithAt(v: Boolean) = store.edit { it[MENTION_WITH_AT] = v }
-    suspend fun setSuggestionsOverChat(v: Boolean) = store.edit { it[SUGGESTIONS_OVER_CHAT] = v }
-    suspend fun setReplyCard(v: Boolean) = store.edit { it[REPLY_CARD] = v }
     suspend fun setBuildStripe(v: Boolean) = store.edit { it[BUILD_STRIPE] = v }
     suspend fun setReadOnly(v: Boolean) = store.edit { it[READ_ONLY] = v }
     suspend fun setShowDeleted(v: Boolean) = store.edit { it[SHOW_DELETED] = v }
@@ -562,8 +554,6 @@ class SettingsRepository(
         p[USER_SUGGESTIONS] = s.userSuggestions
         p[BOT_COMMANDS_OFF] = (Bot.entries - s.botCommands).joinToString(",") { it.name }
         p[MENTION_WITH_AT] = s.mentionWithAt
-        p[SUGGESTIONS_OVER_CHAT] = s.suggestionsOverChat
-        p[REPLY_CARD] = s.replyCard
         p[BUILD_STRIPE] = s.buildStripe
         p[READ_ONLY] = s.readOnly
         p[SHOW_DELETED] = s.showDeleted
@@ -699,8 +689,6 @@ class SettingsRepository(
         val USER_SUGGESTIONS = booleanPreferencesKey("user_suggestions")
         val BOT_COMMANDS_OFF = stringPreferencesKey("bot_commands_off")
         val MENTION_WITH_AT = booleanPreferencesKey("mention_with_at")
-        val SUGGESTIONS_OVER_CHAT = booleanPreferencesKey("suggestions_over_chat")
-        val REPLY_CARD = booleanPreferencesKey("reply_card")
         val BUILD_STRIPE = booleanPreferencesKey("build_stripe")
         val READ_ONLY = booleanPreferencesKey("read_only")
         val SHOW_DELETED = booleanPreferencesKey("show_deleted")

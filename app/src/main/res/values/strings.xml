@@ -368,7 +368,7 @@
     <string name="settings_media">Links &amp; images</string>
     <string name="settings_media_summary">Image previews, GIFs, links, uploads</string>
     <string name="settings_typing">Typing</string>
-    <string name="settings_typing_summary">Read only, suggestions, input</string>
+    <string name="settings_typing_summary">Read only, suggestions, input, send later</string>
     <string name="settings_backup_summary">Save and restore your settings</string>
     <string name="settings_storage">Storage &amp; data</string>
     <string name="settings_storage_summary">Data used, space on the phone, cache</string>
@@ -621,8 +621,6 @@
     <string name="settings_read_only_hint">Hides the input. Good for just reading along.</string>
     <string name="settings_emote_suggestions">Emote suggestions</string>
     <string name="settings_emote_suggestions_hint">Suggests emotes while typing, and emoji after a colon, like :smile</string>
-    <string name="settings_suggestions_over_chat">Suggestions over the chat</string>
-    <string name="settings_suggestions_over_chat_hint">Lays the suggestions over the chat instead of pushing it up</string>
     <string name="settings_user_suggestions">Name suggestions</string>
     <string name="settings_user_suggestions_hint">Suggests names from the chat</string>
     <string name="settings_bot_commands">Bot commands</string>
@@ -642,8 +640,7 @@
     <string name="settings_mention_with_at">Insert names with @</string>
     <string name="settings_mention_with_at_hint">Puts an @ before the name</string>
     <string name="settings_group_input">Input</string>
-    <string name="settings_reply_card">Reply card</string>
-    <string name="settings_reply_card_hint">Shows who you reply to with their picture above the input</string>
+    <string name="settings_group_sending">Sending</string>
     <string name="settings_build_stripe">Build stripe</string>
     <string name="settings_build_stripe_hint">Left in the input, in the look of this app\'s icon</string>
     <string-array name="input_preview_sent">

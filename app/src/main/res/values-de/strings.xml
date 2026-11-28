@@ -364,7 +364,7 @@
     <string name="settings_media">Links &amp; Bilder</string>
     <string name="settings_media_summary">Bildvorschau, GIFs, Links, Uploads</string>
     <string name="settings_typing">Schreiben</string>
-    <string name="settings_typing_summary">Nur lesen, Vorschläge, Eingabefeld</string>
+    <string name="settings_typing_summary">Nur lesen, Vorschläge, Eingabefeld, später senden</string>
     <string name="settings_backup_summary">Einstellungen sichern und wiederherstellen</string>
     <string name="settings_storage">Speicher &amp; Daten</string>
     <string name="settings_storage_summary">Datenverbrauch, Platz auf dem Handy, Cache</string>
@@ -612,8 +612,6 @@
     <string name="settings_read_only_hint">Blendet das Eingabefeld aus. Gut, wenn du nur mitliest.</string>
     <string name="settings_emote_suggestions">Emote-Vorschläge</string>
     <string name="settings_emote_suggestions_hint">Schlägt beim Tippen Emotes vor, nach einem Doppelpunkt auch Emoji wie :smile</string>
-    <string name="settings_suggestions_over_chat">Vorschläge über dem Chat</string>
-    <string name="settings_suggestions_over_chat_hint">Legt die Vorschläge über den Chat, statt ihn hochzuschieben</string>
     <string name="settings_user_suggestions">Namensvorschläge</string>
     <string name="settings_user_suggestions_hint">Schlägt Namen aus dem Chat vor</string>
     <string name="settings_bot_commands">Bot-Befehle</string>
@@ -625,8 +623,7 @@
     <string name="settings_mention_with_at">Namen mit @ einfügen</string>
     <string name="settings_mention_with_at_hint">Setzt ein @ vor den Namen</string>
     <string name="settings_group_input">Eingabefeld</string>
-    <string name="settings_reply_card">Antwort-Karte</string>
-    <string name="settings_reply_card_hint">Zeigt über dem Eingabefeld mit Bild, wem du antwortest</string>
+    <string name="settings_group_sending">Senden</string>
     <string name="settings_build_stripe">Build-Streifen</string>
     <string name="settings_build_stripe_hint">Links im Eingabefeld, im Stil des App-Icons</string>
     <string-array name="input_preview_sent">

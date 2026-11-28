@@ -552,10 +552,9 @@ private fun ChatInput(
         onChatModes = vm::changeChatModes,
         buildStripe = settings.buildStripe,
         sendLater = sendLater(vm, settings),
-        replyCard = settings.replyCard,
-        replyPictureUrl = if (settings.replyCard) replyPictureUrl(vm) else null,
+        replyPictureUrl = replyPictureUrl(vm),
         onCoveredHeight = onCoveredHeight,
-        suggestionsOverChat = settings.suggestionsOverChat,
+        suggestionsOverChat = true,
         onPickPicture = pickPicture(vm),
     )
 }

@@ -1,0 +1,1 @@
+minor: Find Send later and Send the same message again under Settings → Typing, no longer in Labs

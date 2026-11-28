@@ -347,9 +347,10 @@ private val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_user_suggestions, typing, R.string.settings_user_suggestions_hint, shownWhen = unlessReadOnly))
         add(SearchEntry(R.string.settings_bot_commands, typing, R.string.settings_bot_commands_hint, also = Bot.entries.map(::botName), shownWhen = unlessReadOnly))
         add(SearchEntry(R.string.settings_mention_with_at, typing, R.string.settings_mention_with_at_hint, shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_suggestions_over_chat, typing, R.string.settings_suggestions_over_chat_hint, shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_reply_card, typing, R.string.settings_reply_card_hint, shownWhen = unlessReadOnly))
         if (BuildStripe.offered) add(SearchEntry(R.string.settings_build_stripe, typing, R.string.settings_build_stripe_hint, shownWhen = unlessReadOnly))
+        add(SearchEntry(R.string.settings_send_later, typing, R.string.settings_send_later_hint, shownWhen = unlessReadOnly))
+        add(SearchEntry(R.string.settings_send_later_button, typing, also = SEND_LATER_BUTTONS.map { it.second }, shownWhen = ShownWhen(R.string.settings_send_later) { s, _ -> !s.readOnly && s.sendLater }))
+        add(SearchEntry(R.string.settings_send_repeats, typing, R.string.settings_send_repeats_hint, shownWhen = unlessReadOnly))
         val emotes = SettingsPage.Emotes
         add(SearchEntry(R.string.settings_emotes_enabled, emotes, R.string.settings_emotes_new_messages_hint))
         add(SearchEntry(R.string.settings_animated_emotes, emotes))
@@ -398,9 +399,6 @@ private val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_group_accounts, account, also = listOf(R.string.logout, R.string.account_add_short)))
         add(SearchEntry(R.string.settings_catch_up, SettingsPage.Beta, R.string.settings_catch_up_hint))
         add(SearchEntry(R.string.settings_colorful_categories, SettingsPage.Beta, R.string.settings_colorful_categories_hint))
-        add(SearchEntry(R.string.settings_send_later, SettingsPage.Beta, R.string.settings_send_later_hint))
-        add(SearchEntry(R.string.settings_send_later_button, SettingsPage.Beta, also = SEND_LATER_BUTTONS.map { it.second }))
-        add(SearchEntry(R.string.settings_send_repeats, SettingsPage.Beta, R.string.settings_send_repeats_hint))
         if (BuildConfig.ASSISTANT_ACCESS) add(SearchEntry(R.string.settings_assistant, SettingsPage.Beta, R.string.settings_assistant_hint))
         val about = SettingsPage.About
         add(SearchEntry(R.string.settings_changelog, about, R.string.settings_changelog_summary))

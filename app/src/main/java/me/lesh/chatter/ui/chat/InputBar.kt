@@ -174,8 +174,8 @@ import androidx.compose.ui.geometry.Size
  * On a combined chat [sendChannels] are its channels, and a picture in front of the input shows
  * [sendChannel]; tapping it picks another. Without [onCancelReply] the reply strip cannot be
  * closed, as in a conversation. Each increment of [replyStarts] opens the keyboard; the reply
- * itself cannot signal that, since it also returns with a page's draft. With [replyCard] the
- * strip is a card with [replyPictureUrl], the picture of the person answered, if known.
+ * itself cannot signal that, since it also returns with a page's draft. The reply shows as a card
+ * with [replyPictureUrl], the picture of the person answered, if known.
  * [onCoveredHeight] gets the input's height without the reply, which floats over the chat instead
  * of pushing it up.
  *
@@ -231,7 +231,6 @@ fun InputBar(
     onChatModes: (RoomState) -> Unit = {},
     sendLater: SendLater? = null,
     buildStripe: Boolean = false,
-    replyCard: Boolean = false,
     replyPictureUrl: String? = null,
     onCoveredHeight: ((Int) -> Unit)? = null,
     suggestionsOverChat: Boolean = false,
@@ -385,8 +384,7 @@ fun InputBar(
         // Always there, so the reply's height goes back to zero once it has slid away.
         Box(Modifier.onSizeChanged { replyHeight[0] = it.height }) {
             RisingFromInput(replyTo) { item ->
-                if (replyCard) ReplyCard(item, replyPictureUrl, imageLoader, onCancelReply)
-                else ReplyBar(item, onCancelReply)
+                ReplyCard(item, replyPictureUrl, imageLoader, onCancelReply)
             }
         }
         val leadingButtons = @Composable {
@@ -1294,33 +1292,9 @@ private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, 
     }
 }
 
-@Composable
-private fun ReplyBar(item: ChatItem, onCancel: (() -> Unit)?) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .padding(start = 12.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.replying_to, item.displayName ?: item.login.orEmpty(), item.text),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (onCancel != null) IconButton(onClick = onCancel) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
-        } else Spacer(Modifier.height(48.dp))
-    }
-}
-
 /**
  * Who the message being written answers, as a card: the person's picture, "Replying to name" and
- * what they wrote. Two lines, so it takes barely more room than the strip it replaces; a tap shows
- * a longer message whole.
+ * what they wrote, in two lines; a tap shows a longer message whole.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
