@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import me.lesh.chatter.auth.LinkedToken
 import me.lesh.chatter.ui.AppRoot
+import me.lesh.chatter.ui.DevLink
 import me.lesh.chatter.ui.LinkedLoginSheet
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.chat.ImageViewerHost
@@ -110,6 +111,10 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_LIVE_CHANNEL)?.let(vm::openLiveChannel)
         intent.getIntExtra(EXTRA_INBOX_TAB, -1).takeIf { it >= 0 }?.let { vm.requestedInbox.value = it }
         intent.getStringExtra(EXTRA_WHISPER_LOGIN)?.let { vm.openWhisper(it, userId = null, displayName = null) }
+        // Any app can start this activity, so only the debug build follows these links.
+        if (BuildConfig.DEBUG && !fromRecents) {
+            intent.dataString?.let(DevLink::parse)?.let { vm.requestedDevLink.value = it }
+        }
         // Any app can start this activity and must not add channels (a live notification only adds
         // the channel it was posted for), so only profiling builds listen.
         if (BuildConfig.PROFILING) applyProfilingExtras(intent)

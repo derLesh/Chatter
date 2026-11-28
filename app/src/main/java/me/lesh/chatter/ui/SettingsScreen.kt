@@ -166,7 +166,7 @@ import kotlinx.coroutines.launch
 import me.lesh.chatter.util.shownVersion
 
 /** The headed groups the categories are listed in on the settings home. */
-private enum class SettingsSection(val title: Int) {
+internal enum class SettingsSection(val title: Int) {
     Chat(R.string.settings_chat),
     Channels(R.string.settings_section_channels),
     Data(R.string.settings_section_data),
@@ -177,7 +177,7 @@ private enum class SettingsSection(val title: Int) {
  * Top level of the settings: categories that open a page, like Android's settings app. A category
  * without a [section] is reached another way.
  */
-private enum class SettingsPage(
+internal enum class SettingsPage(
     val title: Int,
     val summary: Int,
     val section: SettingsSection?,
@@ -471,6 +471,18 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         subPage = wanted
         openedFor = wanted
         vm.requestedSettingsPage.value = null
+    }
+    // AppRoot opened the settings for this link and leaves the page to them.
+    val devLink by vm.requestedDevLink.collectAsStateWithLifecycle()
+    LaunchedEffect(devLink) {
+        val link = devLink as? DevLink.Settings ?: return@LaunchedEffect
+        searching = false
+        rule = null
+        target = null
+        openedFor = null
+        page = link.page
+        subPage = link.subPage
+        vm.requestedDevLink.value = null
     }
     val goBack = {
         when {

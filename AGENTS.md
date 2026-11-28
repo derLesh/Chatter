@@ -11,11 +11,20 @@ comments, commits, changelog entries, pull requests, docs — is in English.
 
 1. **It has a changelog entry** if its commit is a `feat`, `fix` or `perf` (see below).
 2. **The checks pass:** `./gradlew checkChangelog :app:testDebugUnitTest :app:lintRelease`. CI runs
-   the same plus a release bundle, and a new lint error fails the branch.
+   the same plus a release bundle, and a new lint error fails the branch. Between edits, run only
+   what the change touches (`:app:testDebugUnitTest --tests '*DevLinkTest'`) and keep the full set,
+   with `lintRelease` as its slowest part, for the end.
 3. **It runs on the phone.** Compiling confirms nothing: install it and open the screen it touches.
    ```sh
    ./gradlew :app:installDebug && adb shell am start -n me.lesh.chatter.dev/me.lesh.chatter.MainActivity
    ```
+   A dev link opens that screen directly, add `-d chatter-dev://settings/storage` to the command
+   above. Only the debug build follows them (`ui/DevLink.kt`):
+   - `chat`, `chat/<channel>`: the chat, on one of the open channels
+   - `channel/<channel>`: a channel's page
+   - `inbox`, `inbox/whispers`
+   - `settings`, `settings/<page>`, `settings/<page>/<sub-page>`: names from `SettingsPage` and
+     `SettingsSubPage` in `SettingsScreen.kt`, in any case, e.g. `settings/filters/mute-keywords`
 
 ## Changelog entries
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity android:name="me.lesh.chatter.MainActivity">
+            <!-- chatter-dev://settings/storage and the like open a screen straight away; see
+                 DevLink.kt. Not BROWSABLE, so no website can send them. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="chatter-dev" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

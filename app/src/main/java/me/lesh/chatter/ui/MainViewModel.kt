@@ -1871,6 +1871,9 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** A settings page to open over the current screen, cleared by the settings once open. */
     internal val requestedSettingsPage = MutableStateFlow<SettingsSubPage?>(null)
 
+    /** The screen a debug link asked for; AppRoot clears it, or the settings for one of theirs. */
+    internal val requestedDevLink = MutableStateFlow<DevLink?>(null)
+
     fun openUploaderSettings() {
         requestedSettingsPage.value = SettingsSubPage.ImageUploader
     }

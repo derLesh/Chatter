@@ -66,6 +66,24 @@ fun AppRoot(vm: MainViewModel) {
     // The send screen's way to its uploader settings; back from there returns to the picture.
     val requestedSettings by vm.requestedSettingsPage.collectAsStateWithLifecycle()
     LaunchedEffect(requestedSettings) { if (requestedSettings != null) showSettings = true }
+    // A debug link replaces whatever is open with its screen.
+    val devLink by vm.requestedDevLink.collectAsStateWithLifecycle()
+    LaunchedEffect(devLink) {
+        val link = devLink ?: return@LaunchedEffect
+        vm.closeRecap()
+        vm.closeWhisper()
+        showSettings = link is DevLink.Settings
+        showInbox = false
+        channelPage = (link as? DevLink.ChannelPage)?.channel
+        when (link) {
+            is DevLink.Chat -> link.channel?.let { vm.requestedChannel.value = it }
+            is DevLink.Inbox -> vm.requestedInbox.value = link.tab
+            is DevLink.ChannelPage -> Unit
+            // The settings open on the link's page and clear it then.
+            is DevLink.Settings -> return@LaunchedEffect
+        }
+        vm.requestedDevLink.value = null
+    }
     val recapYear by vm.openRecap.collectAsStateWithLifecycle()
     // Kept while the look back slides away, after the year was cleared.
     var shownRecapYear by remember { mutableIntStateOf(0) }
