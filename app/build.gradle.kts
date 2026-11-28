@@ -119,7 +119,10 @@ val profilingBuildTypes = listOf("nonMinifiedRelease", "benchmarkRelease")
 
 android {
     namespace = "me.lesh.chatter"
-    compileSdk = 37
+    // Compose 1.13 refuses to build against less than 37.1.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "me.lesh.chatter"
