@@ -153,6 +153,23 @@ after the push: get the subject right before committing.
 The debug build is an app of its own, `me.lesh.chatter.dev` (Chatter Dev), next to the release
 (`me.lesh.chatter`, Chatter) and Nightly (`me.lesh.chatter.nightly`, Chatter Nightly).
 
+### Screenshot tests
+
+The previews in `app/src/screenshotTest` render on the computer in seconds, the way Android Studio
+draws them: a look at a layout between edits without the phone. A screen that takes plain values
+rather than the `MainViewModel` gets one there when its look changes.
+
+```sh
+./gradlew :app:updateDebugScreenshotTestDefaultTestSuite   # render into app/src/screenshotTestDefaultDebug/reference/
+./gradlew :app:testDebugScreenshotTestDefaultTestSuite     # compare with those, report in app/build/reports/tests/
+```
+
+The pictures are committed with the change that alters them. CI does not compare them: they are
+drawn on Windows, and whether Linux draws them pixel for pixel alike is untested. The phone still
+has the last word.
+
+### Screenshots for GitHub
+
 A screenshot for a pull request or an issue shows the change and nothing else: no status bar,
 no other chatters, no messages, no channel names. The pull request text names no channels either.
 

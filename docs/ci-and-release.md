@@ -45,7 +45,7 @@ publishes, and `gradle/verification-metadata.xml` holds the SHA-256 of every plu
 A new or updated dependency fails the build until its checksum is in there:
 
 ```sh
-./gradlew --write-verification-metadata sha256 build :app:bundleRelease :app:assembleMicrobenchmarkAndroidTest :baselineprofile:assemble
+./gradlew --write-verification-metadata sha256 build :app:bundleRelease :app:assembleMicrobenchmarkAndroidTest :baselineprofile:assemble :app:updateDebugScreenshotTestDefaultTestSuite
 ```
 
 Read what it adds before committing it — a checksum that changed for a version that did not is

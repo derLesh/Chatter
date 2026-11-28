@@ -226,6 +226,16 @@ android {
             // android.util.Log throws in plain JVM tests unless stubbed.
             isReturnDefaultValues = true
         }
+        // Renders the previews in src/screenshotTest on the computer, no phone needed; AGENTS.md
+        // has the commands.
+        screenshotTests.create("screenshotTest") {
+            engineVersion = libs.versions.screenshot.get()
+            targetVariants.add("debug")
+            dependencies {
+                implementation(libs.compose.ui.tooling)
+                implementation(libs.screenshot.validation.api)
+            }
+        }
     }
 }
 
