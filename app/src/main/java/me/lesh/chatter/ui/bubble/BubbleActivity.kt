@@ -18,6 +18,7 @@ import me.lesh.chatter.ui.MessageJump
 import me.lesh.chatter.ui.chat.ImageViewerHost
 import me.lesh.chatter.ui.chat.LinkGuard
 import me.lesh.chatter.ui.chat.LocalPosts
+import me.lesh.chatter.ui.chat.TapWatchHost
 import me.lesh.chatter.ui.theme.ChatterTheme
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_MESSAGE
@@ -45,7 +46,7 @@ class BubbleActivity : ComponentActivity() {
             ChatterTheme(settings.themeMode, settings.dynamicColor, settings.pureBlack) {
                 LinkGuard(settings) {
                     ImageViewerHost(vm.imageLoader) {
-                        CompositionLocalProvider(LocalPosts provides vm.posts) { BubbleScreen(vm, channel) }
+                        CompositionLocalProvider(LocalPosts provides vm.posts) { TapWatchHost { BubbleScreen(vm, channel) } }
                     }
                 }
             }

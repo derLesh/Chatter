@@ -90,35 +90,38 @@ fun ThreadSheet(
                     keyboard?.hide()
                 }
         }
-        Column {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 20.dp, end = 12.dp, bottom = 8.dp),
-            ) {
-                Text(
-                    stringResource(R.string.thread_title),
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    modifier = Modifier.weight(1f),
-                )
-                following?.let { FollowButton(it, onFollow) }
-            }
-            // Reversed like the chat, so the list stays at the newest end.
-            val sheetStyle = style.over(MaterialTheme.colorScheme.surfaceContainerLow)
-            LazyColumn(reverseLayout = true, modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                val count = thread.size
-                items(count = count, key = { thread[count - 1 - it].id }) { index ->
-                    val item = thread[count - 1 - index]
-                    MessageRow(item, sheetStyle, imageLoader, gesture, channel = item.sourceRoomId?.let(partners::get))
+        // Its own: the touches in the sheet's window never reach the activity's.
+        TapWatchHost {
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 20.dp, end = 12.dp, bottom = 8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.thread_title),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        modifier = Modifier.weight(1f),
+                    )
+                    following?.let { FollowButton(it, onFollow) }
                 }
-                lostRoot?.let { root ->
-                    item(key = "root") {
-                        // Twitch does not say when it was written.
-                        val rootStyle = remember(sheetStyle) { sheetStyle.copy(timestamps = TimestampFormat.Off) }
-                        MessageRow(root, rootStyle, imageLoader, gesture)
+                // Reversed like the chat, so the list stays at the newest end.
+                val sheetStyle = style.over(MaterialTheme.colorScheme.surfaceContainerLow)
+                LazyColumn(reverseLayout = true, modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                    val count = thread.size
+                    items(count = count, key = { thread[count - 1 - it].id }) { index ->
+                        val item = thread[count - 1 - index]
+                        MessageRow(item, sheetStyle, imageLoader, gesture, channel = item.sourceRoomId?.let(partners::get))
+                    }
+                    lostRoot?.let { root ->
+                        item(key = "root") {
+                            // Twitch does not say when it was written.
+                            val rootStyle = remember(sheetStyle) { sheetStyle.copy(timestamps = TimestampFormat.Off) }
+                            MessageRow(root, rootStyle, imageLoader, gesture)
+                        }
                     }
                 }
+                input()
             }
-            input()
         }
     }
 }
