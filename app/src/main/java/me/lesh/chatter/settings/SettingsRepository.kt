@@ -88,8 +88,6 @@ enum class NameStyle { DisplayName, Login, OtherScripts, Both }
 /** How tall emotes are drawn in a message. */
 enum class EmoteSize { Normal, Large }
 
-/** How a message is planned for later: with a button of its own next to Send, or by holding Send. */
-
 /** What tapping a message or its name does. Holding always opens the user card. */
 enum class TapAction { Reply, UserCard, Mention, Nothing }
 

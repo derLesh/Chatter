@@ -79,6 +79,7 @@ import me.lesh.chatter.emotes.EmoteAccess
 import me.lesh.chatter.emotes.EmoteEditOutcome
 import me.lesh.chatter.emotes.EmoteSetChoice
 import me.lesh.chatter.ui.chat.EmoteEditing
+import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.emotes.EmoteButton
 import me.lesh.chatter.auth.SevenTvLogin
 import me.lesh.chatter.net.SevenTvLoginStart
@@ -757,7 +758,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
      * The page this window shows: a channel or a combined chat key. Differs from [activePage] while
      * a bubble is open; that one belongs to the chat screen.
      */
-    private val shownPage: String? get() = composer.shownPage
+    val shownPage: String? get() = composer.shownPage
 
     /** The newest message each page had on screen; see [onSeen]. */
     private val seen = HashMap<String, ReadMark>()
@@ -1400,17 +1401,33 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         all.filter { it.account == account }.sortedBy { it.sendAt }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Plans the input to go out at [sendAt] (epoch ms), where it would go now. */
-    fun sendLater(sendAt: Long) {
-        val channel = sendChannel ?: return
-        val account = c.auth.account?.userId ?: return
+    val plannedTime: PlannedTime? get() = composer.plannedTime
+
+    /** Writes the input for later, at [time]; null sends it right away again. */
+    fun planInput(time: PlannedTime?) {
+        composer.plannedTime = time
+    }
+
+    /**
+     * Plans the input for [plannedTime], where it would go now. False when that time has passed
+     * meanwhile: the message would go out at once, so another time has to be picked.
+     */
+    fun sendPlanned(): Boolean {
+        val time = composer.plannedTime ?: return false
+        val now = System.currentTimeMillis()
+        val sendAt = time.sendAt(now)
+        if (sendAt <= now) return false
+        val channel = sendChannel ?: return true
+        val account = c.auth.account?.userId ?: return true
         val text = composer.input.text.trim()
-        if (text.isEmpty()) return
+        if (text.isEmpty()) return true
         val replyTo = composer.replyTo
         c.scope.launch { c.scheduled.add(account, channel, text, replyTo, sendAt) }
         composer.input = TextFieldValue("")
         composer.cancelReply()
+        composer.plannedTime = null
         updateSuggestions()
+        return true
     }
 
     /** Puts a planned message back into the input to change it; only into an empty one, so nothing typed is lost. */
@@ -1420,6 +1437,9 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
             val taken = c.scheduled.take(message.id) ?: return@launch
             composer.selectSendChannel(taken.channel)
             composer.input = TextFieldValue(taken.text, TextRange(taken.text.length))
+            // Back with its time, so sending it again keeps it planned; a failed one goes out now. A
+            // time that passed meanwhile makes Send ask for another instead of sending at once.
+            composer.plannedTime = PlannedTime.At(taken.sendAt).takeUnless { taken.failed }
             // The reply the input had would otherwise carry over to a message that had none.
             composer.cancelReply()
             taken.reply?.toItem()?.let(composer::startReply)

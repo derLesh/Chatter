@@ -347,7 +347,7 @@ private val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_bot_commands, typing, R.string.settings_bot_commands_hint, also = Bot.entries.map(::botName), shownWhen = unlessReadOnly))
         add(SearchEntry(R.string.settings_mention_with_at, typing, R.string.settings_mention_with_at_hint, shownWhen = unlessReadOnly))
         if (BuildStripe.offered) add(SearchEntry(R.string.settings_build_stripe, typing, R.string.settings_build_stripe_hint, shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_send_repeats, typing, R.string.settings_send_repeats_hint, shownWhen = unlessReadOnly))
+        add(SearchEntry(R.string.settings_send_repeats, typing, R.string.settings_send_repeats_hint))
         val emotes = SettingsPage.Emotes
         add(SearchEntry(R.string.settings_emotes_enabled, emotes, R.string.settings_emotes_new_messages_hint))
         add(SearchEntry(R.string.settings_animated_emotes, emotes))

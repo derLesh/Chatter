@@ -1498,6 +1498,13 @@
     <string name="send_later_today">Heute um %1$s</string>
     <string name="send_later_tomorrow">Morgen um %1$s</string>
     <string name="send_later_confirm">Für %1$s planen</string>
+    <string name="send_later_planned_in_minutes">Geht %d Min. nach dem Senden raus</string>
+    <string name="send_later_planned_in_hours">Geht %d Std. nach dem Senden raus</string>
+    <string name="send_later_planned_at">Geht um %1$s raus</string>
+    <string name="send_later_change">Andere Zeit wählen</string>
+    <string name="send_later_stop">Nicht später senden</string>
+    <string name="scheduled_title">Geplant</string>
+    <string name="scheduled_menu">Geplant (%1$d)</string>
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Nicht gesendet · %1$s</string>
     <string name="scheduled_drop">Nicht senden</string>

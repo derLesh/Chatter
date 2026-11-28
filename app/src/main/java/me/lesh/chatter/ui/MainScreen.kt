@@ -580,8 +580,11 @@ internal fun replyPictureUrl(vm: MainViewModel): String? {
 internal fun sendLater(vm: MainViewModel): SendLater {
     val scheduled by vm.scheduled.collectAsStateWithLifecycle()
     return SendLater(
+        page = vm.shownPage,
         waiting = scheduled.filter { it.channel == vm.sendChannel },
-        onPlan = vm::sendLater,
+        plannedTime = vm.plannedTime,
+        onPlanTime = vm::planInput,
+        onSendPlanned = vm::sendPlanned,
         onTakeBack = vm::takeBackScheduled,
         onDrop = vm::dropScheduled,
     )

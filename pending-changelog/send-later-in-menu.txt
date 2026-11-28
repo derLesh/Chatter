@@ -1,1 +1,1 @@
-minor: Plan a message for later from the three dots in the input, without turning it on first
+minor: Plan a message from the three dots in the input: pick a time, then write it and tap Send

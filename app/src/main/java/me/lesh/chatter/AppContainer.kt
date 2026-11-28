@@ -277,7 +277,7 @@ class AppContainer(
         rules.rules, settings.settings, scope,
     )
 
-    /** Messages the user planned to send later (Labs). */
+    /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(
         PreferencesScheduledStore(context.scheduledStore), scope, ::sendScheduled, ScheduledSendAlarm(context)::set,
     )

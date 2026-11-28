@@ -1518,6 +1518,13 @@
     <string name="send_later_today">Today at %1$s</string>
     <string name="send_later_tomorrow">Tomorrow at %1$s</string>
     <string name="send_later_confirm">Plan for %1$s</string>
+    <string name="send_later_planned_in_minutes">Goes out %d min after you tap Send</string>
+    <string name="send_later_planned_in_hours">Goes out %d h after you tap Send</string>
+    <string name="send_later_planned_at">Goes out at %1$s</string>
+    <string name="send_later_change">Pick another time</string>
+    <string name="send_later_stop">Don\'t send later</string>
+    <string name="scheduled_title">Planned</string>
+    <string name="scheduled_menu">Planned (%1$d)</string>
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Not sent · %1$s</string>
     <string name="scheduled_drop">Don\'t send</string>

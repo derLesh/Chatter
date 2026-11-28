@@ -37,32 +37,34 @@ internal fun TypingPage(settings: Settings, vm: MainViewModel, open: (SettingsSu
     SettingsGroup {
         item(R.string.settings_read_only) { SwitchItem(R.string.settings_read_only, settings.readOnly, vm::setReadOnly, R.string.settings_read_only_hint) }
     }
-    // Without an input there is nothing to suggest or arrange.
-    if (settings.readOnly) return
-    SettingsGroup(R.string.settings_group_suggestions) {
-        item(R.string.settings_emote_suggestions) { SwitchItem(R.string.settings_emote_suggestions, settings.emoteSuggestions, vm::setEmoteSuggestions, R.string.settings_emote_suggestions_hint) }
-        item(R.string.settings_user_suggestions) { SwitchItem(R.string.settings_user_suggestions, settings.userSuggestions, vm::setUserSuggestions, R.string.settings_user_suggestions_hint) }
-        item(R.string.settings_bot_commands) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_bot_commands)) },
-                supportingContent = {
-                    val on = settings.botCommands.size
-                    val state = if (on == 0) stringResource(R.string.settings_off)
-                    else stringResource(R.string.settings_bot_commands_on, on, Bot.entries.size)
-                    Text("$BOT_COMMAND_EXAMPLES · $state")
-                },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.BotCommands) },
-            )
+    // Without an input there is nothing to suggest or arrange. Replies from a notification still
+    // send, so how a repeated message goes out stays.
+    if (!settings.readOnly) {
+        SettingsGroup(R.string.settings_group_suggestions) {
+            item(R.string.settings_emote_suggestions) { SwitchItem(R.string.settings_emote_suggestions, settings.emoteSuggestions, vm::setEmoteSuggestions, R.string.settings_emote_suggestions_hint) }
+            item(R.string.settings_user_suggestions) { SwitchItem(R.string.settings_user_suggestions, settings.userSuggestions, vm::setUserSuggestions, R.string.settings_user_suggestions_hint) }
+            item(R.string.settings_bot_commands) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_bot_commands)) },
+                    supportingContent = {
+                        val on = settings.botCommands.size
+                        val state = if (on == 0) stringResource(R.string.settings_off)
+                        else stringResource(R.string.settings_bot_commands_on, on, Bot.entries.size)
+                        Text("$BOT_COMMAND_EXAMPLES · $state")
+                    },
+                    trailingContent = { NavChevron() },
+                    colors = transparentItem(),
+                    modifier = Modifier.tileClickable { open(SettingsSubPage.BotCommands) },
+                )
+            }
+            item(R.string.settings_mention_with_at) { SwitchItem(R.string.settings_mention_with_at, settings.mentionWithAt, vm::setMentionWithAt, R.string.settings_mention_with_at_hint) }
         }
-        item(R.string.settings_mention_with_at) { SwitchItem(R.string.settings_mention_with_at, settings.mentionWithAt, vm::setMentionWithAt, R.string.settings_mention_with_at_hint) }
-    }
-    SettingsGroup(R.string.settings_group_input) {
-        item { Box(Modifier.padding(12.dp)) { InputPreview(settings, vm) } }
-        if (BuildStripe.offered) {
-            item(R.string.settings_build_stripe) {
-                SwitchItem(R.string.settings_build_stripe, settings.buildStripe, vm::setBuildStripe, R.string.settings_build_stripe_hint)
+        SettingsGroup(R.string.settings_group_input) {
+            item { Box(Modifier.padding(12.dp)) { InputPreview(settings, vm) } }
+            if (BuildStripe.offered) {
+                item(R.string.settings_build_stripe) {
+                    SwitchItem(R.string.settings_build_stripe, settings.buildStripe, vm::setBuildStripe, R.string.settings_build_stripe_hint)
+                }
             }
         }
     }
