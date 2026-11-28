@@ -202,11 +202,12 @@ fun SendPictureScreen(vm: MainViewModel) {
                         imageLoader = vm.imageLoader,
                         onSuggestion = vm::applyPictureSuggestion,
                         onCancelReply = null,
-                        emotePicker = { modifier ->
+                        emotePicker = { modifier, settled ->
                             ChannelEmotePicker(
                                 vm,
                                 sender.channel,
                                 modifier,
+                                settled,
                                 onPick = { vm.insertInto(sender, it.name) },
                                 onPickEmoji = { vm.insertInto(sender, it.value) },
                             )

@@ -226,12 +226,14 @@ internal fun ChannelEmotePicker(
     vm: MainViewModel,
     channel: String?,
     modifier: Modifier,
+    settled: () -> Boolean,
     onPick: (Emote) -> Unit = vm::insertEmote,
     onPickEmoji: (Emoji) -> Unit = vm::insertEmoji,
 ) {
     val emoteVersion by vm.emoteVersion.collectAsStateWithLifecycle()
     val emotes = remember(channel, emoteVersion) { vm.emotesFor(channel) }
-    val emoji by produceState(emptyList()) { value = vm.emoji() }
+    // Otherwise the picker would build its tabs twice: without emoji in the first frame, then with.
+    val emoji by produceState(vm.emojiReady ?: emptyList()) { value = vm.emoji() }
     val owners = remember(emoteVersion) { vm.emoteOwners() }
     EmotePicker(
         emotes = emotes,
@@ -243,5 +245,6 @@ internal fun ChannelEmotePicker(
         onPickEmoji = onPickEmoji,
         onReload = { vm.reloadEmotes(channel) },
         modifier = modifier,
+        settled = settled,
     )
 }

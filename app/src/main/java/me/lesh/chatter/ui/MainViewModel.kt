@@ -1114,6 +1114,9 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** Every emoji the phone can draw, for the picker. */
     suspend fun emoji(): List<Emoji> = c.emoji.all()
 
+    /** [emoji] without waiting, once they have been read; null before. */
+    val emojiReady: List<Emoji>? get() = c.emoji.ready
+
     /**
      * Mentions the author of [item], in the channel it was written in on a combined chat. False if
      * there is no name or no input to put it in.

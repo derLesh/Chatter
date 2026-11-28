@@ -104,6 +104,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -168,8 +173,9 @@ import androidx.compose.ui.geometry.Size
  * The message input with emote picker, suggestions and reply strip.
  *
  * [emotePicker] opens in place of the keyboard, below the input and as high as the keyboard was,
- * so the message stays in sight while picking; the emote button then brings the keyboard back.
- * Without it the button does nothing, as in a preview.
+ * so the message stays in sight while picking; the emote button then brings the keyboard back,
+ * and pulled down it closes. It is told when it has finished sliding in, so work that can wait
+ * does not take frames from the slide. Without it the button does nothing, as in a preview.
  *
  * On a combined chat [sendChannels] are its channels, and a picture in front of the input shows
  * [sendChannel]; tapping it picks another. Without [onCancelReply] the reply strip cannot be
@@ -214,7 +220,7 @@ fun InputBar(
     imageLoader: ImageLoader,
     onSuggestion: (Suggestion) -> Unit,
     onCancelReply: (() -> Unit)?,
-    emotePicker: (@Composable (Modifier) -> Unit)?,
+    emotePicker: (@Composable (modifier: Modifier, settled: () -> Boolean) -> Unit)?,
     onSend: () -> Unit,
     recentlySent: suspend () -> List<String>,
     onReuseSent: (String) -> Unit,
@@ -487,7 +493,7 @@ fun InputBar(
             stripe = stripe,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).focusRequester(focus),
         )
-        if (emotePicker != null) EmotePanel(emotesOpen, onKeyboardBack = { emotesOpen = false }, content = emotePicker)
+        if (emotePicker != null) EmotePanel(emotesOpen, onClose = { emotesOpen = false }, content = emotePicker)
     }
 }
 
@@ -525,12 +531,20 @@ private const val PANEL_SHARE_SIDEWAYS = 0.5f
 /**
  * The emote picker where the keyboard was. It takes exactly the room the keyboard gives up, so the
  * input above stays put: it grows while the keyboard slides down and shrinks under it when the
- * keyboard comes back (its button, or a tap in the input), and then calls [onKeyboardBack].
- * Opened without a keyboard it slides up on its own.
+ * keyboard comes back (its button, or a tap in the input), and then calls [onClose]. Opened
+ * without a keyboard it slides up on its own.
+ *
+ * Pulled down by its handle, its tabs, or a list already at its top, it follows the finger with
+ * the input and closes once pulled far or flung, as the keyboard would go; a short pull springs
+ * back.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmotePanel(open: Boolean, onKeyboardBack: () -> Unit, content: @Composable (Modifier) -> Unit) {
+private fun EmotePanel(
+    open: Boolean,
+    onClose: () -> Unit,
+    content: @Composable (modifier: Modifier, settled: () -> Boolean) -> Unit,
+) {
     val ime = WindowInsets.ime
     val imeTarget = WindowInsets.imeAnimationTarget
     val navigationBar = WindowInsets.navigationBars
@@ -539,26 +553,73 @@ private fun EmotePanel(open: Boolean, onKeyboardBack: () -> Unit, content: @Comp
     fun sideways() = window.containerSize.run { width > height }
     // What the keyboard lifts the input by: the screen edge padding already covers the bar.
     fun lift(insets: WindowInsets) = (insets.getBottom(density) - navigationBar.getBottom(density)).coerceAtLeast(0)
+    fun fullHeight() = KeyboardHeight.of(sideways()).takeIf { it > 0 }
+        ?: (window.containerSize.height * if (sideways()) PANEL_SHARE_SIDEWAYS else PANEL_SHARE_UPRIGHT).roundToInt()
     LaunchedEffect(Unit) {
         snapshotFlow { lift(imeTarget) }.collect { if (it > 0) KeyboardHeight.record(sideways(), it) }
     }
     val reveal = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(false) }
+    // How far the panel is pulled down, in px.
+    var pulled by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(open) {
         if (open) {
+            pulled = 0f
             shown = true
             launch { if (lift(ime) > 0) reveal.snapTo(1f) else reveal.animateTo(1f) }
             // The keyboard is on its way down now; it counts as back once it heads up again
             // and has arrived.
             snapshotFlow { lift(imeTarget) }.dropWhile { it > 0 }.first { it > 0 }
             snapshotFlow { lift(imeTarget).let { target -> target > 0 && lift(ime) >= target } }.first { it }
-            onKeyboardBack()
+            onClose()
         } else {
-            if (lift(ime) == 0) reveal.animateTo(0f) else reveal.snapTo(0f)
+            // Pulled down it has already slid away.
+            if (lift(ime) == 0 && pulled == 0f) reveal.animateTo(0f) else reveal.snapTo(0f)
             shown = false
         }
     }
+    val settled = remember {
+        derivedStateOf { !reveal.isRunning && reveal.value == 1f && lift(ime) == 0 }
+    }
     if (!shown) return
+
+    val closeAfter = with(density) { 64.dp.toPx() }
+    val closeFaster = with(density) { 800.dp.toPx() }
+    val drag = rememberDraggableState { delta -> pulled = (pulled + delta).coerceIn(0f, fullHeight().toFloat()) }
+    // Through the drag state, so touching it again stops the slide at once.
+    suspend fun letGo(velocity: Float) = drag.drag {
+        val closing = pulled > closeAfter || velocity > closeFaster
+        var last = pulled
+        animate(pulled, if (closing) fullHeight().toFloat() else 0f, initialVelocity = velocity) { value, _ ->
+            dragBy(value - last)
+            last = value
+        }
+        if (closing) onClose()
+    }
+    // The emote lists hand over a pull past their top, and take a push back up only once the
+    // panel is all the way up again. A list's fling stops at its top and leaves the panel be.
+    val pullFromList = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f || pulled == 0f) return Offset.Zero
+                val before = pulled
+                drag.dispatchRawDelta(available.y)
+                return Offset(0f, pulled - before)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                drag.dispatchRawDelta(available.y)
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pulled == 0f) return Velocity.Zero
+                letGo(available.y)
+                return available
+            }
+        }
+    }
     val color = MaterialTheme.colorScheme.surfaceContainerLow
     Box(
         Modifier
@@ -571,14 +632,25 @@ private fun EmotePanel(open: Boolean, onKeyboardBack: () -> Unit, content: @Comp
             // Insets read while measuring, so the keyboard's slide moves the panel without
             // composing the picker again every frame.
             .layout { measurable, constraints ->
-                val full = KeyboardHeight.of(sideways()).takeIf { it > 0 }
-                    ?: (window.containerSize.height * if (sideways()) PANEL_SHARE_SIDEWAYS else PANEL_SHARE_UPRIGHT).roundToInt()
-                val height = ((full - lift(ime)).coerceAtLeast(0) * reveal.value).roundToInt()
+                val full = fullHeight()
+                val height = ((full - lift(ime) - pulled).coerceAtLeast(0f) * reveal.value).roundToInt()
                 val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, full))
                 layout(constraints.maxWidth, height) { placeable.place(0, 0) }
-            },
+            }
+            .nestedScroll(pullFromList)
+            .draggable(drag, Orientation.Vertical, onDragStopped = { letGo(it) }),
     ) {
-        content(Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .padding(top = 8.dp)
+                    .size(width = 32.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                    .align(Alignment.CenterHorizontally),
+            )
+            content(Modifier.fillMaxWidth().weight(1f), settled::value)
+        }
     }
 }
 
