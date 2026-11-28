@@ -612,8 +612,6 @@
     <string name="settings_read_only_hint">Blendet das Eingabefeld aus. Gut, wenn du nur mitliest.</string>
     <string name="settings_emote_suggestions">Emote-Vorschläge</string>
     <string name="settings_emote_suggestions_hint">Schlägt beim Tippen Emotes vor, nach einem Doppelpunkt auch Emoji wie :smile</string>
-    <string name="settings_suggestions_over_chat">Vorschläge über dem Chat</string>
-    <string name="settings_suggestions_over_chat_hint">Legt die Vorschläge über den Chat, statt ihn hochzuschieben</string>
     <string name="settings_user_suggestions">Namensvorschläge</string>
     <string name="settings_user_suggestions_hint">Schlägt Namen aus dem Chat vor</string>
     <string name="settings_bot_commands">Bot-Befehle</string>
@@ -625,8 +623,7 @@
     <string name="settings_mention_with_at">Namen mit @ einfügen</string>
     <string name="settings_mention_with_at_hint">Setzt ein @ vor den Namen</string>
     <string name="settings_group_input">Eingabefeld</string>
-    <string name="settings_reply_card">Antwort-Karte</string>
-    <string name="settings_reply_card_hint">Zeigt über dem Eingabefeld mit Bild, wem du antwortest</string>
+    <string name="settings_group_sending">Senden</string>
     <string name="settings_build_stripe">Build-Streifen</string>
     <string name="settings_build_stripe_hint">Links im Eingabefeld, im Stil des App-Icons</string>
     <string-array name="input_preview_sent">
@@ -1491,14 +1488,8 @@
     <string name="settings_colorful_categories_hint">Gibt jeder Kategorie in den Einstellungen eine eigene Farbe</string>
     <string name="settings_catch_up">Verpasstes zusammenfassen</string>
     <string name="settings_catch_up_hint">Ab 30 neuen Nachrichten fasst Gemini Nano auf dem Handy zusammen, was los war. Google bekommt nur Nutzungszahlen.</string>
-    <string name="settings_send_later">Später senden</string>
-    <string name="settings_send_later_hint">Plane eine Nachricht, z. B. in 5 Minuten oder um 22:00. Im Hintergrund kann sie ein paar Minuten später rausgehen.</string>
-    <string name="settings_send_later_button">So planst du</string>
-    <string name="settings_send_later_button_hint">Ein Knopf neben Senden, oder Senden gedrückt halten</string>
     <string name="settings_send_repeats">Gleiche Nachricht nochmal senden</string>
     <string name="settings_send_repeats_hint">Twitch blockt dieselbe Nachricht zweimal in 30 Sekunden. Chatter fügt ein unsichtbares Leerzeichen ein, damit sie durchgeht.</string>
-    <string name="send_later_own_button">Eigener Knopf</string>
-    <string name="send_later_hold_send">Senden halten</string>
     <string name="send_later">Später senden</string>
     <string name="send_later_in_minutes">In %d Min.</string>
     <string name="send_later_in_hours">In %d Std.</string>
@@ -1507,6 +1498,13 @@
     <string name="send_later_today">Heute um %1$s</string>
     <string name="send_later_tomorrow">Morgen um %1$s</string>
     <string name="send_later_confirm">Für %1$s planen</string>
+    <string name="send_later_planned_in_minutes">Geht %d Min. nach dem Senden raus</string>
+    <string name="send_later_planned_in_hours">Geht %d Std. nach dem Senden raus</string>
+    <string name="send_later_planned_at">Geht um %1$s raus</string>
+    <string name="send_later_change">Andere Zeit wählen</string>
+    <string name="send_later_stop">Nicht später senden</string>
+    <string name="scheduled_title">Geplant</string>
+    <string name="scheduled_menu">Geplant (%1$d)</string>
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Nicht gesendet · %1$s</string>
     <string name="scheduled_drop">Nicht senden</string>

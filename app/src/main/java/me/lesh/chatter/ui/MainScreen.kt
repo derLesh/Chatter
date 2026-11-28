@@ -551,11 +551,10 @@ private fun ChatInput(
         chatModes = chatModes,
         onChatModes = vm::changeChatModes,
         buildStripe = settings.buildStripe,
-        sendLater = sendLater(vm, settings),
-        replyCard = settings.replyCard,
-        replyPictureUrl = if (settings.replyCard) replyPictureUrl(vm) else null,
+        sendLater = sendLater(vm),
+        replyPictureUrl = replyPictureUrl(vm),
         onCoveredHeight = onCoveredHeight,
-        suggestionsOverChat = settings.suggestionsOverChat,
+        suggestionsOverChat = true,
         onPickPicture = pickPicture(vm),
     )
 }
@@ -576,14 +575,16 @@ internal fun replyPictureUrl(vm: MainViewModel): String? {
     return pictures[login]
 }
 
-/** Planning messages for later, as far as [settings] allow, with the ones waiting where the input sends to. */
+/** Planning messages for later, with the ones waiting where the input sends to. */
 @Composable
-internal fun sendLater(vm: MainViewModel, settings: Settings): SendLater {
+internal fun sendLater(vm: MainViewModel): SendLater {
     val scheduled by vm.scheduled.collectAsStateWithLifecycle()
     return SendLater(
-        button = settings.sendLaterButton.takeIf { settings.sendLater },
+        page = vm.shownPage,
         waiting = scheduled.filter { it.channel == vm.sendChannel },
-        onPlan = vm::sendLater,
+        plannedTime = vm.plannedTime,
+        onPlanTime = vm::planInput,
+        onSendPlanned = vm::sendPlanned,
         onTakeBack = vm::takeBackScheduled,
         onDrop = vm::dropScheduled,
     )

@@ -4,9 +4,8 @@ import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,10 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
@@ -36,21 +33,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -59,11 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.ScheduledMessages
-import me.lesh.chatter.settings.SendLaterButton
 import me.lesh.chatter.ui.FormSheet
 import java.time.Instant
 import java.time.LocalDate
@@ -72,25 +60,42 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Sending later (Labs). [button] is how a message is planned, null while the feature is off;
- * [waiting] are the planned messages of the channel the input sends to, shown above it either way,
- * so one planned before turning it off can still be dropped.
+ * When the message being written goes out: [In] counts from when Send is tapped, [At] is a set
+ * moment, in ms since the epoch.
+ */
+sealed interface PlannedTime {
+    data class In(val minutes: Int) : PlannedTime
+    data class At(val time: Long) : PlannedTime
+
+    fun sendAt(now: Long): Long = when (this) {
+        is In -> now + minutes * 60_000L
+        is At -> time
+    }
+}
+
+/**
+ * Sending later on [page], the page the input belongs to. [waiting] are the planned messages of the
+ * channel the input sends to;
+ * [plannedTime] is when the input goes out while it is written for later, set by [onPlanTime].
+ * [onSendPlanned] plans it, and is false when that time has passed.
  */
 class SendLater(
-    val button: SendLaterButton?,
+    val page: String?,
     val waiting: List<ScheduledMessage>,
-    val onPlan: (sendAt: Long) -> Unit,
+    val plannedTime: PlannedTime?,
+    val onPlanTime: (PlannedTime?) -> Unit,
+    val onSendPlanned: () -> Boolean,
     val onTakeBack: (ScheduledMessage) -> Unit,
     val onDrop: (ScheduledMessage) -> Unit,
 )
 
 /**
- * Picks when [text] goes out: a tap on "in 5 min" plans it at once, a time of day takes the
- * button at the bottom. The time counts from the tap, not from when the sheet is gone.
+ * Picks when the message being written goes out: a tap on "in 5 min" takes that at once, a time
+ * of day takes the button at the bottom.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SendLaterSheet(text: String, onPlan: (sendAt: Long) -> Unit, onDismiss: () -> Unit) {
+internal fun SendLaterSheet(onPick: (PlannedTime) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val zone = remember { ZoneId.systemDefault() }
     // Moves on with each minute, so "Today at 10:00" turns into "Tomorrow" before the button plans that.
@@ -110,9 +115,8 @@ internal fun SendLaterSheet(text: String, onPlan: (sendAt: Long) -> Unit, onDism
     FormSheet(
         title = stringResource(R.string.send_later),
         confirmLabel = stringResource(R.string.send_later_confirm, clock),
-        onConfirm = { onPlan(sendAt) },
+        onConfirm = { onPick(PlannedTime.At(sendAt)) },
         onDismiss = onDismiss,
-        text = text,
     ) { finish ->
         item(key = "soon") {
             SheetHeading(stringResource(R.string.send_later_soon))
@@ -125,10 +129,7 @@ internal fun SendLaterSheet(text: String, onPlan: (sendAt: Long) -> Unit, onDism
             ) {
                 SOON_MINUTES.forEach { minutes ->
                     AssistChip(
-                        onClick = {
-                            val at = System.currentTimeMillis() + minutes * 60_000L
-                            finish { onPlan(at) }
-                        },
+                        onClick = { finish { onPick(PlannedTime.In(minutes)) } },
                         label = {
                             Text(
                                 if (minutes < 60) stringResource(R.string.send_later_in_minutes, minutes)
@@ -219,45 +220,57 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
     }
 }
 
-/** The opening of the planning sheet, next to Send. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Above the input while writing a message for later: when it will go out. A tap picks another
+ * time, the X makes it a message that goes out right away.
+ */
 @Composable
-internal fun SendLaterIconButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
-        Icon(painterResource(R.drawable.ic_schedule_send), contentDescription = stringResource(R.string.send_later))
+internal fun PlannedTimeBar(time: PlannedTime, onChange: () -> Unit, onStop: () -> Unit) {
+    val label = when (time) {
+        is PlannedTime.In ->
+            if (time.minutes < 60) stringResource(R.string.send_later_planned_in_minutes, time.minutes)
+            else stringResource(R.string.send_later_planned_in_hours, time.minutes / 60)
+        is PlannedTime.At -> stringResource(R.string.send_later_planned_at, plannedClock(time.time))
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        // A card like the reply's, so it reads on top of the chat.
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClickLabel = stringResource(R.string.send_later_change), onClick = onChange)
+            .padding(start = 12.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_schedule_send),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onStop) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.send_later_stop))
+        }
     }
 }
 
-/**
- * Runs [onHold] when the finger stays down, and keeps that press from also sending: the rest of it
- * is consumed before the button underneath sees it. Works on a disabled button too, so a message
- * can be planned during slow mode's countdown. TalkBack offers no long press on a disabled
- * button, so it gets a custom action instead, which works in both states.
- */
+/** The time alone today, with the date on any other day; to the minute, as it was picked. */
 @Composable
-internal fun Modifier.holdToSendLater(enabled: Boolean, onHold: () -> Unit): Modifier {
-    if (!enabled) return this
-    val hold by rememberUpdatedState(onHold)
-    val haptics = LocalHapticFeedback.current
-    val label = stringResource(R.string.send_later)
-    return semantics { customActions = listOf(CustomAccessibilityAction(label) { hold(); true }) }
-        .pointerInput(Unit) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                var letGo = false
-                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                    waitForUpOrCancellation(PointerEventPass.Initial)
-                    letGo = true
-                }
-                if (letGo) return@awaitEachGesture
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                hold()
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    event.changes.forEach { it.consume() }
-                } while (event.changes.any { it.pressed })
-            }
-        }
+private fun plannedClock(sendAt: Long): String {
+    val context = LocalContext.current
+    val zone = ZoneId.systemDefault()
+    val at = Instant.ofEpochMilli(sendAt).atZone(zone)
+    return clockFormat(context, if (at.toLocalDate() == LocalDate.now(zone)) "hm" else "dMMMhm").format(at)
 }
 
 /** The time alone today, with the date on any other day; to the second, as it goes out to the millisecond. */

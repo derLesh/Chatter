@@ -14,6 +14,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -143,8 +144,8 @@ import me.lesh.chatter.chat.ChatModes
 import me.lesh.chatter.chat.ChatRestriction
 import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.chat.RoomState
+import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.SendLimits
-import me.lesh.chatter.settings.SendLaterButton
 import me.lesh.chatter.ui.Suggestion
 import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.channels.formatMinutes
@@ -180,8 +181,8 @@ import androidx.compose.ui.geometry.Size
  * On a combined chat [sendChannels] are its channels, and a picture in front of the input shows
  * [sendChannel]; tapping it picks another. Without [onCancelReply] the reply strip cannot be
  * closed, as in a conversation. Each increment of [replyStarts] opens the keyboard; the reply
- * itself cannot signal that, since it also returns with a page's draft. With [replyCard] the
- * strip is a card with [replyPictureUrl], the picture of the person answered, if known.
+ * itself cannot signal that, since it also returns with a page's draft. The reply shows as a card
+ * with [replyPictureUrl], the picture of the person answered, if known.
  * [onCoveredHeight] gets the input's height without the reply, which floats over the chat instead
  * of pushing it up.
  *
@@ -200,8 +201,9 @@ import androidx.compose.ui.geometry.Size
  * [menuOverChat] it pushes up what is above, for a place that would cut off what lies outside the
  * input.
  *
- * With [sendLater] a message can be planned to go out later, and the planned ones show above the
- * input.
+ * With [sendLater] the menu offers sending later, and the dots stay while typing for it. Once a
+ * time is picked the field is outlined and Send plans the message instead of sending it. The
+ * planned messages open as a panel from the menu; only failed ones show above the input.
  *
  * With [suggestionsOverChat] the suggestions take no room: they slide up above the input, over
  * the chat, so a chat that makes room for the input does not move while typing.
@@ -237,7 +239,6 @@ fun InputBar(
     onChatModes: (RoomState) -> Unit = {},
     sendLater: SendLater? = null,
     buildStripe: Boolean = false,
-    replyCard: Boolean = false,
     replyPictureUrl: String? = null,
     onCoveredHeight: ((Int) -> Unit)? = null,
     suggestionsOverChat: Boolean = false,
@@ -281,14 +282,40 @@ fun InputBar(
     val length = remember(value.text, attachedLength) { SendLimits.length(value.text) + attachedLength }
     val tooLong = length > SendLimits.MAX_LENGTH
     val canSend = enabled && (value.text.isNotBlank() || attachedLength > 0) && !tooLong && waitLeft == 0 && timeoutLeft == 0L
+    val plannedTime = sendLater?.plannedTime
+    val planning = plannedTime != null
     // Slow mode and a timeout end, so a message can be planned for after them.
-    val canPlan = sendLater?.button != null && enabled && value.text.isNotBlank() && !tooLong
-    var planning by rememberSaveable { mutableStateOf(false) }
-    if (planning) {
-        SendLaterSheet(value.text.trim(), onPlan = { sendLater?.onPlan(it) }, onDismiss = { planning = false })
+    val canPlan = planning && enabled && value.text.isNotBlank() && !tooLong
+    // The page and channel the time is being picked for: a change of either meanwhile closes the
+    // picker, so the time never lands on another message.
+    val pickingFor = "${sendLater?.page}/$sendChannel"
+    var choosingTimeFor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(pickingFor) { if (choosingTimeFor != pickingFor) choosingTimeFor = null }
+    val chooseTime = { choosingTimeFor = pickingFor }
+    val send = {
+        if (sendLater != null && planning) {
+            // The time of day picked has passed: rather than send at once, ask for another.
+            if (!sendLater.onSendPlanned()) chooseTime()
+        } else {
+            onSend()
+        }
+    }
+    if (choosingTimeFor != null) {
+        SendLaterSheet(
+            onPick = {
+                sendLater?.onPlanTime(it)
+                focus.requestFocus()
+                keyboard?.show()
+            },
+            onDismiss = { choosingTimeFor = null },
+        )
     }
     // Something attached counts as typed: the field is then about that message.
-    val offersMenu = value.text.isEmpty() && attachedLength == 0
+    val typed = value.text.isNotEmpty() || attachedLength > 0
+    val waiting = sendLater?.waiting.orEmpty()
+    val offersMenu = !typed || sendLater != null
+    // Offline the planned messages can still be dropped before they go out on reconnecting.
+    val menuUsable = enabled || waiting.isNotEmpty()
     val scope = rememberCoroutineScope()
     // One panel at a time above the input, so the chat keeps its room.
     var openPanel by remember { mutableStateOf<InputPanel?>(null) }
@@ -299,6 +326,7 @@ fun InputBar(
     val menuOpenings = remember { intArrayOf(0) }
     val recentOpen = openPanel == InputPanel.RecentlySent
     val modesOpen = openPanel == InputPanel.ChatModes
+    val scheduledOpen = openPanel == InputPanel.Scheduled
     var recent by remember { mutableStateOf(emptyList<String>()) }
     val openRecent = {
         // Loaded before opening, so the panel unfolds at its final height; unless the menu was
@@ -313,14 +341,22 @@ fun InputBar(
         }
         Unit
     }
-    // Typing takes the dots away, and what the panels show belongs to the channel the input sends to.
-    LaunchedEffect(offersMenu, enabled) {
-        if (openPanel != null && (!offersMenu || !enabled)) openPanel = null
+    // Typing changes or takes away the menu, and what the panels show belongs to the channel the
+    // input sends to.
+    LaunchedEffect(typed) { openPanel = null }
+    LaunchedEffect(offersMenu, menuUsable) {
+        if (openPanel != null && (!offersMenu || !menuUsable)) openPanel = null
+    }
+    LaunchedEffect(enabled) {
+        if (!enabled && (recentOpen || modesOpen)) openPanel = null
     }
     LaunchedEffect(sendChannel) { openPanel = null }
     val offersModes = chatModes != null
     LaunchedEffect(offersModes) {
         if (modesOpen && !offersModes) openPanel = null
+    }
+    LaunchedEffect(waiting.isEmpty()) {
+        if (scheduledOpen && waiting.isEmpty()) openPanel = null
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
@@ -349,9 +385,12 @@ fun InputBar(
             InputMenu(
                 onPickPicture = onPickPicture?.let { pick ->
                     { if (openPanel == InputPanel.Menu) { openPanel = null; pick() } }
-                },
-                onRecentlySent = { if (openPanel == InputPanel.Menu) openRecent() },
-                onChatModes = { if (openPanel == InputPanel.Menu) openPanel = InputPanel.ChatModes }.takeIf { offersModes },
+                }.takeIf { !typed && enabled },
+                onRecentlySent = { if (openPanel == InputPanel.Menu) openRecent() }.takeIf { !typed && enabled },
+                onChatModes = { if (openPanel == InputPanel.Menu) openPanel = InputPanel.ChatModes }.takeIf { offersModes && !typed && enabled },
+                onSendLater = { if (openPanel == InputPanel.Menu) { openPanel = null; chooseTime() } }.takeIf { sendLater != null && enabled },
+                scheduled = waiting.size,
+                onScheduled = { if (openPanel == InputPanel.Menu) openPanel = InputPanel.Scheduled },
                 modifier = Modifier.onGloballyPositioned { menuAnchor.menu = it },
             )
         }
@@ -375,24 +414,38 @@ fun InputBar(
         AnimatedVisibility(modesOpen) {
             ChatModesPanel(chatModes ?: RoomState(), onChatModes, onClose = { openPanel = null })
         }
-        if (sendLater != null && sendLater.waiting.isNotEmpty()) {
+        AnimatedVisibility(scheduledOpen) {
+            ScheduledPanel(
+                waiting,
+                canTakeBack = value.text.isBlank(),
+                onTakeBack = { sendLater?.onTakeBack(it) },
+                onDrop = { sendLater?.onDrop(it) },
+                onClose = { openPanel = null },
+            )
+        }
+        val failed = waiting.filter { it.failed }
+        if (failed.isNotEmpty()) {
             // Two and a half strips at most: the cut one shows there are more to scroll to.
             Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
-                sendLater.waiting.forEach { message ->
+                failed.forEach { message ->
                     ScheduledBar(
                         message,
                         canTakeBack = value.text.isBlank(),
-                        onTakeBack = { sendLater.onTakeBack(message) },
-                        onDrop = { sendLater.onDrop(message) },
+                        onTakeBack = { sendLater?.onTakeBack(message) },
+                        onDrop = { sendLater?.onDrop(message) },
                     )
                 }
             }
         }
         // Always there, so the reply's height goes back to zero once it has slid away.
         Box(Modifier.onSizeChanged { replyHeight[0] = it.height }) {
-            RisingFromInput(replyTo) { item ->
-                if (replyCard) ReplyCard(item, replyPictureUrl, imageLoader, onCancelReply)
-                else ReplyBar(item, onCancelReply)
+            Column {
+                RisingFromInput(plannedTime) { time ->
+                    PlannedTimeBar(time, onChange = chooseTime, onStop = { sendLater?.onPlanTime(null) })
+                }
+                RisingFromInput(replyTo) { item ->
+                    ReplyCard(item, replyPictureUrl, imageLoader, onCancelReply)
+                }
             }
         }
         val leadingButtons = @Composable {
@@ -439,47 +492,39 @@ fun InputBar(
             }
             openPanel = if (openPanel == null) InputPanel.Menu else null
         }
-        val trailing: (@Composable () -> Unit)? = if (offersMenu) {
-            { MenuDots(openPanel != null, enabled, toggleMenu, Modifier.onGloballyPositioned { menuAnchor.dots = it }) }
-        } else if (timeoutLeft > 0 && value.text.isNotEmpty()) {
-            // The placeholder is gone once something is typed; the timeout stays in sight here.
+        val showsTimeout = timeoutLeft > 0 && value.text.isNotEmpty()
+        val showsCounter = length >= SendLimits.COUNTER_FROM
+        val trailing: (@Composable () -> Unit)? = if (!offersMenu && !showsTimeout && !showsCounter) null else {
             {
-                Text(
-                    timeLeft(timeoutLeft),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(end = 12.dp),
-                )
-            }
-        } else if (length < SendLimits.COUNTER_FROM) null else {
-            {
-                val left = SendLimits.MAX_LENGTH - length
-                val said = if (tooLong) pluralStringResource(R.plurals.characters_too_many, -left, -left)
-                else pluralStringResource(R.plurals.characters_left, left, left)
-                Text(
-                    "$left",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (tooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { contentDescription = said },
-                )
-            }
-        }
-        val sendButton = @Composable { modifier: Modifier ->
-            val hold = canPlan && sendLater?.button == SendLaterButton.HoldSend
-            if (canPlan && sendLater?.button == SendLaterButton.OwnButton) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = modifier,
-                ) {
-                    SendLaterIconButton(onClick = { planning = true })
-                    SendButton(canSend, waitLeft, onSend)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showsTimeout) {
+                        // The placeholder is gone once something is typed; the timeout stays in sight here.
+                        Text(
+                            timeLeft(timeoutLeft),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(end = if (offersMenu) 0.dp else 12.dp),
+                        )
+                    } else if (showsCounter) {
+                        val left = SendLimits.MAX_LENGTH - length
+                        val said = if (tooLong) pluralStringResource(R.plurals.characters_too_many, -left, -left)
+                        else pluralStringResource(R.plurals.characters_left, left, left)
+                        Text(
+                            "$left",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (tooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.semantics { contentDescription = said },
+                        )
+                    }
+                    if (offersMenu) {
+                        MenuDots(openPanel != null, menuUsable, toggleMenu, Modifier.onGloballyPositioned { menuAnchor.dots = it })
+                    }
                 }
-            } else {
-                SendButton(canSend, waitLeft, onSend, modifier.holdToSendLater(hold) { planning = true })
             }
         }
         val keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send)
-        val keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() })
+        val sendable = if (planning) canPlan else canSend
+        val keyboardActions = KeyboardActions(onSend = { if (sendable) send() })
         InputField(
             value = value,
             onValueChange = onValueChange,
@@ -489,8 +534,9 @@ fun InputBar(
             placeholder = placeholder,
             leadingButtons = leadingButtons,
             trailing = trailing,
-            sendButton = { sendButton(Modifier) },
+            sendButton = { SendButton(sendable, if (planning) 0 else waitLeft, planning, send) },
             stripe = stripe,
+            outlined = planning,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).focusRequester(focus),
         )
         if (emotePicker != null) EmotePanel(emotesOpen, onClose = { emotesOpen = false }, content = emotePicker)
@@ -670,6 +716,7 @@ private fun InputField(
     trailing: (@Composable () -> Unit)?,
     sendButton: @Composable () -> Unit,
     stripe: Boolean,
+    outlined: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -694,6 +741,7 @@ private fun InputField(
                     .clip(RoundedCornerShape(24.dp))
                     .background(fieldColor)
                     .buildStripe(stripe, fieldColor)
+                    .then(if (outlined) Modifier.border(2.dp, colors.primary, RoundedCornerShape(24.dp)) else Modifier)
                     .padding(horizontal = 4.dp),
             ) {
                 Row(
@@ -718,10 +766,13 @@ private fun InputField(
     )
 }
 
-/** Filled once there is something to send, and squarer while pressed (Expressive). */
+/**
+ * Filled once there is something to send, and squarer while pressed (Expressive). While [planning]
+ * it shows the clock of sending later.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SendButton(canSend: Boolean, waitLeft: Int, onSend: () -> Unit, modifier: Modifier = Modifier) {
+private fun SendButton(canSend: Boolean, waitLeft: Int, planning: Boolean, onSend: () -> Unit, modifier: Modifier = Modifier) {
     FilledIconButton(
         onClick = onSend,
         shapes = IconButtonDefaults.shapes(),
@@ -743,13 +794,15 @@ private fun SendButton(canSend: Boolean, waitLeft: Int, onSend: () -> Unit, modi
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.semantics { contentDescription = wait },
             )
+        } else if (planning) {
+            Icon(painterResource(R.drawable.ic_schedule_send), contentDescription = stringResource(R.string.send_later))
         } else {
             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.send))
         }
     }
 }
 
-private enum class InputPanel { Menu, RecentlySent, ChatModes }
+private enum class InputPanel { Menu, RecentlySent, ChatModes, Scheduled }
 
 /** Opens the [InputMenu], and closes it or the panel picked from it. */
 @Composable
@@ -817,19 +870,28 @@ private fun GrowingFromDots(visible: Boolean, dots: Offset, overChat: Boolean, c
     }
 }
 
-/** What the input does besides typing, side by side as round buttons; left out when not given. */
+/**
+ * What the input does besides typing, side by side as round buttons; left out when not given. The
+ * planned messages are only there while there are any, [scheduled] of them.
+ */
 @Composable
 private fun InputMenu(
     onPickPicture: (() -> Unit)?,
-    onRecentlySent: () -> Unit,
+    onRecentlySent: (() -> Unit)?,
     onChatModes: (() -> Unit)?,
+    onSendLater: (() -> Unit)?,
+    scheduled: Int,
+    onScheduled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     InputPanelSurface(title = null, onClose = null, modifier) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            if (onPickPicture != null) MenuEntry(R.drawable.ic_image, R.string.input_pick_picture, onPickPicture, Modifier.weight(1f, fill = false))
-            MenuEntry(R.drawable.ic_history, R.string.recently_sent, onRecentlySent, Modifier.weight(1f, fill = false))
-            if (onChatModes != null) MenuEntry(R.drawable.ic_shield, R.string.chat_modes, onChatModes, Modifier.weight(1f, fill = false))
+            val entry = Modifier.weight(1f, fill = false)
+            if (onPickPicture != null) MenuEntry(R.drawable.ic_image, stringResource(R.string.input_pick_picture), onPickPicture, entry)
+            if (onRecentlySent != null) MenuEntry(R.drawable.ic_history, stringResource(R.string.recently_sent), onRecentlySent, entry)
+            if (onSendLater != null) MenuEntry(R.drawable.ic_schedule_send, stringResource(R.string.send_later), onSendLater, entry)
+            if (scheduled > 0) MenuEntry(R.drawable.ic_schedule, stringResource(R.string.scheduled_menu, scheduled), onScheduled, entry)
+            if (onChatModes != null) MenuEntry(R.drawable.ic_shield, stringResource(R.string.chat_modes), onChatModes, entry)
         }
     }
 }
@@ -839,7 +901,7 @@ private fun InputMenu(
  * the width here, instead of pushing the last one out.
  */
 @Composable
-private fun MenuEntry(icon: Int, label: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun MenuEntry(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
@@ -858,7 +920,7 @@ private fun MenuEntry(icon: Int, label: Int, onClick: () -> Unit, modifier: Modi
             Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
         }
         Text(
-            stringResource(label),
+            label,
             style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -1039,6 +1101,25 @@ private fun ModeChip(label: Int, on: Boolean, onChange: (Boolean) -> Unit) {
             { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
         } else null,
     )
+}
+
+/** The messages planned in the channel the input sends to, to take one back or drop it. */
+@Composable
+private fun ScheduledPanel(
+    messages: List<ScheduledMessage>,
+    canTakeBack: Boolean,
+    onTakeBack: (ScheduledMessage) -> Unit,
+    onDrop: (ScheduledMessage) -> Unit,
+    onClose: () -> Unit,
+) {
+    InputPanelSurface(R.string.scheduled_title, onClose) {
+        // Four and a half at most: the cut one shows there are more to scroll to.
+        Column(Modifier.heightIn(max = 216.dp).verticalScroll(rememberScrollState())) {
+            messages.forEach { message ->
+                ScheduledBar(message, canTakeBack, onTakeBack = { onTakeBack(message) }, onDrop = { onDrop(message) })
+            }
+        }
+    }
 }
 
 /** The user's last messages, one line each, to send one of them again. */
@@ -1366,33 +1447,9 @@ private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, 
     }
 }
 
-@Composable
-private fun ReplyBar(item: ChatItem, onCancel: (() -> Unit)?) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .padding(start = 12.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.replying_to, item.displayName ?: item.login.orEmpty(), item.text),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (onCancel != null) IconButton(onClick = onCancel) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
-        } else Spacer(Modifier.height(48.dp))
-    }
-}
-
 /**
  * Who the message being written answers, as a card: the person's picture, "Replying to name" and
- * what they wrote. Two lines, so it takes barely more room than the strip it replaces; a tap shows
- * a longer message whole.
+ * what they wrote, in two lines; a tap shows a longer message whole.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

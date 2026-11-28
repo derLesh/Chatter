@@ -13,6 +13,7 @@ import me.lesh.chatter.chat.Refusal
 import me.lesh.chatter.chat.SavedReply
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.ui.chat.PlannedTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -49,6 +50,12 @@ internal class Composer(
         private set
 
     /**
+     * When the input goes out while it is written for later; null sends it right away. It stays
+     * with its page's draft, so it never carries over to another page's message.
+     */
+    var plannedTime by mutableStateOf<PlannedTime?>(null)
+
+    /**
      * Number of replies started. The input opens the keyboard for each new one, but not for a reply
      * restored with its page's draft.
      */
@@ -67,7 +74,7 @@ internal class Composer(
         private set
 
     /** The page on screen: a channel or a combined chat key. */
-    var shownPage: String? = null
+    var shownPage by mutableStateOf<String?>(null)
         private set
 
     /** The channels of [shownPage]: one, or all channels of the combined chat. */
@@ -129,12 +136,13 @@ internal class Composer(
     /** Stores the input under [from] and restores the draft of [to]. */
     private fun swapDraft(from: String?, to: String?) {
         if (from != null) {
-            val left = Draft(input, replyTo)
+            val left = Draft(input, replyTo, plannedTime)
             if (left.isEmpty) drafts.remove(from) else drafts[from] = left
         }
         val draft = to?.let(drafts::remove)
         input = draft?.input ?: TextFieldValue("")
         replyTo = draft?.replyTo
+        plannedTime = draft?.plannedTime
         draftPages = drafts.keys.toSet()
     }
 
@@ -159,6 +167,9 @@ internal class Composer(
     }
 
     fun send() {
+        // A message written for later only goes out through planning, even if a tap raced the page
+        // that carries the time onto the screen.
+        if (plannedTime != null) return
         val channel = sendChannel ?: return
         val page = shownPage ?: return
         if (!sendingPages.add(page)) return
@@ -219,8 +230,11 @@ internal class Composer(
             input = restored
             if (replyTo == null) replyTo = refused.replyTo
             onInputReplaced()
-        } else if (refused.page !in drafts) {
-            drafts[refused.page] = Draft(restored, refused.replyTo)
+        } else {
+            // A time picked there with nothing typed yet takes the message, as the input on screen does.
+            val waiting = drafts[refused.page]
+            if (waiting != null && (waiting.input.text.isNotBlank() || waiting.replyTo != null)) return
+            drafts[refused.page] = Draft(restored, refused.replyTo, waiting?.plannedTime)
             draftPages = drafts.keys.toSet()
         }
     }
@@ -239,6 +253,7 @@ internal class Composer(
             val draft = shownPage?.let(drafts::remove)
             input = draft?.input ?: TextFieldValue("")
             replyTo = draft?.replyTo?.takeIf { it.channel in shownChannels }
+            plannedTime = draft?.plannedTime
             replyTo?.let { sendChannel = it.channel }
             draftPages = drafts.keys.toSet()
         }
@@ -248,7 +263,7 @@ internal class Composer(
     /** The drafts of [account], the input on screen included. */
     private fun allDrafts(): Map<String, Draft> {
         val all = HashMap(drafts)
-        val current = Draft(input, replyTo)
+        val current = Draft(input, replyTo, plannedTime)
         shownPage?.let { if (!current.isEmpty) all[it] = current }
         return all
     }
@@ -289,17 +304,23 @@ internal class SavedDrafts(
     val sendChannels: Map<String, String> = emptyMap(),
 )
 
-/** A [Draft] as text. Of an answered message only what the reply strip and Twitch need. */
+/**
+ * A [Draft] as text. Of an answered message only what the reply strip and Twitch need; of a planned
+ * time either the minutes after sending or the moment, in ms since the epoch.
+ */
 @Serializable
 internal class SavedDraft(
     val text: String,
     val selectionStart: Int = text.length,
     val selectionEnd: Int = selectionStart,
     val reply: SavedReply? = null,
+    val plannedInMinutes: Int? = null,
+    val plannedAt: Long? = null,
 ) {
     fun toDraft() = Draft(
         TextFieldValue(text, TextRange(selectionStart.coerceIn(0, text.length), selectionEnd.coerceIn(0, text.length))),
         reply?.toItem(),
+        plannedInMinutes?.let(PlannedTime::In) ?: plannedAt?.let(PlannedTime::At),
     )
 
     companion object {
@@ -308,6 +329,8 @@ internal class SavedDraft(
             selectionStart = draft.input.selection.start,
             selectionEnd = draft.input.selection.end,
             reply = draft.replyTo?.let(SavedReply::of),
+            plannedInMinutes = (draft.plannedTime as? PlannedTime.In)?.minutes,
+            plannedAt = (draft.plannedTime as? PlannedTime.At)?.time,
         )
     }
 }

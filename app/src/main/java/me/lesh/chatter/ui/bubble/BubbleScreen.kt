@@ -157,10 +157,9 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                         ?.let { roomStates[it] ?: RoomState() },
                     onChatModes = vm::changeChatModes,
                     buildStripe = settings.buildStripe,
-                    sendLater = sendLater(vm, settings),
-                    replyCard = settings.replyCard,
-                    replyPictureUrl = if (settings.replyCard) replyPictureUrl(vm) else null,
-                    suggestionsOverChat = settings.suggestionsOverChat,
+                    sendLater = sendLater(vm),
+                    replyPictureUrl = replyPictureUrl(vm),
+                    suggestionsOverChat = true,
                 )
             }
             Box(Modifier.weight(1f)) {

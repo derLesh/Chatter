@@ -1,0 +1,1 @@
+patch: Always show the reply card and the suggestions over the chat, without a setting for them

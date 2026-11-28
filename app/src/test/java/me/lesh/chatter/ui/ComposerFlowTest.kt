@@ -6,6 +6,7 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.ReplyInfo
 import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.ui.chat.PlannedTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -248,5 +249,56 @@ class ComposerFlowTest {
         assertEquals("forsen is", after.input.text)
         assertEquals("q1", after.replyTo?.id)
         assertEquals(Fixture.XQC, after.sendChannel)
+    }
+
+    @Test
+    fun aPlannedTimeStaysWithItsPage() {
+        showChannel(Fixture.FORSEN)
+        composer.plannedTime = PlannedTime.In(5)
+        type("later in forsen")
+        showChannel(Fixture.XQC)
+        assertNull(composer.plannedTime)
+
+        showChannel(Fixture.FORSEN)
+        assertEquals(PlannedTime.In(5), composer.plannedTime)
+    }
+
+    @Test
+    fun aPlannedTimeComesBackAfterTheProcessEnds() {
+        showChannel(Fixture.FORSEN)
+        composer.plannedTime = PlannedTime.At(1_800_000_000_000)
+        type("at a time")
+        showChannel(Fixture.XQC)
+        composer.plannedTime = PlannedTime.In(10)
+        type("in ten")
+        val saved = composer.save()!!
+
+        val after = Composer(scope, outbox)
+        after.restore(saved)
+        after.show(Fixture.XQC, listOf(Fixture.XQC))
+        after.useAccount("me", setOf("me"))
+        assertEquals(PlannedTime.In(10), after.plannedTime)
+        after.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
+        assertEquals(PlannedTime.At(1_800_000_000_000), after.plannedTime)
+    }
+
+    @Test
+    fun aTimePickedBeforeTypingWaitsWithItsPage() {
+        showChannel(Fixture.FORSEN)
+        composer.plannedTime = PlannedTime.In(5)
+        showChannel(Fixture.XQC)
+        showChannel(Fixture.FORSEN)
+        assertEquals(PlannedTime.In(5), composer.plannedTime)
+    }
+
+    @Test
+    fun aMessageWrittenForLaterIsNeverSentAtOnce() {
+        showChannel(Fixture.FORSEN)
+        composer.plannedTime = PlannedTime.In(5)
+        type("later")
+        composer.send()
+        scope.runCurrent()
+        assertEquals(0, outbox.sending.size)
+        assertEquals("later", composer.input.text)
     }
 }
