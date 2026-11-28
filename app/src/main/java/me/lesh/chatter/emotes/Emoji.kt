@@ -73,7 +73,10 @@ object EmojiCatalog {
  */
 class EmojiRepository(private val context: Context) {
     private val lock = Mutex()
-    private var loaded: List<Emoji>? = null
+    @Volatile private var loaded: List<Emoji>? = null
+
+    /** The emoji if [all] has read them already, so a screen opened again has them in its first frame. */
+    val ready: List<Emoji>? get() = loaded
 
     suspend fun all(): List<Emoji> = lock.withLock {
         loaded ?: withContext(Dispatchers.IO) {

@@ -27,6 +27,8 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
@@ -132,13 +134,13 @@ private class PickerTab(
 }
 
 /**
- * Bottom sheet with tabs, tapped or swiped: recently used, then one per provider with channel
+ * Emotes in tabs, tapped or swiped: recently used, then one per provider with channel
  * emotes first, then emoji in their groups. Twitch emotes are grouped by channel, Twitch's own
  * last, and emoji by group, each with a column to jump between them; [owners] names the channels.
  * Below the emotes, [onReload] loads them again.
  *
  * It opens in place of the keyboard, below the input (see [InputBar]), so the message stays in
- * sight while picking.
+ * sight while picking. The tabs besides the first are built once it has [settled] there.
  */
 @Composable
 fun EmotePicker(
@@ -151,33 +153,9 @@ fun EmotePicker(
     onPickEmoji: (Emoji) -> Unit,
     onReload: suspend () -> Unit,
     modifier: Modifier = Modifier,
+    settled: () -> Boolean = { true },
 ) {
-    val tabs = remember(emotes, owners, emoji, recent) {
-        val byName = emotes.associateBy { it.name }
-        val emojiByValue = emoji.associateBy { it.value }
-        val sorted = compareByDescending<Emote> { it.isChannel }.thenBy { it.name.lowercase() }
-        fun provider(p: EmoteProvider) = emotes.filter { it.provider == p }.sortedWith(sorted).map { PickerItem.EmoteItem(it) }
-        listOf(
-            PickerTab.plain(
-                R.string.emotes_recent,
-                recent.mapNotNull { name ->
-                    byName[name]?.let { PickerItem.EmoteItem(it) } ?: emojiByValue[name]?.let { PickerItem.EmojiItem(it) }
-                },
-            ),
-            twitchTab(emotes.filter { it.provider == EmoteProvider.Twitch }, owners),
-            PickerTab.plain(R.string.emotes_7tv, provider(EmoteProvider.SevenTv)),
-            PickerTab.plain(R.string.emotes_bttv, provider(EmoteProvider.Bttv)),
-            PickerTab.plain(R.string.emotes_ffz, provider(EmoteProvider.Ffz)),
-            PickerTab(
-                R.string.emoji,
-                emoji.groupBy { it.group }.map { (group, list) ->
-                    PickerSection("g:" + group.name, SectionTitle.EmojiGroupTitle(group), list.map { PickerItem.EmojiItem(it) })
-                },
-                reloadable = false,
-                sideColumn = true,
-            ),
-        )
-    }
+    val tabs = remember(emotes, owners, emoji, recent) { pickerTabs(emotes, owners, emoji, recent) }
     val pager = rememberPagerState(initialPage = if (recent.isEmpty()) 1 else 0) { tabs.size }
     var reloading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -193,9 +171,11 @@ fun EmotePicker(
     }
 
     // A page costs several frames the first time it is built, which a swipe would show as a
-    // stutter. So once the first page shows, the others are built one per frame and kept.
+    // stutter. So the others are built one per frame and kept, but only once the picker has
+    // finished sliding in: built during the slide, they would make the slide stutter instead.
     var pagesKept by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
+        snapshotFlow(settled).first { it }
         while (pagesKept < tabs.lastIndex) {
             withFrameNanos {}
             pagesKept++
@@ -234,6 +214,55 @@ fun EmotePicker(
             PickerPage(tabs[page], reloading, reload, imageLoader, onPick, onPickEmoji)
         }
     }
+}
+
+/**
+ * The tabs last built and what they were built from: the picker opens anew each time, and sorting
+ * a channel's emotes again would take frames from its slide.
+ */
+private var builtTabs: Pair<List<Any>, List<PickerTab>>? = null
+
+private fun pickerTabs(
+    emotes: List<Emote>,
+    owners: Map<String, EmoteOwner>,
+    emoji: List<Emoji>,
+    recent: List<String>,
+): List<PickerTab> {
+    val from = listOf(emotes, owners, emoji, recent)
+    builtTabs?.let { (builtFrom, tabs) -> if (builtFrom == from) return tabs }
+    return buildTabs(emotes, owners, emoji, recent).also { builtTabs = from to it }
+}
+
+private fun buildTabs(
+    emotes: List<Emote>,
+    owners: Map<String, EmoteOwner>,
+    emoji: List<Emoji>,
+    recent: List<String>,
+): List<PickerTab> {
+    val byName = emotes.associateBy { it.name }
+    val emojiByValue = emoji.associateBy { it.value }
+    val sorted = compareByDescending<Emote> { it.isChannel }.thenBy { it.name.lowercase() }
+    fun provider(p: EmoteProvider) = emotes.filter { it.provider == p }.sortedWith(sorted).map { PickerItem.EmoteItem(it) }
+    return listOf(
+        PickerTab.plain(
+            R.string.emotes_recent,
+            recent.mapNotNull { name ->
+                byName[name]?.let { PickerItem.EmoteItem(it) } ?: emojiByValue[name]?.let { PickerItem.EmojiItem(it) }
+            },
+        ),
+        twitchTab(emotes.filter { it.provider == EmoteProvider.Twitch }, owners),
+        PickerTab.plain(R.string.emotes_7tv, provider(EmoteProvider.SevenTv)),
+        PickerTab.plain(R.string.emotes_bttv, provider(EmoteProvider.Bttv)),
+        PickerTab.plain(R.string.emotes_ffz, provider(EmoteProvider.Ffz)),
+        PickerTab(
+            R.string.emoji,
+            emoji.groupBy { it.group }.map { (group, list) ->
+                PickerSection("g:" + group.name, SectionTitle.EmojiGroupTitle(group), list.map { PickerItem.EmojiItem(it) })
+            },
+            reloadable = false,
+            sideColumn = true,
+        ),
+    )
 }
 
 /**
