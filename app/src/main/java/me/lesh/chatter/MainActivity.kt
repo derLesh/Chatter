@@ -23,6 +23,7 @@ import me.lesh.chatter.ui.chat.ImageViewerHost
 import me.lesh.chatter.ui.chat.LinkGuard
 import me.lesh.chatter.ui.chat.LocalEmoteAdding
 import me.lesh.chatter.ui.chat.LocalPosts
+import me.lesh.chatter.ui.chat.TapWatchHost
 import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
@@ -58,7 +59,9 @@ class MainActivity : ComponentActivity() {
             ChatterTheme(settings.themeMode, settings.dynamicColor, settings.pureBlack) {
                 LinkGuard(settings) {
                     ImageViewerHost(vm.imageLoader) {
-                        CompositionLocalProvider(LocalPosts provides vm.posts, LocalEmoteAdding provides vm.emoteAdding) { AppRoot(vm) }
+                        CompositionLocalProvider(LocalPosts provides vm.posts, LocalEmoteAdding provides vm.emoteAdding) {
+                            TapWatchHost { AppRoot(vm) }
+                        }
                     }
                     LinkedLoginSheet(vm)
                 }
