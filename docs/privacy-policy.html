@@ -314,10 +314,13 @@ installation. It does not send the chat or the summary. Google handles this data
 privacy policy. With the switch off, ML Kit is never started. If the phone does not have Gemini Nano
 yet, AICore may download it from Google.</p>
 
-<p><strong>Camera.</strong> When you log in with a token, you can scan its QR code from the Chatter
-website. Chatter asks for the camera only when you tap the scan area, and only uses it while that
-area shows the camera. The picture is read on the phone for the code and then dropped: it is not
-stored and not sent anywhere.</p>
+<p><strong>Camera.</strong> Chatter asks for the camera in two places, each the first time you use it.
+When you log in with a token, you can scan its QR code from the Chatter website: Chatter only uses
+the camera while the scan area shows it, reads the picture on the phone for the code and then drops
+it, without storing or sending it. Under Take photo in the input's menu, your phone's camera app
+takes the photo and hands it back into Chatter's cache. Chatter copies it into the send screen like
+a picture you picked and deletes the camera app's file at once. Nothing is uploaded unless you tap
+Send, as the picture upload row above describes.</p>
 
 <h2>Notifications and the background connection</h2>
 <p>To notify you about mentions and whispers while the app is closed, Chatter keeps a chat

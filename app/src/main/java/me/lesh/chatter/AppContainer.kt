@@ -204,7 +204,13 @@ class AppContainer(
     val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
     val thirdParty = ThirdPartyApi(http)
     /** The picture being sent sits in the cache; what was uploaded is listed in files, not backed up. */
-    val imageUploader = ImageUploader(http, context.contentResolver, context.cacheDir.resolve("picture"))
+    val imageUploader = ImageUploader(
+        http,
+        context.contentResolver,
+        context.cacheDir.resolve("picture"),
+        // The folder is the one res/xml/shared_files.xml lets the camera app write into.
+        photo = context.cacheDir.resolve("camera/photo.jpg"),
+    )
     val uploadHistory = UploadHistory(context.filesDir.resolve("uploads"), scope)
     val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope)
     val botCommands = BotCommands(

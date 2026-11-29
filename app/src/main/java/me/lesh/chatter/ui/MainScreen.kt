@@ -1,5 +1,9 @@
 package me.lesh.chatter.ui
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -556,6 +562,7 @@ private fun ChatInput(
         onCoveredHeight = onCoveredHeight,
         suggestionsOverChat = true,
         onPickPicture = pickPicture(vm),
+        onTakePhoto = takePhoto(vm),
     )
 }
 
@@ -564,6 +571,38 @@ private fun ChatInput(
 private fun pickPicture(vm: MainViewModel): () -> Unit {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::openPicture) }
     return { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+/**
+ * Hands a file to the phone's camera app, whose photo opens the send screen; null on a phone with
+ * no camera. Chatter declares the camera permission for the token login's QR scan, and Android
+ * then refuses the camera app to an app that has not been given it, so it is asked for first.
+ */
+@Composable
+private fun takePhoto(vm: MainViewModel): (() -> Unit)? {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture(), vm::openPhoto)
+    fun startCamera() {
+        val target = FileProvider.getUriForFile(context, "${context.packageName}.files", vm.photoTarget())
+        try {
+            camera.launch(target)
+        } catch (_: ActivityNotFoundException) {
+            vm.cameraUnavailable()
+        }
+    }
+    val askForCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        when {
+            granted -> startCamera()
+            // Android stops asking after the second no; only the app's settings can allow it then.
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false -> vm.cameraUnavailable(blocked = true)
+        }
+    }
+    if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return null
+    return {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
+        else askForCamera.launch(Manifest.permission.CAMERA)
+    }
 }
 
 /** The profile picture of the person the input answers, asked for once a reply starts. */

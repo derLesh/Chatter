@@ -8,9 +8,11 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <!-- Only for scanning the QR code of the token login, asked for when its camera is tapped. -->
+    <!-- For scanning the QR code of the token login, asked for when its camera is tapped, and for
+         Take photo in the input, since Android refuses the camera app to an app that declares
+         this permission without having it. -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Not required: without a camera the token is pasted instead. -->
+    <!-- Not required: without a camera the token is pasted instead and Take photo is left out. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- To find the default browser and whether it can open a link as a Custom Tab over the app.
