@@ -611,7 +611,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         }
     }
 
-    /** The picture being sent, shared from another app or picked in the input; see [PictureSender]. */
+    /** The picture being sent, shared from another app, picked or taken in the input; see [PictureSender]. */
     internal val picture = PictureSender(
         scope = viewModelScope,
         outbox = object : PictureOutbox {
@@ -1840,22 +1840,30 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         openCopied { c.imageUploader.copy(uri, removeInfo = it) }
     }
 
-    /** The empty file the camera app writes a photo taken in the input into; see [openPhoto]. */
+    /** A new empty file for the camera app to write a photo taken in the input into; see [openPhoto]. */
     internal fun photoTarget(): File = c.imageUploader.photoTarget()
 
-    /** Opens the send screen with the photo the camera app took; with none taken, [taken] is false. */
-    fun openPhoto(taken: Boolean) {
+    /** Opens the send screen with the [photo] the camera app took; with none taken, [taken] is false. */
+    fun openPhoto(photo: File, taken: Boolean) {
         if (!taken) {
-            c.imageUploader.discardPhoto()
+            c.imageUploader.discardPhoto(photo)
             return
         }
         AppLog.d("Upload", "A photo was taken")
-        openCopied { c.imageUploader.copyPhoto(removeInfo = it) }
+        openCopied { c.imageUploader.copyPhoto(photo, removeInfo = it) }
     }
 
-    /** Says why taking a photo did not start; [blocked] once only Android's settings can allow the camera. */
-    fun cameraUnavailable(blocked: Boolean = false) {
-        viewModelScope.launch { _messages.send(UiMessage(if (blocked) R.string.camera_refused else R.string.camera_missing)) }
+    /**
+     * Says why taking a photo did not start: [blocked] once only Android's settings can allow the
+     * camera, [noRoom] when the file for the photo could not be made, else no camera app.
+     */
+    fun cameraUnavailable(blocked: Boolean = false, noRoom: Boolean = false) {
+        val text = when {
+            blocked -> R.string.camera_refused
+            noRoom -> R.string.picture_unreadable
+            else -> R.string.camera_missing
+        }
+        viewModelScope.launch { _messages.send(UiMessage(text)) }
     }
 
     /** [copy] gets whether to remove the picture info. */

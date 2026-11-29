@@ -193,9 +193,9 @@ import androidx.compose.ui.geometry.Size
  *
  * While the input is empty three dots in it open a menu over the chat, growing out of them. It
  * holds the user's last messages ([recentlySent]), of which a tap puts one back into the input
- * ([onReuseSent]); with [onPickPicture] and [onTakePhoto] picking or taking a picture to send; and given [chatModes], those of
- * the channel the input sends to when the user moderates it, the chat modes, a change to which
- * goes to [onChatModes] as the wished state. The last messages and the chat modes open as a panel
+ * ([onReuseSent]); with [onPickPicture] and [onTakePhoto] picking or taking a picture to send;
+ * and given [chatModes], those of the channel the input sends to when the user moderates it, the
+ * chat modes, a change to which goes to [onChatModes] as the wished state. The last messages and the chat modes open as a panel
  * above the input in the menu's place. Inside a [TapWatchHost] a tap anywhere else closes the menu
  * and still does what it does. Unlike the panels the menu cannot be pulled down. Without
  * [menuOverChat] it pushes up what is above, for a place that would cut off what lies outside the
@@ -893,7 +893,7 @@ private fun InputMenu(
         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             val entry = Modifier.weight(1f, fill = false)
             if (onPickPicture != null) MenuEntry(R.drawable.ic_image, stringResource(R.string.input_pick_picture), onPickPicture, entry)
-            if (onTakePhoto != null) MenuEntry(R.drawable.ic_photo_camera, stringResource(R.string.input_take_photo), onTakePhoto, entry)
+            if (onTakePhoto != null) MenuEntry(R.drawable.ic_photo_camera, stringResource(R.string.input_camera), onTakePhoto, entry)
             if (onRecentlySent != null) MenuEntry(R.drawable.ic_history, stringResource(R.string.recently_sent), onRecentlySent, entry)
             if (onSendLater != null) MenuEntry(R.drawable.ic_schedule_send, stringResource(R.string.send_later), onSendLater, entry)
             if (scheduled > 0) MenuEntry(R.drawable.ic_schedule, stringResource(R.string.scheduled_menu, scheduled), onScheduled, entry)

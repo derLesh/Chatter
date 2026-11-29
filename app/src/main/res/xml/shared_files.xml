@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Only these folders of the cache can be handed out: the shared picture of a look back at the
-     year (ui/recap/RecapShare.kt) and the photo the camera app writes (upload/ImageUploader.kt). -->
+     year (ui/recap/RecapShare.kt) and the photo the camera app writes (CAMERA_FOLDER in upload/ImageUploader.kt). -->
 <paths>
     <cache-path name="shared" path="shared/" />
     <cache-path name="camera" path="camera/" />

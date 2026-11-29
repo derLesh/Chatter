@@ -33,14 +33,24 @@ class PictureTooLargeException : IOException("The picture is larger than ${Image
 /** The site answered, but with no link in it. */
 class NoLinkException : IOException("The answer holds no link")
 
+/** Under the app's cache, where the camera app writes a photo; see `res/xml/shared_files.xml`. */
+const val CAMERA_FOLDER = "camera"
+
 /** A picture copied into the app, so it outlives the permission of the app that shared it. */
 data class Picture(val file: File, val type: String)
 
 /**
- * Copies pictures in, uploads them, and deletes them from a site again. [photo] is where the
- * phone's camera app writes a photo taken from the input.
+ * Copies pictures in, uploads them, and deletes them from a site again. [cameraDir] is where the
+ * phone's camera app writes photos taken from the input, and [ownFiles] the authority of the
+ * FileProvider that hands them out.
  */
-class ImageUploader(http: OkHttpClient, private val resolver: ContentResolver, private val dir: File, private val photo: File) {
+class ImageUploader(
+    http: OkHttpClient,
+    private val resolver: ContentResolver,
+    private val dir: File,
+    private val cameraDir: File,
+    private val ownFiles: String,
+) {
     // A photo is a few megabytes, and the phone's upload can be slow.
     private val http = http.newBuilder().writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
@@ -60,21 +70,27 @@ class ImageUploader(http: OkHttpClient, private val resolver: ContentResolver, p
         // Any app can share into Chatter, and a file:// link or one of Chatter's own would be read
         // with Chatter's rights. A content:// link is read with the rights the sharing app granted.
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw UnreadablePictureException("Not a shared content link")
+        // Chatter's own FileProvider would hand over the camera's photo; that comes in through copyPhoto only.
+        // Android also opens it under "0@" before the authority, the user it belongs to.
+        if (uri.authority?.substringAfterLast('@') == ownFiles) throw UnreadablePictureException("One of Chatter's own files")
         val original = read(resolver.openInputStream(uri) ?: throw IOException("The picture cannot be opened"))
         keep(original, resolver.getType(uri), removeInfo)
     }
 
     /**
-     * An empty [photo] for the camera app to write into, handed to it through the FileProvider
-     * (`res/xml/shared_files.xml`). There is one at a time: it is deleted once copied in or given up.
+     * A new empty file for the camera app to write into, handed to it through the FileProvider
+     * (`res/xml/shared_files.xml`). Each photo gets a name of its own, as a camera app may keep its
+     * grant to the file; one left by a camera app that never came back is deleted here.
      */
-    fun photoTarget(): File = photo.apply {
-        parentFile?.mkdirs()
-        delete()
+    fun photoTarget(): File {
+        cameraDir.mkdirs()
+        cameraDir.listFiles()?.forEach { it.delete() }
+        // Created rather than left to the camera app, some of which open it to read and write.
+        return File(cameraDir, "${UUID.randomUUID()}.jpg").apply { createNewFile() }
     }
 
-    /** Copies the photo the camera app took in, the way [copy] does a shared picture, and deletes it. */
-    suspend fun copyPhoto(removeInfo: Boolean): Picture = withContext(Dispatchers.IO) {
+    /** Copies the [photo] the camera app took in, the way [copy] does a shared picture, and deletes it. */
+    suspend fun copyPhoto(photo: File, removeInfo: Boolean): Picture = withContext(Dispatchers.IO) {
         try {
             keep(read(photo.inputStream()), givenType = null, removeInfo)
         } finally {
@@ -82,7 +98,7 @@ class ImageUploader(http: OkHttpClient, private val resolver: ContentResolver, p
         }
     }
 
-    fun discardPhoto() {
+    fun discardPhoto(photo: File) {
         photo.delete()
     }
 
@@ -94,13 +110,15 @@ class ImageUploader(http: OkHttpClient, private val resolver: ContentResolver, p
         if (bytes.size > MAX_BYTES) throw PictureTooLargeException()
         dir.mkdirs()
         val file = File(dir, UUID.randomUUID().toString())
+        // Before it exists, so discardUnused in a window starting meanwhile leaves it alone.
+        inUse += file
         try {
             file.writeBytes(bytes)
         } catch (e: IOException) {
+            inUse -= file
             file.delete()
             throw e
         }
-        inUse += file
         return Picture(file, type)
     }
 

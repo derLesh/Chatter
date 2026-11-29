@@ -175,4 +175,4 @@ internal fun IntroPoint(icon: ImageVector, text: Int) {
 }
 
 /** Faster than anybody reads a permission dialog. */
-private const val SILENT_REFUSAL_MS = 400L
+internal const val SILENT_REFUSAL_MS = 400L
