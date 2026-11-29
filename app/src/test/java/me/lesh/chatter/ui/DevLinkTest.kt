@@ -1,6 +1,7 @@
 package me.lesh.chatter.ui
 
 import me.lesh.chatter.util.INBOX_TAB_MENTIONS
+import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,6 +19,7 @@ class DevLinkTest {
     fun opensTheInboxOnATab() {
         assertEquals(DevLink.Inbox(INBOX_TAB_MENTIONS), DevLink.parse("chatter-dev://inbox"))
         assertEquals(DevLink.Inbox(INBOX_TAB_WHISPERS), DevLink.parse("chatter-dev://inbox/whispers"))
+        assertEquals(DevLink.Inbox(INBOX_TAB_SAVED), DevLink.parse("chatter-dev://inbox/saved"))
     }
 
     @Test

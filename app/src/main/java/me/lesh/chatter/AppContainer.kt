@@ -43,6 +43,7 @@ import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
+import me.lesh.chatter.chat.SavedMessages
 import me.lesh.chatter.chat.PostRepository
 import me.lesh.chatter.chat.PreferencesScheduledStore
 import me.lesh.chatter.chat.RuleRepository
@@ -131,7 +132,8 @@ import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-// Settings and channels move to a new phone under these names; see data_extraction_rules.xml.
+// Settings, channels and saved messages move to a new phone under these names; see
+// data_extraction_rules.xml.
 private val Context.authStore by store("auth")
 private val Context.channelStore by store("channels")
 private val Context.settingsStore by store("settings")
@@ -141,6 +143,7 @@ private val Context.ruleStore by store("rules")
 private val Context.statsStore by store("stats")
 private val Context.healthStore by store("background_health")
 private val Context.scheduledStore by store("scheduled_messages")
+private val Context.savedStore by store(SavedMessages.STORE_NAME)
 
 /**
  * A preference store that starts over empty if its file cannot be parsed. Without the handler every
@@ -248,6 +251,7 @@ class AppContainer(
     val blocked = BlockedUsersRepository(helix, scope)
     val nicknames = NicknameRepository(context.nicknameStore, scope)
     val notes = NoteRepository(context.nicknameStore, scope)
+    val saved = SavedMessages(context.savedStore, scope)
     val hiddenEmotes = HiddenEmoteRepository(context.settingsStore, scope)
     val hiddenBadges = HiddenBadgeRepository(context.settingsStore, scope)
     /** The active account's user id; null for a guest or nobody. */
@@ -266,7 +270,7 @@ class AppContainer(
     val rules = RuleRepository(context.ruleStore, scope)
     val stats = StatsRepository(context.statsStore, scope)
     val backgroundHealth = BackgroundHealth(context, context.healthStore, scope)
-    val backup = BackupManager(settings, rules, nicknames, notes, hiddenEmotes, hiddenBadges, channels)
+    val backup = BackupManager(settings, rules, nicknames, notes, saved, hiddenEmotes, hiddenBadges, channels)
     val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, firstStart, scope)
     /** True while Chatter saves data; see [DataSaving]. */
     val dataSaving = DataSaving(context, settings.settings.map { it.mobileData }, scope)

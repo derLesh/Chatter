@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -65,6 +67,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
@@ -120,6 +123,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -144,7 +149,9 @@ import me.lesh.chatter.chat.ChatModes
 import me.lesh.chatter.chat.ChatRestriction
 import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.chat.RoomState
+import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.ScheduledMessage
+import me.lesh.chatter.chat.Snippet
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.ui.Suggestion
 import me.lesh.chatter.ui.channels.ChannelAvatar
@@ -193,9 +200,11 @@ import androidx.compose.ui.geometry.Size
  *
  * While the input is empty three dots in it open a menu over the chat, growing out of them. It
  * holds the user's last messages ([recentlySent]), of which a tap puts one back into the input
- * ([onReuseSent]); with [onPickPicture] and [onTakePhoto] picking or taking a picture to send;
+ * ([onReuseSent]); with [saved] the user's snippets and saved messages, which go there the same way;
+ * with [onPickPicture] and [onTakePhoto] picking or taking a picture to send;
  * and given [chatModes], those of the channel the input sends to when the user moderates it, the
- * chat modes, a change to which goes to [onChatModes] as the wished state. The last messages and the chat modes open as a panel
+ * chat modes, a change to which goes to [onChatModes] as the wished state. The last messages, the
+ * saved ones and the chat modes open as a panel
  * above the input in the menu's place. Inside a [TapWatchHost] a tap anywhere else closes the menu
  * and still does what it does. Unlike the panels the menu cannot be pulled down. Without
  * [menuOverChat] it pushes up what is above, for a place that would cut off what lies outside the
@@ -245,6 +254,7 @@ fun InputBar(
     menuOverChat: Boolean = true,
     onPickPicture: (() -> Unit)? = null,
     onTakePhoto: (() -> Unit)? = null,
+    saved: SavedTexts? = null,
     attachedLength: Int = 0,
     argumentHint: ArgumentHint? = null,
 ) {
@@ -326,6 +336,7 @@ fun InputBar(
     // Not state: counts the menu's openings, so a list still loading for an earlier one is dropped.
     val menuOpenings = remember { intArrayOf(0) }
     val recentOpen = openPanel == InputPanel.RecentlySent
+    val savedOpen = openPanel == InputPanel.Saved
     val modesOpen = openPanel == InputPanel.ChatModes
     val scheduledOpen = openPanel == InputPanel.Scheduled
     var recent by remember { mutableStateOf(emptyList<String>()) }
@@ -349,7 +360,7 @@ fun InputBar(
         if (openPanel != null && (!offersMenu || !menuUsable)) openPanel = null
     }
     LaunchedEffect(enabled) {
-        if (!enabled && (recentOpen || modesOpen)) openPanel = null
+        if (!enabled && (recentOpen || savedOpen || modesOpen)) openPanel = null
     }
     LaunchedEffect(sendChannel) { openPanel = null }
     val offersModes = chatModes != null
@@ -391,6 +402,7 @@ fun InputBar(
                     { if (openPanel == InputPanel.Menu) { openPanel = null; take() } }
                 }.takeIf { !typed && enabled },
                 onRecentlySent = { if (openPanel == InputPanel.Menu) openRecent() }.takeIf { !typed && enabled },
+                onSaved = { if (openPanel == InputPanel.Menu) openPanel = InputPanel.Saved }.takeIf { saved != null && !typed && enabled },
                 onChatModes = { if (openPanel == InputPanel.Menu) openPanel = InputPanel.ChatModes }.takeIf { offersModes && !typed && enabled },
                 onSendLater = { if (openPanel == InputPanel.Menu) { openPanel = null; chooseTime() } }.takeIf { sendLater != null && enabled },
                 scheduled = waiting.size,
@@ -414,6 +426,16 @@ fun InputBar(
         }
         AnimatedVisibility(recentOpen) {
             RecentlySentPanel(recent, onPick = { openPanel = null; onReuseSent(it) }, onClose = { openPanel = null })
+        }
+        AnimatedVisibility(savedOpen) {
+            saved?.let {
+                SavedPanel(
+                    it,
+                    onPick = { text -> openPanel = null; onReuseSent(text) },
+                    onEdit = { openPanel = null; it.onEdit() },
+                    onClose = { openPanel = null },
+                )
+            }
         }
         AnimatedVisibility(modesOpen) {
             ChatModesPanel(chatModes ?: RoomState(), onChatModes, onClose = { openPanel = null })
@@ -806,7 +828,10 @@ private fun SendButton(canSend: Boolean, waitLeft: Int, planning: Boolean, onSen
     }
 }
 
-private enum class InputPanel { Menu, RecentlySent, ChatModes, Scheduled }
+private enum class InputPanel { Menu, RecentlySent, Saved, ChatModes, Scheduled }
+
+/** What the input's Saved panel offers, newest first; [onEdit] opens where they are kept. */
+class SavedTexts(val snippets: List<Snippet>, val messages: List<SavedMessage>, val onEdit: () -> Unit)
 
 /** Opens the [InputMenu], and closes it or the panel picked from it. */
 @Composable
@@ -875,43 +900,81 @@ private fun GrowingFromDots(visible: Boolean, dots: Offset, overChat: Boolean, c
 }
 
 /**
- * What the input does besides typing, side by side as round buttons; left out when not given. The
- * planned messages are only there while there are any, [scheduled] of them.
+ * What the input does besides typing, as round buttons; left out when not given. The planned
+ * messages are only there while there are any, [scheduled] of them. What does not fit in one row,
+ * at least [MENU_ENTRY_MIN_WIDTH] an entry, goes on in the next, and the rows share the entries
+ * evenly across the panel's width (see [menuRows]): six on a phone are three and three, not five
+ * and a lone one.
  */
 @Composable
 private fun InputMenu(
     onPickPicture: (() -> Unit)?,
     onTakePhoto: (() -> Unit)?,
     onRecentlySent: (() -> Unit)?,
+    onSaved: (() -> Unit)?,
     onChatModes: (() -> Unit)?,
     onSendLater: (() -> Unit)?,
     scheduled: Int,
     onScheduled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val entries = listOfNotNull(
+        onPickPicture?.let { MenuItem(R.drawable.ic_image, stringResource(R.string.input_pick_picture), it) },
+        onTakePhoto?.let { MenuItem(R.drawable.ic_photo_camera, stringResource(R.string.input_camera), it) },
+        onRecentlySent?.let { MenuItem(R.drawable.ic_history, stringResource(R.string.recently_sent), it) },
+        onSaved?.let { MenuItem(R.drawable.ic_bookmark_border, stringResource(R.string.saved_title), it) },
+        onSendLater?.let { MenuItem(R.drawable.ic_schedule_send, stringResource(R.string.send_later), it) },
+        MenuItem(R.drawable.ic_schedule, stringResource(R.string.scheduled_menu, scheduled), onScheduled).takeIf { scheduled > 0 },
+        onChatModes?.let { MenuItem(R.drawable.ic_shield, stringResource(R.string.chat_modes), it) },
+    )
     InputPanelSurface(title = null, onClose = null, modifier) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            val entry = Modifier.weight(1f, fill = false)
-            if (onPickPicture != null) MenuEntry(R.drawable.ic_image, stringResource(R.string.input_pick_picture), onPickPicture, entry)
-            if (onTakePhoto != null) MenuEntry(R.drawable.ic_photo_camera, stringResource(R.string.input_camera), onTakePhoto, entry)
-            if (onRecentlySent != null) MenuEntry(R.drawable.ic_history, stringResource(R.string.recently_sent), onRecentlySent, entry)
-            if (onSendLater != null) MenuEntry(R.drawable.ic_schedule_send, stringResource(R.string.send_later), onSendLater, entry)
-            if (scheduled > 0) MenuEntry(R.drawable.ic_schedule, stringResource(R.string.scheduled_menu, scheduled), onScheduled, entry)
-            if (onChatModes != null) MenuEntry(R.drawable.ic_shield, stringResource(R.string.chat_modes), onChatModes, entry)
+        BoxWithConstraints(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            val fit = (maxWidth / MENU_ENTRY_MIN_WIDTH).toInt().coerceAtLeast(1)
+            val rows = menuRows(entries, fit)
+            val perRow = rows.maxOfOrNull { it.size } ?: 1
+            Column {
+                rows.forEach { row ->
+                    Row {
+                        row.forEach { MenuEntry(it.icon, it.label, it.onClick, Modifier.weight(1f)) }
+                        // Keeps a shorter last row in the columns above it.
+                        repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
     }
 }
 
+private class MenuItem(val icon: Int, val label: String, val onClick: () -> Unit)
+
 /**
- * One of the menu's round buttons. Given a weight they share a narrow window's width, which caps
- * the width here, instead of pushing the last one out.
+ * [entries] in as few rows of at most [fit] as they need, the longer rows first and at most one
+ * longer than the others: seven in rows of three are 3, 2 and 2.
  */
+internal fun <T> menuRows(entries: List<T>, fit: Int): List<List<T>> {
+    if (entries.isEmpty()) return emptyList()
+    val rows = (entries.size + fit - 1) / fit
+    val shorter = entries.size / rows
+    val longer = entries.size % rows
+    val result = ArrayList<List<T>>(rows)
+    var start = 0
+    repeat(rows) { i ->
+        val size = if (i < longer) shorter + 1 else shorter
+        result += entries.subList(start, start + size)
+        start += size
+    }
+    return result
+}
+
+/** Room for "Gespeichert" at the usual font size, and four columns on a 360dp phone. */
+private val MENU_ENTRY_MIN_WIDTH = 80.dp
+
+/** One of the menu's round buttons. */
 @Composable
 private fun MenuEntry(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .width(88.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp),
@@ -927,7 +990,9 @@ private fun MenuEntry(icon: Int, label: String, onClick: () -> Unit, modifier: M
         }
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium,
+            // At a large font size "Gespeichert" or "Moderation" outgrow the entry; hyphenated
+            // they break where a reader expects.
+            style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph),
             textAlign = TextAlign.Center,
             maxLines = 2,
             modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
@@ -1153,6 +1218,55 @@ private fun RecentlySentPanel(texts: List<String>, onPick: (String) -> Unit, onC
             )
         }
     }
+}
+
+/**
+ * The user's snippets, then the messages they saved, one line each, to put one into the input.
+ * Four and a half lines show at most: the cut one shows there are more to scroll to.
+ */
+@Composable
+private fun SavedPanel(saved: SavedTexts, onPick: (String) -> Unit, onEdit: () -> Unit, onClose: () -> Unit) {
+    InputPanelSurface(R.string.saved_title, onClose) {
+        if (saved.snippets.isEmpty() && saved.messages.isEmpty()) {
+            Text(
+                stringResource(R.string.saved_panel_none),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+        // Lazy: up to 600 lines would all be laid out on every opening.
+        LazyColumn(Modifier.heightIn(max = 196.dp)) {
+            items(saved.snippets, key = { "s-" + it.id }) { snippet -> PanelLine(AnnotatedString(snippet.text)) { onPick(snippet.text) } }
+            items(saved.messages, key = { "m-" + it.id }) { message ->
+                val line = remember(message) {
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(message.displayName) }
+                        append(": ")
+                        append(message.text)
+                    }
+                }
+                PanelLine(line) { onPick(message.typed) }
+            }
+        }
+        TextButton(onClick = onEdit, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) {
+            Text(stringResource(R.string.saved_panel_edit))
+        }
+    }
+}
+
+@Composable
+private fun PanelLine(text: AnnotatedString, onClick: () -> Unit) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    )
 }
 
 /** A combined chat's target channel as its picture, with the others a tap away. */

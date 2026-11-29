@@ -14,6 +14,17 @@ class SettingsBackupTest {
     private val json = SettingsBackup.json
 
     @Test
+    fun aBackupTooLargeToReadIndentedIsWrittenCompact() {
+        val backup = SettingsBackup(createdAt = 1, nicknames = mapOf("forsen" to "The Man"))
+        val readable = SettingsBackup.encode(backup)
+        assertTrue(readable.contains('\n'))
+
+        val compact = SettingsBackup.encode(backup, limit = readable.toByteArray().size - 1)
+        assertTrue('\n' !in compact)
+        assertEquals(backup, json.decodeFromString<SettingsBackup>(compact))
+    }
+
+    @Test
     fun everythingSurvivesTheRoundTrip() {
         val backup = SettingsBackup(
             createdAt = 1_700_000_000_000,

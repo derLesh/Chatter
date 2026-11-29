@@ -26,6 +26,10 @@ object SendLimits {
     /** Characters as Twitch counts them: an emoji of two UTF-16 units is one. */
     fun length(text: String): Int = text.codePointCount(0, text.length)
 
+    /** [text] cut to [MAX_LENGTH] as Twitch counts, never through the middle of an emoji. */
+    fun cut(text: String): String =
+        if (length(text) <= MAX_LENGTH) text else text.substring(0, text.offsetByCodePoints(0, MAX_LENGTH))
+
     /**
      * Moderators, VIPs and the broadcaster bypass slow, followers-only and subscriber-only mode.
      */

@@ -4,6 +4,9 @@ import me.lesh.chatter.badges.HiddenBadge
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.chat.ImageLinks
 import me.lesh.chatter.chat.NoteRepository
+import me.lesh.chatter.chat.SavedMessage
+import me.lesh.chatter.chat.SavedMessages
+import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.net.TrustedImages
 import java.io.InputStream
@@ -32,6 +35,9 @@ object BackupCheck {
     const val MAX_HIDDEN_EMOTES = 500
     const val MAX_HIDDEN_BADGES = 500
 
+    /** More than a message of 500 characters can hold. */
+    const val MAX_SAVED_EMOTES = 250
+
     /** Longer than any emote name or id the providers hand out. */
     const val MAX_EMOTE_TEXT = 100
 
@@ -39,10 +45,10 @@ object BackupCheck {
     const val MAX_LIVE_ALERTS = 2000
 
     /**
-     * Well above a backup at all limits. Reading a large file into memory just to reject it could
-     * run out of memory.
+     * Well above a backup at all limits, with notes and saved messages full of emoji. Reading a
+     * large file into memory just to reject it could run out of memory.
      */
-    const val MAX_FILE_BYTES = 2 * 1024 * 1024
+    const val MAX_FILE_BYTES = 8 * 1024 * 1024
 
     /** The text of a backup file, or null if it is too large to be one. */
     fun readLimited(input: InputStream): String? {
@@ -51,6 +57,7 @@ object BackupCheck {
     }
 
     private val LOGIN = Regex("^[a-z0-9_]{1,25}$")
+    private val TWITCH_EMOTE_ID = Regex("^[A-Za-z0-9_]{1,100}$")
 
     /** [backup] with everything out of bounds dropped or clamped. */
     fun clean(backup: SettingsBackup): SettingsBackup = backup.copy(
@@ -63,6 +70,13 @@ object BackupCheck {
             ?.take(MAX_RULES),
         nicknames = backup.nicknames?.let { byLogin(it, MAX_NICKNAME, MAX_NICKNAMES) },
         notes = backup.notes?.let { byLogin(it, NoteRepository.MAX_LENGTH, MAX_NOTES) },
+        savedMessages = backup.savedMessages?.mapNotNull(::savedMessage)?.distinctBy { it.id }?.take(SavedMessages.MAX_MESSAGES),
+        // A repeated id would make deleting one snippet delete both.
+        snippets = backup.snippets
+            ?.map { it.copy(text = SendLimits.cut(it.text.trim())) }
+            ?.filter { it.id.isNotBlank() && it.id.length <= MAX_EMOTE_TEXT && it.text.isNotEmpty() }
+            ?.distinctBy { it.id }
+            ?.take(SavedMessages.MAX_SNIPPETS),
         hiddenEmotes = backup.hiddenEmotes?.mapNotNull(::hiddenEmote)?.distinctBy { it.key }?.take(MAX_HIDDEN_EMOTES),
         hiddenBadges = backup.hiddenBadges?.mapNotNull(::hiddenBadge)?.distinctBy { it.kind }?.take(MAX_HIDDEN_BADGES),
         channels = backup.channels?.let { c ->
@@ -96,6 +110,27 @@ object BackupCheck {
         val channel = e.channel?.trim()?.lowercase()
         if (channel != null && !LOGIN.matches(channel)) return null
         return e.copy(id = id, name = name, url = e.url?.let(TrustedImages::url), channel = channel)
+    }
+
+    /**
+     * The emote ids go into Twitch's picture links, so they are held to the letters Twitch uses;
+     * the channel opens a chat, so it must be a real login.
+     */
+    private fun savedMessage(m: SavedMessage): SavedMessage? {
+        val channel = m.channel.trim().lowercase()
+        if (!LOGIN.matches(channel) || m.id.isBlank() || m.id.length > MAX_EMOTE_TEXT) return null
+        val text = SendLimits.cut(m.text)
+        if (text.isBlank()) return null
+        val words = text.split(' ').toSet()
+        return m.copy(
+            channel = channel,
+            login = m.login.trim().lowercase().takeIf(LOGIN::matches).orEmpty(),
+            displayName = m.displayName.trim().take(MAX_NICKNAME),
+            text = text,
+            emotes = m.emotes
+                .filter { (name, id) -> name in words && name.length <= MAX_EMOTE_TEXT && TWITCH_EMOTE_ID.matches(id) }
+                .entries.take(MAX_SAVED_EMOTES).associate { it.key to it.value },
+        )
     }
 
     /** Like [hiddenEmote]: the picture, either one of the two, is shown in the settings. */

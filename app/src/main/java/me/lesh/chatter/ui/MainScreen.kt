@@ -88,6 +88,7 @@ import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.EmoteFrameRate
 import me.lesh.chatter.ui.chat.GuestBar
 import me.lesh.chatter.ui.chat.InputBar
+import me.lesh.chatter.ui.chat.SavedTexts
 import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.PinnedBar
 import me.lesh.chatter.ui.chat.SendLater
@@ -540,6 +541,8 @@ private fun ChatInput(
     }
     val roomStates by vm.roomStates.collectAsStateWithLifecycle()
     val modChannels by vm.modChannels.collectAsStateWithLifecycle()
+    val snippets by vm.snippets.collectAsStateWithLifecycle()
+    val savedMessages by vm.savedMessages.collectAsStateWithLifecycle()
     val chatModes = vm.sendChannel
         ?.takeIf { it in modChannels }
         ?.let { roomStates[it] ?: RoomState() }
@@ -576,6 +579,7 @@ private fun ChatInput(
         suggestionsOverChat = true,
         onPickPicture = pictures.pick,
         onTakePhoto = pictures.takePhoto,
+        saved = remember(snippets, savedMessages) { SavedTexts(snippets, savedMessages, onEdit = vm::openSaved) },
     )
 }
 

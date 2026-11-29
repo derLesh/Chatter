@@ -167,6 +167,9 @@ fun UserCardSheet(
     onDelete: () -> Unit,
     /** Seconds, or null until the stream ends; see [PIN_LENGTHS]. */
     onPin: (Int?) -> Unit,
+    /** Whether the message is kept under Inbox → Saved, which [onSave] changes; null where it cannot be. */
+    saved: Boolean?,
+    onSave: (Boolean) -> Unit,
     /** Seconds; see [TIMEOUTS]. */
     onTimeout: (Int) -> Unit,
     onBan: () -> Unit,
@@ -199,6 +202,7 @@ fun UserCardSheet(
     // Only a message Twitch confirmed has the id to pin or delete it by.
     val confirmed = !item.id.startsWith("local-") && !item.deleted
     val pinIcon = ImageVector.vectorResource(R.drawable.ic_push_pin)
+    val saveIcon = ImageVector.vectorResource(if (saved == true) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border)
     val copyIcon = ImageVector.vectorResource(R.drawable.ic_content_copy)
 
     if (isUserMessage && !profileWaited) return
@@ -231,15 +235,19 @@ fun UserCardSheet(
             val actions = if (copyFirst) listOfNotNull(copy, mention, reply) else listOfNotNull(reply, mention, copy)
             ConnectedButtons(actions, tonal = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             // A row of its own: four in one row leave too little room for the labels.
-            if (canModerate && isUserMessage && confirmed) {
+            val more = listOfNotNull(
+                saved?.let { kept ->
+                    ButtonAction(if (kept) R.string.action_unsave else R.string.action_save, saveIcon) { onSave(!kept); onDismiss() }
+                }.takeIf { isUserMessage && item.text.isNotBlank() },
+                ButtonAction(
+                    R.string.action_pin,
+                    pinIcon,
+                    choices = PIN_LENGTHS.map { (label, seconds) -> ButtonChoice(label) { onPin(seconds); onDismiss() } },
+                ).takeIf { canModerate && isUserMessage && confirmed },
+            )
+            if (more.isNotEmpty()) {
                 ConnectedButtons(
-                    listOf(
-                        ButtonAction(
-                            R.string.action_pin,
-                            pinIcon,
-                            choices = PIN_LENGTHS.map { (label, seconds) -> ButtonChoice(label) { onPin(seconds); onDismiss() } },
-                        ),
-                    ),
+                    more,
                     tonal = false,
                     compact = true,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),

@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Process
 import android.os.storage.StorageManager
 import me.lesh.chatter.chat.BotCommands
+import me.lesh.chatter.chat.SavedMessages
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.emotes.EmoteListFiles
 import coil3.disk.DiskCache
@@ -23,6 +24,8 @@ data class StorageReport(
     val saved: Long?,
     /** The log, its earlier days and the crashes; part of [saved]. */
     val logs: Long,
+    /** The messages and snippets the user saved; part of [saved]. */
+    val savedMessages: Long,
     val app: Long?,
 )
 
@@ -52,6 +55,7 @@ class StorageUsage(
             botCommands = runCatching { botCommands.size() }.getOrDefault(0L),
             saved = stats?.let { it.dataBytes - it.cacheBytes },
             logs = LOG_DIRS.sumOf { name -> context.filesDir.resolve(name).walk().filter { it.isFile }.sumOf { it.length() } },
+            savedMessages = context.filesDir.resolve("datastore/${SavedMessages.STORE_NAME}.preferences_pb").length(),
             app = stats?.appBytes,
         )
     }

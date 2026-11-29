@@ -9,7 +9,7 @@ object RecentlySent {
     fun texts(messages: List<ChatItem>, limit: Int): List<String> =
         messages.asReversed().asSequence()
             .filter { it.kind == MessageKind.Chat || it.kind == MessageKind.Action }
-            .map(::typed)
+            .map { typed(it.text, it.kind == MessageKind.Action) }
             .filter { it.isNotBlank() }
             .distinct()
             .take(limit)
@@ -19,10 +19,10 @@ object RecentlySent {
      * Without what clients add to let a line repeat (see [RepeatedMessages]); it would only stack up
      * when sent again. Twitch's own chat shows two spaces as one, so nothing visible is lost.
      */
-    private fun typed(item: ChatItem): String {
-        val text = item.text.replace(TAG_CHARACTER, "").replace(RepeatedMessages.SUFFIX, "")
+    fun typed(text: String, action: Boolean): String {
+        val cleaned = text.replace(TAG_CHARACTER, "").replace(RepeatedMessages.SUFFIX, "")
             .replace(SPACES, " ").trim()
-        return if (item.kind == MessageKind.Action) "/me $text" else text
+        return if (action) "/me $cleaned" else cleaned
     }
 
     /** U+E0000, which other clients append to send the same line twice in a row. */
