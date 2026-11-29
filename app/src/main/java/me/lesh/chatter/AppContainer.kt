@@ -237,6 +237,7 @@ class AppContainer(
     val badges = BadgeRepository(
         helix, thirdParty, ChatterApi(http),
         supporterTitle = { context.getString(R.string.badge_supporter) },
+        contributorTitle = { context.getString(R.string.badge_contributor) },
         trouble = trouble,
         ffzRoomFromEmotes = { EmoteProvider.Ffz in settings.settings.value.emoteProvidersOn },
     )

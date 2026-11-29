@@ -3,6 +3,7 @@ package me.lesh.chatter.badges
 import me.lesh.chatter.net.ChatterBadge
 import me.lesh.chatter.net.ChatterBadgeApi
 import me.lesh.chatter.net.ChatterBadges
+import me.lesh.chatter.net.ChatterContributors
 import me.lesh.chatter.net.ChatterSupporters
 import me.lesh.chatter.net.ChatterinoBadge
 import me.lesh.chatter.net.ChatterinoBadges
@@ -31,7 +32,7 @@ class BadgeRepositoryTest {
     private val chatter = FakeChatterApi()
     private val trouble = ServiceTrouble()
     private var clock = 1_789_992_000_000L
-    private val badges = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, trouble) { clock }
+    private val badges = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble) { clock }
 
     // ---- the fakes --------------------------------------------------------------------------
 
@@ -96,6 +97,8 @@ class BadgeRepositoryTest {
     private class FakeChatterApi : ChatterBadgeApi {
         /** Null makes the API unreachable. */
         var supporters: List<String>? = listOf("7")
+        /** Null makes this list unreachable. */
+        var contributors: List<String>? = listOf("8")
         var badges = listOf(
             ChatterBadge(
                 id = "chatter",
@@ -105,15 +108,33 @@ class BadgeRepositoryTest {
                     "light" to mapOf("1x" to "/badges/chatter/light/1x.png", "2x" to "/badges/chatter/light/2x.png"),
                 ),
             ),
+            ChatterBadge(
+                id = "contributor",
+                title = "Chatter Contributor",
+                images = mapOf(
+                    "dark" to mapOf("2x" to "/badges/contributor/dark/2x.png"),
+                    "light" to mapOf("2x" to "/badges/contributor/light/2x.png"),
+                ),
+            ),
         )
         var supporterCalls = 0
+        var contributorCalls = 0
+        var badgeCalls = 0
 
         override suspend fun supporters(): ChatterSupporters {
             supporterCalls++
             return ChatterSupporters(supporters ?: throw IOException("the API is down"))
         }
 
-        override suspend fun badges() = ChatterBadges(badges)
+        override suspend fun contributors(): ChatterContributors {
+            contributorCalls++
+            return ChatterContributors(contributors ?: throw IOException("the list is down"))
+        }
+
+        override suspend fun badges(): ChatterBadges {
+            badgeCalls++
+            return ChatterBadges(badges)
+        }
 
         override fun imageUrl(path: String) = "https://api.lesh.me$path"
     }
@@ -161,7 +182,7 @@ class BadgeRepositoryTest {
         assertEquals(1, others.ffzRoomCalls)
         assertEquals("https://cdn.frankerfacez.com/room-badge/vip/id/1/v/b/2", badges.resolve("1", "vip/1", userId = null).single().url)
 
-        val withEmotes = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, trouble, ffzRoomFromEmotes = { true }) { clock }
+        val withEmotes = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble, ffzRoomFromEmotes = { true }) { clock }
         withEmotes.loadChannel("1")
         assertEquals(1, others.ffzRoomCalls)
     }
@@ -219,7 +240,7 @@ class BadgeRepositoryTest {
 
         val known = badges.knownKinds()
         assertEquals(
-            setOf("Twitch/subscriber", "Twitch/bits", "Chatterino/Chatterino Fan", "Ffz/supporter", "Chatter/supporter", "SevenTv/cosmetic-1"),
+            setOf("Twitch/subscriber", "Twitch/bits", "Chatterino/Chatterino Fan", "Ffz/supporter", "Chatter/supporter", "Chatter/contributor", "SevenTv/cosmetic-1"),
             known.map { it.kind }.toSet(),
         )
         assertEquals("the first version stands for the set", "Subscriber", known.first { it.kind == "Twitch/subscriber" }.title)
@@ -341,6 +362,56 @@ class BadgeRepositoryTest {
             "https://api.lesh.me/badges/chatter/light/4x.png",
             badges.resolve(null, null, userId = "7").single().url,
         )
+    }
+
+    // ---- who helped build Chatter -------------------------------------------------------------------
+
+    @Test
+    fun aContributorWearsTheContributorBadge() = runTest {
+        badges.loadThirdParty()
+
+        val shown = badges.resolve(null, null, userId = "8").single()
+        assertEquals("Contributor", shown.title)
+        assertEquals(BadgeProvider.Chatter, shown.provider)
+        assertEquals("contributor", shown.set)
+        assertEquals("https://api.lesh.me/badges/contributor/dark/2x.png", shown.url)
+        assertEquals("https://api.lesh.me/badges/contributor/light/2x.png", shown.urlOnLight)
+    }
+
+    @Test
+    fun aContributorWhoAlsoSupportsWearsBothContributorFirst() = runTest {
+        chatter.contributors = listOf("7")
+        badges.loadThirdParty()
+        assertEquals(listOf("Contributor", "Supporter"), badges.resolve(null, null, userId = "7").map { it.title })
+    }
+
+    @Test
+    fun theBadgePicturesAreAskedForOnceForBothLists() = runTest {
+        badges.loadThirdParty()
+        assertEquals(1, chatter.badgeCalls)
+    }
+
+    @Test
+    fun aContributorListThatFailsLeavesTheSupportersAndIsTriedAgain() = runTest {
+        val said = mutableListOf<String>()
+        val watching = launch { trouble.unreachable.collect { said += it } }
+        runCurrent()
+
+        chatter.contributors = null
+        badges.loadThirdParty()
+        assertEquals(listOf("Supporter"), badges.resolve(null, null, userId = "7").map { it.title })
+
+        clock += 6 * 60_000L
+        badges.retryMissing()
+        runCurrent()
+        assertEquals("one note, not one per retry", listOf(ServiceTrouble.CHATTER_API), said)
+
+        chatter.contributors = listOf("8")
+        clock += 6 * 60_000L
+        badges.retryMissing()
+        assertEquals(listOf("Contributor"), badges.resolve(null, null, userId = "8").map { it.title })
+        assertEquals("the supporters were not asked again", 1, chatter.supporterCalls)
+        watching.cancel()
     }
 
     @Test

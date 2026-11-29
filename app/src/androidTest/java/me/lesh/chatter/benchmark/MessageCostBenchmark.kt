@@ -27,6 +27,7 @@ import me.lesh.chatter.net.BttvChannel
 import me.lesh.chatter.net.BttvEmote
 import me.lesh.chatter.net.ChatterBadgeApi
 import me.lesh.chatter.net.ChatterBadges
+import me.lesh.chatter.net.ChatterContributors
 import me.lesh.chatter.net.ChatterSupporters
 import me.lesh.chatter.net.ChatterinoBadge
 import me.lesh.chatter.net.ChatterinoBadges
@@ -89,7 +90,7 @@ class MessageCostBenchmark {
         val emotes = EmoteRepository(NoTwitchEmotes, ThirdPartyEmotes)
         emotes.loadGlobal()
         emotes.loadChannel(BusyChannel.ROOM_ID, userId = null)
-        val badges = BadgeRepository(TwitchBadges, OtherClientBadges, NoSupporters, supporterTitle = { "Chatter supporter" })
+        val badges = BadgeRepository(TwitchBadges, OtherClientBadges, NoChatterBadges, supporterTitle = { "Chatter supporter" }, contributorTitle = { "Chatter contributor" })
         badges.loadGlobal()
         badges.loadChannel(BusyChannel.ROOM_ID)
         badges.loadThirdParty()
@@ -223,8 +224,9 @@ private object OtherClientBadges : ThirdPartyBadgeApi {
     override suspend fun ffzRoom(channelId: String) = null
 }
 
-private object NoSupporters : ChatterBadgeApi {
+private object NoChatterBadges : ChatterBadgeApi {
     override suspend fun supporters() = ChatterSupporters()
+    override suspend fun contributors() = ChatterContributors()
     override suspend fun badges() = ChatterBadges()
     override fun imageUrl(path: String) = null
 }

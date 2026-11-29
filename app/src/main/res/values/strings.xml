@@ -1006,7 +1006,7 @@
 
     <!-- Badges -->
     <string name="settings_provider_chatterino">Chatterino</string>
-    <string name="settings_provider_chatter">Chatter supporters</string>
+    <string name="settings_provider_chatter">Chatter</string>
     <string name="settings_providers">Providers</string>
     <string name="settings_providers_hint">Tap one to choose what it shows</string>
     <plurals name="settings_provider_badges_hidden">
@@ -1049,6 +1049,7 @@
     <string name="badge_kind_turbo">Turbo</string>
     <string name="badge_kind_verified">Verified</string>
     <string name="badge_supporter">Chatter supporter</string>
+    <string name="badge_contributor">Chatter contributor</string>
     <!-- Changelog -->
     <string name="settings_changelog">Changelog</string>
     <string name="settings_changelog_summary">Changes in each Chatter version</string>

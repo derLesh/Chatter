@@ -34,6 +34,11 @@ class ChatterApiTest {
     }
 
     @Test
+    fun theContributorListAsTheApiSendsIt() {
+        assertEquals(listOf("12345678"), read<ChatterContributors>("""{"contributors":["12345678"]}""").contributors)
+    }
+
+    @Test
     fun theSupporterListIsAskedForWithoutTheLogin() = runTest {
         val sent = mutableListOf<Request>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->

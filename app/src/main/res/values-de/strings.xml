@@ -989,7 +989,7 @@
 
     <!-- Badges -->
     <string name="settings_provider_chatterino">Chatterino</string>
-    <string name="settings_provider_chatter">Chatter-Unterstützer</string>
+    <string name="settings_provider_chatter">Chatter</string>
     <string name="settings_providers">Anbieter</string>
     <string name="settings_providers_hint">Tippe auf einen, um einzustellen, was er zeigt</string>
     <plurals name="settings_provider_badges_hidden">
@@ -1032,6 +1032,7 @@
     <string name="badge_kind_turbo">Turbo</string>
     <string name="badge_kind_verified">Verifiziert</string>
     <string name="badge_supporter">Chatter-Unterstützer</string>
+    <string name="badge_contributor">Hat an Chatter mitgewirkt</string>
     <!-- Changelog -->
     <string name="settings_changelog">Changelog</string>
     <string name="settings_changelog_summary">Was sich in jeder Version geändert hat</string>
