@@ -8,6 +8,10 @@ import okhttp3.OkHttpClient
 @Serializable
 data class ChatterSupporters(val supporters: List<String> = emptyList())
 
+/** Twitch user ids of the people who helped build Chatter. */
+@Serializable
+data class ChatterContributors(val contributors: List<String> = emptyList())
+
 @Serializable
 data class ChatterBadges(val badges: List<ChatterBadge> = emptyList())
 
@@ -25,16 +29,19 @@ data class ChatterBadge(
 /** Chatter's own API, as the badge repository needs it. */
 interface ChatterBadgeApi {
     suspend fun supporters(): ChatterSupporters
+    suspend fun contributors(): ChatterContributors
     suspend fun badges(): ChatterBadges
 
     /** [path] from [badges] as a URL to load. */
     fun imageUrl(path: String): String?
 }
 
-/** Chatter's own API on api.lesh.me: who supports Chatter, and the badge they wear. */
+/** Chatter's own API on api.lesh.me: who supports or helped build Chatter, and the badges they wear. */
 class ChatterApi(private val http: OkHttpClient) : ChatterBadgeApi {
     // Sent without the Twitch token: Play wants a prominent in-app notice for login data sent to a developer server.
     override suspend fun supporters(): ChatterSupporters = http.getJson("$BASE_URL/v2/chatter/supporters")
+
+    override suspend fun contributors(): ChatterContributors = http.getJson("$BASE_URL/v2/chatter/contributors")
 
     override suspend fun badges(): ChatterBadges = http.getJson("$BASE_URL/v2/chatter/badges")
 

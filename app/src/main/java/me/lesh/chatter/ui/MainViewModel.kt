@@ -3,6 +3,7 @@ package me.lesh.chatter.ui
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import java.io.File
 import java.io.IOException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -1836,8 +1837,31 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
      */
     fun openPicture(uri: Uri) {
         AppLog.d("Upload", "A picture came in")
+        openCopied { c.imageUploader.copy(uri, removeInfo = it) }
+    }
+
+    /** The empty file the camera app writes a photo taken in the input into; see [openPhoto]. */
+    internal fun photoTarget(): File = c.imageUploader.photoTarget()
+
+    /** Opens the send screen with the photo the camera app took; with none taken, [taken] is false. */
+    fun openPhoto(taken: Boolean) {
+        if (!taken) {
+            c.imageUploader.discardPhoto()
+            return
+        }
+        AppLog.d("Upload", "A photo was taken")
+        openCopied { c.imageUploader.copyPhoto(removeInfo = it) }
+    }
+
+    /** Says why taking a photo did not start; [blocked] once only Android's settings can allow the camera. */
+    fun cameraUnavailable(blocked: Boolean = false) {
+        viewModelScope.launch { _messages.send(UiMessage(if (blocked) R.string.camera_refused else R.string.camera_missing)) }
+    }
+
+    /** [copy] gets whether to remove the picture info. */
+    private fun openCopied(copy: suspend (Boolean) -> Picture) {
         viewModelScope.launch {
-            runCatchingCancellable { c.imageUploader.copy(uri, removeInfo = settings.value.removePictureInfo) }
+            runCatchingCancellable { copy(settings.value.removePictureInfo) }
                 .onSuccess {
                     picture.open(it, pictureChannel(), defaultUploader())
                     pictureOpened.value = true

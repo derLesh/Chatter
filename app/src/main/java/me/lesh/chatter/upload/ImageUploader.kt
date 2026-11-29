@@ -22,6 +22,7 @@ import okio.source
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -35,8 +36,11 @@ class NoLinkException : IOException("The answer holds no link")
 /** A picture copied into the app, so it outlives the permission of the app that shared it. */
 data class Picture(val file: File, val type: String)
 
-/** Copies pictures in, uploads them, and deletes them from a site again. */
-class ImageUploader(http: OkHttpClient, private val resolver: ContentResolver, private val dir: File) {
+/**
+ * Copies pictures in, uploads them, and deletes them from a site again. [photo] is where the
+ * phone's camera app writes a photo taken from the input.
+ */
+class ImageUploader(http: OkHttpClient, private val resolver: ContentResolver, private val dir: File, private val photo: File) {
     // A photo is a few megabytes, and the phone's upload can be slow.
     private val http = http.newBuilder().writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
@@ -56,10 +60,36 @@ class ImageUploader(http: OkHttpClient, private val resolver: ContentResolver, p
         // Any app can share into Chatter, and a file:// link or one of Chatter's own would be read
         // with Chatter's rights. A content:// link is read with the rights the sharing app granted.
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw UnreadablePictureException("Not a shared content link")
-        val original = read(uri)
+        val original = read(resolver.openInputStream(uri) ?: throw IOException("The picture cannot be opened"))
+        keep(original, resolver.getType(uri), removeInfo)
+    }
+
+    /**
+     * An empty [photo] for the camera app to write into, handed to it through the FileProvider
+     * (`res/xml/shared_files.xml`). There is one at a time: it is deleted once copied in or given up.
+     */
+    fun photoTarget(): File = photo.apply {
+        parentFile?.mkdirs()
+        delete()
+    }
+
+    /** Copies the photo the camera app took in, the way [copy] does a shared picture, and deletes it. */
+    suspend fun copyPhoto(removeInfo: Boolean): Picture = withContext(Dispatchers.IO) {
+        try {
+            keep(read(photo.inputStream()), givenType = null, removeInfo)
+        } finally {
+            photo.delete()
+        }
+    }
+
+    fun discardPhoto() {
+        photo.delete()
+    }
+
+    private fun keep(original: ByteArray, givenType: String?, removeInfo: Boolean): Picture {
         // What the sharing app calls it counts for nothing; it has to be a picture.
         if (!isPicture(original)) throw UnreadablePictureException("Not a picture")
-        val given = PictureCleaner.typeOf(original) ?: resolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/png"
+        val given = PictureCleaner.typeOf(original) ?: givenType?.takeIf { it.startsWith("image/") } ?: "image/png"
         val (bytes, type) = if (removeInfo) withoutInfo(original) else original to given
         if (bytes.size > MAX_BYTES) throw PictureTooLargeException()
         dir.mkdirs()
@@ -71,7 +101,7 @@ class ImageUploader(http: OkHttpClient, private val resolver: ContentResolver, p
             throw e
         }
         inUse += file
-        Picture(file, type)
+        return Picture(file, type)
     }
 
     /** Whether [bytes] are a picture Android can read, judged by its size alone. */
@@ -81,20 +111,17 @@ class ImageUploader(http: OkHttpClient, private val resolver: ContentResolver, p
         return bounds.outWidth > 0 && bounds.outHeight > 0
     }
 
-    private fun read(uri: Uri): ByteArray {
-        val input = resolver.openInputStream(uri) ?: throw IOException("The picture cannot be opened")
-        return input.use { source ->
-            val out = ByteArrayOutputStream()
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val read = source.read(buffer)
-                if (read < 0) break
-                // Stops one buffer past the limit, without reading all of a huge file.
-                if (out.size() + read > MAX_BYTES) throw PictureTooLargeException()
-                out.write(buffer, 0, read)
-            }
-            out.toByteArray()
+    private fun read(input: InputStream): ByteArray = input.use { source ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val read = source.read(buffer)
+            if (read < 0) break
+            // Stops one buffer past the limit, without reading all of a huge file.
+            if (out.size() + read > MAX_BYTES) throw PictureTooLargeException()
+            out.write(buffer, 0, read)
         }
+        out.toByteArray()
     }
 
     /**

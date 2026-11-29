@@ -108,6 +108,7 @@ private fun InputPreview(settings: Settings, vm: MainViewModel) {
             buildStripe = settings.buildStripe,
             // So the menu shows it; a tap here picks nothing.
             onPickPicture = {},
+            onTakePhoto = {},
             // The rounded preview would cut off a menu lying above it.
             menuOverChat = false,
         )

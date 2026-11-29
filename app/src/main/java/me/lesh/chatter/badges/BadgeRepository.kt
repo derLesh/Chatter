@@ -3,6 +3,7 @@ package me.lesh.chatter.badges
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.chat.AssetChanges
 import me.lesh.chatter.chat.BadgeSource
+import me.lesh.chatter.net.ChatterBadge
 import me.lesh.chatter.net.ChatterBadgeApi
 import me.lesh.chatter.net.FfzRoomInfo
 import me.lesh.chatter.net.HelixBadgeSet
@@ -59,6 +60,8 @@ class BadgeRepository(
     private val chatter: ChatterBadgeApi,
     /** What the supporter badge says when touched, in the app's language. */
     private val supporterTitle: () -> String,
+    /** What the contributor badge says when touched, in the app's language. */
+    private val contributorTitle: () -> String,
     /** Where unreachable lists are reported. */
     private val trouble: ServiceTrouble = ServiceTrouble(),
     /** True while the emote repository loads FFZ's rooms anyway and hands them over through [ffzRoom]. */
@@ -75,11 +78,12 @@ class BadgeRepository(
     @Volatile private var thirdPartyBadges: Map<String, List<Badge>> = emptyMap()
 
     /**
-     * The two lists behind [thirdPartyBadges], each null until fetched. Kept apart so one that
-     * failed can be fetched alone later.
+     * The lists behind [thirdPartyBadges], each null until fetched. Kept apart so one that failed
+     * can be fetched alone later.
      */
     @Volatile private var chatterinoBadges: Map<String, List<Badge>>? = null
     @Volatile private var supporterBadges: Map<String, List<Badge>>? = null
+    @Volatile private var contributorBadges: Map<String, List<Badge>>? = null
 
     /**
      * FFZ's badges, each with its wearers. Not in [thirdPartyBadges]: FFZ lists tens of thousands of
@@ -124,8 +128,8 @@ class BadgeRepository(
 
     /**
      * One badge of every kind loaded so far, for the list in the settings: Twitch's global set and
-     * those of the joined channels, Chatterino's and FFZ's lists, the 7TV badges described and the
-     * supporter.
+     * those of the joined channels, Chatterino's and FFZ's lists, the 7TV badges described and
+     * Chatter's own.
      */
     fun knownKinds(): List<Badge> {
         val byKind = LinkedHashMap<String, Badge>()
@@ -280,9 +284,9 @@ class BadgeRepository(
     }
 
     /**
-     * Chatterino's and FFZ's badge lists and Chatter's supporters. One request each for all users,
-     * then looked up by user id. Only missing lists are fetched, so one that failed at start is
-     * picked up later. 7TV badges arrive over the EventAPI.
+     * Chatterino's and FFZ's badge lists and Chatter's supporters and contributors. One request
+     * each for all users, then looked up by user id. Only missing lists are fetched, so one that
+     * failed at start is picked up later. 7TV badges arrive over the EventAPI.
      */
     suspend fun loadThirdParty() {
         var changed = false
@@ -330,17 +334,33 @@ class BadgeRepository(
                 }
         }
 
-        if (supporterBadges == null) {
-            runCatchingCancellable { loadSupporters() }
-                .onSuccess {
-                    supporterBadges = it
-                    trouble.reachable(ServiceTrouble.CHATTER_API)
-                    changed = true
+        if (supporterBadges == null || contributorBadges == null) {
+            // Both lists need the badge pictures; asked for once between them.
+            var chatterBadgeList: List<ChatterBadge>? = null
+            suspend fun chatterBadges() = chatterBadgeList ?: chatter.badges().badges.also { chatterBadgeList = it }
+
+            if (supporterBadges == null) {
+                runCatchingCancellable {
+                    wearing(chatterBadges(), SUPPORTER_BADGE_ID, SUPPORTER_SET, supporterTitle(), chatter.supporters().supporters)
                 }
-                .onFailure {
-                    trouble.report(ServiceTrouble.CHATTER_API)
-                    AppLog.w(TAG, "Supporter list failed: ${it.message}")
+                    .onSuccess { supporterBadges = it; changed = true }
+                    .onFailure { AppLog.w(TAG, "Supporter list failed: ${it.message}") }
+            }
+            if (contributorBadges == null) {
+                runCatchingCancellable {
+                    wearing(chatterBadges(), CONTRIBUTOR_BADGE_ID, CONTRIBUTOR_SET, contributorTitle(), chatter.contributors().contributors)
                 }
+                    .onSuccess { contributorBadges = it; changed = true }
+                    .onFailure { AppLog.w(TAG, "Contributor list failed: ${it.message}") }
+            }
+
+            // Judged for the server as a whole: with one list failing and the other answering, a
+            // report per list would bring the note back on every retry.
+            if (supporterBadges != null && contributorBadges != null) {
+                trouble.reachable(ServiceTrouble.CHATTER_API)
+            } else {
+                trouble.report(ServiceTrouble.CHATTER_API)
+            }
         }
 
         if (changed) {
@@ -349,20 +369,25 @@ class BadgeRepository(
         }
     }
 
-    /** Who supports Chatter, each wearing the badge the API serves for them. */
-    private suspend fun loadSupporters(): Map<String, List<Badge>> {
-        val supporters = chatter.supporters().supporters
-        val images = chatter.badges().badges.firstOrNull { it.id == SUPPORTER_BADGE_ID }?.images.orEmpty()
+    /** [wearers] by Twitch user id, each wearing the badge [badgeId] from Chatter's [badges]. */
+    private fun wearing(
+        badges: List<ChatterBadge>,
+        badgeId: String,
+        set: String,
+        title: String,
+        wearers: List<String>,
+    ): Map<String, List<Badge>> {
+        val images = badges.firstOrNull { it.id == badgeId }?.images.orEmpty()
         fun picture(theme: String) = images[theme]?.let { it["2x"] ?: it["1x"] ?: it["4x"] }?.let(chatter::imageUrl)
         val onLight = picture("light")
-        val onDark = picture("dark") ?: onLight ?: throw IOException("no supporter badge among Chatter's badges")
-        val badge = listOf(Badge(onDark, supporterTitle(), BadgeProvider.Chatter, SUPPORTER_SET, urlOnLight = onLight))
-        return supporters.filter { it.isNotEmpty() }.associateWith { badge }
+        val onDark = picture("dark") ?: onLight ?: throw IOException("no $badgeId badge among Chatter's badges")
+        val badge = listOf(Badge(onDark, title, BadgeProvider.Chatter, set, urlOnLight = onLight))
+        return wearers.filter { it.isNotEmpty() }.associateWith { badge }
     }
 
     private fun mergeThirdParty(): Map<String, List<Badge>> {
         val merged = HashMap<String, MutableList<Badge>>()
-        listOfNotNull(chatterinoBadges, supporterBadges).forEach { source ->
+        listOfNotNull(chatterinoBadges, contributorBadges, supporterBadges).forEach { source ->
             source.forEach { (user, badges) -> merged.getOrPut(user) { ArrayList(badges.size) } += badges }
         }
         return merged
@@ -408,6 +433,9 @@ class BadgeRepository(
         const val SUPPORTER_BADGE_ID = "chatter"
 
         const val SUPPORTER_SET = "supporter"
+
+        const val CONTRIBUTOR_BADGE_ID = "contributor"
+        const val CONTRIBUTOR_SET = "contributor"
 
         /** FFZ's mod pictures are white symbols; FFZ draws them on Twitch's mod green. */
         const val FFZ_MOD_GREEN = 0xFF34AE0A.toInt()

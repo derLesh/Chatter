@@ -481,6 +481,9 @@
     <string name="picture_too_large">Das Bild ist zu groß, höchstens 20 MB</string>
     <string name="picture_unreadable">Das Bild ließ sich nicht öffnen</string>
     <string name="input_pick_picture">Bild senden</string>
+    <string name="input_take_photo">Foto aufnehmen</string>
+    <string name="camera_missing">Keine Kamera-App gefunden</string>
+    <string name="camera_refused">Erlaube Chatter die Kamera in den Android-Einstellungen</string>
     <string name="settings_group_send_pictures">Bilder senden</string>
     <string name="settings_uploader">Bild-Uploader</string>
     <string name="settings_uploader_hint">Standard für neue Bilder, beim Senden pro Bild änderbar. Jeder mit dem Link sieht sie.</string>
@@ -986,7 +989,7 @@
 
     <!-- Badges -->
     <string name="settings_provider_chatterino">Chatterino</string>
-    <string name="settings_provider_chatter">Chatter-Unterstützer</string>
+    <string name="settings_provider_chatter">Chatter</string>
     <string name="settings_providers">Anbieter</string>
     <string name="settings_providers_hint">Tippe auf einen, um einzustellen, was er zeigt</string>
     <plurals name="settings_provider_badges_hidden">
@@ -1029,6 +1032,7 @@
     <string name="badge_kind_turbo">Turbo</string>
     <string name="badge_kind_verified">Verifiziert</string>
     <string name="badge_supporter">Chatter-Unterstützer</string>
+    <string name="badge_contributor">Hat an Chatter mitgewirkt</string>
     <!-- Changelog -->
     <string name="settings_changelog">Changelog</string>
     <string name="settings_changelog_summary">Was sich in jeder Version geändert hat</string>
