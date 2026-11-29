@@ -1,6 +1,7 @@
 package me.lesh.chatter.storage
 
 import me.lesh.chatter.ui.recap.SHARED_FOLDER
+import me.lesh.chatter.upload.CAMERA_FOLDER
 import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.os.Process
@@ -43,9 +44,10 @@ class StorageUsage(
                 .queryStatsForPackage(StorageManager.UUID_DEFAULT, context.packageName, Process.myUserHandle())
         }.onFailure { AppLog.w(TAG, "Android did not say how much space Chatter takes", it) }.getOrNull()
         StorageReport(
-            // The shared pictures of the look back at the year count as pictures too.
+            // The shared pictures of the look back at the year count as pictures too, and so does
+            // a photo whose camera app never came back.
             images = runCatching { images().size }.getOrDefault(0L) +
-                context.cacheDir.resolve(SHARED_FOLDER).walk().filter { it.isFile }.sumOf { it.length() },
+                PICTURE_DIRS.sumOf { name -> context.cacheDir.resolve(name).walk().filter { it.isFile }.sumOf { it.length() } },
             emoteLists = (runCatching { emoteLists?.size() }.getOrNull() ?: 0L) + runCatching { keptEmoteLists.size() }.getOrDefault(0L),
             botCommands = runCatching { botCommands.size() }.getOrDefault(0L),
             saved = stats?.let { it.dataBytes - it.cacheBytes },
@@ -59,8 +61,8 @@ class StorageUsage(
         runCatching { emoteLists?.evictAll() }.onFailure { AppLog.w(TAG, "Could not clear the list cache", it) }
         keptEmoteLists.clear()
         botCommands.forget()
-        // Pictures of the look back at the year that were shared.
-        context.cacheDir.resolve(SHARED_FOLDER).deleteRecursively()
+        // Pictures of the look back at the year that were shared, and a photo left by the camera app.
+        PICTURE_DIRS.forEach { context.cacheDir.resolve(it).deleteRecursively() }
     }
 
     private companion object {
@@ -68,5 +70,8 @@ class StorageUsage(
 
         /** Where `ChatterApp` keeps the log and the crashes. */
         val LOG_DIRS = listOf("log", "crashes")
+
+        /** Under the cache. */
+        val PICTURE_DIRS = listOf(SHARED_FOLDER, CAMERA_FOLDER)
     }
 }

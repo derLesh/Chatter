@@ -9,10 +9,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- For scanning the QR code of the token login, asked for when its camera is tapped, and for
-         Take photo in the input, since Android refuses the camera app to an app that declares
+         Camera in the input's menu, since Android refuses the camera app to an app that declares
          this permission without having it. -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Not required: without a camera the token is pasted instead and Take photo is left out. -->
+    <!-- Not required: without a camera the token is pasted instead and the input's Camera is left out. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- To find the default browser and whether it can open a link as a Custom Tab over the app.
@@ -362,7 +362,8 @@
             android:authorities="${applicationId}.mlkitinitprovider"
             tools:node="remove" />
 
-        <!-- Hands the picture of a look back at the year to the app it is shared with. -->
+        <!-- Hands the picture of a look back at the year to the app it is shared with, and a file
+             to the camera app to write a photo taken in the input into. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

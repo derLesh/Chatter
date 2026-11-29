@@ -99,6 +99,7 @@ import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.stats.StatsRepository
 import me.lesh.chatter.storage.StorageUsage
 import me.lesh.chatter.update.UpdateRepository
+import me.lesh.chatter.upload.CAMERA_FOLDER
 import me.lesh.chatter.upload.ImageUploader
 import me.lesh.chatter.upload.UploadHistory
 import me.lesh.chatter.upload.UploaderStore
@@ -208,8 +209,9 @@ class AppContainer(
         http,
         context.contentResolver,
         context.cacheDir.resolve("picture"),
-        // The folder is the one res/xml/shared_files.xml lets the camera app write into.
-        photo = context.cacheDir.resolve("camera/photo.jpg"),
+        // The folder res/xml/shared_files.xml lets the camera app write into.
+        cameraDir = context.cacheDir.resolve(CAMERA_FOLDER),
+        ownFiles = "${context.packageName}.files",
     )
     val uploadHistory = UploadHistory(context.filesDir.resolve("uploads"), scope)
     val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope)

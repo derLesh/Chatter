@@ -3,6 +3,7 @@ package me.lesh.chatter.ui
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -34,8 +35,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -44,8 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -55,6 +56,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -100,6 +103,8 @@ import me.lesh.chatter.ui.pill.showPill
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.IOException
 
 @Composable
 fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, onOpenChannel: (String) -> Unit) {
@@ -133,6 +138,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val sharedChats by vm.sharedChats.collectAsStateWithLifecycle()
     val chatPartners by vm.chatPartners.collectAsStateWithLifecycle()
     val pins by vm.pins.collectAsStateWithLifecycle()
+    // Registered here rather than in each input: after Android ends the app while the camera or
+    // the picker is open, the result comes back to whatever registered it, and the conversation
+    // sheet's input is not brought back.
+    val pick = pickPicture(vm)
+    val take = takePhoto(vm)
+    // Kept, so the inputs can skip the recompositions every new message brings.
+    val pictures = remember(pick, take) { PictureSources(pick, take) }
     val jump by vm.requestedMessage.collectAsStateWithLifecycle()
     val modChannels by vm.modChannels.collectAsStateWithLifecycle()
     val partnerMarks = remember(chatPartners) {
@@ -387,7 +399,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
             Box(Modifier.weight(1f)) {
                 // First, so it is measured before the chat that makes room for it; drawn on top.
                 if (floatingInput) ChatInput(
-                    vm, guest, connection, restriction, penalty, loader, activity, sheets, inThread = false,
+                    vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = false,
                     sendChannels = activeGroup?.channels.orEmpty(), channelInfo = info,
                     modifier = Modifier.zIndex(1f).align(Alignment.BottomCenter).onSizeChanged { floatingOverlayHeight = it.height },
                     onCoveredHeight = { floatingInputHeight = it },
@@ -479,14 +491,14 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 }
             }
             if (!floatingInput && !linkTabShowing) ChatInput(
-                vm, guest, connection, restriction, penalty, loader, activity, sheets, inThread = false,
+                vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = false,
                 sendChannels = activeGroup?.channels.orEmpty(), channelInfo = info,
             )
         }
     }
 
     ChatSheets(vm, sheets, style, loader, guest, partnerMarks, snackbar) {
-        ChatInput(vm, guest, connection, restriction, penalty, loader, activity, sheets, inThread = true)
+        ChatInput(vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = true)
     }
 }
 
@@ -512,6 +524,7 @@ private fun ChatInput(
     loader: ImageLoader,
     activity: ChatActivity,
     sheets: ChatSheetState,
+    pictures: PictureSources,
     inThread: Boolean,
     modifier: Modifier = Modifier,
     sendChannels: List<String> = emptyList(),
@@ -561,10 +574,13 @@ private fun ChatInput(
         replyPictureUrl = replyPictureUrl(vm),
         onCoveredHeight = onCoveredHeight,
         suggestionsOverChat = true,
-        onPickPicture = pickPicture(vm),
-        onTakePhoto = takePhoto(vm),
+        onPickPicture = pictures.pick,
+        onTakePhoto = pictures.takePhoto,
     )
 }
+
+/** Where the input gets a picture to send from; [takePhoto] is null on a phone with no camera. */
+private class PictureSources(val pick: () -> Unit, val takePhoto: (() -> Unit)?)
 
 /** Opens Android's photo picker, which needs no storage permission; the pick opens the send screen. */
 @Composable
@@ -582,26 +598,54 @@ private fun pickPicture(vm: MainViewModel): () -> Unit {
 private fun takePhoto(vm: MainViewModel): (() -> Unit)? {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture(), vm::openPhoto)
+    // Saved, as Android may end Chatter while the camera app is open.
+    var pendingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        pendingPhoto?.let { vm.openPhoto(File(it), taken) }
+        pendingPhoto = null
+    }
     fun startCamera() {
-        val target = FileProvider.getUriForFile(context, "${context.packageName}.files", vm.photoTarget())
+        val photo = try {
+            vm.photoTarget()
+        } catch (_: IOException) {
+            // The phone's storage is full, for one.
+            vm.cameraUnavailable(noRoom = true)
+            return
+        }
         try {
-            camera.launch(target)
+            camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", photo))
+            pendingPhoto = photo.path
         } catch (_: ActivityNotFoundException) {
+            vm.openPhoto(photo, taken = false)
             vm.cameraUnavailable()
+        } catch (_: SecurityException) {
+            // The camera was taken away between the check and the start, e.g. in Android's settings.
+            vm.openPhoto(photo, taken = false)
+            vm.cameraUnavailable(blocked = true)
         }
     }
+    // Android refuses without a dialog once the user has refused twice; then only the app's
+    // settings are left. Told apart from a dismissed dialog as in NotificationIntroScreen.
+    var askedAt by remember { mutableLongStateOf(0L) }
+    var reasonBefore by remember { mutableStateOf(false) }
     val askForCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val reasonAfter = activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true
+        val noDialog = !reasonBefore && !reasonAfter && SystemClock.elapsedRealtime() - askedAt < SILENT_REFUSAL_MS
         when {
             granted -> startCamera()
-            // Android stops asking after the second no; only the app's settings can allow it then.
-            activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false -> vm.cameraUnavailable(blocked = true)
+            noDialog -> vm.cameraUnavailable(blocked = true)
         }
     }
-    if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return null
+    val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    if (!hasCamera) return null
     return {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
-        else askForCamera.launch(Manifest.permission.CAMERA)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCamera()
+        } else {
+            reasonBefore = activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true
+            askedAt = SystemClock.elapsedRealtime()
+            askForCamera.launch(Manifest.permission.CAMERA)
+        }
     }
 }
 

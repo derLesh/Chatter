@@ -481,7 +481,7 @@
     <string name="picture_too_large">Das Bild ist zu groß, höchstens 20 MB</string>
     <string name="picture_unreadable">Das Bild ließ sich nicht öffnen</string>
     <string name="input_pick_picture">Bild senden</string>
-    <string name="input_take_photo">Foto aufnehmen</string>
+    <string name="input_camera">Kamera</string>
     <string name="camera_missing">Keine Kamera-App gefunden</string>
     <string name="camera_refused">Erlaube Chatter die Kamera in den Android-Einstellungen</string>
     <string name="settings_group_send_pictures">Bilder senden</string>

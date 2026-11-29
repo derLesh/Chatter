@@ -80,7 +80,7 @@ import me.lesh.chatter.upload.UploadTarget
 private const val LINK_ROOM = 40
 
 /**
- * Sends one picture, shared from another app or picked in the input: the picture fills the
+ * Sends one picture, shared from another app, picked or taken in the input: the picture fills the
  * screen, and the channel, the upload site and the chat's own input lie over its lower edge. What
  * the upload is doing shows in a pill, as the chat shows its connection.
  */
