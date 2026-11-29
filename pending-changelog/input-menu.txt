@@ -1,1 +1,0 @@
-minor: Keep pictures, your last messages and moderation behind three dots in the input

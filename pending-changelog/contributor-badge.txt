@@ -1,1 +1,0 @@
-minor: Show a badge for people who helped build Chatter, with code, translations or design

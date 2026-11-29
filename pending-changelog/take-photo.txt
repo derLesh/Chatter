@@ -1,1 +1,0 @@
-minor: Take a photo with Camera in the input's menu and send it to the chat

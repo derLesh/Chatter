@@ -1,1 +1,0 @@
-minor: Plan a message from the three dots in the input: pick a time, then write it and tap Send

@@ -3,6 +3,21 @@
 Every release of Chatter, newest first. Written from the entries in `pending-changelog/` by
 `./gradlew releaseVersion`, and shown in the app under Settings → About → Changelog.
 
+## 0.16.0 — 2026-11-29
+- minor: Change the tags and stream language of your channel on its page
+- minor: Find Send the same message again under Settings → Typing, no longer in Labs
+- minor: Hold a channel tab to open its page, with what Twitch says about it and the pictures and links in its chat
+- minor: Jump between emoji groups from a column in the emote picker, as with Twitch emotes
+- minor: Keep pictures, your last messages and moderation behind three dots in the input
+- minor: Look back at your year from December 1 to January 10, page by page, and share it as a picture
+- minor: Open the emotes in place of the keyboard, so the message stays in sight, and pull them down to close
+- minor: Plan a message from the three dots in the input: pick a time, then write it and tap Send
+- minor: Save messages from the chat and keep your own snippets, both a tap away under the input's three dots
+- minor: See your days, busiest hours, who you write to, who mentions you and your top emotes under Settings → Stats
+- minor: Show a badge for people who helped build Chatter, with code, translations or design
+- minor: Take a photo with Camera in the input's menu and send it to the chat
+- patch: Always show the reply card and the suggestions over the chat, without a setting for them
+
 ## 0.15.0 — 2026-11-23
 - minor: Add the site of a link you opened as an image source, from its menu
 - minor: Ask once after a crash whether to report it
