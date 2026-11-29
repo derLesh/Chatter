@@ -2,7 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <activity android:name="me.lesh.chatter.MainActivity">
+        <!-- Exported in the main manifest already; repeated here so this file says so on its
+             own and CodeQL, which reads it alone, does not take it for implicitly exported. -->
+        <activity
+            android:name="me.lesh.chatter.MainActivity"
+            android:exported="true">
             <!-- chatter-dev://settings/storage and the like open a screen straight away; see
                  DevLink.kt. Not BROWSABLE, so no website can send them. -->
             <intent-filter>
