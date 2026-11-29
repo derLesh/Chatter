@@ -22,6 +22,7 @@ const val EXTRA_WHISPER_LOGIN = "whisper_login"
 
 const val INBOX_TAB_MENTIONS = 0
 const val INBOX_TAB_WHISPERS = 1
+const val INBOX_TAB_SAVED = 2
 
 /** In a whisper notification's reply action: who the answer goes to. */
 const val EXTRA_WHISPER = "whisper"

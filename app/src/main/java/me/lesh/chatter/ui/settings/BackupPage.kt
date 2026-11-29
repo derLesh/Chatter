@@ -34,14 +34,23 @@ internal fun BackupPage(vm: MainViewModel) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<Int?>(null) }
     var pending by remember { mutableStateOf<SettingsBackup?>(null) }
+    // Made and measured before the picker opens and written as it was: a file this phone could not
+    // read back is no backup. Lost if Android rebuilds the screen meanwhile; then it is made and
+    // measured again.
+    var exported by remember { mutableStateOf<ByteArray?>(null) }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
-        if (uri != null) {
-            val text = vm.exportBackup()
+        val checked = exported
+        exported = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bytes = checked ?: vm.exportBackup().toByteArray()
+        if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
+            status = R.string.backup_too_large
+        } else {
             scope.launch {
                 status = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                             ?: error("no output stream")
                     }.fold({ R.string.backup_exported }, { R.string.backup_failed })
                 }
@@ -90,6 +99,8 @@ internal fun BackupPage(vm: MainViewModel) {
                         backup.nicknames?.size ?: 0,
                         backup.notes?.size ?: 0,
                         backup.channels?.logins?.size ?: 0,
+                        backup.savedMessages?.size ?: 0,
+                        backup.snippets?.size ?: 0,
                     ),
                 )
             }
@@ -112,7 +123,15 @@ internal fun BackupPage(vm: MainViewModel) {
                 headlineContent = { Text(stringResource(R.string.backup_export)) },
                 supportingContent = { Text(stringResource(R.string.backup_export_hint)) },
                 trailingContent = {
-                    OutlinedButton(onClick = { export.launch(backupFileName()) }) {
+                    OutlinedButton(onClick = {
+                        val bytes = vm.exportBackup().toByteArray()
+                        if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
+                            status = R.string.backup_too_large
+                        } else {
+                            exported = bytes
+                            export.launch(backupFileName())
+                        }
+                    }) {
                         Text(stringResource(R.string.backup_save))
                     }
                 },

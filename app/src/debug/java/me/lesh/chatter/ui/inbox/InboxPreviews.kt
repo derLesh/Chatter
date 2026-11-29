@@ -26,7 +26,12 @@ import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 import me.lesh.chatter.ui.theme.readableNameColor
 import me.lesh.chatter.util.INBOX_TAB_MENTIONS
+import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
+import me.lesh.chatter.chat.SavedMessage
+import me.lesh.chatter.chat.Snippet
+import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.chat.rememberChatStyle
 
 /*
  * The inbox with made-up mentions and whispers, to look at without a login. The colors are the
@@ -45,6 +50,9 @@ import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 @Preview @Composable fun ChatDark() = SampleChat(dark = true)
 @Preview @Composable fun NewChatDark() = SampleChat(dark = true, empty = true)
 @Preview @Composable fun EmptyDark() = SampleInbox(dark = true, tab = INBOX_TAB_WHISPERS, empty = true)
+@Preview @Composable fun SavedLight() = SampleInbox(dark = false, tab = INBOX_TAB_SAVED)
+@Preview @Composable fun SavedDark() = SampleInbox(dark = true, tab = INBOX_TAB_SAVED)
+@Preview @Composable fun SavedEmptyDark() = SampleInbox(dark = true, tab = INBOX_TAB_SAVED, empty = true)
 
 private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE
@@ -68,7 +76,7 @@ private fun SampleInbox(dark: Boolean, tab: Int, empty: Boolean = false, clearin
     val whispers = if (empty) emptyList() else sampleWhispers(now)
     SampleTheme(dark) {
         InboxContent(
-            pager = rememberPagerState(initialPage = tab) { 2 },
+            pager = rememberPagerState(initialPage = tab) { 3 },
             mentions = mentions,
             conversations = conversationsOf(whispers),
             mentionUnread = mentions.count { !it.read },
@@ -84,6 +92,19 @@ private fun SampleInbox(dark: Boolean, tab: Int, empty: Boolean = false, clearin
             onOpenConversation = {},
             onMarkAllRead = {},
             onClear = {},
+            savedTab = {
+                SavedList(
+                    snippets = if (empty) emptyList() else SampleSnippets,
+                    messages = if (empty) emptyList() else sampleSaved(now),
+                    drawn = emptyMap(),
+                    style = rememberChatStyle(Settings(), emptyMap()),
+                    info = SampleChannels,
+                    imageLoader = sampleImageLoader(),
+                    onNewSnippet = {},
+                    onEditSnippet = {},
+                    actions = SavedMessageActions(onCopy = {}, onOpen = {}, onKeepAsSnippet = {}, onRemove = {}, canOpen = { true }),
+                )
+            },
         )
         if (clearing) ClearInboxSheet(tab, onConfirm = {}, onDismiss = {})
     }
@@ -106,6 +127,16 @@ private fun SampleChat(dark: Boolean, empty: Boolean = false) {
         )
     }
 }
+
+private val SampleSnippets = listOf(
+    Snippet("s1", "Hallo zusammen, schön dass ihr da seid!"),
+    Snippet("s2", "Die Regeln stehen unter dem Stream, bitte einmal lesen"),
+)
+
+private fun sampleSaved(now: Long) = listOf(
+    SavedMessage("v1", "nordlicht_tv", "nordlicht_tv", "Nordlicht_TV", "Discord: discord.gg/nordlicht – Stream ab jetzt Mo, Mi, Fr um 19 Uhr", now - 3 * HOUR),
+    SavedMessage("v2", "kaffeekatze", "mila", "Mila", "Der Seed für die Karte von heute ist 4815162342", now - 2 * 24 * HOUR),
+)
 
 private val SampleChannels = listOf(
     ChannelInfo("nordlicht_tv", displayName = "Nordlicht_TV", avatarUrl = "sample:#3F7DE8", isLive = true),

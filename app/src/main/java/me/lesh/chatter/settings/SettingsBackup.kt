@@ -9,6 +9,9 @@ import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
 import me.lesh.chatter.chat.RuleRepository
+import me.lesh.chatter.chat.SavedMessage
+import me.lesh.chatter.chat.SavedMessages
+import me.lesh.chatter.chat.Snippet
 import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.emotes.HiddenEmoteRepository
 import kotlinx.serialization.Serializable
@@ -29,6 +32,9 @@ data class SettingsBackup(
     val nicknames: Map<String, String>? = null,
     /** Private note by lowercase login. */
     val notes: Map<String, String>? = null,
+    /** Newest first. */
+    val savedMessages: List<SavedMessage>? = null,
+    val snippets: List<Snippet>? = null,
     val channels: ChannelBackup? = null,
     /** Names of the most recently used emotes, newest first. */
     val recentEmotes: List<String>? = null,
@@ -53,6 +59,17 @@ data class SettingsBackup(
             prettyPrint = true
             ignoreUnknownKeys = true
             encodeDefaults = true
+        }
+
+        private val compactJson = Json(json) { prettyPrint = false }
+
+        /**
+         * [backup] as a file, readable while it fits [limit] bytes and compact beyond, where the
+         * indentation alone could push a backup at all limits past what [BackupCheck] reads back.
+         */
+        fun encode(backup: SettingsBackup, limit: Int = BackupCheck.MAX_FILE_BYTES): String {
+            val readable = json.encodeToString(backup)
+            return if (readable.toByteArray().size <= limit) readable else compactJson.encodeToString(backup)
         }
     }
 }
@@ -83,17 +100,20 @@ class BackupManager(
     private val rules: RuleRepository,
     private val nicknames: NicknameRepository,
     private val notes: NoteRepository,
+    private val saved: SavedMessages,
     private val hiddenEmotes: HiddenEmoteRepository,
     private val hiddenBadges: HiddenBadgeRepository,
     private val channels: ChannelRepository,
 ) {
-    fun export(): String = SettingsBackup.json.encodeToString(
+    fun export(): String = SettingsBackup.encode(
         SettingsBackup(
             createdAt = System.currentTimeMillis(),
             settings = settings.settings.value,
             rules = rules.rules.value,
             nicknames = nicknames.nicknames.value,
             notes = notes.notes.value,
+            savedMessages = saved.messages.value,
+            snippets = saved.snippets.value,
             channels = ChannelBackup(
                 logins = channels.pages.value,
                 names = channels.customNames.value,
@@ -126,6 +146,7 @@ class BackupManager(
         backup.rules?.let { rules.replaceAll(it) }
         backup.nicknames?.let { nicknames.replaceAll(it) }
         backup.notes?.let { notes.replaceAll(it) }
+        if (backup.savedMessages != null || backup.snippets != null) saved.replaceAll(backup.savedMessages, backup.snippets)
         backup.hiddenEmotes?.let { hiddenEmotes.replaceAll(it) }
         backup.hiddenBadges?.let { hiddenBadges.replaceAll(it) }
         backup.channels?.let {

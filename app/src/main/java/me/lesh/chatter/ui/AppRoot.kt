@@ -173,6 +173,10 @@ fun AppRoot(vm: MainViewModel) {
                             vm.openMessage(mention.channel, mention.id)
                             showInbox = false
                         },
+                        onOpenSaved = { channel, id ->
+                            vm.openMessage(channel, id)
+                            showInbox = false
+                        },
                         onBack = toChat,
                     )
                     Screen.Channel -> channelPage?.let { page ->

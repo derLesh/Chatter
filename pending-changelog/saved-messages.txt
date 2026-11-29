@@ -1,0 +1,1 @@
+minor: Save messages from the chat and keep your own snippets, both a tap away under the input's three dots

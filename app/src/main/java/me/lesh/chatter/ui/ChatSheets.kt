@@ -91,6 +91,7 @@ fun ChatSheets(
     val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
     val notes by vm.notes.collectAsStateWithLifecycle()
+    val savedMessages by vm.savedMessages.collectAsStateWithLifecycle()
 
     sheets.actionItem?.let { item ->
         UserCardSheet(
@@ -117,6 +118,9 @@ fun ChatSheets(
             onWhisper = { userId -> item.login?.let { vm.openWhisper(it, userId, item.displayName) } },
             onDelete = { vm.deleteMessage(item) },
             onPin = { vm.pinMessage(item, it) },
+            // A guest has no inbox to find it in.
+            saved = if (guest) null else remember(savedMessages, item.id) { savedMessages.any { it.id == item.id } },
+            onSave = { keep -> if (keep) vm.saveMessage(item) else vm.unsaveMessage(item.id) },
             onTimeout = { vm.timeoutUser(item, it) },
             onBan = { vm.banUser(item) },
             onDismiss = { sheets.actionItem = null },

@@ -1,6 +1,7 @@
 package me.lesh.chatter.ui
 
 import me.lesh.chatter.util.INBOX_TAB_MENTIONS
+import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 
 /**
@@ -44,6 +45,7 @@ internal sealed interface DevLink {
                 "inbox" -> when (arguments.map(::plain)) {
                     emptyList<String>(), listOf("mentions") -> Inbox(INBOX_TAB_MENTIONS)
                     listOf("whispers") -> Inbox(INBOX_TAB_WHISPERS)
+                    listOf("saved") -> Inbox(INBOX_TAB_SAVED)
                     else -> null
                 }
                 "settings" -> settings(arguments.map(::plain))

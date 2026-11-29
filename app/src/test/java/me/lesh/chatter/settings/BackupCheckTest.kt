@@ -4,6 +4,9 @@ import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.HiddenBadge
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.NoteRepository
+import me.lesh.chatter.chat.SavedMessage
+import me.lesh.chatter.chat.SendLimits
+import me.lesh.chatter.chat.Snippet
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
 import org.junit.Assert.assertEquals
@@ -117,6 +120,45 @@ class BackupCheckTest {
                 HiddenBadge(BadgeProvider.Ffz, "ghi", "FFZ light", null, urlOnLight = "https://cdn.frankerfacez.com/badge/3/4"),
             ),
             BackupCheck.clean(SettingsBackup(hiddenBadges = hidden)).hiddenBadges,
+        )
+    }
+
+    @Test
+    fun savedMessagesNeedARealChannelAndTwitchEmoteIds() {
+        val saved = listOf(
+            SavedMessage("1", " Forsen ", "Forsen", "Forsen", "Kappa hi", 0, emotes = mapOf("Kappa" to "25", "Evil" to "../../x", "two words" to "1")),
+            SavedMessage("2", "not a login!", "x", "x", "hi", 0),
+            SavedMessage("3", "xqc", "xqc", "xqc", "  ", 0),
+            SavedMessage("1", "forsen", "forsen", "forsen", "again", 0),
+        )
+        assertEquals(
+            listOf(SavedMessage("1", "forsen", "forsen", "Forsen", "Kappa hi", 0, emotes = mapOf("Kappa" to "25"))),
+            BackupCheck.clean(SettingsBackup(savedMessages = saved)).savedMessages,
+        )
+    }
+
+    @Test
+    fun snippetsAreTrimmedAndKeptOncePerId() {
+        val snippets = listOf(
+            Snippet("1", " hi "), Snippet("2", "hi"), Snippet("3", " "), Snippet("4", "a".repeat(600)),
+            // Another text under an id taken already: deleting one would delete both.
+            Snippet("1", "other"),
+        )
+        // Two snippets may read the same, as an edit can make them; both stay.
+        assertEquals(
+            listOf(Snippet("1", "hi"), Snippet("2", "hi"), Snippet("4", "a".repeat(SendLimits.MAX_LENGTH))),
+            BackupCheck.clean(SettingsBackup(snippets = snippets)).snippets,
+        )
+    }
+
+    @Test
+    fun aMessageOfEmojiKeepsAllItsCharacters() {
+        // 500 emoji are 1,000 UTF-16 units, but as many characters as Twitch allows.
+        val grin = String(Character.toChars(0x1F600))
+        val saved = SavedMessage("1", "forsen", "forsen", "forsen", grin.repeat(SendLimits.MAX_LENGTH + 1), 0)
+        assertEquals(
+            grin.repeat(SendLimits.MAX_LENGTH),
+            BackupCheck.clean(SettingsBackup(savedMessages = listOf(saved))).savedMessages!!.single().text,
         )
     }
 

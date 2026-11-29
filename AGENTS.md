@@ -22,7 +22,7 @@ comments, commits, changelog entries, pull requests, docs — is in English.
    above. Only the debug build follows them (`ui/DevLink.kt`):
    - `chat`, `chat/<channel>`: the chat, on one of the open channels
    - `channel/<channel>`: a channel's page
-   - `inbox`, `inbox/whispers`
+   - `inbox`, `inbox/whispers`, `inbox/saved`
    - `settings`, `settings/<page>`, `settings/<page>/<sub-page>`: names from `SettingsPage` and
      `SettingsSubPage` in `SettingsScreen.kt`, in any case, e.g. `settings/filters/mute-keywords`
 

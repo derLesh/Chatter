@@ -8,6 +8,8 @@ import me.lesh.chatter.channels.LiveAlertChoices
 import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
 import me.lesh.chatter.chat.RuleRepository
+import me.lesh.chatter.chat.SavedMessage
+import me.lesh.chatter.chat.SavedMessages
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmoteRepository
@@ -36,11 +38,13 @@ class BackupRoundTripTest {
         val hiddenEmotes = HiddenEmoteRepository(store, scope)
         val notes = NoteRepository(store, scope)
         val hiddenBadges = HiddenBadgeRepository(store, scope)
+        val saved = SavedMessages(store, scope)
         val backups = BackupManager(
             SettingsRepository(store, scope),
             RuleRepository(store, scope),
             NicknameRepository(store, scope),
             notes,
+            saved,
             hiddenEmotes,
             hiddenBadges,
             channels,
@@ -111,6 +115,37 @@ class BackupRoundTripTest {
         new.backups.apply(new.backups.read(old.backups.export())!!)
 
         assertEquals(expected, withTimeout(5_000) { new.notes.notes.first { it.isNotEmpty() } })
+    }
+
+    @Test
+    fun savedMessagesAndSnippetsMoveToANewPhone() = runBlocking {
+        val old = Phone()
+        val message = SavedMessage("m1", "forsen", "forsen", "forsen", "Kappa 123", 1_000, emotes = mapOf("Kappa" to "25"))
+        old.saved.save(message)
+        old.saved.putSnippet("hello chat")
+        withTimeout(5_000) { old.saved.snippets.first { it.isNotEmpty() } }
+        withTimeout(5_000) { old.saved.messages.first { it.isNotEmpty() } }
+
+        val new = Phone()
+        new.backups.apply(new.backups.read(old.backups.export())!!)
+
+        assertEquals(listOf(message), withTimeout(5_000) { new.saved.messages.first { it.isNotEmpty() } })
+        assertEquals(listOf("hello chat"), withTimeout(5_000) { new.saved.snippets.first { it.isNotEmpty() } }.map { it.text })
+    }
+
+    @Test
+    fun twoSnippetsThatReadTheSameBothMove() = runBlocking {
+        val old = Phone()
+        old.saved.putSnippet("hello")
+        old.saved.putSnippet("bye")
+        val bye = withTimeout(5_000) { old.saved.snippets.first { it.size == 2 } }.first { it.text == "bye" }
+        old.saved.putSnippet("hello", bye.id)
+        val expected = withTimeout(5_000) { old.saved.snippets.first { list -> list.size == 2 && list.all { it.text == "hello" } } }
+
+        val new = Phone()
+        new.backups.apply(new.backups.read(old.backups.export())!!)
+
+        assertEquals(expected, withTimeout(5_000) { new.saved.snippets.first { it.isNotEmpty() } })
     }
 
     @Test

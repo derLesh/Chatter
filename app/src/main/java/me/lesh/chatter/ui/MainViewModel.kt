@@ -60,6 +60,7 @@ import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.InboxMention
 import me.lesh.chatter.chat.InboxWhisper
+import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.SendResult
@@ -107,6 +108,7 @@ import me.lesh.chatter.ui.inbox.WhisperTarget
 import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.util.AppIcon
 import me.lesh.chatter.util.Autocomplete
+import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.Deferred
@@ -277,6 +279,8 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     val blockedLogins = c.blocked.logins
     val nicknames = c.nicknames.nicknames
     val notes = c.notes.notes
+    val savedMessages = c.saved.messages
+    val snippets = c.saved.snippets
     val hiddenEmotes = c.hiddenEmotes.hidden
     val hiddenBadges = c.hiddenBadges.hidden
     val hiddenBadgeKinds = c.hiddenBadges.hiddenKinds
@@ -1245,7 +1249,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     /** The whole configuration as a backup file. */
     fun exportBackup(): String = c.backup.export()
-
     /** The backup in [text], checked but not applied; null if it is not a Chatter backup. */
     fun readBackup(text: String): SettingsBackup? = c.backup.read(text)
 
@@ -1346,6 +1349,33 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** Keeps a private note on a chatter for every channel. Blank removes it. */
     fun setNote(login: String, note: String) {
         viewModelScope.launch { c.notes.set(login, note) }
+    }
+
+    /** Keeps [item] under Inbox → Saved and says so in the chat. */
+    fun saveMessage(item: ChatItem) {
+        viewModelScope.launch {
+            _messages.send(
+                if (c.saved.save(SavedMessage.of(item))) UiMessage(R.string.saved_message_done, tone = PillTone.Success)
+                else UiMessage(R.string.saved_messages_full),
+            )
+        }
+    }
+
+    fun unsaveMessage(id: String) {
+        viewModelScope.launch { c.saved.remove(id) }
+    }
+
+    /** Adds [text] as a snippet, or edits the one with [id]; false when there is no room left. */
+    suspend fun putSnippet(text: String, id: String? = null): Boolean = c.saved.putSnippet(text, id)
+
+    fun removeSnippet(id: String) {
+        viewModelScope.launch { c.saved.removeSnippet(id) }
+    }
+
+    suspend fun drawSaved(saved: List<SavedMessage>): List<ChatItem> = c.chat.drawSaved(saved)
+
+    fun openSaved() {
+        requestedInbox.value = INBOX_TAB_SAVED
     }
 
     fun deleteMessage(item: ChatItem) {

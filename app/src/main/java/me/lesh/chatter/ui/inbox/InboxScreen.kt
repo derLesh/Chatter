@@ -102,12 +102,28 @@ import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.theme.isPureBlack
 import me.lesh.chatter.ui.theme.readableNameColor
 import me.lesh.chatter.util.INBOX_TAB_MENTIONS
+import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
+import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.SavedMessages
+import me.lesh.chatter.ui.chat.rememberChatStyle
+import android.content.ClipData
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.toClipEntry
 import kotlinx.coroutines.launch
 
-/** Mentions and whispers in two tabs. Unlike the chat buffers this keeps them across restarts. */
+/**
+ * Mentions, whispers and what the user saved, in three tabs. Unlike the chat buffers this keeps
+ * them across restarts.
+ */
 @Composable
-fun InboxScreen(vm: MainViewModel, onOpenMention: (InboxMention) -> Unit, onBack: () -> Unit) {
+fun InboxScreen(
+    vm: MainViewModel,
+    onOpenMention: (InboxMention) -> Unit,
+    /** Gets the channel and id of a saved message, to open its chat there. */
+    onOpenSaved: (channel: String, id: String) -> Unit,
+    onBack: () -> Unit,
+) {
     val mentions by vm.inboxMentions.collectAsStateWithLifecycle()
     val whispers by vm.inboxWhispers.collectAsStateWithLifecycle()
     val conversations by vm.whisperConversations.collectAsStateWithLifecycle()
@@ -118,15 +134,47 @@ fun InboxScreen(vm: MainViewModel, onOpenMention: (InboxMention) -> Unit, onBack
     val settings by vm.settings.collectAsStateWithLifecycle()
     val target by vm.whisperTarget.collectAsStateWithLifecycle()
     val pictures by vm.userPictures.collectAsStateWithLifecycle()
+    val snippets by vm.snippets.collectAsStateWithLifecycle()
+    val savedMessages by vm.savedMessages.collectAsStateWithLifecycle()
+    val channels by vm.channels.collectAsStateWithLifecycle()
+    val hiddenEmotes by vm.hiddenEmotes.collectAsStateWithLifecycle()
+    val emoteVersion by vm.emoteVersion.collectAsStateWithLifecycle()
+    val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
+    val saveData by vm.saveData.collectAsStateWithLifecycle()
+    // As in the chat: the setting, battery saver and data saving all still the emotes.
+    val savedLoader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
+    val style = rememberChatStyle(settings, nicknames, powerSave = powerSave, saveData = saveData, hiddenEmotes = hiddenEmotes)
     LaunchedEffect(mentions, conversations) {
         vm.requestPictures(mentions.map { it.login } + conversations.map { it.login })
     }
     val nameOf = { login: String, displayName: String -> chatterName(displayName, login, settings.nameStyle, nicknames[login.lowercase()]) }
 
-    val pager = rememberPagerState { 2 }
+    val pager = rememberPagerState { 3 }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var clearing by rememberSaveable { mutableStateOf<Int?>(null) }
-    val onMentions = pager.currentPage == INBOX_TAB_MENTIONS
+    // The id of the snippet being changed, or NEW_SNIPPET; saveable, so a turn of the phone keeps
+    // the sheet and its draft.
+    var snippetSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    val onWhispers = pager.currentPage == INBOX_TAB_WHISPERS
+    // Drawn only while the tab shows, and again once emotes arrive: a channel's lists may still
+    // be loading when the inbox opens.
+    val onSaved = pager.currentPage == INBOX_TAB_SAVED
+    var drawnSaved by remember { mutableStateOf(emptyMap<String, ChatItem>()) }
+    LaunchedEffect(savedMessages, onSaved, emoteVersion) {
+        if (onSaved) drawnSaved = vm.drawSaved(savedMessages).associateBy { it.id }
+    }
+    val clipboard = LocalClipboard.current
+    val fullText = pluralStringResource(R.plurals.snippets_full, SavedMessages.MAX_SNIPPETS, SavedMessages.MAX_SNIPPETS)
+    val keptText = stringResource(R.string.snippet_kept)
+    // Only a message turned into a snippet says so: one written in the sheet shows up right there.
+    val putSnippet = { text: String, id: String?, fromMessage: Boolean ->
+        scope.launch {
+            if (!vm.putSnippet(text, id)) snackbar.showSnackbar(fullText)
+            else if (fromMessage) snackbar.showSnackbar(keptText)
+        }
+        Unit
+    }
 
     // Requested by a whisper notification, the shortcut or a user card.
     val requestedTab by vm.requestedInbox.collectAsStateWithLifecycle()
@@ -138,8 +186,8 @@ fun InboxScreen(vm: MainViewModel, onOpenMention: (InboxMention) -> Unit, onBack
 
     // While the whispers are on screen, arriving ones need no notification and the posted ones are
     // cleared.
-    DisposableEffect(onMentions) {
-        vm.setWhispersVisible(!onMentions)
+    DisposableEffect(onWhispers) {
+        vm.setWhispersVisible(onWhispers)
         onDispose { vm.setWhispersVisible(false) }
     }
 
@@ -171,6 +219,31 @@ fun InboxScreen(vm: MainViewModel, onOpenMention: (InboxMention) -> Unit, onBack
                 onOpenConversation = { vm.openWhisper(it.login, it.userId, it.displayName) },
                 onMarkAllRead = { tab -> if (tab == INBOX_TAB_MENTIONS) vm.markInboxRead() else vm.markWhispersRead() },
                 onClear = { tab -> clearing = tab },
+                savedTab = {
+                    SavedList(
+                        snippets = snippets,
+                        messages = savedMessages,
+                        drawn = drawnSaved,
+                        style = style,
+                        info = info,
+                        imageLoader = savedLoader,
+                        // When full, says so before anything is typed, not after.
+                        onNewSnippet = {
+                            if (snippets.size >= SavedMessages.MAX_SNIPPETS) scope.launch { snackbar.showSnackbar(fullText) }
+                            else snippetSheet = NEW_SNIPPET
+                        },
+                        onEditSnippet = { snippetSheet = it.id },
+                        actions = SavedMessageActions(
+                            onCopy = { message ->
+                                scope.launch { clipboard.setClipEntry(ClipData.newPlainText(null, message.text).toClipEntry()) }
+                            },
+                            onOpen = { message -> onOpenSaved(message.channel, message.id) },
+                            onKeepAsSnippet = { message -> putSnippet(message.typed, null, true) },
+                            onRemove = { message -> vm.unsaveMessage(message.id) },
+                            canOpen = { message -> message.channel in channels },
+                        ),
+                    )
+                },
             )
             is InboxPage.Chat -> {
                 val with = shown.target
@@ -199,6 +272,15 @@ fun InboxScreen(vm: MainViewModel, onOpenMention: (InboxMention) -> Unit, onBack
         }
     }
 
+    snippetSheet?.let { editing ->
+        val existing = snippets.firstOrNull { it.id == editing }
+        SnippetSheet(
+            snippet = existing,
+            onSave = { text -> putSnippet(text, existing?.id, false) },
+            onDelete = { existing?.let { vm.removeSnippet(it.id) } },
+            onDismiss = { snippetSheet = null },
+        )
+    }
     clearing?.let { tab ->
         ClearInboxSheet(
             tab = tab,
@@ -207,6 +289,9 @@ fun InboxScreen(vm: MainViewModel, onOpenMention: (InboxMention) -> Unit, onBack
         )
     }
 }
+
+/** [SnippetSheet]'s target while it writes a new snippet; no stored snippet has a blank id. */
+private const val NEW_SNIPPET = ""
 
 /** The tabs, or one whisper conversation over them. */
 private sealed interface InboxPage {
@@ -234,16 +319,26 @@ internal fun InboxContent(
     onBack: () -> Unit,
     onOpenMention: (InboxMention) -> Unit,
     onOpenConversation: (WhisperConversation) -> Unit,
-    /** Gets the tab in front, [INBOX_TAB_MENTIONS] or [INBOX_TAB_WHISPERS]. */
+    /** Gets the tab in front, [INBOX_TAB_MENTIONS] or [INBOX_TAB_WHISPERS]; never [INBOX_TAB_SAVED]. */
     onMarkAllRead: (tab: Int) -> Unit,
     /** Asks to clear the tab in front; nothing is gone until [ClearInboxSheet] is confirmed. */
     onClear: (tab: Int) -> Unit,
+    savedTab: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    // The bar's actions belong to the tab in front.
-    val onMentions = pager.currentPage == INBOX_TAB_MENTIONS
-    val hasItems = if (onMentions) mentions.isNotEmpty() else conversations.isNotEmpty()
-    val hasUnread = (if (onMentions) mentionUnread else whisperUnread) > 0
+    // The bar's actions belong to the tab in front. Saved things are only removed one by one, since
+    // each was kept on purpose.
+    val tab = pager.currentPage
+    val hasItems = when (tab) {
+        INBOX_TAB_MENTIONS -> mentions.isNotEmpty()
+        INBOX_TAB_WHISPERS -> conversations.isNotEmpty()
+        else -> false
+    }
+    val hasUnread = when (tab) {
+        INBOX_TAB_MENTIONS -> mentionUnread > 0
+        INBOX_TAB_WHISPERS -> whisperUnread > 0
+        else -> false
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -274,17 +369,21 @@ internal fun InboxContent(
         Column(Modifier.fillMaxSize().padding(padding)) {
             // No line under the tabs, like the channel tabs.
             PrimaryTabRow(selectedTabIndex = pager.currentPage, divider = {}) {
-                InboxTab(R.string.inbox_tab_mentions, mentionUnread, onMentions) {
+                InboxTab(R.string.inbox_tab_mentions, mentionUnread, tab == INBOX_TAB_MENTIONS) {
                     scope.launch { pager.animateScrollToPage(INBOX_TAB_MENTIONS) }
                 }
-                InboxTab(R.string.inbox_tab_whispers, whisperUnread, !onMentions) {
+                InboxTab(R.string.inbox_tab_whispers, whisperUnread, tab == INBOX_TAB_WHISPERS) {
                     scope.launch { pager.animateScrollToPage(INBOX_TAB_WHISPERS) }
+                }
+                InboxTab(R.string.inbox_tab_saved, 0, tab == INBOX_TAB_SAVED) {
+                    scope.launch { pager.animateScrollToPage(INBOX_TAB_SAVED) }
                 }
             }
             HorizontalPager(pager, Modifier.weight(1f)) { page ->
                 when (page) {
                     INBOX_TAB_MENTIONS -> MentionList(mentions, info, pictures, nameOf, ownLogin, imageLoader, onOpenMention)
-                    else -> ConversationList(conversations, pictures, nameOf, imageLoader, onOpenConversation)
+                    INBOX_TAB_WHISPERS -> ConversationList(conversations, pictures, nameOf, imageLoader, onOpenConversation)
+                    else -> savedTab()
                 }
             }
         }
@@ -490,7 +589,7 @@ private fun <T> DayList(
  * within a week, and the date after that.
  */
 @Composable
-private fun shortWhen(timestamp: Long): String {
+internal fun shortWhen(timestamp: Long): String {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val zone = remember { ZoneId.systemDefault() }
@@ -737,8 +836,8 @@ internal fun highlightName(text: String, login: String, style: SpanStyle): Annot
 private val AVATAR_SIZE = 44.dp
 private val CORNER_BADGE_SIZE = 20.dp
 internal val EMPTY_PICTURE_SIZE = 88.dp
-private val OUTER_CORNER = 24.dp
-private val INNER_CORNER = 4.dp
+internal val OUTER_CORNER = 24.dp
+internal val INNER_CORNER = 4.dp
 
 /**
  * How far an unread tile leans towards the accent: enough to find it, not a coloured band. Dark

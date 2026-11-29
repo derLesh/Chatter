@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -402,6 +403,29 @@ class ChatRepository(
         val login = auth.account?.login ?: return emptyList()
         // Read further back than [limit], since repeats are left out.
         return RecentlySent.texts(buffers.from(channel, login, limit * 10), limit)
+    }
+
+    /**
+     * [saved] as chat lines, with Twitch's emotes from the message and the others from the
+     * channel's lists; a channel not joined lacks those, and its 7TV, BTTV and FFZ emotes stay words.
+     */
+    suspend fun drawSaved(saved: List<SavedMessage>): List<ChatItem> = withContext(worker) {
+        saved.map { message ->
+            // Up to 500 rows on the worker that also takes in the chat: incoming messages get
+            // their turn between rows, and a newer drawing cancels this one.
+            yield()
+            builder.buildFetched(
+                channel = message.channel,
+                channelId = rooms.id(message.channel),
+                id = message.id,
+                login = message.login,
+                displayName = message.displayName,
+                userId = null,
+                text = message.text,
+                emotesTag = message.emotesTag(),
+                timestamp = message.timestamp,
+            ).let { if (message.action) it.copy(kind = MessageKind.Action) else it }.also { it.body.prepare() }
+        }
     }
 
     /** The newest messages in memory across all channels, oldest first, for trying a rule on. */
