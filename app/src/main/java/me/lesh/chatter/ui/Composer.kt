@@ -55,6 +55,16 @@ internal class Composer(
      */
     var plannedTime by mutableStateOf<PlannedTime?>(null)
 
+    /** The bot command whose hint the user pulled down in this draft; see [Draft.tuckedHint]. */
+    var tuckedHint by mutableStateOf<String?>(null)
+
+    /**
+     * Counts the drafts brought onto the screen, by page or account, so what was started for one,
+     * like a hint settling after a swipe, can tell it no longer has it.
+     */
+    var draftShown by mutableIntStateOf(0)
+        private set
+
     /**
      * Number of replies started. The input opens the keyboard for each new one, but not for a reply
      * restored with its page's draft.
@@ -136,14 +146,16 @@ internal class Composer(
     /** Stores the input under [from] and restores the draft of [to]. */
     private fun swapDraft(from: String?, to: String?) {
         if (from != null) {
-            val left = Draft(input, replyTo, plannedTime)
+            val left = Draft(input, replyTo, plannedTime, tuckedHint)
             if (left.isEmpty) drafts.remove(from) else drafts[from] = left
         }
         val draft = to?.let(drafts::remove)
         input = draft?.input ?: TextFieldValue("")
         replyTo = draft?.replyTo
         plannedTime = draft?.plannedTime
+        tuckedHint = draft?.tuckedHint
         draftPages = drafts.keys.toSet()
+        draftShown++
     }
 
     /** Writes in [channel] from now on; it must be one of the page's channels. */
@@ -254,8 +266,10 @@ internal class Composer(
             input = draft?.input ?: TextFieldValue("")
             replyTo = draft?.replyTo?.takeIf { it.channel in shownChannels }
             plannedTime = draft?.plannedTime
+            tuckedHint = draft?.tuckedHint
             replyTo?.let { sendChannel = it.channel }
             draftPages = drafts.keys.toSet()
+            draftShown++
         }
         otherAccounts.keys.retainAll(loggedIn)
     }
@@ -263,7 +277,7 @@ internal class Composer(
     /** The drafts of [account], the input on screen included. */
     private fun allDrafts(): Map<String, Draft> {
         val all = HashMap(drafts)
-        val current = Draft(input, replyTo, plannedTime)
+        val current = Draft(input, replyTo, plannedTime, tuckedHint)
         shownPage?.let { if (!current.isEmpty) all[it] = current }
         return all
     }

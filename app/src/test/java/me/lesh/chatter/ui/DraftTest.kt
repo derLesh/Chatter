@@ -36,6 +36,14 @@ class DraftTest {
     }
 
     @Test
+    fun aTuckedHintStaysWithTextWrittenWhileSending() {
+        val written = draft("!remind mira still typing").copy(tuckedHint = "!remind")
+        assertEquals("!remind", written.afterSending(draft("!remind mira")).tuckedHint)
+        val unchanged = draft("!remind mira").copy(tuckedHint = "!remind")
+        assertNull(unchanged.afterSending(draft("!remind mira")).tuckedHint)
+    }
+
+    @Test
     fun anotherPagesDraftIsNotTouched() {
         // Page B's draft against what page A sent: nothing in common.
         val left = draft("for b").afterSending(draft("for a", question))

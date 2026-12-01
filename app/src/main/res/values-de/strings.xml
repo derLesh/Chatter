@@ -306,6 +306,8 @@
     <string name="pin_show_less">Weniger zeigen</string>
     <string name="bot_hint_expand">Ganze Hilfe zeigen</string>
     <string name="bot_hint_collapse">Weniger zeigen</string>
+    <string name="bot_hint_show">Hinweis zeigen</string>
+    <string name="bot_hint_hide">Hinweis wegschieben</string>
     <string name="settings_appearance">Darstellung</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Hell</string>

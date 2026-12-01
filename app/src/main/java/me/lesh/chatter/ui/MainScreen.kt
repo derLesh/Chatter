@@ -553,6 +553,9 @@ private fun ChatInput(
         replyTo = vm.replyTo.takeIf { inThread || sheets.threadOf == null },
         suggestions = vm.suggestions,
         argumentHint = vm.argumentHint,
+        tuckedHint = vm.tuckedHint,
+        onTuckedHint = vm::tuckHint,
+        draftShown = vm.draftShown,
         imageLoader = loader,
         onSuggestion = vm::applySuggestion,
         // In the conversation the reply is the point; it closes with the sheet.

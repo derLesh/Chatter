@@ -649,6 +649,18 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     val sendChannel: String? get() = composer.sendChannel
     /** When the user may write in [sendChannel] again; 0 if now. */
     val sendWaitUntil: Long get() = composer.sendWaitUntil
+    /** See [Composer.draftShown]. */
+    val draftShown: Int get() = composer.draftShown
+    /** See [Composer.tuckedHint]. */
+    val tuckedHint: String? get() = composer.tuckedHint
+
+    /**
+     * Tucks [command]'s hint in the draft [forDraft] counted as shown, or brings it back with null;
+     * a draft swapped out meanwhile is left as it is.
+     */
+    fun tuckHint(command: String?, forDraft: Int) {
+        if (forDraft == composer.draftShown) composer.tuckedHint = command
+    }
 
     var suggestions by mutableStateOf<List<Suggestion>>(emptyList())
         private set
@@ -753,7 +765,14 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
             combine(c.auth.state, c.auth.accounts, ::Pair).collect { (state, accounts) ->
                 if (state == AuthState.Loading) return@collect
                 val active = (state as? AuthState.LoggedIn)?.account?.userId
+                val shownBefore = composer.draftShown
                 composer.useAccount(active, accounts.mapTo(HashSet()) { it.userId })
+                // As on a page change: what was suggested belongs to the other account's draft.
+                if (composer.draftShown != shownBefore) {
+                    suggestionJob?.cancel()
+                    suggestions = emptyList()
+                    argumentHint = null
+                }
                 updateSuggestions()
             }
         }
@@ -894,10 +913,12 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         }
         // Remembered for after a restart: the chat screen's page, not a bubble's channel.
         if (page != null && !inBubble) rememberLastChannel(page)
-        // A suggestion still on its way belongs to the page that was left.
+        // A suggestion still on its way belongs to the page that was left; the draft that came
+        // back gets its own, so a command's hint is there again.
         suggestionJob?.cancel()
         suggestions = emptyList()
         argumentHint = null
+        updateSuggestions()
     }
 
     /** Writes in [channel] from now on; it must be one of the page's channels. */
