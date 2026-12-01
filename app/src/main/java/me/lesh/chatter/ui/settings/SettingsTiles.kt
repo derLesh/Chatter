@@ -83,11 +83,17 @@ private const val REVEAL_DELAY_MS = 350L
 /**
  * Related settings as separate tiles with small gaps (Android 16 style): strong outer corners,
  * slight ones between tiles. A held tile rounds all its corners; a tile that shows up later, such
- * as one a switch above reveals, opens out instead of appearing at once. [hint] is a line under
- * the title about the group as a whole.
+ * as one a switch above reveals, opens out instead of appearing at once and is scrolled into view.
+ * [hint] is a line under the title about the group as a whole. A group whose tiles follow loaded
+ * data rather than a switch turns [scrollToNewTiles] off, so data arriving late does not scroll.
  */
 @Composable
-internal fun SettingsGroup(title: Int? = null, hint: Int? = null, build: GroupScope.() -> Unit) {
+internal fun SettingsGroup(
+    title: Int? = null,
+    hint: Int? = null,
+    scrollToNewTiles: Boolean = true,
+    build: GroupScope.() -> Unit,
+) {
     val items = GroupScope().apply(build).items.mapIndexed { i, (itemKey, content) -> TileEntry(itemKey ?: i, itemKey, content) }
     val target = LocalSettingsTarget.current
     val (groupReveal, groupGlow) = reveal(title != null && title == target)
@@ -135,7 +141,7 @@ internal fun SettingsGroup(title: Int? = null, hint: Int? = null, build: GroupSc
                         // A tile a switch revealed is scrolled into view once it has opened out.
                         val requester = remember { BringIntoViewRequester() }
                         val cameLater = remember { settled[0] }
-                        if (cameLater) {
+                        if (cameLater && scrollToNewTiles) {
                             LaunchedEffect(Unit) {
                                 delay(REVEALED_TILE_DELAY_MS)
                                 requester.bringIntoView()
