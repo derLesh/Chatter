@@ -1144,7 +1144,8 @@
     <string name="recap_title">Your %1$d in Chatter</string>
     <string name="recap_ready">Your year in Chatter is ready</string>
     <string name="recap_card_open">Look back</string>
-    <string name="recap_hide">Hide. You find it under Settings → Stats</string>
+    <string name="recap_hide">Hide</string>
+    <string name="recap_hidden">Year in review hidden. You still find it under Stats</string>
     <string name="recap_close">Close</string>
     <string name="recap_previous">Previous page</string>
     <string name="recap_next">Next page</string>
