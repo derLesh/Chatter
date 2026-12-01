@@ -55,6 +55,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -97,6 +98,7 @@ import me.lesh.chatter.ui.chat.BuildStripe
 import me.lesh.chatter.ui.chat.botName
 import me.lesh.chatter.ui.chat.siteName
 import me.lesh.chatter.ui.pill.MessagePillHost
+import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.R
@@ -508,6 +510,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val update by vm.availableUpdate.collectAsStateWithLifecycle()
     val recap by vm.featuredRecap.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    // Not context.resources, which does not follow a language change.
+    val resources = LocalResources.current
     // The card on top shows what is stored right away; this only updates it now and then.
     LaunchedEffect(Unit) { vm.refreshAccounts() }
     // The channel page can remove channels and offers undo like the chat does.
@@ -693,7 +697,18 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         EnterInOrder { SearchField(searchBar) { searching = true } }
                         EnterInOrder { AccountSummaryCard(auth, vm.imageLoader) { page = SettingsPage.Account } }
                         recap?.takeIf { !it.hidden }?.let { shown ->
-                            EnterInOrder { RecapFeatureCard(shown.year, onOpen = { vm.openRecap(shown.year) }, onHide = { vm.hideRecapCard(shown.year) }) }
+                            EnterInOrder {
+                                RecapFeatureCard(shown.year, onOpen = { vm.openRecap(shown.year) }, onHide = {
+                                    vm.hideRecapCard(shown.year)
+                                    scope.launch {
+                                        val result = snackbar.showPill(
+                                            PillContent(resources.getString(R.string.recap_hidden), PillTone.Plain),
+                                            actionLabel = resources.getString(R.string.open),
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) page = SettingsPage.Stats
+                                    }
+                                })
+                            }
                         }
                         update?.let { EnterInOrder { UpdateCard(it, shownVersion) { subPage = SettingsSubPage.Update } } }
                         Home(settings) { page = it }

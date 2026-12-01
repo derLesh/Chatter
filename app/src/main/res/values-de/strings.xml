@@ -1131,7 +1131,8 @@
     <string name="recap_title">Dein %1$d in Chatter</string>
     <string name="recap_ready">Dein Jahr in Chatter ist da</string>
     <string name="recap_card_open">Zurückblicken</string>
-    <string name="recap_hide">Ausblenden. Du findest ihn unter Einstellungen → Statistik</string>
+    <string name="recap_hide">Ausblenden</string>
+    <string name="recap_hidden">Jahresrückblick ausgeblendet. Du findest ihn weiter unter Statistik</string>
     <string name="recap_close">Schließen</string>
     <string name="recap_previous">Vorherige Seite</string>
     <string name="recap_next">Nächste Seite</string>
