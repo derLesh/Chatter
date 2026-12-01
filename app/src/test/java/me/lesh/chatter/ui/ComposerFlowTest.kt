@@ -98,6 +98,21 @@ class ComposerFlowTest {
     }
 
     @Test
+    fun aTuckedHintStaysWithItsDraft() {
+        showBoth()
+        type("!remind ")
+        composer.tuckedHint = "!remind"
+        composer.selectSendChannel(Fixture.XQC)
+        assertEquals("!remind", composer.tuckedHint)
+
+        showChannel(Fixture.FORSEN)
+        assertNull(composer.tuckedHint)
+        type("!remind ")
+        showBoth()
+        assertEquals("!remind", composer.tuckedHint)
+    }
+
+    @Test
     fun aCombinedChatKeepsTheChannelItWritesTo() {
         showBoth()
         assertEquals(Fixture.FORSEN, composer.sendChannel)
