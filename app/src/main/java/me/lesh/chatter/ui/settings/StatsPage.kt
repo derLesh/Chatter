@@ -103,7 +103,9 @@ internal fun StatsPage(vm: MainViewModel, onChannels: () -> Unit) {
             ),
         )
     }
-    SettingsGroup(R.string.settings_stats_group_activity, R.string.settings_stats_activity_hint) {
+    // The page first shows the stats from before they were loaded, so the counted channels,
+    // people and days arrive as new tiles a moment later; their groups must not scroll to them.
+    SettingsGroup(R.string.settings_stats_group_activity, R.string.settings_stats_activity_hint, scrollToNewTiles = false) {
         item {
             Column(Modifier.padding(16.dp)) {
                 ActivityGrid(stats, today)
@@ -131,7 +133,7 @@ internal fun StatsPage(vm: MainViewModel, onChannels: () -> Unit) {
             item { HourChart(thisYear.sentPerHour) }
         }
     }
-    SettingsGroup(R.string.settings_stats_group_channels) {
+    SettingsGroup(R.string.settings_stats_group_channels, scrollToNewTiles = false) {
         if (busiest.isEmpty()) {
             item {
                 ListItem(
@@ -174,7 +176,7 @@ internal fun StatsPage(vm: MainViewModel, onChannels: () -> Unit) {
     }
     // What staying joined costs while the app is closed, per channel, so the user can decide
     // whether to keep a very busy one overnight.
-    SettingsGroup(R.string.settings_stats_group_background) {
+    SettingsGroup(R.string.settings_stats_group_background, scrollToNewTiles = false) {
         if (week.isEmpty()) {
             item {
                 ListItem(
@@ -432,7 +434,7 @@ private fun PeopleGroup(
     imageLoader: ImageLoader,
 ) {
     val dark = isAppInDarkTheme()
-    SettingsGroup(title, hint) {
+    SettingsGroup(title, hint, scrollToNewTiles = false) {
         if (people.isEmpty()) {
             item {
                 ListItem(

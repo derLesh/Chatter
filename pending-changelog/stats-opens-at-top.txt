@@ -1,0 +1,1 @@
+patch: Open Stats at the top instead of scrolled down to its lower sections
