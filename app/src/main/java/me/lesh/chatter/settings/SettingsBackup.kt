@@ -41,18 +41,20 @@ data class SettingsBackup(
     val hiddenEmotes: List<HiddenEmote>? = null,
     val hiddenBadges: List<HiddenBadge>? = null,
 ) {
-    /** This backup as the current [VERSION] reads it. */
-    fun upgraded(): SettingsBackup {
-        if (version >= 2 || settings == null) return this
+    /** This backup as the current [VERSION] reads it, on a phone with the settings [onPhone]. */
+    fun upgraded(onPhone: Settings = Settings()): SettingsBackup {
+        var upgraded = settings ?: return this
         // Version 1 listed the badge providers turned on, from before FFZ; one added since starts on.
-        val added = BadgeProvider.entries - BadgeProvider.BEFORE_FFZ
-        return copy(settings = settings.copy(badgeProviders = settings.badgeProviders + added))
+        if (version < 2) upgraded = upgraded.copy(badgeProviders = upgraded.badgeProviders + (BadgeProvider.entries - BadgeProvider.BEFORE_FFZ))
+        // Not chosen yet in such a backup, and its default would tell 7TV again what the user turned off.
+        if (version < 3) upgraded = upgraded.copy(ownSevenTvStyleForOthers = onPhone.ownSevenTvStyleForOthers)
+        return copy(settings = upgraded)
     }
 
     companion object {
         const val APP = "Chatter"
-        /** 2 since FFZ badges; see [upgraded]. */
-        const val VERSION = 2
+        /** 2 since FFZ badges, 3 since the user's own 7TV style; see [upgraded]. */
+        const val VERSION = 3
 
         // Readable, users may edit backups by hand.
         val json = Json {
@@ -136,7 +138,7 @@ class BackupManager(
     fun read(text: String): SettingsBackup? {
         val backup = runCatching { SettingsBackup.json.decodeFromString<SettingsBackup>(text) }.getOrNull() ?: return null
         if (backup.app != SettingsBackup.APP) return null
-        return BackupCheck.clean(backup.upgraded())
+        return BackupCheck.clean(backup.upgraded(onPhone = settings.settings.value))
     }
 
     /** Applies [backup] as [read] returned it. */

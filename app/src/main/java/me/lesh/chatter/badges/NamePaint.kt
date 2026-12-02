@@ -1,6 +1,7 @@
 package me.lesh.chatter.badges
 
 import me.lesh.chatter.net.TrustedImages
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.longOrNull
  * A 7TV paint: what a name is drawn with instead of its color. Colors are ARGB; 7TV sends RGBA.
  * Free of Compose, so the UI decides how to draw it.
  */
+@Serializable
 data class NamePaint(
     val id: String,
     val kind: Kind,
@@ -31,9 +33,11 @@ data class NamePaint(
 ) {
     enum class Kind { Linear, Radial, Image }
 
+    @Serializable
     data class Stop(val at: Float, val color: Int)
 
     /** Offsets and blur radius in density-independent pixels. */
+    @Serializable
     data class Shadow(val x: Float, val y: Float, val radius: Float, val color: Int)
 
     companion object {

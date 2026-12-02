@@ -37,7 +37,7 @@ data class SevenTvChannel(
 )
 
 @Serializable
-data class SevenTvStyle(val activeEmoteSetId: String? = null)
+data class SevenTvStyle(val activeEmoteSetId: String? = null, val activePaintId: String? = null, val activeBadgeId: String? = null)
 
 /** [state] is "ACCEPTED" once the editor took the invitation, else "PENDING" or "REJECTED". */
 @Serializable
@@ -114,11 +114,20 @@ sealed interface SevenTvEditResult {
     data class Refused(val message: String) : SevenTvEditResult
 }
 
+/** What showing the user's own 7TV badge and paint to others needs; an interface for the tests. */
+interface SevenTvPresenceApi {
+    /** The 7TV user id of the Twitch user [twitchUserId] if they wear a 7TV badge or paint, else null. */
+    suspend fun wearerId(twitchUserId: String): String?
+
+    /** Says that the 7TV user [sevenTvId] is in the Twitch channel [channelId]. Takes no login. */
+    suspend fun tellPresence(sevenTvId: String, channelId: String)
+}
+
 /**
  * 7TV's API for what needs more than the emote lists in [ThirdPartyApi]: an emote of its own, who
  * may edit a channel's emotes, the login, and changing the emotes of a set.
  */
-class SevenTvApi(private val http: OkHttpClient) {
+class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi {
     /** OkHttp would follow the login's redirect to Twitch; the app opens that in the WebView instead. */
     private val noRedirects = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
@@ -131,6 +140,20 @@ class SevenTvApi(private val http: OkHttpClient) {
      */
     suspend fun channel(channelId: String): SevenTvChannel? =
         SevenTvAnswers.channel(gql(null, CHANNEL, buildJsonObject { put("id", channelId) }))
+
+    override suspend fun wearerId(twitchUserId: String): String? =
+        SevenTvAnswers.wearerId(gql(null, WEARER, buildJsonObject { put("id", twitchUserId) }))
+
+    override suspend fun tellPresence(sevenTvId: String, channelId: String) {
+        val body = buildJsonObject {
+            put("kind", PRESENCE_IN_CHANNEL)
+            putJsonObject("data") {
+                put("platform", "TWITCH")
+                put("id", channelId)
+            }
+        }
+        http.send("POST", "$V3/users/$sevenTvId/presences", emptyMap(), body.toString())
+    }
 
     /**
      * Starts 7TV's own login. Without a Referer, 7TV sends Twitch's answer to its website's
@@ -239,6 +262,14 @@ class SevenTvApi(private val http: OkHttpClient) {
         const val V3 = "https://7tv.io/v3"
         const val V4 = "https://api.7tv.app/v4"
 
+        const val PRESENCE_IN_CHANNEL = 1
+
+        val WEARER = """
+            query Wearer(${'$'}id: String!) {
+              users { userByConnection(platform: TWITCH, platformId: ${'$'}id) { id style { activePaintId activeBadgeId } } }
+            }
+        """.trimIndent()
+
         val CHANNEL = """
             query Channel(${'$'}id: String!) {
               users {
@@ -326,6 +357,10 @@ internal object SevenTvAnswers {
         val data = answer.data ?: return null
         return AppJson.decodeFromJsonElement(ChannelData.serializer(), data).users?.userByConnection
     }
+
+    /** Throws on an error, like [channel]. */
+    fun wearerId(answer: GqlAnswer): String? =
+        channel(answer)?.takeIf { it.style?.activePaintId != null || it.style?.activeBadgeId != null }?.id
 
     /** Throws on an error, like [channel]. */
     fun ownedSets(answer: GqlAnswer): List<SevenTvOwnedSet>? {

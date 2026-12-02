@@ -27,7 +27,9 @@ import me.lesh.chatter.assistant.AssistantAccess
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.DevLogin
+import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.badges.SevenTvCosmeticsFile
 import me.lesh.chatter.changelog.ChangelogRepository
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelRepository
@@ -77,6 +79,7 @@ import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.emotes.SevenTvEditing
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
+import me.lesh.chatter.emotes.SevenTvPresence
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.net.BlueskyApi
@@ -127,6 +130,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Cache
 import okhttp3.OkHttpClient
@@ -245,6 +249,7 @@ class AppContainer(
         contributorTitle = { context.getString(R.string.badge_contributor) },
         trouble = trouble,
         ffzRoomFromEmotes = { EmoteProvider.Ffz in settings.settings.value.emoteProvidersOn },
+        cosmeticsFile = SevenTvCosmeticsFile(context.cacheDir.resolve("seventv-names.json.gz")),
     )
     private val cheermotes = CheermoteRepository(helix, trouble)
     val channels = ChannelRepository(context.channelStore, helix, scope)
@@ -282,12 +287,16 @@ class AppContainer(
         whisperInbox.addSent(owner, login, userId, name, text, System.currentTimeMillis())
     }
     private val chatters = ChatterRegistry()
+    private val sevenTvPresence = SevenTvPresence(sevenTvApi, scope, allowed = {
+        settings.stored().let { it.ownSevenTvStyleForOthers && BadgeProvider.SevenTv in it.badgeProviders }
+    })
 
     val chat: ChatRepository = ChatRepository(
         context, irc, MessageBuilder(emotes, badges, chatters, cheermotes, ::emoteOptions), emotes, badges, cheermotes, channels,
         thirdParty, helix, auth,
         CommandExecutor(context, helix, auth, whisperSender), AppChatNotices(context), chatters, blocked, stats,
         rules.rules, settings.settings, scope,
+        onWrote = sevenTvPresence::wrote,
     )
 
     /** Messages the user planned to send later. */
@@ -303,7 +312,7 @@ class AppContainer(
             .build()
     }
 
-    val storage = StorageUsage(context, { diskCache }, http.cache, emoteListFiles, botCommands)
+    val storage = StorageUsage(context, { diskCache }, http.cache, emoteListFiles, botCommands, badges)
 
     private fun emoteOptions() = settings.settings.value.let {
         EmoteOptions(
@@ -421,7 +430,10 @@ class AppContainer(
         scope.launch {
             scheduled.failures.collect { if (!chat.windows.anyVisible.value) notifier.showScheduledFailed(it.channel) }
         }
-        sevenTvLive.start()
+        scope.launch {
+            withContext(Dispatchers.IO) { badges.restoreCosmetics() }
+            sevenTvLive.start()
+        }
         shortcuts.start()
         appIcons.start()
         liveAlerts.start()

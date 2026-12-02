@@ -55,6 +55,8 @@ class IncomingMessages(
     private val onRefused: (channel: String, echoId: String) -> Unit = { _, _ -> },
     /** A message entered for a channel point reward arrived; see [RewardNames.seen]. */
     private val onReward: (rewardId: String, channelId: String?) -> Unit = { _, _ -> },
+    /** Twitch took a message of the user's, with the Twitch ids of the account it went out as and of the channel. */
+    private val onWrote: (userId: String, channelId: String) -> Unit = { _, _ -> },
     private val threads: FollowedThreads = FollowedThreads(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -151,6 +153,16 @@ class IncomingMessages(
         // Answers from the previous connection will not come any more.
         unconfirmed.clear()
         mentionedShared.clear()
+    }
+
+    /**
+     * For every message as it arrives, also one that has to wait for its channel's emotes before
+     * [handle]: by then another account may be connected than the one Twitch is answering.
+     */
+    fun arrived(msg: IrcMessage) {
+        if (msg.command != "USERSTATE" || msg.tag("id") == null) return
+        val channelId = msg.channel?.let(rooms::id) ?: return
+        rooms.connectedUserId?.let { onWrote(it, channelId) }
     }
 
     fun handle(msg: IrcMessage) {

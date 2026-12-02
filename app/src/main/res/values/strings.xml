@@ -383,6 +383,8 @@
     <string name="storage_emote_lists_hint">Which emotes and badges each channel has</string>
     <string name="storage_bot_commands">Bot commands</string>
     <string name="storage_bot_commands_hint">The commands of the chat bots, for the input</string>
+    <string name="storage_seventv_names">7TV names</string>
+    <string name="storage_seventv_names_hint">Badges and name colors of chatters from the last 30 days</string>
     <string name="storage_saved">Saved</string>
     <string name="storage_saved_hint">Settings, channels, inbox and stats</string>
     <string name="storage_logs">Log and crashes</string>
@@ -392,7 +394,7 @@
     <string name="storage_app">App</string>
     <string name="storage_app_hint">Chatter itself</string>
     <string name="storage_clear_cache">Clear cache</string>
-    <string name="storage_clear_cache_hint">Images, emote lists and bot commands load again when needed. Your settings stay.</string>
+    <string name="storage_clear_cache_hint">Images, emote lists, bot commands and 7TV names load again when needed. Your settings stay.</string>
     <string name="storage_clear">Clear</string>
     <string name="settings_section_channels">Channels &amp; notifications</string>
     <string name="settings_section_data">Your data</string>
@@ -835,6 +837,8 @@
     <string name="settings_seventv_events_hint">Shows in the chat when 7TV emotes are added, removed or renamed</string>
     <string name="settings_seventv_paints">7TV paints</string>
     <string name="settings_seventv_paints_hint">Names in their 7TV colors and patterns. Some are hard to read.</string>
+    <string name="settings_seventv_own_style">My 7TV badge and name color</string>
+    <string name="settings_seventv_own_style_hint">Others see them when you write. 7TV then knows in which channels.</string>
     <string name="settings_ffz_channel_badges">Channel mod badges</string>
     <string name="settings_ffz_channel_badges_hint">Mods and VIPs wear the badge their channel picked on FFZ</string>
     <string name="settings_ffz_effects">Emote effects</string>

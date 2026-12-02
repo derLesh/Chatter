@@ -96,6 +96,8 @@ class ChatRepository(
     private val rules: StateFlow<List<ChatRule>>,
     private val settings: StateFlow<Settings>,
     private val scope: CoroutineScope,
+    /** See [IncomingMessages]. */
+    onWrote: (userId: String, channelId: String) -> Unit,
 ) {
     private val worker = Dispatchers.Default.limitedParallelism(1)
 
@@ -164,6 +166,7 @@ class ChatRepository(
         onPartnersFound = { ids -> scope.launch { describePartners(ids) } },
         onRefused = { channel, echoId -> _refused.tryEmit(Refusal(channel, echoId.removePrefix(MessageBuilder.OWN_ID_PREFIX))) },
         onReward = rewards::seen,
+        onWrote = onWrote,
         threads = threads,
     )
 
@@ -237,6 +240,7 @@ class ChatRepository(
             irc.messages.collect {
                 val channel = it.channel
                 if (channel != null && channel !in joinedChannels) return@collect
+                incoming.arrived(it)
                 val waiting = channel?.let(held::get)
                 // ROOMSTATE brings the channel id, which the emotes are loaded by.
                 if (waiting == null || it.command == "ROOMSTATE") incoming.handle(it)

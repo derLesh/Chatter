@@ -44,7 +44,7 @@
 <p class="lang"><a href="#deutsch">Auf Deutsch lesen →</a></p>
 
 <h1>Chatter — Privacy Policy</h1>
-<p class="sub">Last updated: 29 November 2026</p>
+<p class="sub">Last updated: 2 December 2026</p>
 
 <p>Chatter is an independent Twitch chat client for Android with public source code. There is no
 account with Chatter, and no analytics, crash reporting or advertising in the app. The one exception
@@ -74,6 +74,11 @@ developer:</p>
   <li><strong>Messages you saved</strong> from the chat, with their channel, who wrote them and when,
       and the <strong>snippets</strong> you wrote to send again: at most 500 messages and 100
       snippets, until you remove them.</li>
+  <li><strong>7TV badges and name colors you have seen</strong>: the Twitch id of who wore them, which
+      ones, and when 7TV last said so, for at most 1,000 people each and 30 days; older ones go when
+      you open or leave Chatter. They come with the chat, so names have them right away on the next
+      start. Clearing the cache under Settings &rarr;
+      Storage &amp; data, or turning 7TV badges off, deletes them.</li>
   <li><strong>Usage counters</strong> shown under Settings &rarr; Stats and in the look back at your year:
       how many messages you sent, per channel, per day and per hour of the day, how often you were
       mentioned, your most used emotes, at most 64 a year, and the names of the chatters you
@@ -134,9 +139,11 @@ Twitch access token except Twitch itself.</p>
   <tr>
     <td>7TV</td>
     <td><code>7tv.io</code>, <code>events.7tv.io</code>, <code>api.7tv.app</code>, <code>cdn.7tv.app</code></td>
-    <td>The Twitch id of a channel you open, to fetch and live-update its emotes. While &ldquo;Show
-        emotes from 7TV&rdquo; is on, which it is not until you turn it on: the id of a 7TV emote
-        linked in chat, and the Twitch id of the channel it was linked in, to show it as a card.
+    <td>The Twitch id of a channel you open, to fetch and live-update its emotes. When you write in
+        a channel while &ldquo;My 7TV badge and name color&rdquo; is on: your Twitch id, and if you
+        wear a 7TV badge or name color, your 7TV user id and the Twitch id of the channel; see below.
+        While &ldquo;Show emotes from 7TV&rdquo; is on, which it is not until you turn it on: the id
+        of a 7TV emote linked in chat, and the Twitch id of the channel it was linked in, to show it as a card.
         While you are logged in to Twitch and open the card of a 7TV emote in chat: the Twitch id of
         the channel, and from &ldquo;Add to set&rdquo; also the emote's name. Opening a channel's
         menu, and its channel settings: the Twitch id of the channel. If you log in to 7TV to change
@@ -275,6 +282,14 @@ stay links. A post is only asked for when its message is on your screen, never
 for a chat running in the background, and not while the battery saver is on or Chatter saves
 data.</p>
 
+<p><strong>Your 7TV badge and name color.</strong> 7TV shows them to others only where it knows
+you are. So when you write in a channel, Chatter asks 7TV, with your Twitch id, whether you wear any,
+and remembers the answer for an hour. If you do, it tells 7TV which channel you wrote in, at most once a minute
+per channel, and 7TV passes your badge and name color on to everyone who has that channel open with
+7TV. If you do not, nothing more is sent. Your messages never go to 7TV. You can turn this off under
+Settings &rarr; Emotes &amp; badges &rarr; 7TV &rarr; My 7TV badge and name color; it is also off
+while 7TV badges are.</p>
+
 <p><strong>7TV emotes linked in chat.</strong> With &ldquo;Show emotes from 7TV&rdquo; on, a link
 to an emote on 7TV is shown as a card with the emote, its name and who made it, read from 7TV's
 public API by the emote's id. To decide whether to show the button that adds the emote to the
@@ -364,7 +379,7 @@ Twitch Interactive, Inc.</p>
 <hr>
 
 <h1 id="deutsch">Chatter — Datenschutzerklärung</h1>
-<p class="sub">Zuletzt aktualisiert: 29. November 2026</p>
+<p class="sub">Zuletzt aktualisiert: 2. Dezember 2026</p>
 
 <p>Chatter ist ein unabhängiger Twitch-Chat-Client für Android mit öffentlichem Quellcode. Es gibt
 kein Konto bei Chatter und in der App weder Analyse- noch Absturzberichte oder Werbung. Die einzige
@@ -392,6 +407,10 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
   <li><strong>Gespeicherte Nachrichten</strong> aus dem Chat, mit ihrem Kanal, wer sie geschrieben hat
       und wann, und die <strong>Textbausteine</strong>, die du zum erneuten Senden angelegt hast:
       höchstens 500 Nachrichten und 100 Textbausteine, bis du sie entfernst.</li>
+  <li><strong>7TV-Badges und Namensfarben, die du gesehen hast</strong>: die Twitch-ID der Person, was
+      sie trug und wann 7TV das zuletzt gemeldet hat, für jeweils höchstens 1.000 Personen und 30 Tage;
+      ältere verschwinden, wenn du Chatter öffnest oder verlässt. Sie kommen mit dem Chat, damit Namen sie beim nächsten Start gleich haben. Cache leeren unter
+      Einstellungen &rarr; Speicher &amp; Daten oder Ausschalten der 7TV-Badges löscht sie.</li>
   <li><strong>Zähler</strong> unter Einstellungen &rarr; Statistik und im Rückblick auf dein Jahr: wie
       viele Nachrichten du gesendet hast, pro Kanal, pro Tag und pro Tageszeit, wie oft du erwähnt
       wurdest, deine meistgenutzten Emotes, höchstens 64 pro Jahr, und die Namen der Chatter, die du am
@@ -440,6 +459,9 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
     <td>7TV</td>
     <td><code>7tv.io</code>, <code>events.7tv.io</code>, <code>api.7tv.app</code>, <code>cdn.7tv.app</code></td>
     <td>Die Twitch-ID eines geöffneten Kanals, um dessen Emotes zu laden und aktuell zu halten.
+        Wenn du in einem Kanal schreibst und &bdquo;Mein 7TV-Badge und meine Namensfarbe&ldquo; an ist:
+        deine Twitch-ID, und falls du ein 7TV-Badge oder eine Namensfarbe trägst, deine
+        7TV-Benutzer-ID und die Twitch-ID des Kanals; siehe unten.
         Solange &bdquo;Emotes von 7TV anzeigen&ldquo; an ist, was es erst ist, wenn du es einschaltest:
         die ID eines im Chat verlinkten 7TV-Emotes und die Twitch-ID des Kanals, in dem es verlinkt
         wurde, um es als Karte zu zeigen. Solange du bei Twitch angemeldet bist und die Karte eines
@@ -587,6 +609,14 @@ die API von Twitch, wie alles andere, was Chatter Twitch fragt: Die Anfrage enth
 Kanals oder die Nummer des Clips oder Videos, die Bilder kommen von den Bildservern von Twitch. Als
 Gast bleiben Twitch-Links Links. Ein Post wird erst abgefragt, wenn seine Nachricht auf dem Bildschirm ist, nie für
 einen Chat im Hintergrund, und nicht im Akkusparmodus oder während Chatter Daten spart.</p>
+
+<p><strong>Dein 7TV-Badge und deine Namensfarbe.</strong> 7TV zeigt sie anderen nur dort, wo es dich
+kennt. Wenn du in einem Kanal schreibst, fragt Chatter deshalb 7TV mit deiner Twitch-ID, ob du etwas
+davon trägst, und merkt sich die Antwort eine Stunde lang. Falls ja, meldet es 7TV den Kanal, in dem du geschrieben
+hast, höchstens einmal pro Minute und Kanal, und 7TV gibt Badge und Namensfarbe an alle weiter, die den
+Kanal mit 7TV offen haben. Falls nein, wird nichts weiter gesendet. Deine Nachrichten gehen nie an 7TV.
+Ausschalten kannst du das unter Einstellungen &rarr; Emotes &amp; Badges &rarr; 7TV &rarr; Mein
+7TV-Badge und meine Namensfarbe; es ist auch aus, solange 7TV-Badges aus sind.</p>
 
 <p><strong>Im Chat verlinkte 7TV-Emotes.</strong> Ist &bdquo;Emotes von 7TV anzeigen&ldquo; an, wird
 ein Link auf ein Emote bei 7TV als Karte mit dem Emote, seinem Namen und seinem Ersteller angezeigt,

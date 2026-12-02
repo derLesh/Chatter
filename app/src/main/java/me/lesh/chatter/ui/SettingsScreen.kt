@@ -368,6 +368,7 @@ private val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_unlisted_7tv, emotes, R.string.settings_unlisted_7tv_hint, key = sevenTv))
         add(SearchEntry(R.string.settings_seventv_events, emotes, R.string.settings_seventv_events_hint, key = sevenTv))
         add(SearchEntry(R.string.settings_seventv_paints, emotes, R.string.settings_seventv_paints_hint, key = sevenTv))
+        add(SearchEntry(R.string.settings_seventv_own_style, emotes, R.string.settings_seventv_own_style_hint, key = sevenTv))
         val filters = SettingsPage.Filters
         add(SearchEntry(R.string.settings_mute_keywords, filters, R.string.settings_mute_keywords_summary, also = listOf(R.string.search_also_mute_keywords)))
         add(SearchEntry(R.string.settings_rules, filters, R.string.settings_rules_summary, also = listOf(R.string.rule_regex, R.string.search_also_rules)))

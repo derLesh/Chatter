@@ -153,7 +153,7 @@ internal fun ProviderPage(provider: Provider, settings: Settings, vm: MainViewMo
     provider.badges?.takeIf { it in settings.badgeProviders }?.let { IndividualBadges(vm, it, searchable = provider == Provider.Twitch) }
 }
 
-/** Each only while what it belongs to is on: activity and unlisted emotes to the emotes, paints to the badges. */
+/** Each only while what it belongs to is on: activity and unlisted emotes to the emotes, others' paints and the user's own style to the badges. */
 @Composable
 private fun SevenTvExtras(settings: Settings, vm: MainViewModel) {
     val emotes = EmoteProvider.SevenTv in settings.emoteProvidersOn
@@ -166,6 +166,9 @@ private fun SevenTvExtras(settings: Settings, vm: MainViewModel) {
         }
         if (badges) {
             item(R.string.settings_seventv_paints) { SwitchItem(R.string.settings_seventv_paints, settings.sevenTvPaints, vm::setSevenTvPaints, R.string.settings_seventv_paints_hint) }
+            item(R.string.settings_seventv_own_style) {
+                SwitchItem(R.string.settings_seventv_own_style, settings.ownSevenTvStyleForOthers, vm::setOwnSevenTvStyleForOthers, R.string.settings_seventv_own_style_hint)
+            }
         }
     }
 }

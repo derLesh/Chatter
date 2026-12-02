@@ -66,6 +66,8 @@ class BadgeRepository(
     private val trouble: ServiceTrouble = ServiceTrouble(),
     /** True while the emote repository loads FFZ's rooms anyway and hands them over through [ffzRoom]. */
     private val ffzRoomFromEmotes: () -> Boolean = { false },
+    /** Keeps the 7TV badges and paints between starts; null keeps none. */
+    private val cosmeticsFile: SevenTvCosmeticsFile? = null,
     /** Injected for tests. */
     private val now: () -> Long = System::currentTimeMillis,
 ) : BadgeSource {
@@ -104,6 +106,13 @@ class BadgeRepository(
     /** 7TV paints by id, and who wears which, arriving like the badges. */
     private val sevenTvPaints = RecentDefinitions<NamePaint>(MAX_DEFINITIONS) { sevenTvPaintWearers.cosmeticIds() }
     private val sevenTvPaintWearers = RecentWearers(MAX_WEARERS)
+
+    /** Whether 7TV told something since the file was last written. */
+    @Volatile private var cosmeticsChanged = false
+
+    /** Until then a message may still get the badge and paint kept for its writer; see [complete]. */
+    @Volatile private var cosmeticsRestored = cosmeticsFile == null
+    private val cosmeticsFileLock = Any()
 
     /** The mod and VIP pictures channels picked on FFZ, by Twitch channel id; see [ffzRoom]. */
     private val ffzRoomBadges = ConcurrentHashMap<String, FfzRoomBadges>()
@@ -168,42 +177,99 @@ class BadgeRepository(
     }
 
     override fun complete(channelId: String?): Boolean =
-        globalAnswered && (channelId == null || channelId in answeredChannels)
+        globalAnswered && cosmeticsRestored && (channelId == null || channelId in answeredChannels)
 
     override fun paint(userId: String?): NamePaint? =
         if (userId == null || BadgeProvider.SevenTv !in enabled) null
-        else sevenTvPaintWearers[userId]?.let { sevenTvPaints[it] }
+        else sevenTvPaintWearers.lately(userId)?.let { sevenTvPaints[it] }
+
+    /** What [userId] wears, unless 7TV last said so too long ago. */
+    private fun RecentWearers.lately(userId: String): String? = this[userId]?.takeIf { it.toldAt > now() - KEEP_COSMETICS_MS }?.cosmeticId
 
     /** A paint 7TV described over the EventAPI. */
     fun sevenTvPaint(paint: NamePaint) {
         sevenTvPaints[paint.id] = paint
+        cosmeticsChanged = true
     }
 
     /** Someone started or stopped wearing a paint, by Twitch user id. */
     fun sevenTvPaintWearer(userId: String, paintId: String, worn: Boolean) {
-        if (worn) sevenTvPaintWearers[userId] = paintId
+        if (worn) sevenTvPaintWearers.put(WornCosmetic(userId, paintId, now()))
         else sevenTvPaintWearers.remove(userId, paintId)
+        cosmeticsChanged = true
     }
 
     /** The 7TV badge [userId] wears, while 7TV badges are shown. */
     fun sevenTvBadgeOf(userId: String): Badge? =
-        if (BadgeProvider.SevenTv !in enabled) null else sevenTvWearers[userId]?.let { sevenTvCosmetics[it] }
+        if (BadgeProvider.SevenTv !in enabled) null else sevenTvWearers.lately(userId)?.let { sevenTvCosmetics[it] }
 
     /** A badge 7TV described over the EventAPI. */
     fun sevenTvBadge(id: String, name: String, tooltip: String) {
-        sevenTvCosmetics[id] = Badge(
-            url = "https://cdn.7tv.app/badge/$id/2x.webp",
-            title = tooltip.ifEmpty { name },
-            provider = BadgeProvider.SevenTv,
-            set = id,
-        )
+        sevenTvCosmetics[id] = sevenTvBadge(id, title = tooltip.ifEmpty { name })
+        cosmeticsChanged = true
     }
+
+    private fun sevenTvBadge(id: String, title: String) =
+        Badge(url = "https://cdn.7tv.app/badge/$id/2x.webp", title = title, provider = BadgeProvider.SevenTv, set = id)
 
     /** Someone started or stopped wearing a badge, by Twitch user id. */
     fun sevenTvWearer(userId: String, cosmeticId: String, worn: Boolean) {
-        if (worn) sevenTvWearers[userId] = cosmeticId
+        if (worn) sevenTvWearers.put(WornCosmetic(userId, cosmeticId, now()))
         else sevenTvWearers.remove(userId, cosmeticId)
+        cosmeticsChanged = true
     }
+
+    /**
+     * Brings back the 7TV badges and paints of the last start. Reads a file. To be done before 7TV
+     * tells anything, which is newer.
+     */
+    fun restoreCosmetics(): Unit = synchronized(cosmeticsFileLock) {
+        cosmeticsFile?.read()?.let { kept ->
+            kept.badges.forEach { sevenTvCosmetics[it.id] = sevenTvBadge(it.id, it.title) }
+            kept.paints.forEach { sevenTvPaints[it.id] = it }
+            kept.badgeWearers.forEach(sevenTvWearers::put)
+            kept.paintWearers.forEach(sevenTvPaintWearers::put)
+            // Takes out who is too old by now.
+            keepCosmetics()
+            // For messages already there.
+            changes.changed()
+        }
+        cosmeticsRestored = true
+    }
+
+    /** Writes the 7TV badges and paints to their file, if 7TV told anything new or something is too old. */
+    fun keepCosmetics(): Unit = synchronized(cosmeticsFileLock) {
+        if (cosmeticsFile == null || BadgeProvider.SevenTv !in enabled) return
+        val tooOld = now() - KEEP_COSMETICS_MS
+        if (sevenTvWearers.dropToldUntil(tooOld)) cosmeticsChanged = true
+        if (sevenTvPaintWearers.dropToldUntil(tooOld)) cosmeticsChanged = true
+        if (!cosmeticsChanged) return
+        cosmeticsChanged = false
+        val badgeWearers = sevenTvWearers.latest(KEEP_WEARERS)
+        val paintWearers = sevenTvPaintWearers.latest(KEEP_WEARERS)
+        val written = cosmeticsFile.write(
+            KeptCosmetics(
+                badges = badgeWearers.map { it.cosmeticId }.distinct().mapNotNull { id -> sevenTvCosmetics[id]?.let { KeptBadge(id, it.title) } },
+                badgeWearers = badgeWearers,
+                paints = paintWearers.map { it.cosmeticId }.distinct().mapNotNull { sevenTvPaints[it] },
+                paintWearers = paintWearers,
+            ),
+        )
+        if (!written) cosmeticsChanged = true
+    }
+
+    /**
+     * Forgets who wears which 7TV badge and paint, on the phone too, until 7TV tells again. What they
+     * look like stays in memory: 7TV describes each only once per connection.
+     */
+    fun forgetCosmetics(): Unit = synchronized(cosmeticsFileLock) {
+        sevenTvWearers.clear()
+        sevenTvPaintWearers.clear()
+        cosmeticsChanged = false
+        cosmeticsFile?.delete()
+    }
+
+    fun keptCosmeticsSize(): Long = cosmeticsFile?.size() ?: 0L
 
     suspend fun loadGlobal() {
         if (global.isNotEmpty()) return
@@ -428,6 +494,12 @@ class BadgeRepository(
 
         /** Enough for every tracked wearer plus definitions awaiting their wearer event. */
         const val MAX_DEFINITIONS = MAX_WEARERS + 512
+
+        /** Of the badges and of the paints each, kept between starts. */
+        const val KEEP_WEARERS = 1_000
+
+        /** 7TV does not tell who took something off while Chatter was closed, so what it told wears out. */
+        const val KEEP_COSMETICS_MS = 30L * 24 * 60 * 60_000
 
         /** The supporter badge's id in Chatter's badge list. */
         const val SUPPORTER_BADGE_ID = "chatter"

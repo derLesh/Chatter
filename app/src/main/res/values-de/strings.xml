@@ -379,6 +379,8 @@
     <string name="storage_emote_lists_hint">Welche Emotes und Badges jeder Kanal hat</string>
     <string name="storage_bot_commands">Bot-Befehle</string>
     <string name="storage_bot_commands_hint">Die Befehle der Chat-Bots, für die Eingabe</string>
+    <string name="storage_seventv_names">7TV-Namen</string>
+    <string name="storage_seventv_names_hint">Badges und Namensfarben von Chattern der letzten 30 Tage</string>
     <string name="storage_saved">Gespeichert</string>
     <string name="storage_saved_hint">Einstellungen, Kanäle, Postfach und Statistik</string>
     <string name="storage_logs">Log und Abstürze</string>
@@ -388,7 +390,7 @@
     <string name="storage_app">App</string>
     <string name="storage_app_hint">Chatter selbst</string>
     <string name="storage_clear_cache">Cache leeren</string>
-    <string name="storage_clear_cache_hint">Bilder, Emote-Listen und Bot-Befehle laden bei Bedarf neu. Deine Einstellungen bleiben.</string>
+    <string name="storage_clear_cache_hint">Bilder, Emote-Listen, Bot-Befehle und 7TV-Namen laden bei Bedarf neu. Deine Einstellungen bleiben.</string>
     <string name="storage_clear">Leeren</string>
     <string name="settings_section_channels">Kanäle &amp; Benachrichtigungen</string>
     <string name="settings_section_data">Deine Daten</string>
@@ -818,6 +820,8 @@
     <string name="settings_seventv_events_hint">Zeigt im Chat, wenn 7TV-Emotes hinzukommen, wegfallen oder umbenannt werden</string>
     <string name="settings_seventv_paints">7TV-Paints</string>
     <string name="settings_seventv_paints_hint">Namen in ihren 7TV-Farben und -Mustern. Manche sind schwer zu lesen.</string>
+    <string name="settings_seventv_own_style">Mein 7TV-Badge und meine Namensfarbe</string>
+    <string name="settings_seventv_own_style_hint">Andere sehen sie, wenn du schreibst. 7TV weiß dann, in welchen Kanälen.</string>
     <string name="settings_ffz_channel_badges">Mod-Badges der Kanäle</string>
     <string name="settings_ffz_channel_badges_hint">Mods und VIPs tragen das Badge, das ihr Kanal bei FFZ ausgesucht hat</string>
     <string name="settings_ffz_effects">Emote-Effekte</string>

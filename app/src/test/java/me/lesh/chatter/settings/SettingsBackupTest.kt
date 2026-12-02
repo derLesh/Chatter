@@ -88,6 +88,19 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun anOlderBackupLeavesThePhonesChoiceAboutTheOwn7tvStyle() {
+        val off = Settings(ownSevenTvStyleForOthers = false)
+        fun restored(text: String, onPhone: Settings) =
+            json.decodeFromString<SettingsBackup>(text).upgraded(onPhone).settings!!.ownSevenTvStyleForOthers
+        val older = """{"app":"Chatter","version":2,"settings":{"fontSize":18}}"""
+        assertEquals(false, restored(older, onPhone = off))
+        assertEquals(true, restored(older, onPhone = Settings()))
+
+        val newer = json.encodeToString(SettingsBackup(settings = off))
+        assertEquals("a newer one says it itself", false, restored(newer, onPhone = Settings()))
+    }
+
+    @Test
     fun anExportCarriesTheAppNameSoAForeignFileCanBeTurnedDown() {
         val text = json.encodeToString(SettingsBackup())
         assertTrue(text.contains("\"app\": \"Chatter\""))

@@ -87,6 +87,9 @@ class Rooms {
         _subscribed.update { if (subscriber) it + channel else it - channel }
     }
 
+    /** The Twitch id of the account the connection is logged in with, as Twitch says it. */
+    val connectedUserId: String? get() = globalUserState["user-id"]?.ifEmpty { null }
+
     fun onGlobalUserState(tags: Map<String, String>) {
         globalUserState = tags
     }
