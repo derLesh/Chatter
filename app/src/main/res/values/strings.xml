@@ -1236,9 +1236,9 @@
     <!-- Whispers -->
     <string name="notif_channel_whispers">Whispers</string>
     <string name="notif_channel_problems">Problems</string>
-    <string name="notif_not_listening">Chatter is no longer listening</string>
-    <string name="notif_not_listening_service">The background connection could not be started. Open Chatter to have it listen again.</string>
-    <string name="notif_not_listening_login">Your Twitch login has run out. Open Chatter and log in again to keep getting mentions.</string>
+    <string name="notif_not_listening">Disconnected from Twitch</string>
+    <string name="notif_not_listening_service">Open Chatter to get mentions again.</string>
+    <string name="notif_not_listening_login">Your login has run out. Please log in again.</string>
     <string name="whisper_sent">Whisper sent to %1$s</string>
     <string name="whisper_reply_title">Whisper to %1$s</string>
     <string name="inbox_you">You</string>
@@ -1382,7 +1382,7 @@
     <string name="notification_intro_text">Chatter can tell you right away, even while it is closed. Android asks next whether it may.</string>
     <string name="notification_intro_mentions">When somebody mentions you, or a message has one of your highlighted words or matches a rule that notifies</string>
     <string name="notification_intro_whispers">When somebody whispers to you, with a reply field right in the notification</string>
-    <string name="notification_intro_connection">A quiet notification while Chatter stays connected in the background. Without permission Android hides it, but Chatter keeps listening</string>
+    <string name="notification_intro_connection">A quiet notification while Chatter is connected in the background. The connection works without it too</string>
     <string name="notification_intro_allow">Allow notifications</string>
     <string name="notification_intro_later">Not now</string>
     <string name="notification_intro_settings_hint">You can change this any time under Settings → Notifications</string>

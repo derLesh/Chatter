@@ -1075,9 +1075,9 @@
     <string name="shortcut_inbox">Postfach</string>
     <string name="notif_channel_whispers">Flüstern</string>
     <string name="notif_channel_problems">Probleme</string>
-    <string name="notif_not_listening">Chatter hört nicht mehr mit</string>
-    <string name="notif_not_listening_service">Die Verbindung im Hintergrund konnte nicht gestartet werden. Öffne Chatter, damit es wieder mithört.</string>
-    <string name="notif_not_listening_login">Deine Twitch-Anmeldung ist abgelaufen. Öffne Chatter und melde dich neu an, um weiter Erwähnungen zu bekommen.</string>
+    <string name="notif_not_listening">Von Twitch getrennt</string>
+    <string name="notif_not_listening_service">Öffne Chatter, um wieder Erwähnungen zu bekommen.</string>
+    <string name="notif_not_listening_login">Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.</string>
     <!-- Statistik -->
     <string name="settings_stats">Statistik</string>
     <string name="settings_stats_summary">Nachrichten, Kanäle, aktive Tage</string>
@@ -1362,7 +1362,7 @@
     <string name="notification_intro_text">Chatter kann dir sofort Bescheid geben, auch wenn die App geschlossen ist. Android fragt gleich, ob es das darf.</string>
     <string name="notification_intro_mentions">Wenn dich jemand erwähnt, eine Nachricht eines deiner hervorgehobenen Wörter enthält oder zu einer Regel passt, die benachrichtigt</string>
     <string name="notification_intro_whispers">Wenn dir jemand flüstert, mit einem Antwortfeld direkt in der Benachrichtigung</string>
-    <string name="notification_intro_connection">Eine stille Benachrichtigung, solange Chatter im Hintergrund verbunden bleibt. Ohne Erlaubnis blendet Android sie aus, Chatter hört aber weiter mit</string>
+    <string name="notification_intro_connection">Eine stille Benachrichtigung, solange Chatter im Hintergrund verbunden ist. Die Verbindung läuft auch ohne sie</string>
     <string name="notification_intro_allow">Benachrichtigungen erlauben</string>
     <string name="notification_intro_later">Nicht jetzt</string>
     <string name="notification_intro_settings_hint">Das lässt sich jederzeit unter Einstellungen → Benachrichtigungen ändern</string>
