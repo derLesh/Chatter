@@ -5,7 +5,10 @@ import android.graphics.ComposeShader
 import android.graphics.Matrix
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -137,41 +140,35 @@ private const val DIMMING_STEPS = 16
 
 /**
  * A paint over the name alone. Compose sizes a span's brush to the whole paragraph, so the name's
- * bounds come from [place], called in onTextLayout. That runs before the line is drawn and the shader
- * is made, so the line is composed and laid out once. One per line: it keeps its identity, so the
- * text stays equal and is not laid out again.
+ * bounds come from [place], called in onTextLayout. One per line: it keeps its identity, so the text
+ * stays equal and is not laid out again.
  */
 internal class NamePaintBrush(private val paint: NamePaint, private val image: PaintImage?, private val style: ChatStyle) : ShaderBrush() {
-    private var bounds: Rect? = null
-    private var shader: Shader? = null
-    private var shaderBounds: Rect? = null
-    private val shaderMatrix = Matrix()
+    /**
+     * State, because Compose keeps the shader until something [createShader] read changes. Measuring
+     * the name already makes one, before its bounds are known.
+     */
+    private var bounds by mutableStateOf<Rect?>(null)
 
-    fun place(nameBounds: Rect?) {
-        bounds = nameBounds
-        val made = shader ?: return
-        val madeFor = shaderBounds ?: return
-        if (nameBounds == null || nameBounds == madeFor) return
-        // Compose makes the shader again only when the paragraph's size changes, but the name can
-        // move without that, e.g. when an emote before it gets its real width.
-        made.setLocalMatrix(Matrix(shaderMatrix).apply { postTranslate(nameBounds.left - madeFor.left, nameBounds.top - madeFor.top) })
+    /**
+     * Finds the characters [name] in [layout]. Reads unobserved: the line's measuring would otherwise
+     * depend on the bounds set here and run again.
+     */
+    fun place(layout: TextLayoutResult, name: IntRange) = Snapshot.withoutReadObservation {
+        bounds = layout.boundsOf(name)
     }
 
     override fun createShader(size: Size): Shader {
         val placed = bounds?.takeIf { it.width > 0f && it.height > 0f }
-        val made = when {
+        return when {
             placed == null -> solid()
             paint.kind == NamePaint.Kind.Linear -> linear(placed)
             paint.kind == NamePaint.Kind.Radial -> radial(placed)
             else -> image?.let { picture(it, placed) } ?: solid()
         }
-        shader = made
-        shaderBounds = placed
-        made.getLocalMatrix(shaderMatrix)
-        return made
     }
 
-    /** For a line drawn before it was placed, which should not happen. */
+    /** Until the name is placed, and for a name not in the layout. */
     private fun solid(): Shader {
         val color = (paint.fallbackColor ?: paint.stops.firstOrNull()?.color)?.let { chatColor(it, style.dark, style.textBackground) }
             ?: if (style.dark) Color.White else Color.Black

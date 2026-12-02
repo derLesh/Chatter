@@ -379,7 +379,7 @@ private fun PaintedLine(
         fontSize = style.fontSize.sp,
         lineHeight = lineHeight,
         onTextLayout = { layout ->
-            brush?.place(layout.boundsOf(range))
+            brush?.place(layout, range)
             onTextLayout(layout)
         },
         modifier = modifier,
