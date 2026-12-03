@@ -381,7 +381,7 @@
     <string name="storage_bot_commands">Bot-Befehle</string>
     <string name="storage_bot_commands_hint">Für Vorschläge beim Schreiben</string>
     <string name="storage_seventv_names">7TV-Badges und -Paints</string>
-    <string name="storage_seventv_names_hint">Von Chattern der letzten 30 Tage</string>
+    <string name="storage_seventv_names_hint">Von Chattern der letzten 7 Tage</string>
     <string name="storage_saved">Deine Daten</string>
     <string name="storage_saved_hint">Einstellungen, Kanäle, Postfach und Statistik</string>
     <string name="storage_logs">Log und Abstürze</string>

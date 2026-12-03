@@ -621,9 +621,9 @@ class BadgeRepositoryTest {
     }
 
     @Test
-    fun whatSevenTvToldAMonthAgoIsForgotten() {
+    fun whatSevenTvToldAWeekAgoIsForgotten() {
         started().apply { hearOf("42") }.keepCosmetics()
-        clock += 29L * 24 * 60 * 60_000
+        clock += 6L * 24 * 60 * 60_000
         started().apply {
             assertEquals(paint, paint("42"))
             // Reading it is not hearing of it again, and neither is writing the file for someone else.
@@ -639,10 +639,10 @@ class BadgeRepositoryTest {
     }
 
     @Test
-    fun aMonthCountsWhileChatterKeepsRunningToo() {
+    fun aWeekCountsWhileChatterKeepsRunningToo() {
         val badges = started().apply { hearOf("42") }
         badges.keepCosmetics()
-        clock += 30L * 24 * 60 * 60_000
+        clock += 7L * 24 * 60 * 60_000
         assertNull(badges.paint("42"))
         assertNull(badges.sevenTvBadgeOf("42"))
 
