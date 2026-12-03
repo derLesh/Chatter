@@ -62,6 +62,12 @@ data class SevenTvConnections(val connections: List<SevenTvConnection> = emptyLi
 @Serializable
 data class SevenTvConnection(val platform: String = "", val platformId: String = "")
 
+/** The 7TV account of a login. */
+@Serializable
+data class SevenTvMe(val id: String = "", val connections: List<SevenTvConnection> = emptyList()) {
+    fun isOf(twitchUserId: String) = connections.any { it.platform == "TWITCH" && it.platformId == twitchUserId }
+}
+
 @Serializable
 private data class ChannelData(val users: ChannelUsers? = null)
 
@@ -200,8 +206,9 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
         http.send("POST", "$V4/auth/logout", mapOf("Authorization" to "Bearer $token"))
     }
 
-    /** The 7TV user id [token] belongs to, or null if 7TV no longer accepts it. */
-    suspend fun me(token: String): String? = SevenTvAnswers.me(gql(token, "query Me { users { me { id } } }", JsonObject(emptyMap())))
+    /** The 7TV account [token] belongs to, or null if 7TV no longer accepts it. */
+    suspend fun me(token: String): SevenTvMe? =
+        SevenTvAnswers.me(gql(token, "query Me { users { me { id connections { platform platformId } } } }", JsonObject(emptyMap())))
 
     /** Adds the emote [emoteId] to the set [setId] under [alias]. */
     suspend fun addEmote(token: String, setId: String, emoteId: String, alias: String): SevenTvEditResult =
@@ -411,10 +418,9 @@ internal object SevenTvAnswers {
         return AppJson.decodeFromJsonElement(SetsData.serializer(), data).users?.userByConnection?.ownedEmoteSets
     }
 
-    fun me(answer: GqlAnswer): String? =
-        ((answer.data as? JsonObject)?.get("users") as? JsonObject)?.get("me")?.let { me ->
-            (me as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
-        }
+    fun me(answer: GqlAnswer): SevenTvMe? =
+        (((answer.data as? JsonObject)?.get("users") as? JsonObject)?.get("me") as? JsonObject)
+            ?.let { AppJson.decodeFromJsonElement(SevenTvMe.serializer(), it) }?.takeIf { it.id.isNotEmpty() }
 
     fun editResult(answer: GqlAnswer): SevenTvEditResult {
         val error = answer.errors.firstOrNull() ?: return SevenTvEditResult.Done

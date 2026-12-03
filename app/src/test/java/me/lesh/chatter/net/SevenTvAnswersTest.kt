@@ -3,8 +3,10 @@ package me.lesh.chatter.net
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SevenTvAnswersTest {
@@ -102,7 +104,12 @@ class SevenTvAnswersTest {
 
     @Test
     fun meIsTheUserIdOrNullWhenNotLoggedIn() {
-        assertEquals("ME", SevenTvAnswers.me(SevenTvAnswers.gql("""{"data":{"users":{"me":{"id":"ME"}}}}""")))
+        val me = SevenTvAnswers.me(
+            SevenTvAnswers.gql("""{"data":{"users":{"me":{"id":"ME","connections":[{"platform":"KICK","platformId":"111"},{"platform":"TWITCH","platformId":"222"}]}}}}"""),
+        )!!
+        assertEquals("ME", me.id)
+        assertTrue(me.isOf("222"))
+        assertFalse("a Kick id is not a Twitch id", me.isOf("111"))
         assertNull(SevenTvAnswers.me(SevenTvAnswers.gql("""{"data":{"users":{"me":null}}}""")))
         assertNull(SevenTvAnswers.me(SevenTvAnswers.gql("""{"data":null}""")))
     }

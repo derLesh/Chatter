@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -20,6 +21,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.auth.TokenCipher
+import me.lesh.chatter.auth.WebSession
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.SevenTvEditResult
@@ -107,6 +109,12 @@ class SevenTvEditing(
     /** Whether the active account is logged in to 7TV. */
     val loggedIn: StateFlow<Boolean> = combine(logins, activeUserId) { all, me -> me != null && all.any { it.twitchUserId == me } }
         .stateIn(scope, SharingStarted.Eagerly, false)
+
+    /**
+     * The Twitch accounts [keepOnly] last left; null before it ran. Only used within a change to
+     * [store], which run one after another.
+     */
+    @Volatile private var keptAccounts: Set<String>? = null
 
     private class Known<T>(val value: T, private val until: Long) {
         val fresh get() = SystemClock.elapsedRealtime() < until
@@ -330,17 +338,35 @@ class SevenTvEditing(
 
     /**
      * Finishes the login [start] began for the Twitch account [account] with the [code] from 7TV's
-     * callback. False if it failed, or if [account] is no longer the active one: it may have been
-     * removed meanwhile, and its login must not come back.
+     * callback. False if it failed, if Twitch's page was still logged in to another account, or if
+     * [account] is no longer the active one: it may have been removed meanwhile, and its login must
+     * not come back.
      */
     suspend fun finishLogin(start: SevenTvLoginStart, code: String, account: String): Boolean {
         if (activeUserId.value != account) return false
+        var unused: String? = null
         return try {
             val token = api.finishLogin(start, code)
-            val sevenTvUserId = api.me(token) ?: return false
+            unused = token
+            val me = api.me(token) ?: return false
+            if (!me.isOf(account)) {
+                AppLog.w(TAG, "The 7TV login was for another Twitch account")
+                // Asks who to log in as on the next try.
+                WebSession.clear()
+                return false
+            }
             val encrypted = withContext(Dispatchers.IO) { TokenCipher.encrypt(token) }
-            if (activeUserId.value != account) return false
-            update { all -> all.filter { it.twitchUserId != account } + StoredSevenTvLogin(account, sevenTvUserId, encrypted) }
+            // Not cancelled halfway, which would end the session of a login just stored.
+            withContext(NonCancellable) {
+                var stored = false
+                update { all ->
+                    // Checked inside the change, so [keepOnly] cannot come in between and miss it.
+                    stored = activeUserId.value == account && keptAccounts?.contains(account) != false
+                    if (stored) all.filter { it.twitchUserId != account } + StoredSevenTvLogin(account, me.id, encrypted) else all
+                }
+                if (stored) unused = null
+            }
+            if (unused != null) return false
             AppLog.i(TAG, "Logged in to 7TV")
             true
         } catch (e: CancellationException) {
@@ -349,6 +375,8 @@ class SevenTvEditing(
             // Network, an unreadable answer, or the keystore refusing to encrypt.
             AppLog.w(TAG, "Could not log in to 7TV: ${e.message}")
             false
+        } finally {
+            unused?.let { token -> scope.launch { endSession(token) } }
         }
     }
 
@@ -359,20 +387,34 @@ class SevenTvEditing(
         scope.launch {
             forget(twitchUserId)
             AppLog.i(TAG, "Logged out of 7TV")
-            try {
-                withContext(Dispatchers.IO) { TokenCipher.decrypt(login.token) }?.let { api.logout(it) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLog.w(TAG, "Could not end the session at 7TV: ${e.message}")
-            }
+            endSession(login)
         }
     }
 
-    /** Drops the logins of Twitch accounts no longer on the phone. */
+    /** Logs out of 7TV, like [logout], for the Twitch accounts no longer on the phone. */
     suspend fun keepOnly(twitchUserIds: Collection<String>) {
-        if (logins.value.all { it.twitchUserId in twitchUserIds }) return
-        update { all -> all.filter { it.twitchUserId in twitchUserIds } }
+        var gone = emptyList<StoredSevenTvLogin>()
+        // From the store itself: [logins] may not have read it yet, right after the start.
+        update { all ->
+            keptAccounts = twitchUserIds.toSet()
+            all.filter { it.twitchUserId in twitchUserIds }.also { gone = all - it }
+        }
+        gone.forEach { scope.launch { endSession(it) } }
+    }
+
+    private suspend fun endSession(login: StoredSevenTvLogin) {
+        withContext(Dispatchers.IO) { runCatching { TokenCipher.decrypt(login.token) }.getOrNull() }?.let { endSession(it) }
+    }
+
+    /** So [token] stops working at 7TV too, where it can be reached. */
+    private suspend fun endSession(token: String) {
+        try {
+            api.logout(token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Could not end the session at 7TV: ${e.message}")
+        }
     }
 
     private suspend fun forget(twitchUserId: String) = update { all -> all.filter { it.twitchUserId != twitchUserId } }

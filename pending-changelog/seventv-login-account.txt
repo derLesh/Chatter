@@ -1,0 +1,1 @@
+patch: Keep the 7TV login from ending up on another of your Twitch accounts
