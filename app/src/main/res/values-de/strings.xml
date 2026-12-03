@@ -17,7 +17,7 @@
     <string name="notif_whisper_public">Neue Flüsternachricht</string>
 
     <string name="settings_sender_avatars">Profilbilder</string>
-    <string name="settings_sender_avatars_hint">Vom Absender, in der Benachrichtigung</string>
+    <string name="settings_sender_avatars_hint">Zeigt das Bild des Absenders in der Benachrichtigung</string>
 
     <!-- Chat system messages -->
     <string name="chat_connecting">Verbinde…</string>
@@ -259,23 +259,23 @@
     <string name="back">Zurück</string>
     <string name="settings_chat">Chat</string>
     <string name="settings_font_size">Textgröße</string>
-    <string name="settings_message_limit">Gespeicherte Nachrichten pro Kanal</string>
+    <string name="settings_message_limit">Nachrichtenlimit pro Kanal</string>
     <string name="settings_timestamps">Zeitstempel</string>
-    <string name="settings_timestamps_off">Keine Zeit</string>
-    <string name="settings_name_style">Namen zeigen als</string>
+    <string name="settings_timestamps_off">Aus</string>
+    <string name="settings_name_style">Namen anzeigen als</string>
     <string name="name_style_display">Anzeigename</string>
     <string name="name_style_login">Nutzername</string>
-    <string name="name_style_other_scripts">Beides bei fremder Schrift</string>
+    <string name="name_style_other_scripts">Beides, wenn sie abweichen</string>
     <string name="name_style_both">Immer beides</string>
     <string name="settings_animated_emotes">Animierte Emotes</string>
-    <string name="settings_slow_idle_emotes">Langsamer im Leerlauf</string>
-    <string name="settings_slow_idle_emotes_hint">Nach drei Minuten ohne Berührung. Spart Akku.</string>
+    <string name="settings_slow_idle_emotes">Bei Inaktivität Akku sparen</string>
+    <string name="settings_slow_idle_emotes_hint">Nach drei Minuten ohne Berührung laufen Emotes weniger flüssig</string>
     <string name="settings_keywords">Hervorgehobene Wörter</string>
-    <string name="settings_keywords_summary">Wörter, die dich wie dein Name benachrichtigen</string>
+    <string name="settings_keywords_summary">Nachrichten mit diesen Wörtern zählen als Erwähnungen</string>
     <string name="settings_keywords_hint">Dein Nutzername wird immer hervorgehoben</string>
     <string name="save">Speichern</string>
     <string name="settings_notifications">Benachrichtigungen</string>
-    <string name="settings_notifications_hint">In den Android-Einstellungen</string>
+    <string name="settings_notifications_hint">Ton, Vibration und mehr</string>
     <string name="open">Öffnen</string>
     <string name="settings_account">Konto</string>
     <string name="logout">Abmelden</string>
@@ -312,8 +312,8 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
-    <string name="settings_dynamic_color">Material-You Farben</string>
-    <string name="settings_dynamic_color_hint">Nimmt die Farben deines Hintergrundbilds</string>
+    <string name="settings_dynamic_color">Dynamische Farben</string>
+    <string name="settings_dynamic_color_hint">Aus deinem Hintergrundbild</string>
     <string name="settings_pure_black">Reines Schwarz</string>
     <string name="settings_pure_black_hint">Für OLED-Bildschirme</string>
     <string name="cmd_usage">Verwendung: %1$s</string>
@@ -364,12 +364,12 @@
     <string name="settings_notifications_summary">Erwähnungen, hervorgehobene Wörter, Live gehen</string>
     <string name="settings_account_summary">Konten wechseln, abmelden</string>
     <string name="settings_messages">Nachrichten</string>
-    <string name="settings_messages_summary">Scrollen, Verlauf, Antippen, Nutzerkarte, Bildschirm anlassen</string>
+    <string name="settings_messages_summary">Scrollen, Verlauf, Nutzerkarte, Bildschirm</string>
     <string name="settings_media">Links &amp; Bilder</string>
-    <string name="settings_media_summary">Bildvorschau, GIFs, Links, Uploads</string>
+    <string name="settings_media_summary">Verlinkte Bilder, GIFs, Uploads</string>
     <string name="settings_typing">Schreiben</string>
     <string name="settings_typing_summary">Nur lesen, Vorschläge, Eingabefeld</string>
-    <string name="settings_backup_summary">Einstellungen sichern und wiederherstellen</string>
+    <string name="settings_backup_summary">Einstellungen, Kanäle und mehr sichern</string>
     <string name="settings_storage">Speicher &amp; Daten</string>
     <string name="settings_storage_summary">Datenverbrauch, Platz auf dem Handy, Cache</string>
     <string name="storage_group">Auf diesem Handy</string>
@@ -379,10 +379,10 @@
     <string name="storage_emote_lists">Emote-Listen</string>
     <string name="storage_emote_lists_hint">Welche Emotes und Badges jeder Kanal hat</string>
     <string name="storage_bot_commands">Bot-Befehle</string>
-    <string name="storage_bot_commands_hint">Die Befehle der Chat-Bots, für die Eingabe</string>
-    <string name="storage_seventv_names">7TV-Namen</string>
-    <string name="storage_seventv_names_hint">Badges und Namensfarben der letzten 30 Tage</string>
-    <string name="storage_saved">Gespeichert</string>
+    <string name="storage_bot_commands_hint">Für Vorschläge beim Schreiben</string>
+    <string name="storage_seventv_names">7TV-Badges und -Paints</string>
+    <string name="storage_seventv_names_hint">Von Chattern der letzten 30 Tage</string>
+    <string name="storage_saved">Deine Daten</string>
     <string name="storage_saved_hint">Einstellungen, Kanäle, Postfach und Statistik</string>
     <string name="storage_logs">Log und Abstürze</string>
     <string name="storage_logs_hint">Die letzten 4 Tage und 5 Abstürze</string>
@@ -391,11 +391,11 @@
     <string name="storage_app">App</string>
     <string name="storage_app_hint">Chatter selbst</string>
     <string name="storage_clear_cache">Cache leeren</string>
-    <string name="storage_clear_cache_hint">Bilder, Listen, Bot-Befehle und 7TV-Namen. Sie laden bei Bedarf neu.</string>
+    <string name="storage_clear_cache_hint">Bilder, Emote-Listen, Bot-Befehle und 7TV-Daten. Deine Einstellungen und gespeicherten Nachrichten bleiben.</string>
     <string name="storage_clear">Leeren</string>
     <string name="settings_section_channels">Kanäle &amp; Benachrichtigungen</string>
     <string name="settings_section_data">Deine Daten</string>
-    <string name="settings_about">Über</string>
+    <string name="settings_about">Über Chatter</string>
     <string name="settings_about_summary">Changelog, Datenschutz, Credits</string>
     <string name="settings_channels">Kanäle</string>
     <string name="settings_channels_summary">Reihenfolge, Namen, Tabs</string>
@@ -405,44 +405,44 @@
     <string name="channel_notification_settings">Ton &amp; Vibration</string>
     <string name="channel_in_title_bar">Ungelesene anzeigen</string>
     <string name="settings_channel_tabs">Kanäle als Tabs</string>
-    <string name="settings_channel_tabs_hint">In einer Reihe oben. Halte einen für mehr Optionen.</string>
-    <string name="settings_unread_title_bar">Ungelesene Kanäle</string>
-    <string name="settings_unread_title_bar_hint">Stehen in der Titelleiste. Ausnehmen geht im Kanalmenü.</string>
+    <string name="settings_channel_tabs_hint">In einer Reihe oben. Halte einen Tab gedrückt für mehr Optionen.</string>
+    <string name="settings_unread_title_bar">Ungelesene Kanäle anzeigen</string>
+    <string name="settings_unread_title_bar_hint">Oben markiert. Im Kanalmenü blendest du die Markierung einzeln aus.</string>
     <string name="settings_keep_screen_on">Bildschirm anlassen</string>
-    <string name="settings_keep_screen_on_hint">Solange Nachrichten im Chat ankommen</string>
+    <string name="settings_keep_screen_on_hint">Bis 10 Minuten nach der letzten Nachricht oder Berührung</string>
     <string name="settings_keep_screen_on_when_quiet">Auch bei ruhigem Chat</string>
-    <string name="settings_keep_screen_on_when_quiet_hint">Auch nach 10 Minuten ohne Nachricht. Braucht mehr Akku.</string>
+    <string name="settings_keep_screen_on_when_quiet_hint">Bleibt an, auch wenn nichts passiert. Braucht mehr Akku.</string>
     <string name="settings_provider_twitch">Twitch</string>
     <string name="settings_provider_seventv">7TV</string>
     <string name="settings_provider_bttv">BetterTTV</string>
     <string name="settings_provider_ffz">FrankerFaceZ</string>
-    <string name="settings_show_deleted">Entfernte Nachrichten anzeigen</string>
+    <string name="settings_show_deleted">Gelöschte Nachrichten anzeigen</string>
     <string name="settings_show_deleted_hint">Durchgestrichen statt ausgeblendet</string>
-    <string name="settings_user_card_attachments">Bilder</string>
-    <string name="settings_user_card_attachments_hint">Auch GIFs und Beiträge, in den letzten Nachrichten</string>
+    <string name="settings_user_card_attachments">Medien anzeigen</string>
+    <string name="settings_user_card_attachments_hint">Bilder, GIFs und Linkvorschauen in den letzten Nachrichten</string>
     <string name="settings_links_in_app">Links in Chatter öffnen</string>
     <string name="settings_links_in_app_hint">Dein Browser öffnet sich über dem Chat</string>
     <string name="settings_browser">Browser</string>
-    <string name="settings_browser_summary">Links in Chatter, Größe, Apps</string>
+    <string name="settings_browser_summary">Links in Chatter, Vollbild, installierte Apps</string>
     <string name="settings_links_full_screen">Links im Vollbild öffnen</string>
-    <string name="settings_links_full_screen_hint">Sonst als Fenster über dem Chat, das du hochziehen kannst</string>
+    <string name="settings_links_full_screen_hint">Sonst in einem Fenster über dem Chat</string>
     <string name="settings_chat_above_links">Chat nach oben schieben</string>
-    <string name="settings_chat_above_links_hint">Neue Nachrichten bleiben über dem Fenster zu sehen</string>
+    <string name="settings_chat_above_links_hint">Neue Nachrichten bleiben über dem Fenster sichtbar</string>
     <string name="search_also_custom_tabs">Custom Tabs, In-App-Browser</string>
     <string name="link_menu_add_image_host">Seite als Bildquelle hinzufügen</string>
     <string name="link_menu_image_host_added">%s als Bildquelle hinzugefügt</string>
     <string name="link_menu_image_host_known">%s ist schon eine Bildquelle</string>
     <string name="link_menu_image_host_refused">Die Adresse dieser Seite kann keine Bildquelle sein</string>
     <string name="link_menu_image_host_failed">Die Bildquelle konnte nicht gespeichert werden</string>
-    <string name="settings_posts_in_their_app">Posts und Videos in ihrer App öffnen</string>
-    <string name="settings_posts_in_their_app_hint">X, Bluesky, YouTube und Twitch, wenn die App installiert ist</string>
+    <string name="settings_posts_in_their_app">Installierte Apps verwenden</string>
+    <string name="settings_posts_in_their_app_hint">Für Links zu X, Bluesky, YouTube und Twitch</string>
     <string name="settings_full_links">Links vollständig anzeigen</string>
     <string name="settings_full_links_hint">Sonst werden lange Links gekürzt</string>
-    <string name="settings_media_note">Im Akkusparmodus laden verlinkte Bilder und GIFs nicht.</string>
-    <string name="settings_mobile_data">Bei mobilen Daten</string>
-    <string name="settings_mobile_data_hint">Daten sparen lädt keine verlinkten Bilder und Animationen und zeigt Emotes kleiner. Nachrichten und Erwähnungen kommen weiter an.</string>
+    <string name="settings_media_note">Verlinkte Bilder, GIFs und Linkvorschauen sind im Akkusparmodus aus</string>
+    <string name="settings_mobile_data">Bei mobiler Datenverbindung</string>
+    <string name="settings_mobile_data_hint">„Daten sparen“ schaltet verlinkte Bilder, Linkvorschauen und Animationen aus und lädt Emotes in geringerer Qualität. Nachrichten und Erwähnungen kommen weiter an.</string>
     <string name="settings_close_with_app">Beim Wegwischen beenden</string>
-    <string name="settings_close_with_app_hint">Wischst du Chatter aus den letzten Apps, trennt es die Verbindung. Bis zum Öffnen kommen keine Erwähnungen.</string>
+    <string name="settings_close_with_app_hint">Wenn du Chatter aus den letzten Apps wischst, kommen bis zum Öffnen keine Nachrichten und Erwähnungen an</string>
     <string name="mobile_data_normal">Normal</string>
     <string name="mobile_data_save">Daten sparen</string>
     <string name="mobile_data_saver_on">%1$s, aber der Datensparmodus ist an</string>
@@ -460,16 +460,16 @@
     <string name="background_battery_settings">App-Einstellungen</string>
     <string name="settings_inline_images">Verlinkte Bilder anzeigen</string>
     <string name="settings_show_gifs">GIFs anzeigen</string>
-    <string name="settings_show_gifs_hint">Von Subs im Chat</string>
-    <string name="settings_image_hosts">Seiten zum Laden</string>
-    <string name="settings_image_hosts_none">Keine Seiten</string>
+    <string name="settings_show_gifs_hint">Mit der GIF-Funktion von Twitch gesendet</string>
+    <string name="settings_image_hosts">Bildquellen</string>
+    <string name="settings_image_hosts_none">Keine Bildquellen</string>
     <string name="settings_image_hosts_hint">Die Adresse einer Seite, z. B. imgur.com. Adressen wie i.imgur.com zählen mit.</string>
-    <string name="settings_image_hosts_add">Seite hinzufügen</string>
-    <string name="settings_image_hosts_edit">Seite bearbeiten</string>
+    <string name="settings_image_hosts_add">Bildquelle hinzufügen</string>
+    <string name="settings_image_hosts_edit">Bildquelle bearbeiten</string>
     <string name="settings_image_hosts_edit_one">%s bearbeiten</string>
     <string name="settings_image_hosts_site">Seite</string>
-    <string name="settings_image_hosts_reset">Zurück zu den voreingestellten Seiten</string>
-    <string name="settings_image_hosts_note">Nur von diesen Seiten werden Bilder im Chat angezeigt. Links zu anderen Seiten bleiben ein Link</string>
+    <string name="settings_image_hosts_reset">Auf Standard zurücksetzen</string>
+    <string name="settings_image_hosts_note">Nur verlinkte Bilder von diesen Seiten erscheinen im Chat</string>
     <string name="picture_title">Bild senden</string>
     <string name="picture_close">Schließen</string>
     <string name="picture_public">Jeder mit dem Link kann das Bild sehen.</string>
@@ -495,7 +495,7 @@
     <string name="camera_refused">Erlaube Chatter die Kamera in den Android-Einstellungen</string>
     <string name="settings_group_send_pictures">Bilder senden</string>
     <string name="settings_uploader">Bild-Uploader</string>
-    <string name="settings_uploader_hint">Standard für neue Bilder, beim Senden pro Bild änderbar. Jeder mit dem Link sieht sie.</string>
+    <string name="settings_uploader_hint">Beim Senden kannst du einen anderen wählen. Jeder mit dem Link kann das Bild sehen.</string>
     <string name="settings_remove_picture_info">Bildinfos entfernen</string>
     <string name="settings_remove_picture_info_hint">Ort, Kamera und Zeit, vor dem Hochladen</string>
     <string name="search_also_exif">EXIF, Standort, GPS</string>
@@ -509,7 +509,7 @@
     <string name="uploader_link_hint">z. B. data.link</string>
     <string name="uploader_delete">Lösch-Link in der Antwort (optional)</string>
     <string name="uploader_delete_hint">z. B. data.delete</string>
-    <string name="uploads_kept">Speichert die letzten 10 Bilder</string>
+    <string name="uploads_kept">Behält deine letzten 10 Uploads</string>
     <string name="uploads_empty">Hochgeladene Bilder erscheinen hier.</string>
     <string name="upload_copy">Link kopieren</string>
     <string name="upload_delete">Löschen</string>
@@ -539,14 +539,14 @@
     <string name="image_viewer_failed">Das Bild konnte nicht geladen werden</string>
     <string name="settings_post_site">Posts von %1$s anzeigen</string>
     <string name="settings_post_site_x_hint">Zeigt Links zu X-Posts als Karte</string>
-    <string name="settings_posts">Social-Media-Posts</string>
+    <string name="settings_posts">Linkvorschauen</string>
     <string name="settings_posts_summary">X, Bluesky, YouTube, Twitch, 7TV</string>
     <string name="settings_post_site_on">An</string>
     <string name="settings_post_site_on_compact">An · kompakt</string>
-    <string name="settings_group_post_all">Für alle Dienste</string>
+    <string name="settings_group_post_all">Für alle Vorschauen</string>
     <string name="settings_post_site_bluesky_hint">Zeigt Links zu Bluesky-Posts als Karte</string>
     <string name="settings_post_site_youtube">Videos von YouTube anzeigen</string>
-    <string name="settings_post_site_twitch">Kanäle und Clips von Twitch anzeigen</string>
+    <string name="settings_post_site_twitch">Kanäle, Clips und Videos von Twitch anzeigen</string>
     <string name="settings_post_site_twitch_hint">Zeigt Links zu Twitch-Kanälen, Clips und Videos als Karte. Nur solange du angemeldet bist.</string>
     <string name="settings_post_site_seventv">Emotes von 7TV anzeigen</string>
     <string name="settings_post_site_seventv_hint">Zeigt Links zu 7TV-Emotes als Karte. Wenn du die Emotes eines Kanals bearbeitest, fügst du eins dort mit einem Tipp hinzu.</string>
@@ -608,8 +608,8 @@
     <string name="post_preview_text">So sieht ein Post im Chat aus. Ein Tipp auf die Karte öffnet ihn.</string>
     <string name="post_preview_clip">So sieht ein Clip im Chat aus</string>
     <string name="post_preview_video">So sieht ein Video im Chat aus</string>
-    <string name="settings_blur_nsfw_posts">NSFW-Posts unscharf</string>
-    <string name="settings_blur_nsfw_posts_hint">Als NSFW markierte Bilder bleiben unscharf, bis du draufgetippt hast</string>
+    <string name="settings_blur_nsfw_posts">NSFW-Posts unscharf machen</string>
+    <string name="settings_blur_nsfw_posts_hint">Als NSFW markierte Bilder bleiben unscharf, bis du darauf tippst</string>
     <string name="post_picture">Bild des Posts</string>
     <string name="post_label_clip">Clip</string>
     <string name="post_label_vod">VOD</string>
@@ -618,7 +618,7 @@
     <string name="post_video">Video</string>
     <string name="post_nsfw">NSFW · Tippen zum Anzeigen</string>
     <string name="settings_group_history">Verlauf</string>
-    <string name="settings_carousel">Im Kreis wischen</string>
+    <string name="settings_carousel">Endlos durch Kanäle wischen</string>
     <string name="settings_carousel_hint">Nach dem letzten Kanal kommt wieder der erste</string>
     <string name="settings_read_only">Nur lesen</string>
     <string name="settings_read_only_hint">Blendet das Eingabefeld aus</string>
@@ -631,7 +631,7 @@
     <string name="settings_bot_group_channel">Befehle des Kanals</string>
     <string name="settings_bot_example">z. B. %1$s</string>
     <string name="settings_bot_commands_on">%1$d von %2$d an</string>
-    <string name="settings_mention_with_at">Namen mit @ einfügen</string>
+    <string name="settings_mention_with_at">Vorgeschlagene Namen mit @ einfügen</string>
     <string name="settings_group_input">Eingabefeld</string>
     <string name="settings_group_sending">Senden</string>
     <string name="settings_build_stripe">Build-Streifen</string>
@@ -644,16 +644,16 @@
     <string name="settings_group_colors">Farben</string>
     <string name="settings_group_in_chat">Im Chat</string>
     <string name="settings_group_screen">Bildschirm</string>
-    <string name="settings_message_tap">Tipp auf eine Nachricht</string>
-    <string name="settings_name_tap">Tipp auf einen Namen</string>
-    <string name="settings_tap_hint">Halten einer Nachricht öffnet immer die Nutzerkarte</string>
+    <string name="settings_message_tap">Tippen auf eine Nachricht</string>
+    <string name="settings_name_tap">Tippen auf einen Namen</string>
+    <string name="settings_tap_hint">Gedrückt halten öffnet immer die Nutzerkarte</string>
     <string name="tap_action_reply">Antworten</string>
     <string name="tap_action_user_card">Nutzerkarte öffnen</string>
     <string name="tap_action_mention">Erwähnen</string>
     <string name="tap_action_nothing">Nichts</string>
-    <string name="settings_copy_first">Kopieren vor Antworten</string>
-    <string name="settings_user_card_buttons_first">Antworten, Erwähnen, Kopieren oben</string>
-    <string name="settings_user_card_buttons_first_hint">Über der angetippten Nachricht</string>
+    <string name="settings_copy_first">Kopieren zuerst</string>
+    <string name="settings_user_card_buttons_first">Buttons oben</string>
+    <string name="settings_user_card_buttons_first_hint">Antworten, Erwähnen und Kopieren über der angetippten Nachricht</string>
     <string name="settings_group_mentions">Erwähnungen</string>
     <string name="settings_alternate_background">Abwechselnder Hintergrund</string>
     <string name="settings_alternate_background_hint">Jede zweite Nachricht ist etwas heller</string>
@@ -669,20 +669,20 @@
     <string name="settings_highlight_preview_name">zuschauer</string>
     <string name="settings_highlight_preview_text">hey @du, schau mal!</string>
     <string name="settings_load_history">Frühere Nachrichten laden</string>
-    <string name="settings_load_history_hint">Von recent-messages.robotty.de, wenn du einen Chat öffnest</string>
-    <string name="settings_system_notifications">Ton und mehr</string>
+    <string name="settings_load_history_hint">Von recent-messages.robotty.de, beim Beitreten und Neuverbinden</string>
+    <string name="settings_system_notifications">Android-Benachrichtigungen</string>
     <string name="settings_group_accounts">Konten</string>
     <string name="account_scopes_title">Melde dich neu an, um alles zu nutzen</string>
-    <string name="account_scopes_text">Deine Anmeldung stammt aus einer älteren Version von Chatter. Melde dich neu an</string>
+    <string name="account_scopes_text">Deine Anmeldung stammt aus einer älteren Version von Chatter. Melde dich neu an.</string>
     <string name="account_reauthorize">Erneut anmelden</string>
     <string name="account_id">%1$s</string>
     <string name="account_copy_id">Twitch-ID kopieren</string>
-    <string name="account_active">Chatte mit diesem Konto</string>
+    <string name="account_active">Du chattest mit diesem Konto</string>
     <string name="account_switch_to">Als %1$s chatten</string>
     <string name="account_add_short">Hinzufügen</string>
     <string name="account_logout_title">%1$s abmelden?</string>
-    <string name="account_logout_text">Das Konto wird auch bei Twitch abgemeldet. Chatter macht mit deinem anderen Konto weiter.</string>
-    <string name="account_logout_last_text">Das Konto wird auch bei Twitch abgemeldet. Es ist dein letztes Konto, danach musst du dich neu anmelden.</string>
+    <string name="account_logout_text">Chatter entfernt dieses Konto und seinen eigenen Zugriff darauf bei Twitch. Du machst mit deinem anderen Konto weiter.</string>
+    <string name="account_logout_last_text">Chatter entfernt dieses Konto und seinen eigenen Zugriff darauf bei Twitch. Zum Schreiben musst du dich neu anmelden.</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_credits">Credits &amp; Lizenzen</string>
     <string name="settings_credits_summary">Dienste und Open-Source-Software</string>
@@ -752,10 +752,10 @@
     <string name="role_vip">VIP</string>
     <string name="shared_chat">Geteilter Chat</string>
     <string name="shared_chat_with">Geteilter Chat mit %1$s</string>
-    <string name="settings_group_text">Text</string>
+    <string name="settings_group_text">Chat</string>
     <string name="settings_text_size_sample">Hallo Chat, so groß werden Nachrichten angezeigt.</string>
     <string name="settings_preview_emote">Das war knapp</string>
-    <string name="settings_preview_long">Längere Nachrichten gehen in der nächsten Zeile weiter, so siehst du den Abstand zwischen den Zeilen.</string>
+    <string name="settings_preview_long">Längere Nachrichten werden umgebrochen. So siehst du den Abstand zwischen den Zeilen.</string>
     <string name="settings_line_spacing">Zeilenabstand</string>
     <string name="line_spacing_compact">Eng</string>
     <string name="line_spacing_normal">Normal</string>
@@ -764,16 +764,16 @@
     <string name="emote_size_normal">Normal</string>
     <string name="emote_size_large">Groß</string>
     <string name="settings_message_dividers">Linien zwischen Nachrichten</string>
-    <string name="settings_smooth_scrolling">Weiches Scrollen</string>
+    <string name="settings_smooth_scrolling">Flüssiges Scrollen</string>
     <string name="settings_smooth_scrolling_hint">Neue Nachrichten gleiten ins Bild. Nicht im Akkusparmodus.</string>
 
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>
     <string name="settings_emotes_enabled">Emotes anzeigen</string>
-    <string name="settings_emotes_new_messages_hint">Bilder statt ihrer Namen</string>
+    <string name="settings_emotes_new_messages_hint">Als Bild statt als Text</string>
     <string name="settings_zero_width">Zero-Width-Emotes</string>
     <string name="settings_zero_width_hint">Manche Emotes werden über das Emote davor gelegt</string>
-    <string name="settings_unlisted_7tv">Ungelistete 7TV-Emotes</string>
+    <string name="settings_unlisted_7tv">Nicht gelistete 7TV-Emotes</string>
 
     <!-- Emote card -->
     <string name="emote_channel">Kanal-Emote</string>
@@ -807,8 +807,8 @@
     <string name="settings_hidden_emotes">Ausgeblendete Emotes</string>
     <string name="settings_hidden_emotes_none">Keine ausgeblendet</string>
     <string name="settings_hidden_emotes_hint">Tippe im Chat auf ein Emote, um es auszublenden. Dann steht dort sein Name.</string>
-    <string name="settings_hidden_emotes_show">%1$s wieder zeigen</string>
-    <string name="settings_hidden_emotes_show_short">Wieder zeigen</string>
+    <string name="settings_hidden_emotes_show">%1$s wieder anzeigen</string>
+    <string name="settings_hidden_emotes_show_short">Wieder anzeigen</string>
     <string name="settings_group_suggestions">Vorschläge</string>
     <string name="settings_group_switching_channels">Kanäle wechseln</string>
 
@@ -818,9 +818,9 @@
     <string name="settings_seventv_paints">7TV-Paints</string>
     <string name="settings_seventv_paints_hint">Namen in ihren 7TV-Farben und -Mustern. Manche sind schwer zu lesen.</string>
     <string name="settings_seventv_own_style">Mein 7TV-Badge und meine Namensfarbe</string>
-    <string name="settings_seventv_own_style_hint">Andere sehen sie, wenn du schreibst. 7TV weiß dann, in welchen Kanälen.</string>
-    <string name="settings_ffz_channel_badges">Mod-Badges der Kanäle</string>
-    <string name="settings_ffz_channel_badges_hint">Mods und VIPs tragen das Badge, das ihr Kanal bei FFZ ausgesucht hat</string>
+    <string name="settings_seventv_own_style_hint">Andere sehen sie, wenn du schreibst. 7TV erfährt dabei, in welchen Kanälen du schreibst.</string>
+    <string name="settings_ffz_channel_badges">Kanal-Badges für Mods und VIPs</string>
+    <string name="settings_ffz_channel_badges_hint">Vom Kanal bei FrankerFaceZ ausgesucht</string>
     <string name="settings_ffz_effects">Emote-Effekte</string>
     <string name="settings_ffz_effects_hint">ffzX spiegelt das Emote davor, ffzW macht es breit</string>
     <string name="seventv_added">7TV: %1$s hat hinzugefügt:</string>
@@ -854,7 +854,7 @@
     <string name="app_icon_group_seasons">Zu besonderen Tagen</string>
     <string name="app_icon_group_build">Dieser Build</string>
     <string name="app_icon_from">ab %1$s</string>
-    <string name="settings_seasonal_icons">Von selbst wechseln</string>
+    <string name="settings_seasonal_icons">Automatisch wechseln</string>
     <string name="settings_seasonal_icons_hint">An besonderen Tagen ein passendes Icon, danach wieder deins</string>
 
     <!-- Namensfarben -->
@@ -895,11 +895,11 @@
     <string name="special_preview_reward">Wasser trinken</string>
 
     <string name="settings_mute_keywords">Ausgeblendete Wörter</string>
-    <string name="settings_mute_keywords_summary">Blendet Nachrichten mit diesen Wörtern aus</string>
-    <string name="settings_mute_keywords_hint">Blendet Nachrichten mit dem Wort aus, und Nachrichten von Chattern mit diesem Namen</string>
+    <string name="settings_mute_keywords_summary">Blendet Nachrichten mit diesen Wörtern oder Namen aus</string>
+    <string name="settings_mute_keywords_hint">Blendet Nachrichten mit diesem Wort im Text oder im Namen des Absenders aus</string>
     <string name="keywords_none">Keine hervorgehobenen Wörter</string>
     <string name="mute_keywords_none">Keine ausgeblendeten Wörter</string>
-    <string name="keyword_add_mention">Hervorgehobenes Wort hinzufügen</string>
+    <string name="keyword_add_mention">Wort hervorheben</string>
     <string name="keyword_add_mute">Wort ausblenden</string>
     <string name="keyword_word">Wort</string>
     <string name="keyword_remove">%s entfernen</string>
@@ -956,31 +956,31 @@
     <string name="report_also_block">Hier auch blockieren</string>
     <string name="report_open_twitch">Auf Twitch melden</string>
     <string name="report_help">Wie das Melden auf Twitch funktioniert</string>
-    <string name="settings_report_user_summary">Lange auf eine Nachricht tippen, um sie zu melden oder zu blockieren</string>
+    <string name="settings_report_user_summary">Halte im Chat eine Nachricht gedrückt, um den Absender zu blockieren oder zu melden</string>
 
     <string name="settings_privacy">Datenschutzerklärung</string>
     <string name="settings_privacy_summary">Was Chatter speichert und teilt</string>
     <string name="settings_twitch_disclaimer">Chatter ist eine unabhängige App und steht in keiner Verbindung zu Twitch Interactive, Inc.</string>
 
     <string name="action_block">Blockieren</string>
-    <string name="action_unblock">Entblocken</string>
+    <string name="action_unblock">Blockierung aufheben</string>
     <string name="settings_blocked_users">Blockierte Nutzer</string>
     <string name="settings_blocked_none">Niemand blockiert</string>
-    <string name="settings_blocked_hint">Blockierte Chatter sind in Chatter und auf Twitch blockiert</string>
+    <string name="settings_blocked_hint">Gilt in Chatter und auf Twitch</string>
     <plurals name="settings_blocked_count">
-        <item quantity="one">%d blockierter Chatter</item>
-        <item quantity="other">%d blockierte Chatter</item>
+        <item quantity="one">%d blockierter Nutzer</item>
+        <item quantity="other">%d blockierte Nutzer</item>
     </plurals>
     <plurals name="account_following_summary">
         <item quantity="one">Folgt %1$d Kanal</item>
         <item quantity="other">Folgt %1$d Kanälen</item>
     </plurals>
     <string name="block_user_title">Nutzer blockieren</string>
-    <string name="block_user_name">Twitch-Name</string>
-    <string name="block_user_none_found">Nichts gefunden. Blockieren nimmt den Namen trotzdem.</string>
+    <string name="block_user_name">Twitch-Nutzername</string>
+    <string name="block_user_none_found">Keine Treffer. Den genauen Nutzernamen kannst du trotzdem blockieren.</string>
     <string name="block_user_named">%1$s blockieren</string>
-    <string name="unblock_confirm_title">Entblocken?</string>
-    <string name="unblock_confirm_text">%s wird dir wieder im Chat angezeigt</string>
+    <string name="unblock_confirm_title">Blockierung aufheben?</string>
+    <string name="unblock_confirm_text">Du siehst dann wieder Nachrichten von %s</string>
     <string name="error_block_failed">Twitch hat das abgelehnt. Bitte noch einmal versuchen</string>
     <string name="error_user_unknown">Kein Twitch-Nutzer mit diesem Namen</string>
 
@@ -1010,14 +1010,14 @@
     <string name="settings_provider_emotes_hint">In Nachrichten und in der Emote-Auswahl</string>
     <string name="settings_provider_emotes_all_off">Alle Emotes sind aus. Schalte „Emotes anzeigen“ eine Seite zurück ein.</string>
     <string name="settings_provider_global_emotes">Globale Emotes</string>
-    <string name="settings_provider_global_emotes_hint">Emotes, die es in jedem Kanal gibt. Aus zeigt nur die des Kanals</string>
+    <string name="settings_provider_global_emotes_hint">Emotes, die in jedem Kanal funktionieren</string>
     <string name="settings_provider_badges">Badges</string>
     <string name="settings_provider_badges_hint">Vor den Namen</string>
     <string name="settings_group_seventv_more">Mehr von 7TV</string>
     <string name="settings_badge_kinds">Einzelne Badges</string>
     <plurals name="settings_badge_kinds_more">
-        <item quantity="one">%1$d weiteres Badge. Such danach, um es zu finden</item>
-        <item quantity="other">%1$d weitere Badges. Such danach, um sie zu finden</item>
+        <item quantity="one">%1$d weiteres Badge. Du findest es über die Suche.</item>
+        <item quantity="other">%1$d weitere Badges. Du findest sie über die Suche.</item>
     </plurals>
     <string name="settings_badge_kinds_search">Zum Beispiel: Vorhersage</string>
     <string name="settings_badge_kinds_empty">Noch keine Badges geladen. Öffne einen Chat und komm dann zurück.</string>
@@ -1043,7 +1043,7 @@
     <string name="settings_changelog">Changelog</string>
     <string name="settings_changelog_summary">Was sich in jeder Version geändert hat</string>
     <string name="settings_update_check">Nach Updates suchen</string>
-    <string name="settings_update_check_hint">Fragt einmal am Tag bei GitHub</string>
+    <string name="settings_update_check_hint">Höchstens einmal am Tag, bei GitHub</string>
     <string name="update_available">Chatter %1$s ist da</string>
     <string name="update_installed">Du hast %1$s</string>
     <string name="update_whats_new">Was ist neu</string>
@@ -1062,7 +1062,7 @@
 
     <!-- Chat-Bubble -->
     <string name="settings_bubbles">Chat-Bubbles</string>
-    <string name="settings_bubbles_hint">Für Erwähnungen</string>
+    <string name="settings_bubbles_hint">Öffne den Chat aus einer Erwähnung in einem schwebenden Fenster</string>
     <string name="bubble_unavailable">Chatter öffnen, um diesen Kanal zu lesen</string>
     <string name="jump_message_gone">Diese Nachricht ist nicht mehr im Chat</string>
 
@@ -1070,7 +1070,7 @@
     <string name="settings_group_controls">Bedienung</string>
     <string name="settings_group_user_card">Nutzerkarte</string>
     <string name="settings_haptics">Vibration</string>
-    <string name="settings_haptics_hint">Kurz, wenn du erwähnt wirst</string>
+    <string name="settings_haptics_hint">Bei Erwähnungen im offenen Chat und manchen Berührungen</string>
 
     <string name="shortcut_inbox">Postfach</string>
     <string name="notif_channel_whispers">Flüstern</string>
@@ -1083,11 +1083,11 @@
     <string name="settings_stats_summary">Nachrichten, Kanäle, aktive Tage</string>
     <string name="settings_search">Einstellungen durchsuchen</string>
     <string name="settings_search_clear">Suche leeren</string>
-    <string name="settings_search_none">Keine Einstellung passt dazu</string>
+    <string name="settings_search_none">Keine Einstellungen gefunden</string>
     <!-- Other words a setting is found by in the search, beside its title and hint. -->
     <string name="search_also_highlight_color">Hervorhebungsfarbe, Erwähnungsfarbe</string>
     <string name="search_also_theme">Dunkelmodus, Nachtmodus, Dark Mode</string>
-    <string name="search_also_dynamic_color">Hintergrundbild</string>
+    <string name="search_also_dynamic_color">Hintergrundbild, Material You</string>
     <string name="search_also_font_size">Schriftgröße</string>
     <string name="search_also_mute_keywords">Stummschalten, ignorieren</string>
     <string name="search_also_rules">Regex</string>
@@ -1109,9 +1109,9 @@
     <string name="settings_stats_data_open">Während geöffnet</string>
     <string name="settings_stats_data_background">Im Hintergrund</string>
     <string name="settings_stats_reset">Statistik zurücksetzen</string>
-    <string name="settings_stats_reset_hint">Alle Statistiken bleiben auf diesem Gerät</string>
+    <string name="settings_stats_reset_hint">Alle Statistiken bleiben auf diesem Handy</string>
     <string name="settings_stats_reset_action">Zurücksetzen</string>
-    <string name="settings_stats_reset_confirm">Alle Zähler werden zurückgesetzt. Das lässt sich nicht rückgängig machen</string>
+    <string name="settings_stats_reset_confirm">Alle Zähler werden zurückgesetzt. Das lässt sich nicht rückgängig machen.</string>
     <plurals name="stats_days">
         <item quantity="one">%d Tag</item>
         <item quantity="other">%d Tage</item>
@@ -1294,13 +1294,13 @@
 
     <!-- Regeln -->
     <string name="settings_rules">Regeln</string>
-    <string name="settings_rules_summary">Zum Beispiel hervorheben, was ein Freund schreibt, oder es ausblenden</string>
+    <string name="settings_rules_summary">z. B. hervorheben oder ausblenden, was ein Freund schreibt</string>
     <plurals name="settings_rules_count">
         <item quantity="one">%d Regel</item>
         <item quantity="other">%d Regeln</item>
     </plurals>
     <string name="rules_empty">Keine Regeln</string>
-    <string name="rules_empty_hint">Eine Regel sucht nach einem Wort, einem Namen oder einem Muster und markiert, meldet oder versteckt, was sie findet</string>
+    <string name="rules_empty_hint">Hebt Nachrichten mit einem Wort oder Namen hervor, blendet sie aus oder benachrichtigt dich</string>
     <string name="rule_new">Neue Regel</string>
     <string name="rule_edit">Regel bearbeiten</string>
     <string name="rule_delete">Regel löschen</string>
@@ -1310,13 +1310,13 @@
     <string name="rule_pattern_broken_hint">Das ist kein gültiger regulärer Ausdruck. Prüfe die Klammern und die Zeichen nach einem Backslash</string>
     <string name="rule_pattern_unsupported_hint">Lookarounds und Rückverweise kann Chatter nicht nutzen, weil sie den Chat bremsen können</string>
     <string name="rule_unusable">Nicht verwendet: Das Muster ist fehlerhaft oder braucht einen Lookaround oder Rückverweis</string>
-    <string name="rule_target">Wo</string>
+    <string name="rule_target">Suchen in</string>
     <string name="rule_target_message">Nachricht</string>
     <string name="rule_target_author">Name</string>
     <string name="rule_target_any">Beides</string>
     <string name="rule_action">Was passiert</string>
     <string name="rule_action_highlight">Hervorheben</string>
-    <string name="rule_action_notify">Melden</string>
+    <string name="rule_action_notify">Benachrichtigen</string>
     <string name="rule_action_hide">Ausblenden</string>
     <string name="rule_color">Farbe</string>
     <string name="rule_channel">Kanal</string>
@@ -1344,18 +1344,19 @@
     <string name="settings_group_backup">Backup</string>
     <string name="backup_last">Letztes Backup</string>
     <string name="backup_last_none">Noch keins</string>
-    <string name="backup_export">Einstellungen sichern</string>
-    <string name="backup_export_hint">In eine Datei auf deinem Handy</string>
+    <string name="backup_export">Backup erstellen</string>
+    <string name="backup_export_hint">Einstellungen, Kanäle, Notizen und gespeicherte Nachrichten in einer Datei</string>
     <string name="backup_save">Sichern</string>
-    <string name="backup_import">Einstellungen wiederherstellen</string>
-    <string name="backup_import_hint">Ersetzt deine jetzigen Einstellungen</string>
-    <string name="backup_exported">Einstellungen gesichert</string>
-    <string name="backup_imported">Einstellungen wiederhergestellt</string>
+    <string name="backup_import">Backup wiederherstellen</string>
+    <string name="backup_import_hint">Ersetzt deine Einstellungen und Daten durch die aus dem Backup</string>
+    <string name="backup_exported">Backup gespeichert</string>
+    <string name="backup_imported">Backup wiederhergestellt</string>
     <string name="backup_invalid">Das ist kein Chatter-Backup</string>
     <string name="backup_failed">Die Datei konnte nicht gelesen werden</string>
+    <string name="backup_save_failed">Das Backup konnte nicht gespeichert werden</string>
     <string name="backup_too_large">Zu viel für ein Backup. Entferne zuerst einige gespeicherte Nachrichten oder Notizen.</string>
     <string name="backup_confirm_title">Dieses Backup wiederherstellen?</string>
-    <string name="backup_confirm_text">Es ersetzt deine Einstellungen, gespeicherten Nachrichten und Textbausteine durch die aus der Datei. Öffne nur Backups von Leuten, denen du vertraust.</string>
+    <string name="backup_confirm_text">Es ersetzt deine Einstellungen, Kanäle, Notizen, gespeicherten Nachrichten und mehr durch die aus der Datei. Öffne nur Backups von Leuten, denen du vertraust.</string>
     <string name="backup_confirm_counts">Regeln: %1$d · Spitznamen: %2$d · Notizen: %3$d · Kanäle: %4$d · Gespeicherte Nachrichten: %5$d · Textbausteine: %6$d</string>
     <string name="backup_confirm_hosts">Verlinkte Bilder werden geladen von: %1$s</string>
     <string name="backup_confirm_no_hosts">Verlinkte Bilder werden von keiner Seite geladen</string>
@@ -1383,7 +1384,7 @@
     <string name="onboarding_chat_text">Das Wichtigste in Kürze.</string>
     <string name="onboarding_chat_add">Mit dem + hinter deinen Kanälen oben fügst du einen Kanal hinzu</string>
     <string name="onboarding_chat_swipe">Wisch nach links oder rechts, um zwischen deinen Kanälen zu wechseln</string>
-    <string name="onboarding_chat_tap">Tippe auf eine Nachricht, um zu antworten. Halte sie, um zu sehen, wer sie geschrieben hat. Unter Einstellungen → Nachrichten änderst du, was ein Tippen macht</string>
+    <string name="onboarding_chat_tap">Tippe auf eine Nachricht, um zu antworten. Halte sie gedrückt, um zu sehen, wer sie geschrieben hat. Unter Einstellungen → Nachrichten änderst du, was ein Tippen macht</string>
     <string name="onboarding_chat_inbox">Nachrichten, die dich erwähnen, und Flüsternachrichten warten im Postfach, dem Brief oben</string>
     <string name="onboarding_chat_settings">Alles andere steht in den Einstellungen. Ihre Suche findet jede Einstellung</string>
     <string name="onboarding_look_title">Wähle deinen Look</string>
@@ -1509,7 +1510,7 @@
     <string name="debug_no">Nein</string>
     <string name="debug_of">%1$s von %2$s</string>
     <string name="notifications_off_title">Benachrichtigungen sind aus</string>
-    <string name="notifications_off_text">Erwähnungen und Flüsternachrichten erreichen dich nur bei geöffneter App.</string>
+    <string name="notifications_off_text">Erwähnungen und Flüsternachrichten findest du weiter im Postfach.</string>
     <string name="notifications_off_connection">Chatter bleibt trotzdem verbunden.</string>
     <string name="notifications_off_allow">Einschalten</string>
 
@@ -1518,24 +1519,24 @@
     <string name="notif_live_title">%1$s ist live</string>
     <string name="settings_group_live">Live gehen</string>
     <string name="settings_live_notifications">Live-Benachrichtigungen</string>
-    <string name="settings_live_notifications_hint">Mit Titel und Kategorie des Streams</string>
-    <string name="settings_live_channels">Welche Kanäle</string>
-    <string name="settings_live_channels_summary">Deine Kanäle und gefolgte, die du einschaltest</string>
+    <string name="settings_live_notifications_hint">Wenn ein Kanal live geht, mit Titel und Kategorie</string>
+    <string name="settings_live_channels">Kanäle auswählen</string>
+    <string name="settings_live_channels_summary">Standardmäßig deine Kanäle, andere nur, wenn du sie einschaltest</string>
     <string name="live_channels_in_list">Deine Kanäle</string>
     <string name="live_channels_followed">Andere gefolgte Kanäle</string>
-    <string name="live_channels_loading">Frage Twitch, wem du folgst…</string>
+    <string name="live_channels_loading">Gefolgte Kanäle werden geladen…</string>
     <string name="live_channels_none">Keine weiteren gefolgten Kanäle</string>
     <!-- Labs -->
     <string name="beta">Beta</string>
     <string name="badge_new">Neu</string>
     <string name="settings_beta">Labs</string>
-    <string name="settings_beta_summary">Neues ausprobieren, das noch nicht fertig ist</string>
+    <string name="settings_beta_summary">Neue Funktionen vorab testen</string>
     <string name="settings_colorful_categories">Farbige Kategorien</string>
     <string name="settings_colorful_categories_hint">Gibt jeder Kategorie in den Einstellungen eine eigene Farbe</string>
     <string name="settings_catch_up">Verpasstes zusammenfassen</string>
-    <string name="settings_catch_up_hint">Ab 30 neuen Nachrichten fasst Gemini Nano auf dem Handy zusammen, was los war. Google bekommt nur Nutzungszahlen.</string>
+    <string name="settings_catch_up_hint">Ab 30 neuen Nachrichten kann Gemini Nano den Chat auf deinem Handy zusammenfassen. Google bekommt Nutzungs- und Diagnosedaten, aber nicht den Chat.</string>
     <string name="settings_send_repeats">Gleiche Nachricht nochmal senden</string>
-    <string name="settings_send_repeats_hint">Twitch blockt sie 30 Sekunden lang. Ein unsichtbares Leerzeichen lässt sie durch.</string>
+    <string name="settings_send_repeats_hint">Twitch blockiert Wiederholungen 30 Sekunden lang. Chatter umgeht das mit einem unsichtbaren Leerzeichen.</string>
     <string name="send_later">Später senden</string>
     <string name="send_later_in_minutes">In %d Min.</string>
     <string name="send_later_in_hours">In %d Std.</string>

@@ -55,7 +55,7 @@ internal fun BackupPage(vm: MainViewModel) {
                     runCatching {
                         context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                             ?: error("no output stream")
-                    }.fold({ R.string.backup_exported }, { R.string.backup_failed })
+                    }.fold({ R.string.backup_exported }, { R.string.backup_save_failed })
                 }
                 if (status == R.string.backup_exported) vm.markBackupSaved()
             }

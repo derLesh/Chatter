@@ -82,7 +82,7 @@ after the push: get the subject right before committing.
 
 - `version.properties` — `./gradlew releaseVersion` writes it, from the pending entries.
 - `CHANGELOG.md` — the same task writes it. The app ships this file and shows it under Settings →
-  About → Changelog, so its shape matters: `## <version> — <date>` opens a release and
+  About Chatter → Changelog, so its shape matters: `## <version> — <date>` opens a release and
   `- <level>: <text>` is one entry.
 
 ## How Chatter behaves
@@ -135,7 +135,7 @@ after the push: get the subject right before committing.
   `SettingsRepository`, a setter on `MainViewModel`, a row on its page in `ui/settings/`, and a line
   in `SEARCH_INDEX` in `SettingsScreen` so the search finds it. A new category also gets the day of
   its release as `SettingsPage.released`, which marks it as new.
-- **Log through `AppLog`, names only marked.** It feeds the log under Settings → About → Log that
+- **Log through `AppLog`, names only marked.** It feeds the log under Settings → About Chatter → Log that
   users put into bug reports, and the last 5,000 lines are stored on the phone. Use `AppLog.v` for
   what happens many times a minute. A name goes in through `AppLog.channel`, `AppLog.user` or
   `AppLog.hidden`, so only the full log shows it; messages never go in. `LogPrivacy` cleans links,

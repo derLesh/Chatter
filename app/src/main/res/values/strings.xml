@@ -17,7 +17,7 @@
     <string name="notif_whisper_public">New whisper</string>
 
     <string name="settings_sender_avatars">Profile pictures</string>
-    <string name="settings_sender_avatars_hint">Of the sender, in the notification</string>
+    <string name="settings_sender_avatars_hint">Shows the sender\'s picture in the notification</string>
 
     <!-- Chat system messages -->
     <string name="chat_connecting">Connecting…</string>
@@ -263,23 +263,23 @@
     <string name="back">Back</string>
     <string name="settings_chat">Chat</string>
     <string name="settings_font_size">Text size</string>
-    <string name="settings_message_limit">Messages kept per channel</string>
+    <string name="settings_message_limit">Message limit per channel</string>
     <string name="settings_timestamps">Timestamps</string>
-    <string name="settings_timestamps_off">No time</string>
+    <string name="settings_timestamps_off">Off</string>
     <string name="settings_name_style">Show names as</string>
     <string name="name_style_display">Display name</string>
     <string name="name_style_login">Username</string>
-    <string name="name_style_other_scripts">Both for other scripts</string>
+    <string name="name_style_other_scripts">Both if they differ</string>
     <string name="name_style_both">Always both</string>
     <string name="settings_animated_emotes">Animated emotes</string>
-    <string name="settings_slow_idle_emotes">Slower when idle</string>
-    <string name="settings_slow_idle_emotes_hint">After three minutes without a touch. Saves battery.</string>
+    <string name="settings_slow_idle_emotes">Save battery when idle</string>
+    <string name="settings_slow_idle_emotes_hint">After three minutes without a touch, emotes move less smoothly</string>
     <string name="settings_keywords">Highlighted words</string>
-    <string name="settings_keywords_summary">Words that alert you like your own name does</string>
+    <string name="settings_keywords_summary">Messages with these words count as mentions</string>
     <string name="settings_keywords_hint">Your username is always highlighted</string>
     <string name="save">Save</string>
     <string name="settings_notifications">Notifications</string>
-    <string name="settings_notifications_hint">In Android\'s settings</string>
+    <string name="settings_notifications_hint">Sound, vibration and more</string>
     <string name="open">Open</string>
     <string name="settings_account">Account</string>
     <string name="logout">Log out</string>
@@ -316,8 +316,8 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="settings_dynamic_color">Material You colors</string>
-    <string name="settings_dynamic_color_hint">Uses the colors of your wallpaper</string>
+    <string name="settings_dynamic_color">Dynamic colors</string>
+    <string name="settings_dynamic_color_hint">From your wallpaper</string>
     <string name="settings_pure_black">Pure black</string>
     <string name="settings_pure_black_hint">For OLED screens</string>
     <string name="cmd_usage">Usage: %1$s</string>
@@ -368,12 +368,12 @@
     <string name="settings_notifications_summary">Mentions, highlighted words, going live</string>
     <string name="settings_account_summary">Switch accounts, log out</string>
     <string name="settings_messages">Messages</string>
-    <string name="settings_messages_summary">Scrolling, history, tapping, user card, screen on</string>
+    <string name="settings_messages_summary">Scrolling, history, user card, screen</string>
     <string name="settings_media">Links &amp; images</string>
-    <string name="settings_media_summary">Image previews, GIFs, links, uploads</string>
+    <string name="settings_media_summary">Linked images, GIFs, uploads</string>
     <string name="settings_typing">Typing</string>
     <string name="settings_typing_summary">Read only, suggestions, input</string>
-    <string name="settings_backup_summary">Save and restore your settings</string>
+    <string name="settings_backup_summary">Save settings, channels and more</string>
     <string name="settings_storage">Storage &amp; data</string>
     <string name="settings_storage_summary">Data used, space on the phone, cache</string>
     <string name="storage_group">On this phone</string>
@@ -383,10 +383,10 @@
     <string name="storage_emote_lists">Emote lists</string>
     <string name="storage_emote_lists_hint">Which emotes and badges each channel has</string>
     <string name="storage_bot_commands">Bot commands</string>
-    <string name="storage_bot_commands_hint">The commands of the chat bots, for the input</string>
-    <string name="storage_seventv_names">7TV names</string>
-    <string name="storage_seventv_names_hint">Badges and name colors of the last 30 days</string>
-    <string name="storage_saved">Saved</string>
+    <string name="storage_bot_commands_hint">For suggestions while typing</string>
+    <string name="storage_seventv_names">7TV badges and paints</string>
+    <string name="storage_seventv_names_hint">Of chatters from the last 30 days</string>
+    <string name="storage_saved">Your data</string>
     <string name="storage_saved_hint">Settings, channels, inbox and stats</string>
     <string name="storage_logs">Log and crashes</string>
     <string name="storage_logs_hint">The last 4 days and 5 crashes</string>
@@ -395,11 +395,11 @@
     <string name="storage_app">App</string>
     <string name="storage_app_hint">Chatter itself</string>
     <string name="storage_clear_cache">Clear cache</string>
-    <string name="storage_clear_cache_hint">Images, lists, bot commands and 7TV names. They load again when needed.</string>
+    <string name="storage_clear_cache_hint">Images, emote lists, bot commands and 7TV data. Your settings and saved messages stay.</string>
     <string name="storage_clear">Clear</string>
     <string name="settings_section_channels">Channels &amp; notifications</string>
     <string name="settings_section_data">Your data</string>
-    <string name="settings_about">About</string>
+    <string name="settings_about">About Chatter</string>
     <string name="settings_about_summary">Changelog, privacy, credits</string>
     <string name="settings_channels">Channels</string>
     <string name="settings_channels_summary">Order, names, tabs</string>
@@ -409,44 +409,44 @@
     <string name="channel_notification_settings">Sound &amp; vibration</string>
     <string name="channel_in_title_bar">Show unread</string>
     <string name="settings_channel_tabs">Channels as tabs</string>
-    <string name="settings_channel_tabs_hint">In a row at the top. Hold one for more options.</string>
-    <string name="settings_unread_title_bar">Unread channels</string>
-    <string name="settings_unread_title_bar_hint">Shown in the title bar. Leave one out in its menu.</string>
+    <string name="settings_channel_tabs_hint">In a row at the top. Hold a tab for more options.</string>
+    <string name="settings_unread_title_bar">Show unread channels</string>
+    <string name="settings_unread_title_bar_hint">Marked at the top. Hide the mark for a channel in its menu.</string>
     <string name="settings_keep_screen_on">Keep the screen on</string>
-    <string name="settings_keep_screen_on_hint">While messages arrive in the chat</string>
+    <string name="settings_keep_screen_on_hint">Up to 10 minutes after the last message or touch</string>
     <string name="settings_keep_screen_on_when_quiet">Also when the chat is quiet</string>
-    <string name="settings_keep_screen_on_when_quiet_hint">After 10 minutes without a message too. Uses more battery.</string>
+    <string name="settings_keep_screen_on_when_quiet_hint">Stays on even if nothing happens. Uses more battery.</string>
     <string name="settings_provider_twitch">Twitch</string>
     <string name="settings_provider_seventv">7TV</string>
     <string name="settings_provider_bttv">BetterTTV</string>
     <string name="settings_provider_ffz">FrankerFaceZ</string>
     <string name="settings_show_deleted">Show deleted messages</string>
     <string name="settings_show_deleted_hint">Struck through instead of hidden</string>
-    <string name="settings_user_card_attachments">Pictures</string>
-    <string name="settings_user_card_attachments_hint">Also GIFs and posts, in the recent messages</string>
+    <string name="settings_user_card_attachments">Show media</string>
+    <string name="settings_user_card_attachments_hint">Pictures, GIFs and link previews in the recent messages</string>
     <string name="settings_links_in_app">Open links in Chatter</string>
     <string name="settings_links_in_app_hint">Your browser opens over the chat</string>
     <string name="settings_browser">Browser</string>
-    <string name="settings_browser_summary">Links in Chatter, size, apps</string>
+    <string name="settings_browser_summary">Links in Chatter, full screen, installed apps</string>
     <string name="settings_links_full_screen">Open links in full screen</string>
-    <string name="settings_links_full_screen_hint">Otherwise as a sheet over the chat that you can pull up</string>
+    <string name="settings_links_full_screen_hint">Otherwise in a window over the chat</string>
     <string name="settings_chat_above_links">Move the chat up</string>
-    <string name="settings_chat_above_links_hint">New messages stay in view above the sheet</string>
+    <string name="settings_chat_above_links_hint">New messages stay visible above the window</string>
     <string name="search_also_custom_tabs">Custom Tabs, in-app browser</string>
     <string name="link_menu_add_image_host">Add site as image source</string>
     <string name="link_menu_image_host_added">Added %s as an image source</string>
     <string name="link_menu_image_host_known">%s is already an image source</string>
     <string name="link_menu_image_host_refused">This page\'s address can\'t be an image source</string>
     <string name="link_menu_image_host_failed">Couldn\'t save the image source</string>
-    <string name="settings_posts_in_their_app">Open posts and videos in their app</string>
-    <string name="settings_posts_in_their_app_hint">X, Bluesky, YouTube and Twitch, if the app is installed</string>
+    <string name="settings_posts_in_their_app">Use installed apps</string>
+    <string name="settings_posts_in_their_app_hint">For links to X, Bluesky, YouTube and Twitch</string>
     <string name="settings_full_links">Show links in full</string>
     <string name="settings_full_links_hint">Otherwise long links are shortened</string>
-    <string name="settings_media_note">In battery saver, linked images and GIFs do not load.</string>
-    <string name="settings_mobile_data">On mobile data</string>
-    <string name="settings_mobile_data_hint">Save data skips linked images and animations and shows emotes smaller. Messages and mentions still arrive.</string>
+    <string name="settings_media_note">Linked images, GIFs and link previews are off in battery saver</string>
+    <string name="settings_mobile_data">When using mobile data</string>
+    <string name="settings_mobile_data_hint">Save data turns off linked images, link previews and animations, and loads emotes in lower quality. Messages and mentions still arrive.</string>
     <string name="settings_close_with_app">Close when swiped away</string>
-    <string name="settings_close_with_app_hint">Swiping Chatter out of the recent apps disconnects it. No mentions until you open it.</string>
+    <string name="settings_close_with_app_hint">If you swipe Chatter out of the recent apps, no messages or mentions arrive until you open it</string>
     <string name="mobile_data_normal">Normal</string>
     <string name="mobile_data_save">Save data</string>
     <string name="mobile_data_saver_on">%1$s, but Data Saver is on</string>
@@ -464,16 +464,16 @@
     <string name="background_battery_settings">App settings</string>
     <string name="settings_inline_images">Show linked images</string>
     <string name="settings_show_gifs">Show GIFs</string>
-    <string name="settings_show_gifs_hint">From subs in the chat</string>
-    <string name="settings_image_hosts">Sites to load from</string>
-    <string name="settings_image_hosts_none">No sites</string>
+    <string name="settings_show_gifs_hint">Sent with Twitch\'s own GIF feature</string>
+    <string name="settings_image_hosts">Image sources</string>
+    <string name="settings_image_hosts_none">No image sources</string>
     <string name="settings_image_hosts_hint">The address of a site, e.g. imgur.com. Addresses like i.imgur.com count too.</string>
-    <string name="settings_image_hosts_add">Add a site</string>
-    <string name="settings_image_hosts_edit">Edit the site</string>
+    <string name="settings_image_hosts_add">Add image source</string>
+    <string name="settings_image_hosts_edit">Edit image source</string>
     <string name="settings_image_hosts_edit_one">Edit %s</string>
     <string name="settings_image_hosts_site">Site</string>
-    <string name="settings_image_hosts_reset">Back to the default sites</string>
-    <string name="settings_image_hosts_note">Only images from these sites are shown in the chat. Links to other sites stay a link</string>
+    <string name="settings_image_hosts_reset">Reset to default</string>
+    <string name="settings_image_hosts_note">Only linked images from these sites show in the chat</string>
     <string name="picture_title">Send picture</string>
     <string name="picture_close">Close</string>
     <string name="picture_public">Anyone with the link can see the picture.</string>
@@ -499,7 +499,7 @@
     <string name="camera_refused">Allow the camera for Chatter in Android\'s settings</string>
     <string name="settings_group_send_pictures">Sending pictures</string>
     <string name="settings_uploader">Image uploader</string>
-    <string name="settings_uploader_hint">The default for new pictures, changeable per picture when sending. Anyone with the link sees them.</string>
+    <string name="settings_uploader_hint">You can pick another one when sending. Anyone with the link can see the picture.</string>
     <string name="settings_remove_picture_info">Remove picture info</string>
     <string name="settings_remove_picture_info_hint">Location, camera and time, before the upload</string>
     <string name="search_also_exif">EXIF, location, GPS</string>
@@ -513,7 +513,7 @@
     <string name="uploader_link_hint">e.g. data.link</string>
     <string name="uploader_delete">Deletion link in the answer (optional)</string>
     <string name="uploader_delete_hint">e.g. data.delete</string>
-    <string name="uploads_kept">Keeps your last 10 pictures</string>
+    <string name="uploads_kept">Keeps your last 10 uploads</string>
     <string name="uploads_empty">Pictures you upload show up here.</string>
     <string name="upload_copy">Copy link</string>
     <string name="upload_delete">Delete</string>
@@ -543,14 +543,14 @@
     <string name="image_viewer_failed">The image could not be loaded</string>
     <string name="settings_post_site">Show posts from %1$s</string>
     <string name="settings_post_site_x_hint">Shows links to X posts as a card</string>
-    <string name="settings_posts">Social media posts</string>
+    <string name="settings_posts">Link previews</string>
     <string name="settings_posts_summary">X, Bluesky, YouTube, Twitch, 7TV</string>
     <string name="settings_post_site_on">On</string>
     <string name="settings_post_site_on_compact">On · compact</string>
-    <string name="settings_group_post_all">For every site</string>
+    <string name="settings_group_post_all">For all previews</string>
     <string name="settings_post_site_bluesky_hint">Shows links to Bluesky posts as a card</string>
     <string name="settings_post_site_youtube">Show videos from YouTube</string>
-    <string name="settings_post_site_twitch">Show channels and clips from Twitch</string>
+    <string name="settings_post_site_twitch">Show channels, clips and videos from Twitch</string>
     <string name="settings_post_site_twitch_hint">Shows links to Twitch channels, clips and videos as a card. Only while you are logged in.</string>
     <string name="settings_post_site_seventv">Show emotes from 7TV</string>
     <string name="settings_post_site_seventv_hint">Shows links to 7TV emotes as a card. If you edit a channel\'s emotes, you can add one there with a tap.</string>
@@ -627,12 +627,12 @@
     <string name="post_video">Video</string>
     <string name="post_nsfw">NSFW · tap to show</string>
     <string name="settings_group_history">History</string>
-    <string name="settings_carousel">Swipe in a circle</string>
+    <string name="settings_carousel">Loop through channels</string>
     <string name="settings_carousel_hint">After the last channel comes the first again</string>
     <string name="settings_read_only">Read only</string>
     <string name="settings_read_only_hint">Hides the input</string>
     <string name="settings_emote_suggestions">Emote suggestions</string>
-    <string name="settings_emote_suggestions_hint">Emoji too, after a colon, e.g. :smile</string>
+    <string name="settings_emote_suggestions_hint">Also suggests emoji after a colon, e.g. :smile</string>
     <string name="settings_user_suggestions">Name suggestions</string>
     <string name="settings_bot_commands">Bot commands</string>
     <string name="settings_bot_commands_hint">Suggests commands as you type one, e.g. !discord. Each bot is asked once a day at most.</string>
@@ -648,7 +648,7 @@
     <string name="bot_nightbot" translatable="false">Nightbot</string>
     <string name="bot_streamelements" translatable="false">StreamElements</string>
     <string name="bot_streamlabs" translatable="false">Streamlabs</string>
-    <string name="settings_mention_with_at">Insert names with @</string>
+    <string name="settings_mention_with_at">Insert suggested names with @</string>
     <string name="settings_group_input">Input</string>
     <string name="settings_group_sending">Sending</string>
     <string name="settings_build_stripe">Build stripe</string>
@@ -668,9 +668,9 @@
     <string name="tap_action_user_card">Open user card</string>
     <string name="tap_action_mention">Mention</string>
     <string name="tap_action_nothing">Nothing</string>
-    <string name="settings_copy_first">Copy before Reply</string>
-    <string name="settings_user_card_buttons_first">Reply, Mention, Copy on top</string>
-    <string name="settings_user_card_buttons_first_hint">Above the tapped message</string>
+    <string name="settings_copy_first">Copy button first</string>
+    <string name="settings_user_card_buttons_first">Buttons on top</string>
+    <string name="settings_user_card_buttons_first_hint">Reply, Mention and Copy above the tapped message</string>
     <string name="settings_group_mentions">Mentions</string>
     <string name="settings_alternate_background">Alternating background</string>
     <string name="settings_alternate_background_hint">Every other message is a little lighter</string>
@@ -686,11 +686,11 @@
     <string name="settings_highlight_preview_name">viewer</string>
     <string name="settings_highlight_preview_text">hey @you, look at this!</string>
     <string name="settings_load_history">Load earlier messages</string>
-    <string name="settings_load_history_hint">From recent-messages.robotty.de, when you open a chat</string>
-    <string name="settings_system_notifications">Sound and more</string>
+    <string name="settings_load_history_hint">From recent-messages.robotty.de, when you join or reconnect</string>
+    <string name="settings_system_notifications">Android notification settings</string>
     <string name="settings_group_accounts">Accounts</string>
     <string name="account_scopes_title">Log in again to use everything</string>
-    <string name="account_scopes_text">Your login is from an older version of Chatter. Log in again</string>
+    <string name="account_scopes_text">Your login is from an older version of Chatter. Log in again.</string>
     <string name="account_reauthorize">Log in again</string>
     <string name="account_id">%1$s</string>
     <string name="account_copy_id">Copy Twitch ID</string>
@@ -698,8 +698,8 @@
     <string name="account_switch_to">Chat as %1$s</string>
     <string name="account_add_short">Add</string>
     <string name="account_logout_title">Log %1$s out?</string>
-    <string name="account_logout_text">This also logs it out on Twitch. Chatter carries on with your other account.</string>
-    <string name="account_logout_last_text">This also logs it out on Twitch. It is your last account, so you will have to log in again.</string>
+    <string name="account_logout_text">Chatter removes this account and its own access to it on Twitch. You carry on with your other account.</string>
+    <string name="account_logout_last_text">Chatter removes this account and its own access to it on Twitch. Log in again to write in chat.</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_credits">Credits &amp; licenses</string>
     <string name="settings_credits_summary">Services and open source software</string>
@@ -769,7 +769,7 @@
     <string name="role_vip">VIP</string>
     <string name="shared_chat">Shared Chat</string>
     <string name="shared_chat_with">Shared Chat with %1$s</string>
-    <string name="settings_group_text">Text</string>
+    <string name="settings_group_text">Chat</string>
     <string name="settings_text_size_sample">Hello chat, this is how big messages will be.</string>
     <string name="settings_preview_emote">That was close</string>
     <string name="settings_preview_long">Longer messages go on to the next line, so you can see the space between lines.</string>
@@ -787,7 +787,7 @@
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>
     <string name="settings_emotes_enabled">Show emotes</string>
-    <string name="settings_emotes_new_messages_hint">Pictures instead of their names</string>
+    <string name="settings_emotes_new_messages_hint">As a picture instead of text</string>
     <string name="settings_zero_width">Zero-width emotes</string>
     <string name="settings_zero_width_hint">Some emotes are placed on top of the emote before them</string>
     <string name="settings_unlisted_7tv">Unlisted 7TV emotes</string>
@@ -835,9 +835,9 @@
     <string name="settings_seventv_paints">7TV paints</string>
     <string name="settings_seventv_paints_hint">Names in their 7TV colors and patterns. Some are hard to read.</string>
     <string name="settings_seventv_own_style">My 7TV badge and name color</string>
-    <string name="settings_seventv_own_style_hint">Others see them when you write. 7TV then knows in which channels.</string>
-    <string name="settings_ffz_channel_badges">Channel mod badges</string>
-    <string name="settings_ffz_channel_badges_hint">Mods and VIPs wear the badge their channel picked on FFZ</string>
+    <string name="settings_seventv_own_style_hint">Others see them when you write. 7TV then learns which channels you write in.</string>
+    <string name="settings_ffz_channel_badges">Channel badges for mods and VIPs</string>
+    <string name="settings_ffz_channel_badges_hint">Picked by the channel on FrankerFaceZ</string>
     <string name="settings_ffz_effects">Emote effects</string>
     <string name="settings_ffz_effects_hint">ffzX mirrors the emote before it, ffzW makes it wide</string>
     <string name="seventv_added">7TV: %1$s added</string>
@@ -871,7 +871,7 @@
     <string name="app_icon_group_seasons">Special days</string>
     <string name="app_icon_group_build">This build</string>
     <string name="app_icon_from">from %1$s</string>
-    <string name="settings_seasonal_icons">Switch by itself</string>
+    <string name="settings_seasonal_icons">Change automatically</string>
     <string name="settings_seasonal_icons_hint">A matching icon on special days, then yours again</string>
 
     <!-- Name colors -->
@@ -912,11 +912,11 @@
     <string name="special_preview_reward">Hydrate</string>
 
     <string name="settings_mute_keywords">Hidden words</string>
-    <string name="settings_mute_keywords_summary">Hides messages with these words</string>
-    <string name="settings_mute_keywords_hint">Hides messages with the word, and messages from chatters with that name</string>
+    <string name="settings_mute_keywords_summary">Hides messages with these words or names</string>
+    <string name="settings_mute_keywords_hint">Hides messages with this word in the text or the sender\'s name</string>
     <string name="keywords_none">No highlighted words</string>
     <string name="mute_keywords_none">No hidden words</string>
-    <string name="keyword_add_mention">Add highlighted word</string>
+    <string name="keyword_add_mention">Highlight a word</string>
     <string name="keyword_add_mute">Hide a word</string>
     <string name="keyword_word">Word</string>
     <string name="keyword_remove">Remove %s</string>
@@ -972,7 +972,7 @@
     <string name="report_also_block">Block them here too</string>
     <string name="report_open_twitch">Report on Twitch</string>
     <string name="report_help">How reporting on Twitch works</string>
-    <string name="settings_report_user_summary">Long-press any message to report or block whoever wrote it</string>
+    <string name="settings_report_user_summary">Hold a message in the chat to block or report its sender</string>
 
     <string name="settings_privacy">Privacy policy</string>
     <string name="settings_privacy_summary">What Chatter stores and shares</string>
@@ -983,10 +983,10 @@
     <string name="action_unblock">Unblock</string>
     <string name="settings_blocked_users">Blocked users</string>
     <string name="settings_blocked_none">Nobody blocked</string>
-    <string name="settings_blocked_hint">Blocked chatters are blocked in Chatter and on Twitch</string>
+    <string name="settings_blocked_hint">Blocking applies in Chatter and on Twitch</string>
     <plurals name="settings_blocked_count">
-        <item quantity="one">%d blocked chatter</item>
-        <item quantity="other">%d blocked chatters</item>
+        <item quantity="one">%d blocked user</item>
+        <item quantity="other">%d blocked users</item>
     </plurals>
     <plurals name="account_following_summary">
         <item quantity="one">Follows %1$d channel</item>
@@ -994,10 +994,10 @@
     </plurals>
     <string name="block_user_title">Block user</string>
     <string name="block_user_name">Twitch username</string>
-    <string name="block_user_none_found">Nothing found. Block takes the name anyway.</string>
+    <string name="block_user_none_found">No results. You can still block the exact username.</string>
     <string name="block_user_named">Block %1$s</string>
     <string name="unblock_confirm_title">Unblock?</string>
-    <string name="unblock_confirm_text">%s will be shown to you in the chat again</string>
+    <string name="unblock_confirm_text">You will see messages from %s again</string>
     <string name="error_block_failed">Twitch rejected that. Please try again</string>
     <string name="error_user_unknown">No Twitch user with this name</string>
 
@@ -1027,14 +1027,14 @@
     <string name="settings_provider_emotes_hint">In messages and in the emote list</string>
     <string name="settings_provider_emotes_all_off">All emotes are off. Turn on Show emotes one page back.</string>
     <string name="settings_provider_global_emotes">Global emotes</string>
-    <string name="settings_provider_global_emotes_hint">Emotes every channel has. Off shows only the channel\'s own</string>
+    <string name="settings_provider_global_emotes_hint">Emotes that work in every channel</string>
     <string name="settings_provider_badges">Badges</string>
     <string name="settings_provider_badges_hint">In front of names</string>
     <string name="settings_group_seventv_more">More from 7TV</string>
     <string name="settings_badge_kinds">Individual badges</string>
     <plurals name="settings_badge_kinds_more">
-        <item quantity="one">%1$d more badge. Search to find it</item>
-        <item quantity="other">%1$d more badges. Search to find them</item>
+        <item quantity="one">%1$d more badge. Use the search to find it.</item>
+        <item quantity="other">%1$d more badges. Use the search to find them.</item>
     </plurals>
     <string name="settings_badge_kinds_search">For example: prediction</string>
     <string name="settings_badge_kinds_empty">No badges loaded yet. Open a chat, then come back.</string>
@@ -1059,8 +1059,8 @@
     <!-- Changelog -->
     <string name="settings_changelog">Changelog</string>
     <string name="settings_changelog_summary">Changes in each Chatter version</string>
-    <string name="settings_update_check">Look for updates</string>
-    <string name="settings_update_check_hint">Asks GitHub once a day</string>
+    <string name="settings_update_check">Check for updates</string>
+    <string name="settings_update_check_hint">At most once a day, on GitHub</string>
     <string name="update_available">Chatter %1$s is out</string>
     <string name="update_installed">You have %1$s</string>
     <string name="update_whats_new">What\'s new</string>
@@ -1079,14 +1079,14 @@
 
     <!-- Chat bubble -->
     <string name="settings_bubbles">Chat bubbles</string>
-    <string name="settings_bubbles_hint">For mentions</string>
+    <string name="settings_bubbles_hint">Open the chat from a mention in a floating window</string>
     <string name="bubble_unavailable">Open Chatter to read this channel</string>
     <string name="jump_message_gone">That message is no longer in the chat</string>
 
     <string name="settings_group_controls">Controls</string>
     <string name="settings_group_user_card">User card</string>
     <string name="settings_haptics">Vibration</string>
-    <string name="settings_haptics_hint">A short buzz when you are mentioned</string>
+    <string name="settings_haptics_hint">For mentions in the open chat and some taps</string>
 
     <!-- Launcher shortcuts -->
     <string name="shortcut_inbox">Inbox</string>
@@ -1096,11 +1096,11 @@
     <string name="settings_stats_summary">Messages, channels, active days</string>
     <string name="settings_search">Search settings</string>
     <string name="settings_search_clear">Clear search</string>
-    <string name="settings_search_none">No setting matches that</string>
+    <string name="settings_search_none">No settings found</string>
     <!-- Other words a setting is found by in the search, beside its title and hint. -->
     <string name="search_also_highlight_color">Highlight color</string>
     <string name="search_also_theme">Dark mode, night mode</string>
-    <string name="search_also_dynamic_color">Wallpaper</string>
+    <string name="search_also_dynamic_color">Wallpaper, Material You</string>
     <string name="search_also_font_size">Font size</string>
     <string name="search_also_mute_keywords">Mute, ignore</string>
     <string name="search_also_rules">Regex</string>
@@ -1122,9 +1122,9 @@
     <string name="settings_stats_data_open">While open</string>
     <string name="settings_stats_data_background">In the background</string>
     <string name="settings_stats_reset">Reset stats</string>
-    <string name="settings_stats_reset_hint">All statistics stay on this device</string>
+    <string name="settings_stats_reset_hint">All statistics stay on this phone</string>
     <string name="settings_stats_reset_action">Reset</string>
-    <string name="settings_stats_reset_confirm">All counts are reset. This cannot be undone</string>
+    <string name="settings_stats_reset_confirm">All counts are reset. This cannot be undone.</string>
     <plurals name="stats_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
@@ -1314,13 +1314,13 @@
 
     <!-- Highlight rules -->
     <string name="settings_rules">Rules</string>
-    <string name="settings_rules_summary">For example, highlight what a friend writes, or hide it</string>
+    <string name="settings_rules_summary">e.g. highlight or hide what a friend writes</string>
     <plurals name="settings_rules_count">
         <item quantity="one">%d rule</item>
         <item quantity="other">%d rules</item>
     </plurals>
     <string name="rules_empty">No rules</string>
-    <string name="rules_empty_hint">A rule looks for a word, a name or a pattern, and highlights, notifies you about or hides what it finds</string>
+    <string name="rules_empty_hint">Highlights or hides messages with a word or name, or notifies you about them</string>
     <string name="rule_new">New rule</string>
     <string name="rule_edit">Edit rule</string>
     <string name="rule_delete">Delete rule</string>
@@ -1330,7 +1330,7 @@
     <string name="rule_pattern_broken_hint">This is not a valid regular expression. Check the brackets and the characters after a backslash</string>
     <string name="rule_pattern_unsupported_hint">Chatter cannot use lookarounds or backreferences, because they can slow down the chat</string>
     <string name="rule_unusable">Not used: this pattern is broken, or needs a lookaround or backreference</string>
-    <string name="rule_target">Where</string>
+    <string name="rule_target">Search in</string>
     <string name="rule_target_message">Message</string>
     <string name="rule_target_author">Name</string>
     <string name="rule_target_any">Both</string>
@@ -1364,18 +1364,19 @@
     <string name="settings_group_backup">Backup</string>
     <string name="backup_last">Last backup</string>
     <string name="backup_last_none">None yet</string>
-    <string name="backup_export">Save settings</string>
-    <string name="backup_export_hint">To a file on your phone</string>
+    <string name="backup_export">Create backup</string>
+    <string name="backup_export_hint">Settings, channels, notes and saved messages in one file</string>
     <string name="backup_save">Save</string>
-    <string name="backup_import">Restore settings</string>
-    <string name="backup_import_hint">Replaces your current settings</string>
-    <string name="backup_exported">Settings saved</string>
-    <string name="backup_imported">Settings restored</string>
+    <string name="backup_import">Restore backup</string>
+    <string name="backup_import_hint">Replaces your settings and data with those from the backup</string>
+    <string name="backup_exported">Backup saved</string>
+    <string name="backup_imported">Backup restored</string>
     <string name="backup_invalid">That is not a Chatter backup</string>
     <string name="backup_failed">The file could not be read</string>
+    <string name="backup_save_failed">The backup could not be saved</string>
     <string name="backup_too_large">Too much to fit in one backup. Remove some saved messages or notes first.</string>
     <string name="backup_confirm_title">Restore this backup?</string>
-    <string name="backup_confirm_text">It replaces your settings, saved messages and snippets with the ones in the file. Only open backups from people you trust.</string>
+    <string name="backup_confirm_text">It replaces your settings, channels, notes, saved messages and more with the ones in the file. Only open backups from people you trust.</string>
     <string name="backup_confirm_counts">Rules: %1$d · Nicknames: %2$d · Notes: %3$d · Channels: %4$d · Saved messages: %5$d · Snippets: %6$d</string>
     <string name="backup_confirm_hosts">Pictures linked in chat will be loaded from: %1$s</string>
     <string name="backup_confirm_no_hosts">Pictures linked in chat will not be loaded from any site</string>
@@ -1529,7 +1530,7 @@
     <string name="debug_no">No</string>
     <string name="debug_of">%1$s of %2$s</string>
     <string name="notifications_off_title">Notifications are off</string>
-    <string name="notifications_off_text">Mentions and whispers only reach you while Chatter is open.</string>
+    <string name="notifications_off_text">You still find mentions and whispers in the inbox.</string>
     <string name="notifications_off_connection">Chatter stays connected anyway.</string>
     <string name="notifications_off_allow">Turn on</string>
 
@@ -1538,24 +1539,24 @@
     <string name="notif_live_title">%1$s is live</string>
     <string name="settings_group_live">Going live</string>
     <string name="settings_live_notifications">Live notifications</string>
-    <string name="settings_live_notifications_hint">With the title and category of the stream</string>
-    <string name="settings_live_channels">Which channels</string>
-    <string name="settings_live_channels_summary">Your channels, and followed ones you turn on</string>
+    <string name="settings_live_notifications_hint">When a channel goes live, with title and category</string>
+    <string name="settings_live_channels">Choose channels</string>
+    <string name="settings_live_channels_summary">Your channels by default, others if you turn them on</string>
     <string name="live_channels_in_list">Your channels</string>
     <string name="live_channels_followed">Other followed channels</string>
-    <string name="live_channels_loading">Asking Twitch whom you follow…</string>
+    <string name="live_channels_loading">Loading followed channels…</string>
     <string name="live_channels_none">No other followed channels</string>
     <!-- Labs -->
     <string name="beta">Beta</string>
     <string name="badge_new">New</string>
     <string name="settings_beta">Labs</string>
-    <string name="settings_beta_summary">Try what is new and not finished yet</string>
+    <string name="settings_beta_summary">Try new features early</string>
     <string name="settings_colorful_categories">Colorful categories</string>
     <string name="settings_colorful_categories_hint">Gives every settings category its own color</string>
     <string name="settings_catch_up">Sum up what you missed</string>
-    <string name="settings_catch_up_hint">From 30 new messages on, Gemini Nano sums up on your phone what happened. Google only gets usage numbers.</string>
+    <string name="settings_catch_up_hint">After 30 new messages, Gemini Nano can sum up the chat on your phone. Google gets usage and diagnostic data, but not the chat.</string>
     <string name="settings_send_repeats">Send the same message again</string>
-    <string name="settings_send_repeats_hint">Twitch blocks it for 30 seconds. An unseen space lets it through.</string>
+    <string name="settings_send_repeats_hint">Twitch blocks repeats for 30 seconds. Chatter gets around it with an invisible space.</string>
     <string name="send_later">Send later</string>
     <string name="send_later_in_minutes">In %d min</string>
     <string name="send_later_in_hours">In %d h</string>
