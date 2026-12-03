@@ -18,7 +18,7 @@ import kotlinx.serialization.json.longOrNull
 data class NamePaint(
     val id: String,
     val kind: Kind,
-    /** The stops along the gradient, by position from 0 to 1; empty for an image. */
+    /** The stops along the gradient, by position from 0 to 1, two alike for a single color; empty for an image. */
     val stops: List<Stop>,
     /** Linear only: CSS degrees, 0 pointing up and 90 to the right. */
     val angle: Float = 0f,
@@ -53,11 +53,14 @@ data class NamePaint(
                 "URL" -> Kind.Image
                 else -> return null
             }
-            val stops = data.objects("stops").mapNotNull { stop ->
+            val color = data.primitive("color")?.longOrNull?.let(::rgbaToArgb)
+            val gradient = data.objects("stops").mapNotNull { stop ->
                 val at = stop.primitive("at")?.floatOrNull ?: return@mapNotNull null
                 val color = stop.primitive("color")?.longOrNull ?: return@mapNotNull null
                 Stop(at.coerceIn(0f, 1f), rgbaToArgb(color))
             }.sortedBy { it.at }
+            // 7TV sends a single color as a gradient without stops.
+            val stops = if (gradient.isEmpty() && kind == Kind.Linear && color != null) listOf(Stop(0f, color), Stop(1f, color)) else gradient
             val imageUrl = if (kind == Kind.Image) TrustedImages.url(data.string("image_url").orEmpty()) ?: return null else null
             if (kind != Kind.Image && stops.size < 2) return null
             val shadows = data.objects("shadows").mapNotNull { shadow ->
@@ -76,7 +79,7 @@ data class NamePaint(
                 repeat = data.primitive("repeat")?.booleanOrNull ?: false,
                 imageUrl = imageUrl,
                 shadows = shadows,
-                fallbackColor = data.primitive("color")?.longOrNull?.let(::rgbaToArgb) ?: stops.firstOrNull()?.color,
+                fallbackColor = color ?: stops.firstOrNull()?.color,
             )
         }
 
