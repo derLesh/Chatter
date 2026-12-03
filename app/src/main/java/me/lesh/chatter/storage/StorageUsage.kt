@@ -6,12 +6,14 @@ import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.os.Process
 import android.os.storage.StorageManager
+import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.chat.BotCommands
 import me.lesh.chatter.chat.SavedMessages
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.emotes.EmoteListFiles
 import coil3.disk.DiskCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
 
@@ -20,6 +22,8 @@ data class StorageReport(
     val images: Long,
     val emoteLists: Long,
     val botCommands: Long,
+    /** Who wears which 7TV badge and paint. */
+    val sevenTvNames: Long,
     /** Settings, channels, inbox and stats: everything clearing the cache keeps. */
     val saved: Long?,
     /** The log, its earlier days and the crashes; part of [saved]. */
@@ -31,7 +35,7 @@ data class StorageReport(
 
 /**
  * Measures what Chatter stores and clears what it can download again: the pictures, the emote and
- * badge lists and the bots' commands.
+ * badge lists, the bots' commands and the 7TV badges and paints.
  */
 class StorageUsage(
     private val context: Context,
@@ -39,6 +43,7 @@ class StorageUsage(
     private val emoteLists: Cache?,
     private val keptEmoteLists: EmoteListFiles,
     private val botCommands: BotCommands,
+    private val badges: BadgeRepository,
 ) {
     suspend fun measure(): StorageReport = withContext(Dispatchers.IO) {
         // An app may ask about itself without a permission.
@@ -53,6 +58,7 @@ class StorageUsage(
                 PICTURE_DIRS.sumOf { name -> context.cacheDir.resolve(name).walk().filter { it.isFile }.sumOf { it.length() } },
             emoteLists = (runCatching { emoteLists?.size() }.getOrNull() ?: 0L) + runCatching { keptEmoteLists.size() }.getOrDefault(0L),
             botCommands = runCatching { botCommands.size() }.getOrDefault(0L),
+            sevenTvNames = badges.keptCosmeticsSize(),
             saved = stats?.let { it.dataBytes - it.cacheBytes },
             logs = LOG_DIRS.sumOf { name -> context.filesDir.resolve(name).walk().filter { it.isFile }.sumOf { it.length() } },
             savedMessages = context.filesDir.resolve("datastore/${SavedMessages.STORE_NAME}.preferences_pb").length(),
@@ -60,11 +66,13 @@ class StorageUsage(
         )
     }
 
-    suspend fun clearCache() = withContext(Dispatchers.IO) {
+    /** Finishes once begun: leaving the page that asked for it would otherwise keep half of the cache. */
+    suspend fun clearCache() = withContext(Dispatchers.IO + NonCancellable) {
         runCatching { images().clear() }.onFailure { AppLog.w(TAG, "Could not clear the image cache", it) }
         runCatching { emoteLists?.evictAll() }.onFailure { AppLog.w(TAG, "Could not clear the list cache", it) }
         keptEmoteLists.clear()
         botCommands.forget()
+        badges.forgetCosmetics()
         // Pictures of the look back at the year that were shared, and a photo left by the camera app.
         PICTURE_DIRS.forEach { context.cacheDir.resolve(it).deleteRecursively() }
     }

@@ -63,6 +63,7 @@ class IncomingMessagesTest {
     private val whispered = mutableListOf<Pair<InboxWhisper, Boolean>>()
     private val roomsFound = mutableListOf<String>()
     private val refused = mutableListOf<String>()
+    private val wrote = mutableListOf<Pair<String, String>>()
 
     private val threads = FollowedThreads { clock }
 
@@ -84,6 +85,7 @@ class IncomingMessagesTest {
         onWhisper = { whisper, watched -> whispered += whisper to watched },
         onRoomFound = { roomsFound += it },
         onRefused = { channel, echoId -> refused += "$channel/$echoId" },
+        onWrote = { userId, channelId -> wrote += userId to channelId },
         threads = threads,
         now = { clock },
     )
@@ -183,6 +185,34 @@ class IncomingMessagesTest {
         advanceUntilIdle()
         assertEquals(listOf("real-1"), ids())
         watcher.cancel()
+    }
+
+    @Test
+    fun onlyAMessageTwitchTookCountsAsWritten() = runTest(dispatcher) {
+        buffers.open("forsen")
+        listOf(
+            "@user-id=1 :tmi.twitch.tv GLOBALUSERSTATE",
+            "@room-id=99 :tmi.twitch.tv ROOMSTATE #forsen",
+            "@badges= :tmi.twitch.tv USERSTATE #forsen",
+            "@msg-id=msg_slowmode :tmi.twitch.tv NOTICE #forsen :This room is in slow mode.",
+        ).map(::line).forEach { incoming.arrived(it); incoming.handle(it) }
+        assertEquals(emptyList<Pair<String, String>>(), wrote)
+
+        incoming.arrived(line("@badges=;id=real :tmi.twitch.tv USERSTATE #forsen"))
+        assertEquals(listOf("1" to "99"), wrote)
+    }
+
+    @Test
+    fun anAnswerThatHadToWaitCountsForTheAccountItWasMeantFor() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.handle(line("@user-id=1 :tmi.twitch.tv GLOBALUSERSTATE"))
+        incoming.handle(line("@room-id=99 :tmi.twitch.tv ROOMSTATE #forsen"))
+        val answer = line("@badges=;id=real :tmi.twitch.tv USERSTATE #forsen")
+        incoming.arrived(answer)
+        // The channel's emotes are still loading while the user switches accounts.
+        incoming.handle(line("@user-id=2 :tmi.twitch.tv GLOBALUSERSTATE"))
+        incoming.handle(answer)
+        assertEquals(listOf("1" to "99"), wrote)
     }
 
     @Test

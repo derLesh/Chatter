@@ -65,6 +65,7 @@ internal fun StoragePage(settings: Settings, vm: MainViewModel) {
         item { SizeRow(R.string.storage_images, R.string.storage_images_hint, report?.images?.let(size)) }
         item { SizeRow(R.string.storage_emote_lists, R.string.storage_emote_lists_hint, report?.emoteLists?.let(size)) }
         item { SizeRow(R.string.storage_bot_commands, R.string.storage_bot_commands_hint, report?.botCommands?.let(size)) }
+        item { SizeRow(R.string.storage_seventv_names, R.string.storage_seventv_names_hint, report?.sevenTvNames?.let(size)) }
         item { SizeRow(R.string.storage_saved, R.string.storage_saved_hint, report?.saved?.let(size)) }
         item { SizeRow(R.string.storage_logs, R.string.storage_logs_hint, report?.logs?.let(size)) }
         item { SizeRow(R.string.storage_saved_messages, R.string.storage_saved_messages_hint, report?.savedMessages?.let(size)) }

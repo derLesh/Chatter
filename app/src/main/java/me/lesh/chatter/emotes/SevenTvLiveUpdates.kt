@@ -8,6 +8,7 @@ import me.lesh.chatter.chat.ChatRepository
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -42,6 +43,9 @@ class SevenTvLiveUpdates(
             combine(emotes.version, emotesOn, badgesOn) { _, _, badges -> subscriptions(badges) }
                 .collect { client.setSubscriptions(it) }
         }
+        scope.launch(Dispatchers.IO) {
+            badgesOn.collect { on -> if (!on) badges.forgetCosmetics() }
+        }
         scope.launch {
             chat.windows.anyVisible.collectLatest { active ->
                 if (active) {
@@ -51,6 +55,8 @@ class SevenTvLiveUpdates(
                     reloadAll()
                 } else {
                     client.stop()
+                    // Not in this block, which a quick return to the app cancels.
+                    scope.launch(Dispatchers.IO) { badges.keepCosmetics() }
                 }
             }
         }
@@ -122,6 +128,8 @@ class SevenTvLiveUpdates(
             is SevenTvEvent.BadgeCreated -> badges.sevenTvBadge(event.id, event.name, event.tooltip)
             is SevenTvEvent.PaintCreated -> badges.sevenTvPaint(event.paint)
             is SevenTvEvent.EntitlementChanged -> {
+                // Still on its way when the badges were switched off, which forgot all of them.
+                if (BadgeProvider.SevenTv !in settings.value.badgeProviders) return
                 when (event.cosmetic) {
                     SevenTvEvent.Cosmetic.Badge -> badges.sevenTvWearer(event.twitchUserId, event.refId, event.worn)
                     SevenTvEvent.Cosmetic.Paint -> badges.sevenTvPaintWearer(event.twitchUserId, event.refId, event.worn)

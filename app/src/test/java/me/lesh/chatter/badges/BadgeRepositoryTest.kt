@@ -1,5 +1,7 @@
 package me.lesh.chatter.badges
 
+import me.lesh.chatter.chat.MessageBody
+import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.net.ChatterBadge
 import me.lesh.chatter.net.ChatterBadgeApi
 import me.lesh.chatter.net.ChatterBadges
@@ -21,9 +23,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import kotlin.random.Random
 
 /** The badge repository against lists that may not answer. */
 class BadgeRepositoryTest {
@@ -32,6 +39,8 @@ class BadgeRepositoryTest {
     private val chatter = FakeChatterApi()
     private val trouble = ServiceTrouble()
     private var clock = 1_789_992_000_000L
+
+    @get:Rule val folder = TemporaryFolder()
     private val badges = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble) { clock }
 
     // ---- the fakes --------------------------------------------------------------------------
@@ -523,6 +532,175 @@ class BadgeRepositoryTest {
         badges.sevenTvWearer("42", "old", worn = false)
         assertEquals(listOf("New"), badges.resolve(null, null, userId = "42").map { it.title })
     }
+
+    // ---- 7TV badges and paints between starts ---------------------------------------------------
+
+    private val paint = NamePaint(
+        "paint", NamePaint.Kind.Linear,
+        stops = listOf(NamePaint.Stop(0f, 0xFFE0B310.toInt()), NamePaint.Stop(1f, 0xFF787878.toInt())),
+        angle = 135f, repeat = true, shadows = listOf(NamePaint.Shadow(0f, 1f, 0.1f, 0xFF000000.toInt())),
+    )
+
+    private fun keptFile() = SevenTvCosmeticsFile(folder.root.resolve("cache/names.json.gz"))
+
+    /** The repository as a start of the app makes it, with what the last one kept. */
+    private fun started() = BadgeRepository(
+        twitch, others, chatter, { "Supporter" }, { "Contributor" }, trouble, cosmeticsFile = keptFile(),
+    ) { clock }.also { it.restoreCosmetics() }
+
+    private fun BadgeRepository.hearOf(userId: String) {
+        sevenTvBadge("badge", name = "Subscriber", tooltip = "7TV Subscriber")
+        sevenTvWearer(userId, "badge", worn = true)
+        sevenTvPaint(paint)
+        sevenTvPaintWearer(userId, "paint", worn = true)
+    }
+
+    @Test
+    fun sevenTvBadgesAndPaintsAreThereOnTheNextStart() {
+        started().apply { hearOf("42") }.keepCosmetics()
+
+        val next = started()
+        assertEquals(paint, next.paint("42"))
+        assertEquals("https://cdn.7tv.app/badge/badge/2x.webp", next.sevenTvBadgeOf("42")?.url)
+        assertEquals("7TV Subscriber", next.sevenTvBadgeOf("42")?.title)
+        assertEquals("messages already there are told", 1L, next.revision(null))
+    }
+
+    @Test
+    fun aMessageBuiltBeforeTheRestoreWaitsForIt() = runTest {
+        started().apply { hearOf("42") }.keepCosmetics()
+        val next = BadgeRepository(
+            twitch, others, chatter, { "Supporter" }, { "Contributor" }, trouble, cosmeticsFile = keptFile(),
+        ) { clock }
+        next.loadGlobal()
+        assertFalse(next.complete(null))
+        val body = MessageBody.from(object : MessageBody.Source {
+            val revision = next.revision(null)
+            override fun segments() = emptyList<Segment>()
+            override fun badges() = next.resolve(null, null, "42")
+            override fun paint() = next.paint("42")
+            override fun worthKeeping() = !next.complete(null)
+            override fun hasChanges() = revision != next.revision(null)
+        })
+        assertNull(body.paint)
+
+        next.restoreCosmetics()
+        assertTrue(next.complete(null))
+        val rebuilt = body.rebuilt()
+        assertEquals(paint, rebuilt.paint)
+        assertEquals(listOf("7TV Subscriber"), rebuilt.badges.map { it.title })
+    }
+
+    @Test
+    fun whatSevenTvToldAMonthAgoIsForgotten() {
+        started().apply { hearOf("42") }.keepCosmetics()
+        clock += 29L * 24 * 60 * 60_000
+        started().apply {
+            assertEquals(paint, paint("42"))
+            // Reading it is not hearing of it again, and neither is writing the file for someone else.
+            hearOf("43")
+        }.keepCosmetics()
+        clock += 1L * 24 * 60 * 60_000
+        started().apply {
+            assertNull(paint("42"))
+            assertNull(sevenTvBadgeOf("42"))
+            assertEquals(paint, paint("43"))
+        }
+        assertEquals("off the phone too", listOf("43"), keptFile().read()!!.paintWearers.map { it.userId })
+    }
+
+    @Test
+    fun aMonthCountsWhileChatterKeepsRunningToo() {
+        val badges = started().apply { hearOf("42") }
+        badges.keepCosmetics()
+        clock += 30L * 24 * 60 * 60_000
+        assertNull(badges.paint("42"))
+        assertNull(badges.sevenTvBadgeOf("42"))
+
+        badges.keepCosmetics()
+        assertEquals("leaving the app is enough to get it off the phone", emptyList<WornCosmetic>(), keptFile().read()!!.paintWearers)
+    }
+
+    @Test
+    fun aHalfWrittenFileGoesWithTheRest() {
+        val half = folder.root.resolve("cache/names.json.gz.part")
+        val badges = started().apply { hearOf("42") }
+        badges.keepCosmetics()
+        half.writeText("cut short")
+        badges.forgetCosmetics()
+        assertFalse(half.exists())
+
+        half.writeText("cut short")
+        started()
+        assertFalse(half.exists())
+    }
+
+    @Test
+    fun somethingTakenOffStaysOffOnTheNextStart() {
+        started().apply { hearOf("42") }.keepCosmetics()
+        started().apply { sevenTvPaintWearer("42", "paint", worn = false) }.keepCosmetics()
+        started().apply {
+            assertNull(paint("42"))
+            assertEquals("7TV Subscriber", sevenTvBadgeOf("42")?.title)
+        }
+    }
+
+    @Test
+    fun forgettingTakesWearersOffThePhoneButStillKnowsTheirPaints() {
+        val badges = started().apply { hearOf("42") }
+        badges.keepCosmetics()
+        badges.forgetCosmetics()
+        assertNull(badges.paint("42"))
+        assertEquals(0L, badges.keptCosmeticsSize())
+        badges.keepCosmetics()
+        assertEquals("nothing new to keep", 0L, badges.keptCosmeticsSize())
+
+        // 7TV describes a paint once per connection, so only its wearer comes again.
+        badges.sevenTvPaintWearer("42", "paint", worn = true)
+        assertEquals(paint, badges.paint("42"))
+    }
+
+    @Test
+    fun nothingIsKeptWhileSevenTvBadgesAreOff() {
+        val badges = started().apply { hearOf("42") }
+        badges.enabled = setOf(BadgeProvider.Twitch)
+        badges.keepCosmetics()
+        assertEquals(0L, badges.keptCosmeticsSize())
+    }
+
+    @Test
+    fun aBrokenFileIsLikeNone() {
+        started().apply { hearOf("42") }.keepCosmetics()
+        folder.root.resolve("cache/names.json.gz").writeText("no gzip")
+        assertNull(started().paint("42"))
+    }
+
+    @Test
+    fun theFileStaysSmall() {
+        // As hard to compress as can be: everyone wears something of their own, with random colors.
+        val random = Random(7)
+        fun id() = String(CharArray(26) { "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[random.nextInt(32)] })
+        fun paintOf(id: String) = paint.copy(
+            id = id, angle = random.nextInt(360).toFloat(),
+            stops = List(6) { NamePaint.Stop(random.nextInt(100) / 100f, random.nextInt()) },
+            shadows = List(2) { NamePaint.Shadow(random.nextInt(4).toFloat(), random.nextInt(4).toFloat(), random.nextInt(50) / 10f, random.nextInt()) },
+        )
+        val badges = started()
+        val painted = List(3_000) { random.nextInt(100_000_000, 1_500_000_000).toString() }
+        painted.forEach { userId ->
+            clock += random.nextLong(60_000)
+            val paintId = id().also { badges.sevenTvPaint(paintOf(it)) }
+            badges.sevenTvPaintWearer(userId, paintId, worn = true)
+            val badgeId = id().also { badges.sevenTvBadge(it, name = "Badge", tooltip = "7TV Subscriber - ${random.nextInt(60)} Months") }
+            badges.sevenTvWearer("9$userId", badgeId, worn = true)
+        }
+        badges.keepCosmetics()
+        val next = started()
+        assertNull("only the thousand seen last", next.paint(painted[1_999]))
+        assertEquals(badges.paint(painted[2_000]), next.paint(painted[2_000]))
+        assertTrue("${next.keptCosmeticsSize()} bytes", next.keptCosmeticsSize() < 300_000)
+    }
+
     @Test
     fun removingAChannelDropsOnlyItsBadges() = runTest {
         badges.loadGlobal()

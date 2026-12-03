@@ -1,0 +1,2 @@
+minor: Let others see your 7TV badge and name color when you write with Chatter
+minor: See the 7TV badges and name colors of people you saw before right after opening Chatter

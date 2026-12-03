@@ -1,0 +1,1 @@
+patch: Finish clearing the cache when you leave the page meanwhile

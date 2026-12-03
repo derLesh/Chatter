@@ -131,6 +131,8 @@ data class Settings(
     val sevenTvEvents: Boolean = true,
     /** Names drawn with the gradient or picture their owner picked on 7TV. */
     val sevenTvPaints: Boolean = true,
+    /** Others see the user's 7TV badge and paint; see [me.lesh.chatter.emotes.SevenTvPresence]. */
+    val ownSevenTvStyleForOthers: Boolean = true,
     /** Mods and VIPs wear the badge their channel picked on FFZ instead of Twitch's. */
     val ffzChannelBadges: Boolean = true,
     /** FFZ's effect emotes change the emote before them; see [me.lesh.chatter.emotes.FfzEffects]. */
@@ -259,7 +261,7 @@ class SettingsRepository(
         scope.launch { giveNewImageHosts() }
     }
 
-    val settings: StateFlow<Settings> = store.data.map { p ->
+    private val storedSettings: Flow<Settings> = store.data.map { p ->
         Settings(
             fontSize = p[FONT_SIZE] ?: 14f,
             lineSpacing = p[LINE_SPACING]?.let { v -> LineSpacing.entries.firstOrNull { it.name == v } } ?: LineSpacing.Normal,
@@ -286,6 +288,7 @@ class SettingsRepository(
             showUnlisted7tv = p[UNLISTED_7TV] ?: false,
             sevenTvEvents = p[SEVENTV_EVENTS] ?: true,
             sevenTvPaints = p[SEVENTV_PAINTS] ?: true,
+            ownSevenTvStyleForOthers = p[OWN_SEVENTV_STYLE_FOR_OTHERS] ?: true,
             ffzChannelBadges = p[FFZ_CHANNEL_BADGES] ?: true,
             ffzEffects = p[FFZ_EFFECTS] ?: true,
             unreadInTitleBar = p[UNREAD_TITLE_BAR] ?: true,
@@ -337,7 +340,12 @@ class SettingsRepository(
             emoteProviders = emoteProviders(p[EMOTE_PROVIDERS]),
             globalEmotesOff = emoteProviderNames(p[GLOBAL_EMOTES_OFF].orEmpty()),
         )
-    }.stateIn(scope, SharingStarted.Eagerly, Settings())
+    }
+
+    val settings: StateFlow<Settings> = storedSettings.stateIn(scope, SharingStarted.Eagerly, Settings())
+
+    /** The settings as stored, where [settings] would still hold the defaults right after the start. */
+    suspend fun stored(): Settings = storedSettings.first()
 
     suspend fun setFontSize(v: Float) = store.edit { it[FONT_SIZE] = v }
     suspend fun setLineSpacing(v: LineSpacing) = store.edit { it[LINE_SPACING] = v.name }
@@ -374,6 +382,7 @@ class SettingsRepository(
     suspend fun setShowUnlisted7tv(v: Boolean) = store.edit { it[UNLISTED_7TV] = v }
     suspend fun setSevenTvEvents(v: Boolean) = store.edit { it[SEVENTV_EVENTS] = v }
     suspend fun setSevenTvPaints(v: Boolean) = store.edit { it[SEVENTV_PAINTS] = v }
+    suspend fun setOwnSevenTvStyleForOthers(v: Boolean) = store.edit { it[OWN_SEVENTV_STYLE_FOR_OTHERS] = v }
     suspend fun setFfzChannelBadges(v: Boolean) = store.edit { it[FFZ_CHANNEL_BADGES] = v }
     suspend fun setFfzEffects(v: Boolean) = store.edit { it[FFZ_EFFECTS] = v }
     suspend fun setUnreadInTitleBar(v: Boolean) = store.edit { it[UNREAD_TITLE_BAR] = v }
@@ -535,6 +544,7 @@ class SettingsRepository(
         p[UNLISTED_7TV] = s.showUnlisted7tv
         p[SEVENTV_EVENTS] = s.sevenTvEvents
         p[SEVENTV_PAINTS] = s.sevenTvPaints
+        p[OWN_SEVENTV_STYLE_FOR_OTHERS] = s.ownSevenTvStyleForOthers
         p[FFZ_CHANNEL_BADGES] = s.ffzChannelBadges
         p[FFZ_EFFECTS] = s.ffzEffects
         p[UNREAD_TITLE_BAR] = s.unreadInTitleBar
@@ -668,6 +678,7 @@ class SettingsRepository(
         val UNLISTED_7TV = booleanPreferencesKey("show_unlisted_7tv")
         val SEVENTV_EVENTS = booleanPreferencesKey("seventv_events")
         val SEVENTV_PAINTS = booleanPreferencesKey("seventv_paints")
+        val OWN_SEVENTV_STYLE_FOR_OTHERS = booleanPreferencesKey("own_seventv_style_for_others")
         val FFZ_CHANNEL_BADGES = booleanPreferencesKey("ffz_channel_badges")
         val FFZ_EFFECTS = booleanPreferencesKey("ffz_effects")
         val UNREAD_TITLE_BAR = booleanPreferencesKey("unread_title_bar")

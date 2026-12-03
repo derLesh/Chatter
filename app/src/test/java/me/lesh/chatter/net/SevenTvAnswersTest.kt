@@ -26,6 +26,15 @@ class SevenTvAnswersTest {
     }
 
     @Test
+    fun onlySomeoneWithABadgeOrPaintIsAWearer() {
+        fun wearer(style: String) = SevenTvAnswers.wearerId(SevenTvAnswers.gql("""{"data":{"users":{"userByConnection":{"id":"ME","style":$style}}}}"""))
+        assertEquals("ME", wearer("""{"activePaintId":"PAINT","activeBadgeId":null}"""))
+        assertEquals("ME", wearer("""{"activePaintId":null,"activeBadgeId":"BADGE"}"""))
+        assertNull(wearer("""{"activePaintId":null,"activeBadgeId":null}"""))
+        assertNull(SevenTvAnswers.wearerId(SevenTvAnswers.gql("""{"data":{"users":{"userByConnection":null}}}""")))
+    }
+
+    @Test
     fun aFailedChannelAnswerIsAnErrorNotAMissingAccount() {
         val answer = SevenTvAnswers.gql("""{"data":null,"errors":[{"message":"rate limited","extensions":{"status":429}}]}""")
         val error = assertThrows(HttpException::class.java) { SevenTvAnswers.channel(answer) }
