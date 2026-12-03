@@ -69,7 +69,7 @@ from the newest tested changes. It may have bugs. You can install it next to Cha
 
 - Change text size, line spacing, timestamps and name colors
 - Pick which badges and special messages you see
-- Choose a light, dark or pure black theme, with Material You colors
+- Choose a light, dark or pure black theme, with dynamic colors from your wallpaper
 - Choose an app icon in one of eight colors or a Pride design
 
 **Notifications**

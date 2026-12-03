@@ -1,0 +1,1 @@
+patch: Read the settings more easily, with clearer texts and words other apps use too

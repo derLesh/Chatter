@@ -99,12 +99,12 @@ developer:</p>
       happened, the app version, the Android version, the phone model, and the last lines of the
       private log described below, for the last five crashes. This includes the times Chatter
       stopped responding or crashed in native code, which Chatter reads from Android on the next
-      start: then also the state of Chatter's threads and the memory it used. You find them under Settings → About
+      start: then also the state of Chatter's threads and the memory it used. You find them under Settings → About Chatter
       → Crashes, where you can delete them. Chatter never sends them. A crash leaves the phone only
       when you choose to: &ldquo;Report on GitHub&rdquo; opens GitHub's form with the crash in the
       link, so GitHub receives it when the form opens and shows it publicly once you submit it; or
       you copy or share it. Like the private log, a crash keeps links only up to their host.</li>
-  <li><strong>What Chatter did lately</strong>, for the log under Settings → About → Log: its screens, connecting, joining channels, every
+  <li><strong>What Chatter did lately</strong>, for the log under Settings → About Chatter → Log: its screens, connecting, joining channels, every
       request to a service and what came back, pictures it loaded, changed settings, the network,
       the screen turning on and off, battery saving, why Android ended earlier runs, and errors. Chatter keeps the last 5,000 lines on the phone, so they are still there after a
       restart, and older lines compressed by day, for today and the three days before, at most
@@ -229,8 +229,8 @@ Twitch access token except Twitch itself.</p>
     <td>GitHub</td>
     <td><code>api.github.com</code></td>
     <td>Nothing about you: at most once a day, the app asks which Chatter release is the newest.
-        Only the APK from GitHub does this, and only while &ldquo;Look for updates&rdquo; is on
-        (Settings &rarr; About). The version from Google Play never does.</td>
+        Only the APK from GitHub does this, and only while &ldquo;Check for updates&rdquo; is on
+        (Settings &rarr; About Chatter). The version from Google Play never does.</td>
   </tr>
 </table>
 
@@ -245,7 +245,7 @@ but only when it points at a plain image file on one of the sites on your own li
 starts out as a handful of well-known image hosts and is yours to add to or empty. A link to
 anywhere else, or to any other kind of file, is never fetched and stays text you can tap. While
 Android's battery saver is on, or while Chatter saves data on a metered network (Data Saver, or
-Settings &rarr; Chat &rarr; On mobile data), nothing is fetched at all. A site on the list receives your device's IP address the same
+Settings &rarr; Storage &amp; data &rarr; When using mobile data), nothing is fetched at all. A site on the list receives your device's IP address the same
 way any site does when you open a link; nothing else is sent, and the picture is cached on your
 device.</p>
 
@@ -254,7 +254,7 @@ Chat &rarr; Browser), a link you tap opens in your own default browser, shown ov
 as a Custom Tab. The browser loads the page with its own settings, logins and blockers, under its
 own privacy policy; Chatter does not see the page, what you do on it or what it stores. A link an
 installed app handles, such as Reddit, opens in that app; links to posts and videos on X, Bluesky,
-YouTube and Twitch do so only while &ldquo;Open posts and videos in their app&rdquo; is on. With
+YouTube and Twitch do so only while &ldquo;Use installed apps&rdquo; is on. With
 the first switch off, links open in your browser as before.</p>
 
 <p><strong>GIFs in chat.</strong> Twitch lets Tier 2 and 3 subs post GIFs from Giphy. With
@@ -267,7 +267,7 @@ chat; nothing about you is sent. With the switch off, while the battery saver is
 Chatter saves data, nothing is loaded and the GIF's title stays text you can tap.</p>
 
 <p><strong>Posts from X and Bluesky and videos from YouTube and Twitch linked in chat.</strong> Each site has its own switch under
-Settings &rarr; Chat &rarr; Social media posts, and all are off until you turn them on. With one on,
+Settings &rarr; Chat &rarr; Link previews, and all are off until you turn them on. With one on,
 a link to a post on that site is shown as a card with its author, text and picture. X offers no free
 way to read a post, so Chatter asks FxTwitter, an independent open-source service, for it: the
 request carries the post's number and nothing else, and the pictures then come from X's image
@@ -433,7 +433,7 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
       die Schlüssel, die du ihnen gibst.</li>
   <li><strong>Was beim letzten Absturz von Chatter schiefging</strong>: der Fehler und wo im Code er
       auftrat, die App-Version, die Android-Version und das Telefonmodell, für die letzten drei
-      Abstürze. Chatter sendet das nie. Beim Melden eines Problems unter Einstellungen → Über bietet
+      Abstürze. Chatter sendet das nie. Beim Melden eines Problems unter Einstellungen → Über Chatter bietet
       es an, es zu kopieren, und es verlässt das Telefon nur, wenn man es selbst in den Bericht einfügt.</li>
 </ul>
 <p>Nichts davon landet in der Cloud-Sicherung von Google. Wird ein neues Telefon vom alten aus
@@ -556,7 +556,7 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
     <td><code>api.github.com</code></td>
     <td>Nichts Persönliches: Höchstens einmal am Tag fragt die App, welche Chatter-Version die
         neueste ist. Das tut nur die APK von GitHub, und nur solange „Nach Updates suchen“
-        eingeschaltet ist (Einstellungen &rarr; Über). Die Version aus Google Play tut es nie.</td>
+        eingeschaltet ist (Einstellungen &rarr; Über Chatter). Die Version aus Google Play tut es nie.</td>
   </tr>
 </table>
 
@@ -571,7 +571,7 @@ des Links angezeigt &mdash; aber nur, wenn er auf eine einfache Bilddatei auf ei
 dortigen Liste zeigt. Diese Liste beginnt mit einigen bekannten Bild-Anbietern und gehört dir: Du
 kannst sie ergänzen oder leeren. Ein Link auf irgendetwas anderes – andere Seite, andere Art von
 Datei – wird nie geladen und bleibt antippbarer Text. Im Akkusparmodus von Android, und während Chatter in einem
-getakteten Netz Daten spart (Datensparmodus, oder Einstellungen &rarr; Chat &rarr; Bei mobilen Daten),
+getakteten Netz Daten spart (Datensparmodus, oder Einstellungen &rarr; Speicher &amp; Daten &rarr; Bei mobiler Datenverbindung),
 wird gar nichts geladen. Eine Seite
 auf der Liste erhält die IP-Adresse des Geräts genauso, wie es beim Öffnen eines Links der Fall
 wäre; mehr wird nicht gesendet, und das Bild wird auf dem Gerät zwischengespeichert.</p>
@@ -582,7 +582,7 @@ eigenen Standardbrowser, als Custom Tab über Chatter. Der Browser lädt die Sei
 Einstellungen, Logins und Blockern und nach seiner eigenen Datenschutzerklärung; Chatter sieht weder
 die Seite noch, was du dort tust oder was sie speichert. Einen Link, den eine installierte App
 öffnet, etwa Reddit, bekommt diese App; Links zu Posts und Videos auf X, Bluesky, YouTube und
-Twitch nur, solange &bdquo;Posts und Videos in ihrer App öffnen&ldquo; eingeschaltet ist. Ist der
+Twitch nur, solange &bdquo;Installierte Apps verwenden&ldquo; eingeschaltet ist. Ist der
 erste Schalter aus, öffnen sich Links wie bisher im Browser.</p>
 
 <p><strong>GIFs im Chat.</strong> Twitch lässt Subs der Stufen 2 und 3 GIFs von Giphy posten. Ist
@@ -596,7 +596,7 @@ der Schalter aus, der Akkusparmodus an oder spart Chatter Daten, wird nichts gel
 des GIFs bleibt antippbarer Text.</p>
 
 <p><strong>Im Chat verlinkte Posts von X und Bluesky und Videos von YouTube und Twitch.</strong> Jede Seite hat ihren eigenen
-Schalter unter Einstellungen &rarr; Chat &rarr; Social-Media-Posts, und alle sind aus, bis du sie
+Schalter unter Einstellungen &rarr; Chat &rarr; Linkvorschauen, und alle sind aus, bis du sie
 einschaltest. Ist einer an, wird ein Link auf einen Post dieser Seite als Karte mit Autor, Text und
 Bild angezeigt. X bietet keinen freien Weg, einen Post zu lesen, deshalb fragt Chatter FxTwitter,
 einen unabhängigen Open-Source-Dienst: Die Anfrage enthält die Nummer des Posts und sonst nichts,
