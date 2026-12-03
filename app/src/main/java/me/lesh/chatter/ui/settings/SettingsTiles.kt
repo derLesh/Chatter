@@ -84,13 +84,15 @@ private const val REVEAL_DELAY_MS = 350L
  * Related settings as separate tiles with small gaps (Android 16 style): strong outer corners,
  * slight ones between tiles. A held tile rounds all its corners; a tile that shows up later, such
  * as one a switch above reveals, opens out instead of appearing at once and is scrolled into view.
- * [hint] is a line under the title about the group as a whole. A group whose tiles follow loaded
+ * [hint] is a line under the title about the group as a whole, [note] one below the tiles, for what
+ * holds for several of them and would otherwise be said in each. A group whose tiles follow loaded
  * data rather than a switch turns [scrollToNewTiles] off, so data arriving late does not scroll.
  */
 @Composable
 internal fun SettingsGroup(
     title: Int? = null,
     hint: Int? = null,
+    note: Int? = null,
     scrollToNewTiles: Boolean = true,
     build: GroupScope.() -> Unit,
 ) {
@@ -165,6 +167,14 @@ internal fun SettingsGroup(
                         }
                     }
                 }
+            }
+            if (note != null) {
+                Text(
+                    stringResource(note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                )
             }
         }
     }
@@ -280,6 +290,11 @@ private const val DARK_CALM = 0.3f
 @Composable
 internal fun CategoryIcon(icon: ImageVector, hue: CategoryHue? = null) {
     val (container, tint) = hue?.colors() ?: (MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer)
+    CategoryIcon(icon, container, tint)
+}
+
+@Composable
+internal fun CategoryIcon(icon: ImageVector, container: Color, tint: Color) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier

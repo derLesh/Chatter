@@ -339,6 +339,13 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun hideRecapCard(year: Int) = saveSetting { setRecapHiddenYear(year) }
+
+    /** Null until read, so a mark that is gone does not flash up. */
+    val openedNewCategories: StateFlow<Set<String>?> = c.settings.openedNewCategories
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun markNewCategoryOpened(name: String) = saveSetting { addOpenedNewCategory(name) }
+
     /** Every mention as it arrives, for feedback while the chat screen is open. */
     val mentions = c.chat.allMentions
     /** Releases not read yet, shown once after an update. */
@@ -1270,6 +1277,13 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     /** The whole configuration as a backup file. */
     fun exportBackup(): String = c.backup.export()
+
+    /** In epoch milliseconds, 0 if there was none; null until read. */
+    val lastBackupAt: StateFlow<Long?> = c.settings.lastBackupAt
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun markBackupSaved() = saveSetting { setLastBackupAt(System.currentTimeMillis()) }
+
     /** The backup in [text], checked but not applied; null if it is not a Chatter backup. */
     fun readBackup(text: String): SettingsBackup? = c.backup.read(text)
 

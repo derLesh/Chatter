@@ -153,6 +153,7 @@ import me.lesh.chatter.ui.settings.SpecialMessagesPage
 import me.lesh.chatter.ui.settings.RuleEditorPage
 import me.lesh.chatter.ui.settings.RulesPage
 import me.lesh.chatter.ui.settings.SettingsGroup
+import me.lesh.chatter.ui.settings.rememberNewCategories
 import me.lesh.chatter.ui.settings.SettingsSearch
 import me.lesh.chatter.ui.settings.StatsPage
 import me.lesh.chatter.ui.settings.StoragePage
@@ -165,6 +166,7 @@ import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.update.UpdateCard
 import me.lesh.chatter.ui.update.UpdatePage
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import me.lesh.chatter.util.shownVersion
 
 /** The headed groups the categories are listed in on the settings home. */
@@ -185,12 +187,14 @@ internal enum class SettingsPage(
     val section: SettingsSection?,
     val icon: @Composable () -> ImageVector,
     val hue: CategoryHue? = null,
+    /** The day of the release that brought it, for the "New" badge; older categories have none. */
+    val released: LocalDate? = null,
 ) {
     Appearance(R.string.settings_appearance, R.string.settings_appearance_summary, SettingsSection.Chat, { drawableIcon(R.drawable.ic_palette) }, CategoryHue.Pink),
     Messages(R.string.settings_messages, R.string.settings_messages_summary, SettingsSection.Chat, { drawableIcon(R.drawable.ic_chat) }, CategoryHue.Blue),
     Media(R.string.settings_media, R.string.settings_media_summary, SettingsSection.Chat, { drawableIcon(R.drawable.ic_image) }, CategoryHue.Green),
     Posts(R.string.settings_posts, R.string.settings_posts_summary, SettingsSection.Chat, { Icons.Default.Share }, CategoryHue.Sky),
-    Browser(R.string.settings_browser, R.string.settings_browser_summary, SettingsSection.Chat, { drawableIcon(R.drawable.ic_language) }, CategoryHue.Indigo),
+    Browser(R.string.settings_browser, R.string.settings_browser_summary, SettingsSection.Chat, { drawableIcon(R.drawable.ic_language) }, CategoryHue.Indigo, released = LocalDate.of(2026, 11, 23)),
     Typing(R.string.settings_typing, R.string.settings_typing_summary, SettingsSection.Chat, { drawableIcon(R.drawable.ic_keyboard) }, CategoryHue.Orange),
     Emotes(R.string.settings_emotes, R.string.settings_emotes_summary, SettingsSection.Chat, { Icons.Default.Face }, CategoryHue.Amber),
     Filters(R.string.settings_filters, R.string.settings_filters_summary, SettingsSection.Chat, { drawableIcon(R.drawable.ic_filter_list) }, CategoryHue.Purple),
@@ -255,18 +259,23 @@ internal enum class SettingsSubPage(val title: Int) {
     Crashes(R.string.crashes_title),
 }
 
+/** Where a setting is: its page and, if it has one, the heading it is under or the sub-page it is on. */
+private class SearchPlace(val page: SettingsPage, val group: Int? = null)
+
 /**
- * One searchable setting: its title, its page, and other terms it may be found by. [key] is the
+ * One searchable setting: its title, its place, and other terms it may be found by. [key] is the
  * tile or group it opens at; null for a page itself.
  */
 private class SearchEntry(
     val title: Int,
-    val page: SettingsPage,
+    val place: SearchPlace,
     val hint: Int? = null,
     val also: List<Int> = emptyList(),
     val key: Int? = title,
     val shownWhen: ShownWhen? = null,
-)
+) {
+    val page: SettingsPage get() = place.page
+}
 
 /**
  * A setting that only shows while the setting at [key] is as [met] says; [met] also gets whether
@@ -293,128 +302,147 @@ private val SEARCH_INDEX: List<SearchEntry> by lazy {
         val channelActions = listOf(R.string.add_channel, R.string.rename_channel, R.string.combine_channels)
         SettingsPage.entries.filter { it.inThisBuild }.forEach { page ->
             val also = if (page == SettingsPage.Channels) channelActions else emptyList()
-            add(SearchEntry(page.title, page, page.summary, also, key = null))
+            add(SearchEntry(page.title, SearchPlace(page), page.summary, also, key = null))
         }
-        val appearance = SettingsPage.Appearance
-        add(SearchEntry(R.string.settings_theme, appearance, also = THEME_MODES.map { it.second } + R.string.search_also_theme))
-        add(SearchEntry(R.string.settings_dynamic_color, appearance, R.string.settings_dynamic_color_hint, also = listOf(R.string.search_also_dynamic_color)))
-        add(SearchEntry(R.string.settings_pure_black, appearance, R.string.settings_pure_black_hint, shownWhen = ShownWhen(R.string.settings_theme) { _, dark -> dark }))
-        add(SearchEntry(R.string.settings_highlight_color, appearance, R.string.settings_highlight_color_hint, also = listOf(R.string.search_also_highlight_color)))
-        add(SearchEntry(R.string.settings_name_colors, appearance, R.string.settings_name_colors_hint))
+        val colors = SearchPlace(SettingsPage.Appearance, R.string.settings_group_colors)
+        add(SearchEntry(R.string.settings_theme, colors, also = THEME_MODES.map { it.second } + R.string.search_also_theme))
+        add(SearchEntry(R.string.settings_dynamic_color, colors, R.string.settings_dynamic_color_hint, also = listOf(R.string.search_also_dynamic_color)))
+        add(SearchEntry(R.string.settings_pure_black, colors, R.string.settings_pure_black_hint, shownWhen = ShownWhen(R.string.settings_theme) { _, dark -> dark }))
+        add(SearchEntry(R.string.settings_highlight_color, colors, R.string.settings_highlight_color_hint, also = listOf(R.string.search_also_highlight_color)))
+        add(SearchEntry(R.string.settings_name_colors, colors, R.string.settings_name_colors_hint))
+        val appearance = SearchPlace(SettingsPage.Appearance)
         add(SearchEntry(R.string.settings_app_icon, appearance, also = APP_ICON_TERMS))
-        add(SearchEntry(R.string.settings_font_size, appearance, also = listOf(R.string.search_also_font_size)))
-        add(SearchEntry(R.string.settings_line_spacing, appearance, also = LINE_SPACINGS.map { it.second }))
-        add(SearchEntry(R.string.settings_emote_size, appearance))
-        add(SearchEntry(R.string.settings_message_dividers, appearance, R.string.settings_message_dividers_hint))
-        add(SearchEntry(R.string.settings_alternate_background, appearance, R.string.settings_alternate_background_hint))
-        add(SearchEntry(R.string.settings_timestamps, appearance))
-        add(SearchEntry(R.string.settings_name_style, appearance, also = NAME_STYLES.map { it.second }))
-        val messages = SettingsPage.Messages
-        add(SearchEntry(R.string.settings_smooth_scrolling, messages, R.string.settings_smooth_scrolling_hint))
-        add(SearchEntry(R.string.settings_show_deleted, messages, R.string.settings_show_deleted_hint))
-        add(SearchEntry(R.string.settings_special_messages, messages, also = SPECIAL_MESSAGE_TITLES.map { it.second }))
-        add(SearchEntry(R.string.settings_message_limit, messages))
-        add(SearchEntry(R.string.settings_load_history, messages, R.string.settings_load_history_hint))
-        add(SearchEntry(R.string.settings_message_tap, messages))
-        add(SearchEntry(R.string.settings_name_tap, messages))
-        // Their titles leave out the user card, which only the group's title names.
-        val userCard = listOf(R.string.settings_group_user_card)
-        add(SearchEntry(R.string.settings_user_card_buttons_first, messages, R.string.settings_user_card_buttons_first_hint, userCard))
-        add(SearchEntry(R.string.settings_copy_first, messages, also = userCard))
-        add(SearchEntry(R.string.settings_user_card_attachments, messages, R.string.settings_user_card_attachments_hint, userCard))
-        add(SearchEntry(R.string.settings_keep_screen_on, messages, R.string.settings_keep_screen_on_hint))
-        add(SearchEntry(R.string.settings_keep_screen_on_when_quiet, messages, R.string.settings_keep_screen_on_when_quiet_hint, shownWhen = ShownWhen(R.string.settings_keep_screen_on) { s, _ -> s.keepScreenOn }))
-        val media = SettingsPage.Media
-        add(SearchEntry(R.string.settings_inline_images, media, R.string.settings_inline_images_hint))
+        val chatText = SearchPlace(SettingsPage.Appearance, R.string.settings_group_text)
+        add(SearchEntry(R.string.settings_font_size, chatText, also = listOf(R.string.search_also_font_size)))
+        add(SearchEntry(R.string.settings_line_spacing, chatText, also = LINE_SPACINGS.map { it.second }))
+        add(SearchEntry(R.string.settings_emote_size, chatText))
+        add(SearchEntry(R.string.settings_message_dividers, chatText))
+        add(SearchEntry(R.string.settings_alternate_background, chatText, R.string.settings_alternate_background_hint))
+        add(SearchEntry(R.string.settings_timestamps, chatText))
+        add(SearchEntry(R.string.settings_name_style, chatText, also = NAME_STYLES.map { it.second }))
+        val inChat = SearchPlace(SettingsPage.Messages, R.string.settings_group_in_chat)
+        add(SearchEntry(R.string.settings_smooth_scrolling, inChat, R.string.settings_smooth_scrolling_hint))
+        add(SearchEntry(R.string.settings_show_deleted, inChat, R.string.settings_show_deleted_hint))
+        add(SearchEntry(R.string.settings_special_messages, inChat, also = SPECIAL_MESSAGE_TITLES.map { it.second }))
+        val history = SearchPlace(SettingsPage.Messages, R.string.settings_group_history)
+        add(SearchEntry(R.string.settings_message_limit, history))
+        add(SearchEntry(R.string.settings_load_history, history, R.string.settings_load_history_hint))
+        val controls = SearchPlace(SettingsPage.Messages, R.string.settings_group_controls)
+        add(SearchEntry(R.string.settings_message_tap, controls))
+        add(SearchEntry(R.string.settings_name_tap, controls))
+        val userCard = SearchPlace(SettingsPage.Messages, R.string.settings_group_user_card)
+        add(SearchEntry(R.string.settings_user_card_buttons_first, userCard, R.string.settings_user_card_buttons_first_hint))
+        add(SearchEntry(R.string.settings_copy_first, userCard))
+        add(SearchEntry(R.string.settings_user_card_attachments, userCard, R.string.settings_user_card_attachments_hint))
+        val screen = SearchPlace(SettingsPage.Messages, R.string.settings_group_screen)
+        add(SearchEntry(R.string.settings_keep_screen_on, screen, R.string.settings_keep_screen_on_hint))
+        add(SearchEntry(R.string.settings_keep_screen_on_when_quiet, screen, R.string.settings_keep_screen_on_when_quiet_hint, shownWhen = ShownWhen(R.string.settings_keep_screen_on) { s, _ -> s.keepScreenOn }))
+        val media = SearchPlace(SettingsPage.Media)
+        add(SearchEntry(R.string.settings_inline_images, media, R.string.settings_media_note))
         add(SearchEntry(R.string.settings_image_hosts, media))
-        add(SearchEntry(R.string.settings_show_gifs, media, R.string.settings_show_gifs_hint))
+        add(SearchEntry(R.string.settings_show_gifs, media, R.string.settings_show_gifs_hint, also = listOf(R.string.settings_media_note)))
         add(SearchEntry(R.string.settings_full_links, media, R.string.settings_full_links_hint))
         add(SearchEntry(R.string.settings_group_send_pictures, media))
-        add(SearchEntry(R.string.settings_uploader, media, R.string.settings_uploader_hint, also = listOf(R.string.uploader_add, R.string.uploader_info_key)))
-        add(SearchEntry(R.string.settings_recent_uploads, media, R.string.uploads_kept))
-        add(SearchEntry(R.string.settings_remove_picture_info, media, R.string.settings_remove_picture_info_hint, also = listOf(R.string.search_also_exif)))
-        val posts = SettingsPage.Posts
+        val sendPictures = SearchPlace(SettingsPage.Media, R.string.settings_group_send_pictures)
+        add(SearchEntry(R.string.settings_uploader, sendPictures, R.string.settings_uploader_hint, also = listOf(R.string.uploader_add, R.string.uploader_info_key)))
+        add(SearchEntry(R.string.settings_recent_uploads, sendPictures, R.string.uploads_kept))
+        // On the uploader's own page, so it opens at its entry.
+        add(SearchEntry(R.string.settings_remove_picture_info, SearchPlace(SettingsPage.Media, R.string.settings_uploader), R.string.settings_remove_picture_info_hint, also = listOf(R.string.search_also_exif), key = R.string.settings_uploader))
+        val posts = SearchPlace(SettingsPage.Posts)
         PostSite.entries.forEach { add(SearchEntry(siteName(it), posts, also = POST_PART_TERMS)) }
-        add(SearchEntry(R.string.settings_seventv_login, posts, R.string.settings_seventv_login_hint, key = siteName(PostSite.SevenTv)))
-        add(SearchEntry(R.string.settings_blur_nsfw_posts, posts, R.string.settings_blur_nsfw_posts_hint))
-        val browser = SettingsPage.Browser
+        add(SearchEntry(R.string.settings_seventv_login, SearchPlace(SettingsPage.Posts, siteName(PostSite.SevenTv)), R.string.settings_seventv_login_hint, key = siteName(PostSite.SevenTv)))
+        add(SearchEntry(R.string.settings_blur_nsfw_posts, SearchPlace(SettingsPage.Posts, R.string.settings_group_post_all), R.string.settings_blur_nsfw_posts_hint))
+        val browser = SearchPlace(SettingsPage.Browser)
         add(SearchEntry(R.string.settings_links_in_app, browser, R.string.settings_links_in_app_hint, also = listOf(R.string.search_also_custom_tabs)))
         add(SearchEntry(R.string.settings_links_full_screen, browser, R.string.settings_links_full_screen_hint, shownWhen = ShownWhen(R.string.settings_links_in_app) { s, _ -> s.linksInApp }))
         add(SearchEntry(R.string.settings_chat_above_links, browser, R.string.settings_chat_above_links_hint, shownWhen = ShownWhen(R.string.settings_links_full_screen) { s, _ -> s.linksInApp && !s.linksFullScreen }))
         add(SearchEntry(R.string.settings_posts_in_their_app, browser, R.string.settings_posts_in_their_app_hint, shownWhen = ShownWhen(R.string.settings_links_in_app) { s, _ -> s.linksInApp }))
-        val typing = SettingsPage.Typing
+        val typing = SearchPlace(SettingsPage.Typing)
         add(SearchEntry(R.string.settings_read_only, typing, R.string.settings_read_only_hint))
-        add(SearchEntry(R.string.settings_emote_suggestions, typing, R.string.settings_emote_suggestions_hint, shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_user_suggestions, typing, R.string.settings_user_suggestions_hint, shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_bot_commands, typing, R.string.settings_bot_commands_hint, also = Bot.entries.map(::botName), shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_mention_with_at, typing, R.string.settings_mention_with_at_hint, shownWhen = unlessReadOnly))
-        if (BuildStripe.offered) add(SearchEntry(R.string.settings_build_stripe, typing, R.string.settings_build_stripe_hint, shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_send_repeats, typing, R.string.settings_send_repeats_hint))
-        val emotes = SettingsPage.Emotes
+        val suggestions = SearchPlace(SettingsPage.Typing, R.string.settings_group_suggestions)
+        add(SearchEntry(R.string.settings_emote_suggestions, suggestions, R.string.settings_emote_suggestions_hint, shownWhen = unlessReadOnly))
+        add(SearchEntry(R.string.settings_user_suggestions, suggestions, shownWhen = unlessReadOnly))
+        add(SearchEntry(R.string.settings_bot_commands, suggestions, R.string.settings_bot_commands_hint, also = Bot.entries.map(::botName), shownWhen = unlessReadOnly))
+        add(SearchEntry(R.string.settings_mention_with_at, suggestions, shownWhen = unlessReadOnly))
+        val input = SearchPlace(SettingsPage.Typing, R.string.settings_group_input)
+        if (BuildStripe.offered) add(SearchEntry(R.string.settings_build_stripe, input, R.string.settings_build_stripe_hint, shownWhen = unlessReadOnly))
+        val sending = SearchPlace(SettingsPage.Typing, R.string.settings_group_sending)
+        add(SearchEntry(R.string.settings_send_repeats, sending, R.string.settings_send_repeats_hint))
+        val emotes = SearchPlace(SettingsPage.Emotes, R.string.settings_group_emotes)
         add(SearchEntry(R.string.settings_emotes_enabled, emotes, R.string.settings_emotes_new_messages_hint))
         add(SearchEntry(R.string.settings_animated_emotes, emotes))
         add(SearchEntry(R.string.settings_slow_idle_emotes, emotes, R.string.settings_slow_idle_emotes_hint, shownWhen = ShownWhen(R.string.settings_animated_emotes) { s, _ -> s.animatedEmotes }))
         add(SearchEntry(R.string.settings_zero_width, emotes, R.string.settings_zero_width_hint))
         add(SearchEntry(R.string.settings_hidden_emotes, emotes, R.string.settings_hidden_emotes_hint))
-        add(SearchEntry(R.string.settings_providers, emotes, R.string.settings_providers_hint, also = Provider.entries.map { it.title }))
-        // On Twitch's own page, so it opens at its entry.
-        add(SearchEntry(R.string.settings_badge_kinds, emotes, key = R.string.settings_provider_twitch))
-        Provider.entries.forEach { add(SearchEntry(it.title, emotes, also = listOf(R.string.settings_providers))) }
-        add(SearchEntry(R.string.settings_provider_global_emotes, emotes, R.string.settings_provider_global_emotes_hint, key = R.string.settings_providers))
-        add(SearchEntry(R.string.settings_ffz_channel_badges, emotes, R.string.settings_ffz_channel_badges_hint, also = listOf(R.string.settings_provider_ffz), key = R.string.settings_provider_ffz))
-        add(SearchEntry(R.string.settings_ffz_effects, emotes, R.string.settings_ffz_effects_hint, also = listOf(R.string.settings_provider_ffz), key = R.string.settings_provider_ffz))
-        // On 7TV's own page, so they open at its entry.
+        add(SearchEntry(R.string.settings_providers, SearchPlace(SettingsPage.Emotes), also = Provider.entries.map { it.title }))
+        val providers = SearchPlace(SettingsPage.Emotes, R.string.settings_providers)
+        Provider.entries.forEach { add(SearchEntry(it.title, providers)) }
+        add(SearchEntry(R.string.settings_provider_global_emotes, providers, R.string.settings_provider_global_emotes_hint, key = R.string.settings_providers))
+        // On a provider's own page, so they open at its entry.
+        fun onPageOf(provider: Int) = SearchPlace(SettingsPage.Emotes, provider)
+        val twitch = R.string.settings_provider_twitch
+        add(SearchEntry(R.string.settings_badge_kinds, onPageOf(twitch), key = twitch))
+        val ffz = R.string.settings_provider_ffz
+        add(SearchEntry(R.string.settings_ffz_channel_badges, onPageOf(ffz), R.string.settings_ffz_channel_badges_hint, key = ffz))
+        add(SearchEntry(R.string.settings_ffz_effects, onPageOf(ffz), R.string.settings_ffz_effects_hint, key = ffz))
         val sevenTv = R.string.settings_provider_seventv
-        add(SearchEntry(R.string.settings_unlisted_7tv, emotes, R.string.settings_unlisted_7tv_hint, key = sevenTv))
-        add(SearchEntry(R.string.settings_seventv_events, emotes, R.string.settings_seventv_events_hint, key = sevenTv))
-        add(SearchEntry(R.string.settings_seventv_paints, emotes, R.string.settings_seventv_paints_hint, key = sevenTv))
-        add(SearchEntry(R.string.settings_seventv_own_style, emotes, R.string.settings_seventv_own_style_hint, key = sevenTv))
-        val filters = SettingsPage.Filters
+        add(SearchEntry(R.string.settings_unlisted_7tv, onPageOf(sevenTv), key = sevenTv))
+        add(SearchEntry(R.string.settings_seventv_events, onPageOf(sevenTv), R.string.settings_seventv_events_hint, key = sevenTv))
+        add(SearchEntry(R.string.settings_seventv_paints, onPageOf(sevenTv), R.string.settings_seventv_paints_hint, key = sevenTv))
+        add(SearchEntry(R.string.settings_seventv_own_style, onPageOf(sevenTv), R.string.settings_seventv_own_style_hint, key = sevenTv))
+        val filters = SearchPlace(SettingsPage.Filters)
         add(SearchEntry(R.string.settings_mute_keywords, filters, R.string.settings_mute_keywords_summary, also = listOf(R.string.search_also_mute_keywords)))
         add(SearchEntry(R.string.settings_rules, filters, R.string.settings_rules_summary, also = listOf(R.string.rule_regex, R.string.search_also_rules)))
         add(SearchEntry(R.string.settings_blocked_users, filters))
-        val notifications = SettingsPage.Notifications
-        add(SearchEntry(R.string.settings_keywords, notifications, R.string.settings_keywords_summary))
-        add(SearchEntry(R.string.settings_sender_avatars, notifications, R.string.settings_sender_avatars_hint))
-        add(SearchEntry(R.string.settings_haptics, notifications, R.string.settings_haptics_hint))
-        add(SearchEntry(R.string.settings_system_notifications, notifications, R.string.settings_notifications_hint))
-        add(SearchEntry(R.string.settings_bubbles, notifications, R.string.settings_bubbles_hint))
-        add(SearchEntry(R.string.settings_live_notifications, notifications, R.string.settings_live_notifications_hint))
-        add(SearchEntry(R.string.settings_live_channels, notifications, R.string.settings_live_channels_summary, shownWhen = ShownWhen(R.string.settings_live_notifications) { s, _ -> s.liveNotifications }))
-        val channels = SettingsPage.Channels
-        add(SearchEntry(R.string.settings_channel_tabs, channels, R.string.settings_channel_tabs_hint))
-        add(SearchEntry(R.string.settings_unread_title_bar, channels, R.string.settings_unread_title_bar_hint))
-        add(SearchEntry(R.string.settings_carousel, channels, R.string.settings_carousel_hint))
-        add(SearchEntry(R.string.settings_stats_reset, SettingsPage.Stats, R.string.settings_stats_reset_hint))
-        val storage = SettingsPage.Storage
-        add(SearchEntry(R.string.settings_stats_group_data, storage, also = listOf(R.string.settings_stats_data_background)))
-        add(SearchEntry(R.string.settings_mobile_data, storage, R.string.settings_mobile_data_hint, also = MOBILE_DATA.map { it.second }))
-        add(SearchEntry(R.string.settings_close_with_app, storage, R.string.settings_close_with_app_hint))
+        val mentions = SearchPlace(SettingsPage.Notifications, R.string.settings_group_mentions)
+        add(SearchEntry(R.string.settings_keywords, mentions, R.string.settings_keywords_summary))
+        add(SearchEntry(R.string.settings_sender_avatars, mentions, R.string.settings_sender_avatars_hint))
+        add(SearchEntry(R.string.settings_haptics, mentions, R.string.settings_haptics_hint))
+        add(SearchEntry(R.string.settings_system_notifications, mentions, R.string.settings_notifications_hint))
+        add(SearchEntry(R.string.settings_bubbles, mentions, R.string.settings_bubbles_hint))
+        val live = SearchPlace(SettingsPage.Notifications, R.string.settings_group_live)
+        add(SearchEntry(R.string.settings_live_notifications, live, R.string.settings_live_notifications_hint))
+        add(SearchEntry(R.string.settings_live_channels, live, R.string.settings_live_channels_summary, shownWhen = ShownWhen(R.string.settings_live_notifications) { s, _ -> s.liveNotifications }))
+        val switching = SearchPlace(SettingsPage.Channels, R.string.settings_group_switching_channels)
+        add(SearchEntry(R.string.settings_channel_tabs, switching, R.string.settings_channel_tabs_hint))
+        add(SearchEntry(R.string.settings_unread_title_bar, switching, R.string.settings_unread_title_bar_hint))
+        add(SearchEntry(R.string.settings_carousel, switching, R.string.settings_carousel_hint))
+        add(SearchEntry(R.string.settings_stats_reset, SearchPlace(SettingsPage.Stats), R.string.settings_stats_reset_hint))
+        val storage = SearchPlace(SettingsPage.Storage)
         add(SearchEntry(R.string.storage_group, storage, also = listOf(R.string.storage_images, R.string.storage_emote_lists)))
-        add(SearchEntry(R.string.storage_clear_cache, storage, R.string.storage_clear_cache_hint))
-        val backup = SettingsPage.Backup
+        add(SearchEntry(R.string.storage_clear_cache, SearchPlace(SettingsPage.Storage, R.string.storage_group), R.string.storage_clear_cache_hint))
+        add(SearchEntry(R.string.settings_stats_group_data, storage, also = listOf(R.string.settings_stats_data_background)))
+        val dataUsed = SearchPlace(SettingsPage.Storage, R.string.settings_stats_group_data)
+        add(SearchEntry(R.string.settings_mobile_data, dataUsed, R.string.settings_mobile_data_hint, also = MOBILE_DATA.map { it.second }))
+        add(SearchEntry(R.string.settings_close_with_app, dataUsed, R.string.settings_close_with_app_hint))
+        val backup = SearchPlace(SettingsPage.Backup)
+        add(SearchEntry(R.string.backup_last, backup))
         add(SearchEntry(R.string.backup_export, backup, R.string.backup_export_hint))
         add(SearchEntry(R.string.backup_import, backup, R.string.backup_import_hint))
-        val account = SettingsPage.Account
-        add(SearchEntry(R.string.settings_group_accounts, account, also = listOf(R.string.logout, R.string.account_add_short)))
-        add(SearchEntry(R.string.settings_catch_up, SettingsPage.Beta, R.string.settings_catch_up_hint))
-        add(SearchEntry(R.string.settings_colorful_categories, SettingsPage.Beta, R.string.settings_colorful_categories_hint))
-        if (BuildConfig.ASSISTANT_ACCESS) add(SearchEntry(R.string.settings_assistant, SettingsPage.Beta, R.string.settings_assistant_hint))
-        val about = SettingsPage.About
+        val account = SearchPlace(SettingsPage.Account)
+        add(SearchEntry(R.string.settings_group_accounts, account, also = listOf(R.string.account_add_short)))
+        add(SearchEntry(R.string.logout, account))
+        val labs = SearchPlace(SettingsPage.Beta)
+        add(SearchEntry(R.string.settings_catch_up, labs, R.string.settings_catch_up_hint))
+        add(SearchEntry(R.string.settings_colorful_categories, labs, R.string.settings_colorful_categories_hint))
+        if (BuildConfig.ASSISTANT_ACCESS) add(SearchEntry(R.string.settings_assistant, labs, R.string.settings_assistant_hint))
+        val about = SearchPlace(SettingsPage.About)
         add(SearchEntry(R.string.settings_changelog, about, R.string.settings_changelog_summary))
         add(SearchEntry(R.string.settings_source_code, about, R.string.settings_source_code_summary))
-        add(SearchEntry(R.string.settings_report_issue, about, R.string.settings_report_issue_summary))
-        add(SearchEntry(R.string.crashes_title, about))
-        add(SearchEntry(R.string.debug_log, about))
+        val problems = SearchPlace(SettingsPage.About, R.string.settings_problems)
+        add(SearchEntry(R.string.settings_report_issue, problems, R.string.settings_report_issue_summary))
+        add(SearchEntry(R.string.crashes_title, problems))
+        add(SearchEntry(R.string.debug_log, problems))
         add(SearchEntry(R.string.settings_security, about, R.string.settings_security_summary))
         add(SearchEntry(R.string.settings_privacy, about, R.string.settings_privacy_summary))
         add(SearchEntry(R.string.settings_credits, about, R.string.settings_credits_summary))
         // Only the GitHub APK has this switch.
         if (BuildConfig.UPDATE_CHECK) add(SearchEntry(R.string.settings_update_check, about, R.string.settings_update_check_hint))
         if (BuildConfig.DEBUG) {
-            add(SearchEntry(R.string.settings_show_onboarding, SettingsPage.Developer, R.string.settings_show_onboarding_hint))
-            add(SearchEntry(R.string.debug_stats, SettingsPage.Developer, R.string.debug_stats_hint))
-            add(SearchEntry(R.string.settings_show_recap, SettingsPage.Developer, R.string.settings_show_recap_hint))
+            val developer = SearchPlace(SettingsPage.Developer)
+            add(SearchEntry(R.string.settings_show_onboarding, developer, R.string.settings_show_onboarding_hint))
+            add(SearchEntry(R.string.debug_stats, developer, R.string.debug_stats_hint))
+            add(SearchEntry(R.string.settings_show_recap, developer, R.string.settings_show_recap_hint))
         }
     }
 }
@@ -510,6 +538,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val auth by vm.authState.collectAsStateWithLifecycle()
     val update by vm.availableUpdate.collectAsStateWithLifecycle()
     val recap by vm.featuredRecap.collectAsStateWithLifecycle()
+    val openedNewCategories by vm.openedNewCategories.collectAsStateWithLifecycle()
+    val newCategories = rememberNewCategories(openedNewCategories)
+    LaunchedEffect(page) { page?.takeIf { it.released != null }?.let { vm.markNewCategoryOpened(it.name) } }
     val scope = rememberCoroutineScope()
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
@@ -712,7 +743,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             }
                         }
                         update?.let { EnterInOrder { UpdateCard(it, shownVersion) { subPage = SettingsSubPage.Update } } }
-                        Home(settings) { page = it }
+                        Home(settings, newCategories) { page = it }
                     }
                     SettingsPage.Appearance -> AppearancePage(settings, vm) { subPage = it }
                     SettingsPage.Messages -> MessagesPage(settings, vm) { subPage = it }
@@ -763,23 +794,23 @@ private fun SearchPage(modifier: Modifier, colorful: Boolean, query: String, onQ
     val results = remember(query, resources) {
         fun text(res: Int) = SettingsSearch.plainTitle(resources.getString(res))
         val matching = SEARCH_INDEX.filter { e ->
-            SettingsSearch.matches(query, (listOfNotNull(e.title, e.hint, e.page.title) + e.also).map(::text))
+            SettingsSearch.matches(query, (listOfNotNull(e.title, e.hint, e.page.title, e.place.group) + e.also).map(::text))
         }
         // Pages first, as the place to look around; then titles matching the query, then entries
         // that only mention it.
         val (pages, settings) = matching.partition { it.key == null }
         val (named, mentioned) = settings.partition { SettingsSearch.matches(query, listOf(text(it.title))) }
-        // The subtitle says why a result matched: a page's summary, a setting's page, and for a
-        // setting found by another word, that word too.
+        // The subtitle says why a result matched: a page's summary, a setting's page and group, and
+        // for a setting found by another word, that word too.
         fun why(e: SearchEntry): String {
             if (e.key == null) {
                 val word = e.also.map(::text).firstOrNull { SettingsSearch.matches(query, listOf(it)) }
                 return listOfNotNull(text(e.page.summary), word).joinToString(" · ")
             }
-            val page = text(e.page.title)
-            if (e in named) return page
+            val place = listOfNotNull(e.page.title, e.place.group).joinToString(" › ") { text(it) }
+            if (SettingsSearch.matches(query, listOf(text(e.title), place))) return place
             val reason = (listOfNotNull(e.hint) + e.also).map(::text).firstOrNull { SettingsSearch.matches(query, listOf(it)) }
-            return if (reason == null) page else "$page · $reason"
+            return if (reason == null) place else "$place · $reason"
         }
         (pages + named + mentioned).map { SearchResult(it, text(it.title), why(it)) }
     }
@@ -954,7 +985,7 @@ private fun SearchField(modifier: Modifier, onClick: () -> Unit) {
 
 /** The categories, in their sections. */
 @Composable
-private fun Home(settings: Settings, open: (SettingsPage) -> Unit) {
+private fun Home(settings: Settings, newCategories: Set<SettingsPage>, open: (SettingsPage) -> Unit) {
     val colorful = settings.colorfulCategories
     val pages = SettingsPage.entries.filter { it.shown(settings) }
     SettingsSection.entries.forEach { section ->
@@ -962,7 +993,11 @@ private fun Home(settings: Settings, open: (SettingsPage) -> Unit) {
             pages.filter { it.section == section }.forEach { p ->
                 item {
                     ListItem(
-                        headlineContent = { Text(stringResource(p.title), fontWeight = FontWeight.Medium) },
+                        headlineContent = {
+                            val name = stringResource(p.title)
+                            if (p in newCategories) BadgedTitle(name, FontWeight.Medium) { NewBadge() }
+                            else Text(name, fontWeight = FontWeight.Medium)
+                        },
                         supportingContent = { Text(stringResource(p.summary)) },
                         leadingContent = { CategoryIcon(p.icon(), p.hue.takeIf { colorful }) },
                         colors = transparentItem(),

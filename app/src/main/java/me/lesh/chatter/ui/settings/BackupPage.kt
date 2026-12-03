@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.settings
 
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.ListItem
@@ -14,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.BackupCheck
 import me.lesh.chatter.settings.SettingsBackup
@@ -33,6 +35,7 @@ internal fun BackupPage(vm: MainViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<Int?>(null) }
+    val lastBackupAt by vm.lastBackupAt.collectAsStateWithLifecycle()
     var pending by remember { mutableStateOf<SettingsBackup?>(null) }
     // Made and measured before the picker opens and written as it was: a file this phone could not
     // read back is no backup. Lost if Android rebuilds the screen meanwhile; then it is made and
@@ -54,6 +57,7 @@ internal fun BackupPage(vm: MainViewModel) {
                             ?: error("no output stream")
                     }.fold({ R.string.backup_exported }, { R.string.backup_failed })
                 }
+                if (status == R.string.backup_exported) vm.markBackupSaved()
             }
         }
     }
@@ -117,24 +121,50 @@ internal fun BackupPage(vm: MainViewModel) {
         }
     }
 
+    BackupGroup(
+        lastBackupAt = lastBackupAt,
+        status = status,
+        onSave = {
+            val bytes = vm.exportBackup().toByteArray()
+            if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
+                status = R.string.backup_too_large
+            } else {
+                exported = bytes
+                export.launch(backupFileName())
+            }
+        },
+        onOpen = { import.launch(arrayOf(BACKUP_MIME, "text/plain")) },
+    )
+}
+
+/**
+ * When the last backup was saved, then saving and restoring one. [lastBackupAt] is in epoch
+ * milliseconds, 0 without a backup and null until read; [status] says how the last step went.
+ */
+@Composable
+internal fun BackupGroup(lastBackupAt: Long?, status: Int?, onSave: () -> Unit, onOpen: () -> Unit) {
+    val context = LocalContext.current
     SettingsGroup {
+        item(R.string.backup_last) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.backup_last)) },
+                supportingContent = {
+                    Text(
+                        when (lastBackupAt) {
+                            null -> ""
+                            0L -> stringResource(R.string.backup_last_none)
+                            else -> DateUtils.formatDateTime(context, lastBackupAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+                        },
+                    )
+                },
+                colors = transparentItem(),
+            )
+        }
         item(R.string.backup_export) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.backup_export)) },
                 supportingContent = { Text(stringResource(R.string.backup_export_hint)) },
-                trailingContent = {
-                    OutlinedButton(onClick = {
-                        val bytes = vm.exportBackup().toByteArray()
-                        if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
-                            status = R.string.backup_too_large
-                        } else {
-                            exported = bytes
-                            export.launch(backupFileName())
-                        }
-                    }) {
-                        Text(stringResource(R.string.backup_save))
-                    }
-                },
+                trailingContent = { OutlinedButton(onClick = onSave) { Text(stringResource(R.string.backup_save)) } },
                 colors = transparentItem(),
             )
         }
@@ -142,11 +172,7 @@ internal fun BackupPage(vm: MainViewModel) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.backup_import)) },
                 supportingContent = { Text(stringResource(R.string.backup_import_hint)) },
-                trailingContent = {
-                    OutlinedButton(onClick = { import.launch(arrayOf(BACKUP_MIME, "text/plain")) }) {
-                        Text(stringResource(R.string.open))
-                    }
-                },
+                trailingContent = { OutlinedButton(onClick = onOpen) { Text(stringResource(R.string.open)) } },
                 colors = transparentItem(),
             )
         }

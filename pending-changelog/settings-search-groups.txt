@@ -1,0 +1,1 @@
+minor: See the group a setting is in when you search the settings

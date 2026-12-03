@@ -62,7 +62,7 @@ internal fun MessagesPage(settings: Settings, vm: MainViewModel, open: (Settings
         }
         item(R.string.settings_load_history) { SwitchItem(R.string.settings_load_history, settings.loadHistory, vm::setLoadHistory, R.string.settings_load_history_hint) }
     }
-    SettingsGroup(R.string.settings_group_controls) {
+    SettingsGroup(R.string.settings_group_controls, note = R.string.settings_tap_hint) {
         item(R.string.settings_message_tap) { TapActionPicker(R.string.settings_message_tap, settings.messageTap, vm::setMessageTap) }
         item(R.string.settings_name_tap) { TapActionPicker(R.string.settings_name_tap, settings.nameTap, vm::setNameTap) }
     }
@@ -100,10 +100,7 @@ internal fun MessagesPage(settings: Settings, vm: MainViewModel, open: (Settings
     }
 }
 
-/**
- * What a tap on a message or its name does. The hint points out that holding always opens the user
- * card, with blocking, reporting and moderating.
- */
+/** What a tap on a message or its name does. */
 @Composable
 private fun TapActionPicker(title: Int, selected: TapAction, onSelect: (TapAction) -> Unit) {
     ChoiceItem(
@@ -121,6 +118,5 @@ private fun TapActionPicker(title: Int, selected: TapAction, onSelect: (TapActio
             )
         },
         onPick = onSelect,
-        hint = R.string.settings_tap_hint,
     )
 }

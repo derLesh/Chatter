@@ -181,7 +181,7 @@ private fun LookStep(settings: Settings, vm: MainViewModel) {
         item {
             SwitchItem(
                 R.string.settings_message_dividers, settings.messageDividers,
-                vm::setMessageDividers, R.string.settings_message_dividers_hint,
+                vm::setMessageDividers,
             )
         }
         item {
@@ -220,7 +220,7 @@ private fun LinksStep(settings: Settings, vm: MainViewModel) {
     StepHeader(R.string.onboarding_links_title, R.string.onboarding_links_text) { StepIcon(ImageVector.vectorResource(R.drawable.ic_image)) }
     SettingsGroup {
         item {
-            SwitchItem(R.string.settings_inline_images, settings.inlineImages, vm::setInlineImages, R.string.settings_inline_images_hint)
+            SwitchItem(R.string.settings_inline_images, settings.inlineImages, vm::setInlineImages)
         }
         PostSite.entries.forEach { site ->
             item { SiteItem(site, site in settings.postSites) { vm.setPostSite(site, it) } }

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.ImageLinks
@@ -474,6 +475,20 @@ class SettingsRepository(
     suspend fun setRecapHiddenYear(year: Int) = store.edit { it[RECAP_HIDDEN_YEAR] = year }
 
     /**
+     * When the last backup was saved, in epoch milliseconds; 0 if none was. Not part of [Settings]:
+     * a restored backup must not bring its own date along.
+     */
+    val lastBackupAt: Flow<Long> = store.data.map { it[LAST_BACKUP_AT] ?: 0L }
+
+    suspend fun setLastBackupAt(millis: Long) = store.edit { it[LAST_BACKUP_AT] = millis }
+
+    /** The settings categories marked as new that were opened, which takes the mark off. */
+    val openedNewCategories: Flow<Set<String>> = store.data.map { it[OPENED_NEW_CATEGORIES].orEmpty() }
+
+    suspend fun addOpenedNewCategory(name: String) =
+        store.edit { it[OPENED_NEW_CATEGORIES] = it[OPENED_NEW_CATEGORIES].orEmpty() + name }
+
+    /**
      * How high the keyboard stood, upright and on its side, in px; 0 where it was not up yet. Not
      * part of [Settings]: it belongs to this phone and its keyboard, not to a backup.
      */
@@ -740,6 +755,8 @@ class SettingsRepository(
         val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
         val RECAP_OPENED_YEAR = intPreferencesKey("recap_opened_year")
         val RECAP_HIDDEN_YEAR = intPreferencesKey("recap_hidden_year")
+        val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        val OPENED_NEW_CATEGORIES = stringSetPreferencesKey("opened_new_categories")
         val KEYBOARD_UPRIGHT = intPreferencesKey("keyboard_height_upright")
         val KEYBOARD_SIDEWAYS = intPreferencesKey("keyboard_height_sideways")
         val AVAILABLE_UPDATE = stringPreferencesKey("available_update")

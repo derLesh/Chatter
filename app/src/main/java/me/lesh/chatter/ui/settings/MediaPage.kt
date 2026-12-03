@@ -36,12 +36,9 @@ import me.lesh.chatter.ui.SettingsSubPage
 /** Linked images and GIFs in the chat, how links are written, and where pictures sent go. */
 @Composable
 internal fun MediaPage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
-    SettingsGroup {
+    SettingsGroup(note = R.string.settings_media_note) {
         item(R.string.settings_inline_images) {
-            SwitchItem(
-                R.string.settings_inline_images, settings.inlineImages,
-                vm::setInlineImages, R.string.settings_inline_images_hint,
-            )
+            SwitchItem(R.string.settings_inline_images, settings.inlineImages, vm::setInlineImages)
         }
         item(R.string.settings_image_hosts) {
             ListItem(

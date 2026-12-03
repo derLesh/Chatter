@@ -31,7 +31,18 @@ data class StorageReport(
     /** The messages and snippets the user saved; part of [saved]. */
     val savedMessages: Long,
     val app: Long?,
-)
+) {
+    /** [saved] without the parts listed on their own, so nothing is counted twice. */
+    val otherSaved: Long? get() = saved?.let { (it - logs - savedMessages).coerceAtLeast(0) }
+
+    /** Null where a part is unknown, as a sum without it would be too small. */
+    val total: Long?
+        get() {
+            val other = otherSaved ?: return null
+            val app = app ?: return null
+            return images + emoteLists + botCommands + sevenTvNames + other + logs + savedMessages + app
+        }
+}
 
 /**
  * Measures what Chatter stores and clears what it can download again: the pictures, the emote and
