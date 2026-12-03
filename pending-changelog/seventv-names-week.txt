@@ -1,0 +1,1 @@
+patch: Drop a 7TV badge or paint from a name once 7TV has not confirmed it for a week

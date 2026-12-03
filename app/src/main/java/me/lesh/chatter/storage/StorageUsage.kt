@@ -55,6 +55,8 @@ class StorageUsage(
     private val keptEmoteLists: EmoteListFiles,
     private val botCommands: BotCommands,
     private val badges: BadgeRepository,
+    /** Has 7TV tell again who wears what, which it does once per connection. */
+    private val askSevenTvAgain: () -> Unit,
 ) {
     suspend fun measure(): StorageReport = withContext(Dispatchers.IO) {
         // An app may ask about itself without a permission.
@@ -84,6 +86,7 @@ class StorageUsage(
         keptEmoteLists.clear()
         botCommands.forget()
         badges.forgetCosmetics()
+        askSevenTvAgain()
         // Pictures of the look back at the year that were shared, and a photo left by the camera app.
         PICTURE_DIRS.forEach { context.cacheDir.resolve(it).deleteRecursively() }
     }

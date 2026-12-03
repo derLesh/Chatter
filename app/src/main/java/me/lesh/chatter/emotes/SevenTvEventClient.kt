@@ -7,25 +7,28 @@ import me.lesh.chatter.net.SevenTvActiveEmote
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -87,6 +90,8 @@ sealed interface SevenTvEvent {
  * id; cosmetics are subscribed per Twitch channel, like Chatterino does.
  */
 data class SevenTvSubscription(val type: String, val condition: Map<String, String>) {
+    val isOfChannel: Boolean get() = condition["ctx"] == "channel"
+
     companion object {
         fun ofObject(type: String, id: String) = SevenTvSubscription(type, mapOf("object_id" to id))
 
@@ -105,7 +110,7 @@ data class SevenTvSubscription(val type: String, val condition: Map<String, Stri
  * [startWatchdog] reconnects after two missed heartbeats, like the chat's watchdog.
  */
 class SevenTvEventClient(
-    private val http: OkHttpClient,
+    private val sockets: WebSocket.Factory,
     private val scope: CoroutineScope,
     /** What the phone and app are doing, for the log when the connection drops. */
     private val situation: () -> String = { "" },
@@ -120,6 +125,13 @@ class SevenTvEventClient(
     private var watchdogJob: Job? = null
     private var subscriptions: Set<SevenTvSubscription> = emptySet()
 
+    /** Those of [subscriptions] the current connection has; fewer where 7TV's limit is lower. */
+    private var subscribed: Set<SevenTvSubscription> = emptySet()
+    private var subscriptionLimit = Int.MAX_VALUE
+
+    /** Subscriptions sent on the current connection that 7TV has not confirmed yet. */
+    private var unconfirmed = 0
+
     /** The heartbeat interval from the last hello; a default until then. */
     @Volatile private var heartbeatMs = DEFAULT_HEARTBEAT_MS
     @Volatile private var lastActivity = 0L
@@ -127,22 +139,20 @@ class SevenTvEventClient(
     /** Retrying without a network cannot succeed; see [setNetwork]. */
     private var networkUp = true
 
-    /** Whether a connection since [start] got a hello, which makes the next one a reconnect. */
-    private var helloSinceStart = false
+    /** Unbounded, since 7TV says most things once per connection: a dropped one stays missing. */
+    private val _events = Channel<SevenTvEvent>(Channel.UNLIMITED)
+    /** For one collector. */
+    val events: Flow<SevenTvEvent> = _events.receiveAsFlow()
 
-    private val _events = MutableSharedFlow<SevenTvEvent>(extraBufferCapacity = 32)
-    val events: SharedFlow<SevenTvEvent> = _events
-
-    private val _reconnected = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _timesSubscribed = MutableStateFlow(0)
     /**
-     * A lost connection came back. Changes in between were not pushed, so the emote sets should be
-     * reloaded.
+     * Goes up whenever 7TV has confirmed every subscription: on each connection, and after new ones. It
+     * pushes nothing from before, so what changed until then has to be asked for.
      */
-    val reconnected: SharedFlow<Unit> = _reconnected
+    val timesSubscribed: StateFlow<Int> = _timesSubscribed
 
     fun start() = synchronized(lock) {
         wanted = true
-        helloSinceStart = false
         if (socket == null && networkUp && subscriptions.isNotEmpty()) open()
     }
 
@@ -182,7 +192,21 @@ class SevenTvEventClient(
         }
     }
 
-    /** Replaces the subscriptions; only the difference is sent. */
+    /**
+     * Starts the connection over, for 7TV to tell everything again: it says who wears what only once
+     * per connection.
+     */
+    fun startOver() = synchronized(lock) {
+        if (socket == null) return@synchronized
+        AppLog.i(TAG, "Starting over")
+        closeSocket()
+        open()
+    }
+
+    /**
+     * Replaces the subscriptions; only the difference is sent. Leaving a channel's badges and paints
+     * takes a new connection: 7TV goes on sending them after an unsubscribe.
+     */
     fun setSubscriptions(new: Set<SevenTvSubscription>) = synchronized(lock) {
         val old = subscriptions
         subscriptions = new
@@ -192,19 +216,30 @@ class SevenTvEventClient(
             // With 7TV switched off a socket would only bring heartbeats.
             closeSocket()
         } else if (ws != null && ready) {
-            (old - new).forEach { ws.send(subscriptionMessage(36, it)) }
-            (new - old).forEach { ws.send(subscriptionMessage(35, it)) }
+            val next = fitting(new, subscriptionLimit)
+            val dropped = subscribed - next
+            if (dropped.any { it.isOfChannel }) return@synchronized startOver()
+            dropped.forEach { ws.send(subscriptionMessage(36, it)) }
+            subscribe(ws, next - subscribed)
+            subscribed = next
         } else if (wanted && networkUp && socket == null && reconnectJob?.isActive != true) {
             // During a reconnect's wait the job opens it; doing it here would skip the backoff.
             open()
         }
     }
 
+    private fun subscribe(ws: WebSocket, added: Set<SevenTvSubscription>) {
+        unconfirmed += added.size
+        added.forEach { ws.send(subscriptionMessage(35, it)) }
+    }
+
     private fun open() {
         AppLog.i(TAG, "Connecting to 7TV events")
         ready = false
+        connectedAt = 0L
+        unconfirmed = 0
         lastActivity = System.currentTimeMillis()
-        val ws = http.newWebSocket(Request.Builder().url("wss://events.7tv.io/v3").build(), Listener())
+        val ws = sockets.newWebSocket(Request.Builder().url("wss://events.7tv.io/v3").build(), Listener())
         socket = ws
         startWatchdog(ws)
     }
@@ -221,8 +256,7 @@ class SevenTvEventClient(
                 val limit = 2 * heartbeatMs
                 val silence = System.currentTimeMillis() - lastActivity
                 if (silence >= limit) {
-                    lost("no heartbeat for ${silence / 1000} s")
-                    synchronized(lock) { if (socket === ws) scheduleReconnect() }
+                    lost(ws, "no heartbeat for ${silence / 1000} s")
                     break
                 }
                 delay(limit - silence)
@@ -230,13 +264,10 @@ class SevenTvEventClient(
         }
     }
 
-    private fun scheduleReconnect() = synchronized(lock) {
-        socket?.cancel()
-        socket = null
-        ready = false
-        watchdogJob?.cancel()
+    /** Only under [lock]. */
+    private fun scheduleReconnect() {
         // setNetwork reconnects once the network is back.
-        if (!wanted || !networkUp || reconnectJob?.isActive == true) return@synchronized
+        if (!wanted || !networkUp || reconnectJob?.isActive == true) return
         val delayMs = (1000L shl attempt.coerceAtMost(6)).coerceAtMost(60_000L) + Random.nextLong(0, 1000)
         attempt++
         AppLog.i(TAG, "Trying again in ${delayMs / 1000} s (attempt $attempt)")
@@ -252,10 +283,22 @@ class SevenTvEventClient(
         }
     }
 
-    private fun lost(why: String, error: Throwable? = null) {
-        val held = if (connectedAt > 0) "after ${(System.currentTimeMillis() - connectedAt) / 1000} s connected" else "before it greeted us"
-        connectedAt = 0L
-        AppLog.w(TAG, "Connection lost: $why, $held", error)
+    /** [ws] is over; another is tried after a while. Nothing happens if [ws] was already replaced or closed on purpose. */
+    private fun lost(ws: WebSocket, why: String, error: Throwable? = null) {
+        synchronized(lock) {
+            if (socket !== ws) return
+            val connectedMs = connectedAt.takeIf { it > 0 }?.let { System.currentTimeMillis() - it }
+            val held = if (connectedMs != null) "after ${connectedMs / 1000} s connected" else "before it greeted us"
+            AppLog.w(TAG, "Connection lost: $why, $held", error)
+            // Not on the hello: a connection 7TV drops right after it would be tried again every second.
+            if (connectedMs != null && connectedMs >= STABLE_AFTER_MS) attempt = 0
+            ws.cancel()
+            socket = null
+            ready = false
+            connectedAt = 0L
+            watchdogJob?.cancel()
+            scheduleReconnect()
+        }
         AppLog.i(TAG, "Situation: ${situation()}")
     }
 
@@ -266,41 +309,37 @@ class SevenTvEventClient(
             if (!isCurrent(webSocket)) return
             lastActivity = System.currentTimeMillis()
             val msg = runCatching { AppJson.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
-            when (msg["op"]?.jsonPrimitive?.int) {
+            when ((msg["op"] as? JsonPrimitive)?.intOrNull) {
                 1 -> synchronized(lock) { // hello: (re)send all subscriptions
+                    if (socket !== webSocket) return
                     heartbeatMs = heartbeatInterval(msg)
                     connectedAt = System.currentTimeMillis()
                     AppLog.i(TAG, "Connected, heartbeat every ${heartbeatMs / 1000} s, subscribing to ${subscriptions.size}")
                     ready = true
-                    attempt = 0
-                    subscriptions.forEach { webSocket.send(subscriptionMessage(35, it)) }
-                    if (helloSinceStart) _reconnected.tryEmit(Unit)
-                    helloSinceStart = true
+                    subscriptionLimit = subscriptionLimit(msg)
+                    subscribed = fitting(subscriptions, subscriptionLimit)
+                    subscribe(webSocket, subscribed)
                 }
-                0 -> msg["d"]?.jsonObject?.let { parseDispatch(it) }?.let {
+                0 -> dispatched(msg)?.let {
                     AppLog.d(TAG, describe(it))
-                    _events.tryEmit(it)
+                    _events.trySend(it)
                 }
                 2 -> AppLog.v(TAG, "Heartbeat")
-                4, 7 -> { // reconnect requested / end of stream
-                    lost("7TV asked to reconnect (op ${msg["op"]})")
-                    webSocket.close(1000, null)
-                    scheduleReconnect()
+                5 -> if (confirmsSubscription(msg)) synchronized(lock) {
+                    if (socket === webSocket && unconfirmed > 0 && --unconfirmed == 0) _timesSubscribed.value++
                 }
+                // Reconnect requested, end of stream.
+                4, 7 -> lost(webSocket, "7TV asked to reconnect (op ${msg["op"]})")
             }
         }
 
-        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            if (!isCurrent(webSocket)) return
-            lost("7TV closed it (code $code${reason.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()})")
-            scheduleReconnect()
+        // Not onClosed, which only comes once Chatter closes its side too.
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            lost(webSocket, "7TV closed it (code $code${reason.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()})")
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            // A socket closed on purpose fails with "Canceled"; only the current one is news.
-            if (!isCurrent(webSocket)) return
-            lost("it failed${response?.let { " (HTTP ${it.code})" }.orEmpty()}", t)
-            scheduleReconnect()
+            lost(webSocket, "it failed${response?.let { " (HTTP ${it.code})" }.orEmpty()}", t)
         }
     }
 
@@ -324,6 +363,9 @@ class SevenTvEventClient(
             }
         }
 
+        /** A connection held this long was a working one; the next loss starts the waits over. */
+        private const val STABLE_AFTER_MS = 60_000L
+
         /** 7TV's interval so far, used until the hello says otherwise. */
         private const val DEFAULT_HEARTBEAT_MS = 30_000L
 
@@ -332,8 +374,35 @@ class SevenTvEventClient(
          * watchdog spin and a huge value cannot disable it. Internal for tests.
          */
         internal fun heartbeatInterval(hello: JsonObject): Long =
-            (hello["d"] as? JsonObject)?.get("heartbeat_interval")?.jsonPrimitive?.longOrNull
+            ((hello["d"] as? JsonObject)?.get("heartbeat_interval") as? JsonPrimitive)?.longOrNull
                 ?.coerceIn(5_000L, 5 * 60_000L) ?: DEFAULT_HEARTBEAT_MS
+
+        /** How many subscriptions a connection may have, from a hello (op 1); -1 means any number. */
+        private fun subscriptionLimit(hello: JsonObject): Int =
+            ((hello["d"] as? JsonObject)?.get("subscription_limit") as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 } ?: Int.MAX_VALUE
+
+        /** Whether an ack (op 5) is for a subscription; 7TV confirms an unsubscribe the same way. */
+        private fun confirmsSubscription(ack: JsonObject): Boolean =
+            ((ack["d"] as? JsonObject)?.get("command") as? JsonPrimitive)?.contentOrNull == "SUBSCRIBE"
+
+        /**
+         * As many of [subscriptions] as [limit] allows, since 7TV ends a connection that asks for more.
+         * Emotes come first. A channel's badges and paints count one more than they are: 7TV adds a
+         * subscription of its own. Internal for tests.
+         */
+        internal fun fitting(subscriptions: Set<SevenTvSubscription>, limit: Int): Set<SevenTvSubscription> {
+            val (ofChannels, ofObjects) = subscriptions.partition { it.isOfChannel }
+            val fitting = ofObjects.take(limit).toMutableSet()
+            var left = limit - fitting.size
+            // In a fixed order, so the same channels stay in.
+            ofChannels.groupBy { it.condition.getValue("id") }.toSortedMap().values.forEach { channel ->
+                if (channel.size < left) {
+                    fitting += channel
+                    left -= channel.size + 1
+                }
+            }
+            return fitting
+        }
 
         /** The kinds 7TV gives its cosmetics, as Chatter draws them. */
         private val COSMETICS = mapOf("BADGE" to SevenTvEvent.Cosmetic.Badge, "PAINT" to SevenTvEvent.Cosmetic.Paint)
@@ -345,6 +414,15 @@ class SevenTvEventClient(
                 putJsonObject("condition") { subscription.condition.forEach { (k, v) -> put(k, v) } }
             }
         }.toString()
+
+        /**
+         * The event in a dispatch (op 0), or null for one that cannot be read. Thrown out of the
+         * listener, that would end the connection. Internal for tests.
+         */
+        internal fun dispatched(msg: JsonObject): SevenTvEvent? =
+            runCatching { (msg["d"] as? JsonObject)?.let(::parseDispatch) }
+                .onFailure { AppLog.w(TAG, "An event could not be read (${it.javaClass.simpleName})") }
+                .getOrNull()
 
         /** Parses the `d` object of a dispatch (op 0). Internal for tests. */
         internal fun parseDispatch(d: JsonObject): SevenTvEvent? {

@@ -3,8 +3,10 @@ package me.lesh.chatter.net
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SevenTvAnswersTest {
@@ -32,6 +34,23 @@ class SevenTvAnswersTest {
         assertEquals("ME", wearer("""{"activePaintId":null,"activeBadgeId":"BADGE"}"""))
         assertNull(wearer("""{"activePaintId":null,"activeBadgeId":null}"""))
         assertNull(SevenTvAnswers.wearerId(SevenTvAnswers.gql("""{"data":{"users":{"userByConnection":null}}}""")))
+    }
+
+    @Test
+    fun theActiveSetsAreReadInTheOrderAskedFor() {
+        val states = SevenTvAnswers.activeSets(
+            SevenTvAnswers.gql(
+                """{"data":{"users":{"c0":{"style":{"activeEmoteSet":{"id":"SET","updatedAt":"2026-12-03T01:46:04.369+00:00"}}},
+                    "c1":null,"c2":{"style":{"activeEmoteSet":null}}}}}""",
+            ),
+            listOf("1", "2", "3"),
+        )
+        assertEquals(
+            mapOf("1" to SevenTvSetState("SET", "2026-12-03T01:46:04.369+00:00"), "2" to SevenTvSetState(null, null), "3" to SevenTvSetState(null, null)),
+            states,
+        )
+        val refused = SevenTvAnswers.gql("""{"data":null,"errors":[{"message":"Query is too complex."}]}""")
+        assertThrows(HttpException::class.java) { SevenTvAnswers.activeSets(refused, listOf("1")) }
     }
 
     @Test
@@ -85,7 +104,12 @@ class SevenTvAnswersTest {
 
     @Test
     fun meIsTheUserIdOrNullWhenNotLoggedIn() {
-        assertEquals("ME", SevenTvAnswers.me(SevenTvAnswers.gql("""{"data":{"users":{"me":{"id":"ME"}}}}""")))
+        val me = SevenTvAnswers.me(
+            SevenTvAnswers.gql("""{"data":{"users":{"me":{"id":"ME","connections":[{"platform":"KICK","platformId":"111"},{"platform":"TWITCH","platformId":"222"}]}}}}"""),
+        )!!
+        assertEquals("ME", me.id)
+        assertTrue(me.isOf("222"))
+        assertFalse("a Kick id is not a Twitch id", me.isOf("111"))
         assertNull(SevenTvAnswers.me(SevenTvAnswers.gql("""{"data":{"users":{"me":null}}}""")))
         assertNull(SevenTvAnswers.me(SevenTvAnswers.gql("""{"data":null}""")))
     }

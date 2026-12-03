@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -60,6 +61,12 @@ data class SevenTvConnections(val connections: List<SevenTvConnection> = emptyLi
 /** [platform] is "TWITCH", "KICK", "DISCORD" or "GOOGLE". */
 @Serializable
 data class SevenTvConnection(val platform: String = "", val platformId: String = "")
+
+/** The 7TV account of a login. */
+@Serializable
+data class SevenTvMe(val id: String = "", val connections: List<SevenTvConnection> = emptyList()) {
+    fun isOf(twitchUserId: String) = connections.any { it.platform == "TWITCH" && it.platformId == twitchUserId }
+}
 
 @Serializable
 private data class ChannelData(val users: ChannelUsers? = null)
@@ -124,10 +131,22 @@ interface SevenTvPresenceApi {
 }
 
 /**
+ * A channel's active 7TV emote set and when it was last changed, as 7TV writes the time; both null for
+ * a channel without one.
+ */
+data class SevenTvSetState(val setId: String?, val updatedAt: String?)
+
+/** Whether emote sets changed, without loading them; an interface for the tests. */
+interface SevenTvSetApi {
+    /** The active set of each of the Twitch channels [channelIds]. */
+    suspend fun activeSets(channelIds: Collection<String>): Map<String, SevenTvSetState>
+}
+
+/**
  * 7TV's API for what needs more than the emote lists in [ThirdPartyApi]: an emote of its own, who
  * may edit a channel's emotes, the login, and changing the emotes of a set.
  */
-class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi {
+class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSetApi {
     /** OkHttp would follow the login's redirect to Twitch; the app opens that in the WebView instead. */
     private val noRedirects = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
@@ -140,6 +159,12 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi {
      */
     suspend fun channel(channelId: String): SevenTvChannel? =
         SevenTvAnswers.channel(gql(null, CHANNEL, buildJsonObject { put("id", channelId) }))
+
+    override suspend fun activeSets(channelIds: Collection<String>): Map<String, SevenTvSetState> =
+        channelIds.chunked(SETS_PER_QUERY).fold(emptyMap()) { states, ids ->
+            val variables = buildJsonObject { ids.forEachIndexed { i, id -> put("c$i", id) } }
+            states + SevenTvAnswers.activeSets(retryTransient("7TV set states") { gql(null, activeSetsQuery(ids.size), variables) }, ids)
+        }
 
     override suspend fun wearerId(twitchUserId: String): String? =
         SevenTvAnswers.wearerId(gql(null, WEARER, buildJsonObject { put("id", twitchUserId) }))
@@ -181,8 +206,9 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi {
         http.send("POST", "$V4/auth/logout", mapOf("Authorization" to "Bearer $token"))
     }
 
-    /** The 7TV user id [token] belongs to, or null if 7TV no longer accepts it. */
-    suspend fun me(token: String): String? = SevenTvAnswers.me(gql(token, "query Me { users { me { id } } }", JsonObject(emptyMap())))
+    /** The 7TV account [token] belongs to, or null if 7TV no longer accepts it. */
+    suspend fun me(token: String): SevenTvMe? =
+        SevenTvAnswers.me(gql(token, "query Me { users { me { id connections { platform platformId } } } }", JsonObject(emptyMap())))
 
     /** Adds the emote [emoteId] to the set [setId] under [alias]. */
     suspend fun addEmote(token: String, setId: String, emoteId: String, alias: String): SevenTvEditResult =
@@ -263,6 +289,18 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi {
         const val V4 = "https://api.7tv.app/v4"
 
         const val PRESENCE_IN_CHANNEL = 1
+
+        /** 7TV refuses a query too complex for it, which is at about 80 channels. */
+        const val SETS_PER_QUERY = 50
+
+        /** One query for all channels, each under the name of its variable. */
+        fun activeSetsQuery(channels: Int): String {
+            val names = List(channels) { "c$it" }
+            return names.joinToString(" ", prefix = "query ActiveSets(", postfix = ") ") { "${'$'}$it: String!" } +
+                names.joinToString(" ", prefix = "{ users { ", postfix = " } }") {
+                    "$it: userByConnection(platform: TWITCH, platformId: ${'$'}$it) { style { activeEmoteSet { id updatedAt } } }"
+                }
+        }
 
         val WEARER = """
             query Wearer(${'$'}id: String!) {
@@ -362,6 +400,17 @@ internal object SevenTvAnswers {
     fun wearerId(answer: GqlAnswer): String? =
         channel(answer)?.takeIf { it.style?.activePaintId != null || it.style?.activeBadgeId != null }?.id
 
+    /** Throws on an error, like [channel]. The answer names the channels c0, c1, … in the order of [channelIds]. */
+    fun activeSets(answer: GqlAnswer, channelIds: List<String>): Map<String, SevenTvSetState> {
+        answer.errors.firstOrNull()?.let { throw HttpException(it.status ?: 200, it.message) }
+        val users = (answer.data as? JsonObject)?.get("users") as? JsonObject ?: throw HttpException(200, "No users")
+        return channelIds.withIndex().associate { (i, id) ->
+            val set = ((users["c$i"] as? JsonObject)?.get("style") as? JsonObject)?.get("activeEmoteSet") as? JsonObject
+            fun text(key: String) = (set?.get(key) as? JsonPrimitive)?.contentOrNull
+            id to SevenTvSetState(text("id"), text("updatedAt"))
+        }
+    }
+
     /** Throws on an error, like [channel]. */
     fun ownedSets(answer: GqlAnswer): List<SevenTvOwnedSet>? {
         answer.errors.firstOrNull()?.let { throw HttpException(it.status ?: 200, it.message) }
@@ -369,10 +418,9 @@ internal object SevenTvAnswers {
         return AppJson.decodeFromJsonElement(SetsData.serializer(), data).users?.userByConnection?.ownedEmoteSets
     }
 
-    fun me(answer: GqlAnswer): String? =
-        ((answer.data as? JsonObject)?.get("users") as? JsonObject)?.get("me")?.let { me ->
-            (me as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
-        }
+    fun me(answer: GqlAnswer): SevenTvMe? =
+        (((answer.data as? JsonObject)?.get("users") as? JsonObject)?.get("me") as? JsonObject)
+            ?.let { AppJson.decodeFromJsonElement(SevenTvMe.serializer(), it) }?.takeIf { it.id.isNotEmpty() }
 
     fun editResult(answer: GqlAnswer): SevenTvEditResult {
         val error = answer.errors.firstOrNull() ?: return SevenTvEditResult.Done

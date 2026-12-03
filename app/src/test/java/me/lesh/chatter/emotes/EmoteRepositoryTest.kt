@@ -10,6 +10,8 @@ import me.lesh.chatter.net.HelixEmote
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvActiveEmote
+import me.lesh.chatter.net.SevenTvSetApi
+import me.lesh.chatter.net.SevenTvSetState
 import me.lesh.chatter.net.SevenTvEmoteData
 import me.lesh.chatter.net.SevenTvEmoteSet
 import me.lesh.chatter.net.SevenTvHost
@@ -75,7 +77,10 @@ class EmoteRepositoryTest {
 
         override suspend fun sevenTvGlobal() = answer(sevenTv) { SevenTvEmoteSet("global", it.toSevenTv()) }
 
+        var sevenTvChannelCalls = 0
+
         override suspend fun sevenTvChannel(channelId: String): SevenTvUser {
+            sevenTvChannelCalls++
             val names = sevenTv
             sevenTvGate?.await()
             return sevenTvUser(channelId, names)
@@ -186,7 +191,7 @@ class EmoteRepositoryTest {
         providers.bttv = listOf("susge")
         emotes.refreshChannel(channel)
 
-        assertEquals("all three asked again", calls + 3, providers.calls)
+        assertEquals("FFZ and BTTV asked again", calls + 2, providers.calls)
         assertEquals(EmoteProvider.Bttv, emotes.lookup(channel, "susge")?.provider)
     }
 
@@ -204,7 +209,115 @@ class EmoteRepositoryTest {
 
         emotes.refreshChannel(channel)
 
-        assertEquals("all three asked again", calls + 3, providers.calls)
+        assertEquals("FFZ and BTTV asked again", calls + 2, providers.calls)
+    }
+
+    /** What 7TV says about the sets, changed by the tests; null while it does not answer. */
+    private class FakeSets : SevenTvSetApi {
+        var updatedAt: String? = "1"
+        val asked = mutableListOf<List<String>>()
+
+        var onAsked: () -> Unit = {}
+
+        override suspend fun activeSets(channelIds: Collection<String>): Map<String, SevenTvSetState> {
+            asked += channelIds.toList()
+            onAsked()
+            val at = updatedAt ?: throw IOException("7TV is down")
+            return channelIds.associateWith { SevenTvSetState("set-$it", at) }
+        }
+    }
+
+    @Test
+    fun onlyAChangedSevenTvSetIsOutdated() = runTest {
+        val sets = FakeSets()
+        val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        emotes.loadChannel(channel, userId = null)
+        emotes.loadChannel("2", userId = null)
+        assertEquals(emptySet<String>(), emotes.outdatedSevenTv()?.keys)
+        assertEquals("one question for both", setOf(channel, "2"), sets.asked.last().toSet())
+
+        sets.updatedAt = "2"
+        emotes.refreshSevenTv("2")
+        assertEquals(setOf(channel), emotes.outdatedSevenTv()?.keys)
+
+        emotes.refreshSevenTv(channel)
+        assertEquals(emptySet<String>(), emotes.outdatedSevenTv()?.keys)
+    }
+
+    /** Read after the emotes, the new state would hide for good that they are the old ones. */
+    @Test
+    fun theStateOfASetIsReadBeforeItsEmotes() = runTest {
+        val sets = FakeSets()
+        val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        var emotesAskedBefore = -1
+        sets.onAsked = { emotesAskedBefore = providers.sevenTvChannelCalls }
+        emotes.loadChannel(channel, userId = null)
+        assertEquals(0, emotesAskedBefore)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aStateJustAskedForIsNotAskedForAgain() = runTest {
+        val sets = FakeSets()
+        val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        emotes.loadChannel(channel, userId = null)
+        sets.updatedAt = "2"
+        val outdated = emotes.outdatedSevenTv()!!
+        sets.asked.clear()
+
+        emotes.refreshSevenTv(channel, outdated[channel])
+
+        assertTrue(sets.asked.isEmpty())
+        assertEquals(emptySet<String>(), emotes.outdatedSevenTv()?.keys)
+    }
+
+    @Test
+    fun aStateOfAnotherSetThanTheOneLoadedDoesNotCount() = runTest {
+        val sets = FakeSets()
+        val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        // Switched between the two answers.
+        providers.sharedSevenTvSet = true
+        emotes.loadChannel(channel, userId = null)
+        assertEquals(setOf(channel), emotes.outdatedSevenTv()?.keys)
+    }
+
+    @Test
+    fun globalEmotesAskedForTwiceAtOnceAreLoadedOnce() = runTest {
+        launch { emotes.loadGlobal() }
+        launch { emotes.loadGlobal() }
+        runCurrent()
+        assertEquals("FFZ, BTTV and 7TV", 3, providers.calls)
+    }
+
+    @Test
+    fun aSetWhoseStateWasNotToldIsOutdatedOnce() = runTest {
+        val sets = FakeSets().apply { updatedAt = null }
+        val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        providers.sevenTv = listOf("peepoHappy")
+        emotes.loadChannel(channel, userId = null)
+        assertEquals("its emotes are there all the same", EmoteProvider.SevenTv, emotes.lookup(channel, "peepoHappy")?.provider)
+        assertNull("no answer is not the same as no change", emotes.outdatedSevenTv())
+
+        sets.updatedAt = "1"
+        assertEquals(setOf(channel), emotes.outdatedSevenTv()?.keys)
+        emotes.refreshSevenTv(channel)
+        assertEquals(emptySet<String>(), emotes.outdatedSevenTv()?.keys)
+    }
+
+    @Test
+    fun sevenTvIsNotAskedAboutSetsWhileItIsOffOrTheChannelIsGone() = runTest {
+        val sets = FakeSets()
+        val emotes = EmoteRepository(twitch, providers, providersOn = { switchedOn }, sevenTvSetApi = sets) { clock }
+        emotes.loadChannel(channel, userId = null)
+        sets.asked.clear()
+
+        switchedOn = switchedOn - EmoteProvider.SevenTv
+        emotes.outdatedSevenTv()
+        switchedOn = EmoteProvider.entries.toSet()
+        emotes.removeChannel(channel)
+        emotes.outdatedSevenTv()
+
+        assertTrue(sets.asked.isEmpty())
     }
 
     @Test

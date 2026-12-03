@@ -385,7 +385,7 @@
     <string name="storage_bot_commands">Bot commands</string>
     <string name="storage_bot_commands_hint">For suggestions while typing</string>
     <string name="storage_seventv_names">7TV badges and paints</string>
-    <string name="storage_seventv_names_hint">Of chatters from the last 30 days</string>
+    <string name="storage_seventv_names_hint">Of chatters from the last 7 days</string>
     <string name="storage_saved">Your data</string>
     <string name="storage_saved_hint">Settings, channels, inbox and stats</string>
     <string name="storage_logs">Log and crashes</string>

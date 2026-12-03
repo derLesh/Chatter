@@ -567,6 +567,35 @@ class BadgeRepositoryTest {
     }
 
     @Test
+    fun paintsSwitchedOffLeaveThePhoneAndTheBadgesStay() {
+        val badges = started().apply { hearOf("42") }
+        badges.keepCosmetics()
+
+        badges.rememberPaints(false)
+        // Still on its way.
+        badges.hearOf("43")
+        badges.keepCosmetics()
+
+        assertNull(badges.paint("42"))
+        assertNull(badges.paint("43"))
+        assertEquals(emptyList<WornCosmetic>(), keptFile().read()!!.paintWearers)
+        assertEquals("7TV Subscriber", started().sevenTvBadgeOf("42")?.title)
+    }
+
+    @Test
+    fun badgesSwitchedOffAreNotHeardOfAnyMore() {
+        val badges = started().apply { hearOf("42") }
+        badges.rememberSevenTv(false)
+        badges.hearOf("43")
+        assertNull(badges.sevenTvBadgeOf("42"))
+        assertNull(badges.sevenTvBadgeOf("43"))
+
+        badges.rememberSevenTv(true)
+        badges.hearOf("43")
+        assertEquals("7TV Subscriber", badges.sevenTvBadgeOf("43")?.title)
+    }
+
+    @Test
     fun aMessageBuiltBeforeTheRestoreWaitsForIt() = runTest {
         started().apply { hearOf("42") }.keepCosmetics()
         val next = BadgeRepository(
@@ -592,9 +621,9 @@ class BadgeRepositoryTest {
     }
 
     @Test
-    fun whatSevenTvToldAMonthAgoIsForgotten() {
+    fun whatSevenTvToldAWeekAgoIsForgotten() {
         started().apply { hearOf("42") }.keepCosmetics()
-        clock += 29L * 24 * 60 * 60_000
+        clock += 6L * 24 * 60 * 60_000
         started().apply {
             assertEquals(paint, paint("42"))
             // Reading it is not hearing of it again, and neither is writing the file for someone else.
@@ -610,10 +639,10 @@ class BadgeRepositoryTest {
     }
 
     @Test
-    fun aMonthCountsWhileChatterKeepsRunningToo() {
+    fun aWeekCountsWhileChatterKeepsRunningToo() {
         val badges = started().apply { hearOf("42") }
         badges.keepCosmetics()
-        clock += 30L * 24 * 60 * 60_000
+        clock += 7L * 24 * 60 * 60_000
         assertNull(badges.paint("42"))
         assertNull(badges.sevenTvBadgeOf("42"))
 

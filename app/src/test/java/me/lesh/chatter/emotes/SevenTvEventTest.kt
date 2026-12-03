@@ -93,6 +93,17 @@ class SevenTvEventTest {
         assertEquals(NamePaint.Shadow(1f, 2f, 0.5f, 0xFF000000.toInt()), paint.shadows.single())
     }
 
+    /** 7TV names a single color as a gradient without stops. */
+    @Test
+    fun aPaintOfOneColorIsDrawnInIt() {
+        val event = parse(
+            """{"type":"cosmetic.create","body":{"object":{"kind":"PAINT","data":{
+              "id":"P3","function":"LINEAR_GRADIENT","color":-16776961,"stops":[],"shadows":[]}}}}""",
+        ) as SevenTvEvent.PaintCreated
+        assertEquals(listOf(0f to 0xFFFF0000.toInt(), 1f to 0xFFFF0000.toInt()), event.paint.stops.map { it.at to it.color })
+        assertEquals(0xFFFF0000.toInt(), event.paint.fallbackColor)
+    }
+
     @Test
     fun imagePaintsOnlyComeFromSevenTv() {
         fun image(url: String) = parse(
