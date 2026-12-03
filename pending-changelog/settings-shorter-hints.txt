@@ -1,0 +1,1 @@
+patch: Shorten the hints in the settings

@@ -45,7 +45,7 @@ import me.lesh.chatter.ui.chat.isWellKnownBadge
 @Composable
 internal fun EmotesPage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
     val hiddenBadges by vm.hiddenBadges.collectAsStateWithLifecycle()
-    SettingsGroup(R.string.settings_providers, hint = R.string.settings_providers_hint) {
+    SettingsGroup(R.string.settings_providers) {
         Provider.entries.forEach { provider ->
             item(provider.title) {
                 val hidden = provider.badges?.let { badges -> hiddenBadges.count { it.provider == badges } } ?: 0
@@ -161,7 +161,7 @@ private fun SevenTvExtras(settings: Settings, vm: MainViewModel) {
     if (!emotes && !badges) return
     SettingsGroup(R.string.settings_group_seventv_more) {
         if (emotes) {
-            item(R.string.settings_unlisted_7tv) { SwitchItem(R.string.settings_unlisted_7tv, settings.showUnlisted7tv, vm::setShowUnlisted7tv, R.string.settings_unlisted_7tv_hint) }
+            item(R.string.settings_unlisted_7tv) { SwitchItem(R.string.settings_unlisted_7tv, settings.showUnlisted7tv, vm::setShowUnlisted7tv) }
             item(R.string.settings_seventv_events) { SwitchItem(R.string.settings_seventv_events, settings.sevenTvEvents, vm::setSevenTvEvents, R.string.settings_seventv_events_hint) }
         }
         if (badges) {

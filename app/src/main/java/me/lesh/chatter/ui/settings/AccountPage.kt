@@ -101,6 +101,7 @@ fun AccountPage(
         onLogout = { loggingOutId = it.userId },
     )
     if (active.missingScopes.isNotEmpty()) MissingScopesCard(onReauthorize)
+    SettingsGroup { item(R.string.logout) { LogoutItem(active.name) { loggingOutId = active.userId } } }
 
     accounts.firstOrNull { it.userId == loggingOutId }?.let { target ->
         val last = accounts.size == 1
@@ -346,16 +347,25 @@ private fun AccountsGroup(
                 AddFace(onAdd, onAddWithToken)
             }
         }
-        item {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.logout)) },
-                supportingContent = { Text(active.name) },
-                leadingContent = { CategoryIcon(Icons.AutoMirrored.Filled.ExitToApp) },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { onLogout(active) },
-            )
-        }
     }
+}
+
+/** In a group of its own, so it is not hit while switching accounts. */
+@Composable
+internal fun LogoutItem(name: String, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.logout), color = MaterialTheme.colorScheme.error) },
+        supportingContent = { Text(name) },
+        leadingContent = {
+            CategoryIcon(
+                Icons.AutoMirrored.Filled.ExitToApp,
+                container = MaterialTheme.colorScheme.errorContainer,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        },
+        colors = transparentItem(),
+        modifier = Modifier.tileClickable(onClick = onClick),
+    )
 }
 
 /**

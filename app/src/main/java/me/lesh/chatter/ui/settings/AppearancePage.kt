@@ -91,7 +91,7 @@ internal fun AppearancePage(settings: Settings, vm: MainViewModel, open: (Settin
         item(R.string.settings_message_dividers) {
             SwitchItem(
                 R.string.settings_message_dividers, settings.messageDividers,
-                vm::setMessageDividers, R.string.settings_message_dividers_hint,
+                vm::setMessageDividers,
             )
         }
         item(R.string.settings_alternate_background) {

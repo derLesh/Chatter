@@ -133,7 +133,8 @@ after the push: get the subject right before committing.
   below. KDoc goes on types and on any function whose purpose is not obvious from its name.
 - **A new setting touches five places:** the `Settings` data class, a key and setter in
   `SettingsRepository`, a setter on `MainViewModel`, a row on its page in `ui/settings/`, and a line
-  in `SEARCH_INDEX` in `SettingsScreen` so the search finds it.
+  in `SEARCH_INDEX` in `SettingsScreen` so the search finds it. A new category also gets the day of
+  its release as `SettingsPage.released`, which marks it as new.
 - **Log through `AppLog`, names only marked.** It feeds the log under Settings → About → Log that
   users put into bug reports, and the last 5,000 lines are stored on the phone. Use `AppLog.v` for
   what happens many times a minute. A name goes in through `AppLog.channel`, `AppLog.user` or

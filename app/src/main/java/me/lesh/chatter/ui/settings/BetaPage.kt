@@ -1,10 +1,7 @@
 package me.lesh.chatter.ui.settings
 
 import android.os.Build
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.LoadingIndicator
@@ -14,7 +11,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -23,6 +19,7 @@ import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.ai.ModelState
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.BadgedTitle
 import me.lesh.chatter.ui.BetaBadge
 import me.lesh.chatter.ui.MainViewModel
 
@@ -63,14 +60,7 @@ internal fun BetaPage(settings: Settings, vm: MainViewModel) {
 @Composable
 internal fun BetaSwitchItem(res: Int, checked: Boolean, onChange: (Boolean) -> Unit, hint: Int, enabled: Boolean = true) {
     ListItem(
-        headlineContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // A long title wraps instead of squeezing the mark into a column of letters.
-                Text(stringResource(res), Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(8.dp))
-                BetaBadge()
-            }
-        },
+        headlineContent = { BadgedTitle(stringResource(res)) { BetaBadge() } },
         supportingContent = { Text(stringResource(hint)) },
         trailingContent = { SettingsSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
         colors = transparentItem(),
