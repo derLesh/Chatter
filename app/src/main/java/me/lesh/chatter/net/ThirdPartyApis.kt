@@ -1,5 +1,6 @@
 package me.lesh.chatter.net
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import okhttp3.OkHttpClient
@@ -134,7 +135,17 @@ data class FfzBadge(
 // ---- Recent messages (history) -----------------------------------------------
 
 @Serializable
-data class RecentMessages(val messages: List<String> = emptyList(), val error: JsonElement? = null)
+data class RecentMessages(
+    /** IRC lines, oldest first. */
+    val messages: List<String> = emptyList(),
+    val error: JsonElement? = null,
+    @SerialName("error_code") val errorCode: String? = null,
+) {
+    companion object {
+        /** The service does not read this channel right now, so [messages] may lack the newest. */
+        const val NOT_LISTENING = "channel_not_joined"
+    }
+}
 
 /**
  * What the emote repository needs from the three emote providers. An interface so the repository's
@@ -185,8 +196,10 @@ class ThirdPartyApi(private val http: OkHttpClient) : ThirdPartyEmoteApi, ThirdP
         retryTransient("FFZ badges") { lists.getJson("https://api.frankerfacez.com/v1/badges/ids") }
     override suspend fun ffzRoom(channelId: String): FfzRoom? = ffzChannel(channelId)
 
-    suspend fun recentMessages(channel: String, limit: Int): RecentMessages =
-        http.getJson("https://recent-messages.robotty.de/api/v2/recent-messages/$channel?limit=$limit")
+    /** The newest [limit] messages the service received, with [after] only those since then. */
+    suspend fun recentMessages(channel: String, limit: Int, after: Long? = null): RecentMessages = http.getJson(
+        "https://recent-messages.robotty.de/api/v2/recent-messages/$channel?limit=$limit" + after?.let { "&after=$it" }.orEmpty(),
+    )
 
     private companion object {
         const val LIST_READ_TIMEOUT_S = 10L

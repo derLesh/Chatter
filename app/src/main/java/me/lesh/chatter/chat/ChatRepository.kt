@@ -170,6 +170,15 @@ class ChatRepository(
         threads = threads,
     )
 
+    /** What the reconnects have to catch up on; see [MissedMessages]. */
+    private val missed = MissedMessages(
+        buffers, notices, worker,
+        messageLimit = { settings.value.messageLimit },
+        lastLive = incoming::lastLive,
+        fetch = thirdParty::recentMessages,
+        merge = { channel, lines -> mergeHistory(channel, lines, missedOnly = true) },
+    )
+
     private val _refused = MutableSharedFlow<Refusal>(extraBufferCapacity = 8)
     /** Messages of the user's that Twitch just refused, one event per refusal. */
     val refused: SharedFlow<Refusal> = _refused
@@ -308,14 +317,10 @@ class ChatRepository(
         scope.launch(worker) {
             var wasConnected = false
             var gapFill: Job? = null
-            // The newest live message per channel when the connection dropped. Read later, the first
-            // message after the reconnect would already have moved it past the gap.
-            var gapSince: Map<String, Long>? = null
             irc.state.collect { state ->
                 if (state != ConnectionState.Connected) {
                     gapFill?.cancel()
-                    // A drop during a gap fill keeps the older snapshot: that gap is not filled yet.
-                    if (wasConnected && gapSince == null) gapSince = buffers.channels().associateWith(incoming::lastLive)
+                    if (wasConnected) missed.connectionLost()
                 }
                 when (state) {
                     ConnectionState.Connected -> {
@@ -323,14 +328,14 @@ class ChatRepository(
                         val missing = historyMissing.toList().sortedBy(::priority)
                         if (missing.isNotEmpty()) scope.launch { reloadHistory(missing) }
                         if (wasConnected) {
+                            // Channels opened while the connection was down.
+                            missed.connectionLost()
+                            if (!settings.value.loadHistory) missed.clear()
+                            // A first load covers a channel where nothing was seen yet.
+                            missing.filterNot(missed::hadMessages).forEach(missed::forget)
                             // The channel on screen first.
-                            val channels = buffers.channels().filterNot(missing::contains).sortedBy(::priority)
-                            val since = channels.associateWith { gapSince?.get(it) ?: incoming.lastLive(it) }
-                            gapSince = since
-                            gapFill = scope.launch {
-                                fillGaps(since)
-                                withContext(worker) { if (gapSince === since) gapSince = null }
-                            }
+                            val channels = missed.channels().sortedBy(::priority)
+                            gapFill = scope.launch { fillGaps(channels) }
                         } else {
                             wasConnected = true
                             _connectionStatus.value = null
@@ -538,6 +543,7 @@ class ChatRepository(
         chatterRegistry.clear()
         rooms.clear()
         incoming.clear()
+        missed.clear()
         sharedChats.clear()
         threads.clear()
         pins.clear()
@@ -580,6 +586,7 @@ class ChatRepository(
             pins.forget(ch)
             loadedChannels.remove(ch)
             held.remove(ch)
+            missed.forget(ch)
             historyMissing.remove(ch)
             _unreadMentions.update { it - ch }
         }
@@ -696,74 +703,79 @@ class ChatRepository(
     }
 
     /**
-     * Loads recent messages from the recent-messages service and merges them by time. With [since],
-     * only messages after it (the gap after a reconnect).
+     * Loads recent messages from the recent-messages service and merges them by time. The gap after
+     * a reconnect is up to [missed].
      *
      * The service is often unavailable, and an empty channel looks broken, so a failed first load is
      * reported to [historyFailed] and tried again on the next connect. [announceHistory] put the
      * channel into [historyLoading]; it leaves it here, however the load ends.
      */
-    private suspend fun loadHistory(channel: String, since: Long? = null): List<ChatItem> {
-        val announce = since == null
+    private suspend fun loadHistory(channel: String) {
         try {
-            return fetchHistory(channel, since, announce)
+            fetchHistory(channel)
         } finally {
-            if (announce) _historyLoading.update { it - channel }
+            _historyLoading.update { it - channel }
         }
     }
 
-    private suspend fun fetchHistory(channel: String, since: Long?, announce: Boolean): List<ChatItem> {
-        if (!settings.value.loadHistory) return emptyList()
+    private suspend fun fetchHistory(channel: String) {
+        if (!settings.value.loadHistory) return
         val lines = try {
-            thirdParty.recentMessages(channel, 100).messages
+            thirdParty.recentMessages(channel, MissedMessages.FIRST_LOAD).messages
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AppLog.w(TAG, "History for ${AppLog.channel(channel)} failed: ${e.message}")
-            if (announce && channel in joinedChannels) {
+            if (channel in joinedChannels) {
                 historyMissing.add(channel)
                 _historyFailed.tryEmit(channel)
             }
-            return emptyList()
+            return
         }
-        if (announce) historyMissing.remove(channel)
-        val (fresh, partners) = withContext(worker) {
-            if (channel !in joinedChannels) return@withContext emptyList<ChatItem>() to emptyList<String>()
-            val self = auth.account?.login.orEmpty()
-            val current = filters
-            val (mentions, _, rules) = current
-            val items = lines.mapNotNull { line ->
-                val msg = IrcMessage.parse(line) ?: return@mapNotNull null
-                if (msg.command != "PRIVMSG" && msg.command != "USERNOTICE") return@mapNotNull null
-                builder.build(msg, self, rooms.id(channel), mentions, historical = true)
-                    ?.takeIf { (since == null || it.timestamp > since) && !current.hides(it) }
-                    ?.let { rules.apply(it) }
-                    ?.also { incoming.rememberChatter(channel, it) }
-            }
-            buffers.dropEchoesOf(channel, items.filter { it.isOwn })
-            val fresh = buffers.merge(channel, items)
-            AppLog.d(TAG, "Loaded ${items.size} recent message(s) for ${AppLog.channel(channel)}")
-            items.firstNotNullOfOrNull { it.rewardId }?.let { rewards.seen(it, rooms.id(channel)) }
-            pins.takeFromChat(channel)
-            // Old partner messages are marked like new ones. Whether a session is running is
-            // decided by live messages only.
-            fresh to sharedChats.unknown(items.mapNotNullTo(HashSet()) { it.sourceRoomId })
+        historyMissing.remove(channel)
+        withContext(worker) { mergeHistory(channel, lines, missedOnly = false) }
+    }
+
+    /**
+     * Adds what the recent-messages service sent to [channel] and returns what was not there yet.
+     * [missedOnly] leaves out what was trimmed from the chat, for after a reconnect. Worker only.
+     */
+    private fun mergeHistory(channel: String, lines: List<String>, missedOnly: Boolean): List<ChatItem> {
+        if (channel !in joinedChannels) return emptyList()
+        val self = auth.account?.login.orEmpty()
+        val current = filters
+        val (mentions, _, rules) = current
+        val built = lines.mapNotNull { line ->
+            val msg = IrcMessage.parse(line) ?: return@mapNotNull null
+            if (msg.command != "PRIVMSG" && msg.command != "USERNOTICE") return@mapNotNull null
+            builder.build(msg, self, rooms.id(channel), mentions, historical = true)
+                ?.takeIf { !current.hides(it) }
+                ?.let { rules.apply(it) }
+                ?.also { incoming.rememberChatter(channel, it) }
         }
-        describePartners(partners)
+        val items = if (missedOnly) buffers.neverIn(channel, built) else built
+        buffers.dropEchoesOf(channel, items.filter { it.isOwn })
+        val fresh = buffers.merge(channel, items)
+        AppLog.d(TAG, "Loaded ${items.size} recent message(s) for ${AppLog.channel(channel)}")
+        items.firstNotNullOfOrNull { it.rewardId }?.let { rewards.seen(it, rooms.id(channel)) }
+        scope.launch(worker) { pins.takeFromChat(channel) }
+        // Old partner messages are marked like new ones. Whether a session is running is
+        // decided by live messages only.
+        val partners = sharedChats.unknown(items.mapNotNullTo(HashSet()) { it.sourceRoomId })
+        if (partners.isNotEmpty()) scope.launch { describePartners(partners) }
         return fresh
     }
 
     /**
-     * Fetches what was said while the connection was down: per channel, what came after the newest
-     * live message before the drop ([since], in the order to load). Channels where something was
-     * missed are reported to [gapsFilled]; where nothing was, the reconnect leaves no trace.
+     * Fetches what was said in [channels] while the connection was down, in the order to load.
+     * Channels where something was missed are reported to [gapsFilled]; where nothing was, the
+     * reconnect leaves no trace.
      */
-    private suspend fun fillGaps(since: Map<String, Long>) {
+    private suspend fun fillGaps(channels: List<String>) {
         _connectionStatus.value = ChatStatus.LoadingMissed
-        if (settings.value.loadHistory) coroutineScope {
-            since.forEach { (channel, newestBefore) ->
+        coroutineScope {
+            channels.forEach { channel ->
                 launch {
-                    val fresh = loadHistory(channel, since = newestBefore)
-                    fresh.minOfOrNull { it.timestamp }?.let { _gapsFilled.tryEmit(GapFilled(channel, it)) }
+                    missed.fill(channel).minOfOrNull { it.timestamp }?.let { _gapsFilled.tryEmit(GapFilled(channel, it)) }
                 }
             }
         }

@@ -1,0 +1,266 @@
+package me.lesh.chatter.chat
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.irc.IrcMessage
+import me.lesh.chatter.net.RecentMessages
+import me.lesh.chatter.settings.Settings
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+/** What a reconnect loads, and when the chat says that something is missing. Times are in seconds. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MissedMessagesTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+    private val settings = MutableStateFlow(Settings(messageLimit = 2_000))
+    private val buffers = MessageBuffers(scope, dispatcher, settings)
+
+    private val builder = MessageBuilder(
+        object : EmoteSource {
+            override fun lookup(channelId: String?, word: String): Emote? = null
+            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
+        },
+        { _, _, _ -> emptyList() },
+    )
+
+    private val notices = object : ChatNotices {
+        override fun chatCleared() = ""
+        override fun timeout(name: String, seconds: Int) = ""
+        override fun ban(name: String) = ""
+        override fun notConfirmed() = ""
+        override fun messagesMissing() = "missing"
+        override fun messagesMaybeMissing() = "maybe missing"
+    }
+
+    /** Everything written per channel, as the history service has it; null while it is down. */
+    private var written: MutableMap<String, List<Int>>? = HashMap()
+    private var serviceError: String? = null
+    private val requests = mutableListOf<Triple<String, Int, Long?>>()
+    private val lastLive = HashMap<String, Long>()
+
+    private val missed = MissedMessages(
+        buffers, notices, dispatcher,
+        messageLimit = { settings.value.messageLimit },
+        lastLive = { lastLive[it] ?: 0L },
+        fetch = { channel, limit, after ->
+            requests += Triple(channel, limit, after)
+            val times = written?.get(channel).orEmpty().takeIf { written != null } ?: throw IOException("down")
+            RecentMessages(
+                times.filter { after == null || it * 1_000L > after }.takeLast(limit).map { line(channel, it) },
+                errorCode = serviceError,
+            )
+        },
+        merge = { channel, lines ->
+            buffers.merge(channel, buffers.neverIn(channel, lines.mapNotNull { build(it, historical = true) }))
+        },
+    )
+
+    private fun line(channel: String, at: Int) =
+        "@id=$channel-$at;tmi-sent-ts=${at * 1_000L};rm-received-ts=${at * 1_000L} :a!a@a.tmi.twitch.tv PRIVMSG #$channel :$at"
+
+    private fun build(line: String, historical: Boolean = false) =
+        builder.build(IrcMessage.parse(line)!!, "", null, MentionMatcher("", emptyList()), historical)
+
+    private fun live(channel: String, times: Iterable<Int>) = times.forEach { at ->
+        buffers.add(build(line(channel, at))!!)
+        lastLive[channel] = at * 1_000L
+    }
+
+    private fun TestScope.shown(page: String): List<String> {
+        val watcher = launch { buffers.messages(page).collect {} }
+        advanceUntilIdle()
+        return buffers.messages(page).value.map { it.text }.also { watcher.cancel() }
+    }
+
+    private fun texts(times: Iterable<Int>) = times.map(Int::toString)
+
+    @Test
+    fun aFilledGapLeavesNoLine() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..100)
+        missed.connectionLost()
+        written!!["a"] = (1..700).toList()
+        live("a", 701..702)
+
+        val fresh = missed.fill("a")
+
+        assertEquals(texts(101..700), fresh.map { it.text })
+        assertEquals(texts(1..702), shown("a"))
+        assertEquals("a few seconds before the last message", listOf(Triple("a", 800, 95_000L)), requests)
+    }
+
+    @Test
+    fun aGapThatIsTooLargeIsMarkedWhereItIs() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..100)
+        missed.connectionLost()
+        written!!["a"] = (1..1_000).toList()
+        live("a", 1_001..1_001)
+
+        missed.fill("a")
+
+        assertEquals(texts(1..100) + "missing" + texts(201..1_001), shown("a"))
+    }
+
+    @Test
+    fun anAnswerThatIsFullButReachesBackIsComplete() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..100)
+        missed.connectionLost()
+        // Exactly 800 after the overlap, the oldest of them from before the drop.
+        written!!["a"] = (1..895).toList()
+
+        missed.fill("a")
+
+        assertEquals(texts(1..895), shown("a"))
+    }
+
+    @Test
+    fun aFailedLoadOnlySaysThatSomethingMayBeMissing() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        written = null
+        live("a", 50..51)
+
+        assertTrue(missed.fill("a").isEmpty())
+
+        assertEquals(listOf("1", "2", "3", "maybe missing", "50", "51"), shown("a"))
+    }
+
+    @Test
+    fun aServiceThatDidNotListenMayLackTheNewest() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        serviceError = RecentMessages.NOT_LISTENING
+        written!!["a"] = listOf(1, 2, 3)
+
+        missed.fill("a")
+
+        assertEquals(listOf("1", "2", "3", "maybe missing"), shown("a"))
+    }
+
+    @Test
+    fun nothingWrittenMeanwhileLeavesNoTrace() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        written!!["a"] = listOf(1, 2, 3)
+
+        assertTrue(missed.fill("a").isEmpty())
+
+        assertEquals(listOf("1", "2", "3"), shown("a"))
+    }
+
+    @Test
+    fun aQuietChannelIsMarkedAtTheDropInACombinedChat() = runTest(dispatcher) {
+        buffers.setGroups(mapOf("group" to listOf("busy", "quiet")))
+        buffers.open("busy")
+        buffers.open("quiet")
+        live("quiet", 1..1)
+        live("busy", 2..9)
+        missed.connectionLost()
+        written!!["busy"] = (2..12).toList()
+        missed.fill("busy")
+        written = null
+
+        missed.fill("quiet")
+
+        assertEquals(texts(1..9) + "maybe missing" + texts(10..12), shown("group"))
+        assertEquals(listOf("1", "maybe missing"), shown("quiet"))
+    }
+
+    @Test
+    fun aSecondTryAtTheSameGapReplacesTheLine() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        written = null
+        repeat(2) {
+            missed.connectionLost()
+            missed.fill("a")
+        }
+        assertEquals("one line for one gap", listOf("1", "2", "3", "maybe missing"), shown("a"))
+
+        missed.connectionLost()
+        written = hashMapOf("a" to (1..5).toList())
+        missed.fill("a")
+
+        assertEquals(texts(1..5), shown("a"))
+    }
+
+    @Test
+    fun aDropWhileLoadingKeepsTheOlderGap() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        live("a", 10..11)
+        missed.connectionLost()
+        written!!["a"] = (1..15).toList()
+
+        missed.fill("a")
+
+        assertEquals(texts(1..15), shown("a"))
+    }
+
+    @Test
+    fun aSmallMessageLimitAsksForNoMoreThanFits() = runTest(dispatcher) {
+        settings.value = Settings(messageLimit = 200)
+        buffers.open("a")
+        live("a", 1..300)
+        missed.connectionLost()
+        written!!["a"] = (1..1_000).toList()
+
+        missed.fill("a")
+
+        assertEquals(200, requests.single().second)
+        assertEquals("all from before the gap is trimmed, so no line at the top", texts(801..1_000), shown("a"))
+    }
+
+    @Test
+    fun trimmedMessagesDoNotCountAsMissed() = runTest(dispatcher) {
+        settings.value = Settings(messageLimit = 100)
+        buffers.open("a")
+        live("a", 1..300)
+        // Within the overlap, but trimmed by now.
+        settings.value = Settings(messageLimit = 2)
+        buffers.trimAll(2)
+        missed.connectionLost()
+        settings.value = Settings(messageLimit = 100)
+        written!!["a"] = (1..301).toList()
+
+        assertEquals(listOf("301"), missed.fill("a").map { it.text })
+    }
+
+    @Test
+    fun aChannelWithoutMessagesIsLoadedLikeTheFirstTime() = runTest(dispatcher) {
+        buffers.open("a")
+        missed.connectionLost()
+        written!!["a"] = (1..500).toList()
+
+        missed.fill("a")
+
+        assertEquals(listOf(Triple("a", 100, null)), requests)
+        assertEquals(texts(401..500), shown("a"))
+    }
+
+    @Test
+    fun aForgottenChannelIsNotAskedFor() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        missed.forget("a")
+
+        assertTrue(missed.fill("a").isEmpty())
+        assertTrue(requests.isEmpty())
+    }
+}

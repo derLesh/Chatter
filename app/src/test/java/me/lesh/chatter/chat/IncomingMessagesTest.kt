@@ -43,6 +43,8 @@ class IncomingMessagesTest {
         override fun timeout(name: String, seconds: Int) = "$name timed out for $seconds seconds."
         override fun ban(name: String) = "$name banned."
         override fun notConfirmed() = "Not confirmed."
+        override fun messagesMissing() = "Missing."
+        override fun messagesMaybeMissing() = "Maybe missing."
     }
 
     private class CountedStats : ChatStats {
