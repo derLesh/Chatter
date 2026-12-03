@@ -1,0 +1,3 @@
+patch: Show 7TV emote changes made while Chatter was in the background as soon as you come back
+patch: Use less data for 7TV emotes by loading only the sets that changed
+patch: Show 7TV badges and paints again soon after switching them back on

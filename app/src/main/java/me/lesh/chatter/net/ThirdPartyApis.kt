@@ -174,9 +174,9 @@ class ThirdPartyApi(private val http: OkHttpClient) : ThirdPartyEmoteApi, ThirdP
         retryTransient("FFZ room") { lists.getJsonOrNull("https://api.frankerfacez.com/v1/room/id/$channelId") }
 
     override suspend fun sevenTvGlobal(): SevenTvEmoteSet =
-        retryTransient("7TV global emotes") { lists.getJson("https://7tv.io/v3/emote-sets/global") }
+        retryTransient("7TV global emotes") { lists.getJson("https://7tv.io/v3/emote-sets/global", NO_STORE) }
     override suspend fun sevenTvChannel(channelId: String): SevenTvUser? =
-        retryTransient("7TV channel emotes") { lists.getJsonOrNull("https://7tv.io/v3/users/twitch/$channelId") }
+        retryTransient("7TV channel emotes") { lists.getJsonOrNull("https://7tv.io/v3/users/twitch/$channelId", NO_STORE) }
 
     override suspend fun chatterinoBadges(): ChatterinoBadges =
         retryTransient("Chatterino badges") { lists.getJson("https://api.chatterino.com/badges") }
@@ -190,5 +190,8 @@ class ThirdPartyApi(private val http: OkHttpClient) : ThirdPartyEmoteApi, ThirdP
 
     private companion object {
         const val LIST_READ_TIMEOUT_S = 10L
+
+        /** 7TV's lists carry nothing to ask again by, so a copy in the HTTP cache would never be used. */
+        val NO_STORE = mapOf("Cache-Control" to "no-store")
     }
 }

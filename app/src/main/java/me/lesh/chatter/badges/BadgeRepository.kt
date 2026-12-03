@@ -114,6 +114,10 @@ class BadgeRepository(
     @Volatile private var cosmeticsRestored = cosmeticsFile == null
     private val cosmeticsFileLock = Any()
 
+    /** Guarded by [cosmeticsFileLock], like the changes they allow: none may slip in after the forgetting. */
+    private var rememberSevenTv = true
+    private var rememberPaints = true
+
     /** The mod and VIP pictures channels picked on FFZ, by Twitch channel id; see [ffzRoom]. */
     private val ffzRoomBadges = ConcurrentHashMap<String, FfzRoomBadges>()
 
@@ -193,7 +197,8 @@ class BadgeRepository(
     }
 
     /** Someone started or stopped wearing a paint, by Twitch user id. */
-    fun sevenTvPaintWearer(userId: String, paintId: String, worn: Boolean) {
+    fun sevenTvPaintWearer(userId: String, paintId: String, worn: Boolean): Unit = synchronized(cosmeticsFileLock) {
+        if (!rememberSevenTv || !rememberPaints) return
         if (worn) sevenTvPaintWearers.put(WornCosmetic(userId, paintId, now()))
         else sevenTvPaintWearers.remove(userId, paintId)
         cosmeticsChanged = true
@@ -213,7 +218,8 @@ class BadgeRepository(
         Badge(url = "https://cdn.7tv.app/badge/$id/2x.webp", title = title, provider = BadgeProvider.SevenTv, set = id)
 
     /** Someone started or stopped wearing a badge, by Twitch user id. */
-    fun sevenTvWearer(userId: String, cosmeticId: String, worn: Boolean) {
+    fun sevenTvWearer(userId: String, cosmeticId: String, worn: Boolean): Unit = synchronized(cosmeticsFileLock) {
+        if (!rememberSevenTv) return
         if (worn) sevenTvWearers.put(WornCosmetic(userId, cosmeticId, now()))
         else sevenTvWearers.remove(userId, cosmeticId)
         cosmeticsChanged = true
@@ -267,6 +273,21 @@ class BadgeRepository(
         sevenTvPaintWearers.clear()
         cosmeticsChanged = false
         cosmeticsFile?.delete()
+    }
+
+    /** Whether to remember who wears which 7TV badge and paint. Switched off, it forgets them, and what still arrives. */
+    fun rememberSevenTv(on: Boolean): Unit = synchronized(cosmeticsFileLock) {
+        rememberSevenTv = on
+        if (!on) forgetCosmetics()
+    }
+
+    /** The same for the paints alone. */
+    fun rememberPaints(on: Boolean): Unit = synchronized(cosmeticsFileLock) {
+        rememberPaints = on
+        if (on || sevenTvPaintWearers.size == 0) return
+        sevenTvPaintWearers.clear()
+        cosmeticsChanged = true
+        keepCosmetics()
     }
 
     fun keptCosmeticsSize(): Long = cosmeticsFile?.size() ?: 0L

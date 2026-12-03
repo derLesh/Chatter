@@ -181,7 +181,7 @@ class AppContainer(
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         // Emote and badge lists are a few hundred kilobytes and requested on every start and join.
-        // All providers send an ETag, so a repeat request is a 304.
+        // Most providers let an unchanged list come from here; 7TV sends its own in full every time.
         .cache(Cache(context.cacheDir.resolve("http"), HTTP_CACHE_BYTES))
         .build()
 
@@ -240,6 +240,7 @@ class AppContainer(
         helix, thirdParty, trouble,
         providersOn = { settings.settings.value.emoteProvidersOn },
         files = emoteListFiles,
+        sevenTvSetApi = sevenTvApi,
         onFfzRoom = { channelId, room -> badges.ffzRoom(channelId, room) },
     )
     val emoji = EmojiRepository(context)
@@ -312,7 +313,7 @@ class AppContainer(
             .build()
     }
 
-    val storage = StorageUsage(context, { diskCache }, http.cache, emoteListFiles, botCommands, badges)
+    val storage = StorageUsage(context, { diskCache }, http.cache, emoteListFiles, botCommands, badges, askSevenTvAgain = { sevenTvEvents.startOver() })
 
     private fun emoteOptions() = settings.settings.value.let {
         EmoteOptions(
