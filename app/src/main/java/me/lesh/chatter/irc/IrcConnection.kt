@@ -1,5 +1,6 @@
 package me.lesh.chatter.irc
 
+import android.os.SystemClock
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.chat.ChatConnection
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +35,8 @@ class IrcConnection(
     private val scope: CoroutineScope,
     /** What the phone and app are doing, for the log when the connection drops; see `AppWatch.situation`. */
     private val situation: () -> String = { "" },
+    /** Milliseconds that only run forward: the phone's own clock can be set back, and waits would hang. */
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
     /** Join order after a connect, lower first; see [JoinQueue]. */
     joinRank: (String) -> Int = { 0 },
 ) : ChatConnection {
@@ -57,9 +60,9 @@ class IrcConnection(
     private var handshakeJob: Job? = null
     private var joinJob: Job? = null
     private var probeJob: Job? = null
-    private val joins = JoinQueue(System::currentTimeMillis, joinRank)
+    private val joins = JoinQueue(clock, joinRank)
     @Volatile private var lastActivity = 0L
-    private val traffic = Traffic()
+    private val traffic = Traffic(clock)
     // For the log when the connection drops: how far it got and what came last.
     @Volatile private var openedAt = 0L
     @Volatile private var connectedAt = 0L
@@ -190,7 +193,7 @@ class IrcConnection(
     override fun checkAlive(): Unit = synchronized(lock) {
         val ws = socket ?: return
         if (_state.value != ConnectionState.Connected || probeJob?.isActive == true) return
-        val askedAt = System.currentTimeMillis()
+        val askedAt = clock()
         if (!ws.send("PING :$PROBE_TOKEN")) return
         AppLog.d(TAG, "A sent message is unconfirmed, checking the connection")
         probeJob = scope.launch {
@@ -207,7 +210,7 @@ class IrcConnection(
         val (login, token) = credentials ?: return
         _state.value = ConnectionState.Connecting
         AppLog.i(TAG, "Connecting to Twitch chat (attempt ${attempt + 1}, internet ${if (networkValidated) "confirmed" else "not confirmed by Android"})")
-        openedAt = System.currentTimeMillis()
+        openedAt = clock()
         connectedAt = 0L
         linesThisConnection = 0
         lastCommand = null
@@ -248,7 +251,7 @@ class IrcConnection(
         }
         val due = joins.nextDueAt() ?: return
         joinJob = scope.launch {
-            delay((due - System.currentTimeMillis()).coerceAtLeast(0))
+            delay((due - clock()).coerceAtLeast(0))
             synchronized(lock) { if (socket === ws && _state.value == ConnectionState.Connected) sendJoins() }
         }
     }
@@ -291,7 +294,7 @@ class IrcConnection(
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
             while (isActive) {
-                val silence = System.currentTimeMillis() - lastActivity
+                val silence = clock() - lastActivity
                 if (silence >= SILENCE_LIMIT_MS) {
                     lost("no traffic for ${silence / 1000} s, the connection likely died unnoticed")
                     scheduleReconnect(immediate = true)
@@ -307,7 +310,7 @@ class IrcConnection(
      * phone was doing. Most drops are the network or Android pausing the app, which this tells apart.
      */
     private fun lost(why: String, error: Throwable? = null) {
-        val now = System.currentTimeMillis()
+        val now = clock()
         val held = if (connectedAt > 0) {
             "connected for ${duration(now - connectedAt)}, $linesThisConnection lines, " +
                 "last traffic ${(now - lastActivity) / 1000} s ago${lastCommand?.let { " ($it)" }.orEmpty()}"
@@ -322,7 +325,7 @@ class IrcConnection(
         private fun isCurrent(ws: WebSocket) = synchronized(lock) { socket === ws }
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
-            lastActivity = System.currentTimeMillis()
+            lastActivity = clock()
             val tls = response.handshake?.let { ", ${it.tlsVersion.javaName}" }.orEmpty()
             AppLog.d(TAG, "Socket open after ${lastActivity - openedAt} ms (${response.protocol}$tls), logging in")
             webSocket.send("CAP REQ :twitch.tv/tags twitch.tv/commands")
@@ -332,7 +335,7 @@ class IrcConnection(
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (!isCurrent(webSocket)) return
-            lastActivity = System.currentTimeMillis()
+            lastActivity = clock()
             // Walked instead of split; each message keeps referring to the frame (see IrcMessage).
             var start = 0
             while (start < text.length) {
@@ -394,7 +397,7 @@ class IrcConnection(
                 handshakeJob?.cancel()
                 attempt = 0
                 _state.value = ConnectionState.Connected
-                connectedAt = System.currentTimeMillis()
+                connectedAt = clock()
                 AppLog.i(TAG, "Connected ${connectedAt - openedAt} ms after starting, joining ${joined.size} channel(s)")
                 joins.restart(joined)
                 sendJoins()
@@ -424,16 +427,16 @@ class IrcConnection(
      * Counts what comes in and hands back a summary once a minute: one line per chat message would
      * push everything else out of the log.
      */
-    private class Traffic {
+    private class Traffic(private val clock: () -> Long) {
         private val counts = HashMap<String, Int>()
         private val channels = HashSet<String>()
-        private var since = System.currentTimeMillis()
+        private var since = clock()
 
         @Synchronized
         fun count(msg: IrcMessage): String? {
             counts.merge(msg.command, 1, Int::plus)
             msg.channel?.let(channels::add)
-            val now = System.currentTimeMillis()
+            val now = clock()
             if (now - since < SUMMARY_MS) return null
             val summary = counts.entries.sortedByDescending { it.value }.joinToString { "${it.value} ${it.key}" }
             val line = "Last ${(now - since) / 1000} s: $summary, in ${channels.size} channel(s)"

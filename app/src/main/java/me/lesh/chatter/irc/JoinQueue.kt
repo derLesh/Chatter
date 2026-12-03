@@ -9,7 +9,8 @@ package me.lesh.chatter.irc
  * Twitch confirms a JOIN with a ROOMSTATE. A channel without one after [answerTimeoutMs] is joined
  * again, with the wait doubling each time (a suspended channel never answers).
  *
- * Not thread-safe; [IrcConnection] calls it under its lock. The clock is injected for tests.
+ * Not thread-safe; [IrcConnection] calls it under its lock. The clock is injected for tests; it must
+ * never run back, or JOINs sent before would use up the limit until it caught up.
  */
 internal class JoinQueue(
     private val clock: () -> Long,
