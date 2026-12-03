@@ -1,5 +1,6 @@
 package me.lesh.chatter.emotes
 
+import android.os.SystemClock
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.badges.NamePaint
 import me.lesh.chatter.net.AppJson
@@ -109,6 +110,8 @@ class SevenTvEventClient(
     private val scope: CoroutineScope,
     /** What the phone and app are doing, for the log when the connection drops. */
     private val situation: () -> String = { "" },
+    /** Milliseconds that only run forward: the phone's own clock can be set back, and waits would hang. */
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     @Volatile private var connectedAt = 0L
     private val lock = Any()
@@ -203,7 +206,7 @@ class SevenTvEventClient(
     private fun open() {
         AppLog.i(TAG, "Connecting to 7TV events")
         ready = false
-        lastActivity = System.currentTimeMillis()
+        lastActivity = clock()
         val ws = http.newWebSocket(Request.Builder().url("wss://events.7tv.io/v3").build(), Listener())
         socket = ws
         startWatchdog(ws)
@@ -219,7 +222,7 @@ class SevenTvEventClient(
         watchdogJob = scope.launch {
             while (isActive) {
                 val limit = 2 * heartbeatMs
-                val silence = System.currentTimeMillis() - lastActivity
+                val silence = clock() - lastActivity
                 if (silence >= limit) {
                     lost("no heartbeat for ${silence / 1000} s")
                     synchronized(lock) { if (socket === ws) scheduleReconnect() }
@@ -253,7 +256,7 @@ class SevenTvEventClient(
     }
 
     private fun lost(why: String, error: Throwable? = null) {
-        val held = if (connectedAt > 0) "after ${(System.currentTimeMillis() - connectedAt) / 1000} s connected" else "before it greeted us"
+        val held = if (connectedAt > 0) "after ${(clock() - connectedAt) / 1000} s connected" else "before it greeted us"
         connectedAt = 0L
         AppLog.w(TAG, "Connection lost: $why, $held", error)
         AppLog.i(TAG, "Situation: ${situation()}")
@@ -264,12 +267,12 @@ class SevenTvEventClient(
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (!isCurrent(webSocket)) return
-            lastActivity = System.currentTimeMillis()
+            lastActivity = clock()
             val msg = runCatching { AppJson.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
             when (msg["op"]?.jsonPrimitive?.int) {
                 1 -> synchronized(lock) { // hello: (re)send all subscriptions
                     heartbeatMs = heartbeatInterval(msg)
-                    connectedAt = System.currentTimeMillis()
+                    connectedAt = clock()
                     AppLog.i(TAG, "Connected, heartbeat every ${heartbeatMs / 1000} s, subscribing to ${subscriptions.size}")
                     ready = true
                     attempt = 0

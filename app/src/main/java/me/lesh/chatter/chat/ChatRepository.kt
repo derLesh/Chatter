@@ -2,6 +2,7 @@ package me.lesh.chatter.chat
 
 import me.lesh.chatter.stats.UsedEmote
 import android.content.Context
+import android.os.SystemClock
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthRepository
@@ -123,6 +124,8 @@ class ChatRepository(
     val threads = FollowedThreads()
 
     // --- state touched only on `worker` ---
+    // What is timed here for [send] is SystemClock.elapsedRealtime: with the phone's clock set back,
+    // sending would wait for as long as the jump.
     /** Per channel, the last line as it went out and when; see [RepeatedMessages]. */
     private val lastSent = HashMap<String, Pair<String, Long>>()
     private val rateLimiter = RateLimiter(30_000)
@@ -466,12 +469,12 @@ class ChatRepository(
         // messages due at once, so each send waits for the next free second there. The worker is one
         // thread, so no other send takes the same second while this one waits.
         if (!rooms.isPrivileged(channel)) {
-            val slot = maxOf(System.currentTimeMillis(), nextSendAt[channel] ?: 0L)
+            val slot = maxOf(SystemClock.elapsedRealtime(), nextSendAt[channel] ?: 0L)
             nextSendAt[channel] = slot + CHANNEL_SEND_INTERVAL_MS
-            delay(slot - System.currentTimeMillis())
+            delay(slot - SystemClock.elapsedRealtime())
         }
 
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         val (previous, previousAt) = lastSent[channel] ?: (null to 0L)
         // Mods, VIPs and the broadcaster may repeat themselves anyway.
         val varied = settings.value.sendRepeats && !rooms.isPrivileged(channel) &&

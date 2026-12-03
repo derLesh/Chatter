@@ -1,0 +1,1 @@
+patch: Send messages and join channels without a long wait after the phone's clock was set back
