@@ -152,8 +152,30 @@ class MessageBuffers(
         markDirty(item.channel)
     }
 
-    /** Merges fetched history into a channel: what is new, in the order it was written. */
-    /** Returns the messages that were not in the channel yet. */
+    /**
+     * When the newest message in [channel] was written. Chatter's own lines and the user's messages
+     * Twitch has not confirmed do not count: they also come while the connection is dead.
+     */
+    fun newestWritten(channel: String): Long? = buffers[channel]?.lastOrNull(::isFromTwitch)?.timestamp
+
+    /** Whether a message in [channel] was written at [time] or before. */
+    fun hasWrittenBefore(channel: String, time: Long): Boolean =
+        buffers[channel]?.any { it.timestamp <= time && isFromTwitch(it) } == true
+
+    private fun isFromTwitch(item: ChatItem) =
+        item.kind != MessageKind.Notice && !item.id.startsWith(MessageBuilder.OWN_ID_PREFIX)
+
+    /** What of [items] never was in [channel]. What is older than all it holds was there and got trimmed. */
+    fun neverIn(channel: String, items: List<ChatItem>): List<ChatItem> {
+        val oldest = buffers[channel]?.firstOrNull(::isFromTwitch)?.timestamp ?: return items
+        val known = ids[channel].orEmpty()
+        return items.filter { it.timestamp >= oldest && it.id !in known }
+    }
+
+    /**
+     * Merges fetched history into a channel: what is new, in the order it was written. Returns the
+     * messages that were not in the channel yet.
+     */
     fun merge(channel: String, items: List<ChatItem>): List<ChatItem> {
         val buffer = buffers[channel] ?: return emptyList()
         val known = ids.getOrPut(channel) { HashSet() }

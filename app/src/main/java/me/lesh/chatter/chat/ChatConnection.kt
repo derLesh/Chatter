@@ -36,6 +36,12 @@ interface ChatNotices {
 
     /** Twitch never answered a message the user sent. */
     fun notConfirmed(): String
+
+    /** More was written while the connection was down than could be loaded. */
+    fun messagesMissing(): String
+
+    /** Nobody knows whether anything was written while the connection was down. */
+    fun messagesMaybeMissing(): String
 }
 
 /** Counting while messages arrive; implemented by [me.lesh.chatter.stats.StatsRepository]. */
