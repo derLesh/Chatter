@@ -22,6 +22,17 @@ CI checks every new commit's subject and that a `feat`, `fix` or `perf` commit b
 `pending-changelog/`. Since master takes pushes directly, that check comes after the push.
 Dependabot and the workflows that commit write subjects in the same form as everyone else.
 
+## Pull request titles and labels
+
+`.github/workflows/pr-title.yml` checks the title on `pull_request`, without any token permissions.
+`.github/workflows/labeler.yml` needs to write, also for pull requests from forks, so it starts
+after the title check through `workflow_run`. That always runs the file on master: a change to it
+shows only after the merge. It must never check out or run anything from the pull request.
+
+Neither uses `pull_request_target`:
+[GitHub blocks it in public repositories](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
+unless an Actions policy allows it, and a blocked run only says `startup_failure`.
+
 ## Code scanning
 
 `.github/workflows/codeql.yml` replaces GitHub's default setup, which built every variant and wrote
