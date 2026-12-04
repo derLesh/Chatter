@@ -1,6 +1,7 @@
 package me.lesh.chatter.ui.chat
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.style.TextDecoration
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.BadgeProvider
@@ -83,6 +84,17 @@ class DeletedLineTest {
     fun hiddenOnesAreStruckThroughWhereTheyStillShow() {
         assertTrue(line(DeletedMessages.StruckThrough).isStruckThrough())
         assertTrue(line(DeletedMessages.Hidden).isStruckThrough())
+    }
+
+    @Test
+    fun linksAreStruckThroughToo() {
+        val withLink = message.copy(body = MessageBody.of(listOf(Segment.Text("see "), Segment.Link("https://example.org", "example.org"))))
+        fun decoration(item: ChatItem): TextDecoration? {
+            val text = line(DeletedMessages.StruckThrough, item).text
+            return (text.getLinkAnnotations(0, text.length).single().item as LinkAnnotation.Url).styles?.style?.textDecoration
+        }
+        assertEquals(TextDecoration.Underline + TextDecoration.LineThrough, decoration(withLink))
+        assertEquals(TextDecoration.Underline, decoration(withLink.copy(deleted = false)))
     }
 
     @Test

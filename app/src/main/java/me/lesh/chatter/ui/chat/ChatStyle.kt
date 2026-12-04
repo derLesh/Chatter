@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import me.lesh.chatter.R
@@ -40,6 +41,7 @@ data class ChatStyle(
     val dark: Boolean,
     val secondaryText: Color,
     val linkColor: Color,
+    val linkDecoration: TextDecoration = TextDecoration.Underline,
     val mentionBackground: Color,
     /** Background of every other message, or null when alternating backgrounds are off. */
     val alternateBackground: Color?,
@@ -104,6 +106,16 @@ fun DeletedMessages.lookOf(item: ChatItem): DeletedMessages? = when {
     item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) -> DeletedMessages.StruckThrough
     // Only the chat hides them; the user card still lists them.
     this == DeletedMessages.Hidden -> DeletedMessages.StruckThrough
+    else -> this
+}
+
+/**
+ * This style with the links of a message that looks like [look]. A link's own color and decoration
+ * replace those of the text around it, so a deleted message's links need theirs set.
+ */
+fun ChatStyle.withLinksFor(look: DeletedMessages?): ChatStyle = when (look) {
+    DeletedMessages.StruckThrough -> copy(linkDecoration = TextDecoration.Underline + TextDecoration.LineThrough)
+    DeletedMessages.GrayedOut -> copy(linkColor = secondaryText)
     else -> this
 }
 

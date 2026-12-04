@@ -162,9 +162,7 @@ internal fun buildLine(
             textDecoration = if (deletedLook == DeletedMessages.StruckThrough) TextDecoration.LineThrough else null,
         )
         val giantAt = if (item.powerUp == PowerUp.GiantEmote && SpecialMessage.GiantEmote in style.specialMessages) segments.indexOfLast { it is Segment.EmoteSeg } else -1
-        // A link's own color beats the gray laid over the line below.
-        val segmentStyle = if (grayedOut) style.copy(linkColor = style.secondaryText) else style
-        withStyle(body) { appendSegments(segments, inline, segmentStyle, item.channel, giantAt, selectable) }
+        withStyle(body) { appendSegments(segments, inline, style.withLinksFor(deletedLook), item.channel, giantAt, selectable) }
         if (grayedOut) addStyle(SpanStyle(color = style.secondaryText), 0, length)
     }
     // Without its place a name gets no paint, which would not be gray.
@@ -234,7 +232,7 @@ private fun AnnotatedString.Builder.appendSegments(
 internal const val URL_TAG = "url"
 
 private fun AnnotatedString.Builder.appendLink(url: String, text: String, style: ChatStyle, selectable: Boolean) {
-    val linkStyle = SpanStyle(color = style.linkColor, textDecoration = TextDecoration.Underline)
+    val linkStyle = SpanStyle(color = style.linkColor, textDecoration = style.linkDecoration)
     if (!selectable) {
         withLink(LinkAnnotation.Url(url, TextLinkStyles(linkStyle))) { append(text) }
         return

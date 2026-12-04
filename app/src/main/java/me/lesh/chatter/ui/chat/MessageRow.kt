@@ -65,7 +65,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
@@ -181,6 +180,8 @@ fun MessageRow(
     val firstMessage = item.isFirstMessage && SpecialMessage.FirstMessage in style.specialMessages
     val background = style.rowBackground(item)
     val deletedLook = style.deletedMessages.lookOf(item)
+    // Pictures and posts show as their link until they have loaded.
+    val attachmentStyle = remember(rowStyle, deletedLook) { rowStyle.withLinksFor(deletedLook) }
 
     Column(
         Modifier
@@ -313,11 +314,11 @@ fun MessageRow(
                 modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
             ) {
                 val alone = built.images.size + built.gifs.size == 1
-                built.images.forEach { url -> LinkedImage(url, rowStyle, imageLoader, alone) }
-                built.gifs.forEach { gif -> LinkedImage(gif.url, rowStyle, imageLoader, alone, title = gif.title) }
+                built.images.forEach { url -> LinkedImage(url, attachmentStyle, imageLoader, alone) }
+                built.gifs.forEach { gif -> LinkedImage(gif.url, attachmentStyle, imageLoader, alone, title = gif.title) }
             }
         }
-        style.postCard?.let { card -> built.posts.forEach { PostCard(it, card, rowStyle, imageLoader, item.channel, item.sourceRoomId) } }
+        style.postCard?.let { card -> built.posts.forEach { PostCard(it, card, attachmentStyle, imageLoader, item.channel, item.sourceRoomId) } }
     }
 }
 
@@ -433,7 +434,7 @@ private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alon
     }
     if (failed) {
         Text(
-            text = remember(url, title, style.linkColor) { linkText(url, style, title) },
+            text = remember(url, title, style.linkColor, style.linkDecoration) { linkText(url, style, title) },
             fontSize = style.fontSize.sp,
             lineHeight = style.lineHeight,
         )
@@ -480,7 +481,7 @@ private fun LoadingLink(url: String, title: String?, style: ChatStyle, maxWidth:
     ) {
         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(spinnerSize))
         Text(
-            text = remember(url, title, style.linkColor) { linkText(url, style, title) },
+            text = remember(url, title, style.linkColor, style.linkDecoration) { linkText(url, style, title) },
             fontSize = style.fontSize.sp,
             lineHeight = style.lineHeight,
             maxLines = 1,
@@ -491,7 +492,7 @@ private fun LoadingLink(url: String, title: String?, style: ChatStyle, maxWidth:
 
 /** [url] as a link in the chat, for a picture or post that could not be shown. */
 internal fun linkText(url: String, style: ChatStyle, title: String? = null) = buildAnnotatedString {
-    withLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = style.linkColor, textDecoration = TextDecoration.Underline)))) {
+    withLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = style.linkColor, textDecoration = style.linkDecoration)))) {
         append(title ?: LinkText.display(url, style.shortLinks))
     }
 }

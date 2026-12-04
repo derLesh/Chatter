@@ -228,7 +228,7 @@ internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loa
     val post = fetched
     if (post == null) {
         Text(
-            text = remember(link.url, style.linkColor) { linkText(link.url, style) },
+            text = remember(link.url, style.linkColor, style.linkDecoration) { linkText(link.url, style) },
             fontSize = style.fontSize.sp,
             lineHeight = style.lineHeight,
         )
