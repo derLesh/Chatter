@@ -35,7 +35,7 @@ zxing = "3.5.4"
 # Custom Tabs: links open in the user's own browser over the app.
 browser = "1.10.0"
 # The engine of the screenshot tests in app/src/screenshotTest; AGP renders them like Studio's previews.
-screenshot = "0.0.1-alpha16"
+screenshot = "0.0.1-alpha17"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
