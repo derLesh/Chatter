@@ -1,10 +1,18 @@
 package me.lesh.chatter.settings
 
 import me.lesh.chatter.badges.BadgeProvider
+import me.lesh.chatter.badges.HiddenBadge
 import me.lesh.chatter.channels.ChannelGroup
+import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.ChatRule
+import me.lesh.chatter.chat.ImageLinks
+import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.emotes.EmoteProvider
+import me.lesh.chatter.emotes.HiddenEmote
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -12,6 +20,8 @@ import org.junit.Test
 
 class SettingsBackupTest {
     private val json = SettingsBackup.json
+
+    private fun settings(text: String, onPhone: Settings = Settings()): Settings = SettingsBackup.decode(text, onPhone).settings!!
 
     @Test
     fun aBackupTooLargeToReadIndentedIsWrittenCompact() {
@@ -21,7 +31,7 @@ class SettingsBackupTest {
 
         val compact = SettingsBackup.encode(backup, limit = readable.toByteArray().size - 1)
         assertTrue('\n' !in compact)
-        assertEquals(backup, json.decodeFromString<SettingsBackup>(compact))
+        assertEquals(backup, SettingsBackup.decode(compact))
     }
 
     @Test
@@ -44,13 +54,13 @@ class SettingsBackupTest {
             ),
         )
 
-        val restored = json.decodeFromString<SettingsBackup>(json.encodeToString(backup))
+        val restored = SettingsBackup.decode(SettingsBackup.encode(backup))
         assertEquals(backup, restored)
     }
 
     @Test
     fun partsThatAreMissingStayNull() {
-        val restored = json.decodeFromString<SettingsBackup>("""{"app":"Chatter","version":1}""")
+        val restored = SettingsBackup.decode("""{"app":"Chatter","version":1}""")
         assertNull(restored.settings)
         assertNull(restored.rules)
         assertNull(restored.channels)
@@ -58,7 +68,7 @@ class SettingsBackupTest {
 
     @Test
     fun aBackupFromBeforeCombinedChatsHasNone() {
-        val restored = json.decodeFromString<SettingsBackup>(
+        val restored = SettingsBackup.decode(
             """{"app":"Chatter","version":1,"channels":{"logins":["forsen"]}}"""
         )
         assertEquals(emptyList<ChannelGroup>(), restored.channels?.groups)
@@ -66,7 +76,7 @@ class SettingsBackupTest {
 
     @Test
     fun unknownFieldsFromANewerVersionAreIgnored() {
-        val restored = json.decodeFromString<SettingsBackup>(
+        val restored = SettingsBackup.decode(
             """{"app":"Chatter","version":99,"whatIsThis":true,"nicknames":{"forsen":"Sen"}}"""
         )
         assertEquals(mapOf("forsen" to "Sen"), restored.nicknames)
@@ -74,30 +84,180 @@ class SettingsBackupTest {
 
     @Test
     fun ffzBadgesStartOnWhenABackupFromBeforeThemIsRestored() {
-        val old = json.decodeFromString<SettingsBackup>(
-            """{"app":"Chatter","version":1,"settings":{"badgeProviders":["Twitch","Chatter"]}}"""
-        ).upgraded()
-        assertEquals(setOf(BadgeProvider.Twitch, BadgeProvider.Ffz, BadgeProvider.Chatter), old.settings?.badgeProviders)
-    }
-
-    @Test
-    fun ffzBadgesTurnedOffStayOffInANewerBackup() {
-        val backup = SettingsBackup(settings = Settings(badgeProviders = setOf(BadgeProvider.Twitch)))
-        val restored = json.decodeFromString<SettingsBackup>(json.encodeToString(backup)).upgraded()
-        assertEquals(setOf(BadgeProvider.Twitch), restored.settings?.badgeProviders)
+        val old = settings("""{"app":"Chatter","version":1,"settings":{"badgeProviders":["Twitch","Chatter"]}}""")
+        assertEquals(setOf(BadgeProvider.Twitch, BadgeProvider.Ffz, BadgeProvider.Chatter), old.badgeProviders)
     }
 
     @Test
     fun anOlderBackupLeavesThePhonesChoiceAboutTheOwn7tvStyle() {
         val off = Settings(ownSevenTvStyleForOthers = false)
-        fun restored(text: String, onPhone: Settings) =
-            json.decodeFromString<SettingsBackup>(text).upgraded(onPhone).settings!!.ownSevenTvStyleForOthers
         val older = """{"app":"Chatter","version":2,"settings":{"fontSize":18}}"""
-        assertEquals(false, restored(older, onPhone = off))
-        assertEquals(true, restored(older, onPhone = Settings()))
+        assertEquals(false, settings(older, onPhone = off).ownSevenTvStyleForOthers)
+        assertEquals(true, settings(older, onPhone = Settings()).ownSevenTvStyleForOthers)
 
-        val newer = json.encodeToString(SettingsBackup(settings = off))
-        assertEquals("a newer one says it itself", false, restored(newer, onPhone = Settings()))
+        val newer = SettingsBackup.encode(SettingsBackup(settings = off))
+        assertEquals("a newer one says it itself", false, settings(newer, onPhone = Settings()).ownSevenTvStyleForOthers)
+    }
+
+    @Test
+    fun whatIsOffInVersions2And3StaysOff() {
+        for (version in 2..3) {
+            val restored = settings(
+                """{"app":"Chatter","version":$version,"settings":{
+                    "botCommands":["Nightbot","Supibot"],
+                    "badgeProviders":["Twitch"],
+                    "emoteProviders":["SevenTv"],
+                    "specialMessages":["Reward"],
+                    "postSites":["X"]}}""",
+            )
+            assertEquals(setOf(Bot.Nightbot, Bot.Supibot), restored.botCommands)
+            assertEquals(setOf(BadgeProvider.Twitch), restored.badgeProviders)
+            assertEquals(setOf(EmoteProvider.SevenTv), restored.emoteProviders)
+            assertEquals(setOf(SpecialMessage.Reward), restored.specialMessages)
+            assertEquals(setOf(PostSite.X), restored.postSites)
+        }
+    }
+
+    @Test
+    fun aBotAddedAfterVersion1StartsOn() {
+        val restored = settings("""{"app":"Chatter","version":1,"settings":{"botCommands":["Nightbot"]}}""")
+        assertEquals(setOf(Bot.Nightbot, Bot.ChronophylosBot), restored.botCommands)
+    }
+
+    @Test
+    fun theOldSwitchForFirstMessagesDecidesAboutThem() {
+        fun restored(settings: String) = settings("""{"app":"Chatter","version":1,"settings":{$settings}}""").specialMessages
+        val all = SpecialMessage.entries.toSet()
+        val before = """"specialMessages":["GiantEmote","Highlighted","Effect","Reward"]"""
+        assertEquals(all - SpecialMessage.WatchStreak, restored(""""highlightFirstMessages":true,$before"""))
+        assertEquals(all - SpecialMessage.WatchStreak - SpecialMessage.FirstMessage, restored(""""highlightFirstMessages":false,$before"""))
+        assertEquals("before special messages", all - SpecialMessage.FirstMessage, restored(""""highlightFirstMessages":false"""))
+        assertEquals("before either", all, restored(""""fontSize":18"""))
+    }
+
+    /** The lists name what is off, so a backup cannot tell a value added later from one that was on. */
+    @Test
+    fun onlyWhatIsOffIsWritten() {
+        val some = Settings(
+            botCommands = Bot.entries.toSet() - Bot.Moobot,
+            badgeProviders = BadgeProvider.entries.toSet() - BadgeProvider.Ffz,
+            emoteProviders = emptySet(),
+            specialMessages = SpecialMessage.entries.toSet() - SpecialMessage.Effect,
+        )
+        val text = SettingsBackup.encode(SettingsBackup(settings = some))
+        val written = json.parseToJsonElement(text).jsonObject.getValue("settings").jsonObject
+        fun off(name: String) = written.getValue(name).jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("Moobot"), off("botCommandsOff"))
+        assertEquals(listOf("Ffz"), off("badgeProvidersOff"))
+        assertEquals(EmoteProvider.entries.map { it.name }, off("emoteProvidersOff"))
+        assertEquals(listOf("Effect"), off("specialMessagesOff"))
+        assertTrue("botCommands" !in written && "badgeProviders" !in written)
+        assertEquals(some, settings(text))
+    }
+
+    @Test
+    fun anImageHostAddedAfterTheBackupJoinsItsList() {
+        fun restored(hosts: String, known: String) =
+            settings("""{"app":"Chatter","version":4,"settings":{"imageHosts":[$hosts]},"defaultImageHosts":[$known]}""").imageHosts
+        val beforeKappa = ImageLinks.FIRST_DEFAULT_HOSTS.joinToString(",") { "\"$it\"" }
+        assertEquals(listOf("imgur.com", "kappa.lol"), restored(""""imgur.com"""", beforeKappa))
+        assertEquals("emptied stays empty", emptyList<String>(), restored("", beforeKappa))
+        assertEquals("removed stays removed", listOf("imgur.com"), restored(""""imgur.com"""", "$beforeKappa,\"kappa.lol\""))
+        assertEquals(
+            "a version 3 that knew all of them",
+            listOf("imgur.com"),
+            settings("""{"app":"Chatter","version":3,"settings":{"imageHosts":["imgur.com"]}}""").imageHosts,
+        )
+    }
+
+    @Test
+    fun anUnknownChoiceFallsBackToItsDefaultAndTheRestStays() {
+        val restored = settings(
+            """{"app":"Chatter","version":4,"settings":{
+                "fontSize":18,"themeMode":"Sepia","nameColors":"Rainbow","deletedMessages":"Blurred","messageTap":"Copy","pureBlack":true}}""",
+        )
+        assertEquals(Settings(fontSize = 18f, pureBlack = true), restored)
+    }
+
+    @Test
+    fun unknownValuesInListsAreSkipped() {
+        val restored = settings(
+            """{"app":"Chatter","version":4,"settings":{
+                "botCommandsOff":["Moobot","BotOfTomorrow"],
+                "badgeProvidersOff":["Gone"],
+                "emoteProvidersOff":["Ffz","Gone"],
+                "specialMessagesOff":["Gone","Reward"],
+                "postSites":["X","Mastodon","YouTube"],
+                "globalEmotesOff":["Gone","Bttv"]}}""",
+        )
+        assertEquals(Bot.entries.toSet() - Bot.Moobot, restored.botCommands)
+        assertEquals(BadgeProvider.entries.toSet(), restored.badgeProviders)
+        assertEquals(EmoteProvider.entries.toSet() - EmoteProvider.Ffz, restored.emoteProviders)
+        assertEquals(SpecialMessage.entries.toSet() - SpecialMessage.Reward, restored.specialMessages)
+        assertEquals(setOf(PostSite.X, PostSite.YouTube), restored.postSites)
+        assertEquals(setOf(EmoteProvider.Bttv), restored.globalEmotesOff)
+    }
+
+    /** A bot or provider an old version had and the app has no more. */
+    @Test
+    fun valuesRemovedSinceVersion3AreSkipped() {
+        val restored = settings(
+            """{"app":"Chatter","version":3,"settings":{"botCommands":["OldBot","Nightbot"],"badgeProviders":["OldBadges","Twitch"]}}""",
+        )
+        assertEquals(setOf(Bot.Nightbot), restored.botCommands)
+        assertEquals(setOf(BadgeProvider.Twitch), restored.badgeProviders)
+    }
+
+    @Test
+    fun theCardsOfAnUnknownSiteAreSkipped() {
+        val restored = settings(
+            """{"app":"Chatter","version":4,"settings":{"postCards":{
+                "Mastodon":{"avatar":false},
+                "X":{"avatar":false,"pictureSize":"Huge"},
+                "Bluesky":{"date":false}}}}""",
+        )
+        assertEquals(
+            mapOf(PostSite.X to PostCardSettings(avatar = false), PostSite.Bluesky to PostCardSettings(date = false)),
+            restored.postCards,
+        )
+    }
+
+    /** A rule with half of what it says would do something else than was written. */
+    @Test
+    fun anEntryWithAnUnknownValueIsSkippedWhole() {
+        val restored = SettingsBackup.decode(
+            """{"app":"Chatter","version":4,
+                "rules":[
+                    {"id":"1","pattern":"a","action":"Translate"},
+                    {"id":"2","pattern":"b","target":"Badge","action":"Hide"},
+                    {"id":"3","pattern":"c","action":"Notify"},
+                    {"pattern":"no id"}],
+                "hiddenEmotes":[{"provider":"NewTv","id":"1","name":"x"},{"provider":"Bttv","id":"2","name":"y"}],
+                "hiddenBadges":[{"provider":"NewTv","set":"a","title":"A"},{"provider":"Ffz","set":"b","title":"B"}],
+                "nicknames":{"forsen":"Sen"}}""",
+        )
+        assertEquals(listOf(ChatRule("3", "c", action = RuleAction.Notify)), restored.rules)
+        assertEquals(listOf(HiddenEmote(EmoteProvider.Bttv, "2", "y")), restored.hiddenEmotes)
+        assertEquals(listOf(HiddenBadge(BadgeProvider.Ffz, "b", "B")), restored.hiddenBadges)
+        assertEquals(mapOf("forsen" to "Sen"), restored.nicknames)
+    }
+
+    @Test
+    fun aValueOfAnotherKindIsSkipped() {
+        val restored = SettingsBackup.decode(
+            """{"app":"Chatter","version":4,"rules":"none","notes":null,
+                "settings":{"fontSize":"big","messageLimit":1e99,"haptics":[],"keepScreenOn":true,"uploader":null}}""",
+        )
+        assertNull(restored.rules)
+        assertNull(restored.notes)
+        assertEquals(Settings(keepScreenOn = true), restored.settings)
+    }
+
+    @Test
+    fun aFileThatIsNoBackupIsTurnedDown() {
+        for (text in listOf("", "hello", "[]", """{"app":"Other"}""", """{"app":5,"rules":[]}""")) {
+            assertTrue(text, runCatching { SettingsBackup.decode(text) }.isFailure)
+        }
     }
 
     @Test
