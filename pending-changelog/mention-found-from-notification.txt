@@ -1,0 +1,1 @@
+patch: Open a mention from its notification without being told the message is gone

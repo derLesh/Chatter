@@ -85,9 +85,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** The message list for UI Automator. The benchmark module repeats the name. */
 const val CHAT_LIST_TAG = "chat"
@@ -226,16 +224,12 @@ fun ChatList(
     val currentStatus by rememberUpdatedState(status)
     LaunchedEffect(jumpTo) {
         val target = jumpTo ?: return@LaunchedEffect
-        // Asks the buffer, not [items]: in the background the list stops updating, and a
-        // notification's message arrived then. Right after a start the history may still bring it.
-        val inBuffer = withTimeoutOrNull(JUMP_WAIT_MS) {
-            snapshotFlow { currentStatus }.first { it != ChatStatus.LoadingHistory }
-            messages.first { it.isNotEmpty() }
-        }?.any { it.id == target } == true
-        // The rows are laid out from [items], so the index must come from there once it caught up.
-        val found = if (inBuffer) withTimeoutOrNull(JUMP_WAIT_MS) {
-            snapshotFlow { items }.first { list -> list.any { it.id == target } }
-        } else null
+        // From [items], not [messages]: the rows are laid out from them, and so is the index below.
+        val found = awaitListWith(
+            id = target,
+            lists = snapshotFlow { items },
+            historyLoading = snapshotFlow { currentStatus == ChatStatus.LoadingHistory },
+        )
         if (found == null) {
             listState.scrollToItem(0)
             follow = true
@@ -401,8 +395,6 @@ private fun NewMessagesButton(visible: Boolean, count: Int, onClick: () -> Unit,
     }
 }
 
-/** How long a jump waits for the history, which may bring its message. */
-private const val JUMP_WAIT_MS = 10_000L
 private const val STATUS_PILL_DELAY_MS = 1_000L
 private const val FLASH_IN_MS = 150
 private const val FLASH_OUT_MS = 1_200
