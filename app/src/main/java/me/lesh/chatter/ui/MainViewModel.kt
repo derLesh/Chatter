@@ -767,7 +767,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         // with the window.
         savedState.get<Bundle>(DRAFTS_KEY)?.getString(DRAFTS_KEY)?.let(composer::restore)
         savedState.setSavedStateProvider(DRAFTS_KEY) { Bundle().apply { putString(DRAFTS_KEY, composer.save()) } }
-        savedState.get<Bundle>(PICTURE_KEY)?.getString(PICTURE_KEY)?.let { picture.restore(it, c.uploaders.setup.value::target) }
+        savedState.get<Bundle>(PICTURE_KEY)?.getString(PICTURE_KEY)?.let { picture.restore(it, ::uploaderOrDefault) }
         savedState.setSavedStateProvider(PICTURE_KEY) { Bundle().apply { putString(PICTURE_KEY, picture.save()) } }
         viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.picture) }
         viewModelScope.launch {
@@ -1939,7 +1939,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         viewModelScope.launch {
             runCatchingCancellable { copy(settings.value.removePictureInfo) }
                 .onSuccess {
-                    picture.open(it, pictureChannel(), defaultUploader())
+                    picture.open(it, pictureChannel(), uploaderOrDefault(null))
                     pictureOpened.value = true
                 }
                 .onFailure {
@@ -1959,11 +1959,9 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** The channel the input writes to, else the first one; null before any is open. */
     private fun pictureChannel(): String? = sendChannel?.takeIf { it in channels.value } ?: channels.value.firstOrNull()
 
-    /** The site from the settings; the first one there is when it is gone or lacks its key. */
-    private fun defaultUploader(): UploadTarget? {
-        val setup = c.uploaders.setup.value
-        return setup.target(settings.value.uploader) ?: setup.targets.firstOrNull()
-    }
+    /** The site [id], or the one from the settings; waits until both are read after a start. */
+    internal suspend fun uploaderOrDefault(id: String?): UploadTarget? =
+        c.uploaders.stored().targetOrDefault(id, c.settings.stored().uploader)
 
     /** Whether the channel list was read, so an empty one means no channel is open. */
     val channelsLoaded = c.channels.loaded

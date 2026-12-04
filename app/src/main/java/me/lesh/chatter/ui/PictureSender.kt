@@ -73,7 +73,7 @@ internal class PictureSender(
     var suggestions by mutableStateOf<List<Suggestion>>(emptyList())
     var channel by mutableStateOf<String?>(null)
         private set
-    /** Where the picture goes; null only while no site can take it. */
+    /** Where the picture goes; null only while the site of a restored picture is looked up. */
     var uploader by mutableStateOf<UploadTarget?>(null)
         private set
     var step by mutableStateOf<PictureStep>(PictureStep.Ready)
@@ -85,6 +85,9 @@ internal class PictureSender(
 
     val isOpen: Boolean get() = picture != null
     val isBusy: Boolean get() = step is PictureStep.Uploading || step == PictureStep.Sending
+
+    /** Whether [send] has all it needs; a picture already online goes without a site. */
+    val canSend: Boolean get() = picture != null && channel != null && !isBusy && (uploaded != null || uploader != null)
 
     /** Starts over with [picture]; a picture already open is let go. */
     fun open(picture: Picture, channel: String?, uploader: UploadTarget?) {
@@ -107,12 +110,12 @@ internal class PictureSender(
     }
 
     fun send() {
+        if (!canSend) return
         val picture = picture ?: return
         val channel = channel ?: return
-        val target = uploader ?: return
-        if (isBusy) return
+        val target = uploader
         job = scope.launch {
-            val link = uploaded ?: upload(picture, target) ?: return@launch
+            val link = uploaded ?: target?.let { upload(picture, it) } ?: return@launch
             step = PictureStep.Sending
             val result = outbox.send(channel, messageWith(link.link))
             if (result == SendResult.Ok) {
@@ -180,16 +183,24 @@ internal class PictureSender(
         )
     }
 
-    /** Takes back what [save] wrote; [site] finds the upload site by its id, if it is still there. */
-    fun restore(saved: String, site: (String) -> UploadTarget?) {
+    /**
+     * Takes back what [save] wrote. The picture is there at once, its site once [site] has found it
+     * by its id or picked another: the sites are read from a file, and Android may have just
+     * started the app.
+     */
+    fun restore(saved: String, site: suspend (String?) -> UploadTarget?) {
         val restored = runCatching { AppJson.decodeFromString<SavedPicture>(saved) }.getOrNull() ?: return
         val file = File(restored.path).takeIf { it.isFile } ?: return
         picture = Picture(file, restored.type)
         text = TextFieldValue(restored.text, TextRange(restored.text.length))
         channel = restored.channel
-        uploader = restored.uploader?.let(site)
         uploaded = restored.link?.let { UploadedPicture(it, restored.deletion) }
         step = if (uploaded != null) PictureStep.NotSent else PictureStep.Ready
+        scope.launch {
+            val found = site(restored.uploader)
+            // Another site may have been picked meanwhile, or another picture opened with its own.
+            if (uploader == null) uploader = found
+        }
     }
 }
 
