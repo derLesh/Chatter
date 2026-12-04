@@ -87,7 +87,10 @@ class MentionInboxRepository(
             owner = account,
         )
         update { list ->
-            if (list.any { it.id == mention.id }) list else (listOf(mention) + list).take(LIMIT)
+            if (list.any { it.id == mention.id }) return@update list
+            // One missed while the connection was down can come after newer ones.
+            val at = list.indexOfFirst { it.timestamp <= mention.timestamp }.takeIf { it >= 0 } ?: list.size
+            (list.take(at) + mention + list.drop(at)).take(LIMIT)
         }
     }
 

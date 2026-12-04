@@ -421,6 +421,88 @@ class IncomingMessagesTest {
         assertEquals("each reply keeps it going", listOf("a", "b"), mentioned.map { it.first.id })
     }
 
+    // ---- mentions missed while the connection was down --------------------------------------------
+
+    private fun history(vararg items: ChatItem, missedFrom: Long? = 1_000L) =
+        incoming.addHistory(items.first().channel, items.toList(), missedFrom, self)
+
+    private fun IrcMessage.at(time: Long) =
+        builder.build(this, self, null, filters.mentions, historical = true)!!.copy(timestamp = time)
+
+    @Test
+    fun aMissedMentionIsReportedToTheAccountItWasMatchedFor() = runTest(dispatcher) {
+        buffers.open("forsen")
+        self = "second"
+        filters = filters.copy(mentions = MentionMatcher("second", emptyList()))
+        history(privmsg("someone", "hey second", id = "a").at(2_000), privmsg("someone", "hey all", id = "b").at(2_001))
+
+        assertEquals(listOf("a"), mentioned.map { it.first.id })
+        assertEquals(listOf("2"), mentionOwners)
+        assertEquals(1, stats.mentions)
+    }
+
+    @Test
+    fun theFirstLoadOfAChannelReportsNoMentions() = runTest(dispatcher) {
+        buffers.open("forsen")
+        history(privmsg("someone", "hey lukas").at(2_000), missedFrom = null)
+        assertEquals(1, history(privmsg("someone", "lukas?").at(500)).size)
+        assertEquals("the second is from before the drop", emptyList<Pair<ChatItem, Boolean>>(), mentioned)
+    }
+
+    @Test
+    fun aMissedMentionIsReportedOnce() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.handle(privmsg("someone", "hey lukas", id = "live"))
+        repeat(2) {
+            history(privmsg("someone", "hey lukas", id = "live").at(2_000), privmsg("someone", "lukas?", id = "missed").at(2_001))
+        }
+        assertEquals(listOf("live", "missed"), mentioned.map { it.first.id })
+    }
+
+    @Test
+    fun aMissedSharedChatMentionInSeveralOpenChannelsIsReportedOnce() = runTest(dispatcher) {
+        val channels = listOf("forsen", "xqc", "lirik")
+        channels.forEach(buffers::open)
+        fun copy(channel: String) = line(
+            "@id=$channel;room-id=1;source-room-id=1;source-id=s1 " +
+                ":someone!someone@someone.tmi.twitch.tv PRIVMSG #$channel :hey lukas",
+        )
+        incoming.handle(copy("forsen"))
+        history(copy("xqc").at(2_000))
+        history(copy("lirik").at(2_000))
+        assertEquals(listOf("forsen"), mentioned.map { it.first.id })
+    }
+
+    @Test
+    fun aMissedReplyInAFollowedThreadIsAMention() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.sent(own("local-1").copy(reply = ReplyInfo("root", "someone", "someone", "question", threadId = "root")))
+        val fresh = history(
+            reply("other", to = "someone", thread = "root", id = "a").at(2_000),
+            reply("other", to = "someone", thread = "elsewhere", id = "b").at(2_001),
+        )
+        assertEquals(listOf("a"), mentioned.map { it.first.id })
+        assertEquals("highlighted in the chat too", listOf(true, false), fresh.map { it.isMention })
+    }
+
+    @Test
+    fun aThreadThatStartedMeanwhileIsFollowed() = runTest(dispatcher) {
+        buffers.open("forsen")
+        history(
+            reply("someone", to = "lukas", thread = "root", id = "a").at(2_000),
+            reply("other", to = "someone", thread = "root", id = "b").at(2_001),
+        )
+        incoming.handle(reply("other", to = "someone", thread = "root", id = "c"))
+        assertEquals(listOf("a", "b", "c"), mentioned.map { it.first.id })
+    }
+
+    @Test
+    fun aMissedMentionThatWasDeletedIsNotReported() = runTest(dispatcher) {
+        buffers.open("forsen")
+        history(privmsg("someone", "hey lukas").at(2_000).copy(deleted = true))
+        assertEquals(emptyList<Pair<ChatItem, Boolean>>(), mentioned)
+    }
+
     private fun TestScope.unreadAfterPublish(): Map<String, Int> {
         val watcher = launch { buffers.messages("forsen").collect {} }
         advanceUntilIdle()

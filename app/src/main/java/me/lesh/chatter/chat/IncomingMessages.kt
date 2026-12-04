@@ -227,10 +227,26 @@ class IncomingMessages(
         if (!item.isOwn) stats.countReceived(channel)
         val watched = windows.isWatching(channel)
         if (!item.isOwn && !watched) buffers.countUnread(channel)
-        if (item.isMention && firstSighting(item)) {
-            stats.countMention(item.login?.let { TalkedTo(it.lowercase(), item.displayName ?: it) })
-            onMention(item, watched, accountOf(self))
-        }
+        if (item.isMention) reportMention(item, watched, self)
+    }
+
+    /**
+     * Merges history into [channel] and returns what was not there yet. What was written from
+     * [missedFrom] on counts like a live message: it can mention the user or belong to a followed
+     * thread. Null for history that is simply old. [self] is the login the mentions were matched for.
+     */
+    fun addHistory(channel: String, items: List<ChatItem>, missedFrom: Long?, self: String): List<ChatItem> {
+        if (missedFrom == null) return buffers.merge(channel, items)
+        val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it) else it })
+        val watched = windows.isWatching(channel)
+        fresh.forEach { if (it.isMention && !it.deleted && it.timestamp >= missedFrom) reportMention(it, watched, self) }
+        return fresh
+    }
+
+    private fun reportMention(item: ChatItem, watched: Boolean, self: String) {
+        if (!firstSighting(item)) return
+        stats.countMention(item.login?.let { TalkedTo(it.lowercase(), item.displayName ?: it) })
+        onMention(item, watched, accountOf(self))
     }
 
     /**
@@ -314,8 +330,8 @@ class IncomingMessages(
         /** A smaller clock reading moves the estimate this many times less than its difference. */
         const val CLOCK_SMOOTHING = 64
 
-        /** The copies of a message arrive within moments; a few are enough. */
-        const val MENTIONS_REMEMBERED = 64
+        /** Live copies arrive within moments, but a reconnect can bring this many of one channel first. */
+        const val MENTIONS_REMEMBERED = 800
 
         val SECONDS = Regex("\\d+")
     }

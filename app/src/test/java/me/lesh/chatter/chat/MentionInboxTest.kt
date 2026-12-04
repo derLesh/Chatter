@@ -29,8 +29,8 @@ class MentionInboxTest {
 
     private val mentionsKey = stringPreferencesKey("inbox_mentions")
 
-    private fun mention(id: String) =
-        ChatItem(id = id, channel = "forsen", kind = MessageKind.Chat, timestamp = 0, login = "a", text = "@lukas")
+    private fun mention(id: String, at: Long = 0) =
+        ChatItem(id = id, channel = "forsen", kind = MessageKind.Chat, timestamp = at, login = "a", text = "@lukas")
 
     @Test
     fun aBurstOfMentionsIsWrittenOnce() = runTest {
@@ -45,6 +45,14 @@ class MentionInboxTest {
         runCurrent()
         assertEquals(1, store.writes)
         assertTrue(store.data.first()[mentionsKey].orEmpty().contains("\"id\":\"19\""))
+    }
+
+    @Test
+    fun aMentionThatComesLateIsPutWhereItWasWritten() = runTest {
+        val inbox = MentionInboxRepository(MemoryStore(), MutableStateFlow("1"), backgroundScope)
+        listOf(10L, 30L, 20L, 5L, 20L).forEach { inbox.add(mention("$it", at = it), read = false, account = "1") }
+        runCurrent()
+        assertEquals(listOf("30", "20", "10", "5"), inbox.mentions.value.map { it.id })
     }
 
     @Test
