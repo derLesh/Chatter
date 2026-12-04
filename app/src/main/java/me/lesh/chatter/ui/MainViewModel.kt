@@ -90,6 +90,7 @@ import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.HelixFollowedChannel
 import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.LineSpacing
 import me.lesh.chatter.settings.MobileData
@@ -104,6 +105,7 @@ import me.lesh.chatter.settings.TimestampFormat
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.chat.ReadMark
+import me.lesh.chatter.ui.chat.lookOf
 import me.lesh.chatter.ui.inbox.WhisperTarget
 import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.util.AppIcon
@@ -1441,12 +1443,13 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     /**
      * Answers [item] with the next message. False if it cannot be answered: a notice, the user's
-     * own message before Twitch confirmed it, anything for a guest, or anything while the input is
-     * hidden.
+     * own message before Twitch confirmed it, one whose text a deletion took away, as the input
+     * would quote it, anything for a guest, or anything while the input is hidden.
      */
     fun startReply(item: ChatItem): Boolean {
         if (c.auth.account == null || settings.value.readOnly) return false
         if (!item.canReply || item.id.startsWith("local-")) return false
+        if (settings.value.deletedMessages.lookOf(item) == DeletedMessages.TextReplaced) return false
         composer.startReply(item)
         updateSuggestions()
         return true
@@ -1680,7 +1683,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     fun setAssistantActions(v: Boolean) = saveSetting { setAssistantActions(v) }
     fun setColorfulCategories(v: Boolean) = saveSetting { setColorfulCategories(v) }
     fun setSendRepeats(v: Boolean) = saveSetting { setSendRepeats(v) }
-    fun setShowDeleted(v: Boolean) = saveSetting { setShowDeleted(v) }
+    fun setDeletedMessages(v: DeletedMessages) = saveSetting { setDeletedMessages(v) }
     fun setEmoteSuggestions(v: Boolean) = saveSetting { setEmoteSuggestions(v) }
     fun setMentionWithAt(v: Boolean) = saveSetting { setMentionWithAt(v) }
 

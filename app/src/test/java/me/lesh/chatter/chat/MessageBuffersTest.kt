@@ -2,6 +2,7 @@ package me.lesh.chatter.chat
 
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.BadgeProvider
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -214,7 +215,7 @@ class MessageBuffersTest {
         advanceUntilIdle()
         assertEquals(listOf(true, false), shown("forsen").map { it.deleted })
 
-        settings.value = Settings(messageLimit = 3, showDeleted = false)
+        settings.value = Settings(messageLimit = 3, deletedMessages = DeletedMessages.Hidden)
         buffers.republishAll()
         advanceUntilIdle()
         assertEquals(listOf("2"), shown("forsen").map { it.id })
@@ -393,7 +394,7 @@ class MessageBuffersTest {
 
     @Test
     fun deletedMessagesLeaveACombinedChatAsTheSettingSays() = watchingCombined { shown ->
-        settings.value = Settings(messageLimit = 3, showDeleted = false)
+        settings.value = Settings(messageLimit = 3, deletedMessages = DeletedMessages.Hidden)
         buffers.add(at("forsen", "f1", 100))
         buffers.add(at("xqc", "x1", 200))
         buffers.markDeleted("forsen") { true }

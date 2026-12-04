@@ -92,6 +92,9 @@ enum class EmoteSize { Normal, Large }
 /** What tapping a message or its name does. Holding always opens the user card. */
 enum class TapAction { Reply, UserCard, Mention, Nothing }
 
+/** How a deleted message is shown. [TextReplaced] leaves its author and says that it was deleted. */
+enum class DeletedMessages { StruckThrough, GrayedOut, TextReplaced, Hidden }
+
 /** Messages Twitch draws in a way of their own, each shown that way only while turned on. */
 enum class SpecialMessage { GiantEmote, Highlighted, Effect, Reward, WatchStreak, FirstMessage }
 
@@ -154,8 +157,7 @@ data class Settings(
     val mentionWithAt: Boolean = true,
     /** A strip of the build's icon at the left of the input; only offered in Dev and Nightly. */
     val buildStripe: Boolean = true,
-    /** Show deleted messages struck through instead of hiding them. */
-    val showDeleted: Boolean = true,
+    val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
     /** Check GitHub daily for a newer version; only in the GitHub APK. */
     val updateCheck: Boolean = true,
     /** Show linked images instead of their URL. */
@@ -247,6 +249,9 @@ data class Settings(
     /** The emote providers whose lists are loaded: none while emotes are off. */
     val emoteProvidersOn: Set<EmoteProvider> get() = if (emotesEnabled) emoteProviders else emptySet()
 
+    /** Whether the chat has a row for deleted messages, whatever it shows of them. */
+    val showDeleted: Boolean get() = deletedMessages != DeletedMessages.Hidden
+
     companion object {
         // ARGB colors are opaque (0xFF......), so these never clash with one.
         const val HIGHLIGHT_DEFAULT = 0
@@ -300,7 +305,9 @@ class SettingsRepository(
             botCommands = Bot.entries.toSet() - botCommandsOff(p[BOT_COMMANDS_OFF]),
             mentionWithAt = p[MENTION_WITH_AT] ?: true,
             buildStripe = p[BUILD_STRIPE] ?: true,
-            showDeleted = p[SHOW_DELETED] ?: true,
+            // Falls back to the old on/off switch.
+            deletedMessages = p[DELETED_MESSAGES]?.let { v -> DeletedMessages.entries.firstOrNull { it.name == v } }
+                ?: if (p[SHOW_DELETED] == false) DeletedMessages.Hidden else DeletedMessages.StruckThrough,
             updateCheck = p[UPDATE_CHECK] ?: true,
             inlineImages = p[INLINE_IMAGES] ?: true,
             imageHosts = hosts(p[IMAGE_HOSTS]),
@@ -397,7 +404,7 @@ class SettingsRepository(
     suspend fun setMentionWithAt(v: Boolean) = store.edit { it[MENTION_WITH_AT] = v }
     suspend fun setBuildStripe(v: Boolean) = store.edit { it[BUILD_STRIPE] = v }
     suspend fun setReadOnly(v: Boolean) = store.edit { it[READ_ONLY] = v }
-    suspend fun setShowDeleted(v: Boolean) = store.edit { it[SHOW_DELETED] = v }
+    suspend fun setDeletedMessages(v: DeletedMessages) = store.edit { it[DELETED_MESSAGES] = v.name }
     suspend fun setUpdateCheck(v: Boolean) = store.edit { it[UPDATE_CHECK] = v }
     suspend fun setInlineImages(v: Boolean) = store.edit { it[INLINE_IMAGES] = v }
     suspend fun setShowGifs(v: Boolean) = store.edit { it[SHOW_GIFS] = v }
@@ -570,7 +577,7 @@ class SettingsRepository(
         p[MENTION_WITH_AT] = s.mentionWithAt
         p[BUILD_STRIPE] = s.buildStripe
         p[READ_ONLY] = s.readOnly
-        p[SHOW_DELETED] = s.showDeleted
+        p[DELETED_MESSAGES] = s.deletedMessages.name
         p[UPDATE_CHECK] = s.updateCheck
         p[INLINE_IMAGES] = s.inlineImages
         p[IMAGE_HOSTS] = s.imageHosts.joinToString(",")
@@ -705,6 +712,7 @@ class SettingsRepository(
         val BUILD_STRIPE = booleanPreferencesKey("build_stripe")
         val READ_ONLY = booleanPreferencesKey("read_only")
         val SHOW_DELETED = booleanPreferencesKey("show_deleted")
+        val DELETED_MESSAGES = stringPreferencesKey("deleted_messages")
         val UPDATE_CHECK = booleanPreferencesKey("update_check")
         val INLINE_IMAGES = booleanPreferencesKey("inline_images")
         val SHOW_GIFS = booleanPreferencesKey("show_gifs")

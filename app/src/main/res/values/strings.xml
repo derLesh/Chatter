@@ -422,8 +422,12 @@
     <string name="settings_provider_seventv">7TV</string>
     <string name="settings_provider_bttv">BetterTTV</string>
     <string name="settings_provider_ffz">FrankerFaceZ</string>
-    <string name="settings_show_deleted">Show deleted messages</string>
-    <string name="settings_show_deleted_hint">Struck through instead of hidden</string>
+    <string name="settings_deleted_messages">Deleted messages</string>
+    <string name="deleted_messages_struck_through">Struck through</string>
+    <string name="deleted_messages_grayed_out">Grayed out</string>
+    <string name="deleted_messages_text_replaced">Only “Message deleted”</string>
+    <string name="deleted_messages_hidden">Hidden</string>
+    <string name="message_deleted">Message deleted</string>
     <string name="settings_user_card_attachments">Show media</string>
     <string name="settings_user_card_attachments_hint">Pictures, GIFs and link previews in the recent messages</string>
     <string name="settings_links_in_app">Open links in Chatter</string>

@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import me.lesh.chatter.R
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.settings.TapAction
@@ -30,7 +31,15 @@ internal fun MessagesPage(settings: Settings, vm: MainViewModel, open: (Settings
                 vm::setSmoothScrolling, R.string.settings_smooth_scrolling_hint,
             )
         }
-        item(R.string.settings_show_deleted) { SwitchItem(R.string.settings_show_deleted, settings.showDeleted, vm::setShowDeleted, R.string.settings_show_deleted_hint) }
+        item(R.string.settings_deleted_messages) {
+            ChoiceItem(
+                title = R.string.settings_deleted_messages,
+                value = settings.deletedMessages,
+                options = DELETED_MESSAGES.map { it.first },
+                label = { look -> stringResource(DELETED_MESSAGES.first { it.first == look }.second) },
+                onPick = vm::setDeletedMessages,
+            )
+        }
         item(R.string.settings_special_messages) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_special_messages)) },
@@ -99,6 +108,13 @@ internal fun MessagesPage(settings: Settings, vm: MainViewModel, open: (Settings
         }
     }
 }
+
+internal val DELETED_MESSAGES = listOf(
+    DeletedMessages.StruckThrough to R.string.deleted_messages_struck_through,
+    DeletedMessages.GrayedOut to R.string.deleted_messages_grayed_out,
+    DeletedMessages.TextReplaced to R.string.deleted_messages_text_replaced,
+    DeletedMessages.Hidden to R.string.deleted_messages_hidden,
+)
 
 /** What a tap on a message or its name does. */
 @Composable

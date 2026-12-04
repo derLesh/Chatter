@@ -23,6 +23,7 @@ import me.lesh.chatter.chat.PostLink
 import me.lesh.chatter.chat.PowerUp
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.ui.theme.chatColor
 import me.lesh.chatter.ui.theme.readableNameColor
@@ -43,7 +44,7 @@ internal class BuiltLine(
     val posts: List<PostLink> = emptyList(),
     /** GIFs taken out of the line and drawn below it, after [images]. */
     val gifs: List<Segment.Gif> = emptyList(),
-    /** Where the sender's name is in [text], for drawing a paint over it. */
+    /** Where the sender's name is in [text], for drawing a paint over it; null for none. */
     val nameRange: IntRange? = null,
 )
 
@@ -99,7 +100,10 @@ internal fun buildLine(
     // Subs and raids have the channel in front of their header instead.
     val lineChannel = channel.takeIf { item.kind != MessageKind.UserNotice }
     lineChannel?.let { inline[CHANNEL_ID] = InlineData.ChannelData(it) }
-    val pulled = LinkPreviews.pull(item.segments, style.imageHosts, style.postCard?.sites.orEmpty(), style.gifs)
+    val deletedLook = style.deletedMessages.lookOf(item)
+    val textReplaced = deletedLook == DeletedMessages.TextReplaced
+    val grayedOut = deletedLook == DeletedMessages.GrayedOut
+    val pulled = LinkPreviews.pull(if (textReplaced) emptyList() else item.segments, style.imageHosts, style.postCard?.sites.orEmpty(), style.gifs)
     val segments = pulled.rest
     if (item.kind == MessageKind.Notice) {
         val text = buildAnnotatedString {
@@ -145,17 +149,27 @@ internal fun buildLine(
             }
         }
         nameEnd = length
+        if (textReplaced) {
+            append(": ")
+            withStyle(SpanStyle(color = style.secondaryText, fontStyle = FontStyle.Italic)) { append(style.deletedText) }
+            return@buildAnnotatedString
+        }
         append(if (isAction) " " else ": ")
 
         val body = SpanStyle(
             color = if (isAction) nameColor else Color.Unspecified,
             fontStyle = if (isAction) FontStyle.Italic else FontStyle.Normal,
-            textDecoration = if (item.deleted) TextDecoration.LineThrough else null,
+            textDecoration = if (deletedLook == DeletedMessages.StruckThrough) TextDecoration.LineThrough else null,
         )
         val giantAt = if (item.powerUp == PowerUp.GiantEmote && SpecialMessage.GiantEmote in style.specialMessages) segments.indexOfLast { it is Segment.EmoteSeg } else -1
-        withStyle(body) { appendSegments(segments, inline, style, item.channel, giantAt, selectable) }
+        // A link's own color beats the gray laid over the line below.
+        val segmentStyle = if (grayedOut) style.copy(linkColor = style.secondaryText) else style
+        withStyle(body) { appendSegments(segments, inline, segmentStyle, item.channel, giantAt, selectable) }
+        if (grayedOut) addStyle(SpanStyle(color = style.secondaryText), 0, length)
     }
-    return BuiltLine(text, inline, pulled.images, pulled.posts, pulled.gifs, (nameStart until nameEnd).takeIf { !it.isEmpty() })
+    // Without its place a name gets no paint, which would not be gray.
+    val nameRange = (nameStart until nameEnd).takeIf { !it.isEmpty() && !grayedOut }
+    return BuiltLine(text, inline, pulled.images, pulled.posts, pulled.gifs, nameRange)
 }
 
 /**

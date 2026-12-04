@@ -85,6 +85,7 @@ import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.PowerUp
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.emotes.FfzEffects
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.SpecialMessage
 
 private const val BADGE_EM = 1.35f
@@ -96,6 +97,9 @@ private const val HIGHLIGHT_ALPHA = 0.2f
  */
 private const val HISTORICAL_ALPHA = 0.5f
 private const val HISTORICAL_ALPHA_LIGHT = 0.65f
+private const val STRUCK_THROUGH_ALPHA = 0.4f
+/** For the other looks of a deleted message, whose gray or missing text already tells it apart. */
+private const val DELETED_ALPHA = 0.65f
 private const val EMOTE_EM = 2.1f
 /** About twice the height of a normal line. */
 private const val LARGE_EMOTE_EM = 3f
@@ -176,6 +180,7 @@ fun MessageRow(
 
     val firstMessage = item.isFirstMessage && SpecialMessage.FirstMessage in style.specialMessages
     val background = style.rowBackground(item)
+    val deletedLook = style.deletedMessages.lookOf(item)
 
     Column(
         Modifier
@@ -195,8 +200,9 @@ fun MessageRow(
             // and emotes never overlap, so the result looks the same.
             .graphicsLayer {
                 alpha = when {
-                    item.deleted -> 0.4f
+                    deletedLook == DeletedMessages.StruckThrough -> STRUCK_THROUGH_ALPHA
                     item.historical -> if (style.dark) HISTORICAL_ALPHA else HISTORICAL_ALPHA_LIGHT
+                    deletedLook != null -> DELETED_ALPHA
                     else -> 1f
                 }
                 compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -235,7 +241,8 @@ fun MessageRow(
                 fontSize = (style.fontSize - 2).sp,
             )
         }
-        item.reply?.let { reply ->
+        // With the text replaced, only the author is left of it.
+        item.reply?.takeIf { deletedLook != DeletedMessages.TextReplaced }?.let { reply ->
             // The quote is inserted where the string puts it, whatever order a language uses.
             val template = stringResource(R.string.reply_to, style.nameOf(reply.parentLogin, reply.parentDisplayName), QUOTE_MARK)
             val quote = remember(template, item, rowStyle) { buildQuote(template, item.quote, reply.parentBody, rowStyle, item.channel) }

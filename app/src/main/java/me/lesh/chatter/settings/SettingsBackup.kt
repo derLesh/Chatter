@@ -16,6 +16,11 @@ import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.emotes.HiddenEmoteRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 
 /**
  * All user settings in one file, Chatter's own format, for moving to a new phone or keeping a copy.
@@ -61,6 +66,16 @@ data class SettingsBackup(
             prettyPrint = true
             ignoreUnknownKeys = true
             encodeDefaults = true
+        }
+
+        /** The backup in [text], with what was chosen in a setting that has another name now. */
+        fun decode(text: String): SettingsBackup {
+            val file = json.parseToJsonElement(text).jsonObject
+            val backup = json.decodeFromJsonElement<SettingsBackup>(file)
+            val written = file["settings"] as? JsonObject ?: return backup
+            // Deleted messages had an on/off switch; off hid them.
+            if ("deletedMessages" in written || (written["showDeleted"] as? JsonPrimitive)?.booleanOrNull != false) return backup
+            return backup.copy(settings = backup.settings?.copy(deletedMessages = DeletedMessages.Hidden))
         }
 
         private val compactJson = Json(json) { prettyPrint = false }
@@ -136,7 +151,7 @@ class BackupManager(
      * written; [apply] does that once the user has seen the changes.
      */
     fun read(text: String): SettingsBackup? {
-        val backup = runCatching { SettingsBackup.json.decodeFromString<SettingsBackup>(text) }.getOrNull() ?: return null
+        val backup = runCatching { SettingsBackup.decode(text) }.getOrNull() ?: return null
         if (backup.app != SettingsBackup.APP) return null
         return BackupCheck.clean(backup.upgraded(onPhone = settings.settings.value))
     }
