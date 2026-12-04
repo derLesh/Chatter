@@ -89,7 +89,8 @@ developer:</p>
       was in the background and how much data it used. These are local numbers and are not reported anywhere. The picture of
       your year leaves the phone only when you share it yourself, to the app you pick.</li>
   <li><strong>When Android last ended Chatter</strong> while it was listening for mentions, and
-      the reason Android gives, so that the notification settings can tell you why mentions stopped.
+      the reason Android gives, so that the notification settings can tell you why mentions stopped;
+      and since when it has been listening, so that it goes on after a restart only if it was.
       This, too, is not reported anywhere.</li>
   <li><strong>The last ten pictures you uploaded</strong>: each one's link, a small preview, the
       site, the time, and, where the site gives one, the link that deletes it again, so you can
@@ -359,6 +360,7 @@ describes.</p>
 <p>To notify you about mentions and whispers while the app is closed, Chatter keeps a chat
 connection open in a foreground service, which Android shows as an ongoing notification. Twitch
 offers no push channel for chat, so the connection is the only way to see a mention as it arrives.
+If it was open when your phone restarted or Chatter was updated, Chatter opens it again by itself.
 Messages are matched against your keywords <em>on your device</em>; nothing is uploaded to do it, and
 no push service is involved.</p>
 
@@ -437,7 +439,8 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
       Bild deines Jahres verlässt das Telefon nur, wenn du es selbst teilst, an die App deiner Wahl.</li>
   <li><strong>Wann Android Chatter zuletzt beendet hat</strong>, während es auf Erwähnungen gewartet
       hat, und den Grund, den Android nennt, damit die Benachrichtigungseinstellungen erklären können,
-      warum keine Erwähnungen mehr kamen. Auch das wird nirgends gemeldet.</li>
+      warum keine Erwähnungen mehr kamen; und seit wann es auf Erwähnungen wartet, damit es nach einem
+      Neustart nur dann weitermacht, wenn es das vorher tat. Auch das wird nirgends gemeldet.</li>
   <li><strong>Die letzten zehn Bilder, die du hochgeladen hast</strong>: jeweils der Link, eine kleine
       Vorschau, die Seite, die Zeit und, wo die Seite einen liefert, der Link, der es wieder löscht,
       damit du sie unter Einstellungen → Links &amp; Bilder kopieren oder löschen kannst. Ein Bild,
@@ -726,7 +729,8 @@ Bild-Upload oben beschreibt.</p>
 <p>Damit Erwähnungen und Whispers auch bei geschlossener App ankommen, hält Chatter die
 Chat-Verbindung in einem Vordergrunddienst offen, den Android als dauerhafte Benachrichtigung
 anzeigt. Twitch bietet für den Chat keinen Push-Kanal an, deshalb ist diese Verbindung der einzige
-Weg, eine Erwähnung sofort zu sehen. Der Abgleich mit den eigenen Stichwörtern passiert
+Weg, eine Erwähnung sofort zu sehen. War sie offen, als das Telefon neu gestartet oder Chatter
+aktualisiert wurde, öffnet Chatter sie von selbst wieder. Der Abgleich mit den eigenen Stichwörtern passiert
 <em>auf dem Gerät</em>; dafür wird nichts hochgeladen, und es ist kein Push-Dienst beteiligt.</p>
 
 <h2>Von Nutzern erstellte Inhalte</h2>
