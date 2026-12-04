@@ -739,22 +739,24 @@ class ChatRepository(
     }
 
     /**
-     * Adds what the recent-messages service sent to [channel] and returns what was not there yet.
-     * [missedOnly] leaves out what was trimmed from the chat, for after a reconnect. Worker only.
+     * Adds what the recent-messages service sent to [channel], marks what moderators deleted by
+     * then, and returns what was not there yet. [missedOnly] leaves out what was trimmed from the
+     * chat, for after a reconnect. Worker only.
      */
     private fun mergeHistory(channel: String, lines: List<String>, missedOnly: Boolean): List<ChatItem> {
         if (channel !in joinedChannels) return emptyList()
         val self = auth.account?.login.orEmpty()
         val current = filters
         val (mentions, _, rules) = current
-        val built = lines.mapNotNull { line ->
-            val msg = IrcMessage.parse(line) ?: return@mapNotNull null
-            if (msg.command != "PRIVMSG" && msg.command != "USERNOTICE") return@mapNotNull null
+        val history = HistoryLines(lines)
+        val built = history.items { msg ->
             builder.build(msg, self, rooms.id(channel), mentions, historical = true)
                 ?.takeIf { !current.hides(it) }
                 ?.let { rules.apply(it) }
                 ?.also { incoming.rememberChatter(channel, it) }
         }
+        // What was here before the drop may have been deleted since.
+        buffers.markDeleted(channel, history::deletes)
         val items = if (missedOnly) buffers.neverIn(channel, built) else built
         buffers.dropEchoesOf(channel, items.filter { it.isOwn })
         val fresh = buffers.merge(channel, items)

@@ -1,0 +1,1 @@
+patch: Strike through the links in a deleted message too

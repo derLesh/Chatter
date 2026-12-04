@@ -101,6 +101,22 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun anOlderBackupThatHidDeletedMessagesStillDoes() {
+        fun restored(settings: String) =
+            SettingsBackup.decode("""{"app":"Chatter","version":3,"settings":{$settings}}""").settings!!.deletedMessages
+        assertEquals(DeletedMessages.Hidden, restored(""""showDeleted":false"""))
+        assertEquals(DeletedMessages.StruckThrough, restored(""""showDeleted":true"""))
+        assertEquals(DeletedMessages.StruckThrough, restored(""""fontSize":18"""))
+        assertEquals(DeletedMessages.GrayedOut, restored(""""showDeleted":false,"deletedMessages":"GrayedOut""""))
+    }
+
+    @Test
+    fun theLookOfDeletedMessagesSurvivesTheRoundTrip() {
+        val backup = SettingsBackup(settings = Settings(deletedMessages = DeletedMessages.TextReplaced))
+        assertEquals(backup, SettingsBackup.decode(SettingsBackup.encode(backup)))
+    }
+
+    @Test
     fun anExportCarriesTheAppNameSoAForeignFileCanBeTurnedDown() {
         val text = json.encodeToString(SettingsBackup())
         assertTrue(text.contains("\"app\": \"Chatter\""))

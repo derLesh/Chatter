@@ -100,6 +100,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.ui.IconTab
 import me.lesh.chatter.ui.IconTabs
 import me.lesh.chatter.ui.theme.readableNameColor
@@ -198,7 +199,8 @@ fun UserCardSheet(
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val isUserMessage = item.login != null
-    val canReply = !guest && onReply != null && item.canReply && !item.id.startsWith("local-")
+    val textReplaced = style.deletedMessages.lookOf(item) == DeletedMessages.TextReplaced
+    val canReply = !guest && onReply != null && item.canReply && !item.id.startsWith("local-") && !textReplaced
     // Only a message Twitch confirmed has the id to pin or delete it by.
     val confirmed = !item.id.startsWith("local-") && !item.deleted
     val pinIcon = ImageVector.vectorResource(R.drawable.ic_push_pin)
@@ -228,17 +230,19 @@ fun UserCardSheet(
             val copy = ButtonAction(R.string.action_copy, copyIcon) {
                 clipboard.setText(AnnotatedString(item.text.ifEmpty { item.systemText.orEmpty() }))
                 onDismiss()
-            }
+            }.takeIf { !textReplaced }
             val mention = ButtonAction(R.string.action_mention, Icons.Default.Person) { onMention?.invoke(); onDismiss() }
                 .takeIf { isUserMessage && !guest && onMention != null }
             // They swap places, Mention stays in the middle.
             val actions = if (copyFirst) listOfNotNull(copy, mention, reply) else listOfNotNull(reply, mention, copy)
-            ConnectedButtons(actions, tonal = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            if (actions.isNotEmpty()) {
+                ConnectedButtons(actions, tonal = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            }
             // A row of its own: four in one row leave too little room for the labels.
             val more = listOfNotNull(
                 saved?.let { kept ->
                     ButtonAction(if (kept) R.string.action_unsave else R.string.action_save, saveIcon) { onSave(!kept); onDismiss() }
-                }.takeIf { isUserMessage && item.text.isNotBlank() },
+                }.takeIf { isUserMessage && item.text.isNotBlank() && (saved == true || !textReplaced) },
                 ButtonAction(
                     R.string.action_pin,
                     pinIcon,

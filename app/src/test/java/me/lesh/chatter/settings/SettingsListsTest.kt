@@ -1,5 +1,6 @@
 package me.lesh.chatter.settings
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import me.lesh.chatter.badges.BadgeProvider
@@ -17,7 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Quick successive changes to list settings. */
+/** Quick successive changes to list settings, and choices stored by older versions. */
 class SettingsListsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val store = MemoryStore()
@@ -52,6 +53,22 @@ class SettingsListsTest {
         settings.updateBadgeProviders { it - BadgeProvider.Twitch }
         assertEquals("the old list goes once the new one is written", null, stored("badge_providers"))
         assertEquals(setOf("SevenTv", "Chatterino", "Twitch"), stored("badge_providers_off")!!.split(',').toSet())
+    }
+
+    @Test
+    fun whoeverHidDeletedMessagesWithTheOldSwitchStillDoes() = runBlocking {
+        store.edit { it[booleanPreferencesKey("show_deleted")] = false }
+        assertEquals(DeletedMessages.Hidden, settings.stored().deletedMessages)
+
+        settings.setDeletedMessages(DeletedMessages.StruckThrough)
+        assertEquals("the new choice wins", DeletedMessages.StruckThrough, settings.stored().deletedMessages)
+    }
+
+    @Test
+    fun theOldSwitchLeftOnKeepsThemStruckThrough() = runBlocking {
+        assertEquals(DeletedMessages.StruckThrough, settings.stored().deletedMessages)
+        store.edit { it[booleanPreferencesKey("show_deleted")] = true }
+        assertEquals(DeletedMessages.StruckThrough, settings.stored().deletedMessages)
     }
 
     @Test

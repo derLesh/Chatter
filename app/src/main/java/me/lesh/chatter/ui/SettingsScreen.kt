@@ -122,6 +122,7 @@ import me.lesh.chatter.ui.settings.BetaPage
 import me.lesh.chatter.ui.settings.BlockedUsersPage
 import me.lesh.chatter.ui.settings.CategoryHue
 import me.lesh.chatter.ui.settings.CategoryIcon
+import me.lesh.chatter.ui.settings.DELETED_MESSAGES
 import me.lesh.chatter.ui.settings.ChannelsPage
 import me.lesh.chatter.ui.settings.CrashesPage
 import me.lesh.chatter.ui.settings.CreditsPage
@@ -322,7 +323,7 @@ private val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_name_style, chatText, also = NAME_STYLES.map { it.second }))
         val inChat = SearchPlace(SettingsPage.Messages, R.string.settings_group_in_chat)
         add(SearchEntry(R.string.settings_smooth_scrolling, inChat, R.string.settings_smooth_scrolling_hint))
-        add(SearchEntry(R.string.settings_show_deleted, inChat, R.string.settings_show_deleted_hint))
+        add(SearchEntry(R.string.settings_deleted_messages, inChat, also = DELETED_MESSAGES.map { it.second }))
         add(SearchEntry(R.string.settings_special_messages, inChat, also = SPECIAL_MESSAGE_TITLES.map { it.second }))
         val history = SearchPlace(SettingsPage.Messages, R.string.settings_group_history)
         add(SearchEntry(R.string.settings_message_limit, history))

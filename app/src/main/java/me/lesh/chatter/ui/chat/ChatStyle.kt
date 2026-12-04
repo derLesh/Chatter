@@ -9,11 +9,16 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import me.lesh.chatter.R
 import me.lesh.chatter.emotes.HiddenEmotes
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.chatterName
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.NameStyle
 import me.lesh.chatter.settings.LineSpacing
@@ -36,6 +41,7 @@ data class ChatStyle(
     val dark: Boolean,
     val secondaryText: Color,
     val linkColor: Color,
+    val linkDecoration: TextDecoration = TextDecoration.Underline,
     val mentionBackground: Color,
     /** Background of every other message, or null when alternating backgrounds are off. */
     val alternateBackground: Color?,
@@ -79,6 +85,9 @@ data class ChatStyle(
     val hiddenEmotes: HiddenEmotes = HiddenEmotes.NONE,
     /** Kinds of badges left out; see [me.lesh.chatter.badges.Badge.kind]. */
     val hiddenBadges: Set<String> = emptySet(),
+    val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
+    /** What stands in for the text under [DeletedMessages.TextReplaced]. */
+    val deletedText: String = "",
     /** What the rows are drawn on, under every row's tint: the chat, or a sheet's surface; see [over]. */
     val background: Color = Color.Unspecified,
     /**
@@ -89,6 +98,26 @@ data class ChatStyle(
 )
 
 val ChatStyle.lineHeight: TextUnit get() = (fontSize * lineSpacing).sp
+
+/** How [item] is drawn if it was deleted; null if it was not. */
+fun DeletedMessages.lookOf(item: ChatItem): DeletedMessages? = when {
+    !item.deleted -> null
+    // Twitch refused it, so nobody deleted it, and a notice says why.
+    item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) -> DeletedMessages.StruckThrough
+    // Only the chat hides them; the user card still lists them.
+    this == DeletedMessages.Hidden -> DeletedMessages.StruckThrough
+    else -> this
+}
+
+/**
+ * This style with the links of a message that looks like [look]. A link's own color and decoration
+ * replace those of the text around it, so a deleted message's links need theirs set.
+ */
+fun ChatStyle.withLinksFor(look: DeletedMessages?): ChatStyle = when (look) {
+    DeletedMessages.StruckThrough -> copy(linkDecoration = TextDecoration.Underline + TextDecoration.LineThrough)
+    DeletedMessages.GrayedOut -> copy(linkColor = secondaryText)
+    else -> this
+}
 
 /** This style with linked pictures, GIFs and posts left as links. */
 fun ChatStyle.withoutAttachments(): ChatStyle = copy(imageHosts = emptyList(), gifs = false, postCard = null)
@@ -124,11 +153,12 @@ fun rememberChatStyle(
 ): ChatStyle {
     val dark = isAppInDarkTheme()
     val colors = MaterialTheme.colorScheme
+    val deletedText = stringResource(R.string.message_deleted)
     return remember(
         settings.fontSize, settings.lineSpacing, settings.emoteSize, settings.timestamps, settings.nameStyle, settings.highlightColor,
         settings.alternateBackground, settings.messageDividers,
         settings.nameColors, settings.haptics, postCardStyle(settings),
-        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, dark, colors,
+        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, dark, colors,
     ) {
         ChatStyle(
             fontSize = settings.fontSize,
@@ -169,6 +199,8 @@ fun rememberChatStyle(
             largeEmotes = settings.emoteSize == EmoteSize.Large,
             hiddenEmotes = hiddenEmotes,
             hiddenBadges = hiddenBadges,
+            deletedMessages = settings.deletedMessages,
+            deletedText = deletedText,
             background = colors.background,
         )
     }

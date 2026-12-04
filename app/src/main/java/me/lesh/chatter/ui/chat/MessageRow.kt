@@ -65,7 +65,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
@@ -85,6 +84,7 @@ import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.PowerUp
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.emotes.FfzEffects
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.SpecialMessage
 
 private const val BADGE_EM = 1.35f
@@ -96,6 +96,9 @@ private const val HIGHLIGHT_ALPHA = 0.2f
  */
 private const val HISTORICAL_ALPHA = 0.5f
 private const val HISTORICAL_ALPHA_LIGHT = 0.65f
+private const val STRUCK_THROUGH_ALPHA = 0.4f
+/** For the other looks of a deleted message, whose gray or missing text already tells it apart. */
+private const val DELETED_ALPHA = 0.65f
 private const val EMOTE_EM = 2.1f
 /** About twice the height of a normal line. */
 private const val LARGE_EMOTE_EM = 3f
@@ -176,6 +179,9 @@ fun MessageRow(
 
     val firstMessage = item.isFirstMessage && SpecialMessage.FirstMessage in style.specialMessages
     val background = style.rowBackground(item)
+    val deletedLook = style.deletedMessages.lookOf(item)
+    // Pictures and posts show as their link until they have loaded.
+    val attachmentStyle = remember(rowStyle, deletedLook) { rowStyle.withLinksFor(deletedLook) }
 
     Column(
         Modifier
@@ -195,8 +201,9 @@ fun MessageRow(
             // and emotes never overlap, so the result looks the same.
             .graphicsLayer {
                 alpha = when {
-                    item.deleted -> 0.4f
+                    deletedLook == DeletedMessages.StruckThrough -> STRUCK_THROUGH_ALPHA
                     item.historical -> if (style.dark) HISTORICAL_ALPHA else HISTORICAL_ALPHA_LIGHT
+                    deletedLook != null -> DELETED_ALPHA
                     else -> 1f
                 }
                 compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -235,7 +242,8 @@ fun MessageRow(
                 fontSize = (style.fontSize - 2).sp,
             )
         }
-        item.reply?.let { reply ->
+        // With the text replaced, only the author is left of it.
+        item.reply?.takeIf { deletedLook != DeletedMessages.TextReplaced }?.let { reply ->
             // The quote is inserted where the string puts it, whatever order a language uses.
             val template = stringResource(R.string.reply_to, style.nameOf(reply.parentLogin, reply.parentDisplayName), QUOTE_MARK)
             val quote = remember(template, item, rowStyle) { buildQuote(template, item.quote, reply.parentBody, rowStyle, item.channel) }
@@ -306,11 +314,11 @@ fun MessageRow(
                 modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
             ) {
                 val alone = built.images.size + built.gifs.size == 1
-                built.images.forEach { url -> LinkedImage(url, rowStyle, imageLoader, alone) }
-                built.gifs.forEach { gif -> LinkedImage(gif.url, rowStyle, imageLoader, alone, title = gif.title) }
+                built.images.forEach { url -> LinkedImage(url, attachmentStyle, imageLoader, alone) }
+                built.gifs.forEach { gif -> LinkedImage(gif.url, attachmentStyle, imageLoader, alone, title = gif.title) }
             }
         }
-        style.postCard?.let { card -> built.posts.forEach { PostCard(it, card, rowStyle, imageLoader, item.channel, item.sourceRoomId) } }
+        style.postCard?.let { card -> built.posts.forEach { PostCard(it, card, attachmentStyle, imageLoader, item.channel, item.sourceRoomId) } }
     }
 }
 
@@ -426,7 +434,7 @@ private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alon
     }
     if (failed) {
         Text(
-            text = remember(url, title, style.linkColor) { linkText(url, style, title) },
+            text = remember(url, title, style.linkColor, style.linkDecoration) { linkText(url, style, title) },
             fontSize = style.fontSize.sp,
             lineHeight = style.lineHeight,
         )
@@ -473,7 +481,7 @@ private fun LoadingLink(url: String, title: String?, style: ChatStyle, maxWidth:
     ) {
         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(spinnerSize))
         Text(
-            text = remember(url, title, style.linkColor) { linkText(url, style, title) },
+            text = remember(url, title, style.linkColor, style.linkDecoration) { linkText(url, style, title) },
             fontSize = style.fontSize.sp,
             lineHeight = style.lineHeight,
             maxLines = 1,
@@ -484,7 +492,7 @@ private fun LoadingLink(url: String, title: String?, style: ChatStyle, maxWidth:
 
 /** [url] as a link in the chat, for a picture or post that could not be shown. */
 internal fun linkText(url: String, style: ChatStyle, title: String? = null) = buildAnnotatedString {
-    withLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = style.linkColor, textDecoration = TextDecoration.Underline)))) {
+    withLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = style.linkColor, textDecoration = style.linkDecoration)))) {
         append(title ?: LinkText.display(url, style.shortLinks))
     }
 }
