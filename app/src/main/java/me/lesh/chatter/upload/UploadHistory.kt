@@ -14,6 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.storage.WholeTextFile
 import java.io.File
 import java.util.UUID
 
@@ -36,6 +38,7 @@ data class RecentUpload(
 class UploadHistory(
     private val dir: File,
     scope: CoroutineScope,
+    unsaved: UnsavedChanges = UnsavedChanges(),
     private val makePreview: (Picture, File) -> Unit = ::writePreview,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
@@ -43,7 +46,7 @@ class UploadHistory(
     private val _uploads = MutableStateFlow<List<RecentUpload>>(emptyList())
     val uploads: StateFlow<List<RecentUpload>> = _uploads.asStateFlow()
     private val lock = Mutex()
-    private val file = File(dir, "history.json")
+    private val file = WholeTextFile(File(dir, "history.json"), unsaved)
 
     init {
         scope.launch(io) {
@@ -85,12 +88,12 @@ class UploadHistory(
     private fun loadOnce() {
         if (loaded) return
         loaded = true
-        _uploads.value = runCatching { AppJson.decodeFromString<List<RecentUpload>>(file.readText()) }.getOrDefault(emptyList())
+        _uploads.value = runCatching { AppJson.decodeFromString<List<RecentUpload>>(file.read()) }.getOrDefault(emptyList())
     }
 
     private fun save(uploads: List<RecentUpload>) {
         _uploads.value = uploads
-        file.writeText(AppJson.encodeToString(uploads))
+        file.write(AppJson.encodeToString(uploads))
     }
 
     companion object {
