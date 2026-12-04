@@ -44,6 +44,8 @@ class MissedMessagesTest {
     /** Everything written per channel, as the history service has it; null while it is down. */
     private var written: MutableMap<String, List<Int>>? = HashMap()
     private var serviceError: String? = null
+    /** What moderators did during the gap, after everything in [written]. */
+    private val moderation = mutableListOf<String>()
     private val requests = mutableListOf<Triple<String, Int, Long?>>()
     private val lastLive = HashMap<String, Long>()
 
@@ -55,30 +57,35 @@ class MissedMessagesTest {
             requests += Triple(channel, limit, after)
             val times = written?.get(channel).orEmpty().takeIf { written != null } ?: throw IOException("down")
             RecentMessages(
-                times.filter { after == null || it * 1_000L > after }.takeLast(limit).map { line(channel, it) },
+                times.filter { after == null || it * 1_000L > after }.takeLast(limit).map { line(channel, it) } + moderation,
                 errorCode = serviceError,
             )
         },
         merge = { channel, lines ->
-            buffers.merge(channel, buffers.neverIn(channel, lines.mapNotNull { build(it, historical = true) }))
+            val history = HistoryLines(lines)
+            buffers.markDeleted(channel, history::deletes)
+            buffers.merge(channel, buffers.neverIn(channel, history.items { build(it, historical = true) }))
         },
     )
 
     private fun line(channel: String, at: Int) =
         "@id=$channel-$at;tmi-sent-ts=${at * 1_000L};rm-received-ts=${at * 1_000L} :a!a@a.tmi.twitch.tv PRIVMSG #$channel :$at"
 
-    private fun build(line: String, historical: Boolean = false) =
-        builder.build(IrcMessage.parse(line)!!, "", null, MentionMatcher("", emptyList()), historical)
+    private fun build(line: String, historical: Boolean = false) = build(IrcMessage.parse(line)!!, historical)
+
+    private fun build(msg: IrcMessage, historical: Boolean) = builder.build(msg, "", null, MentionMatcher("", emptyList()), historical)
 
     private fun live(channel: String, times: Iterable<Int>) = times.forEach { at ->
         buffers.add(build(line(channel, at))!!)
         lastLive[channel] = at * 1_000L
     }
 
-    private fun TestScope.shown(page: String): List<String> {
+    private fun TestScope.shown(page: String): List<String> = shownItems(page).map { it.text }
+
+    private fun TestScope.shownItems(page: String): List<ChatItem> {
         val watcher = launch { buffers.messages(page).collect {} }
         advanceUntilIdle()
-        return buffers.messages(page).value.map { it.text }.also { watcher.cancel() }
+        return buffers.messages(page).value.also { watcher.cancel() }
     }
 
     private fun texts(times: Iterable<Int>) = times.map(Int::toString)
@@ -96,6 +103,34 @@ class MissedMessagesTest {
         assertEquals(texts(101..700), fresh.map { it.text })
         assertEquals(texts(1..702), shown("a"))
         assertEquals("a few seconds before the last message", listOf(Triple("a", 800, 95_000L)), requests)
+    }
+
+    @Test
+    fun whatWasDeletedDuringTheGapIsMarkedInTheChat() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        written!!["a"] = listOf(1, 2, 3)
+        moderation += "@target-msg-id=a-2;tmi-sent-ts=9000;rm-received-ts=9000 :tmi.twitch.tv CLEARMSG #a :2"
+
+        assertTrue("nothing was missed", missed.fill("a").isEmpty())
+        assertEquals(listOf("2"), shownItems("a").filter { it.deleted }.map { it.text })
+    }
+
+    @Test
+    fun aTimeoutDuringTheGapSparesWhatWasWrittenAfterIt() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        written!!["a"] = listOf(1, 2, 3, 4)
+        moderation += "@ban-duration=5;tmi-sent-ts=5000;rm-received-ts=5000 :tmi.twitch.tv CLEARCHAT #a :a"
+        // Back from the timeout, and written before the gap was filled.
+        live("a", 11..12)
+
+        missed.fill("a")
+
+        assertEquals(texts(1..4) + texts(11..12), shown("a"))
+        assertEquals(listOf("11", "12"), shownItems("a").filter { !it.deleted }.map { it.text })
     }
 
     @Test
