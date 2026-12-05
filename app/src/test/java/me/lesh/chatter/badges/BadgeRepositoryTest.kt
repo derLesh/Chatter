@@ -15,6 +15,7 @@ import me.lesh.chatter.net.FfzRoom
 import me.lesh.chatter.net.FfzRoomInfo
 import me.lesh.chatter.net.HelixBadgeSet
 import me.lesh.chatter.net.HelixBadgeVersion
+import me.lesh.chatter.net.NotLoggedInException
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.ThirdPartyBadgeApi
 import me.lesh.chatter.net.TwitchBadgeApi
@@ -39,9 +40,10 @@ class BadgeRepositoryTest {
     private val chatter = FakeChatterApi()
     private val trouble = ServiceTrouble()
     private var clock = 1_789_992_000_000L
+    private var online = true
 
     @get:Rule val folder = TemporaryFolder()
-    private val badges = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble) { clock }
+    private val badges = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble, online = { online }) { clock }
 
     // ---- the fakes --------------------------------------------------------------------------
 
@@ -50,14 +52,19 @@ class BadgeRepositoryTest {
         var channel: List<HelixBadgeSet>? = listOf(badgeSet("subscriber", "0", "Subscriber of this channel"))
         var globalCalls = 0
         var channelCalls = 0
+        var globalGate: CompletableDeferred<Unit>? = null
         var channelGate: CompletableDeferred<Unit>? = null
+        var loggedIn = true
 
         override suspend fun globalBadges(): List<HelixBadgeSet> {
+            if (!loggedIn) throw NotLoggedInException()
             globalCalls++
+            globalGate?.await()
             return global ?: throw IOException("Twitch is down")
         }
 
         override suspend fun channelBadges(channelId: String): List<HelixBadgeSet> {
+            if (!loggedIn) throw NotLoggedInException()
             channelCalls++
             channelGate?.await()
             return channel ?: throw IOException("Twitch is down")
@@ -323,6 +330,74 @@ class BadgeRepositoryTest {
         clock += 5 * 60_000L
         badges.retryMissing()
         assertTrue(twitch.globalCalls > calls)
+    }
+
+    @Test
+    fun aGuestWhoLogsInGetsTwitchsBadgesRightAway() = runTest {
+        twitch.loggedIn = false
+        // Down for real, which must not make Twitch wait.
+        others.chatterino = null
+        badges.loadChannel("22484632")
+        badges.retryMissing()
+        val chatterinoCalls = others.chatterinoCalls
+
+        twitch.loggedIn = true
+        clock += 10_000L
+        badges.retryMissing()
+
+        assertEquals(listOf("Subscriber"), badges.resolve(null, "subscriber/0", userId = null).map { it.title })
+        assertEquals(listOf("Subscriber of this channel"), badges.resolve("22484632", "subscriber/0", userId = null).map { it.title })
+        assertEquals("a login does not bring Chatterino back", chatterinoCalls, others.chatterinoCalls)
+    }
+
+    @Test
+    fun whatFailedWithoutANetworkIsLoadedOnceItIsBack() = runTest {
+        online = false
+        twitch.global = null
+        twitch.channel = null
+        others.chatterino = null
+        badges.loadChannel("22484632")
+        badges.retryMissing()
+
+        online = true
+        twitch.global = listOf(FakeTwitchBadges.badgeSet("subscriber", "0", "Subscriber"))
+        twitch.channel = listOf(FakeTwitchBadges.badgeSet("subscriber", "0", "Subscriber of this channel"))
+        others.chatterino = listOf("42")
+        clock += 10_000L
+        badges.retryMissing()
+
+        assertEquals(listOf("Subscriber", "Chatterino Fan"), badges.resolve(null, "subscriber/0", userId = "42").map { it.title })
+        assertEquals(listOf("Subscriber of this channel"), badges.resolve("22484632", "subscriber/0", userId = null).map { it.title })
+    }
+
+    @Test
+    fun aTryTheNetworkCameBackDuringDoesNotCount() = runTest {
+        online = false
+        twitch.global = null
+        twitch.globalGate = CompletableDeferred()
+        launch { badges.retryMissing() }
+        runCurrent()
+
+        online = true
+        twitch.globalGate?.complete(Unit)
+        runCurrent()
+        twitch.global = listOf(FakeTwitchBadges.badgeSet("subscriber", "0", "Subscriber"))
+        badges.retryMissing()
+
+        assertEquals(listOf("Subscriber"), badges.resolve(null, "subscriber/0", userId = null).map { it.title })
+    }
+
+    @Test
+    fun theLoginAndTheConnectionRightAfterItAskOnlyOnce() = runTest {
+        twitch.globalGate = CompletableDeferred()
+        launch { badges.retryMissing() }
+        launch { badges.retryMissing() }
+        runCurrent()
+        twitch.globalGate?.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, twitch.globalCalls)
+        assertEquals(1, others.chatterinoCalls)
     }
 
     // ---- who supports Chatter ----------------------------------------------------------------------

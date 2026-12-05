@@ -1,0 +1,1 @@
+patch: Show Twitch badges right after logging in from guest mode or getting a connection back
