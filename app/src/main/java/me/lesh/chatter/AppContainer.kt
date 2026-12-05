@@ -534,11 +534,24 @@ class AppContainer(
         scope.launch {
             RefusedLogin(irc.state, renewLogin = { auth.refresh() }, connect = ::connect).watch()
         }
-        // The user did not ask for this; without a notification the app would just go quiet.
+        // The user did not ask for this. Without a word the app would go quiet, or write as the
+        // other account.
         scope.launch {
-            auth.loginEnded.collect {
-                if (auth.account == null) notifier.notifyNotListening(R.string.notif_not_listening_login)
+            auth.loginEnded.collect { ended ->
+                val active = auth.account
+                when {
+                    active == null -> {
+                        notifier.clearLoginEnded()
+                        notifier.notifyNotListening(R.string.notif_not_listening_login)
+                    }
+                    // In the app LoginEndedSheet says it.
+                    !chat.windows.appVisible -> notifier.notifyLoginEnded(ended.name, active.name)
+                }
             }
+        }
+        scope.launch {
+            auth.ended.map { list -> list.any { !it.seen } }.distinctUntilChanged().drop(1).filter { !it }
+                .collect { notifier.clearLoginEnded() }
         }
         // Lists that failed at start are retried when the app comes back; without the global set
         // there are no badges at all. Loaded data is left alone.

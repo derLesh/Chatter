@@ -432,6 +432,14 @@ class AuthRepository(
         return gone
     }
 
+    /** The user was told that this login ended. */
+    suspend fun markEndedSeen(userId: String) {
+        writeLock.withLock {
+            _ended.value = _ended.value.map { if (it.userId == userId) it.copy(seen = true) else it }
+            persist()
+        }
+    }
+
     /** Call while holding [writeLock]. */
     private fun markAllEndedSeen() {
         _ended.value = _ended.value.map { it.copy(seen = true) }

@@ -504,6 +504,17 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         openedFor = wanted
         vm.requestedSettingsPage.value = null
     }
+    val requestedLogin by vm.requestedLogin.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedLogin) {
+        if (!requestedLogin) return@LaunchedEffect
+        searching = false
+        rule = null
+        subPage = null
+        page = SettingsPage.Account
+        addWithToken = false
+        addAccount = TwitchLogin(vm.addAccountUrl(), signedOut = true)
+        vm.requestedLogin.value = false
+    }
     // AppRoot opened the settings for this link and leaves the page to them.
     val devLink by vm.requestedDevLink.collectAsStateWithLifecycle()
     LaunchedEffect(devLink) {

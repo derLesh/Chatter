@@ -97,6 +97,18 @@ class AuthRepositoryTest {
         listening.cancel()
     }
 
+    /** Ended in the background, the user is told when the app is opened, also after a restart. */
+    @Test
+    fun anEndedLoginIsToldOnce() = runBlocking {
+        val auth = loggedIn("leshbot-1", "lesh-1")
+        validate["lesh-1"] = 401
+        auth.refresh()
+        assertEquals(listOf(false), restarted().ended.value.map { it.seen })
+
+        auth.markEndedSeen("id-lesh")
+        assertEquals(listOf(true), restarted().ended.value.map { it.seen })
+    }
+
     @Test
     fun loggingInAgainBringsTheAccountBack() = runBlocking {
         val auth = loggedIn("lesh-1")

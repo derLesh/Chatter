@@ -221,6 +221,8 @@
     <string name="login_missing_client_id">No Twitch Client ID configured. Add twitch.clientId to local.properties and rebuild the app.</string>
     <string name="login_button">Log in with Twitch</string>
     <string name="login_session_expired">Your Twitch login has run out. Please log in again.</string>
+    <string name="login_ended_title">The login of %1$s has ended</string>
+    <string name="login_ended_text">You now chat as %1$s. Log in again to get the other account and its whispers back.</string>
     <string name="login_failed">Login failed: %1$s</string>
     <string name="login_guest">Continue without logging in</string>
     <string name="login_token_title">Log in with a token</string>
@@ -1250,6 +1252,7 @@
     <string name="notif_channel_problems">Problems</string>
     <string name="notif_not_listening">Disconnected from Twitch</string>
     <string name="notif_not_listening_service">Open Chatter to get mentions again.</string>
+    <string name="notif_login_ended">You now chat as %1$s. Open Chatter to log in again.</string>
     <string name="notif_not_listening_login">Your login has run out. Please log in again.</string>
     <string name="whisper_sent">Whisper sent to %1$s</string>
     <string name="whisper_reply_title">Whisper to %1$s</string>
