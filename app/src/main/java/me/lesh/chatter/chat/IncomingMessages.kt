@@ -58,7 +58,7 @@ class IncomingMessages(
     /** Twitch took a message of the user's, with the Twitch ids of the account it went out as and of the channel. */
     private val onWrote: (userId: String, channelId: String) -> Unit = { _, _ -> },
     private val threads: FollowedThreads = FollowedThreads(),
-    /** Where the user moderates, timeouts, bans and clears go through it; see [ModLog]. */
+    /** Where the user moderates, timeouts, bans, clears and deletions go through it; see [ModLog]. */
     private val modLog: ModLog? = null,
     private val moderates: (channel: String) -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
@@ -185,7 +185,10 @@ class IncomingMessages(
             }
             "CLEARCHAT" -> if (channel != null) onClearChat(channel, msg)
             "CLEARMSG" -> if (channel != null) {
-                msg.tag("target-msg-id")?.let { id -> buffers.markDeleted(channel) { it.id == id } }
+                msg.tag("target-msg-id")?.let { id ->
+                    modLog?.takeIf { moderates(channel) }?.deletedFromIrc(channel, id)
+                        ?: buffers.markDeleted(channel) { it.id == id }
+                }
             }
             "ROOMSTATE" -> if (channel != null) {
                 // The first time a channel reports its id, its emotes can be fetched.

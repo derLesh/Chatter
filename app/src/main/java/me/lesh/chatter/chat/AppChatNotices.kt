@@ -35,6 +35,8 @@ class AppChatNotices(private val context: Context) : ChatNotices, ModLogNotices,
         is ModAction.Untimeout -> str(R.string.mod_untimeout, moderator, action.target.name)
         ModAction.Clear -> str(R.string.mod_clear, moderator)
         is ModAction.Warn -> withReason(str(R.string.mod_warn, moderator, action.target.name), action.reason)
+        // Marked on the message itself; see ModLog.
+        is ModAction.Delete -> null
         is ModAction.Mode -> mode(moderator, action)
         is ModAction.Role -> str(
             when (action.role) {

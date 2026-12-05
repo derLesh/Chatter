@@ -14,7 +14,9 @@ fun interface ModLogNotices {
  * The chat's lines about moderation where the user is a mod. IRC says that someone was timed out,
  * banned or the chat cleared; EventSub says the same with the mod's name and reason, and also what
  * IRC never says, like unbans and mode changes. Which arrives first varies, so the later one of a
- * pair improves or skips the line the earlier one wrote. Touched on the chat worker only.
+ * pair improves or skips the line the earlier one wrote. A deleted message gets no line: IRC's
+ * CLEARMSG and EventSub both mark the message itself, by its id, and EventSub adds who deleted it.
+ * Touched on the chat worker only.
  */
 class ModLog(
     private val buffers: MessageBuffers,
@@ -32,6 +34,14 @@ class ModLog(
     /** When the chat last said something about an action, by [key], for [saidSince]. */
     private val said = LinkedHashMap<String, Long>()
 
+    private class Deleter(val moderator: String, val at: Long)
+
+    /**
+     * Mods who deleted a message EventSub reported before the message itself was in the chat, by
+     * message id. IRC can lag behind, or hold a channel's messages until its emotes are there.
+     */
+    private val deleters = LinkedHashMap<String, Deleter>()
+
     /** IRC's line about [target] (null: the whole chat), timed out for [seconds] if set, banned if not. */
     fun fromIrc(channel: String, target: String?, seconds: Int?, text: String) {
         val key = key(channel, target, timeout = seconds != null)
@@ -44,11 +54,21 @@ class ModLog(
         unpaired += Line(key, add(channel, text), now(), named = false, seconds = seconds)
     }
 
+    /** IRC's CLEARMSG: the message [messageId] was deleted. */
+    fun deletedFromIrc(channel: String, messageId: String) {
+        val deleter = deleters.remove(messageId)?.takeIf { it.at >= now() - PAIR_WINDOW_MS }
+        buffers.markDeleted(channel, deleter?.moderator) { it.id == messageId }
+    }
+
     fun fromEventSub(channel: String, moderator: String, action: ModAction) {
         val target = when (action) {
             is ModAction.Ban -> action.target.login
             is ModAction.Timeout -> action.target.login
             ModAction.Clear -> null
+            is ModAction.Delete -> {
+                deleted(channel, moderator, action.messageId)
+                return
+            }
             else -> {
                 notices.describe(moderator, action)?.let { add(channel, it) }
                 return
@@ -79,6 +99,14 @@ class ModLog(
     fun clear() {
         unpaired.clear()
         said.clear()
+        deleters.clear()
+    }
+
+    /** Marks the message, whether or not IRC's CLEARMSG did already, or remembers the mod until it arrives. */
+    private fun deleted(channel: String, moderator: String, messageId: String) {
+        if (buffers.update(channel, messageId) { it.copy(deleted = true, deletedBy = moderator) }) return
+        deleters[messageId] = Deleter(moderator, now())
+        if (deleters.size > MAX_REMEMBERED) deleters.remove(deleters.keys.first())
     }
 
     private fun markSaid(key: String) {

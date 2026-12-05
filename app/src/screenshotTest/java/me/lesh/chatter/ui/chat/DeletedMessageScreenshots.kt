@@ -18,9 +18,20 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 
-/* Deleted messages in each look, between messages that stay: from the history first, then live. */
+/*
+ * Deleted messages in each look, between messages that stay: from the history first, then live, and
+ * live once more with the mod who deleted it.
+ */
 
-private fun message(id: String, name: String, color: Long, vararg segments: Segment, deleted: Boolean = false, historical: Boolean = false) = ChatItem(
+private fun message(
+    id: String,
+    name: String,
+    color: Long,
+    vararg segments: Segment,
+    deleted: Boolean = false,
+    historical: Boolean = false,
+    deletedBy: String? = null,
+) = ChatItem(
     id = id,
     channel = "channel",
     kind = MessageKind.Chat,
@@ -31,6 +42,7 @@ private fun message(id: String, name: String, color: Long, vararg segments: Segm
     body = MessageBody.of(segments.toList()),
     deleted = deleted,
     historical = historical,
+    deletedBy = deletedBy,
 )
 
 private fun messages(look: DeletedMessages) = listOf(true, false).flatMap { historical ->
@@ -43,7 +55,7 @@ private fun messages(look: DeletedMessages) = listOf(true, false).flatMap { hist
             deleted = true, historical = historical,
         ),
     )
-}
+} + message("$look-named", "PixelPal", 0xFF2E8B57, Segment.Text("buy followers at example.com"), deleted = true, deletedBy = "ModMarie")
 
 @Composable
 private fun DeletedMessageLooks(dark: Boolean) {

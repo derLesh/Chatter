@@ -8,8 +8,8 @@ import kotlinx.serialization.json.jsonPrimitive
 data class ModTarget(val login: String, val name: String)
 
 /**
- * What a mod did, from `channel.moderate`. Only what the chat shows: deleted messages are struck
- * out by IRC already, and Shared Chat partners' actions belong to their own chat.
+ * What a mod did, from `channel.moderate`. Only what the chat shows: Shared Chat partners'
+ * actions belong to their own chat.
  */
 sealed interface ModAction {
     data class Ban(val target: ModTarget, val reason: String?) : ModAction
@@ -18,6 +18,9 @@ sealed interface ModAction {
     data class Untimeout(val target: ModTarget) : ModAction
     data object Clear : ModAction
     data class Warn(val target: ModTarget, val reason: String?) : ModAction
+
+    /** [messageId] is the deleted message's Twitch id, [text] what it said; never logged. */
+    data class Delete(val target: ModTarget, val messageId: String, val text: String) : ModAction
 
     /** [value] is the slow mode's seconds or how many minutes one must follow; 0 for none. */
     data class Mode(val mode: ChatModeKind, val on: Boolean, val value: Int = 0) : ModAction
@@ -50,6 +53,11 @@ sealed interface ModAction {
                 "untimeout" -> target()?.let(::Untimeout)
                 "clear" -> Clear
                 "warn" -> target()?.let { Warn(it, reason()) }
+                "delete" -> {
+                    val details = e.obj("delete") ?: return null
+                    val messageId = details.str("message_id")?.ifEmpty { null } ?: return null
+                    target(details)?.let { Delete(it, messageId, details.str("message_body").orEmpty()) }
+                }
                 "emoteonly" -> on(ChatModeKind.EmoteOnly)
                 "emoteonlyoff" -> off(ChatModeKind.EmoteOnly)
                 "followers" -> Mode(ChatModeKind.Followers, true, e.obj("followers").int("follow_duration_minutes"))

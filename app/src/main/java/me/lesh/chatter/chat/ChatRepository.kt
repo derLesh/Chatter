@@ -15,6 +15,7 @@ import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.emotes.label
 import me.lesh.chatter.eventsub.EventSubDelivery
 import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.HelixApi
@@ -570,20 +571,26 @@ class ChatRepository(
     /**
      * The command's result as a line in the chat. For a timeout, ban or clear that worked, IRC's
      * CLEARCHAT says it a moment later and the mod log names who did it; only if neither came, e.g.
-     * while IRC rejoins after a network change, is the command's own line shown. [asked] is when the
-     * command went out, epoch millis: CLEARCHAT can arrive before Helix's answer.
+     * while IRC rejoins after a network change, is the command's own line shown. A deleted message
+     * that EventSub names the mod on needs no line either. [asked] is when the command went out,
+     * epoch millis: CLEARCHAT can arrive before Helix's answer.
      */
     private fun report(channel: String, command: ChatCommand, outcome: CommandOutcome, asked: Long) {
-        val (target, timeout) = when (command) {
-            is ChatCommand.Timeout -> command.user to true
-            is ChatCommand.Ban -> command.user to false
-            ChatCommand.Clear -> null to false
+        val reported: () -> Boolean = when (command) {
+            is ChatCommand.Timeout -> { -> modLog.saidSince(channel, command.user, timeout = true, since = asked) }
+            is ChatCommand.Ban -> { -> modLog.saidSince(channel, command.user, timeout = false, since = asked) }
+            ChatCommand.Clear -> { -> modLog.saidSince(channel, null, timeout = false, since = asked) }
+            // Struck through without a name, the message does not say the user deleted it. Without
+            // the scopes for EventSub nothing will name them, so the line comes at once.
+            is ChatCommand.Delete -> if (EventSubPlan.readsModeration(auth.account?.scopes)) {
+                { -> buffers.findLast(channel) { it.id == command.messageId }?.deletedBy != null }
+            } else return system(channel, outcome.text)
             else -> return system(channel, outcome.text)
         }
         if (!outcome.worked) return system(channel, outcome.text)
         scope.launch(worker) {
             delay(CONFIRMATION_FALLBACK_MS)
-            if (!modLog.saidSince(channel, target, timeout, asked)) system(channel, outcome.text)
+            if (!reported()) system(channel, outcome.text)
         }
     }
 
@@ -838,7 +845,7 @@ class ChatRepository(
                 ?.also { incoming.rememberChatter(channel, it) }
         }
         // What was here before the drop may have been deleted since.
-        buffers.markDeleted(channel, history::deletes)
+        buffers.markDeleted(channel, predicate = history::deletes)
         val items = if (missedOnly) buffers.neverIn(channel, built) else built
         buffers.dropEchoesOf(channel, items.filter { it.isOwn })
         // Asked for a first load too: one that failed before the drop can come in ahead of the gap's.
@@ -984,7 +991,7 @@ class ChatRepository(
     private companion object {
         const val TAG = "ChatRepository"
 
-        /** IRC's CLEARCHAT follows a command within a second; this leaves room for a slow network. */
+        /** IRC and EventSub report a command within a second; this leaves room for a slow network. */
         const val CONFIRMATION_FALLBACK_MS = 5_000L
 
         /** Twitch's least time between two messages of a viewer in one channel. */

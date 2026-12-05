@@ -288,23 +288,27 @@ class MessageBuffers(
     /** The newest message in [channel] that [predicate] accepts. On the worker, unlike [find]. */
     fun findLast(channel: String, predicate: (ChatItem) -> Boolean): ChatItem? = buffers[channel]?.lastOrNull(predicate)
 
-    /** Replaces the message added under [id], e.g. a line that has more to say now. */
-    fun update(channel: String, id: String, transform: (ChatItem) -> ChatItem) {
-        val buffer = buffers[channel] ?: return
+    /**
+     * Replaces the message added under [id], e.g. a line that has more to say now. False if [channel]
+     * has no such message.
+     */
+    fun update(channel: String, id: String, transform: (ChatItem) -> ChatItem): Boolean {
+        val buffer = buffers[channel] ?: return false
         val index = buffer.indexOfLast { it.id == id }
-        if (index < 0) return
+        if (index < 0) return false
         buffer[index] = transform(buffer[index])
         reshape(channel)
+        return true
     }
 
-    /** Strikes through messages a moderator deleted. */
-    fun markDeleted(channel: String, predicate: (ChatItem) -> Boolean) {
+    /** Strikes through messages a moderator deleted; [deletedBy] is the mod, if known. */
+    fun markDeleted(channel: String, deletedBy: String? = null, predicate: (ChatItem) -> Boolean) {
         val buffer = buffers[channel] ?: return
         var changed = false
         for (i in buffer.indices) {
             val item = buffer[i]
             if (!item.deleted && predicate(item)) {
-                buffer[i] = item.copy(deleted = true)
+                buffer[i] = item.copy(deleted = true, deletedBy = deletedBy)
                 changed = true
             }
         }

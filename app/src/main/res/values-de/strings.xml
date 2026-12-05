@@ -483,6 +483,8 @@
     <string name="deleted_messages_text_replaced">Nur „Nachricht gelöscht“</string>
     <string name="deleted_messages_hidden">Ausgeblendet</string>
     <string name="message_deleted">Nachricht gelöscht</string>
+    <string name="message_deleted_by">Nachricht gelöscht von %1$s</string>
+    <string name="message_deleted_by_note">(gelöscht von %1$s)</string>
     <string name="settings_user_card_attachments">Medien anzeigen</string>
     <string name="settings_user_card_attachments_hint">Bilder, GIFs und Linkvorschauen in den letzten Nachrichten</string>
     <string name="settings_links_in_app">Links in Chatter öffnen</string>
