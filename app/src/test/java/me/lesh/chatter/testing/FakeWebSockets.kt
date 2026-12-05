@@ -12,6 +12,8 @@ class FakeWebSockets : OkHttpClient() {
         val sent = mutableListOf<String>()
         var cancelled = false
             private set
+        var closed = false
+            private set
 
         fun receive(text: String) = listener.onMessage(this, text)
 
@@ -19,7 +21,10 @@ class FakeWebSockets : OkHttpClient() {
         override fun queueSize() = 0L
         override fun send(text: String) = sent.add(text)
         override fun send(bytes: ByteString) = true
-        override fun close(code: Int, reason: String?) = true
+        override fun close(code: Int, reason: String?): Boolean {
+            closed = true
+            return true
+        }
         override fun cancel() {
             cancelled = true
         }
