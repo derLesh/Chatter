@@ -1,0 +1,2 @@
+patch: Keep mentions, whispers and the 7TV login when Twitch ends your login, until you log out
+patch: Stay logged in when Twitch chat refuses a login that still works

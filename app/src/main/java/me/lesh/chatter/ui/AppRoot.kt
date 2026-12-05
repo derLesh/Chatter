@@ -66,6 +66,13 @@ fun AppRoot(vm: MainViewModel) {
     // The send screen's way to its uploader settings; back from there returns to the picture.
     val requestedSettings by vm.requestedSettingsPage.collectAsStateWithLifecycle()
     LaunchedEffect(requestedSettings) { if (requestedSettings != null) showSettings = true }
+    // The settings have Twitch's login page for another account and show who is logged in after it.
+    val requestedLogin by vm.requestedLogin.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedLogin) {
+        if (!requestedLogin) return@LaunchedEffect
+        vm.closeRecap()
+        showSettings = true
+    }
     // A debug link replaces whatever is open with its screen.
     val devLink by vm.requestedDevLink.collectAsStateWithLifecycle()
     LaunchedEffect(devLink) {
@@ -203,6 +210,7 @@ fun AppRoot(vm: MainViewModel) {
             UpdateNotesSheet(vm)
             CrashOfferSheet(vm)
             SevenTvLoginHost(vm)
+            LoginEndedSheet(vm)
         }
     }
 }

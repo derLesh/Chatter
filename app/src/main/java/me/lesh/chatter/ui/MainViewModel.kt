@@ -233,6 +233,8 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     /** All logged-in accounts, for the account switcher. */
     val accounts = c.auth.accounts
+    /** Accounts whose login ended on its own; they can be logged in again or removed. */
+    val endedLogins = c.auth.ended
     val channels = c.channels.channels
     /** Channels and combined chats in pager order. */
     val pages = c.channels.pages
@@ -1810,7 +1812,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         viewModelScope.launch { c.auth.switchTo(userId) }
     }
 
-    /** Logs one account out, active or not. */
+    /** Logs one account out, active or not, or removes one whose login ended. */
     fun removeAccount(userId: String) {
         viewModelScope.launch {
             if (userId == c.auth.account?.userId) c.disconnect()
@@ -1970,6 +1972,18 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     /** A settings page to open over the current screen, cleared by the settings once open. */
     internal val requestedSettingsPage = MutableStateFlow<SettingsSubPage?>(null)
+
+    /** True while Twitch's login page is to open over the settings, which clear it. */
+    internal val requestedLogin = MutableStateFlow(false)
+
+    /** Opens the login for an account whose login ended. */
+    fun logInAgain() {
+        requestedLogin.value = true
+    }
+
+    fun markEndedSeen(userId: String) {
+        viewModelScope.launch { c.auth.markEndedSeen(userId) }
+    }
 
     /** The screen a debug link asked for; AppRoot clears it, or the settings for one of theirs. */
     internal val requestedDevLink = MutableStateFlow<DevLink?>(null)

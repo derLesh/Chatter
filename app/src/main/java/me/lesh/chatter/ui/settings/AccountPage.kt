@@ -31,6 +31,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import coil3.compose.AsyncImage
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.MainViewModel
 import java.time.Instant
@@ -84,8 +86,12 @@ fun AccountPage(
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     // The state, not the list: switching changes the active account without changing the list.
     val auth by vm.authState.collectAsStateWithLifecycle()
+    val ended by vm.endedLogins.collectAsStateWithLifecycle()
     val active = (auth as? AuthState.LoggedIn)?.account ?: run {
-        if (auth is AuthState.Guest) GuestCard(onLogIn = vm::leaveGuest)
+        if (auth is AuthState.Guest) {
+            GuestCard(onLogIn = vm::leaveGuest)
+            EndedLogins(ended, vm.imageLoader, onLogIn = onAddAccount, onRemove = vm::removeAccount)
+        }
         return
     }
     var loggingOutId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -100,6 +106,7 @@ fun AccountPage(
         onAddWithToken = onAddAccountWithToken,
         onLogout = { loggingOutId = it.userId },
     )
+    EndedLogins(ended, vm.imageLoader, onLogIn = onAddAccount, onRemove = vm::removeAccount)
     if (active.missingScopes.isNotEmpty()) MissingScopesCard(onReauthorize)
     SettingsGroup { item(R.string.logout) { LogoutItem(active.name) { loggingOutId = active.userId } } }
 
@@ -113,6 +120,68 @@ fun AccountPage(
             onDismiss = { loggingOutId = null },
             destructive = true,
         )
+    }
+}
+
+/** A card for each account whose login ended, and the question before one is removed. */
+@Composable
+private fun EndedLogins(
+    ended: List<EndedLogin>,
+    imageLoader: ImageLoader,
+    onLogIn: () -> Unit,
+    onRemove: (userId: String) -> Unit,
+) {
+    var removingId by rememberSaveable { mutableStateOf<String?>(null) }
+    ended.forEach { login -> EndedLoginCard(login, imageLoader, onLogIn) { removingId = login.userId } }
+    ended.firstOrNull { it.userId == removingId }?.let { target ->
+        FormSheet(
+            title = stringResource(R.string.account_remove_title, target.name),
+            text = stringResource(R.string.account_remove_text),
+            confirmLabel = stringResource(R.string.account_remove),
+            onConfirm = { onRemove(target.userId) },
+            onDismiss = { removingId = null },
+            destructive = true,
+        )
+    }
+}
+
+@Composable
+internal fun EndedLoginCard(
+    ended: EndedLogin,
+    imageLoader: ImageLoader,
+    onLogIn: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(ended.avatarUrl, imageLoader, 48.dp)
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text(
+                        ended.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(R.string.account_ended_text),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onLogIn) { Text(stringResource(R.string.account_reauthorize)) }
+                TextButton(onClick = onRemove) { Text(stringResource(R.string.account_remove)) }
+            }
+        }
     }
 }
 
@@ -206,7 +275,7 @@ private fun ProfileCard(
                 )
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
-            Avatar(account, imageLoader, 72.dp)
+            Avatar(account.avatarUrl, imageLoader, 72.dp)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 // On the name's baseline: the two sizes have different line heights, so their
@@ -420,7 +489,7 @@ private fun AccountFace(
             .widthIn(max = 88.dp),
     ) {
         Avatar(
-            account = account,
+            avatarUrl = account.avatarUrl,
             imageLoader = imageLoader,
             size = 64.dp,
             contentDescription = if (selected) stringResource(R.string.account_active) else null,
@@ -488,7 +557,7 @@ private fun AddFace(onAdd: () -> Unit, onAddWithToken: () -> Unit) {
 /** An account's Twitch avatar, or a placeholder until it is known. */
 @Composable
 private fun Avatar(
-    account: Account,
+    avatarUrl: String,
     imageLoader: ImageLoader,
     size: Dp,
     modifier: Modifier = Modifier,
@@ -499,7 +568,7 @@ private fun Avatar(
         .clip(CircleShape)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
         .then(modifier)
-    if (account.avatarUrl.isEmpty()) {
+    if (avatarUrl.isEmpty()) {
         Box(contentAlignment = Alignment.Center, modifier = shape) {
             Icon(
                 Icons.Default.AccountCircle,
@@ -510,7 +579,7 @@ private fun Avatar(
         }
     } else {
         AsyncImage(
-            model = account.avatarUrl,
+            model = avatarUrl,
             contentDescription = contentDescription,
             imageLoader = imageLoader,
             modifier = shape,

@@ -83,6 +83,7 @@ class ChatService : Service() {
         // Runs while someone is logged in with at least one channel. Logging out keeps the
         // channels, so the login is watched as well. A guest gets no mentions or whispers and needs
         // no service, except in the profiling builds, which measure a night in the background as one.
+        // A refused login is no reason to stop: it is renewed, or the next account takes over.
         scope.launch {
             // Not before the channels are read: after Android restarted the service, the list is
             // empty for a moment, which would read as the user leaving the last channel.
@@ -93,9 +94,8 @@ class ChatService : Service() {
             ) { ch, st, auth -> Triple(ch.size, st, auth) }
                 .distinctUntilChanged()
                 .collect { (count, state, auth) ->
-                    if (count == 0 || state == ConnectionState.AuthFailed || auth is AuthState.LoggedOut || (auth is AuthState.Guest && !BuildConfig.PROFILING)) {
-                        // Logout and a rejected login close the socket themselves; running out of
-                        // channels does not.
+                    if (count == 0 || auth is AuthState.LoggedOut || (auth is AuthState.Guest && !BuildConfig.PROFILING)) {
+                        // Logout closes the socket itself; running out of channels does not.
                         if (count == 0) container.disconnect()
                         stopSelf()
                     } else {

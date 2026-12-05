@@ -44,7 +44,7 @@ import me.lesh.chatter.R
 
 /**
  * A bottom sheet for one short task: a title, an optional line about it, the items of [content],
- * and Cancel and [confirmLabel] fixed at the bottom, in reach of the thumb and above the keyboard.
+ * and [cancelLabel] and [confirmLabel] fixed at the bottom, in reach of the thumb and above the keyboard.
  * The rest scrolls, so the buttons stay in view in landscape or with large text.
  *
  * Every way out slides the sheet down before [onDismiss], and the chosen action runs only after
@@ -64,6 +64,7 @@ fun FormSheet(
     onDismiss: () -> Unit,
     confirmEnabled: Boolean = true,
     destructive: Boolean = false,
+    cancelLabel: String = stringResource(R.string.cancel),
     text: String? = null,
     focusOnOpen: FocusRequester? = null,
     onCancel: () -> Unit = {},
@@ -152,7 +153,7 @@ fun FormSheet(
                     // The default outline nearly vanishes on the sheet's surface.
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { Text(stringResource(R.string.cancel)) }
+                ) { Text(cancelLabel) }
                 Button(
                     onClick = { close(onConfirm) },
                     enabled = confirmEnabled,

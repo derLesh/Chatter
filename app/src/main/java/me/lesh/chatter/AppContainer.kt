@@ -80,8 +80,8 @@ import me.lesh.chatter.emotes.SevenTvEditing
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.emotes.SevenTvPresence
-import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
+import me.lesh.chatter.irc.RefusedLogin
 import me.lesh.chatter.net.BlueskyApi
 import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.DataSaving
@@ -125,7 +125,6 @@ import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import me.lesh.chatter.ui.chat.KeyboardHeight
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -384,12 +383,6 @@ class AppContainer(
                 badges.ffzChannelBadges = it.ffzChannelBadges
             }
         }
-        // Known only once the accounts are read; before that every 7TV login would look orphaned.
-        scope.launch {
-            combine(auth.state, auth.knownUserIds) { state, ids -> ids.takeIf { state != AuthState.Loading } }
-                .filterNotNull()
-                .collect { sevenTvEditing.keepOnly(it) }
-        }
         // A provider switched on is loaded now; one switched off is no longer waited for.
         scope.launch {
             settings.settings.map { it.emoteProvidersOn }.distinctUntilChanged().drop(1).collect { emotes.retryMissing() }
@@ -454,7 +447,8 @@ class AppContainer(
         scope.launch {
             chat.inboxMentions.collect { m ->
                 AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
-                m.owner?.let { inbox.add(m.item, read = m.seen, account = it) }
+                // Not for an account removed while the mention was on its way.
+                m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
             }
         }
         // A whisper already names its account; the active one may have changed since it arrived.
@@ -468,12 +462,20 @@ class AppContainer(
             channels.loadCache()
             auth.restore()
             DevLogin.logInIfWaiting(context.filesDir, auth)
-            // Collected after restore(), so the list is the real one. Inbox and whispers of
-            // accounts that are gone (logged out, ended by Twitch, key lost) are dropped; accounts
-            // the keystore could not read at start still count.
+            // Collected after restore(), so the list is the real one.
             auth.knownUserIds.collect { ids ->
-                inbox.keepOnly(ids)
-                whisperInbox.keepOnly(ids)
+                inbox.adoptOwnerless(ids)
+                whisperInbox.adoptOwnerless(ids)
+            }
+        }
+        // Only an account the user took off the phone loses its inbox. One whose login ended keeps
+        // it: the whispers are stored nowhere else.
+        scope.launch {
+            auth.removed.filter { it.isNotEmpty() }.collect { gone ->
+                inbox.forget(gone)
+                whisperInbox.forget(gone)
+                sevenTvEditing.forget(gone)
+                auth.dataDeleted(gone)
             }
         }
         scope.launch {
@@ -530,21 +532,26 @@ class AppContainer(
             }
         }
         scope.launch {
-            irc.state.collect { state ->
-                if (state == ConnectionState.AuthFailed) {
-                    // Usually an expired or revoked token: refresh and reconnect. Without a refresh
-                    // token (WebView login), or if Twitch rejects it, refresh() logs out.
-                    val acc = auth.account
-                    if (acc != null && auth.refresh(acc)) {
-                        auth.account?.let { irc.connect(it.login, it.token) }
-                        delay(5_000)
-                        if (irc.state.value == ConnectionState.AuthFailed) auth.logout(expired = true)
+            RefusedLogin(irc.state, renewLogin = { auth.refresh() }, connect = ::connect).watch()
+        }
+        // The user did not ask for this. Without a word the app would go quiet, or write as the
+        // other account.
+        scope.launch {
+            auth.loginEnded.collect { ended ->
+                val active = auth.account
+                when {
+                    active == null -> {
+                        notifier.clearLoginEnded()
+                        notifier.notifyNotListening(R.string.notif_not_listening_login)
                     }
-                    // The user did not ask for this logout; without a notification the app would
-                    // just go quiet.
-                    if (auth.account == null) notifier.notifyNotListening(R.string.notif_not_listening_login)
+                    // In the app LoginEndedSheet says it.
+                    !chat.windows.appVisible -> notifier.notifyLoginEnded(ended.name, active.name)
                 }
             }
+        }
+        scope.launch {
+            auth.ended.map { list -> list.any { !it.seen } }.distinctUntilChanged().drop(1).filter { !it }
+                .collect { notifier.clearLoginEnded() }
         }
         // Lists that failed at start are retried when the app comes back; without the global set
         // there are no badges at all. Loaded data is left alone.

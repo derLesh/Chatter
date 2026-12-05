@@ -217,6 +217,8 @@
     <string name="login_missing_client_id">Keine Twitch Client ID eingerichtet. Trage twitch.clientId in local.properties ein und baue die App neu.</string>
     <string name="login_button">Mit Twitch anmelden</string>
     <string name="login_session_expired">Deine Anmeldung bei Twitch ist abgelaufen. Bitte melde dich neu an.</string>
+    <string name="login_ended_title">Die Anmeldung von %1$s ist abgelaufen</string>
+    <string name="login_ended_text">Du chattest jetzt als %1$s. Melde dich neu an, um das andere Konto und seine Flüsternachrichten zurückzubekommen.</string>
     <string name="login_failed">Anmeldung fehlgeschlagen: %1$s</string>
     <string name="login_guest">Ohne Anmeldung weiter</string>
     <string name="login_token_title">Mit Token anmelden</string>
@@ -686,6 +688,10 @@
     <string name="account_active">Du chattest mit diesem Konto</string>
     <string name="account_switch_to">Als %1$s chatten</string>
     <string name="account_add_short">Hinzufügen</string>
+    <string name="account_ended_text">Diese Anmeldung ist abgelaufen. Melde dich neu an, um ihre Erwähnungen und Flüsternachrichten zu sehen.</string>
+    <string name="account_remove">Entfernen</string>
+    <string name="account_remove_title">%1$s entfernen?</string>
+    <string name="account_remove_text">Das löscht die Erwähnungen, Flüsternachrichten und den 7TV-Login des Kontos von deinem Handy.</string>
     <string name="account_logout_title">%1$s abmelden?</string>
     <string name="account_logout_text">Chatter entfernt dieses Konto und seinen eigenen Zugriff darauf bei Twitch. Du machst mit deinem anderen Konto weiter.</string>
     <string name="account_logout_last_text">Chatter entfernt dieses Konto und seinen eigenen Zugriff darauf bei Twitch. Zum Schreiben musst du dich neu anmelden.</string>
@@ -1083,6 +1089,7 @@
     <string name="notif_channel_problems">Probleme</string>
     <string name="notif_not_listening">Von Twitch getrennt</string>
     <string name="notif_not_listening_service">Öffne Chatter, um wieder Erwähnungen zu bekommen.</string>
+    <string name="notif_login_ended">Du chattest jetzt als %1$s. Öffne Chatter, um dich neu anzumelden.</string>
     <string name="notif_not_listening_login">Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.</string>
     <!-- Statistik -->
     <string name="settings_stats">Statistik</string>
