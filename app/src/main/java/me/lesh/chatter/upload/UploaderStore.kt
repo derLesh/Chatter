@@ -27,6 +27,10 @@ data class UploaderSetup(
         get() = PresetUploader.entries.mapNotNull { UploadTarget.of(it, keys[it.id]) } + custom.mapNotNull(UploadTarget::of)
 
     fun target(id: String): UploadTarget? = targets.firstOrNull { it.id == id }
+
+    /** The site [id], else [default] from the settings, else the first one: a site may be removed or lack its key. */
+    fun targetOrDefault(id: String?, default: String): UploadTarget? =
+        id?.let(::target) ?: target(default) ?: targets.firstOrNull()
 }
 
 /**
@@ -48,6 +52,14 @@ class UploaderStore(
 
     init {
         scope.launch(io) { lock.withLock { loadOnce() } }
+    }
+
+    /** The setup as stored, where [setup] would still be empty right after the start. */
+    suspend fun stored(): UploaderSetup = withContext(io) {
+        lock.withLock {
+            loadOnce()
+            _setup.value
+        }
     }
 
     suspend fun update(change: (UploaderSetup) -> UploaderSetup) = withContext(io) {
