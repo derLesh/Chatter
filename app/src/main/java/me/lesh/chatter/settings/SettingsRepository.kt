@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 enum class ThemeMode { System, Light, Dark }
@@ -98,6 +99,10 @@ enum class DeletedMessages { StruckThrough, GrayedOut, TextReplaced, Hidden }
 /** Messages Twitch draws in a way of their own, each shown that way only while turned on. */
 enum class SpecialMessage { GiantEmote, Highlighted, Effect, Reward, WatchStreak, FirstMessage }
 
+/**
+ * Serialized only into a [SettingsBackup]. A set that starts with everything on goes in as an
+ * [OffList] there, so a value added later starts on after restoring an older backup too.
+ */
 @Serializable
 data class Settings(
     val fontSize: Float = 14f,
@@ -152,6 +157,7 @@ data class Settings(
     /** Suggest recent chatters after an "@". */
     val userSuggestions: Boolean = true,
     /** The bots whose commands are suggested while one is typed, like "!discord". */
+    @SerialName("botCommandsOff") @Serializable(OffList.Bots::class)
     val botCommands: Set<Bot> = Bot.entries.toSet(),
     /** Put an "@" in front of a suggested name. */
     val mentionWithAt: Boolean = true,
@@ -193,8 +199,10 @@ data class Settings(
     /** Swiping past the last channel wraps around to the first. */
     val carouselChannels: Boolean = false,
     /** Badge providers shown in front of names. */
+    @SerialName("badgeProvidersOff") @Serializable(OffList.Badges::class)
     val badgeProviders: Set<BadgeProvider> = BadgeProvider.entries.toSet(),
     /** Emote providers shown; the others stay text. */
+    @SerialName("emoteProvidersOff") @Serializable(OffList.Emotes::class)
     val emoteProviders: Set<EmoteProvider> = EmoteProvider.entries.toSet(),
     /** Providers whose global emotes stay text, while their channel emotes still show. */
     val globalEmotesOff: Set<EmoteProvider> = emptySet(),
@@ -218,6 +226,7 @@ data class Settings(
     /** The sender's Twitch avatar in notifications. */
     val senderAvatars: Boolean = true,
     /** Which special messages are shown the way Twitch shows them; see [SpecialMessage]. */
+    @SerialName("specialMessagesOff") @Serializable(OffList.SpecialMessages::class)
     val specialMessages: Set<SpecialMessage> = SpecialMessage.entries.toSet(),
     /** How user-picked name colors are adjusted for readability. */
     val nameColors: NameColorPalette = NameColorPalette.HslLuma,
