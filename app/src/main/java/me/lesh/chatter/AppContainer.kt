@@ -9,6 +9,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.PowerManager
+import android.os.SystemClock
+import android.widget.Toast
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
@@ -101,7 +103,9 @@ import me.lesh.chatter.settings.BackupManager
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.stats.StatsRepository
+import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
+import me.lesh.chatter.storage.UnsavedChanges
 import me.lesh.chatter.update.UpdateRepository
 import me.lesh.chatter.upload.CAMERA_FOLDER
 import me.lesh.chatter.upload.ImageUploader
@@ -206,8 +210,23 @@ class AppContainer(
     /** Collects unreachable services so the screen can report each once. */
     val trouble = ServiceTrouble()
 
-    val settings = SettingsRepository(context.settingsStore, scope)
-    val auth = AuthRepository(context.authStore, http)
+    /** What the phone had no room for; tried again whenever the app comes on or leaves the screen. */
+    val unsaved = UnsavedChanges()
+    private val authStore = KeepingStore("auth", context.authStore, unsaved)
+    private val channelStore = KeepingStore("channels", context.channelStore, unsaved)
+    private val settingsStore = KeepingStore("settings", context.settingsStore, unsaved)
+    private val nicknameStore = KeepingStore("nicknames", context.nicknameStore, unsaved)
+    private val inboxStore = KeepingStore("inbox", context.inboxStore, unsaved)
+    private val ruleStore = KeepingStore("rules", context.ruleStore, unsaved)
+    private val statsStore = KeepingStore("stats", context.statsStore, unsaved, tellUser = false)
+    private val healthStore = KeepingStore("background_health", context.healthStore, unsaved, tellUser = false)
+    private val scheduledStore = KeepingStore("scheduled_messages", context.scheduledStore, unsaved)
+    private val savedStore = KeepingStore(SavedMessages.STORE_NAME, context.savedStore, unsaved)
+
+    val settings = SettingsRepository(settingsStore, scope)
+    /** False while a setting is only in memory, for where no toast of [unsaved] shows. */
+    val settingsSaved: Boolean get() = settingsStore.saved
+    val auth = AuthRepository(authStore, http)
     val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
     val thirdParty = ThirdPartyApi(http)
     /** The picture being sent sits in the cache; what was uploaded is listed in files, not backed up. */
@@ -219,8 +238,8 @@ class AppContainer(
         cameraDir = context.cacheDir.resolve(CAMERA_FOLDER),
         ownFiles = "${context.packageName}.files",
     )
-    val uploadHistory = UploadHistory(context.filesDir.resolve("uploads"), scope)
-    val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope)
+    val uploadHistory = UploadHistory(context.filesDir.resolve("uploads"), scope, unsaved)
+    val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope, unsaved)
     val botCommands = BotCommands(
         BotApi(http), BotListFiles(context.cacheDir.resolve("bot-commands")), scope,
         botsOn = { settings.settings.value.botCommands },
@@ -251,29 +270,29 @@ class AppContainer(
         cosmeticsFile = SevenTvCosmeticsFile(context.cacheDir.resolve("seventv-names.json.gz")),
     )
     private val cheermotes = CheermoteRepository(helix, trouble)
-    val channels = ChannelRepository(context.channelStore, helix, scope)
+    val channels = ChannelRepository(channelStore, helix, scope)
     val blocked = BlockedUsersRepository(helix, scope)
-    val nicknames = NicknameRepository(context.nicknameStore, scope)
-    val notes = NoteRepository(context.nicknameStore, scope)
-    val saved = SavedMessages(context.savedStore, scope)
-    val hiddenEmotes = HiddenEmoteRepository(context.settingsStore, scope)
-    val hiddenBadges = HiddenBadgeRepository(context.settingsStore, scope)
+    val nicknames = NicknameRepository(nicknameStore, scope)
+    val notes = NoteRepository(nicknameStore, scope)
+    val saved = SavedMessages(savedStore, scope)
+    val hiddenEmotes = HiddenEmoteRepository(settingsStore, scope)
+    val hiddenBadges = HiddenBadgeRepository(settingsStore, scope)
     /** The active account's user id; null for a guest or nobody. */
     private val activeUserId: StateFlow<String?> =
         auth.state.map { (it as? AuthState.LoggedIn)?.account?.userId }.stateIn(scope, SharingStarted.Eagerly, null)
-    val inbox = MentionInboxRepository(context.inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
-    val whisperInbox = WhisperInboxRepository(context.inboxStore, activeUserId, auth.knownUserIds, scope)
+    val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
+    val whisperInbox = WhisperInboxRepository(inboxStore, activeUserId, auth.knownUserIds, scope)
     val sevenTvEditing = SevenTvEditing(
-        context.authStore, sevenTvApi, activeUserId,
+        authStore, sevenTvApi, activeUserId,
         channelId = { chat.rooms.id(it) },
         loadedNames = emotes::sevenTvNames,
         scope = scope,
     )
     val channelSettings = ChannelSettings(helix, { auth.account }, sevenTvEditing)
     val channelAbout = ChannelAboutSource(helix)
-    val rules = RuleRepository(context.ruleStore, scope)
-    val stats = StatsRepository(context.statsStore, scope)
-    val backgroundHealth = BackgroundHealth(context, context.healthStore, scope)
+    val rules = RuleRepository(ruleStore, scope)
+    val stats = StatsRepository(statsStore, scope)
+    val backgroundHealth = BackgroundHealth(context, healthStore, scope)
     val backup = BackupManager(settings, rules, nicknames, notes, saved, hiddenEmotes, hiddenBadges, channels)
     val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, firstStart, scope)
     /** True while Chatter saves data; see [DataSaving]. */
@@ -300,7 +319,7 @@ class AppContainer(
 
     /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(
-        PreferencesScheduledStore(context.scheduledStore), scope, ::sendScheduled, ScheduledSendAlarm(context)::set,
+        PreferencesScheduledStore(scheduledStore), scope, ::sendScheduled, ScheduledSendAlarm(context)::set,
     )
 
     // One disk cache for both loaders; two caches on one directory would corrupt it.
@@ -416,6 +435,19 @@ class AppContainer(
             snapshotFlow { KeyboardHeight.upright to KeyboardHeight.sideways }
                 .drop(1)
                 .collect { (upright, sideways) -> settings.setKeyboardHeights(upright, sideways) }
+        }
+        // Back from making room, or about to be ended by Android.
+        scope.launch { chat.windows.anyVisible.collect { unsaved.retry() } }
+        scope.launch(Dispatchers.Main) {
+            var toldAt: Long? = null
+            unsaved.failures.collect {
+                val now = SystemClock.elapsedRealtime()
+                // Every change fails until there is room again, also those the app makes by itself.
+                if (!chat.windows.anyVisible.value || toldAt?.let { now - it < NOT_SAVED_TOLD_EVERY_MS } == true) return@collect
+                toldAt = now
+                // A toast, as it shows over every screen: the settings have no place for messages.
+                Toast.makeText(context, R.string.error_not_saved, Toast.LENGTH_LONG).show()
+            }
         }
         // The wait may have stood still while the phone slept.
         scope.launch { chat.windows.anyVisible.collect { if (it) scheduled.wakeUp() } }
@@ -739,6 +771,9 @@ class AppContainer(
         /** First retry delay for an unreachable provider, and the ceiling it doubles up to. */
         const val EMOTE_RETRY_FIRST_MS = 30_000L
         const val EMOTE_RETRY_MAX_MS = 5 * 60_000L
+
+        /** How long after saying that nothing can be saved it is not said again. */
+        const val NOT_SAVED_TOLD_EVERY_MS = 60_000L
 
         /** How long a notification reply waits for login and join. */
         const val NOTIFICATION_SEND_TIMEOUT_MS = 15_000L

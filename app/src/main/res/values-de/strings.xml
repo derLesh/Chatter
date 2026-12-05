@@ -285,6 +285,7 @@
     <string name="logout">Abmelden</string>
 
     <!-- Errors -->
+    <string name="error_not_saved">Chatter kann Änderungen nicht speichern. Ist der Handyspeicher voll?</string>
     <string name="error_not_connected">Nicht mit dem Chat verbunden.</string>
     <plurals name="service_unreachable">
         <item quantity="one">%1$s ist nicht erreichbar</item>
