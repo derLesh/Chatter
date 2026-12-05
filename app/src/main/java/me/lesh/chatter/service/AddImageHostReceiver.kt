@@ -29,7 +29,12 @@ class AddImageHostReceiver : BroadcastReceiver() {
             try {
                 val message = try {
                     addSourceOf(page, container.settings)?.let { (host, known) ->
-                        app.getString(if (known) R.string.link_menu_image_host_known else R.string.link_menu_image_host_added, host)
+                        when {
+                            known -> app.getString(R.string.link_menu_image_host_known, host)
+                            container.settingsSaved -> app.getString(R.string.link_menu_image_host_added, host)
+                            // On the list, but only until Chatter closes.
+                            else -> app.getString(R.string.link_menu_image_host_failed)
+                        }
                     } ?: app.getString(R.string.link_menu_image_host_refused)
                 } catch (e: IOException) {
                     AppLog.w(TAG, "Image source not saved (${e.javaClass.simpleName})")

@@ -1,0 +1,1 @@
+patch: Reach the login button right away, with TalkBack on

@@ -9,6 +9,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.PowerManager
+import android.os.SystemClock
+import android.widget.Toast
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
@@ -82,6 +84,7 @@ import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.emotes.SevenTvPresence
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
+import me.lesh.chatter.irc.RefusedLogin
 import me.lesh.chatter.net.BlueskyApi
 import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.DataSaving
@@ -101,7 +104,9 @@ import me.lesh.chatter.settings.BackupManager
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.stats.StatsRepository
+import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
+import me.lesh.chatter.storage.UnsavedChanges
 import me.lesh.chatter.update.UpdateRepository
 import me.lesh.chatter.upload.CAMERA_FOLDER
 import me.lesh.chatter.upload.ImageUploader
@@ -125,7 +130,6 @@ import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import me.lesh.chatter.ui.chat.KeyboardHeight
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -207,8 +211,23 @@ class AppContainer(
     /** Collects unreachable services so the screen can report each once. */
     val trouble = ServiceTrouble()
 
-    val settings = SettingsRepository(context.settingsStore, scope)
-    val auth = AuthRepository(context.authStore, http)
+    /** What the phone had no room for; tried again whenever the app comes on or leaves the screen. */
+    val unsaved = UnsavedChanges()
+    private val authStore = KeepingStore("auth", context.authStore, unsaved)
+    private val channelStore = KeepingStore("channels", context.channelStore, unsaved)
+    private val settingsStore = KeepingStore("settings", context.settingsStore, unsaved)
+    private val nicknameStore = KeepingStore("nicknames", context.nicknameStore, unsaved)
+    private val inboxStore = KeepingStore("inbox", context.inboxStore, unsaved)
+    private val ruleStore = KeepingStore("rules", context.ruleStore, unsaved)
+    private val statsStore = KeepingStore("stats", context.statsStore, unsaved, tellUser = false)
+    private val healthStore = KeepingStore("background_health", context.healthStore, unsaved, tellUser = false)
+    private val scheduledStore = KeepingStore("scheduled_messages", context.scheduledStore, unsaved)
+    private val savedStore = KeepingStore(SavedMessages.STORE_NAME, context.savedStore, unsaved)
+
+    val settings = SettingsRepository(settingsStore, scope)
+    /** False while a setting is only in memory, for where no toast of [unsaved] shows. */
+    val settingsSaved: Boolean get() = settingsStore.saved
+    val auth = AuthRepository(authStore, http)
     val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
     val thirdParty = ThirdPartyApi(http)
     /** The picture being sent sits in the cache; what was uploaded is listed in files, not backed up. */
@@ -220,8 +239,8 @@ class AppContainer(
         cameraDir = context.cacheDir.resolve(CAMERA_FOLDER),
         ownFiles = "${context.packageName}.files",
     )
-    val uploadHistory = UploadHistory(context.filesDir.resolve("uploads"), scope)
-    val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope)
+    val uploadHistory = UploadHistory(context.filesDir.resolve("uploads"), scope, unsaved)
+    val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope, unsaved)
     val botCommands = BotCommands(
         BotApi(http), BotListFiles(context.cacheDir.resolve("bot-commands")), scope,
         botsOn = { settings.settings.value.botCommands },
@@ -253,29 +272,29 @@ class AppContainer(
         online = ::internetConfirmed,
     )
     private val cheermotes = CheermoteRepository(helix, trouble)
-    val channels = ChannelRepository(context.channelStore, helix, scope)
+    val channels = ChannelRepository(channelStore, helix, scope)
     val blocked = BlockedUsersRepository(helix, scope)
-    val nicknames = NicknameRepository(context.nicknameStore, scope)
-    val notes = NoteRepository(context.nicknameStore, scope)
-    val saved = SavedMessages(context.savedStore, scope)
-    val hiddenEmotes = HiddenEmoteRepository(context.settingsStore, scope)
-    val hiddenBadges = HiddenBadgeRepository(context.settingsStore, scope)
+    val nicknames = NicknameRepository(nicknameStore, scope)
+    val notes = NoteRepository(nicknameStore, scope)
+    val saved = SavedMessages(savedStore, scope)
+    val hiddenEmotes = HiddenEmoteRepository(settingsStore, scope)
+    val hiddenBadges = HiddenBadgeRepository(settingsStore, scope)
     /** The active account's user id; null for a guest or nobody. */
     private val activeUserId: StateFlow<String?> =
         auth.state.map { (it as? AuthState.LoggedIn)?.account?.userId }.stateIn(scope, SharingStarted.Eagerly, null)
-    val inbox = MentionInboxRepository(context.inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
-    val whisperInbox = WhisperInboxRepository(context.inboxStore, activeUserId, auth.knownUserIds, scope)
+    val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
+    val whisperInbox = WhisperInboxRepository(inboxStore, activeUserId, auth.knownUserIds, scope)
     val sevenTvEditing = SevenTvEditing(
-        context.authStore, sevenTvApi, activeUserId,
+        authStore, sevenTvApi, activeUserId,
         channelId = { chat.rooms.id(it) },
         loadedNames = emotes::sevenTvNames,
         scope = scope,
     )
     val channelSettings = ChannelSettings(helix, { auth.account }, sevenTvEditing)
     val channelAbout = ChannelAboutSource(helix)
-    val rules = RuleRepository(context.ruleStore, scope)
-    val stats = StatsRepository(context.statsStore, scope)
-    val backgroundHealth = BackgroundHealth(context, context.healthStore, scope)
+    val rules = RuleRepository(ruleStore, scope)
+    val stats = StatsRepository(statsStore, scope)
+    val backgroundHealth = BackgroundHealth(context, healthStore, scope)
     val backup = BackupManager(settings, rules, nicknames, notes, saved, hiddenEmotes, hiddenBadges, channels)
     val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, firstStart, scope)
     /** True while Chatter saves data; see [DataSaving]. */
@@ -302,7 +321,7 @@ class AppContainer(
 
     /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(
-        PreferencesScheduledStore(context.scheduledStore), scope, ::sendScheduled, ScheduledSendAlarm(context)::set,
+        PreferencesScheduledStore(scheduledStore), scope, ::sendScheduled, ScheduledSendAlarm(context)::set,
     )
 
     // One disk cache for both loaders; two caches on one directory would corrupt it.
@@ -385,12 +404,6 @@ class AppContainer(
                 badges.ffzChannelBadges = it.ffzChannelBadges
             }
         }
-        // Known only once the accounts are read; before that every 7TV login would look orphaned.
-        scope.launch {
-            combine(auth.state, auth.knownUserIds) { state, ids -> ids.takeIf { state != AuthState.Loading } }
-                .filterNotNull()
-                .collect { sevenTvEditing.keepOnly(it) }
-        }
         // A provider switched on is loaded now; one switched off is no longer waited for.
         scope.launch {
             settings.settings.map { it.emoteProvidersOn }.distinctUntilChanged().drop(1).collect { emotes.retryMissing() }
@@ -425,6 +438,19 @@ class AppContainer(
                 .drop(1)
                 .collect { (upright, sideways) -> settings.setKeyboardHeights(upright, sideways) }
         }
+        // Back from making room, or about to be ended by Android.
+        scope.launch { chat.windows.anyVisible.collect { unsaved.retry() } }
+        scope.launch(Dispatchers.Main) {
+            var toldAt: Long? = null
+            unsaved.failures.collect {
+                val now = SystemClock.elapsedRealtime()
+                // Every change fails until there is room again, also those the app makes by itself.
+                if (!chat.windows.anyVisible.value || toldAt?.let { now - it < NOT_SAVED_TOLD_EVERY_MS } == true) return@collect
+                toldAt = now
+                // A toast, as it shows over every screen: the settings have no place for messages.
+                Toast.makeText(context, R.string.error_not_saved, Toast.LENGTH_LONG).show()
+            }
+        }
         // The wait may have stood still while the phone slept.
         scope.launch { chat.windows.anyVisible.collect { if (it) scheduled.wakeUp() } }
         // With Chatter open the input shows it; in the background only a notification can.
@@ -455,7 +481,8 @@ class AppContainer(
         scope.launch {
             chat.inboxMentions.collect { m ->
                 AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
-                m.owner?.let { inbox.add(m.item, read = m.seen, account = it) }
+                // Not for an account removed while the mention was on its way.
+                m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
             }
         }
         // A whisper already names its account; the active one may have changed since it arrived.
@@ -469,12 +496,20 @@ class AppContainer(
             channels.loadCache()
             auth.restore()
             DevLogin.logInIfWaiting(context.filesDir, auth)
-            // Collected after restore(), so the list is the real one. Inbox and whispers of
-            // accounts that are gone (logged out, ended by Twitch, key lost) are dropped; accounts
-            // the keystore could not read at start still count.
+            // Collected after restore(), so the list is the real one.
             auth.knownUserIds.collect { ids ->
-                inbox.keepOnly(ids)
-                whisperInbox.keepOnly(ids)
+                inbox.adoptOwnerless(ids)
+                whisperInbox.adoptOwnerless(ids)
+            }
+        }
+        // Only an account the user took off the phone loses its inbox. One whose login ended keeps
+        // it: the whispers are stored nowhere else.
+        scope.launch {
+            auth.removed.filter { it.isNotEmpty() }.collect { gone ->
+                inbox.forget(gone)
+                whisperInbox.forget(gone)
+                sevenTvEditing.forget(gone)
+                auth.dataDeleted(gone)
             }
         }
         scope.launch {
@@ -531,21 +566,26 @@ class AppContainer(
             }
         }
         scope.launch {
-            irc.state.collect { state ->
-                if (state == ConnectionState.AuthFailed) {
-                    // Usually an expired or revoked token: refresh and reconnect. Without a refresh
-                    // token (WebView login), or if Twitch rejects it, refresh() logs out.
-                    val acc = auth.account
-                    if (acc != null && auth.refresh(acc)) {
-                        auth.account?.let { irc.connect(it.login, it.token) }
-                        delay(5_000)
-                        if (irc.state.value == ConnectionState.AuthFailed) auth.logout(expired = true)
+            RefusedLogin(irc.state, renewLogin = { auth.refresh() }, connect = ::connect).watch()
+        }
+        // The user did not ask for this. Without a word the app would go quiet, or write as the
+        // other account.
+        scope.launch {
+            auth.loginEnded.collect { ended ->
+                val active = auth.account
+                when {
+                    active == null -> {
+                        notifier.clearLoginEnded()
+                        notifier.notifyNotListening(R.string.notif_not_listening_login)
                     }
-                    // The user did not ask for this logout; without a notification the app would
-                    // just go quiet.
-                    if (auth.account == null) notifier.notifyNotListening(R.string.notif_not_listening_login)
+                    // In the app LoginEndedSheet says it.
+                    !chat.windows.appVisible -> notifier.notifyLoginEnded(ended.name, active.name)
                 }
             }
+        }
+        scope.launch {
+            auth.ended.map { list -> list.any { !it.seen } }.distinctUntilChanged().drop(1).filter { !it }
+                .collect { notifier.clearLoginEnded() }
         }
         // Connected means the network is back, even one Android never confirms. What failed without
         // it is fetched now instead of when the app is next opened.
@@ -610,7 +650,7 @@ class AppContainer(
             connect()
             chat.rooms.ready.first { channel in it }
         } != null
-        return ready && auth.account?.userId == account && chat.send(channel, text, replyTo = null) == SendResult.Ok
+        return ready && chat.send(channel, text, replyTo = null, account = account) == SendResult.Ok
     }
 
     /**
@@ -618,20 +658,20 @@ class AppContainer(
      * the alarm may have started the process, so otherwise it waits a moment like
      * [sendFromNotification].
      */
-    private suspend fun sendScheduled(message: ScheduledMessage): SendResult {
+    private suspend fun sendScheduled(message: ScheduledMessage, maxWaitMs: Long): SendResult {
         val replyTo = message.reply?.toItem()
         if (auth.account?.userId == message.account && message.channel in chat.rooms.ready.value) {
-            return chat.send(message.channel, message.text, replyTo, sendId = message.id)
+            return chat.send(message.channel, message.text, replyTo, sendId = message.id, account = message.account)
         }
-        val ready = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) {
+        val ready = withTimeoutOrNull(maxWaitMs) {
             auth.state.first { it is AuthState.LoggedIn }
             if (auth.account?.userId != message.account) return@withTimeoutOrNull false
             connect()
             chat.rooms.ready.first { message.channel in it }
             true
         } == true
-        if (!ready || auth.account?.userId != message.account) return SendResult.NotConnected
-        return chat.send(message.channel, message.text, replyTo, sendId = message.id)
+        if (!ready) return SendResult.NotConnected
+        return chat.send(message.channel, message.text, replyTo, sendId = message.id, account = message.account)
     }
 
     /**
@@ -647,7 +687,7 @@ class AppContainer(
         if (auth.account?.userId != account) {
             return WhisperResult(sent = false, message = context.getString(R.string.notif_reply_other_account))
         }
-        return whisperSender.send(login, userId, text)
+        return whisperSender.send(login, userId, text, account)
     }
 
     fun disconnect() = irc.disconnect()
@@ -744,6 +784,9 @@ class AppContainer(
         /** First retry delay for an unreachable provider, and the ceiling it doubles up to. */
         const val EMOTE_RETRY_FIRST_MS = 30_000L
         const val EMOTE_RETRY_MAX_MS = 5 * 60_000L
+
+        /** How long after saying that nothing can be saved it is not said again. */
+        const val NOT_SAVED_TOLD_EVERY_MS = 60_000L
 
         /** How long a notification reply waits for login and join. */
         const val NOTIFICATION_SEND_TIMEOUT_MS = 15_000L

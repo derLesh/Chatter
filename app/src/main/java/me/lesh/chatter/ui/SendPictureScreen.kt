@@ -105,8 +105,10 @@ fun SendPictureScreen(vm: MainViewModel) {
     }
     // A key changed under Settings, or the site was removed there meanwhile.
     LaunchedEffect(targets) {
-        val now = targets.firstOrNull { it.id == sender.uploader?.id } ?: targets.firstOrNull()
-        if (now != null && now != sender.uploader) sender.selectUploader(now)
+        // Null while the site of a restored picture is looked up, which finds the current one itself.
+        val chosen = sender.uploader ?: return@LaunchedEffect
+        val now = vm.uploaderOrDefault(chosen.id)
+        if (now != null && now != chosen) sender.selectUploader(now)
     }
     BackHandler { if (sender.isBusy) sender.cancel() else sender.close() }
 
@@ -196,7 +198,7 @@ fun SendPictureScreen(vm: MainViewModel) {
                         value = sender.text,
                         onValueChange = vm::onPictureTextChange,
                         // Offline the picture would be uploaded for a message that cannot go out.
-                        enabled = sender.channel != null && !sender.isBusy && connection == ConnectionState.Connected,
+                        enabled = sender.canSend && connection == ConnectionState.Connected,
                         replyTo = null,
                         suggestions = sender.suggestions,
                         imageLoader = vm.imageLoader,

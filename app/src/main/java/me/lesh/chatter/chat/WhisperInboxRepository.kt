@@ -93,7 +93,7 @@ class WhisperInboxRepository(
     /**
      * Keeps [whisper] for its [InboxWhisper.owner], whichever account is active by now. Checked in
      * the same write as the store, so an account removed meanwhile gets nothing: its
-     * [keepOnly] has run already, or will run after this.
+     * [forget] has run already, or will run after this.
      */
     suspend fun add(whisper: InboxWhisper) = update { list ->
         val account = whisper.owner
@@ -160,9 +160,14 @@ class WhisperInboxRepository(
         if (list.none { it.owner == me }) list else list.filterNot { it.owner == me }
     }
 
-    /** Drops the whispers of accounts not in [accounts]; see [InboxOwners]. */
-    suspend fun keepOnly(accounts: Collection<String>) = update { list ->
-        InboxOwners.keepOnly(list, accounts, { it.owner }) { row, id -> row.copy(owner = id) }
+    /** Deletes the whispers of [accounts]. */
+    suspend fun forget(accounts: Collection<String>) = update { list ->
+        InboxOwners.forget(list, accounts) { it.owner }
+    }
+
+    /** See [InboxOwners.adoptOwnerless]. */
+    suspend fun adoptOwnerless(accounts: Collection<String>) = update { list ->
+        InboxOwners.adoptOwnerless(list, accounts, { it.owner }) { row, id -> row.copy(owner = id) }
     }
 
     /** Never writes over an inbox it cannot read; see [decodeStored]. */

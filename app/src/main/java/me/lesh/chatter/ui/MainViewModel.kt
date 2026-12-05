@@ -105,7 +105,7 @@ import me.lesh.chatter.settings.TimestampFormat
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.chat.ReadMark
-import me.lesh.chatter.ui.chat.lookOf
+import me.lesh.chatter.ui.chat.canAnswer
 import me.lesh.chatter.ui.inbox.WhisperTarget
 import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.util.AppIcon
@@ -233,6 +233,8 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     /** All logged-in accounts, for the account switcher. */
     val accounts = c.auth.accounts
+    /** Accounts whose login ended on its own; they can be logged in again or removed. */
+    val endedLogins = c.auth.ended
     val channels = c.channels.channels
     /** Channels and combined chats in pager order. */
     val pages = c.channels.pages
@@ -767,7 +769,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         // with the window.
         savedState.get<Bundle>(DRAFTS_KEY)?.getString(DRAFTS_KEY)?.let(composer::restore)
         savedState.setSavedStateProvider(DRAFTS_KEY) { Bundle().apply { putString(DRAFTS_KEY, composer.save()) } }
-        savedState.get<Bundle>(PICTURE_KEY)?.getString(PICTURE_KEY)?.let { picture.restore(it, c.uploaders.setup.value::target) }
+        savedState.get<Bundle>(PICTURE_KEY)?.getString(PICTURE_KEY)?.let { picture.restore(it, ::uploaderOrDefault) }
         savedState.setSavedStateProvider(PICTURE_KEY) { Bundle().apply { putString(PICTURE_KEY, picture.save()) } }
         viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.picture) }
         viewModelScope.launch {
@@ -1442,14 +1444,12 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     }
 
     /**
-     * Answers [item] with the next message. False if it cannot be answered: a notice, the user's
-     * own message before Twitch confirmed it, one whose text a deletion took away, as the input
-     * would quote it, anything for a guest, or anything while the input is hidden.
+     * Answers [item] with the next message. False if it cannot be answered, see [canAnswer], and
+     * for a guest or while the input is hidden.
      */
     fun startReply(item: ChatItem): Boolean {
         if (c.auth.account == null || settings.value.readOnly) return false
-        if (!item.canReply || item.id.startsWith("local-")) return false
-        if (settings.value.deletedMessages.lookOf(item) == DeletedMessages.TextReplaced) return false
+        if (!settings.value.deletedMessages.canAnswer(item)) return false
         composer.startReply(item)
         updateSuggestions()
         return true
@@ -1737,7 +1737,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
      */
     fun reauthorizeUrl(): String = c.auth.authorizeUrl(forceVerify = true)
 
-    suspend fun handleRedirect(url: String): Result<Unit>? = c.auth.handleRedirect(url)
+    suspend fun handleRedirect(url: String, authorizeUrl: String): Result<Unit>? = c.auth.handleRedirect(url, authorizeUrl)
 
     /** See AuthRepository.addPastedToken. */
     suspend fun logInWithPastedToken(text: String): Result<Unit>? = c.auth.addPastedToken(text)
@@ -1810,7 +1810,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         viewModelScope.launch { c.auth.switchTo(userId) }
     }
 
-    /** Logs one account out, active or not. */
+    /** Logs one account out, active or not, or removes one whose login ended. */
     fun removeAccount(userId: String) {
         viewModelScope.launch {
             if (userId == c.auth.account?.userId) c.disconnect()
@@ -1939,7 +1939,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         viewModelScope.launch {
             runCatchingCancellable { copy(settings.value.removePictureInfo) }
                 .onSuccess {
-                    picture.open(it, pictureChannel(), defaultUploader())
+                    picture.open(it, pictureChannel(), uploaderOrDefault(null))
                     pictureOpened.value = true
                 }
                 .onFailure {
@@ -1959,17 +1959,27 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** The channel the input writes to, else the first one; null before any is open. */
     private fun pictureChannel(): String? = sendChannel?.takeIf { it in channels.value } ?: channels.value.firstOrNull()
 
-    /** The site from the settings; the first one there is when it is gone or lacks its key. */
-    private fun defaultUploader(): UploadTarget? {
-        val setup = c.uploaders.setup.value
-        return setup.target(settings.value.uploader) ?: setup.targets.firstOrNull()
-    }
+    /** The site [id], or the one from the settings; waits until both are read after a start. */
+    internal suspend fun uploaderOrDefault(id: String?): UploadTarget? =
+        c.uploaders.stored().targetOrDefault(id, c.settings.stored().uploader)
 
     /** Whether the channel list was read, so an empty one means no channel is open. */
     val channelsLoaded = c.channels.loaded
 
     /** A settings page to open over the current screen, cleared by the settings once open. */
     internal val requestedSettingsPage = MutableStateFlow<SettingsSubPage?>(null)
+
+    /** True while Twitch's login page is to open over the settings, which clear it. */
+    internal val requestedLogin = MutableStateFlow(false)
+
+    /** Opens the login for an account whose login ended. */
+    fun logInAgain() {
+        requestedLogin.value = true
+    }
+
+    fun markEndedSeen(userId: String) {
+        viewModelScope.launch { c.auth.markEndedSeen(userId) }
+    }
 
     /** The screen a debug link asked for; AppRoot clears it, or the settings for one of theirs. */
     internal val requestedDevLink = MutableStateFlow<DevLink?>(null)

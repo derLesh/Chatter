@@ -141,18 +141,31 @@ class ChatNotifier(
      */
     fun notifyNotListening(reason: Int) {
         AppLog.w(TAG, "Telling the user mentions stopped")
+        notifyProblem(NOT_LISTENING_ID, context.getString(R.string.notif_not_listening), context.getString(reason))
+    }
+
+    /** The login of [ended] is over and [active] took over, so messages now go out under that name. */
+    fun notifyLoginEnded(ended: String, active: String) = notifyProblem(
+        LOGIN_ENDED_ID,
+        context.getString(R.string.login_ended_title, ended),
+        context.getString(R.string.notif_login_ended, active),
+    )
+
+    fun clearLoginEnded() = manager.cancel(LOGIN_ENDED_ID)
+
+    private fun notifyProblem(id: Int, title: String, text: String) {
         if (!manager.areNotificationsEnabled()) return
         val notification = NotificationCompat.Builder(context, CHANNEL_PROBLEMS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.notif_not_listening))
-            .setContentText(context.getString(reason))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(reason)))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setAutoCancel(true)
             .setContentIntent(openChannelIntent(context, null))
             .build()
         try {
-            manager.notify(NOT_LISTENING_ID, notification)
+            manager.notify(id, notification)
         } catch (e: SecurityException) {
             // Permission revoked in the meantime.
         }
@@ -201,7 +214,7 @@ class ChatNotifier(
             AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
             return
         }
-        post(items, icon, newestMention = items.last().id, account = owner)
+        post(items, icon, account = owner)
     }
 
     /**
@@ -262,16 +275,18 @@ class ChatNotifier(
     }
 
     /**
-     * [items] are lines of one channel. [newestMention] is null for the user's own lines. A reply
-     * goes out as [account].
+     * [items] are lines of one channel. A reply goes out as [account].
      */
     @Synchronized
-    private fun post(items: List<ChatItem>, icon: IconCompat, newestMention: String? = null, account: String? = activeAccount()) {
+    private fun post(items: List<ChatItem>, icon: IconCompat, account: String? = activeAccount()) {
         val item = items.last()
-        newestMention?.let { jumpTargets[item.channel] = it }
-        val jumpTo = jumpTargets[item.channel]
         val lines = recent.getOrPut(item.channel) { ArrayDeque() }
         lines.addAll(items)
+        // A mention missed while the connection was down can come after newer ones. Otherwise the
+        // order stays: the user's answers are timed by the phone, whose clock may be off.
+        if (items.any { it.historical }) lines.sortBy { it.timestamp }
+        lines.lastOrNull { it.isMention }?.let { jumpTargets[item.channel] = it.id }
+        val jumpTo = jumpTargets[item.channel]
         while (lines.size > 6) lines.removeFirst()
 
         val name = channelName(item.channel)
@@ -544,6 +559,7 @@ class ChatNotifier(
         /** One live notification per channel, told apart by tag. */
         private const val LIVE_TAG_PREFIX = "live:"
         private const val NOT_LISTENING_ID = 3
+        private const val LOGIN_ENDED_ID = 5
 
         /** The notification channel for mentions in [channel]. */
         fun mentionChannelId(channel: String): String = "mentions:$channel"

@@ -103,6 +103,7 @@
     <string name="reply_card_collapse">Show less</string>
     <string name="replying_to">Replying to @%1$s: %2$s</string>
     <string name="thread_title">Conversation</string>
+    <string name="thread_open">Open conversation</string>
     <string name="thread_follow">Follow</string>
     <string name="thread_unfollow">Unfollow</string>
     <string name="cancel">Cancel</string>
@@ -221,6 +222,8 @@
     <string name="login_missing_client_id">No Twitch Client ID configured. Add twitch.clientId to local.properties and rebuild the app.</string>
     <string name="login_button">Log in with Twitch</string>
     <string name="login_session_expired">Your Twitch login has run out. Please log in again.</string>
+    <string name="login_ended_title">The login of %1$s has ended</string>
+    <string name="login_ended_text">You now chat as %1$s. Log in again to get the other account and its whispers back.</string>
     <string name="login_failed">Login failed: %1$s</string>
     <string name="login_guest">Continue without logging in</string>
     <string name="login_token_title">Log in with a token</string>
@@ -287,6 +290,7 @@
     <string name="logout">Log out</string>
 
     <!-- Errors -->
+    <string name="error_not_saved">Chatter can\'t save changes. Is the phone\'s storage full?</string>
     <string name="error_not_connected">Not connected to chat.</string>
     <plurals name="service_unreachable">
         <item quantity="one">%1$s cannot be reached</item>
@@ -703,6 +707,10 @@
     <string name="account_active">Chatting with this account</string>
     <string name="account_switch_to">Chat as %1$s</string>
     <string name="account_add_short">Add</string>
+    <string name="account_ended_text">This login has ended. Log in again to see its mentions and whispers.</string>
+    <string name="account_remove">Remove</string>
+    <string name="account_remove_title">Remove %1$s?</string>
+    <string name="account_remove_text">This deletes the account\'s mentions, whispers and 7TV login from your phone.</string>
     <string name="account_logout_title">Log %1$s out?</string>
     <string name="account_logout_text">Chatter removes this account and its own access to it on Twitch. You carry on with your other account.</string>
     <string name="account_logout_last_text">Chatter removes this account and its own access to it on Twitch. Log in again to write in chat.</string>
@@ -1246,6 +1254,7 @@
     <string name="notif_channel_problems">Problems</string>
     <string name="notif_not_listening">Disconnected from Twitch</string>
     <string name="notif_not_listening_service">Open Chatter to get mentions again.</string>
+    <string name="notif_login_ended">You now chat as %1$s. Open Chatter to log in again.</string>
     <string name="notif_not_listening_login">Your login has run out. Please log in again.</string>
     <string name="whisper_sent">Whisper sent to %1$s</string>
     <string name="whisper_reply_title">Whisper to %1$s</string>

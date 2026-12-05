@@ -49,7 +49,11 @@ class MissedMessagesTest {
     private val requests = mutableListOf<Triple<String, Int, Long?>>()
     private val lastLive = HashMap<String, Long>()
 
-    private val missed = MissedMessages(
+    /** What the last merge was told. */
+    private var missedFrom: Long? = null
+    private fun missedFrom(channel: String) = missed.missedFrom(channel)
+
+    private val missed: MissedMessages = MissedMessages(
         buffers, notices, dispatcher,
         messageLimit = { settings.value.messageLimit },
         lastLive = { lastLive[it] ?: 0L },
@@ -62,6 +66,7 @@ class MissedMessagesTest {
             )
         },
         merge = { channel, lines ->
+            missedFrom = missedFrom(channel)
             val history = HistoryLines(lines)
             buffers.markDeleted(channel, history::deletes)
             buffers.merge(channel, buffers.neverIn(channel, history.items { build(it, historical = true) }))
@@ -103,6 +108,32 @@ class MissedMessagesTest {
         assertEquals(texts(101..700), fresh.map { it.text })
         assertEquals(texts(1..702), shown("a"))
         assertEquals("a few seconds before the last message", listOf(Triple("a", 800, 95_000L)), requests)
+    }
+
+    @Test
+    fun mergingKnowsFromWhenOnMessagesWereMissed() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..100)
+        assertEquals("no gap", null, missed.missedFrom("a"))
+        missed.connectionLost()
+        written!!["a"] = (1..110).toList()
+
+        missed.fill("a")
+
+        assertEquals(95_000L, missedFrom)
+        assertEquals("filled", null, missed.missedFrom("a"))
+    }
+
+    @Test
+    fun aChannelWithoutMessagesMissedNothing() = runTest(dispatcher) {
+        buffers.open("a")
+        buffers.open("b")
+        live("b", 1..1)
+        missed.connectionLost()
+        written!!["a"] = (1..5).toList()
+
+        assertEquals(5, missed.fill("a").size)
+        assertEquals(null, missedFrom)
     }
 
     @Test

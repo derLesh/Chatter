@@ -3,15 +3,21 @@ package me.lesh.chatter.ui
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HttpException
+import me.lesh.chatter.upload.CustomUploader
 import me.lesh.chatter.upload.Deletion
 import me.lesh.chatter.upload.Picture
 import me.lesh.chatter.upload.UploadedPicture
 import me.lesh.chatter.upload.PresetUploader
+import me.lesh.chatter.upload.UploadHost
 import me.lesh.chatter.upload.UploadTarget
+import me.lesh.chatter.upload.UploaderSetup
+import me.lesh.chatter.upload.UploaderStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -173,11 +179,62 @@ class PictureSenderTest {
 
         val again = PictureSender(scope, ControlledOutbox()) {}
         again.restore(saved!!) { id -> catbox.takeIf { it.id == id } }
+        scope.runCurrent()
         assertEquals(file, again.picture?.file)
         assertEquals("hi", again.text.text)
         assertEquals("xqc", again.channel)
         assertEquals(catbox, again.uploader)
         assertNull(again.uploaded)
+    }
+
+    /** The file with the sites is read in the background, so right after the start they are not there yet. */
+    @Test
+    fun aRestoredPictureWaitsForItsOwnSite() {
+        val own = CustomUploader("mine", UploadHost("https://img.example/upload", "file", "link"))
+        val again = restoredTo("mine", UploaderSetup(custom = listOf(own)))
+        assertTrue(again.isOpen)
+        assertFalse(again.canSend)
+        again.send()
+
+        scope.runCurrent()
+        assertEquals(UploadTarget.of(own), again.uploader)
+        assertTrue(again.canSend)
+    }
+
+    @Test
+    fun aRestoredPictureKeepsTheKeyOfItsSite() {
+        val again = restoredTo("catbox.moe", UploaderSetup(keys = mapOf("catbox.moe" to "hash")))
+        scope.runCurrent()
+        assertEquals(UploadTarget.of(PresetUploader.Catbox, "hash"), again.uploader)
+    }
+
+    @Test
+    fun aRestoredPictureGoesToTheDefaultOnceItsSiteIsGone() {
+        val again = restoredTo("removed", UploaderSetup(), default = "nuuls.com")
+        scope.runCurrent()
+        assertEquals("nuuls.com", again.uploader?.id)
+    }
+
+    @Test
+    fun aPictureAlreadyOnlineIsSentWithoutASite() {
+        val again = restoredTo("removed", UploaderSetup(), link = online.link)
+        again.send()
+        scope.runCurrent()
+        assertEquals("xqc: hi https://kappa.lol/AbCdE", outbox.sends.removeFirst().first)
+        assertTrue(outbox.uploads.isEmpty())
+    }
+
+    /** A window brought back with a picture for [site], while [stored] still waits to be read. */
+    private fun restoredTo(site: String, stored: UploaderSetup, default: String = "kappa.lol", link: String? = null): PictureSender {
+        val file = File.createTempFile("picture", ".png").apply { deleteOnExit() }
+        val sites = File.createTempFile("uploaders", ".json").apply { deleteOnExit() }
+        sites.writeText(AppJson.encodeToString(stored))
+        val store = UploaderStore(sites, scope, io = StandardTestDispatcher(scope.testScheduler))
+        return PictureSender(scope, outbox) {}.apply {
+            restore(AppJson.encodeToString(SavedPicture(file.path, "image/png", "hi", "xqc", site, link))) {
+                store.stored().targetOrDefault(it, default)
+            }
+        }
     }
 
     @Test

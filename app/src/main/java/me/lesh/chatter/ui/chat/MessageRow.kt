@@ -157,21 +157,25 @@ fun MessageRow(
     // Stable wrapper, so a new callback instance does not rebuild the inline content.
     val currentEmoteClick by rememberUpdatedState(onEmoteClick)
     val emoteClick = remember { { seg: Segment.EmoteSeg -> currentEmoteClick?.invoke(EmoteTap(seg, currentItem.channel)); Unit } }
+    val labels = style.gestureLabels
+    val tapLabel = labels?.tapOn(item, style.deletedMessages)
     val currentBadgeHold by rememberUpdatedState(onBadgeHold)
-    val badgeGestures = remember {
+    val badgeGestures = remember(tapLabel, labels?.hideBadge) {
         BadgeGestures(
             onTap = { currentGesture?.invoke(currentItem, MessageGesture.Tap) },
             onHold = { badge -> currentBadgeHold?.invoke(badge) },
+            tapLabel = tapLabel,
+            holdLabel = labels?.hideBadge,
         )
     }
     val measured = pendingAspects(built)
     val emoteEm = if (style.largeEmotes) LARGE_EMOTE_EM else EMOTE_EM
-    val holdBadges = onBadgeHold != null
-    val inlineContent = remember(built, imageLoader, measured, style.smallEmotes, style.emoteFrameRate, style.largeEmotes, holdBadges, style.haptics) {
+    val heldBadges = badgeGestures.takeIf { onBadgeHold != null }
+    val inlineContent = remember(built, imageLoader, measured, style.smallEmotes, style.emoteFrameRate, style.largeEmotes, heldBadges, style.haptics) {
         built.inline.mapValues { (_, data) ->
             inlineFor(
                 data, imageLoader, emoteClick.takeIf { onEmoteClick != null }, style.smallEmotes, style.emoteFrameRate,
-                emoteEm, style.largeEmotes, badgeGestures.takeIf { holdBadges }, style.haptics,
+                emoteEm, style.largeEmotes, heldBadges, style.haptics,
             )
         }
     }
@@ -190,6 +194,8 @@ fun MessageRow(
             .then(style.dividerColor?.let { color -> Modifier.drawBehind { drawDivider(color) } } ?: Modifier)
             .then(
                 if (onGesture == null) Modifier else Modifier.combinedClickable(
+                    onClickLabel = tapLabel,
+                    onLongClickLabel = labels?.holdOn(item, style.deletedMessages),
                     onClick = { onGesture(item, MessageGesture.Tap) },
                     onLongClick = { onGesture(item, MessageGesture.Hold) },
                     hapticFeedbackEnabled = style.haptics,
@@ -263,7 +269,7 @@ fun MessageRow(
                 // Its own tap target, so opening the conversation is not the same tap as answering.
                 modifier = if (onGesture == null) Modifier else Modifier
                     .fillMaxWidth()
-                    .clickable { onGesture(item, MessageGesture.Thread) },
+                    .clickable(onClickLabel = labels?.tapOnReplyLine(item, style.deletedMessages)) { onGesture(item, MessageGesture.Thread) },
             )
         }
         val header = item.watchStreak?.let { streams ->
@@ -498,7 +504,7 @@ internal fun linkText(url: String, style: ChatStyle, title: String? = null) = bu
 }
 
 /** What a badge in a line does when touched; kept stable so the inline content is not rebuilt. */
-private class BadgeGestures(val onTap: () -> Unit, val onHold: (Badge) -> Unit)
+private class BadgeGestures(val onTap: () -> Unit, val onHold: (Badge) -> Unit, val tapLabel: String?, val holdLabel: String?)
 
 @OptIn(ExperimentalFoundationApi::class)
 private fun inlineFor(
@@ -531,6 +537,8 @@ private fun inlineFor(
             imageLoader = loader,
             modifier = Modifier.fillMaxSize().badgeBackground(data.badge.background).then(
                 if (badgeGestures == null) Modifier else Modifier.combinedClickable(
+                    onClickLabel = badgeGestures.tapLabel,
+                    onLongClickLabel = badgeGestures.holdLabel,
                     onClick = badgeGestures.onTap,
                     onLongClick = { badgeGestures.onHold(data.badge) },
                     hapticFeedbackEnabled = haptics,

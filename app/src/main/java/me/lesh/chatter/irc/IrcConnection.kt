@@ -173,17 +173,22 @@ class IrcConnection(
         if (joined.remove(channel) && _state.value == ConnectionState.Connected) socket?.send("PART #$channel")
     }
 
-    override fun sendMessage(channel: String, text: String, replyParentId: String?): Boolean {
+    override fun sendMessage(login: String, channel: String, text: String, replyParentId: String?): Boolean {
         if (!isChannel(channel)) return false
         val tags = replyParentId?.let { "@reply-parent-msg-id=${IrcMessage.escapeTagValue(it)} " } ?: ""
         val clean = text.replace('\n', ' ').replace('\r', ' ')
-        val sent = synchronized(lock) {
-            _state.value == ConnectionState.Connected && socket?.send("${tags}PRIVMSG #$channel :$clean") == true
+        val problem = synchronized(lock) {
+            when {
+                // An account switch replaces these and the socket together.
+                credentials?.first != login -> "another account is connected"
+                _state.value != ConnectionState.Connected || socket?.send("${tags}PRIVMSG #$channel :$clean") != true -> "not connected"
+                else -> null
+            }
         }
         val what = (if (replyParentId != null) "a reply" else "a message") + " (${clean.length} characters)"
-        if (sent) AppLog.d(TAG, "Sent $what in ${AppLog.channel(channel)}")
-        else AppLog.w(TAG, "Could not send $what in ${AppLog.channel(channel)}: not connected")
-        return sent
+        if (problem == null) AppLog.d(TAG, "Sent $what in ${AppLog.channel(channel)}")
+        else AppLog.w(TAG, "Could not send $what in ${AppLog.channel(channel)}: $problem")
+        return problem == null
     }
 
     /**

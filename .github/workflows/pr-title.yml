@@ -1,7 +1,8 @@
+# labeler.yml starts when this is done and finds it by this name.
 name: PR title
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 concurrency:

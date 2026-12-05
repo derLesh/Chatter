@@ -1,11 +1,15 @@
+# Labeling needs a token that can write, which a pull_request run from a fork never gets, and GitHub
+# blocks pull_request_target in public repositories. So this follows the title check, which runs
+# whenever a pull request is opened, edited or pushed to, and always uses the file on master.
 name: Label pull requests
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited]
+  workflow_run:
+    workflows: [PR title]
+    types: [completed]
 
 concurrency:
-  group: labeler-${{ github.event.pull_request.number }}
+  group: labeler-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 permissions: {}
@@ -20,9 +24,24 @@ jobs:
       # The action creates matching labels that do not exist yet.
       issues: write
     steps:
-      # pull_request_target allows labeling fork PRs. With no checkout, the action reads its
-      # config from the base branch through the API and never runs code from the PR.
+      # The event lists no pull requests for a fork, so look them up by branch. After a newer push
+      # the commit no longer matches, and that push's own run does the labeling.
+      - name: Find the pull request
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          numbers=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD" \
+            --jq '.[] | select(.head.sha == env.HEAD_SHA) | .number')
+          { echo 'numbers<<EOF'; echo "$numbers"; echo EOF; } >> "$GITHUB_OUTPUT"
+
+      # With no checkout, the action reads its config from master through the API and never runs
+      # code from the pull request.
       - name: Label changed areas
+        if: steps.find.outputs.numbers != ''
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
+          pr-number: ${{ steps.find.outputs.numbers }}
           sync-labels: true

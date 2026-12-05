@@ -21,6 +21,7 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.util.RateLimiter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +63,7 @@ private data class FilterWords(
 data class Refusal(val channel: String, val sendId: String)
 
 /**
- * A mention that just arrived, whether its channel was open, and the user id of the account it was
+ * A mention that just arrived, whether the user saw it arrive, and the user id of the account it was
  * addressed to. Null [owner]: that account is gone, and nobody's inbox takes the mention.
  */
 data class MentionEvent(val item: ChatItem, val seen: Boolean, val owner: String?)
@@ -99,8 +100,9 @@ class ChatRepository(
     private val scope: CoroutineScope,
     /** See [IncomingMessages]. */
     onWrote: (userId: String, channelId: String) -> Unit,
+    /** Injected for tests. */
+    private val worker: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
 ) {
-    private val worker = Dispatchers.Default.limitedParallelism(1)
 
     /** The messages and how they reach the screen. */
     private val buffers = MessageBuffers(scope, worker, settings)
@@ -132,6 +134,8 @@ class ChatRepository(
     /** Per channel, when the next message of a viewer may go out; see [send]. */
     private val nextSendAt = HashMap<String, Long>()
     private val loadedChannels = HashSet<String>()
+    /** Whether the chat was connected since the start or the last [reset]; the next connection is then a reconnect. */
+    private var wasConnected = false
     private var joinedChannels: List<String> = emptyList()
 
     /**
@@ -188,17 +192,20 @@ class ChatRepository(
 
     // Room for a raid's worth; the notifications combine them (see ChatService).
     private val _mentionEvents = MutableSharedFlow<MentionEvent>(extraBufferCapacity = 256)
-    /** Live mentions in channels the user is not looking at. */
+    /** Mentions in channels the user is not looking at, live or missed while the connection was down. */
     val mentionEvents: SharedFlow<MentionEvent> = _mentionEvents
 
     private val _allMentions = MutableSharedFlow<MentionEvent>(extraBufferCapacity = 32)
-    /** Every live mention, including those in the open channel, for feedback on screen. */
+    /** Every mention, including those in the open channel, for feedback on screen. */
     val allMentions: SharedFlow<MentionEvent> = _allMentions
 
     // The inbox is stored one write at a time, and a burst must wait for it instead of being dropped
     // like a full SharedFlow drops. Mentions and whispers are rare enough for an unbounded queue.
     private val _inboxMentions = Channel<MentionEvent>(Channel.UNLIMITED)
-    /** Every live mention, for the inbox. Each one is delivered once, so it has one collector. */
+    /**
+     * Every mention, live or missed while the connection was down, for the inbox. Each one is
+     * delivered once, so it has one collector.
+     */
     val inboxMentions: Flow<MentionEvent> = _inboxMentions.receiveAsFlow()
 
     private val _whispers = Channel<InboxWhisper>(Channel.UNLIMITED)
@@ -318,7 +325,6 @@ class ChatRepository(
         }
 
         scope.launch(worker) {
-            var wasConnected = false
             var gapFill: Job? = null
             irc.state.collect { state ->
                 if (state != ConnectionState.Connected) {
@@ -452,15 +458,22 @@ class ChatRepository(
 
     /**
      * [sendId] names this send in a [Refusal], so whoever sent it can tell a refusal of theirs from
-     * one of another message in the same channel.
+     * one of another message in the same channel. [account] is the user id it was written as: it
+     * goes out as that account or not at all, even if the user switches while it waits.
      */
-    suspend fun send(channel: String, input: String, replyTo: ChatItem?, sendId: String = UUID.randomUUID().toString()): SendResult = withContext(worker) {
+    suspend fun send(
+        channel: String,
+        input: String,
+        replyTo: ChatItem?,
+        sendId: String = UUID.randomUUID().toString(),
+        account: String? = auth.account?.userId,
+    ): SendResult = withContext(worker) {
         val text = input.trim()
         if (text.isEmpty()) return@withContext SendResult.Empty
         // A guest connection is read-only, and every command needs a login.
-        if (auth.account == null) return@withContext SendResult.NotConnected
+        val sender = auth.account?.takeIf { it.userId == account } ?: return@withContext SendResult.NotConnected
         CommandParser.parse(text)?.let { command ->
-            val outcome = commands.execute(command, rooms.id(channel))
+            val outcome = commands.execute(command, rooms.id(channel), sender)
             system(channel, outcome.text)
             return@withContext if (outcome.worked) SendResult.Ok else SendResult.CommandError
         }
@@ -487,7 +500,7 @@ class ChatRepository(
         }
 
         val replyParent = replyTo?.takeIf { it.canReply && !it.id.startsWith("local-") }
-        if (!irc.sendMessage(channel, wire(outgoing), replyParent?.id)) return@withContext SendResult.NotConnected
+        if (!irc.sendMessage(sender.login, channel, wire(outgoing), replyParent?.id)) return@withContext SendResult.NotConnected
         // Only what went out counts towards Twitch's limit.
         rateLimiter.record(now)
 
@@ -498,7 +511,7 @@ class ChatRepository(
         }
         // Shown as typed: the extra space is only for Twitch.
         val echo = builder.buildOwn(
-            channel, wire(text), state, auth.account?.login.orEmpty(), auth.account?.userId, rooms.id(channel), reply,
+            channel, wire(text), state, sender.login, sender.userId, rooms.id(channel), reply,
             // An answered message restored with its draft has no segments; the quote is built from its text.
             replyParent?.segments?.ifEmpty { null },
             timestamp = incoming.ownTimestamp(channel),
@@ -511,7 +524,7 @@ class ChatRepository(
             .flatMap { listOf(it.emote) + it.overlays }
             .distinctBy { it.name }
             .map { UsedEmote(it.name, it.url) }
-        stats.countSent(channel, emotes, Addressees.of(echo, auth.account?.login.orEmpty()))
+        stats.countSent(channel, emotes, Addressees.of(echo, sender.login))
         SendResult.Ok
     }
 
@@ -534,10 +547,13 @@ class ChatRepository(
     /**
      * Runs a moderation command (e.g. from the message actions) and reports the result in the chat.
      */
-    fun runCommand(channel: String, command: ChatCommand) = scope.launch(worker) {
-        system(channel, commands.execute(command, rooms.id(channel)).text)
-        // Twitch announces no pin, so the bar would wait for the next check.
-        if (command is ChatCommand.Pin || command is ChatCommand.Unpin) scope.launch { pins.refresh(channel) }
+    fun runCommand(channel: String, command: ChatCommand) {
+        val account = auth.account
+        scope.launch(worker) {
+            system(channel, commands.execute(command, rooms.id(channel), account).text)
+            // Twitch announces no pin, so the bar would wait for the next check.
+            if (command is ChatCommand.Pin || command is ChatCommand.Unpin) scope.launch { pins.refresh(channel) }
+        }
     }
 
     /** Drops all buffers, e.g. after logout. */
@@ -556,6 +572,8 @@ class ChatRepository(
         historyMissing.clear()
         listLoads.clear()
         joinedChannels = emptyList()
+        // What comes after a logout is a first load, and nothing is missed in channels that start empty.
+        wasConnected = false
         _unreadMentions.value = emptyMap()
     }
 
@@ -759,7 +777,8 @@ class ChatRepository(
         buffers.markDeleted(channel, history::deletes)
         val items = if (missedOnly) buffers.neverIn(channel, built) else built
         buffers.dropEchoesOf(channel, items.filter { it.isOwn })
-        val fresh = buffers.merge(channel, items)
+        // Asked for a first load too: one that failed before the drop can come in ahead of the gap's.
+        val fresh = incoming.addHistory(channel, items, missed.missedFrom(channel), self)
         AppLog.d(TAG, "Loaded ${items.size} recent message(s) for ${AppLog.channel(channel)}")
         items.firstNotNullOfOrNull { it.rewardId }?.let { rewards.seen(it, rooms.id(channel)) }
         scope.launch(worker) { pins.takeFromChat(channel) }
@@ -831,8 +850,9 @@ class ChatRepository(
 
     /** A built mention: inbox, unread count and notification. */
     private fun onMention(item: ChatItem, watched: Boolean, owner: String?) {
-        // The inbox gets every mention; one seen arriving is already read.
-        MentionEvent(item, seen = watched, owner = owner).let {
+        // The inbox gets every mention; one seen arriving is already read. A missed one can be far up
+        // in the open chat, so it stays unread until it is on screen.
+        MentionEvent(item, seen = watched && !item.historical, owner = owner).let {
             _inboxMentions.trySend(it)
             _allMentions.tryEmit(it)
         }

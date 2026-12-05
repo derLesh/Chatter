@@ -33,6 +33,9 @@ import kotlinx.coroutines.launch
  */
 class ChatService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** False when Android did not let the service start. */
+    private var listening = false
+
     private val container get() = (application as ChatterApp).container
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -59,6 +62,7 @@ class ChatService : Service() {
 
         AppLog.i(TAG, "Listening in the background")
         container.notifier.clearNotListening()
+        listening = true
         container.backgroundHealth.setListening(true)
         container.connect()
 
@@ -83,6 +87,7 @@ class ChatService : Service() {
         // Runs while someone is logged in with at least one channel. Logging out keeps the
         // channels, so the login is watched as well. A guest gets no mentions or whispers and needs
         // no service, except in the profiling builds, which measure a night in the background as one.
+        // A refused login is no reason to stop: it is renewed, or the next account takes over.
         scope.launch {
             // Not before the channels are read: after Android restarted the service, the list is
             // empty for a moment, which would read as the user leaving the last channel.
@@ -93,9 +98,8 @@ class ChatService : Service() {
             ) { ch, st, auth -> Triple(ch.size, st, auth) }
                 .distinctUntilChanged()
                 .collect { (count, state, auth) ->
-                    if (count == 0 || state == ConnectionState.AuthFailed || auth is AuthState.LoggedOut || (auth is AuthState.Guest && !BuildConfig.PROFILING)) {
-                        // Logout and a rejected login close the socket themselves; running out of
-                        // channels does not.
+                    if (count == 0 || auth is AuthState.LoggedOut || (auth is AuthState.Guest && !BuildConfig.PROFILING)) {
+                        // Logout closes the socket itself; running out of channels does not.
                         if (count == 0) container.disconnect()
                         stopSelf()
                     } else {
@@ -143,8 +147,9 @@ class ChatService : Service() {
         // and a minute of mentions are not saved yet.
         container.stats.saveNow()
         container.inbox.saveNow()
-        // Stopped on purpose: later process ends cost no mentions.
-        container.backgroundHealth.setListening(false)
+        // Stopped on purpose: later process ends cost no mentions. A service that could not start
+        // was not, so the next restart of the phone tries again.
+        if (listening) container.backgroundHealth.setListening(false)
         scope.cancel()
         super.onDestroy()
     }
@@ -189,13 +194,17 @@ class ChatService : Service() {
         /** At most one notification update and one vibration per channel this often. */
         private const val MENTION_BURST_MS = 1_000L
 
-        /** Must be called while the app is in the foreground. */
-        fun start(context: Context) {
+        /**
+         * False when Android refused. It only allows this while the app is in the foreground, and
+         * for a moment after the broadcasts [ListenAgainReceiver] gets.
+         */
+        fun start(context: Context): Boolean =
             try {
                 ContextCompat.startForegroundService(context, Intent(context, ChatService::class.java))
+                true
             } catch (e: Exception) {
                 AppLog.w(TAG, "Could not start service: ${e.message}")
+                false
             }
-        }
     }
 }

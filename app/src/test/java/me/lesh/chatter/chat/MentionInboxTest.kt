@@ -29,8 +29,8 @@ class MentionInboxTest {
 
     private val mentionsKey = stringPreferencesKey("inbox_mentions")
 
-    private fun mention(id: String) =
-        ChatItem(id = id, channel = "forsen", kind = MessageKind.Chat, timestamp = 0, login = "a", text = "@lukas")
+    private fun mention(id: String, at: Long = 0) =
+        ChatItem(id = id, channel = "forsen", kind = MessageKind.Chat, timestamp = at, login = "a", text = "@lukas")
 
     @Test
     fun aBurstOfMentionsIsWrittenOnce() = runTest {
@@ -48,6 +48,14 @@ class MentionInboxTest {
     }
 
     @Test
+    fun aMentionThatComesLateIsPutWhereItWasWritten() = runTest {
+        val inbox = MentionInboxRepository(MemoryStore(), MutableStateFlow("1"), backgroundScope)
+        listOf(10L, 30L, 20L, 5L, 20L).forEach { inbox.add(mention("$it", at = it), read = false, account = "1") }
+        runCurrent()
+        assertEquals(listOf("30", "20", "10", "5"), inbox.mentions.value.map { it.id })
+    }
+
+    @Test
     fun savingNowWritesWithoutWaiting() = runTest {
         val store = CountingStore()
         val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
@@ -59,6 +67,22 @@ class MentionInboxTest {
         advanceTimeBy(120_000)
         runCurrent()
         assertEquals("nothing changed since", 1, store.writes)
+    }
+
+    @Test
+    fun theMentionsOfARemovedAccountAreGoneFromTheStoreToo() = runTest {
+        val store = MemoryStore()
+        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
+        inbox.add(mention("m"), read = false, account = "1")
+        inbox.add(mention("n"), read = false, account = "2")
+        inbox.forget(setOf("1"))
+
+        val again = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope)
+        runCurrent()
+        assertEquals(emptyList<String>(), again.mentions.value.map { it.id })
+        val other = MentionInboxRepository(store, MutableStateFlow("2"), backgroundScope)
+        runCurrent()
+        assertEquals(listOf("n"), other.mentions.value.map { it.id })
     }
 
     @Test

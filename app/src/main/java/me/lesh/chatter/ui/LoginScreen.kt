@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -63,6 +64,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -101,7 +103,7 @@ fun LoginScreen(vm: MainViewModel) {
         )
         LoginWebView(url, Modifier.fillMaxSize().safeDrawingPadding()) { redirect ->
             scope.launch {
-                val result = vm.handleRedirect(redirect) ?: return@launch
+                val result = vm.handleRedirect(redirect, url) ?: return@launch
                 webLoginUrl = null
                 webError = result.exceptionOrNull()?.let { it.message ?: it.toString() }
             }
@@ -116,7 +118,8 @@ fun LoginScreen(vm: MainViewModel) {
 
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
-            OnboardingBackdrop(Modifier.fillMaxSize())
+            // TalkBack would read every line of the made-up chat before the login button.
+            OnboardingBackdrop(Modifier.fillMaxSize().clearAndSetSemantics {})
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp, vertical = 32.dp),
@@ -172,9 +175,9 @@ fun LoginScreen(vm: MainViewModel) {
                         Button(
                             onClick = { webError = null; webLoginUrl = vm.loginUrl() },
                             shape = CircleShape,
-                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         ) {
-                            Text(stringResource(R.string.login_button), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.login_button), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                         }
                         webError?.let {
                             Spacer(Modifier.height(16.dp))

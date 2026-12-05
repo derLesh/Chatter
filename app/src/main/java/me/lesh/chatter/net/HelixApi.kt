@@ -41,6 +41,13 @@ class HelixApi(
     /** A currently valid access token, refreshed if needed. */
     private val token: suspend () -> String?,
 ) : TwitchEmoteApi, TwitchBadgeApi, TwitchCheermoteApi {
+    /**
+     * The same API for something done as one account: once [stillLoggedIn] says no, its requests
+     * throw [NotLoggedInException] instead of going out with the next account's token. Checked after
+     * the token was read, so a switch in between is noticed.
+     */
+    fun onlyWhile(stillLoggedIn: () -> Boolean) = HelixApi(http) { token().takeIf { stillLoggedIn() } }
+
     private suspend fun headers() = mapOf(
         "Client-Id" to BuildConfig.TWITCH_CLIENT_ID,
         "Authorization" to "Bearer ${token() ?: throw NotLoggedInException()}",
