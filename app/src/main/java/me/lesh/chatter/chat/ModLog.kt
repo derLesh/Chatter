@@ -70,6 +70,7 @@ class ModLog(
                 return
             }
             else -> {
+                liftedLogin(action)?.let { markSaid(liftKey(channel, it)) }
                 notices.describe(moderator, action)?.let { add(channel, it) }
                 return
             }
@@ -95,6 +96,10 @@ class ModLog(
      */
     fun saidSince(channel: String, target: String?, timeout: Boolean, since: Long): Boolean =
         (said[key(channel, target, timeout)] ?: Long.MIN_VALUE) >= since
+
+    /** Whether EventSub reported a ban or timeout of [target] lifted since [since], epoch millis. IRC never does. */
+    fun liftedSince(channel: String, target: String, since: Long): Boolean =
+        (said[liftKey(channel, target)] ?: Long.MIN_VALUE) >= since
 
     fun clear() {
         unpaired.clear()
@@ -134,6 +139,14 @@ class ModLog(
     /** A timeout and a ban of the same user right after another are two actions, not one pair. */
     private fun key(channel: String, target: String?, timeout: Boolean) =
         channel + '\u0000' + target?.lowercase().orEmpty() + if (timeout) "\u0000t" else ""
+
+    private fun liftedLogin(action: ModAction): String? = when (action) {
+        is ModAction.Unban -> action.target.login
+        is ModAction.Untimeout -> action.target.login
+        else -> null
+    }
+
+    private fun liftKey(channel: String, target: String) = key(channel, target, timeout = false) + "\u0000u"
 
     private fun add(channel: String, text: String): String {
         val id = UUID.randomUUID().toString()

@@ -182,6 +182,10 @@
     <string name="emotes_reloaded_without">Emotes reloaded, but no answer from %1$s</string>
     <string name="page_removed">%1$s removed</string>
     <string name="undo">Undo</string>
+    <string name="card_banned">%1$s banned</string>
+    <string name="card_timed_out">%1$s timed out</string>
+    <string name="undo_ban_failed">%1$s is still banned</string>
+    <string name="undo_timeout_failed">%1$s is still timed out</string>
     <string name="rename_channel">Rename</string>
     <string name="rename_channel_hint">Give the channel a nickname</string>
     <string name="channel_settings_stream">Stream</string>

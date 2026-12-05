@@ -1,0 +1,1 @@
+minor: Undo a ban or timeout from the user card right after giving it

@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.R
+import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.badges.BadgeRepository
@@ -27,10 +28,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -580,6 +583,10 @@ class ChatRepository(
             is ChatCommand.Timeout -> { -> modLog.saidSince(channel, command.user, timeout = true, since = asked) }
             is ChatCommand.Ban -> { -> modLog.saidSince(channel, command.user, timeout = false, since = asked) }
             ChatCommand.Clear -> { -> modLog.saidSince(channel, null, timeout = false, since = asked) }
+            // IRC never tells of an unban, so without the scopes for EventSub the line comes at once.
+            is ChatCommand.Unban -> if (EventSubPlan.readsModeration(auth.account?.scopes)) {
+                { -> modLog.liftedSince(channel, command.user, since = asked) }
+            } else return system(channel, outcome.text)
             // Struck through without a name, the message does not say the user deleted it. Without
             // the scopes for EventSub nothing will name them, so the line comes at once.
             is ChatCommand.Delete -> if (EventSubPlan.readsModeration(auth.account?.scopes)) {
@@ -595,17 +602,18 @@ class ChatRepository(
     }
 
     /**
-     * Runs a moderation command (e.g. from the message actions) and reports the result in the chat.
+     * Runs a moderation command (e.g. from the message actions) as [account] only, and reports the
+     * result in the chat.
      */
-    fun runCommand(channel: String, command: ChatCommand) {
-        val account = auth.account
-        scope.launch(worker) {
+    fun runCommand(channel: String, command: ChatCommand, account: Account? = auth.account): Deferred<CommandOutcome> =
+        scope.async(worker) {
             val asked = System.currentTimeMillis()
-            report(channel, command, commands.execute(command, rooms.id(channel), account), asked)
+            val outcome = commands.execute(command, rooms.id(channel), account)
+            report(channel, command, outcome, asked)
             // Twitch announces no pin, so the bar would wait for the next check.
             if (command is ChatCommand.Pin || command is ChatCommand.Unpin) scope.launch { pins.refresh(channel) }
+            outcome
         }
-    }
 
     /**
      * Lets a held message into the chat or denies it. If Twitch did not take it, the chat says why and

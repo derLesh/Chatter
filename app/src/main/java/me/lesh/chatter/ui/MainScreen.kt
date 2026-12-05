@@ -80,7 +80,6 @@ import me.lesh.chatter.settings.TapAction
 import me.lesh.chatter.ui.channels.ChannelPages
 import me.lesh.chatter.ui.channels.ChannelTabBar
 import me.lesh.chatter.ui.channels.ChannelTopBar
-import me.lesh.chatter.ui.channels.OfferUndoRemoval
 import me.lesh.chatter.ui.chat.AutoModBar
 import me.lesh.chatter.ui.chat.ChannelMark
 import me.lesh.chatter.ui.chat.ChatActivity
@@ -170,7 +169,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    OfferUndoRemoval(vm, snackbar)
+    OfferUndo(vm, snackbar)
     // One page per channel, or many with the channels repeating so swiping wraps around. Only the
     // settings can change that, and opening them removes this screen from composition, so the pager
     // is always created with the current mode.
