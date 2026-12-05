@@ -82,6 +82,11 @@ fun LoginWebView(
                     loadUrl(url)
                 }
             },
+            // Otherwise the page runs on in the background until the garbage collector finds it.
+            onRelease = { webView ->
+                webView.stopLoading()
+                webView.destroy()
+            },
         )
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
