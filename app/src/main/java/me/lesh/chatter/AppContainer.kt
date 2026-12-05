@@ -82,6 +82,7 @@ import me.lesh.chatter.emotes.SevenTvEditing
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.emotes.SevenTvPresence
+import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.irc.RefusedLogin
 import me.lesh.chatter.net.BlueskyApi
@@ -268,6 +269,7 @@ class AppContainer(
         trouble = trouble,
         ffzRoomFromEmotes = { EmoteProvider.Ffz in settings.settings.value.emoteProvidersOn },
         cosmeticsFile = SevenTvCosmeticsFile(context.cacheDir.resolve("seventv-names.json.gz")),
+        online = ::internetConfirmed,
     )
     private val cheermotes = CheermoteRepository(helix, trouble)
     val channels = ChannelRepository(channelStore, helix, scope)
@@ -585,6 +587,11 @@ class AppContainer(
             auth.ended.map { list -> list.any { !it.seen } }.distinctUntilChanged().drop(1).filter { !it }
                 .collect { notifier.clearLoginEnded() }
         }
+        // Connected means the network is back, even one Android never confirms. What failed without
+        // it is fetched now instead of when the app is next opened.
+        scope.launch {
+            irc.state.collect { if (it == ConnectionState.Connected) launch { badges.retryMissing() } }
+        }
         // Lists that failed at start are retried when the app comes back; without the global set
         // there are no badges at all. Loaded data is left alone.
         scope.launch {
@@ -731,6 +738,12 @@ class AppContainer(
             },
             IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
         )
+    }
+
+    /** Whether Android checked that the current network reaches the internet, not just that there is one. */
+    private fun internetConfirmed(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
     private fun registerNetworkCallback() {

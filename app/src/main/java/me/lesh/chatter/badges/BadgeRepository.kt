@@ -13,6 +13,10 @@ import me.lesh.chatter.net.ThirdPartyBadgeApi
 import me.lesh.chatter.net.TrustedImages
 import me.lesh.chatter.net.TwitchBadgeApi
 import me.lesh.chatter.util.runCatchingCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.Arrays
 import java.util.concurrent.ConcurrentHashMap
@@ -68,6 +72,8 @@ class BadgeRepository(
     private val ffzRoomFromEmotes: () -> Boolean = { false },
     /** Keeps the 7TV badges and paints between starts; null keeps none. */
     private val cosmeticsFile: SevenTvCosmeticsFile? = null,
+    /** Whether the phone reaches the internet. Without it a failed fetch says nothing about the provider. */
+    private val online: () -> Boolean = { true },
     /** Injected for tests. */
     private val now: () -> Long = System::currentTimeMillis,
 ) : BadgeSource {
@@ -133,7 +139,9 @@ class BadgeRepository(
 
     override fun revision(channelId: String?): Long = changes.revision(channelId)
 
-    @Volatile private var lastRetry = 0L
+    /** Apart, since a guest can ask the others but not Twitch. */
+    private val twitchRetry = Retry()
+    private val thirdPartyRetry = Retry()
 
     /**
      * One badge of every kind loaded so far, for the list in the settings: Twitch's global set and
@@ -271,9 +279,10 @@ class BadgeRepository(
 
     fun keptCosmeticsSize(): Long = cosmeticsFile?.size() ?: 0L
 
-    suspend fun loadGlobal() {
-        if (global.isNotEmpty()) return
-        runCatchingCancellable { helix.globalBadges() }
+    /** False if Twitch was asked and did not answer. */
+    suspend fun loadGlobal(): Boolean {
+        if (global.isNotEmpty()) return true
+        val result = runCatchingCancellable { helix.globalBadges() }
             .onSuccess {
                 val loaded = it.toMap()
                 val changed = global != loaded
@@ -286,9 +295,15 @@ class BadgeRepository(
                 AppLog.w(TAG, "Global badges failed: ${it.message}")
             }
         globalAnswered = true
+        return result.answeredOrNotAsked()
     }
 
-    suspend fun loadChannel(channelId: String) = loadChannel(channelId, expectedLifetime = null)
+    /** Without a login Twitch is not even asked. */
+    private fun Result<*>.answeredOrNotAsked() = isSuccess || exceptionOrNull() is NotLoggedInException
+
+    suspend fun loadChannel(channelId: String) {
+        loadChannel(channelId, expectedLifetime = null)
+    }
 
     /** A channel's FFZ room, from the emote repository or asked here; null if it has none. */
     fun ffzRoom(channelId: String, room: FfzRoomInfo?) {
@@ -297,9 +312,10 @@ class BadgeRepository(
         if (before != badges) changes.changed(channelId)
     }
 
-    private suspend fun loadChannel(channelId: String, expectedLifetime: Any?) {
+    /** False if Twitch was asked and did not answer. */
+    private suspend fun loadChannel(channelId: String, expectedLifetime: Any?): Boolean {
         val lifetime = synchronized(channelLock) {
-            if (expectedLifetime != null && channelLifetimes[channelId] !== expectedLifetime) return
+            if (expectedLifetime != null && channelLifetimes[channelId] !== expectedLifetime) return true
             channelLifetimes.getOrPut(channelId) { Any() }
         }
         // FFZ's room is mostly emotes, so it is asked here only while the emote repository does not.
@@ -310,7 +326,7 @@ class BadgeRepository(
         }
         val result = runCatchingCancellable { helix.channelBadges(channelId) }
         synchronized(channelLock) {
-            if (channelLifetimes[channelId] !== lifetime) return
+            if (channelLifetimes[channelId] !== lifetime) return true
             result.onSuccess {
                 val loaded = it.toMap()
                 val changed = channels.put(channelId, loaded) != loaded
@@ -323,6 +339,7 @@ class BadgeRepository(
             }
             answeredChannels.add(channelId)
         }
+        return result.answeredOrNotAsked()
     }
 
     fun removeChannel(channelId: String) = synchronized(channelLock) {
@@ -338,23 +355,43 @@ class BadgeRepository(
      * Fetches what failed to load earlier: the global set, the other clients' lists and unreachable
      * channels. Loaded data is left alone, so the usual return to the app costs nothing.
      */
-    suspend fun retryMissing() {
-        // Throttled: a provider that is down stays down for a while, and the app is opened often.
-        val at = now()
-        if (at - lastRetry < RETRY_AFTER_MS) return
-        lastRetry = at
-        loadGlobal()
-        loadThirdParty()
+    suspend fun retryMissing(): Unit = coroutineScope {
+        launch { twitchRetry.unlessDown(::loadMissingTwitch) }
+        launch { thirdPartyRetry.unlessDown(::loadThirdParty) }
+    }
+
+    private suspend fun loadMissingTwitch(): Boolean {
+        var answered = loadGlobal()
         val pending = synchronized(channelLock) { failedChannels.mapNotNull { id -> channelLifetimes[id]?.let { id to it } } }
-        pending.forEach { (id, lifetime) -> loadChannel(id, expectedLifetime = lifetime) }
+        pending.forEach { (id, lifetime) -> if (!loadChannel(id, expectedLifetime = lifetime)) answered = false }
+        return answered
+    }
+
+    /**
+     * A provider that is down stays down for a while, and the app is opened often, so it is left
+     * alone after a try it did not answer. One try at a time: a login asks again moments later, when
+     * the chat connects.
+     */
+    private inner class Retry {
+        private val lock = Mutex()
+        private var downAt = 0L
+
+        /** [load] returns false if the provider did not answer. */
+        suspend fun unlessDown(load: suspend () -> Boolean): Unit = lock.withLock {
+            val at = now()
+            if (at - downAt < RETRY_AFTER_MS) return@withLock
+            val onlineBefore = online()
+            if (!load() && onlineBefore && online()) downAt = at
+        }
     }
 
     /**
      * Chatterino's and FFZ's badge lists and Chatter's supporters and contributors. One request
      * each for all users, then looked up by user id. Only missing lists are fetched, so one that
-     * failed at start is picked up later. 7TV badges arrive over the EventAPI.
+     * failed at start is picked up later. 7TV badges arrive over the EventAPI. False if one is still
+     * missing.
      */
-    suspend fun loadThirdParty() {
+    suspend fun loadThirdParty(): Boolean {
         var changed = false
 
         if (chatterinoBadges == null) {
@@ -433,6 +470,7 @@ class BadgeRepository(
             thirdPartyBadges = mergeThirdParty()
             changes.changed()
         }
+        return chatterinoBadges != null && ffzBadges != null && supporterBadges != null && contributorBadges != null
     }
 
     /** [wearers] by Twitch user id, each wearing the badge [badgeId] from Chatter's [badges]. */
@@ -486,7 +524,7 @@ class BadgeRepository(
     private companion object {
         const val TAG = "BadgeRepository"
 
-        /** Wait after a failed fetch before trying again. */
+        /** Wait after a provider did not answer before trying again. */
         const val RETRY_AFTER_MS = 5 * 60_000L
 
         /** Per map, a few hundred kilobytes; far more chatters than a busy evening shows. */

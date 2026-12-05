@@ -76,7 +76,7 @@ class ChatRepositoryTest {
         override val state = MutableStateFlow(ConnectionState.Disconnected)
         override fun join(channel: String) = Unit
         override fun part(channel: String) = Unit
-        override fun sendMessage(channel: String, text: String, replyParentId: String?) = false
+        override fun sendMessage(login: String, channel: String, text: String, replyParentId: String?) = false
     }
 
     private val notices = object : ChatNotices {
