@@ -703,6 +703,10 @@
     <string name="account_active">Chatting with this account</string>
     <string name="account_switch_to">Chat as %1$s</string>
     <string name="account_add_short">Add</string>
+    <string name="account_ended_text">This login has ended. Log in again to see its mentions and whispers.</string>
+    <string name="account_remove">Remove</string>
+    <string name="account_remove_title">Remove %1$s?</string>
+    <string name="account_remove_text">This deletes the account\'s mentions, whispers and 7TV login from your phone.</string>
     <string name="account_logout_title">Log %1$s out?</string>
     <string name="account_logout_text">Chatter removes this account and its own access to it on Twitch. You carry on with your other account.</string>
     <string name="account_logout_last_text">Chatter removes this account and its own access to it on Twitch. Log in again to write in chat.</string>

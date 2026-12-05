@@ -686,6 +686,10 @@
     <string name="account_active">Du chattest mit diesem Konto</string>
     <string name="account_switch_to">Als %1$s chatten</string>
     <string name="account_add_short">Hinzufügen</string>
+    <string name="account_ended_text">Diese Anmeldung ist abgelaufen. Melde dich neu an, um ihre Erwähnungen und Flüsternachrichten zu sehen.</string>
+    <string name="account_remove">Entfernen</string>
+    <string name="account_remove_title">%1$s entfernen?</string>
+    <string name="account_remove_text">Das löscht die Erwähnungen, Flüsternachrichten und den 7TV-Login des Kontos von deinem Handy.</string>
     <string name="account_logout_title">%1$s abmelden?</string>
     <string name="account_logout_text">Chatter entfernt dieses Konto und seinen eigenen Zugriff darauf bei Twitch. Du machst mit deinem anderen Konto weiter.</string>
     <string name="account_logout_last_text">Chatter entfernt dieses Konto und seinen eigenen Zugriff darauf bei Twitch. Zum Schreiben musst du dich neu anmelden.</string>

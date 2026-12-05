@@ -16,7 +16,9 @@ import me.lesh.chatter.net.postForm
 import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -87,14 +89,17 @@ sealed interface AuthState {
 /**
  * Twitch login through the implicit OAuth flow in a WebView: Twitch redirects to
  * `http://localhost#access_token=...` and the WebView catches it. These tokens cannot be refreshed;
- * once Twitch rejects one, the user logs in again. Accounts from the old device code login still
- * have a refresh token, which [refresh] renews.
+ * once Twitch rejects one, the account moves to [ended] until the user logs in again. Accounts from
+ * the old device code login still have a refresh token, which [refresh] renews.
  *
  * Several accounts can be logged in. [state] is the active one, the others wait in [accounts].
  */
 class AuthRepository(
     private val store: DataStore<Preferences>,
     private val http: OkHttpClient,
+    private val encrypt: (String) -> String = TokenCipher::encrypt,
+    private val decrypt: (String) -> Decrypted = TokenCipher::open,
+    private val clearWebSession: suspend () -> Unit = WebSession::clear,
 ) {
     private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
     val state: StateFlow<AuthState> = _state
@@ -109,18 +114,28 @@ class AuthRepository(
      */
     private var unreadable: List<StoredAccount> = emptyList()
 
+    private val _ended = MutableStateFlow<List<EndedLogin>>(emptyList())
+    /** Accounts whose login ended without the user logging out; see [EndedLogin]. */
+    val ended: StateFlow<List<EndedLogin>> = _ended
+
+    private val _loginEnded = MutableSharedFlow<EndedLogin>(extraBufferCapacity = 8)
+    /** Each login the moment it ends, after the next account took over. */
+    val loginEnded: SharedFlow<EndedLogin> = _loginEnded
+
     private val _knownUserIds = MutableStateFlow<List<String>>(emptyList())
-    /**
-     * Every account on the phone, the [unreadable] ones included. Inbox and whispers are kept for
-     * these.
-     */
+    /** Every account on the phone, the [unreadable] and [ended] ones included. */
     val knownUserIds: StateFlow<List<String>> = _knownUserIds
 
-    private val _sessionExpired = MutableStateFlow(false)
+    private val _removed = MutableStateFlow<Set<String>>(emptySet())
     /**
-     * True when Twitch ended the session (expired or revoked token) rather than the user logging
-     * out, so the login screen can say why it is back.
+     * Accounts the user logged out of or removed whose data is still to be deleted; report back
+     * with [dataDeleted]. Only these lose their data. An account that is merely missing, e.g.
+     * because the stored list cannot be read, keeps it for the next login.
      */
+    val removed: StateFlow<Set<String>> = _removed
+
+    private val _sessionExpired = MutableStateFlow(false)
+    /** True when the last login ended on its own, so the login screen can say why it is back. */
     val sessionExpired: StateFlow<Boolean> = _sessionExpired
 
     /** Set by AppContainer; Helix and Auth need each other. */
@@ -152,18 +167,23 @@ class AuthRepository(
     suspend fun restore() {
         val p = store.data.first()
         val stored = AccountStore.decode(p[ACCOUNTS_KEY])
+        if (stored.isEmpty() && p[ACCOUNTS_KEY] != null) AppLog.e(TAG, "The stored accounts could not be read")
         // Older versions stored a single account in keys of its own. It becomes the first list
         // entry; the old keys are removed on the next write.
         val migrated = stored.isEmpty()
-        val (accounts, unread) = decryptAll(if (migrated) listOfNotNull(legacyAccount(p)) else stored)
+        val read = decryptAll(if (migrated) listOfNotNull(legacyAccount(p)) else stored)
+        val accounts = read.readable
         writeLock.withLock {
             _accounts.value = accounts
-            unreadable = unread
+            unreadable = read.unreadable
+            val lost = read.lost.map { EndedLogin(it.login, it.userId, it.displayName, it.avatarUrl) }
+            _ended.value = (AccountStore.decodeEnded(p[ENDED_KEY]) + lost).distinctBy { it.userId }
+            _removed.value = AccountStore.decodeQueue(p[REMOVED_KEY]).toSet()
             activeId = AccountStore.activeIn(accounts.map { it.userId }, p[ACTIVE_KEY])
             guest = p[GUEST_KEY] == true
             // Optimistically, so the chat can connect right away, also offline.
             publish()
-            if (migrated && accounts.isNotEmpty()) persist()
+            if (migrated && accounts.isNotEmpty() || lost.isNotEmpty()) persist()
         }
         // Tokens from a logout that happened offline.
         revokePending()
@@ -191,10 +211,10 @@ class AuthRepository(
     }
 
     /** See [AccountStore.readAll]. */
-    private suspend fun decryptAll(stored: List<StoredAccount>): Pair<List<Account>, List<StoredAccount>> {
+    private suspend fun decryptAll(stored: List<StoredAccount>): AccountStore.Read<Account> {
         val read = AccountStore.readAll(stored, wait = { attempt -> delay(DECRYPT_RETRY_MS * attempt) }) { it.decrypted() }
         if (read.unreadable.isNotEmpty()) AppLog.w(TAG, "Keeping ${read.unreadable.size} account(s) unread until the keystore answers")
-        return read.readable to read.unreadable
+        return read
     }
 
     /** The one account an older version of the app stored, or null if there was none. */
@@ -326,7 +346,7 @@ class AuthRepository(
     private suspend fun setGuest(on: Boolean) {
         writeLock.withLock {
             guest = on
-            _sessionExpired.value = false
+            markAllEndedSeen()
             persist()
             publish()
         }
@@ -340,7 +360,6 @@ class AuthRepository(
             if (userId == activeId || _accounts.value.none { it.userId == userId }) return
             AppLog.i(TAG, "Switched to another account (${_accounts.value.size} on this phone)")
             activeId = userId
-            _sessionExpired.value = false
             persist()
             publish()
         }
@@ -348,38 +367,74 @@ class AuthRepository(
         refreshProfiles()
     }
 
-    /** Logs one account out. If it was the active one, the next account takes over. */
-    suspend fun remove(userId: String) = forget(userId, expired = false)
-
-    /** [expired] when Twitch ended the session, not the user; see [sessionExpired]. */
-    suspend fun logout(expired: Boolean = false) {
-        forget(activeId ?: return, expired)
+    /** Logs the active account out; see [remove]. */
+    suspend fun logout() {
+        remove(activeId ?: return)
     }
 
     /**
-     * Removes the account from the phone and, unless Twitch ended the session, revokes its tokens.
-     * WebView tokens stay valid for months otherwise.
+     * Takes an account off the phone, logged in or [ended], and revokes its tokens: WebView tokens
+     * stay valid for months otherwise. If it was the active one, the next account takes over.
      */
-    private suspend fun forget(userId: String, expired: Boolean) {
+    suspend fun remove(userId: String) {
         val gone = writeLock.withLock {
-            val gone = _accounts.value.firstOrNull { it.userId == userId } ?: return
-            val rest = _accounts.value - gone
-            AppLog.i(TAG, "${if (expired) "Twitch ended the session of" else "Logged out of"} ${AppLog.user(gone.login)}, ${rest.size} account(s) left")
-            _accounts.value = rest
-            if (activeId == userId) activeId = rest.firstOrNull()?.userId
-            // With another account left the login screen never shows, so there is nothing to
-            // explain.
-            _sessionExpired.value = expired && rest.isEmpty()
+            if (_accounts.value.none { it.userId == userId } && _ended.value.none { it.userId == userId }) return
+            val gone = takeOut(userId)
+            _ended.value = _ended.value.filter { it.userId != userId }
+            _removed.value += userId
+            AppLog.i(TAG, "Removed ${if (gone == null) "an ended login" else AppLog.user(gone.login)}, ${_accounts.value.size} account(s) left")
             persist()
             publish()
             gone
-        }
+        } ?: return
         // Twitch's WebView session would log the next person straight back in. It cannot be told
-        // which account it belongs to, so it is cleared on every logout.
-        WebSession.clear()
-        if (expired) return
+        // which account it belongs to, so it is cleared whenever an account goes.
+        clearWebSession()
         queueRevoke(listOfNotNull(gone.token, gone.refreshToken))
         revokePending()
+    }
+
+    /** The data of these [removed] accounts is gone. */
+    suspend fun dataDeleted(userIds: Set<String>) {
+        writeLock.withLock {
+            _removed.value -= userIds
+            persist()
+        }
+    }
+
+    /**
+     * Moves [acc] to [ended]. False when the account no longer holds that token: logged in anew
+     * since, it has a working one.
+     */
+    private suspend fun end(acc: Account): Boolean {
+        writeLock.withLock {
+            if (_accounts.value.none { it.userId == acc.userId && it.token == acc.token }) return false
+            takeOut(acc.userId)
+            val ended = EndedLogin(acc.login, acc.userId, acc.displayName, acc.avatarUrl)
+            _ended.value = _ended.value.filter { it.userId != acc.userId } + ended
+            AppLog.i(TAG, "Twitch ended the login of ${AppLog.user(acc.login)}, ${_accounts.value.size} account(s) left")
+            persist()
+            publish()
+            _loginEnded.tryEmit(ended)
+        }
+        clearWebSession()
+        return true
+    }
+
+    /**
+     * Takes [userId] out of the logged-in accounts, with the next one taking over; call while
+     * holding [writeLock].
+     */
+    private fun takeOut(userId: String): Account? {
+        val gone = _accounts.value.firstOrNull { it.userId == userId } ?: return null
+        _accounts.value -= gone
+        if (activeId == userId) activeId = _accounts.value.firstOrNull()?.userId
+        return gone
+    }
+
+    /** Call while holding [writeLock]. */
+    private fun markAllEndedSeen() {
+        _ended.value = _ended.value.map { it.copy(seen = true) }
     }
 
     // ---- Revoking tokens --------------------------------------------------------------------
@@ -392,20 +447,20 @@ class AuthRepository(
      */
     private suspend fun queueRevoke(tokens: List<String>) {
         if (tokens.isEmpty()) return
-        val encrypted = withContext(Dispatchers.IO) { tokens.map(TokenCipher::encrypt) }
+        val encrypted = withContext(Dispatchers.IO) { tokens.map(encrypt) }
         store.edit { p ->
-            p[REVOKE_KEY] = AccountStore.encodeTokens(AccountStore.decodeTokens(p[REVOKE_KEY]) + encrypted)
+            p[REVOKE_KEY] = AccountStore.encodeQueue(AccountStore.decodeQueue(p[REVOKE_KEY]) + encrypted)
         }
     }
 
     /** Revokes what Twitch can be reached for and keeps the rest queued. */
     suspend fun revokePending() = revokeLock.withLock {
-        val queued = AccountStore.decodeTokens(store.data.first()[REVOKE_KEY])
+        val queued = AccountStore.decodeQueue(store.data.first()[REVOKE_KEY])
         if (queued.isEmpty()) return@withLock
         // A token that cannot be decrypted cannot be revoked either. One the keystore did not
         // answer for stays queued.
         val left = queued.filter { encrypted ->
-            when (val t = withContext(Dispatchers.IO) { TokenCipher.open(encrypted) }) {
+            when (val t = withContext(Dispatchers.IO) { decrypt(encrypted) }) {
                 is Decrypted.Plain -> !revoke(t.text)
                 Decrypted.Lost -> false
                 Decrypted.Unavailable -> true
@@ -413,8 +468,8 @@ class AuthRepository(
         }
         store.edit { p ->
             // Tokens queued while this ran stay queued.
-            val now = AccountStore.decodeTokens(p[REVOKE_KEY]) - queued.toSet() + left
-            if (now.isEmpty()) p.remove(REVOKE_KEY) else p[REVOKE_KEY] = AccountStore.encodeTokens(now)
+            val now = AccountStore.decodeQueue(p[REVOKE_KEY]) - queued.toSet() + left
+            if (now.isEmpty()) p.remove(REVOKE_KEY) else p[REVOKE_KEY] = AccountStore.encodeQueue(now)
         }
     }
 
@@ -487,7 +542,8 @@ class AuthRepository(
     }
 
     /**
-     * Refreshes the token now. Returns false if Twitch rejected the refresh token, which logs out.
+     * Gets a working token now: a new one with the refresh token, otherwise the old one if Twitch
+     * still accepts it. False when the login is over, which moves the account to [ended].
      */
     suspend fun refresh(expected: Account? = account): Boolean = refreshLock.withLock {
         val acc = account ?: return false
@@ -495,11 +551,7 @@ class AuthRepository(
         if (expected != null && acc.token != expected.token) return true
         // The user may switch accounts while Twitch answers, so every outcome names this account
         // rather than whichever is active by then.
-        val refreshToken = acc.refreshToken ?: run {
-            AppLog.w(TAG, "No refresh token, the session ends")
-            forget(acc.userId, expired = true)
-            return false
-        }
+        val refreshToken = acc.refreshToken ?: return !endIfRefused(acc)
         AppLog.d(TAG, "Renewing the login, ${(acc.expiresAt - System.currentTimeMillis()) / 60_000} min left on it")
         try {
             val t = http.postForm<TokenResponse>(
@@ -525,18 +577,24 @@ class AuthRepository(
             true
         } catch (e: HttpException) {
             AppLog.w(TAG, "Renewing the login failed: HTTP ${e.code}")
-            if (e.code == 400 || e.code == 401) {
-                // Only while the account still holds the token that was refused: logged in anew
-                // since, it has a working one.
-                if (_accounts.value.any { it.userId == acc.userId && it.token == acc.token }) forget(acc.userId, expired = true)
-                false
-            } else true
+            if (e.code == 400 || e.code == 401) !endIfRefused(acc) else true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "Renewing the login failed, trying again later", e)
             true // offline, try again later
         }
+    }
+
+    /**
+     * Ends the login of [acc] if Twitch says its token is over. The chat refusing it once is not
+     * enough, and no answer, e.g. offline, is no refusal.
+     */
+    private suspend fun endIfRefused(acc: Account): Boolean {
+        val failure = runCatchingCancellable { helix.validate(acc.token) }.exceptionOrNull()
+        if ((failure as? HttpException)?.code == 401) return end(acc)
+        AppLog.w(TAG, if (failure == null) "Twitch still accepts the login" else "Could not ask Twitch about the login, keeping it", failure)
+        return false
     }
 
     /**
@@ -566,7 +624,8 @@ class AuthRepository(
                 else _accounts.value.toMutableList().also { it[at] = account }
             activeId = account.userId
             guest = false
-            _sessionExpired.value = false
+            _ended.value = _ended.value.filter { it.userId != account.userId }
+            markAllEndedSeen()
             persist()
             publish()
             before
@@ -577,7 +636,7 @@ class AuthRepository(
         }
     }
 
-    /** Writes the account list and the guest flag; call while holding [writeLock]. */
+    /** Writes the accounts and the guest flag; call while holding [writeLock]. */
     private suspend fun persist() {
         // An account logged in again replaces its unreadable entry.
         // The Keystore answers over IPC, and the callers include the UI.
@@ -587,6 +646,8 @@ class AuthRepository(
         store.edit { prefs ->
             // Not prefs.clear(): the revoke queue lives in the same store.
             if (list.isEmpty()) prefs.remove(ACCOUNTS_KEY) else prefs[ACCOUNTS_KEY] = AccountStore.encode(list)
+            if (_ended.value.isEmpty()) prefs.remove(ENDED_KEY) else prefs[ENDED_KEY] = AccountStore.encodeEnded(_ended.value)
+            if (_removed.value.isEmpty()) prefs.remove(REMOVED_KEY) else prefs[REMOVED_KEY] = AccountStore.encodeQueue(_removed.value)
             if (active != null) prefs[ACTIVE_KEY] = active else prefs.remove(ACTIVE_KEY)
             if (guest) prefs[GUEST_KEY] = true else prefs.remove(GUEST_KEY)
             // Keys of the old single-account format.
@@ -596,7 +657,9 @@ class AuthRepository(
 
     /** Publishes the active account as [state]; call while holding [writeLock]. */
     private fun publish() {
-        _knownUserIds.value = (_accounts.value.map { it.userId } + unreadable.map { it.userId }).distinct()
+        _knownUserIds.value =
+            (_accounts.value.map { it.userId } + unreadable.map { it.userId } + _ended.value.map { it.userId }).distinct()
+        _sessionExpired.value = _accounts.value.isEmpty() && _ended.value.any { !it.seen }
         val active = _accounts.value.firstOrNull { it.userId == activeId }
         _state.value = when {
             active != null -> AuthState.LoggedIn(active)
@@ -608,8 +671,8 @@ class AuthRepository(
     private fun Account.stored() = StoredAccount(
         login = login,
         userId = userId,
-        token = TokenCipher.encrypt(token),
-        refreshToken = refreshToken?.let { TokenCipher.encrypt(it) },
+        token = encrypt(token),
+        refreshToken = refreshToken?.let(encrypt),
         expiresAt = expiresAt,
         displayName = displayName,
         avatarUrl = avatarUrl,
@@ -621,13 +684,13 @@ class AuthRepository(
 
     /** Decrypts the tokens. A lost refresh token leaves an account without one. */
     private fun StoredAccount.decrypted(): Opened<Account> {
-        val plain = when (val t = TokenCipher.open(token)) {
+        val plain = when (val t = decrypt(token)) {
             is Decrypted.Plain -> t.text
             Decrypted.Lost -> return Opened.Lost
             Decrypted.Unavailable -> return Opened.Unavailable
         }
         val refresh = refreshToken?.let {
-            when (val r = TokenCipher.open(it)) {
+            when (val r = decrypt(it)) {
                 is Decrypted.Plain -> r.text
                 Decrypted.Lost -> null
                 Decrypted.Unavailable -> return Opened.Unavailable
@@ -674,6 +737,8 @@ class AuthRepository(
         private val ACCOUNTS_KEY = stringPreferencesKey("accounts")
         private val ACTIVE_KEY = stringPreferencesKey("active_account")
         private val GUEST_KEY = booleanPreferencesKey("guest")
+        private val ENDED_KEY = stringPreferencesKey("ended_logins")
+        private val REMOVED_KEY = stringPreferencesKey("removed_accounts")
         /** Encrypted tokens of logged-out accounts not yet revoked at Twitch. */
         private val REVOKE_KEY = stringPreferencesKey("revoke")
 

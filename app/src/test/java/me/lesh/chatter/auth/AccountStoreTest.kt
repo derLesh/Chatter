@@ -66,19 +66,19 @@ class AccountStoreTest {
     @Test
     fun tokensToRevokeSurviveTheRoundTrip() {
         val queued = listOf("a", "b")
-        assertEquals(queued, AccountStore.decodeTokens(AccountStore.encodeTokens(queued)))
+        assertEquals(queued, AccountStore.decodeQueue(AccountStore.encodeQueue(queued)))
     }
 
     /** Logging the same account out twice before Twitch answered queues its tokens once. */
     @Test
     fun aTokenIsQueuedOnce() {
-        assertEquals(listOf("a"), AccountStore.decodeTokens(AccountStore.encodeTokens(listOf("a", "a"))))
+        assertEquals(listOf("a"), AccountStore.decodeQueue(AccountStore.encodeQueue(listOf("a", "a"))))
     }
 
     @Test
     fun junkQueuesNothing() {
-        assertEquals(emptyList<String>(), AccountStore.decodeTokens(null))
-        assertEquals(emptyList<String>(), AccountStore.decodeTokens("{not a list"))
+        assertEquals(emptyList<String>(), AccountStore.decodeQueue(null))
+        assertEquals(emptyList<String>(), AccountStore.decodeQueue("{not a list"))
     }
 
     @Test
@@ -107,13 +107,14 @@ class AccountStoreTest {
     }
 
     @Test
-    fun anAccountWhoseTokenIsLostIsInNeitherList() {
+    fun anAccountWhoseTokenIsLostIsToldApart() {
         var asked = 0
         val read = runBlocking {
             AccountStore.readAll(listOf(lesh), wait = {}) { asked++; Opened.Lost }
         }
         assertTrue(read.readable.isEmpty())
         assertTrue(read.unreadable.isEmpty())
+        assertEquals(listOf(lesh), read.lost)
         assertEquals("a lost token is not asked about again", 1, asked)
     }
 }

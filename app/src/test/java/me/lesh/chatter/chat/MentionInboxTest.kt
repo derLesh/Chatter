@@ -62,6 +62,22 @@ class MentionInboxTest {
     }
 
     @Test
+    fun theMentionsOfARemovedAccountAreGoneFromTheStoreToo() = runTest {
+        val store = MemoryStore()
+        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
+        inbox.add(mention("m"), read = false, account = "1")
+        inbox.add(mention("n"), read = false, account = "2")
+        inbox.forget(setOf("1"))
+
+        val again = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope)
+        runCurrent()
+        assertEquals(emptyList<String>(), again.mentions.value.map { it.id })
+        val other = MentionInboxRepository(store, MutableStateFlow("2"), backgroundScope)
+        runCurrent()
+        assertEquals(listOf("n"), other.mentions.value.map { it.id })
+    }
+
+    @Test
     fun aStoredInboxIsReadBack() = runTest {
         val store = MemoryStore()
         val first = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope)

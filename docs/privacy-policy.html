@@ -63,14 +63,15 @@ developer:</p>
       leaves the device.</li>
   <li><strong>Your 7TV login</strong>, only if you log in to 7TV to change emotes: the session token 7TV
       issues and your 7TV user id, kept per Twitch account and encrypted the same way. Logging out
-      of 7TV under Settings, or removing the Twitch account, deletes it.</li>
+      of 7TV under Settings, or logging out of or removing the Twitch account, deletes it.</li>
   <li><strong>Your channels</strong>, their custom names, and which of them are muted.</li>
   <li><strong>Your settings</strong>, including appearance, notification and highlight preferences,
       and when you last saved a backup of them.</li>
   <li><strong>Nicknames and notes</strong> you have given other chatters, and your <strong>highlight and
       filter rules</strong>. The users you block are on your list at Twitch; Chatter loads it from there.</li>
   <li><strong>Mentions and whispers</strong> collected in the inbox, so they survive a restart: the
-      whispers you receive and the ones you send, which together make up each conversation.</li>
+      whispers you receive and the ones you send, which together make up each conversation. They are
+      kept per Twitch account until you clear them, log out of the account or remove it.</li>
   <li><strong>Messages you planned to send later</strong>, until they go out or you drop them.</li>
   <li><strong>Messages you saved</strong> from the chat, with their channel, who wrote them and when,
       and the <strong>snippets</strong> you wrote to send again: at most 500 messages and 100
@@ -372,7 +373,11 @@ to report them — reports are handled by Twitch, since Twitch hosts the content
 Service set the minimum age for that.</p>
 
 <h2>Deleting your data</h2>
-<p>Logging out removes the stored token and your login from the device. Uninstalling Chatter, or
+<p>Logging out removes the stored token and your login from the device, and with them that account's
+mentions, whispers and 7TV login. When Twitch ends a login, for example after a password change, only
+the token is removed. The account's name, user id, picture address, mentions, whispers and 7TV login
+stay, so they are there when you log in again. &ldquo;Remove&rdquo; under Settings &rarr; Account
+deletes them. Uninstalling Chatter, or
 clearing its storage under Android's app settings, removes everything listed above. Because Chatter
 stores nothing on a server, there is no data for the developer to delete on request. To delete your
 Twitch account or the data Twitch holds, use Twitch.</p>
@@ -408,14 +413,16 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
       nie verlässt.</li>
   <li><strong>Der 7TV-Login</strong>, nur wenn du dich bei 7TV anmeldest, um Emotes zu ändern: das
       Sitzungs-Token, das 7TV ausstellt, und deine 7TV-Benutzer-ID, je Twitch-Konto und genauso
-      verschlüsselt. Abmelden bei 7TV in den Einstellungen oder Entfernen des Twitch-Kontos löscht ihn.</li>
+      verschlüsselt. Abmelden bei 7TV in den Einstellungen oder das Abmelden oder Entfernen des
+      Twitch-Kontos löscht ihn.</li>
   <li><strong>Die Kanäle</strong>, ihre eigenen Namen und welche davon stummgeschaltet sind.</li>
   <li><strong>Die Einstellungen</strong>, einschließlich Darstellung, Benachrichtigungen und Highlights,
       und wann du sie zuletzt als Backup gesichert hast.</li>
   <li><strong>Spitznamen und Notizen</strong> zu anderen Chattern sowie <strong>Highlight- und
       Filterregeln</strong>. Wen du blockierst, steht auf deiner Liste bei Twitch; Chatter lädt sie von dort.</li>
   <li><strong>Erwähnungen und Whispers</strong> im Postfach, damit sie einen Neustart überstehen:
-      empfangene und gesendete Whispers, die zusammen jede Unterhaltung ergeben.</li>
+      empfangene und gesendete Whispers, die zusammen jede Unterhaltung ergeben. Sie bleiben je
+      Twitch-Konto gespeichert, bis du sie leerst, dich vom Konto abmeldest oder es entfernst.</li>
   <li><strong>Nachrichten, die du für später geplant hast</strong>, bis sie rausgehen oder du sie
       verwirfst.</li>
   <li><strong>Gespeicherte Nachrichten</strong> aus dem Chat, mit ihrem Kanal, wer sie geschrieben hat
@@ -740,7 +747,11 @@ Meldungen bearbeitet Twitch, da Twitch die Inhalte bereitstellt.</p>
 dafür regeln die Nutzungsbedingungen von Twitch.</p>
 
 <h2>Daten löschen</h2>
-<p>Das Abmelden entfernt das gespeicherte Token und den Login vom Gerät. Das Deinstallieren von
+<p>Das Abmelden entfernt das gespeicherte Token und den Login vom Gerät und damit auch die
+Erwähnungen, Whispers und den 7TV-Login dieses Kontos. Beendet Twitch einen Login, zum Beispiel nach
+einer Passwortänderung, wird nur das Token entfernt. Name, Benutzer-ID, Bildadresse, Erwähnungen,
+Whispers und 7TV-Login des Kontos bleiben, damit sie nach dem erneuten Anmelden wieder da sind.
+&bdquo;Entfernen&ldquo; unter Einstellungen &rarr; Konto löscht sie. Das Deinstallieren von
 Chatter oder das Löschen seines Speichers in den Android-Einstellungen entfernt alles oben
 Genannte. Da Chatter nichts auf einem Server speichert, gibt es keine Daten, die die Entwicklung
 auf Anfrage löschen könnte. Für das Twitch-Konto und die dort gespeicherten Daten ist Twitch

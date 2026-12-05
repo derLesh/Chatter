@@ -120,9 +120,15 @@ class MentionInboxRepository(
         if (list.none { it.owner == me }) list else list.filterNot { it.owner == me }
     }
 
-    /** Drops the mentions of accounts not in [accounts]; see [InboxOwners]. */
-    suspend fun keepOnly(accounts: Collection<String>) = update { list ->
-        InboxOwners.keepOnly(list, accounts, { it.owner }) { row, id -> row.copy(owner = id) }
+    /** Deletes the mentions of [accounts], done once this returns. */
+    suspend fun forget(accounts: Collection<String>) {
+        update { list -> InboxOwners.forget(list, accounts) { it.owner } }
+        save()
+    }
+
+    /** See [InboxOwners.adoptOwnerless]. */
+    suspend fun adoptOwnerless(accounts: Collection<String>) = update { list ->
+        InboxOwners.adoptOwnerless(list, accounts, { it.owner }) { row, id -> row.copy(owner = id) }
     }
 
     init {

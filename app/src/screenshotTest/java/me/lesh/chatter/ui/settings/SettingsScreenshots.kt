@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.R
+import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.changelog.ChangelogParser
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.stats.Traffic
@@ -75,6 +79,18 @@ private val SAMPLE_STORAGE = StorageReport(
 
 @PreviewTest @Preview(widthDp = 411)
 @Composable fun LogoutDark() = Page(dark = true) { SettingsGroup { item { LogoutItem("Chatter") {} } } }
+
+@Composable
+private fun EndedLogin(dark: Boolean) = Page(dark) {
+    val context = LocalContext.current
+    EndedLoginCard(EndedLogin("chatter", "1", "Chatter"), remember { ImageLoader(context) }, onLogIn = {}, onRemove = {})
+}
+
+@PreviewTest @Preview(widthDp = 411)
+@Composable fun EndedLoginLight() = EndedLogin(dark = false)
+
+@PreviewTest @Preview(widthDp = 411, locale = "de")
+@Composable fun EndedLoginDarkGerman() = EndedLogin(dark = true)
 
 @PreviewTest @Preview(widthDp = 411)
 @Composable fun NoteBelowGroup() = Page(dark = false) {

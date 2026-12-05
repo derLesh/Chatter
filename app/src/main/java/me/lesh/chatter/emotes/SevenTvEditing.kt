@@ -369,11 +369,8 @@ class SevenTvEditing(
         }
     }
 
-    /** Drops the logins of Twitch accounts no longer on the phone. */
-    suspend fun keepOnly(twitchUserIds: Collection<String>) {
-        if (logins.value.all { it.twitchUserId in twitchUserIds }) return
-        update { all -> all.filter { it.twitchUserId in twitchUserIds } }
-    }
+    /** Deletes the 7TV logins of these Twitch accounts. */
+    suspend fun forget(twitchUserIds: Collection<String>) = update { all -> all.filter { it.twitchUserId !in twitchUserIds } }
 
     private suspend fun forget(twitchUserId: String) = update { all -> all.filter { it.twitchUserId != twitchUserId } }
 
