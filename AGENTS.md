@@ -154,6 +154,9 @@ after the push: get the subject right before committing.
 The debug build is an app of its own, `me.lesh.chatter.dev` (Chatter Dev), next to the release
 (`me.lesh.chatter`, Chatter) and Nightly (`me.lesh.chatter.nightly`, Chatter Nightly).
 
+An emulator you start is yours to shut down: `adb -s <serial> emu kill` once its tests are done,
+and before you hand back. Nothing else stops it, and each one holds 2–3 GB of memory for good.
+
 ### Screenshot tests
 
 The previews in `app/src/screenshotTest` render on the computer in seconds, the way Android Studio
