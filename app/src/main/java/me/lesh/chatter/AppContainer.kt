@@ -619,12 +619,12 @@ class AppContainer(
      * the alarm may have started the process, so otherwise it waits a moment like
      * [sendFromNotification].
      */
-    private suspend fun sendScheduled(message: ScheduledMessage): SendResult {
+    private suspend fun sendScheduled(message: ScheduledMessage, maxWaitMs: Long): SendResult {
         val replyTo = message.reply?.toItem()
         if (auth.account?.userId == message.account && message.channel in chat.rooms.ready.value) {
             return chat.send(message.channel, message.text, replyTo, sendId = message.id)
         }
-        val ready = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) {
+        val ready = withTimeoutOrNull(maxWaitMs) {
             auth.state.first { it is AuthState.LoggedIn }
             if (auth.account?.userId != message.account) return@withTimeoutOrNull false
             connect()
