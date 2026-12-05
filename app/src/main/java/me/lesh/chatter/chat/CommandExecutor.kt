@@ -2,10 +2,12 @@ package me.lesh.chatter.chat
 
 import android.content.Context
 import me.lesh.chatter.R
+import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HttpException
+import me.lesh.chatter.net.NotLoggedInException
 import kotlinx.coroutines.CancellationException
 
 /** What running a command gave: the line to show in the chat, and whether it [worked]. */
@@ -18,24 +20,27 @@ class CommandExecutor(
     private val auth: AuthRepository,
     private val whispers: WhisperSender,
 ) {
-    suspend fun execute(command: ChatCommand, channelId: String?): CommandOutcome {
-        val me = auth.account?.userId ?: return failed(R.string.error_not_connected)
+    /** Runs [command] as [account] only: after a switch it fails instead of running as the next one. */
+    suspend fun execute(command: ChatCommand, channelId: String?, account: Account?): CommandOutcome {
+        val me = account?.userId ?: return failed(R.string.error_not_connected)
         // A whisper needs no channel; every other command does. Twitch tells the channel's id
         // right after joining it.
         if (channelId == null && command !is ChatCommand.Whisper) return failed(R.string.cmd_error_no_channel)
         // Without the scope Twitch would only answer 401; telling the user how to grant it helps
         // more.
         requiredScope(command)?.let { scope ->
-            if (!TwitchScopes.allows(auth.account?.scopes, scope)) return failed(R.string.cmd_error_scope)
+            if (!TwitchScopes.allows(account.scopes, scope)) return failed(R.string.cmd_error_scope)
         }
         return try {
-            run(command, channelId.orEmpty(), me)
+            run(command, channelId.orEmpty(), me, helix.onlyWhile { auth.account?.userId == me })
         } catch (e: HttpException) {
             when {
                 e.code == 401 && e.apiMessage?.contains("scope", ignoreCase = true) == true -> failed(R.string.cmd_error_scope)
                 e.code == 401 || e.code == 403 -> failed(R.string.cmd_error_permission, e.apiMessage ?: "")
                 else -> failed(R.string.cmd_error_generic, e.apiMessage ?: "HTTP ${e.code}")
             }
+        } catch (_: NotLoggedInException) {
+            failed(R.string.notif_reply_other_account)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -43,7 +48,7 @@ class CommandExecutor(
         }
     }
 
-    private suspend fun run(command: ChatCommand, channel: String, me: String): CommandOutcome = when (command) {
+    private suspend fun run(command: ChatCommand, channel: String, me: String, helix: HelixApi): CommandOutcome = when (command) {
         is ChatCommand.Ban -> {
             helix.ban(channel, me, userId(command.user), null, command.reason)
             done(R.string.cmd_banned, command.user)
@@ -104,7 +109,7 @@ class CommandExecutor(
             helix.setChatColor(me, command.color)
             done(R.string.cmd_color, command.color)
         }
-        is ChatCommand.Whisper -> whispers.send(command.user, userId = null, message = command.message).let { CommandOutcome(it.message, it.sent) }
+        is ChatCommand.Whisper -> whispers.send(command.user, userId = null, message = command.message, account = me).let { CommandOutcome(it.message, it.sent) }
         is ChatCommand.Usage -> failed(R.string.cmd_usage, command.usage)
         is ChatCommand.Unknown -> failed(R.string.error_unsupported_command, command.name)
     }

@@ -604,7 +604,7 @@ class AppContainer(
             connect()
             chat.rooms.ready.first { channel in it }
         } != null
-        return ready && auth.account?.userId == account && chat.send(channel, text, replyTo = null) == SendResult.Ok
+        return ready && chat.send(channel, text, replyTo = null, account = account) == SendResult.Ok
     }
 
     /**
@@ -615,7 +615,7 @@ class AppContainer(
     private suspend fun sendScheduled(message: ScheduledMessage): SendResult {
         val replyTo = message.reply?.toItem()
         if (auth.account?.userId == message.account && message.channel in chat.rooms.ready.value) {
-            return chat.send(message.channel, message.text, replyTo, sendId = message.id)
+            return chat.send(message.channel, message.text, replyTo, sendId = message.id, account = message.account)
         }
         val ready = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) {
             auth.state.first { it is AuthState.LoggedIn }
@@ -624,8 +624,8 @@ class AppContainer(
             chat.rooms.ready.first { message.channel in it }
             true
         } == true
-        if (!ready || auth.account?.userId != message.account) return SendResult.NotConnected
-        return chat.send(message.channel, message.text, replyTo, sendId = message.id)
+        if (!ready) return SendResult.NotConnected
+        return chat.send(message.channel, message.text, replyTo, sendId = message.id, account = message.account)
     }
 
     /**
@@ -641,7 +641,7 @@ class AppContainer(
         if (auth.account?.userId != account) {
             return WhisperResult(sent = false, message = context.getString(R.string.notif_reply_other_account))
         }
-        return whisperSender.send(login, userId, text)
+        return whisperSender.send(login, userId, text, account)
     }
 
     fun disconnect() = irc.disconnect()

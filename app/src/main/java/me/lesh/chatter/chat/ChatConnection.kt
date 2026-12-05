@@ -18,8 +18,11 @@ interface ChatConnection {
     fun join(channel: String)
     fun part(channel: String)
 
-    /** False if the message could not be handed to the connection. */
-    fun sendMessage(channel: String, text: String, replyParentId: String? = null): Boolean
+    /**
+     * Sends as [login]. False if the message could not be handed to the connection, also because
+     * that is logged in as someone else by now.
+     */
+    fun sendMessage(login: String, channel: String, text: String, replyParentId: String? = null): Boolean
 
     /**
      * Makes sure the connection still answers, for when Twitch has not confirmed a sent message: a

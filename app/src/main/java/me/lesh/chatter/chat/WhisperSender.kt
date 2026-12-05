@@ -5,6 +5,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HttpException
+import me.lesh.chatter.net.NotLoggedInException
 import kotlinx.coroutines.CancellationException
 
 /** Result of sending a whisper; [message] is always worth showing. */
@@ -27,10 +28,11 @@ class WhisperSender(
 ) {
     /**
      * Whispers [message] to [login]. [userId] saves the lookup where it is already known, e.g. from
-     * a received whisper.
+     * a received whisper. It only goes out as [account], the user id it was written as.
      */
-    suspend fun send(login: String, userId: String?, message: String): WhisperResult {
-        val me = auth.account?.userId ?: return failed(R.string.error_not_connected)
+    suspend fun send(login: String, userId: String?, message: String, account: String? = auth.account?.userId): WhisperResult {
+        val me = account ?: return failed(R.string.error_not_connected)
+        val helix = helix.onlyWhile { auth.account?.userId == me }
         val text = message.trim()
         if (text.isEmpty()) return failed(R.string.whisper_error_empty)
         return try {
@@ -41,6 +43,8 @@ class WhisperSender(
             WhisperResult(sent = true, message = context.getString(R.string.whisper_sent, login))
         } catch (e: HttpException) {
             WhisperResult(sent = false, message = explain(e))
+        } catch (_: NotLoggedInException) {
+            failed(R.string.notif_reply_other_account)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
