@@ -62,7 +62,7 @@ private data class FilterWords(
 data class Refusal(val channel: String, val sendId: String)
 
 /**
- * A mention that just arrived, whether its channel was open, and the user id of the account it was
+ * A mention that just arrived, whether the user saw it arrive, and the user id of the account it was
  * addressed to. Null [owner]: that account is gone, and nobody's inbox takes the mention.
  */
 data class MentionEvent(val item: ChatItem, val seen: Boolean, val owner: String?)
@@ -188,17 +188,20 @@ class ChatRepository(
 
     // Room for a raid's worth; the notifications combine them (see ChatService).
     private val _mentionEvents = MutableSharedFlow<MentionEvent>(extraBufferCapacity = 256)
-    /** Live mentions in channels the user is not looking at. */
+    /** Mentions in channels the user is not looking at, live or missed while the connection was down. */
     val mentionEvents: SharedFlow<MentionEvent> = _mentionEvents
 
     private val _allMentions = MutableSharedFlow<MentionEvent>(extraBufferCapacity = 32)
-    /** Every live mention, including those in the open channel, for feedback on screen. */
+    /** Every mention, including those in the open channel, for feedback on screen. */
     val allMentions: SharedFlow<MentionEvent> = _allMentions
 
     // The inbox is stored one write at a time, and a burst must wait for it instead of being dropped
     // like a full SharedFlow drops. Mentions and whispers are rare enough for an unbounded queue.
     private val _inboxMentions = Channel<MentionEvent>(Channel.UNLIMITED)
-    /** Every live mention, for the inbox. Each one is delivered once, so it has one collector. */
+    /**
+     * Every mention, live or missed while the connection was down, for the inbox. Each one is
+     * delivered once, so it has one collector.
+     */
     val inboxMentions: Flow<MentionEvent> = _inboxMentions.receiveAsFlow()
 
     private val _whispers = Channel<InboxWhisper>(Channel.UNLIMITED)
@@ -759,7 +762,8 @@ class ChatRepository(
         buffers.markDeleted(channel, history::deletes)
         val items = if (missedOnly) buffers.neverIn(channel, built) else built
         buffers.dropEchoesOf(channel, items.filter { it.isOwn })
-        val fresh = buffers.merge(channel, items)
+        // Asked for a first load too: one that failed before the drop can come in ahead of the gap's.
+        val fresh = incoming.addHistory(channel, items, missed.missedFrom(channel), self)
         AppLog.d(TAG, "Loaded ${items.size} recent message(s) for ${AppLog.channel(channel)}")
         items.firstNotNullOfOrNull { it.rewardId }?.let { rewards.seen(it, rooms.id(channel)) }
         scope.launch(worker) { pins.takeFromChat(channel) }
@@ -831,8 +835,9 @@ class ChatRepository(
 
     /** A built mention: inbox, unread count and notification. */
     private fun onMention(item: ChatItem, watched: Boolean, owner: String?) {
-        // The inbox gets every mention; one seen arriving is already read.
-        MentionEvent(item, seen = watched, owner = owner).let {
+        // The inbox gets every mention; one seen arriving is already read. A missed one can be far up
+        // in the open chat, so it stays unread until it is on screen.
+        MentionEvent(item, seen = watched && !item.historical, owner = owner).let {
             _inboxMentions.trySend(it)
             _allMentions.tryEmit(it)
         }

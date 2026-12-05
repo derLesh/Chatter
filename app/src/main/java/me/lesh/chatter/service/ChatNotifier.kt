@@ -214,7 +214,7 @@ class ChatNotifier(
             AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
             return
         }
-        post(items, icon, newestMention = items.last().id, account = owner)
+        post(items, icon, account = owner)
     }
 
     /**
@@ -275,16 +275,18 @@ class ChatNotifier(
     }
 
     /**
-     * [items] are lines of one channel. [newestMention] is null for the user's own lines. A reply
-     * goes out as [account].
+     * [items] are lines of one channel. A reply goes out as [account].
      */
     @Synchronized
-    private fun post(items: List<ChatItem>, icon: IconCompat, newestMention: String? = null, account: String? = activeAccount()) {
+    private fun post(items: List<ChatItem>, icon: IconCompat, account: String? = activeAccount()) {
         val item = items.last()
-        newestMention?.let { jumpTargets[item.channel] = it }
-        val jumpTo = jumpTargets[item.channel]
         val lines = recent.getOrPut(item.channel) { ArrayDeque() }
         lines.addAll(items)
+        // A mention missed while the connection was down can come after newer ones. Otherwise the
+        // order stays: the user's answers are timed by the phone, whose clock may be off.
+        if (items.any { it.historical }) lines.sortBy { it.timestamp }
+        lines.lastOrNull { it.isMention }?.let { jumpTargets[item.channel] = it.id }
+        val jumpTo = jumpTargets[item.channel]
         while (lines.size > 6) lines.removeFirst()
 
         val name = channelName(item.channel)

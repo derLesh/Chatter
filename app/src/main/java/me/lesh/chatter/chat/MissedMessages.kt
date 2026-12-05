@@ -48,6 +48,12 @@ class MissedMessages(
 
     fun hadMessages(channel: String): Boolean = gaps[channel]?.since != null
 
+    /**
+     * From when on messages of [channel] were missed, on the history service's clock. Null without a
+     * gap, and for a channel that had no messages before it: that one is loaded like the first time.
+     */
+    fun missedFrom(channel: String): Long? = gaps[channel]?.since?.minus(OVERLAP_MS)
+
     fun forget(channel: String) {
         gaps.remove(channel)
     }
@@ -68,8 +74,9 @@ class MissedMessages(
         return withContext(worker) {
             // The channel was closed or the chat reset meanwhile.
             if (gaps[channel] !== gap) return@withContext emptyList()
-            gaps.remove(channel)
+            // Before the gap is closed: merging asks [missedFrom].
             val fresh = answer?.let { merge(channel, it.messages) }.orEmpty()
+            gaps.remove(channel)
             if (gap.since != null) mark(channel, gap.since, gap.droppedAt, answer, limit)
             fresh
         }
