@@ -56,6 +56,7 @@ import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.HeldMessage
 import me.lesh.chatter.chat.ImageLinks
+import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.RoomState
@@ -206,8 +207,14 @@ data class CatchUpSummary(
     val trouble: ModelTrouble? = null,
 )
 
+/** Something just done that the snackbar offers to take back; see [MainViewModel.undo]. */
+sealed interface UndoOffer
+
 /** A just removed channel or combined chat, with the name it was shown under. */
-class Removal(val name: String, val removed: RemovedPage)
+class Removal(val name: String, val removed: RemovedPage) : UndoOffer
+
+/** A ban or timeout given from the user card. */
+class ModerationOffer(val undo: ModerationUndo) : UndoOffer
 
 sealed interface Suggestion {
     data class EmoteSuggestion(val emote: Emote) : Suggestion
@@ -734,10 +741,10 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** One-off feedback for the snackbar. */
     val messages = _messages.receiveAsFlow()
 
-    // Only the latest; an undo for an earlier removal is not worth showing any more.
-    private val _removals = Channel<Removal>(Channel.CONFLATED)
-    /** Just removed channels and combined chats, each offered for undo once. */
-    val removals = _removals.receiveAsFlow()
+    // Only the latest; an undo for something done earlier is not worth showing any more.
+    private val _undoOffers = Channel<UndoOffer>(Channel.CONFLATED)
+    /** What was just done and may be taken back, each offered once. */
+    val undoOffers = _undoOffers.receiveAsFlow()
 
     /** Channels whose recent messages just failed to load; the pill says so for a moment. */
     private val historyFailed = MutableStateFlow<Set<String>>(emptySet())
@@ -1443,12 +1450,32 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     fun timeoutUser(item: ChatItem, seconds: Int = 600) {
         val login = item.login ?: return
-        c.chat.runCommand(item.channel, ChatCommand.Timeout(login, seconds, null))
+        moderateWithUndo(item, ChatCommand.Timeout(login, seconds, null))
     }
 
     fun banUser(item: ChatItem) {
         val login = item.login ?: return
-        c.chat.runCommand(item.channel, ChatCommand.Ban(login, null))
+        moderateWithUndo(item, ChatCommand.Ban(login, null))
+    }
+
+    /** Runs [command] on the author of [item] and, once Twitch took it, offers to take it back. */
+    private fun moderateWithUndo(item: ChatItem, command: ChatCommand) {
+        val account = c.auth.account
+        val name = item.displayName ?: item.login ?: return
+        viewModelScope.launch {
+            val outcome = c.chat.runCommand(item.channel, command, account).await()
+            ModerationUndo.after(item.channel, command, outcome, name, account)?.let { _undoOffers.send(ModerationOffer(it)) }
+        }
+    }
+
+    /** Lifts the ban or timeout as the account that gave it. If that fails, a pill says so and the chat says why. */
+    private fun undoModeration(undo: ModerationUndo) {
+        viewModelScope.launch {
+            val outcome = c.chat.runCommand(undo.channel, undo.command, undo.account).await()
+            if (!outcome.worked) {
+                _messages.send(UiMessage(if (undo.timeout) R.string.undo_timeout_failed else R.string.undo_ban_failed, fill = undo.name))
+            }
+        }
     }
 
     /**
@@ -1609,12 +1636,17 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         val name = c.channels.groups.value[page]?.displayName(info) ?: info[page]?.displayName ?: page
         viewModelScope.launch {
             val removed = c.channels.remove(page) ?: return@launch
-            _removals.send(Removal(name, removed))
+            _undoOffers.send(Removal(name, removed))
         }
     }
 
+    fun undo(offer: UndoOffer) = when (offer) {
+        is Removal -> undoRemoval(offer)
+        is ModerationOffer -> undoModeration(offer.undo)
+    }
+
     /** Puts back what [removal] took and scrolls to it. */
-    fun undoRemoval(removal: Removal) {
+    private fun undoRemoval(removal: Removal) {
         viewModelScope.launch {
             c.channels.putBack(removal.removed)
             requestedChannel.value = removal.removed.page

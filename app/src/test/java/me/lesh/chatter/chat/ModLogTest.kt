@@ -111,6 +111,28 @@ class ModLogTest {
         assertFalse(log.saidSince("forsen", "viewer", timeout = true, since = clock + 1))
     }
 
+    /** Undo on the user card unbans; EventSub's line names the mod, so the command's own is skipped. */
+    @Test
+    fun aCommandLearnsWhetherTheChatSaidTheBanWasLifted() = lines { shown ->
+        val asked = clock
+        log.fromIrc("forsen", "viewer", null, "viewer has been banned.")
+        log.fromEventSub("forsen", "Mod", ModAction.Ban(viewer, reason = null))
+        assertFalse(log.liftedSince("forsen", "viewer", since = asked))
+        clock += 500
+        log.fromEventSub("forsen", "Mod", ModAction.Unban(viewer))
+        assertTrue(log.liftedSince("forsen", "VIEWER", since = asked))
+        assertFalse(log.liftedSince("forsen", "viewer", since = clock + 1))
+        assertEquals(listOf("Mod banned Viewer", "Mod unbanned Viewer"), shown())
+    }
+
+    @Test
+    fun anEndedTimeoutCountsAsLifted() = lines {
+        val asked = clock
+        log.fromEventSub("forsen", "Mod", ModAction.Untimeout(viewer))
+        assertTrue(log.liftedSince("forsen", "viewer", since = asked))
+        assertFalse(log.saidSince("forsen", "viewer", timeout = false, since = asked))
+    }
+
     @Test
     fun withoutEventSubIrcSaysItAlone() = lines { shown ->
         log.fromIrc("forsen", "viewer", null, "viewer has been banned.")

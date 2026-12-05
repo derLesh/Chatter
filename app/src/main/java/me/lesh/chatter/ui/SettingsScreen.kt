@@ -109,7 +109,6 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.ui.changelog.ChangelogPage
-import me.lesh.chatter.ui.channels.OfferUndoRemoval
 import me.lesh.chatter.ui.settings.APP_ICON_TERMS
 import me.lesh.chatter.ui.settings.AboutPage
 import me.lesh.chatter.ui.settings.AccountPage
@@ -560,7 +559,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.refreshAccounts() }
     // The channel page can remove channels and offers undo like the chat does.
     val snackbar = remember { SnackbarHostState() }
-    OfferUndoRemoval(vm, snackbar)
+    OfferUndo(vm, snackbar)
 
     // Nothing to answer, so a pill like other failures rather than a sheet with a question.
     addFailed?.let { error ->
