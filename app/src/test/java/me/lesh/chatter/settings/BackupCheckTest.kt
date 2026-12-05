@@ -2,13 +2,17 @@ package me.lesh.chatter.settings
 
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.HiddenBadge
+import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.chat.ChatRule
+import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
+import me.lesh.chatter.chat.RuleRepository
 import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.Snippet
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -76,15 +80,15 @@ class BackupCheckTest {
 
     @Test
     fun listsAreCapped() {
-        val s = clean(Settings(muteKeywords = List(1000) { "w$it" }))
-        assertEquals(BackupCheck.MAX_KEYWORDS, s.muteKeywords.size)
-        val rules = BackupCheck.clean(SettingsBackup(rules = List(1000) { ChatRule("r$it", "p$it") })).rules!!
-        assertEquals(BackupCheck.MAX_RULES, rules.size)
+        val s = clean(Settings(muteKeywords = List(SettingsRepository.MAX_KEYWORDS + 1) { "w$it" }))
+        assertEquals(SettingsRepository.MAX_KEYWORDS, s.muteKeywords.size)
+        val rules = BackupCheck.clean(SettingsBackup(rules = List(RuleRepository.MAX_RULES + 1) { ChatRule("r$it", "p$it") })).rules!!
+        assertEquals(RuleRepository.MAX_RULES, rules.size)
     }
 
     @Test
     fun emptyAndOverlongRulesAreDropped() {
-        val rules = listOf(ChatRule("1", " "), ChatRule("2", "x".repeat(BackupCheck.MAX_PATTERN + 1)), ChatRule("3", "ok"))
+        val rules = listOf(ChatRule("1", " "), ChatRule("2", "x".repeat(RuleRepository.MAX_PATTERN + 1)), ChatRule("3", "ok"))
         assertEquals(listOf("3"), BackupCheck.clean(SettingsBackup(rules = rules)).rules!!.map { it.id })
     }
 
@@ -166,6 +170,49 @@ class BackupCheckTest {
     fun aWellBehavedBackupComesThroughUnchanged() {
         val backup = SettingsBackup(settings = Settings(), rules = listOf(ChatRule("1", "giveaway")), nicknames = mapOf("forsen" to "F"))
         assertEquals(backup, BackupCheck.clean(backup))
+    }
+
+    private fun check(text: String): CheckedBackup {
+        val file = SettingsBackup.json.parseToJsonElement(text).jsonObject
+        return BackupCheck.check(file, SettingsBackup.decode(file, onPhone = Settings()))
+    }
+
+    @Test
+    fun whatAFileHoldsTooMuchOfIsCounted() {
+        val backup = SettingsBackup(
+            settings = Settings(
+                mentionKeywords = List(SettingsRepository.MAX_KEYWORDS + 3) { "w$it" },
+                imageHosts = listOf("com", "imgur.com"),
+            ),
+            rules = List(RuleRepository.MAX_RULES + 2) { ChatRule("r$it", "p$it") },
+            nicknames = mapOf("forsen" to "a".repeat(NicknameRepository.MAX_LENGTH + 1), "xqc" to "X"),
+            notes = mapOf("forsen" to "a".repeat(NoteRepository.MAX_LENGTH + 1)),
+            channels = ChannelBackup(logins = List(ChannelRepository.MAX_PAGES + 1) { "c$it" }),
+        )
+        val checked = check(SettingsBackup.encode(backup))
+        assertEquals(
+            mapOf(BackupPart.Rules to 2, BackupPart.Channels to 1, BackupPart.MentionKeywords to 3, BackupPart.ImageHosts to 1),
+            checked.leftOut,
+        )
+        assertEquals(2, checked.tooLong)
+    }
+
+    @Test
+    fun entriesThisVersionDoesNotKnowAreCountedToo() {
+        val checked = check(
+            """{"app":"Chatter","rules":[{"id":"1","pattern":"a"},{"id":"2","pattern":"b","action":"Translate"}],
+                "hiddenBadges":[{"provider":"NewTv","set":"a","title":"A"}]}""",
+        )
+        assertEquals(mapOf(BackupPart.Rules to 1, BackupPart.HiddenBadges to 1), checked.leftOut)
+        assertEquals(listOf("1"), checked.backup.rules!!.map { it.id })
+    }
+
+    @Test
+    fun aFileThatFitsLeavesNothingOut() {
+        val checked = check("""{"app":"Chatter","version":3,"settings":{"imageHosts":["imgur.com"]},"channels":{"logins":["forsen","xqc","forsen"]},"nicknames":{"forsen":"F"}}""")
+        assertEquals(emptyMap<BackupPart, Int>(), checked.leftOut)
+        assertEquals(0, checked.tooLong)
+        assertEquals(CheckedBackup(SettingsBackup()), check("""{"app":"Chatter","version":4}"""))
     }
 
     @Test

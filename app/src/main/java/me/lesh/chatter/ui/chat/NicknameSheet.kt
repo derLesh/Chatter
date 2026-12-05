@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
+import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.ui.FormSheet
 
 /** Sets a chatter's nickname. An empty field restores the Twitch name, shown as placeholder. */
@@ -43,7 +44,7 @@ fun NicknameSheet(
         item(key = "nickname") {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
+                onValueChange = { name = it.take(NicknameRepository.maxLength(currentNickname)) },
                 singleLine = true,
                 label = { Text("@$login") },
                 placeholder = { Text(twitchName) },

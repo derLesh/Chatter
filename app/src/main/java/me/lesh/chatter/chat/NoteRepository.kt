@@ -22,15 +22,18 @@ class NoteRepository(private val store: DataStore<Preferences>, scope: Coroutine
         .map { p -> decode(p[NOTES]).orEmpty() }
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    /** Sets a note; blank removes it. */
-    suspend fun set(login: String, note: String) {
+    /** Sets a note; blank removes it. False when there is no room for another. */
+    suspend fun set(login: String, note: String): Boolean {
         val key = login.lowercase()
         val written = note.trim().take(MAX_LENGTH)
+        var room = true
         store.edit { p ->
             // Never writes over notes it cannot read; see decodeStored.
             val all = decode(p[NOTES]) ?: return@edit
-            p[NOTES] = AppJson.encodeToString(if (written.isEmpty()) all - key else all + (key to written))
+            room = written.isEmpty() || key in all || all.size < MAX_NOTES
+            if (room) p[NOTES] = AppJson.encodeToString(if (written.isEmpty()) all - key else all + (key to written))
         }
+        return room
     }
 
     /** Replaces all notes, for restoring a backup. */
@@ -40,6 +43,7 @@ class NoteRepository(private val store: DataStore<Preferences>, scope: Coroutine
 
     companion object {
         const val MAX_LENGTH = 500
+        const val MAX_NOTES = 2000
 
         private val NOTES = stringPreferencesKey("chatter_notes")
 

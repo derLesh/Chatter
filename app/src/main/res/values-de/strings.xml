@@ -290,6 +290,7 @@
     </plurals>
     <string name="error_rate_limited">Du sendest Nachrichten zu schnell.</string>
     <string name="error_unsupported_command">Unbekannter Befehl: /%1$s</string>
+    <string name="list_full">Diese Liste ist voll. Entferne zuerst etwas daraus.</string>
     <string name="error_invalid_channel">Das ist kein gültiger Kanal.</string>
 
     <!-- Commands & moderation -->
@@ -473,6 +474,7 @@
     <string name="settings_image_hosts_add">Bildquelle hinzufügen</string>
     <string name="settings_image_hosts_edit">Bildquelle bearbeiten</string>
     <string name="settings_image_hosts_edit_one">%s bearbeiten</string>
+    <string name="settings_image_hosts_invalid">Das ist keine Adresse einer Seite</string>
     <string name="settings_image_hosts_site">Seite</string>
     <string name="settings_image_hosts_reset">Auf Standard zurücksetzen</string>
     <string name="settings_image_hosts_note">Nur verlinkte Bilder von diesen Seiten erscheinen im Chat</string>
@@ -1366,7 +1368,19 @@
     <string name="backup_confirm_counts">Regeln: %1$d · Spitznamen: %2$d · Notizen: %3$d · Kanäle: %4$d · Gespeicherte Nachrichten: %5$d · Textbausteine: %6$d</string>
     <string name="backup_confirm_hosts">Verlinkte Bilder werden geladen von: %1$s</string>
     <string name="backup_confirm_no_hosts">Verlinkte Bilder werden von keiner Seite geladen</string>
+    <string name="backup_confirm_left_out">Nicht alles aus dieser Datei lässt sich wiederherstellen. Es fehlen: %1$s</string>
+    <plurals name="backup_confirm_too_long">
+        <item quantity="one">%1$d Text ist zu lang und wird gekürzt</item>
+        <item quantity="other">%1$d Texte sind zu lang und werden gekürzt</item>
+    </plurals>
+    <string name="backup_part_count">%1$s: %2$d</string>
+    <string name="backup_nicknames">Spitznamen</string>
+    <string name="backup_notes">Notizen</string>
+    <string name="backup_hidden_badges">Ausgeblendete Badges</string>
+    <string name="backup_recent_emotes">Zuletzt benutzte Emotes</string>
     <string name="backup_restore">Wiederherstellen</string>
+    <string name="backup_restoring">Wird wiederhergestellt …</string>
+    <string name="backup_partly_imported">Wiederhergestellt, außer: %1$s. Versuch es noch einmal.</string>
 
     <!-- Notification permission -->
     <string name="notification_intro_title">Erfahre, wenn dich jemand meint</string>

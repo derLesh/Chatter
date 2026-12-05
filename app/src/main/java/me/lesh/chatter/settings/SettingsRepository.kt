@@ -380,10 +380,32 @@ class SettingsRepository(
     suspend fun setMessageLimit(v: Int) = store.edit { it[LIMIT] = v }
     // List settings are changed from the stored value inside one edit, so quick successive changes
     // cannot undo each other. Stored comma-separated, as they always were.
-    suspend fun updateMentionKeywords(change: (List<String>) -> List<String>) =
-        store.edit { it[KEYWORDS] = change(words(it[KEYWORDS])).joinToString(",") }
-    suspend fun updateMuteKeywords(change: (List<String>) -> List<String>) =
-        store.edit { it[MUTE_KEYWORDS] = change(words(it[MUTE_KEYWORDS])).joinToString(",") }
+    suspend fun updateMentionKeywords(change: (List<String>) -> List<String>): Boolean =
+        updateList(KEYWORDS, ::words, MAX_KEYWORDS, change)
+    suspend fun updateMuteKeywords(change: (List<String>) -> List<String>): Boolean =
+        updateList(MUTE_KEYWORDS, ::words, MAX_KEYWORDS, change)
+
+    /**
+     * Writes the list [change] makes of the stored one, and returns whether all of it found room. A
+     * list above [max] from before there was a limit keeps its length.
+     */
+    private suspend fun updateList(
+        key: Preferences.Key<String>,
+        read: (String?) -> List<String>,
+        max: Int,
+        change: (List<String>) -> List<String>,
+    ): Boolean {
+        var room = true
+        store.edit { p ->
+            val current = read(p[key])
+            val wanted = change(current)
+            val kept = wanted.take(maxOf(max, current.size))
+            room = kept.size == wanted.size
+            p[key] = kept.joinToString(",")
+        }
+        return room
+    }
+
     suspend fun setAnimatedEmotes(v: Boolean) = store.edit { it[ANIMATED] = v }
     suspend fun setSlowIdleEmotes(v: Boolean) = store.edit { it[SLOW_IDLE_EMOTES] = v }
     suspend fun setThemeMode(v: ThemeMode) = store.edit { it[THEME_MODE] = v.name }
@@ -430,8 +452,8 @@ class SettingsRepository(
 
     suspend fun setUploader(v: String) = store.edit { it[UPLOADER] = v }
     suspend fun setRemovePictureInfo(v: Boolean) = store.edit { it[REMOVE_PICTURE_INFO] = v }
-    suspend fun updateImageHosts(change: (List<String>) -> List<String>) =
-        store.edit { it[IMAGE_HOSTS] = change(hosts(it[IMAGE_HOSTS])).joinToString(",") }
+    suspend fun updateImageHosts(change: (List<String>) -> List<String>): Boolean =
+        updateList(IMAGE_HOSTS, ::hosts, MAX_IMAGE_HOSTS, change)
     suspend fun setPostSite(site: PostSite, on: Boolean) = store.edit { p ->
         val sites = postSites(p[POST_SITES])
         p[POST_SITES] = (if (on) sites + site else sites - site).joinToString(",") { it.name }
@@ -644,142 +666,146 @@ class SettingsRepository(
         p[RECENT_EMOTES] = (listOf(name) + list).take(MAX_RECENT).joinToString(" ")
     }
 
-    private companion object {
-        fun words(raw: String?): List<String> = raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    companion object {
+        /** In each of the two lists, of highlighted and of hidden words. */
+        const val MAX_KEYWORDS = 1000
+        const val MAX_IMAGE_HOSTS = 200
+
+        private fun words(raw: String?): List<String> = raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
         // Only a missing key means defaults; a list the user emptied stays empty.
-        fun hosts(raw: String?): List<String> =
+        private fun hosts(raw: String?): List<String> =
             raw?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: ImageLinks.DEFAULT_HOSTS
 
-        fun specialMessagesOff(p: Preferences): Set<SpecialMessage> {
+        private fun specialMessagesOff(p: Preferences): Set<SpecialMessage> {
             val off = p[SPECIAL_MESSAGES_OFF].orEmpty().split(',')
                 .mapNotNull { v -> SpecialMessage.entries.firstOrNull { it.name == v } }.toSet()
             return if (p[FIRST_MESSAGES] == false) off + SpecialMessage.FirstMessage else off
         }
 
         /** The bots turned off, so that one Chatter learns later starts turned on. */
-        fun botCommandsOff(raw: String?): Set<Bot> =
+        private fun botCommandsOff(raw: String?): Set<Bot> =
             raw.orEmpty().split(',').mapNotNull { v -> Bot.entries.firstOrNull { it.name == v } }.toSet()
 
-        fun postSites(raw: String?): Set<PostSite> =
+        private fun postSites(raw: String?): Set<PostSite> =
             raw.orEmpty().split(',').mapNotNull { v -> PostSite.entries.firstOrNull { it.name == v } }.toSet()
 
-        fun badgeProviders(p: Preferences): Set<BadgeProvider> {
+        private fun badgeProviders(p: Preferences): Set<BadgeProvider> {
             val all = BadgeProvider.entries.toSet()
             p[BADGE_PROVIDERS_OFF]?.let { return all - badgeProviderNames(it) }
             val on = p[BADGE_PROVIDERS] ?: return all
             return all - (BadgeProvider.BEFORE_FFZ - badgeProviderNames(on))
         }
 
-        fun writeBadgeProviders(p: MutablePreferences, on: Set<BadgeProvider>) {
+        private fun writeBadgeProviders(p: MutablePreferences, on: Set<BadgeProvider>) {
             p[BADGE_PROVIDERS_OFF] = (BadgeProvider.entries - on).joinToString(",") { it.name }
             p.remove(BADGE_PROVIDERS)
         }
 
-        fun badgeProviderNames(raw: String): Set<BadgeProvider> =
+        private fun badgeProviderNames(raw: String): Set<BadgeProvider> =
             raw.split(',').mapNotNull { v -> BadgeProvider.entries.firstOrNull { it.name == v } }.toSet()
 
-        fun emoteProviders(raw: String?): Set<EmoteProvider> = raw?.let(::emoteProviderNames) ?: EmoteProvider.entries.toSet()
+        private fun emoteProviders(raw: String?): Set<EmoteProvider> = raw?.let(::emoteProviderNames) ?: EmoteProvider.entries.toSet()
 
-        fun emoteProviderNames(raw: String): Set<EmoteProvider> =
+        private fun emoteProviderNames(raw: String): Set<EmoteProvider> =
             raw.split(',').mapNotNull { v -> EmoteProvider.entries.firstOrNull { it.name == v } }.toSet()
 
-        val FONT_SIZE = floatPreferencesKey("font_size")
-        val LINE_SPACING = stringPreferencesKey("line_spacing")
-        val EMOTE_SIZE = stringPreferencesKey("emote_size")
-        val TIMESTAMPS = booleanPreferencesKey("timestamps")
-        val TIMESTAMP_FORMAT = stringPreferencesKey("timestamp_format")
-        val NAME_STYLE = stringPreferencesKey("name_style")
-        val LIMIT = intPreferencesKey("message_limit")
-        val KEYWORDS = stringPreferencesKey("mention_keywords")
-        val MUTE_KEYWORDS = stringPreferencesKey("mute_keywords")
-        val ANIMATED = booleanPreferencesKey("animated_emotes")
-        val SLOW_IDLE_EMOTES = booleanPreferencesKey("slow_idle_emotes")
-        val RECENT_EMOTES = stringPreferencesKey("recent_emotes")
-        val THEME_MODE = stringPreferencesKey("theme_mode")
-        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
-        val PURE_BLACK = booleanPreferencesKey("pure_black")
-        val ALTERNATE_BG = booleanPreferencesKey("alternate_background")
-        val MESSAGE_DIVIDERS = booleanPreferencesKey("message_dividers")
-        val HIGHLIGHT_COLOR = intPreferencesKey("highlight_color")
-        val LOAD_HISTORY = booleanPreferencesKey("load_history")
-        val SMOOTH_SCROLLING = booleanPreferencesKey("smooth_scrolling")
-        val EMOTES_ENABLED = booleanPreferencesKey("emotes_enabled")
-        val ZERO_WIDTH = booleanPreferencesKey("zero_width_emotes")
-        val UNLISTED_7TV = booleanPreferencesKey("show_unlisted_7tv")
-        val SEVENTV_EVENTS = booleanPreferencesKey("seventv_events")
-        val SEVENTV_PAINTS = booleanPreferencesKey("seventv_paints")
-        val OWN_SEVENTV_STYLE_FOR_OTHERS = booleanPreferencesKey("own_seventv_style_for_others")
-        val FFZ_CHANNEL_BADGES = booleanPreferencesKey("ffz_channel_badges")
-        val FFZ_EFFECTS = booleanPreferencesKey("ffz_effects")
-        val UNREAD_TITLE_BAR = booleanPreferencesKey("unread_title_bar")
-        val CHANNEL_TABS = booleanPreferencesKey("channel_tabs")
-        val EMOTE_SUGGESTIONS = booleanPreferencesKey("emote_suggestions")
-        val USER_SUGGESTIONS = booleanPreferencesKey("user_suggestions")
-        val BOT_COMMANDS_OFF = stringPreferencesKey("bot_commands_off")
-        val MENTION_WITH_AT = booleanPreferencesKey("mention_with_at")
-        val BUILD_STRIPE = booleanPreferencesKey("build_stripe")
-        val READ_ONLY = booleanPreferencesKey("read_only")
-        val SHOW_DELETED = booleanPreferencesKey("show_deleted")
-        val DELETED_MESSAGES = stringPreferencesKey("deleted_messages")
-        val UPDATE_CHECK = booleanPreferencesKey("update_check")
-        val INLINE_IMAGES = booleanPreferencesKey("inline_images")
-        val SHOW_GIFS = booleanPreferencesKey("show_gifs")
-        val POST_SITES = stringPreferencesKey("post_sites")
-        val BLUR_NSFW_POSTS = booleanPreferencesKey("blur_nsfw_posts")
-        val FULL_LINKS = booleanPreferencesKey("full_links")
-        val LINKS_IN_APP = booleanPreferencesKey("links_in_app")
-        val POSTS_IN_THEIR_APP = booleanPreferencesKey("posts_in_their_app")
-        val LINKS_FULL_SCREEN = booleanPreferencesKey("links_full_screen")
-        val CHAT_ABOVE_LINKS = booleanPreferencesKey("chat_above_links")
-        val USER_CARD_ATTACHMENTS = booleanPreferencesKey("user_card_attachments")
-        val MOBILE_DATA = stringPreferencesKey("mobile_data")
-        val IMAGE_HOSTS = stringPreferencesKey("image_hosts")
-        val UPLOADER = stringPreferencesKey("uploader")
-        val REMOVE_PICTURE_INFO = booleanPreferencesKey("remove_picture_info")
+        private val FONT_SIZE = floatPreferencesKey("font_size")
+        private val LINE_SPACING = stringPreferencesKey("line_spacing")
+        private val EMOTE_SIZE = stringPreferencesKey("emote_size")
+        private val TIMESTAMPS = booleanPreferencesKey("timestamps")
+        private val TIMESTAMP_FORMAT = stringPreferencesKey("timestamp_format")
+        private val NAME_STYLE = stringPreferencesKey("name_style")
+        private val LIMIT = intPreferencesKey("message_limit")
+        private val KEYWORDS = stringPreferencesKey("mention_keywords")
+        private val MUTE_KEYWORDS = stringPreferencesKey("mute_keywords")
+        private val ANIMATED = booleanPreferencesKey("animated_emotes")
+        private val SLOW_IDLE_EMOTES = booleanPreferencesKey("slow_idle_emotes")
+        private val RECENT_EMOTES = stringPreferencesKey("recent_emotes")
+        private val THEME_MODE = stringPreferencesKey("theme_mode")
+        private val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        private val PURE_BLACK = booleanPreferencesKey("pure_black")
+        private val ALTERNATE_BG = booleanPreferencesKey("alternate_background")
+        private val MESSAGE_DIVIDERS = booleanPreferencesKey("message_dividers")
+        private val HIGHLIGHT_COLOR = intPreferencesKey("highlight_color")
+        private val LOAD_HISTORY = booleanPreferencesKey("load_history")
+        private val SMOOTH_SCROLLING = booleanPreferencesKey("smooth_scrolling")
+        private val EMOTES_ENABLED = booleanPreferencesKey("emotes_enabled")
+        private val ZERO_WIDTH = booleanPreferencesKey("zero_width_emotes")
+        private val UNLISTED_7TV = booleanPreferencesKey("show_unlisted_7tv")
+        private val SEVENTV_EVENTS = booleanPreferencesKey("seventv_events")
+        private val SEVENTV_PAINTS = booleanPreferencesKey("seventv_paints")
+        private val OWN_SEVENTV_STYLE_FOR_OTHERS = booleanPreferencesKey("own_seventv_style_for_others")
+        private val FFZ_CHANNEL_BADGES = booleanPreferencesKey("ffz_channel_badges")
+        private val FFZ_EFFECTS = booleanPreferencesKey("ffz_effects")
+        private val UNREAD_TITLE_BAR = booleanPreferencesKey("unread_title_bar")
+        private val CHANNEL_TABS = booleanPreferencesKey("channel_tabs")
+        private val EMOTE_SUGGESTIONS = booleanPreferencesKey("emote_suggestions")
+        private val USER_SUGGESTIONS = booleanPreferencesKey("user_suggestions")
+        private val BOT_COMMANDS_OFF = stringPreferencesKey("bot_commands_off")
+        private val MENTION_WITH_AT = booleanPreferencesKey("mention_with_at")
+        private val BUILD_STRIPE = booleanPreferencesKey("build_stripe")
+        private val READ_ONLY = booleanPreferencesKey("read_only")
+        private val SHOW_DELETED = booleanPreferencesKey("show_deleted")
+        private val DELETED_MESSAGES = stringPreferencesKey("deleted_messages")
+        private val UPDATE_CHECK = booleanPreferencesKey("update_check")
+        private val INLINE_IMAGES = booleanPreferencesKey("inline_images")
+        private val SHOW_GIFS = booleanPreferencesKey("show_gifs")
+        private val POST_SITES = stringPreferencesKey("post_sites")
+        private val BLUR_NSFW_POSTS = booleanPreferencesKey("blur_nsfw_posts")
+        private val FULL_LINKS = booleanPreferencesKey("full_links")
+        private val LINKS_IN_APP = booleanPreferencesKey("links_in_app")
+        private val POSTS_IN_THEIR_APP = booleanPreferencesKey("posts_in_their_app")
+        private val LINKS_FULL_SCREEN = booleanPreferencesKey("links_full_screen")
+        private val CHAT_ABOVE_LINKS = booleanPreferencesKey("chat_above_links")
+        private val USER_CARD_ATTACHMENTS = booleanPreferencesKey("user_card_attachments")
+        private val MOBILE_DATA = stringPreferencesKey("mobile_data")
+        private val IMAGE_HOSTS = stringPreferencesKey("image_hosts")
+        private val UPLOADER = stringPreferencesKey("uploader")
+        private val REMOVE_PICTURE_INFO = booleanPreferencesKey("remove_picture_info")
         /** Default hosts this install has been given, so each is added only once. */
-        val IMAGE_HOSTS_GIVEN = stringPreferencesKey("image_hosts_given")
-        val CAROUSEL_CHANNELS = booleanPreferencesKey("carousel_channels")
-        val HAPTICS = booleanPreferencesKey("haptics")
-        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
-        val KEEP_SCREEN_ON_WHEN_QUIET = booleanPreferencesKey("keep_screen_on_when_quiet")
-        val SEASONAL_APP_ICONS = booleanPreferencesKey("seasonal_app_icons")
-        val BUBBLES = booleanPreferencesKey("chat_bubbles")
-        val CLOSE_WITH_APP = booleanPreferencesKey("close_with_app")
-        val LIVE_NOTIFICATIONS = booleanPreferencesKey("live_notifications")
-        val SENDER_AVATARS = booleanPreferencesKey("notification_sender_avatars")
-        val EMOTE_PROVIDERS = stringPreferencesKey("emote_providers")
-        val GLOBAL_EMOTES_OFF = stringPreferencesKey("global_emotes_off")
+        private val IMAGE_HOSTS_GIVEN = stringPreferencesKey("image_hosts_given")
+        private val CAROUSEL_CHANNELS = booleanPreferencesKey("carousel_channels")
+        private val HAPTICS = booleanPreferencesKey("haptics")
+        private val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        private val KEEP_SCREEN_ON_WHEN_QUIET = booleanPreferencesKey("keep_screen_on_when_quiet")
+        private val SEASONAL_APP_ICONS = booleanPreferencesKey("seasonal_app_icons")
+        private val BUBBLES = booleanPreferencesKey("chat_bubbles")
+        private val CLOSE_WITH_APP = booleanPreferencesKey("close_with_app")
+        private val LIVE_NOTIFICATIONS = booleanPreferencesKey("live_notifications")
+        private val SENDER_AVATARS = booleanPreferencesKey("notification_sender_avatars")
+        private val EMOTE_PROVIDERS = stringPreferencesKey("emote_providers")
+        private val GLOBAL_EMOTES_OFF = stringPreferencesKey("global_emotes_off")
         // The ones turned on; read until the first change writes BADGE_PROVIDERS_OFF.
-        val BADGE_PROVIDERS = stringPreferencesKey("badge_providers")
+        private val BADGE_PROVIDERS = stringPreferencesKey("badge_providers")
         // The ones turned off, so a provider added later starts on.
-        val BADGE_PROVIDERS_OFF = stringPreferencesKey("badge_providers_off")
-        val NAME_COLORS = stringPreferencesKey("name_colors")
+        private val BADGE_PROVIDERS_OFF = stringPreferencesKey("badge_providers_off")
+        private val NAME_COLORS = stringPreferencesKey("name_colors")
         // First messages had a switch of their own; a false here still turns them off.
-        val FIRST_MESSAGES = booleanPreferencesKey("highlight_first_messages")
+        private val FIRST_MESSAGES = booleanPreferencesKey("highlight_first_messages")
         // The ones turned off, so a kind added later starts on.
-        val SPECIAL_MESSAGES_OFF = stringPreferencesKey("special_messages_off")
-        val MESSAGE_TAP = stringPreferencesKey("message_tap")
-        val NAME_TAP = stringPreferencesKey("name_tap")
-        val COPY_FIRST = booleanPreferencesKey("copy_first")
-        val USER_CARD_BUTTONS_FIRST = booleanPreferencesKey("user_card_buttons_first")
-        val CATCH_UP_SUMMARY = booleanPreferencesKey("catch_up_summary")
-        val ASSISTANT_ACTIONS = booleanPreferencesKey("assistant_actions")
-        val COLORFUL_CATEGORIES = booleanPreferencesKey("colorful_categories")
-        val SEND_REPEATS = booleanPreferencesKey("send_repeats")
-        val SEEN_VERSION = stringPreferencesKey("seen_changelog_version")
-        val NOTIFICATION_INTRO_SEEN = booleanPreferencesKey("notification_intro_seen")
-        val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
-        val RECAP_OPENED_YEAR = intPreferencesKey("recap_opened_year")
-        val RECAP_HIDDEN_YEAR = intPreferencesKey("recap_hidden_year")
-        val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
-        val OPENED_NEW_CATEGORIES = stringSetPreferencesKey("opened_new_categories")
-        val KEYBOARD_UPRIGHT = intPreferencesKey("keyboard_height_upright")
-        val KEYBOARD_SIDEWAYS = intPreferencesKey("keyboard_height_sideways")
-        val AVAILABLE_UPDATE = stringPreferencesKey("available_update")
-        val OWN_APP_ICON = stringPreferencesKey("own_app_icon")
-        val LAST_AUTO_APP_ICON = stringPreferencesKey("last_auto_app_icon")
-        val UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
-        const val MAX_RECENT = 40
+        private val SPECIAL_MESSAGES_OFF = stringPreferencesKey("special_messages_off")
+        private val MESSAGE_TAP = stringPreferencesKey("message_tap")
+        private val NAME_TAP = stringPreferencesKey("name_tap")
+        private val COPY_FIRST = booleanPreferencesKey("copy_first")
+        private val USER_CARD_BUTTONS_FIRST = booleanPreferencesKey("user_card_buttons_first")
+        private val CATCH_UP_SUMMARY = booleanPreferencesKey("catch_up_summary")
+        private val ASSISTANT_ACTIONS = booleanPreferencesKey("assistant_actions")
+        private val COLORFUL_CATEGORIES = booleanPreferencesKey("colorful_categories")
+        private val SEND_REPEATS = booleanPreferencesKey("send_repeats")
+        private val SEEN_VERSION = stringPreferencesKey("seen_changelog_version")
+        private val NOTIFICATION_INTRO_SEEN = booleanPreferencesKey("notification_intro_seen")
+        private val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
+        private val RECAP_OPENED_YEAR = intPreferencesKey("recap_opened_year")
+        private val RECAP_HIDDEN_YEAR = intPreferencesKey("recap_hidden_year")
+        private val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        private val OPENED_NEW_CATEGORIES = stringSetPreferencesKey("opened_new_categories")
+        private val KEYBOARD_UPRIGHT = intPreferencesKey("keyboard_height_upright")
+        private val KEYBOARD_SIDEWAYS = intPreferencesKey("keyboard_height_sideways")
+        private val AVAILABLE_UPDATE = stringPreferencesKey("available_update")
+        private val OWN_APP_ICON = stringPreferencesKey("own_app_icon")
+        private val LAST_AUTO_APP_ICON = stringPreferencesKey("last_auto_app_icon")
+        private val UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
+        private const val MAX_RECENT = 40
     }
 }

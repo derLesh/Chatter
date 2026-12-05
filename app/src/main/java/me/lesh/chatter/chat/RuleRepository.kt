@@ -18,10 +18,19 @@ class RuleRepository(private val store: DataStore<Preferences>, scope: Coroutine
         .map { p -> decode(p[RULES]).orEmpty() }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** Adds a rule, or replaces the one with the same id. */
-    suspend fun save(rule: ChatRule) = update { list ->
-        if (list.any { it.id == rule.id }) list.map { if (it.id == rule.id) rule else it }
-        else list + rule
+    /** Adds a rule, or replaces the one with the same id. False when there is no room for another. */
+    suspend fun save(rule: ChatRule): Boolean {
+        var room = true
+        update { list ->
+            val known = list.any { it.id == rule.id }
+            room = known || list.size < MAX_RULES
+            when {
+                known -> list.map { if (it.id == rule.id) rule else it }
+                room -> list + rule
+                else -> list
+            }
+        }
+        return room
     }
 
     suspend fun delete(id: String) = update { list -> list.filterNot { it.id == id } }
@@ -41,9 +50,15 @@ class RuleRepository(private val store: DataStore<Preferences>, scope: Coroutine
         }
     }
 
-    private companion object {
-        val RULES = stringPreferencesKey("chat_rules")
+    companion object {
+        /** Every message is checked against each of them. */
+        const val MAX_RULES = 500
 
-        fun decode(raw: String?): List<ChatRule>? = decodeStored(raw, emptyList(), "rules")
+        /** Room for a regular expression over a long list of words. */
+        const val MAX_PATTERN = 2000
+
+        private val RULES = stringPreferencesKey("chat_rules")
+
+        private fun decode(raw: String?): List<ChatRule>? = decodeStored(raw, emptyList(), "rules")
     }
 }

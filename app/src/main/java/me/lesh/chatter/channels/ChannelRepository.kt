@@ -171,15 +171,26 @@ class ChannelRepository(
 
     suspend fun currentChannels(): List<String> = split(store.data.first()[CHANNELS]).filterNot(ChannelGroup::isKey)
 
-    /** Returns the normalized login, or null if [input] is not a valid channel name. */
-    suspend fun add(input: String): String? {
-        val login = normalize(input) ?: return null
+    /** What [add] did with a name. */
+    sealed interface Added {
+        /** In the list now, or already before. */
+        data class Channel(val login: String) : Added
+        data object NotAChannel : Added
+        data object NoRoom : Added
+    }
+
+    suspend fun add(input: String): Added {
+        val login = normalize(input) ?: return Added.NotAChannel
+        var room = true
         store.edit { p ->
-            val list = p[CHANNELS].orEmpty().split(',').filter { it.isNotEmpty() }
-            if (login !in list) p[CHANNELS] = (list + login).joinToString(",")
+            val list = split(p[CHANNELS])
+            if (login in list) return@edit
+            room = list.size < MAX_PAGES
+            if (room) p[CHANNELS] = (list + login).joinToString(",")
         }
+        if (!room) return Added.NoRoom
         refreshUsers(listOf(login))
-        return login
+        return Added.Channel(login)
     }
 
     /**
@@ -222,14 +233,18 @@ class ChannelRepository(
     }
 
     /**
-     * Creates a combined chat of [channels], or changes the one [key] names, and returns its key.
-     * The channels are kept in list order, not in the order they were ticked.
+     * Creates a combined chat of [channels], or changes the one [key] names, and returns its key;
+     * null when there is no room for another. The channels are kept in list order, not in the order
+     * they were ticked.
      */
-    suspend fun saveGroup(key: String?, name: String, channels: Collection<String>): String {
+    suspend fun saveGroup(key: String?, name: String, channels: Collection<String>): String? {
         val id = key?.let(ChannelGroup::idOf) ?: UUID.randomUUID().toString().take(8)
         val group = ChannelGroup(id, name.trim())
+        var room = true
         store.edit { p ->
             val list = split(p[CHANNELS])
+            room = group.key in list || list.size < MAX_PAGES
+            if (!room) return@edit
             val chosen = group.copy(channels = list.filter { it in channels && !ChannelGroup.isKey(it) })
             val groups = decodeGroups(p[GROUPS]) ?: return@edit
             p[GROUPS] = AppJson.encodeToString(
@@ -237,7 +252,7 @@ class ChannelRepository(
             )
             if (group.key !in list) p[CHANNELS] = (list + group.key).joinToString(",")
         }
-        return group.key
+        return group.key.takeIf { room }
     }
 
     /** Sets a custom channel name; blank restores the Twitch name. */
@@ -372,6 +387,9 @@ class ChannelRepository(
     }
 
     companion object {
+        /** Channels and combined chats together. */
+        const val MAX_PAGES = 500
+
         private const val TAG = "ChannelRepository"
         private val CHANNELS = stringPreferencesKey("channels")
         private val INFO_CACHE = stringPreferencesKey("channel_info")

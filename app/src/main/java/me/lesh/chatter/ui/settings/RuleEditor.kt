@@ -63,6 +63,7 @@ import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.PatternProblem
 import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.chat.RuleEngine
+import me.lesh.chatter.chat.RuleRepository
 import me.lesh.chatter.chat.RuleOutcome
 import me.lesh.chatter.chat.RulePreview
 import me.lesh.chatter.chat.RuleResult
@@ -106,6 +107,8 @@ internal fun RuleEditorPage(
     val problem = remember(draft.pattern, draft.regex) {
         if (draft.regex) RuleEngine.problem(draft.pattern.trim()) else null
     }
+    // One from before there was a limit keeps its length.
+    val maxPattern = remember { maxOf(RuleRepository.MAX_PATTERN, draft.pattern.length) }
     // A switched-off rule may keep a pattern still being worked on.
     val canSave = draft.pattern.isNotBlank() && !(draft.enabled && problem != null)
     val focus = remember { FocusRequester() }
@@ -138,7 +141,7 @@ internal fun RuleEditorPage(
         ) {
             OutlinedTextField(
                 value = draft.pattern,
-                onValueChange = { draft = draft.copy(pattern = it) },
+                onValueChange = { draft = draft.copy(pattern = it.take(maxPattern)) },
                 singleLine = true,
                 label = { Text(stringResource(R.string.rule_pattern)) },
                 isError = problem != null,

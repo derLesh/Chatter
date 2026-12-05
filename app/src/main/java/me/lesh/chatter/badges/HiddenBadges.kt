@@ -44,8 +44,15 @@ class HiddenBadgeRepository(private val store: DataStore<Preferences>, scope: Co
         .map { list -> list.mapTo(HashSet()) { it.kind } }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
-    suspend fun hide(badge: Badge) = change { all ->
-        all.filterNot { it.kind == badge.kind } + HiddenBadge(badge.provider, badge.set, badge.title, badge.url, badge.urlOnLight, badge.background)
+    /** Hides every badge of [badge]'s kind. False when there is no room for another. */
+    suspend fun hide(badge: Badge): Boolean {
+        var room = true
+        change { all ->
+            val others = all.filterNot { it.kind == badge.kind }
+            room = others.size < all.size || all.size < MAX_HIDDEN
+            if (room) others + HiddenBadge(badge.provider, badge.set, badge.title, badge.url, badge.urlOnLight, badge.background) else all
+        }
+        return room
     }
 
     suspend fun show(kind: String) = change { all -> all.filterNot { it.kind == kind } }
@@ -59,9 +66,11 @@ class HiddenBadgeRepository(private val store: DataStore<Preferences>, scope: Co
         p[HIDDEN_BADGES] = AppJson.encodeToString(edit(all))
     }
 
-    private companion object {
-        val HIDDEN_BADGES = stringPreferencesKey("hidden_badges")
+    companion object {
+        const val MAX_HIDDEN = 500
 
-        fun decode(raw: String?): List<HiddenBadge>? = decodeStored(raw, emptyList(), "hidden badges")
+        private val HIDDEN_BADGES = stringPreferencesKey("hidden_badges")
+
+        private fun decode(raw: String?): List<HiddenBadge>? = decodeStored(raw, emptyList(), "hidden badges")
     }
 }

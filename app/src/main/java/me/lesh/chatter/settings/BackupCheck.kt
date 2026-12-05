@@ -1,15 +1,34 @@
 package me.lesh.chatter.settings
 
 import me.lesh.chatter.badges.HiddenBadge
+import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.channels.ChannelGroup
+import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.chat.ImageLinks
+import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
+import me.lesh.chatter.chat.RuleRepository
 import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SavedMessages
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.emotes.HiddenEmote
+import me.lesh.chatter.emotes.HiddenEmoteRepository
 import me.lesh.chatter.net.TrustedImages
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import java.io.InputStream
+
+/** What a backup is made of, for telling the user which of it was not restored. */
+enum class BackupPart {
+    Settings, MentionKeywords, MuteKeywords, ImageHosts, Rules, Nicknames, Notes, Channels, SavedMessages, Snippets,
+    HiddenEmotes, HiddenBadges, RecentEmotes,
+}
+
+/**
+ * A [backup] ready to restore. [leftOut] counts the entries of its file that are not in it, and
+ * [tooLong] the texts that were cut.
+ */
+data class CheckedBackup(val backup: SettingsBackup, val leftOut: Map<BackupPart, Int> = emptyMap(), val tooLong: Int = 0)
 
 /**
  * Limits for what a backup may bring in. Backups get passed around, so they are untrusted input and
@@ -23,17 +42,11 @@ object BackupCheck {
     /** The message limit slider's range. */
     val MESSAGE_LIMITS = 100..2000
 
-    const val MAX_HOSTS = 50
-    const val MAX_KEYWORDS = 200
+    // Lists the user fills have their limit where they are kept, and it holds for adding as well:
+    // a backup Chatter wrote comes back complete.
+
     const val MAX_RECENT_EMOTES = 50
-    const val MAX_RULES = 200
-    const val MAX_PATTERN = 500
-    const val MAX_NICKNAMES = 2000
-    const val MAX_NICKNAME = 50
-    const val MAX_NOTES = 2000
-    const val MAX_CHANNELS = 200
-    const val MAX_HIDDEN_EMOTES = 500
-    const val MAX_HIDDEN_BADGES = 500
+    private const val MAX_DISPLAY_NAME = 50
 
     /** More than a message of 500 characters can hold. */
     const val MAX_SAVED_EMOTES = 250
@@ -41,14 +54,14 @@ object BackupCheck {
     /** Longer than any emote name or id the providers hand out. */
     const val MAX_EMOTE_TEXT = 100
 
-    /** Live alerts also cover followed channels, which may be many more than are in the list. */
-    const val MAX_LIVE_ALERTS = 2000
+    /** Live alerts also cover followed channels. Twitch lets an account follow 2,000. */
+    const val MAX_LIVE_ALERTS = 5000
 
     /**
      * Well above a backup at all limits, with notes and saved messages full of emoji. Reading a
      * large file into memory just to reject it could run out of memory.
      */
-    const val MAX_FILE_BYTES = 8 * 1024 * 1024
+    const val MAX_FILE_BYTES = 16 * 1024 * 1024
 
     /** The text of a backup file, or null if it is too large to be one. */
     fun readLimited(input: InputStream): String? {
@@ -59,17 +72,70 @@ object BackupCheck {
     private val LOGIN = Regex("^[a-z0-9_]{1,25}$")
     private val TWITCH_EMOTE_ID = Regex("^[A-Za-z0-9_]{1,100}$")
 
+    /**
+     * [backup], read from [file], as it can be restored, and what of the file that leaves out: too
+     * much for a list, not allowed there, or unknown to this version of the app.
+     */
+    fun check(file: JsonObject, backup: SettingsBackup): CheckedBackup {
+        val cleaned = clean(backup)
+        val restored = mapOf(
+            BackupPart.Rules to cleaned.rules,
+            BackupPart.Nicknames to cleaned.nicknames?.entries,
+            BackupPart.Notes to cleaned.notes?.entries,
+            BackupPart.Channels to cleaned.channels?.logins,
+            BackupPart.SavedMessages to cleaned.savedMessages,
+            BackupPart.Snippets to cleaned.snippets,
+            BackupPart.HiddenEmotes to cleaned.hiddenEmotes,
+            BackupPart.HiddenBadges to cleaned.hiddenBadges,
+            BackupPart.MentionKeywords to cleaned.settings?.mentionKeywords,
+            BackupPart.MuteKeywords to cleaned.settings?.muteKeywords,
+        )
+        // Hosts are counted one by one: one the app came with since may have joined the list.
+        val keptHosts = cleaned.settings?.imageHosts.orEmpty()
+        val droppedHosts = backup.settings?.imageHosts.orEmpty().count { hosts(listOf(it)).none(keptHosts::contains) }
+        val leftOut = restored.mapValues { (part, kept) -> file.entriesOf(part) - (kept?.size ?: 0) } + (BackupPart.ImageHosts to droppedHosts)
+        val tooLong = backup.nicknames.orEmpty().values.count { it.trim().length > NicknameRepository.MAX_LENGTH } +
+            backup.notes.orEmpty().values.count { it.trim().length > NoteRepository.MAX_LENGTH } +
+            backup.snippets.orEmpty().count { SendLimits.length(it.text.trim()) > SendLimits.MAX_LENGTH } +
+            backup.savedMessages.orEmpty().count { SendLimits.length(it.text) > SendLimits.MAX_LENGTH }
+        return CheckedBackup(cleaned, leftOut.filterValues { it > 0 }, tooLong)
+    }
+
+    /** How many different entries this file has for [part]. */
+    private fun JsonObject.entriesOf(part: BackupPart): Int {
+        fun of(parent: String, name: String) = (this[parent] as? JsonObject)?.get(name)
+        val entries = when (part) {
+            BackupPart.Rules -> this["rules"]
+            BackupPart.Nicknames -> this["nicknames"]
+            BackupPart.Notes -> this["notes"]
+            BackupPart.Channels -> of("channels", "logins")
+            BackupPart.SavedMessages -> this["savedMessages"]
+            BackupPart.Snippets -> this["snippets"]
+            BackupPart.HiddenEmotes -> this["hiddenEmotes"]
+            BackupPart.HiddenBadges -> this["hiddenBadges"]
+            BackupPart.MentionKeywords -> of("settings", "mentionKeywords")
+            BackupPart.MuteKeywords -> of("settings", "muteKeywords")
+            BackupPart.ImageHosts -> of("settings", "imageHosts")
+            BackupPart.Settings, BackupPart.RecentEmotes -> null
+        }
+        return when (entries) {
+            is JsonArray -> entries.toSet().size
+            is JsonObject -> entries.size
+            else -> 0
+        }
+    }
+
     /** [backup] with everything out of bounds dropped or clamped. */
     fun clean(backup: SettingsBackup): SettingsBackup = backup.copy(
         settings = backup.settings?.let(::clean),
         // Stored space-separated.
         recentEmotes = backup.recentEmotes?.filter { it.isNotBlank() && ' ' !in it }?.distinct()?.take(MAX_RECENT_EMOTES),
         rules = backup.rules
-            ?.filter { it.pattern.isNotBlank() && it.pattern.length <= MAX_PATTERN }
+            ?.filter { it.pattern.isNotBlank() && it.pattern.length <= RuleRepository.MAX_PATTERN }
             ?.distinctBy { it.id }
-            ?.take(MAX_RULES),
-        nicknames = backup.nicknames?.let { byLogin(it, MAX_NICKNAME, MAX_NICKNAMES) },
-        notes = backup.notes?.let { byLogin(it, NoteRepository.MAX_LENGTH, MAX_NOTES) },
+            ?.take(RuleRepository.MAX_RULES),
+        nicknames = backup.nicknames?.let { byLogin(it, NicknameRepository.MAX_LENGTH, NicknameRepository.MAX_NICKNAMES) },
+        notes = backup.notes?.let { byLogin(it, NoteRepository.MAX_LENGTH, NoteRepository.MAX_NOTES) },
         savedMessages = backup.savedMessages?.mapNotNull(::savedMessage)?.distinctBy { it.id }?.take(SavedMessages.MAX_MESSAGES),
         // A repeated id would make deleting one snippet delete both.
         snippets = backup.snippets
@@ -77,15 +143,18 @@ object BackupCheck {
             ?.filter { it.id.isNotBlank() && it.id.length <= MAX_EMOTE_TEXT && it.text.isNotEmpty() }
             ?.distinctBy { it.id }
             ?.take(SavedMessages.MAX_SNIPPETS),
-        hiddenEmotes = backup.hiddenEmotes?.mapNotNull(::hiddenEmote)?.distinctBy { it.key }?.take(MAX_HIDDEN_EMOTES),
-        hiddenBadges = backup.hiddenBadges?.mapNotNull(::hiddenBadge)?.distinctBy { it.kind }?.take(MAX_HIDDEN_BADGES),
+        hiddenEmotes = backup.hiddenEmotes?.mapNotNull(::hiddenEmote)?.distinctBy { it.key }?.take(HiddenEmoteRepository.MAX_HIDDEN),
+        hiddenBadges = backup.hiddenBadges?.mapNotNull(::hiddenBadge)?.distinctBy { it.kind }?.take(HiddenBadgeRepository.MAX_HIDDEN),
         channels = backup.channels?.let { c ->
             // Group ids end up in the comma-separated page list; see ChannelGroup.isValidId.
             // Invalid ones are dropped together with their place in the list.
             val groups = c.groups.filter { ChannelGroup.isValidId(it.id) }
             val keys = groups.map { it.key }.toSet()
             c.copy(
-                logins = c.logins.filter { !ChannelGroup.isKey(it) || it in keys }.take(MAX_CHANNELS),
+                logins = c.logins
+                    .mapNotNull { if (ChannelGroup.isKey(it)) it.takeIf(keys::contains) else ChannelRepository.normalize(it) }
+                    .distinct()
+                    .take(ChannelRepository.MAX_PAGES),
                 groups = groups,
                 liveAlertsOn = c.liveAlertsOn?.let(::liveAlertLogins),
                 liveAlertsOff = c.liveAlertsOff?.let(::liveAlertLogins),
@@ -125,7 +194,7 @@ object BackupCheck {
         return m.copy(
             channel = channel,
             login = m.login.trim().lowercase().takeIf(LOGIN::matches).orEmpty(),
-            displayName = m.displayName.trim().take(MAX_NICKNAME),
+            displayName = m.displayName.trim().take(MAX_DISPLAY_NAME),
             text = text,
             emotes = m.emotes
                 .filter { (name, id) -> name in words && name.length <= MAX_EMOTE_TEXT && TWITCH_EMOTE_ID.matches(id) }
@@ -157,7 +226,7 @@ object BackupCheck {
 
     /** Stored comma-separated. */
     private fun keywords(list: List<String>) =
-        list.map { it.replace(",", "").trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_KEYWORDS)
+        list.map { it.replace(",", "").trim() }.filter { it.isNotEmpty() }.distinct().take(SettingsRepository.MAX_KEYWORDS)
 
     /**
      * Hosts as the settings screen takes them ([ImageLinks.cleanHost]), and only real ones with a
@@ -167,5 +236,5 @@ object BackupCheck {
         .map(ImageLinks::cleanHost)
         .filter(ImageLinks::isPlainHost)
         .distinct()
-        .take(MAX_HOSTS)
+        .take(SettingsRepository.MAX_IMAGE_HOSTS)
 }
