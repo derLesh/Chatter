@@ -105,7 +105,7 @@ import me.lesh.chatter.settings.TimestampFormat
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.chat.ReadMark
-import me.lesh.chatter.ui.chat.lookOf
+import me.lesh.chatter.ui.chat.canAnswer
 import me.lesh.chatter.ui.inbox.WhisperTarget
 import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.util.AppIcon
@@ -1444,14 +1444,12 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     }
 
     /**
-     * Answers [item] with the next message. False if it cannot be answered: a notice, the user's
-     * own message before Twitch confirmed it, one whose text a deletion took away, as the input
-     * would quote it, anything for a guest, or anything while the input is hidden.
+     * Answers [item] with the next message. False if it cannot be answered, see [canAnswer], and
+     * for a guest or while the input is hidden.
      */
     fun startReply(item: ChatItem): Boolean {
         if (c.auth.account == null || settings.value.readOnly) return false
-        if (!item.canReply || item.id.startsWith("local-")) return false
-        if (settings.value.deletedMessages.lookOf(item) == DeletedMessages.TextReplaced) return false
+        if (!settings.value.deletedMessages.canAnswer(item)) return false
         composer.startReply(item)
         updateSuggestions()
         return true

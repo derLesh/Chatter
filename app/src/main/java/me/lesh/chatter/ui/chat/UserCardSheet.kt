@@ -200,7 +200,7 @@ fun UserCardSheet(
     val clipboard = LocalClipboardManager.current
     val isUserMessage = item.login != null
     val textReplaced = style.deletedMessages.lookOf(item) == DeletedMessages.TextReplaced
-    val canReply = !guest && onReply != null && item.canReply && !item.id.startsWith("local-") && !textReplaced
+    val canReply = !guest && onReply != null && style.deletedMessages.canAnswer(item)
     // Only a message Twitch confirmed has the id to pin or delete it by.
     val confirmed = !item.id.startsWith("local-") && !item.deleted
     val pinIcon = ImageVector.vectorResource(R.drawable.ic_push_pin)

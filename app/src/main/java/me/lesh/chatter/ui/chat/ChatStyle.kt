@@ -88,6 +88,8 @@ data class ChatStyle(
     val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
     /** What stands in for the text under [DeletedMessages.TextReplaced]. */
     val deletedText: String = "",
+    /** What TalkBack says touching a message does; null where messages are display only. */
+    val gestureLabels: GestureLabels? = null,
     /** What the rows are drawn on, under every row's tint: the chat, or a sheet's surface; see [over]. */
     val background: Color = Color.Unspecified,
     /**
@@ -108,6 +110,13 @@ fun DeletedMessages.lookOf(item: ChatItem): DeletedMessages? = when {
     this == DeletedMessages.Hidden -> DeletedMessages.StruckThrough
     else -> this
 }
+
+/**
+ * Whether [item] can be answered: not a notice, not the user's own message before Twitch confirmed
+ * it, and not one whose text a deletion took away, as the input would quote it.
+ */
+fun DeletedMessages.canAnswer(item: ChatItem): Boolean =
+    item.canReply && !item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && lookOf(item) != DeletedMessages.TextReplaced
 
 /**
  * This style with the links of a message that looks like [look]. A link's own color and decoration
@@ -150,6 +159,7 @@ fun rememberChatStyle(
     emoteFrameRate: Float = EmoteFrameRate.ACTIVE,
     hiddenEmotes: HiddenEmotes = HiddenEmotes.NONE,
     hiddenBadges: Set<String> = emptySet(),
+    gestureLabels: GestureLabels? = null,
 ): ChatStyle {
     val dark = isAppInDarkTheme()
     val colors = MaterialTheme.colorScheme
@@ -158,7 +168,7 @@ fun rememberChatStyle(
         settings.fontSize, settings.lineSpacing, settings.emoteSize, settings.timestamps, settings.nameStyle, settings.highlightColor,
         settings.alternateBackground, settings.messageDividers,
         settings.nameColors, settings.haptics, postCardStyle(settings),
-        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, dark, colors,
+        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, gestureLabels, dark, colors,
     ) {
         ChatStyle(
             fontSize = settings.fontSize,
@@ -201,6 +211,7 @@ fun rememberChatStyle(
             hiddenBadges = hiddenBadges,
             deletedMessages = settings.deletedMessages,
             deletedText = deletedText,
+            gestureLabels = gestureLabels,
             background = colors.background,
         )
     }
