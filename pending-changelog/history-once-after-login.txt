@@ -1,0 +1,1 @@
+patch: Load the latest messages only once after logging out and in again

@@ -21,6 +21,7 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.util.RateLimiter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,8 +100,9 @@ class ChatRepository(
     private val scope: CoroutineScope,
     /** See [IncomingMessages]. */
     onWrote: (userId: String, channelId: String) -> Unit,
+    /** Injected for tests. */
+    private val worker: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
 ) {
-    private val worker = Dispatchers.Default.limitedParallelism(1)
 
     /** The messages and how they reach the screen. */
     private val buffers = MessageBuffers(scope, worker, settings)
@@ -132,6 +134,8 @@ class ChatRepository(
     /** Per channel, when the next message of a viewer may go out; see [send]. */
     private val nextSendAt = HashMap<String, Long>()
     private val loadedChannels = HashSet<String>()
+    /** Whether the chat was connected since the start or the last [reset]; the next connection is then a reconnect. */
+    private var wasConnected = false
     private var joinedChannels: List<String> = emptyList()
 
     /**
@@ -318,7 +322,6 @@ class ChatRepository(
         }
 
         scope.launch(worker) {
-            var wasConnected = false
             var gapFill: Job? = null
             irc.state.collect { state ->
                 if (state != ConnectionState.Connected) {
@@ -556,6 +559,8 @@ class ChatRepository(
         historyMissing.clear()
         listLoads.clear()
         joinedChannels = emptyList()
+        // What comes after a logout is a first load, and nothing is missed in channels that start empty.
+        wasConnected = false
         _unreadMentions.value = emptyMap()
     }
 
