@@ -2,7 +2,9 @@ package me.lesh.chatter.service
 
 import android.app.ApplicationExitInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Which process ends the notification settings warn about. */
@@ -45,5 +47,28 @@ class BackgroundStopsTest {
     fun aForceStopIsTheUsersOwnDoing() {
         assertEquals(StopReason.UserRequest, BackgroundStops.reasonOf(ApplicationExitInfo.REASON_USER_REQUESTED))
         assertEquals(StopReason.UserRequest, BackgroundStops.reasonOf(ApplicationExitInfo.REASON_USER_STOPPED))
+    }
+
+    @Test
+    fun aStopByTheUserWhileListeningEndsIt() {
+        val exits = listOf(ProcessExit(at = 200, reason = ApplicationExitInfo.REASON_USER_REQUESTED, listening = true))
+        assertTrue(BackgroundStops.byUser(exits, since = 100))
+    }
+
+    @Test
+    fun anEarlierStopByTheUserNoLongerCountsOnceListeningBeganAgain() {
+        val exits = listOf(ProcessExit(at = 100, reason = ApplicationExitInfo.REASON_USER_REQUESTED, listening = true))
+        assertFalse(BackgroundStops.byUser(exits, since = 200))
+    }
+
+    @Test
+    fun anUpdateOrTheSystemIsNotTheUser() {
+        val exits = listOf(
+            ApplicationExitInfo.REASON_PACKAGE_UPDATED,
+            ApplicationExitInfo.REASON_LOW_MEMORY,
+            ApplicationExitInfo.REASON_SIGNALED,
+            ApplicationExitInfo.REASON_OTHER,
+        ).map { ProcessExit(at = 200, reason = it, listening = true) }
+        assertFalse(BackgroundStops.byUser(exits, since = 100))
     }
 }

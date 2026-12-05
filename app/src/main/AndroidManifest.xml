@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- To listen for mentions again after the phone restarted, see ListenAgainReceiver. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- For scanning the QR code of the token login, asked for when its camera is tapped, and for
          Camera in the input's menu, since Android refuses the camera app to an app that declares
          this permission without having it. -->
@@ -315,6 +317,16 @@
             android:name=".service.ScheduledSendReceiver"
             android:exported="false" />
 
+        <!-- Goes back to listening for mentions after the phone restarted or Chatter was updated. -->
+        <receiver
+            android:name=".service.ListenAgainReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- The menu entry of a link's tab that adds its site to the sites images are shown from. -->
         <receiver
             android:name=".service.AddImageHostReceiver"
@@ -331,7 +343,7 @@
             -->
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Holds the user's own Twitch chat session open (IRC over WebSocket) so that mentions and whispers addressed to them can be delivered as notifications the moment they arrive. Twitch publishes no push API for chat messages, so there is no FCM path to this data and the connection is the only source. The service is started by the user joining a channel, runs only while they have channels joined, and stops when they leave or log out. No other foregroundServiceType describes an interactive chat session: it is not media, location, data transfer, or device sync." />
+                android:value="Holds the user's own Twitch chat session open (IRC over WebSocket) so that mentions and whispers addressed to them can be delivered as notifications the moment they arrive. Twitch publishes no push API for chat messages, so there is no FCM path to this data and the connection is the only source. The service is started by the user joining a channel, runs only while they have channels joined, and stops when they leave, log out or disconnect. If it was running when the phone restarted or the app was updated, it starts again. No other foregroundServiceType describes an interactive chat session: it is not media, location, data transfer, or device sync." />
         </service>
 
         <!--

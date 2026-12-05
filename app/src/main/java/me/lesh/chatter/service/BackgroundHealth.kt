@@ -8,6 +8,7 @@ import android.app.ActivityManager
 import android.app.ActivityManager.RunningAppProcessInfo
 import android.app.ApplicationExitInfo
 import android.content.Context
+import android.os.Build
 import android.os.PowerManager
 import me.lesh.chatter.debug.AppLog
 import androidx.datastore.core.DataStore
@@ -19,6 +20,7 @@ import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +64,13 @@ object BackgroundStops {
             .maxByOrNull { it.at }
 
     /**
+     * Whether the user stopped a process that was listening after [since], e.g. with "Stop" under
+     * Android's active apps. The process just ends then, and Chatter is not told.
+     */
+    fun byUser(exits: List<ProcessExit>, since: Long): Boolean =
+        exits.any { it.at > since && it.listening && it.reason == ApplicationExitInfo.REASON_USER_REQUESTED }
+
+    /**
      * Null for ends that have nothing to do with battery or memory: the app exiting, a crash, an
      * ANR, an update, a revoked permission. The battery settings fix none of them.
      */
@@ -102,12 +111,20 @@ class BackgroundHealth(
         .map { p -> p[LAST_STOP]?.let { runCatching { AppJson.decodeFromString<BackgroundStop>(it) }.getOrNull() } }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** When listening began, null once it ended on purpose. A channel, so the last one is what is stored. */
+    private val listeningSince = Channel<Long?>(Channel.CONFLATED)
+
     private val _restrictions = MutableStateFlow(readRestrictions())
     val restrictions: StateFlow<BatteryRestrictions> = _restrictions
 
     /** Checks how previous processes ended; only possible once per process start. */
     fun start() {
         scope.launch(Dispatchers.IO) { runCatchingCancellable { lookBack() }.onFailure { AppLog.w(TAG, "Could not read exit reasons", it) } }
+        scope.launch {
+            for (since in listeningSince) {
+                store.edit { if (since != null) it[LISTENING_SINCE] = since else it.remove(LISTENING_SINCE) }
+            }
+        }
     }
 
     /** Reads the battery settings again, e.g. after the user returns from changing them. */
@@ -117,10 +134,23 @@ class BackgroundHealth(
 
     /**
      * Marks the process as listening or not. Android keeps the mark with the process and returns it
-     * with the exit reason, which [lookBack] reads on the next start.
+     * with the exit reason, which [lookBack] reads on the next start. [shouldListenAgain] needs it
+     * after a restart of the phone too, which leaves no exit reason, so it is stored as well.
      */
     fun setListening(listening: Boolean) {
         runCatching { activity.setProcessStateSummary(byteArrayOf(if (listening) 1 else 0)) }
+        listeningSince.trySend(if (listening) System.currentTimeMillis() else null)
+    }
+
+    /**
+     * Whether mentions were being listened for until the phone restarted or Chatter was updated:
+     * neither Chatter nor the user had ended it.
+     */
+    suspend fun shouldListenAgain(): Boolean {
+        val since = store.data.first()[LISTENING_SINCE] ?: return false
+        // Android 13 gives an update the same reason as a stop by the user.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+        return !BackgroundStops.byUser(recentExits().map(::processExit), since)
     }
 
     fun dismiss() {
@@ -132,16 +162,20 @@ class BackgroundHealth(
         val checked = store.data.first()[CHECKED_UNTIL] ?: 0L
         // Android keeps these for days; old ones say little about now.
         val after = maxOf(checked, now - MAX_AGE_MS)
-        val infos = activity.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXITS)
+        val infos = recentExits()
         // Oldest first, and only those not told before: why earlier runs ended explains gaps in the log.
         infos.filter { it.timestamp > checked }.sortedBy { it.timestamp }.forEach { AppLog.i(TAG, describeExit(it)) }
-        val exits = infos.map { ProcessExit(it.timestamp, it.reason, wasListening(it)) }
+        val exits = infos.map(::processExit)
         val stop = BackgroundStops.latest(exits, after)
         store.edit { p ->
             p[CHECKED_UNTIL] = maxOf(checked, exits.maxOfOrNull { it.at } ?: 0L)
             if (stop != null) p[LAST_STOP] = AppJson.encodeToString(BackgroundStop.serializer(), stop)
         }
     }
+
+    private fun recentExits() = activity.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXITS)
+
+    private fun processExit(exit: ApplicationExitInfo) = ProcessExit(exit.timestamp, exit.reason, wasListening(exit))
 
     private fun describeExit(exit: ApplicationExitInfo): String {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -197,5 +231,6 @@ class BackgroundHealth(
         const val MAX_AGE_MS = 7 * 24 * 60 * 60_000L
         val LAST_STOP = stringPreferencesKey("last_background_stop")
         val CHECKED_UNTIL = longPreferencesKey("exits_checked_until")
+        val LISTENING_SINCE = longPreferencesKey("listening_since")
     }
 }

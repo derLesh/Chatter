@@ -33,6 +33,9 @@ import kotlinx.coroutines.launch
  */
 class ChatService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** False when Android did not let the service start. */
+    private var listening = false
+
     private val container get() = (application as ChatterApp).container
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -59,6 +62,7 @@ class ChatService : Service() {
 
         AppLog.i(TAG, "Listening in the background")
         container.notifier.clearNotListening()
+        listening = true
         container.backgroundHealth.setListening(true)
         container.connect()
 
@@ -143,8 +147,9 @@ class ChatService : Service() {
         // and a minute of mentions are not saved yet.
         container.stats.saveNow()
         container.inbox.saveNow()
-        // Stopped on purpose: later process ends cost no mentions.
-        container.backgroundHealth.setListening(false)
+        // Stopped on purpose: later process ends cost no mentions. A service that could not start
+        // was not, so the next restart of the phone tries again.
+        if (listening) container.backgroundHealth.setListening(false)
         scope.cancel()
         super.onDestroy()
     }
@@ -189,13 +194,17 @@ class ChatService : Service() {
         /** At most one notification update and one vibration per channel this often. */
         private const val MENTION_BURST_MS = 1_000L
 
-        /** Must be called while the app is in the foreground. */
-        fun start(context: Context) {
+        /**
+         * False when Android refused. It only allows this while the app is in the foreground, and
+         * for a moment after the broadcasts [ListenAgainReceiver] gets.
+         */
+        fun start(context: Context): Boolean =
             try {
                 ContextCompat.startForegroundService(context, Intent(context, ChatService::class.java))
+                true
             } catch (e: Exception) {
                 AppLog.w(TAG, "Could not start service: ${e.message}")
+                false
             }
-        }
     }
 }
