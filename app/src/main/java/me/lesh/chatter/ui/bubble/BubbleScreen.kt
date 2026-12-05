@@ -50,6 +50,7 @@ import me.lesh.chatter.ui.chat.EmoteCardSheet
 import me.lesh.chatter.ui.chat.EmoteTap
 import me.lesh.chatter.ui.ChannelEmotePicker
 import me.lesh.chatter.ui.chat.InputBar
+import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
@@ -82,7 +83,10 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
     // Same as the chat screen: either saver stills emotes and stops linked images.
     val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
     val saveData by vm.saveData.collectAsStateWithLifecycle()
-    val style = rememberChatStyle(settings, nicknames, rewardNames, powerSave, saveData, hiddenEmotes = hiddenEmotes, hiddenBadges = hiddenBadges)
+    val style = rememberChatStyle(
+        settings, nicknames, rewardNames, powerSave, saveData, hiddenEmotes = hiddenEmotes, hiddenBadges = hiddenBadges,
+        gestureLabels = rememberAnswerGestureLabels(canAnswer = !settings.readOnly),
+    )
     val loader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
     var emoteCard by remember { mutableStateOf<EmoteTap?>(null) }
     val jump by vm.requestedMessage.collectAsStateWithLifecycle()

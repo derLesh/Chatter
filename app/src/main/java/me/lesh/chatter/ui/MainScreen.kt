@@ -94,6 +94,7 @@ import me.lesh.chatter.ui.chat.PinnedBar
 import me.lesh.chatter.ui.chat.SendLater
 import me.lesh.chatter.ui.chat.SharedEmotes
 import me.lesh.chatter.ui.chat.noteTouches
+import me.lesh.chatter.ui.chat.rememberChatGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.chat.rememberEmoteFrameRate
 import me.lesh.chatter.ui.chat.screenOnWhileChatMoves
@@ -196,7 +197,10 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     // An idle chat next to a stream keeps animating, at a lower frame rate.
     val activity = remember { ChatActivity() }
     val emoteFrameRate = rememberEmoteFrameRate(activity, settings.slowIdleEmotes)
-    val style = rememberChatStyle(settings, nicknames, rewardNames, powerSave, saveData, emoteFrameRate, hiddenEmotes, hiddenBadges)
+    val style = rememberChatStyle(
+        settings, nicknames, rewardNames, powerSave, saveData, emoteFrameRate, hiddenEmotes, hiddenBadges,
+        rememberChatGestureLabels(settings, guest),
+    )
     // Only while this screen is in front: the bubble draws the same shared emotes, and the main
     // window being idle should not slow them there.
     LifecycleStartEffect(emoteFrameRate) {

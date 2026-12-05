@@ -31,6 +31,7 @@ import me.lesh.chatter.ui.chat.NicknameSheet
 import me.lesh.chatter.ui.chat.NoteSheet
 import me.lesh.chatter.ui.chat.ThreadSheet
 import me.lesh.chatter.ui.chat.UserCardSheet
+import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.withoutAttachments
 import kotlinx.coroutines.launch
 
@@ -128,6 +129,7 @@ fun ChatSheets(
     }
     vm.catchUp?.let { CatchUpSheet(it, onDismiss = vm::closeCatchUp) }
     sheets.threadOf?.let { opened ->
+        val answerLabels = rememberAnswerGestureLabels(canAnswer = !guest && !settings.readOnly)
         // After an answer is sent, the next one goes to the last answered message, in the same
         // conversation.
         var target by remember(opened) { mutableStateOf(opened) }
@@ -139,7 +141,7 @@ fun ChatSheets(
             following = if (guest) null else remember(followed, threadId) { vm.isFollowingThread(threadId) },
             onFollow = { vm.followThread(threadId, it) },
             messages = remember(opened.channel) { vm.chat(opened.channel) },
-            style = style,
+            style = remember(style, answerLabels) { style.copy(gestureLabels = answerLabels) },
             imageLoader = loader,
             partners = partnerMarks,
             onAnswer = { if (vm.startReply(it)) target = it },
