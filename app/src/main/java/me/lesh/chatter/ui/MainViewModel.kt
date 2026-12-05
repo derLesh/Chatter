@@ -1448,14 +1448,16 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** Keeps the pin of [channel] current while the caller runs it, e.g. while it is on screen. */
     suspend fun followPin(channel: String) = c.chat.pins.follow(channel)
 
-    fun timeoutUser(item: ChatItem, seconds: Int = 600) {
+    /** [reason] is shown to the chatter; null gives none. */
+    fun timeoutUser(item: ChatItem, seconds: Int = 600, reason: String? = null) {
         val login = item.login ?: return
-        moderateWithUndo(item, ChatCommand.Timeout(login, seconds, null))
+        moderateWithUndo(item, ChatCommand.Timeout(login, seconds, reason))
     }
 
-    fun banUser(item: ChatItem) {
+    /** [reason] is shown to the chatter; null gives none. */
+    fun banUser(item: ChatItem, reason: String? = null) {
         val login = item.login ?: return
-        moderateWithUndo(item, ChatCommand.Ban(login, null))
+        moderateWithUndo(item, ChatCommand.Ban(login, reason))
     }
 
     /** Runs [command] on the author of [item] and, once Twitch took it, offers to take it back. */

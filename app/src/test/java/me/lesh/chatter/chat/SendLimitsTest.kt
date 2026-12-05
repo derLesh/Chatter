@@ -13,6 +13,13 @@ class SendLimitsTest {
     }
 
     @Test
+    fun cuttingKeepsAnEmojiWholeAtTheLimit() {
+        val text = "a".repeat(SendLimits.MAX_LENGTH - 1) + "😡😡"
+        assertEquals("a".repeat(SendLimits.MAX_LENGTH - 1) + "😡", SendLimits.cut(text))
+        assertEquals("short", SendLimits.cut("short"))
+    }
+
+    @Test
     fun slowModeHoldsBackViewersOnly() {
         val slow = RoomState(slow = 30)
         assertEquals(30, SendLimits.slowSeconds(slow, ChatRole.Viewer))

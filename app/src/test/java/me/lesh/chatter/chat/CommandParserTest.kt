@@ -67,5 +67,19 @@ class CommandParserTest {
         assertEquals(86_400, CommandParser.parseDuration("1d"))
         assertNull(CommandParser.parseDuration("10x"))
         assertNull(CommandParser.parseDuration("-5"))
+        assertNull(CommandParser.parseDuration("99999999999999999w"))
+    }
+
+    @Test
+    fun timeoutLengthsFromTheUserCard() {
+        assertEquals(1_800, CommandParser.parseTimeoutLength("30"))
+        assertEquals(259_200, CommandParser.parseTimeoutLength(" 3D "))
+        assertEquals(CommandParser.MAX_TIMEOUT_SECONDS, CommandParser.parseTimeoutLength("2w"))
+        // Too long stays a length, so the card can say so instead of calling it invalid.
+        assertEquals(1_814_400, CommandParser.parseTimeoutLength("3w"))
+        assertNull(CommandParser.parseTimeoutLength("0m"))
+        assertNull(CommandParser.parseTimeoutLength(""))
+        assertNull(CommandParser.parseTimeoutLength("2 h"))
+        assertEquals(7_200, CommandParser.parseTimeoutLength("00000002h"))
     }
 }

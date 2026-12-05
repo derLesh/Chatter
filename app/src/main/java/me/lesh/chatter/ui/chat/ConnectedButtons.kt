@@ -2,6 +2,7 @@ package me.lesh.chatter.ui.chat
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.ButtonDefaults
@@ -33,19 +35,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 
 /**
  * One button in a [ConnectedButtons] row; [icon] is left out where the label says enough. With
- * [choices] the button shows a ▾ and opens them instead of doing [onClick].
+ * [choices] the button shows a ▾ and opens them instead of doing [onClick]. With [iconOnly] only
+ * [icon] shows, [label] is what TalkBack reads, and the button keeps a fixed width while the others
+ * share the rest of the row.
  */
 internal class ButtonAction(
     val label: Int,
     val icon: ImageVector? = null,
     val danger: Boolean = false,
     val choices: List<ButtonChoice> = emptyList(),
+    val iconOnly: Boolean = false,
     val onClick: () -> Unit = {},
 )
 
@@ -77,7 +86,8 @@ internal fun ConnectedButtons(
                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
             }
             val shapes = joined?.let { ButtonShapes(it.shape, it.pressedShape) } ?: ButtonDefaults.shapes()
-            val size = Modifier.weight(1f).heightIn(min = minHeight(compact))
+            val width = if (action.iconOnly) Modifier.width(ICON_ONLY_WIDTH) else Modifier.weight(1f)
+            val size = width.heightIn(min = minHeight(compact))
             if (action.choices.isNotEmpty()) {
                 ChoicesButton(action, shapes, tonal, compact, size)
             } else {
@@ -148,17 +158,45 @@ private fun ChoicesButton(action: ButtonAction, shapes: ButtonShapes, tonal: Boo
 
 @Composable
 private fun ButtonContent(action: ButtonAction, compact: Boolean) {
+    if (action.iconOnly && action.icon != null) {
+        Icon(action.icon, contentDescription = stringResource(action.label), modifier = Modifier.size(if (compact) 18.dp else 20.dp))
+        return
+    }
     action.icon?.let {
         Icon(it, contentDescription = null, modifier = Modifier.size(if (compact) 16.dp else 18.dp))
         Spacer(Modifier.width(6.dp))
     }
-    Text(
-        stringResource(action.label),
-        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    val style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
+    val label = stringResource(action.label)
+    // In dp, so a label can still shrink to fit under the largest system text size.
+    val minSize = with(LocalDensity.current) { MIN_LABEL_SIZE.toSp() }
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        // With large text on a small phone, "10 Min." would turn into "10 …": first the label shrinks,
+        // and where even that is too wide it takes a second line, so "1 Min." never reads like "1 Tag".
+        val fitsOnOneLine = remember(label, style, minSize, constraints.maxWidth) {
+            !measurer.measure(
+                label,
+                style.copy(fontSize = minSize),
+                maxLines = 1,
+                constraints = Constraints(maxWidth = constraints.maxWidth),
+            ).hasVisualOverflow
+        }
+        Text(
+            label,
+            style = style,
+            textAlign = TextAlign.Center,
+            maxLines = if (fitsOnOneLine) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = minSize, maxFontSize = style.fontSize),
+        )
+    }
 }
+
+private val MIN_LABEL_SIZE = 11.dp
+
+/** Wide enough to hit with a thumb, narrow enough to leave the labelled buttons their room. */
+private val ICON_ONLY_WIDTH = 56.dp
 
 private fun minHeight(compact: Boolean) = if (compact) 32.dp else 40.dp
 

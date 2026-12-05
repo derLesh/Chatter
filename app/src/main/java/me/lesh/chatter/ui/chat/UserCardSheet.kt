@@ -1,10 +1,12 @@
 package me.lesh.chatter.ui.chat
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,8 +25,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
@@ -36,6 +40,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -61,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +84,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -119,8 +129,9 @@ private val AVATAR_RING = 4.dp
 private val AVATAR_OVERLAP = 20.dp
 
 /**
- * The least the tabs below the header take. They grow to fit the tapped message, never shrink while
- * the card is open, and are the same for every tab, so switching does not make the sheet jump.
+ * The least the tabs below the header take. They grow to fit the tapped message on the message and
+ * the moderate tab, never shrink while the card is open, and are the same for every tab, so
+ * switching back and forth does not make the sheet jump.
  */
 private val MIN_TAB_PAGE_HEIGHT = 240.dp
 
@@ -171,9 +182,9 @@ fun UserCardSheet(
     /** Whether the message is kept under Inbox → Saved, which [onSave] changes; null where it cannot be. */
     saved: Boolean?,
     onSave: (Boolean) -> Unit,
-    /** Seconds; see [TIMEOUTS]. */
-    onTimeout: (Int) -> Unit,
-    onBan: () -> Unit,
+    /** Seconds, from [TIMEOUTS] or typed in [TimeoutSheet]; the reason is null when none was given. */
+    onTimeout: (seconds: Int, reason: String?) -> Unit,
+    onBan: (reason: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     // Keyed by the author, not the message: opening another of their messages from the history
@@ -183,9 +194,12 @@ fun UserCardSheet(
     var user by remember(author) { mutableStateOf<HelixUser?>(null) }
     var reporting by remember(item.id) { mutableStateOf(false) }
     var avatarOpen by remember(item.id) { mutableStateOf(false) }
+    var askingTimeout by remember(item.id) { mutableStateOf(false) }
+    var askingBan by remember(item.id) { mutableStateOf(false) }
     var profileWaited by remember(author) { mutableStateOf(false) }
     // Height of the message tab's content in px, the largest of the messages opened on this card.
     var messageHeight by remember(author) { mutableIntStateOf(0) }
+    var moderateHeight by remember(author) { mutableIntStateOf(0) }
     LaunchedEffect(author) { recent = recentMessages() }
     LaunchedEffect(author) {
         // Bio and partner status make the header taller; opened without them, the sheet would
@@ -321,13 +335,17 @@ fun UserCardSheet(
             val scope = rememberCoroutineScope()
             // A message opened from the history is shown on its own tab.
             LaunchedEffect(item.id) { if (pager.currentPage != 0) pager.animateScrollToPage(0) }
+            // Per message, so one picked from the history starts at its quote, not where the last was scrolled.
+            val moderateScroll = rememberSaveable(item.id, saver = ScrollState.Saver) { ScrollState(0) }
             IconTabs(
                 tabs.map { IconTab(stringResource(it.label), it.icon, recent?.size?.takeIf { _ -> it == CardTab.History }) },
                 pager.currentPage,
                 onPick = { scope.launch { pager.animateScrollToPage(it) } },
                 modifier = Modifier.padding(top = 12.dp),
             )
-            val pageHeight = maxOf(MIN_TAB_PAGE_HEIGHT, with(LocalDensity.current) { messageHeight.toDp() })
+            val pageHeight = maxOf(MIN_TAB_PAGE_HEIGHT, with(LocalDensity.current) { maxOf(messageHeight, moderateHeight).toDp() })
+            // Only the visible tab is laid out, so nothing out of sight loads images or animates. A
+            // moderate tab taller than the message tab grows the tabs once, when it first shows.
             HorizontalPager(pager, Modifier.fillMaxWidth().height(pageHeight), verticalAlignment = Alignment.Top) { page ->
                 when (tabs[page]) {
                     CardTab.Message -> MessagePage(
@@ -338,10 +356,19 @@ fun UserCardSheet(
                             .padding(top = 8.dp, bottom = 16.dp),
                     )
                     CardTab.Moderate -> ModeratePage(
+                        message = { QuotedMessage(item, style, imageLoader) },
                         canDelete = confirmed,
                         onDelete = { onDelete(); onDismiss() },
-                        onTimeout = { onTimeout(it); onDismiss() },
-                        onBan = { onBan(); onDismiss() },
+                        onTimeout = { onTimeout(it, null); onDismiss() },
+                        onCustomTimeout = { askingTimeout = true },
+                        onBan = { onBan(null); onDismiss() },
+                        onBanWithReason = { askingBan = true },
+                        // Scrolls where the window is too low for the whole tab, e.g. in split screen;
+                        // the size is the content's, measured inside the scroll.
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(moderateScroll)
+                            .onSizeChanged { moderateHeight = maxOf(moderateHeight, it.height) },
                     )
                     CardTab.History -> {
                         val messages = recent.orEmpty()
@@ -390,6 +417,26 @@ fun UserCardSheet(
         }
     }
 
+    if (askingTimeout) {
+        TimeoutSheet(
+            item = item,
+            style = style,
+            imageLoader = imageLoader,
+            onTimeout = { seconds, reason -> onTimeout(seconds, reason); onDismiss() },
+            onDismiss = { askingTimeout = false },
+        )
+    }
+
+    if (askingBan) {
+        BanSheet(
+            item = item,
+            style = style,
+            imageLoader = imageLoader,
+            onBan = { reason -> onBan(reason); onDismiss() },
+            onDismiss = { askingBan = false },
+        )
+    }
+
     if (reporting) {
         val login = item.login.orEmpty()
         ReportSheet(
@@ -404,15 +451,27 @@ fun UserCardSheet(
 }
 
 /**
- * What a mod can do to the author: the timeout lengths below a heading of their own, one tap
- * each, then deleting the message and banning, the ban in the error colours. The heading sits close
- * to the lengths and apart from the rest, so they read as the timeout's.
+ * What a mod can do to the author, below the [message] it is about: the timeout lengths under a
+ * heading of their own, one tap each, and a + for a length and reason of one's own; then deleting
+ * the message and banning, the ban in the error colours. Ban is a split button: the large part bans
+ * at once, the pen beside it asks for a reason first. The heading sits close to the lengths and
+ * apart from the rest, so they read as the timeout's.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ModeratePage(canDelete: Boolean, onDelete: () -> Unit, onTimeout: (Int) -> Unit, onBan: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
+internal fun ModeratePage(
+    message: @Composable () -> Unit,
+    canDelete: Boolean,
+    onDelete: () -> Unit,
+    onTimeout: (Int) -> Unit,
+    onCustomTimeout: () -> Unit,
+    onBan: () -> Unit,
+    onBanWithReason: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)) {
+        message()
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 16.dp)) {
             Icon(
                 ImageVector.vectorResource(R.drawable.ic_timer),
                 contentDescription = null,
@@ -423,31 +482,70 @@ private fun ModeratePage(canDelete: Boolean, onDelete: () -> Unit, onTimeout: (I
             Text(stringResource(R.string.action_timeout), style = MaterialTheme.typography.titleMedium)
         }
         ConnectedButtons(
-            TIMEOUTS.map { (label, seconds) -> ButtonAction(label) { onTimeout(seconds) } },
+            TIMEOUTS.map { (label, seconds) -> ButtonAction(label) { onTimeout(seconds) } } +
+                ButtonAction(R.string.timeout_custom, Icons.Default.Add, iconOnly = true, onClick = onCustomTimeout),
             tonal = true,
             modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
         )
+        // Less side padding than a button's default, so lock and "Bannen" still fit beside the pen
+        // on a 360 dp phone with larger text.
+        val padding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val size = Modifier.weight(1f).heightIn(min = 56.dp)
             if (canDelete) {
-                FilledTonalButton(onClick = onDelete, shapes = ButtonDefaults.shapes(), modifier = size) {
+                // "Nachricht löschen" does not fit half the row; the message is right above, and
+                // TalkBack still reads the full name.
+                val deleteDescription = stringResource(R.string.user_card_delete_message)
+                FilledTonalButton(
+                    onClick = onDelete,
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = padding,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 56.dp)
+                        .semantics { contentDescription = deleteDescription },
+                ) {
                     Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.user_card_delete_message), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        stringResource(R.string.user_card_delete),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
                 }
             }
-            Button(
-                onClick = onBan,
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ),
-                modifier = size,
-            ) {
-                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.action_ban), maxLines = 1)
+            val banColors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            // More of the row than Delete, which has no pen beside it.
+            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween), modifier = Modifier.weight(1.25f)) {
+                val leading = ButtonGroupDefaults.connectedLeadingButtonShapes()
+                val trailing = ButtonGroupDefaults.connectedTrailingButtonShapes()
+                Button(
+                    onClick = onBan,
+                    shapes = ButtonShapes(leading.shape, leading.pressedShape),
+                    colors = banColors,
+                    contentPadding = padding,
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) {
+                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_ban), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    onClick = onBanWithReason,
+                    shapes = ButtonShapes(trailing.shape, trailing.pressedShape),
+                    colors = banColors,
+                    contentPadding = padding,
+                    modifier = Modifier.heightIn(min = 56.dp),
+                ) {
+                    Icon(
+                        ImageVector.vectorResource(R.drawable.ic_edit_note),
+                        contentDescription = stringResource(R.string.ban_with_reason),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }

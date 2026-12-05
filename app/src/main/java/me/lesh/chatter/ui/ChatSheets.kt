@@ -122,8 +122,8 @@ fun ChatSheets(
             // A guest has no inbox to find it in.
             saved = if (guest) null else remember(savedMessages, item.id) { savedMessages.any { it.id == item.id } },
             onSave = { keep -> if (keep) vm.saveMessage(item) else vm.unsaveMessage(item.id) },
-            onTimeout = { vm.timeoutUser(item, it) },
-            onBan = { vm.banUser(item) },
+            onTimeout = { seconds, reason -> vm.timeoutUser(item, seconds, reason) },
+            onBan = { reason -> vm.banUser(item, reason) },
             onDismiss = { sheets.actionItem = null },
         )
     }
