@@ -133,4 +133,62 @@ class ModLogTest {
         log.fromEventSub("forsen", "Mod", ModAction.Mode(ModAction.ChatModeKind.Slow, on = true, value = 30))
         assertEquals(listOf("Mod unbanned Viewer"), shown())
     }
+
+    private val deletion = ModAction.Delete(viewer, "m1", "hi")
+
+    private fun message(id: String) =
+        ChatItem(id = id, channel = "forsen", kind = MessageKind.Chat, timestamp = clock, login = "viewer", text = "hi $id")
+
+    /** Every row of the chat as its text, whether it is deleted, and by whom. */
+    private fun marks(body: (shown: () -> List<Triple<String, Boolean, String?>>) -> Unit) = runTest(dispatcher) {
+        buffers.open("forsen")
+        val watcher = launch { buffers.messages("forsen").collect {} }
+        body {
+            advanceUntilIdle()
+            buffers.messages("forsen").value.map { Triple(it.text, it.deleted, it.deletedBy) }
+        }
+        watcher.cancel()
+    }
+
+    @Test
+    fun eventSubNamesTheModOnAMessageIrcStruckThrough() = marks { shown ->
+        buffers.add(message("m1"))
+        log.deletedFromIrc("forsen", "m1")
+        log.fromEventSub("forsen", "Mod", deletion)
+        assertEquals(listOf(Triple("hi m1", true, "Mod")), shown())
+    }
+
+    @Test
+    fun ircChangesNothingWhenEventSubWasFirst() = marks { shown ->
+        buffers.add(message("m1"))
+        log.fromEventSub("forsen", "Mod", deletion)
+        log.deletedFromIrc("forsen", "m1")
+        assertEquals(listOf(Triple("hi m1", true, "Mod")), shown())
+    }
+
+    @Test
+    fun aDeletionBeforeItsMessageArrivedIsNamedWhenIrcCatchesUp() = marks { shown ->
+        log.fromEventSub("forsen", "Mod", deletion)
+        buffers.add(message("m1"))
+        buffers.add(message("m2"))
+        log.deletedFromIrc("forsen", "m2")
+        log.deletedFromIrc("forsen", "m1")
+        assertEquals(listOf(Triple("hi m1", true, "Mod"), Triple("hi m2", true, null)), shown())
+    }
+
+    @Test
+    fun withoutEventSubIrcStrikesItThroughUnnamed() = marks { shown ->
+        buffers.add(message("m1"))
+        log.deletedFromIrc("forsen", "m1")
+        assertEquals(listOf(Triple("hi m1", true, null)), shown())
+    }
+
+    @Test
+    fun aLateCatchUpIsNotNamed() = marks { shown ->
+        log.fromEventSub("forsen", "Mod", deletion)
+        clock += 60_000
+        buffers.add(message("m1"))
+        log.deletedFromIrc("forsen", "m1")
+        assertEquals(listOf(Triple("hi m1", true, null)), shown())
+    }
 }

@@ -88,6 +88,10 @@ data class ChatStyle(
     val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
     /** What stands in for the text under [DeletedMessages.TextReplaced]. */
     val deletedText: String = "",
+    /** [deletedText] with the mod who deleted it, `%1$s`. */
+    val deletedByText: String = "",
+    /** After the text of a message that is still shown, the mod who deleted it, `%1$s`. */
+    val deletedByNote: String = "",
     /** What TalkBack says touching a message does; null where messages are display only. */
     val gestureLabels: GestureLabels? = null,
     /** What the rows are drawn on, under every row's tint: the chat, or a sheet's surface; see [over]. */
@@ -164,11 +168,13 @@ fun rememberChatStyle(
     val dark = isAppInDarkTheme()
     val colors = MaterialTheme.colorScheme
     val deletedText = stringResource(R.string.message_deleted)
+    val deletedByText = stringResource(R.string.message_deleted_by)
+    val deletedByNote = stringResource(R.string.message_deleted_by_note)
     return remember(
         settings.fontSize, settings.lineSpacing, settings.emoteSize, settings.timestamps, settings.nameStyle, settings.highlightColor,
         settings.alternateBackground, settings.messageDividers,
         settings.nameColors, settings.haptics, postCardStyle(settings),
-        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, gestureLabels, dark, colors,
+        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, deletedByText, deletedByNote, gestureLabels, dark, colors,
     ) {
         ChatStyle(
             fontSize = settings.fontSize,
@@ -211,6 +217,8 @@ fun rememberChatStyle(
             hiddenBadges = hiddenBadges,
             deletedMessages = settings.deletedMessages,
             deletedText = deletedText,
+            deletedByText = deletedByText,
+            deletedByNote = deletedByNote,
             gestureLabels = gestureLabels,
             background = colors.background,
         )

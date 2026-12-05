@@ -68,7 +68,7 @@ class MissedMessagesTest {
         merge = { channel, lines ->
             missedFrom = missedFrom(channel)
             val history = HistoryLines(lines)
-            buffers.markDeleted(channel, history::deletes)
+            buffers.markDeleted(channel, predicate = history::deletes)
             buffers.merge(channel, buffers.neverIn(channel, history.items { build(it, historical = true) }))
         },
     )

@@ -20,7 +20,7 @@ object EventSubPlan {
     ): List<EventSubSubscription> {
         fun allows(scope: String) = TwitchScopes.allows(scopes, scope)
         val autoMod = allows(AUTOMOD_SCOPE)
-        val modLog = MOD_LOG_SCOPES.all(::allows)
+        val modLog = readsModeration(scopes)
         return buildList {
             for (channelId in moderated) {
                 val asMod = mapOf("broadcaster_user_id" to channelId, "moderator_user_id" to userId)
@@ -56,6 +56,9 @@ object EventSubPlan {
 
     /** Twitch allows ten subscriptions that need no scope; this leaves room for another phone. */
     const val MAX_TITLE_CHANNELS = 5
+
+    /** Whether a token with [scopes] may subscribe to `channel.moderate`, which names the mod behind each action. */
+    fun readsModeration(scopes: Set<String>?): Boolean = MOD_LOG_SCOPES.all { TwitchScopes.allows(scopes, it) }
 
     /** `channel.moderate` reports every kind of action, so Twitch wants a scope to read each. */
     private val MOD_LOG_SCOPES = listOf(

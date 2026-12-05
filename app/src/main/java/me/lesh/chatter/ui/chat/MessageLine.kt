@@ -151,7 +151,9 @@ internal fun buildLine(
         nameEnd = length
         if (textReplaced) {
             append(": ")
-            withStyle(SpanStyle(color = style.secondaryText, fontStyle = FontStyle.Italic)) { append(style.deletedText) }
+            withStyle(SpanStyle(color = style.secondaryText, fontStyle = FontStyle.Italic)) {
+                append(item.deletedBy?.let { style.deletedByText.format(it) } ?: style.deletedText)
+            }
             return@buildAnnotatedString
         }
         append(if (isAction) " " else ": ")
@@ -163,6 +165,13 @@ internal fun buildLine(
         )
         val giantAt = if (item.powerUp == PowerUp.GiantEmote && SpecialMessage.GiantEmote in style.specialMessages) segments.indexOfLast { it is Segment.EmoteSeg } else -1
         withStyle(body) { appendSegments(segments, inline, style.withLinksFor(deletedLook), item.channel, giantAt, selectable) }
+        // Outside the body's style, so the name is not struck through with the text.
+        item.deletedBy?.takeIf { deletedLook != null }?.let { mod ->
+            append(' ')
+            withStyle(SpanStyle(color = style.secondaryText, fontStyle = FontStyle.Italic, fontSize = (style.fontSize - 2).sp)) {
+                append(style.deletedByNote.format(mod))
+            }
+        }
         if (grayedOut) addStyle(SpanStyle(color = style.secondaryText), 0, length)
     }
     // Without its place a name gets no paint, which would not be gray.

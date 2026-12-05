@@ -39,6 +39,8 @@ class DeletedLineTest {
         gifs = true,
         deletedMessages = look,
         deletedText = "Message deleted",
+        deletedByText = "Message deleted by %1${'$'}s",
+        deletedByNote = "(deleted by %1${'$'}s)",
     )
 
     private val message = ChatItem(
@@ -95,6 +97,18 @@ class DeletedLineTest {
         }
         assertEquals(TextDecoration.Underline + TextDecoration.LineThrough, decoration(withLink))
         assertEquals(TextDecoration.Underline, decoration(withLink.copy(deleted = false)))
+    }
+
+    @Test
+    fun theModWhoDeletedItIsNamedInEveryLook() {
+        val named = message.copy(deletedBy = "Mod")
+        assertEquals("Subscriber Bob: Message deleted by Mod", line(DeletedMessages.TextReplaced, named).text.text)
+        listOf(DeletedMessages.StruckThrough, DeletedMessages.GrayedOut, DeletedMessages.Hidden).forEach { look ->
+            val text = line(look, named).text
+            assertTrue(look.name, text.text.endsWith(" (deleted by Mod)"))
+            val note = text.text.indexOf("(deleted")
+            assertFalse("the name is not struck through", text.spanStyles.any { it.start <= note && it.end > note && it.item.textDecoration == TextDecoration.LineThrough })
+        }
     }
 
     @Test

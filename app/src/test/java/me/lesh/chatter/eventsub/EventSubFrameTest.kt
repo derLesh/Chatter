@@ -154,9 +154,18 @@ class EventSubFrameTest {
     }
 
     @Test
-    fun deletesAndSharedChatActionsAreLeftToIrc() {
-        assertNull(moderation("delete", ""","delete":{"user_id":"2","user_login":"viewer","user_name":"Viewer","message_id":"x","message_body":"hi"}"""))
+    fun aDeleteNamesTheMessageAndWhoseItWas() {
+        assertEquals(
+            EventSubEvent.Moderation("1", "Mod", ModAction.Delete(ModTarget("viewer", "Viewer"), "x", "hi")),
+            moderation("delete", ""","delete":{"user_id":"2","user_login":"viewer","user_name":"Viewer","message_id":"x","message_body":"hi"}"""),
+        )
+        assertNull("no message to mark", moderation("delete", ""","delete":{"user_id":"2","user_login":"viewer","user_name":"Viewer","message_id":""}"""))
+    }
+
+    @Test
+    fun sharedChatActionsBelongToTheirOwnChat() {
         assertNull(moderation("shared_chat_ban"))
+        assertNull(moderation("shared_chat_delete", ""","shared_chat_delete":{"user_id":"2","user_login":"viewer","user_name":"Viewer","message_id":"x","message_body":"hi"}"""))
     }
 
     @Test

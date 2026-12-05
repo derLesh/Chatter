@@ -189,6 +189,8 @@ data class ChatItem(
     val isOwn: Boolean = false,
     val reply: ReplyInfo? = null,
     val deleted: Boolean = false,
+    /** The display name of the mod who deleted it, where EventSub said so; see [ModLog]. */
+    val deletedBy: String? = null,
     val historical: Boolean = false,
     /**
      * Every other message in a channel, fixed when added. Stored on the item so the pattern does
