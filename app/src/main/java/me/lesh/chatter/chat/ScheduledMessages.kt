@@ -86,7 +86,8 @@ class PreferencesScheduledStore(private val store: DataStore<Preferences>) : Sch
 class ScheduledMessages(
     private val store: ScheduledStore,
     private val scope: CoroutineScope,
-    private val deliver: suspend (ScheduledMessage) -> SendResult,
+    /** Sends one message, waiting at most [maxWaitMs] for the login and the channel. */
+    private val deliver: suspend (ScheduledMessage, maxWaitMs: Long) -> SendResult,
     private val alarm: (wakeAt: Long?) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -103,8 +104,11 @@ class ScheduledMessages(
     private val wakeUps = MutableStateFlow(0)
     private val sending = Mutex()
 
-    /** Messages sent in the last moments by their id, and when, in case Twitch refuses one. */
-    private val justSent = HashMap<String, Pair<ScheduledMessage, Long>>()
+    /** [sentAt] is null while it goes out. */
+    private class Outgoing(val message: ScheduledMessage, val sentAt: Long?)
+
+    /** Messages going out or sent in the last moments by their id, in case Twitch refuses one. */
+    private val refusable = HashMap<String, Outgoing>()
 
     fun start() {
         scope.launch {
@@ -155,15 +159,20 @@ class ScheduledMessages(
         }
         due.sortedBy { it.sendAt }.forEach { message ->
             // Hours late, e.g. after the phone was off, it would no longer fit the chat.
-            val result = if (at - message.sendAt > MISSED_AFTER_MS) null else deliver(message)
-            if (result == SendResult.Ok) {
-                store.update { all -> all.filterNot { it.id == message.id } }
-                synchronized(justSent) {
+            if (at - message.sendAt > MISSED_AFTER_MS) return@forEach fail(message)
+            // Before it goes out: Twitch can refuse it while the list is still being written.
+            synchronized(refusable) { refusable[message.id] = Outgoing(message, sentAt = null) }
+            val waited = (now() - at).coerceAtLeast(0)
+            if (deliver(message, (MAX_WAIT_MS - waited).coerceAtLeast(0)) == SendResult.Ok) {
+                synchronized(refusable) {
                     val sentAt = now()
-                    justSent.values.removeAll { (_, at) -> sentAt - at > REFUSAL_WINDOW_MS }
-                    justSent[message.id] = message to sentAt
+                    refusable.values.removeAll { it.sentAt != null && sentAt - it.sentAt > REFUSAL_WINDOW_MS }
+                    refusable.computeIfPresent(message.id) { _, _ -> Outgoing(message, sentAt) }
                 }
+                // One refused already is no longer sending and stays, for the user to see.
+                store.update { all -> all.filterNot { it.id == message.id && it.sending } }
             } else {
+                synchronized(refusable) { refusable.remove(message.id) }
                 fail(message)
             }
         }
@@ -171,9 +180,9 @@ class ScheduledMessages(
 
     /** Twitch refused a message; if it was a planned one sent just now, it comes back as failed. */
     fun onRefused(refusal: Refusal) {
-        val (message, sentAt) = synchronized(justSent) { justSent.remove(refusal.sendId) } ?: return
-        if (now() - sentAt > REFUSAL_WINDOW_MS) return
-        scope.launch { fail(message) }
+        val refused = synchronized(refusable) { refusable.remove(refusal.sendId) } ?: return
+        if (refused.sentAt != null && now() - refused.sentAt > REFUSAL_WINDOW_MS) return
+        scope.launch { fail(refused.message) }
     }
 
     /** Marks the messages a process ended in the middle of sending as failed; see [ScheduledMessage.sending]. */
@@ -187,8 +196,8 @@ class ScheduledMessages(
     }
 
     /**
-     * Marks [message] as failed where it is still on the list (it could not go out), or puts it
-     * back as failed after it left the list as sent (Twitch refused it).
+     * Marks [message] as failed where it is still on the list, or puts it back as failed after it
+     * left the list as sent (Twitch refused it).
      */
     private suspend fun fail(message: ScheduledMessage) {
         store.update { all ->
@@ -203,6 +212,12 @@ class ScheduledMessages(
     companion object {
         /** Later than this, a message is not sent but marked as failed. */
         const val MISSED_AFTER_MS = 15 * 60_000L
+
+        /**
+         * How long the messages due together wait for the connection, all in all. The alarm's
+         * broadcast stays open meanwhile, and Android gives it 60 seconds.
+         */
+        const val MAX_WAIT_MS = 15_000L
 
         /** Twitch answers within a second; the composer waits as long for its own messages. */
         private const val REFUSAL_WINDOW_MS = 10_000L

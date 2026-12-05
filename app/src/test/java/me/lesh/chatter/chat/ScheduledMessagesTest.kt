@@ -1,8 +1,11 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -20,20 +23,29 @@ class ScheduledMessagesTest {
         val state = MutableStateFlow<List<ScheduledMessage>>(emptyList())
         override val messages = state
 
-        override suspend fun update(change: (List<ScheduledMessage>) -> List<ScheduledMessage>) = state.update(change)
+        /** How long writing the list takes. Like DataStore, one write at a time. */
+        var writeMs = 0L
+        private val writing = Mutex()
+
+        override suspend fun update(change: (List<ScheduledMessage>) -> List<ScheduledMessage>) = writing.withLock {
+            delay(writeMs)
+            state.update(change)
+        }
     }
 
     private val store = FakeStore()
     private val delivered = mutableListOf<String>()
     private val deliveredIds = mutableListOf<String>()
     private var answer = SendResult.Ok
+    private var whileDelivering: suspend (ScheduledMessage) -> Unit = {}
     private val alarms = mutableListOf<Long?>()
 
     private fun TestScope.scheduler() = ScheduledMessages(
         store, backgroundScope,
-        deliver = {
-            delivered += it.text
-            deliveredIds += it.id
+        deliver = { message, _ ->
+            delivered += message.text
+            deliveredIds += message.id
+            whileDelivering(message)
             answer
         },
         alarm = { alarms += it },
@@ -97,6 +109,51 @@ class ScheduledMessagesTest {
         assertEquals(listOf("hello"), store.state.value.filter { it.failed }.map { it.text })
     }
 
+    @Test
+    fun oneRefusedWhileTheListIsWrittenComesBackFailed() = runTest {
+        val scheduled = scheduler()
+        val failures = mutableListOf<ScheduledMessage>()
+        backgroundScope.launch { scheduled.failures.collect { failures += it } }
+        scheduled.add("me", "forsen", "hello", replyTo = null, sendAt = 1_000)
+        store.writeMs = 100
+        // Marked as sending until 1100, then sent, then taken off the list until 1200.
+        advanceTimeBy(1_150)
+        runCurrent()
+        scheduled.onRefused(Refusal("forsen", deliveredIds.single()))
+        advanceTimeBy(1_000)
+        assertEquals(listOf(true to false), store.state.value.map { it.failed to it.sending })
+        assertEquals(listOf("hello"), failures.map { it.text })
+    }
+
+    /** The answer can be faster than the send's own way back. */
+    @Test
+    fun oneRefusedBeforeTheSendReturnsComesBackFailed() = runTest {
+        val scheduled = scheduler()
+        whileDelivering = { message ->
+            scheduled.onRefused(Refusal("forsen", message.id))
+            delay(50)
+        }
+        scheduled.add("me", "forsen", "hello", replyTo = null, sendAt = 1_000)
+        advanceTimeBy(2_000)
+        assertEquals(listOf("hello"), store.state.value.filter { it.failed && !it.sending }.map { it.text })
+    }
+
+    @Test
+    fun severalDueWhileOfflineShareOneWait() = runTest {
+        store.state.value = List(5) { ScheduledMessage("$it", "me", "forsen", "message $it", sendAt = 0) }
+        val scheduled = ScheduledMessages(
+            store, backgroundScope,
+            deliver = { _, maxWaitMs ->
+                delay(maxWaitMs)
+                SendResult.NotConnected
+            },
+            alarm = {}, now = { testScheduler.currentTime },
+        )
+        scheduled.sendDue()
+        assertEquals(ScheduledMessages.MAX_WAIT_MS, testScheduler.currentTime)
+        assertEquals(List(5) { true }, store.state.value.map { it.failed })
+    }
+
     /** The user wrote something by hand right after, and Twitch refused that one. */
     @Test
     fun aRefusalOfAnotherMessageLeavesItSent() = runTest {
@@ -122,7 +179,7 @@ class ScheduledMessagesTest {
     @Test
     fun oneGoingOutCannotBeTaken() = runTest {
         store.state.value = listOf(ScheduledMessage("id", "me", "forsen", "hello", sendAt = 0, sending = true))
-        assertNull(ScheduledMessages(store, backgroundScope, deliver = { answer }, alarm = {}).take("id"))
+        assertNull(ScheduledMessages(store, backgroundScope, deliver = { _, _ -> answer }, alarm = {}).take("id"))
         assertEquals(1, store.state.value.size)
     }
 
