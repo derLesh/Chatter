@@ -82,6 +82,8 @@ import me.lesh.chatter.emotes.SevenTvEditing
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.emotes.SevenTvPresence
+import me.lesh.chatter.eventsub.EventSubClient
+import me.lesh.chatter.eventsub.EventSubFeeds
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.irc.RefusedLogin
@@ -310,14 +312,17 @@ class AppContainer(
     private val sevenTvPresence = SevenTvPresence(sevenTvApi, scope, allowed = {
         settings.stored().let { it.ownSevenTvStyleForOthers && BadgeProvider.SevenTv in it.badgeProviders }
     })
+    private val eventSub = EventSubClient(socketHttp, { owner -> helix.onlyWhile { auth.account?.userId == owner } }, scope)
+    private val chatNotices = AppChatNotices(context)
 
     val chat: ChatRepository = ChatRepository(
         context, irc, MessageBuilder(emotes, badges, chatters, cheermotes, ::emoteOptions), emotes, badges, cheermotes, channels,
         thirdParty, helix, auth,
-        CommandExecutor(context, helix, auth, whisperSender), AppChatNotices(context), chatters, blocked, stats,
-        rules.rules, settings.settings, scope,
+        CommandExecutor(context, helix, auth, whisperSender), chatNotices, chatNotices, chatNotices, chatters, blocked, stats,
+        rules.rules, settings.settings, eventSub.events, scope,
         onWrote = sevenTvPresence::wrote,
     )
+    private val eventSubFeeds = EventSubFeeds(eventSub, auth, chat.rooms, chat.windows, chat::priority, scope)
 
     /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(
@@ -461,6 +466,7 @@ class AppContainer(
             withContext(Dispatchers.IO) { badges.restoreCosmetics() }
             sevenTvLive.start()
         }
+        eventSubFeeds.start()
         shortcuts.start()
         appIcons.start()
         liveAlerts.start()
@@ -760,6 +766,7 @@ class AppContainer(
             logNetwork(caps)
             irc.setNetwork(up = network != null, validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
             sevenTvEvents.setNetwork(up = network != null)
+            eventSub.setNetwork(up = network != null)
         }
         tellChat(cm.activeNetwork)
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
@@ -775,6 +782,7 @@ class AppContainer(
                 logNetwork(caps)
                 irc.setNetwork(up = true, validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
                 sevenTvEvents.setNetwork(up = true)
+                eventSub.setNetwork(up = true)
                 dataSaving.networkChanged()
             }
         })

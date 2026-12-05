@@ -136,12 +136,13 @@ Twitch access token except Twitch itself.</p>
   <tr><th>Service</th><th>Hosts</th><th>What is sent</th></tr>
   <tr>
     <td>Twitch</td>
-    <td><code>id.twitch.tv</code>, <code>api.twitch.tv</code>, <code>irc-ws.chat.twitch.tv</code>, <code>static-cdn.jtvnw.net</code>, <code>clips-media-assets2.twitch.tv</code> (clip stills), <code>d3aqoihi2n8ty8.cloudfront.net</code> (cheermotes)</td>
+    <td><code>id.twitch.tv</code>, <code>api.twitch.tv</code>, <code>irc-ws.chat.twitch.tv</code>, <code>eventsub.wss.twitch.tv</code>, <code>static-cdn.jtvnw.net</code>, <code>clips-media-assets2.twitch.tv</code> (clip stills), <code>d3aqoihi2n8ty8.cloudfront.net</code> (cheermotes)</td>
     <td>Your access token, the messages you write, and the channels you join. This is the chat
         service itself. While you are logged in, the app also asks every few minutes which of your
         channels are live: while it is on the screen, and in the background while live notifications
         are on. If you turned those on for a channel you follow but have not added to Chatter, it
-        also asks which of the channels you follow are live.</td>
+        also asks which of the channels you follow are live. For channels you looked at or
+        moderate, it tells Twitch which events to report, such as messages AutoMod holds.</td>
   </tr>
   <tr>
     <td>7TV</td>
@@ -496,12 +497,14 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
   <tr><th>Dienst</th><th>Hosts</th><th>Was gesendet wird</th></tr>
   <tr>
     <td>Twitch</td>
-    <td><code>id.twitch.tv</code>, <code>api.twitch.tv</code>, <code>irc-ws.chat.twitch.tv</code>, <code>static-cdn.jtvnw.net</code>, <code>clips-media-assets2.twitch.tv</code> (Vorschaubilder von Clips), <code>d3aqoihi2n8ty8.cloudfront.net</code> (Cheermotes)</td>
+    <td><code>id.twitch.tv</code>, <code>api.twitch.tv</code>, <code>irc-ws.chat.twitch.tv</code>, <code>eventsub.wss.twitch.tv</code>, <code>static-cdn.jtvnw.net</code>, <code>clips-media-assets2.twitch.tv</code> (Vorschaubilder von Clips), <code>d3aqoihi2n8ty8.cloudfront.net</code> (Cheermotes)</td>
     <td>Das Token, die geschriebenen Nachrichten und die betretenen Kanäle — der Chat-Dienst selbst.
         Solange du angemeldet bist, fragt die App außerdem alle paar Minuten, welche deiner Kanäle live
         sind: während sie auf dem Bildschirm ist, und im Hintergrund, solange Live-Benachrichtigungen an
         sind. Hast du diese für einen Kanal eingeschaltet, dem du folgst, den du in Chatter aber nicht
-        hinzugefügt hast, fragt sie auch, welche der Kanäle live sind, denen du folgst.</td>
+        hinzugefügt hast, fragt sie auch, welche der Kanäle live sind, denen du folgst. Für angesehene und moderierte
+        Kanäle sagt sie Twitch, welche Ereignisse es melden soll, etwa von AutoMod zurückgehaltene
+        Nachrichten.</td>
   </tr>
   <tr>
     <td>7TV</td>

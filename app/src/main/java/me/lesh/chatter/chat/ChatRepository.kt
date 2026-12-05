@@ -13,6 +13,8 @@ import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.emotes.label
+import me.lesh.chatter.eventsub.EventSubDelivery
+import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.HelixApi
@@ -92,11 +94,15 @@ class ChatRepository(
     private val auth: AuthRepository,
     private val commands: CommandExecutor,
     private val notices: ChatNotices,
+    private val modNotices: ModLogNotices,
+    private val holdNotices: OwnHoldNotices,
     private val chatterRegistry: ChatterRegistry,
     private val blocked: BlockedUsersRepository,
     private val stats: ChatStats,
     private val rules: StateFlow<List<ChatRule>>,
     private val settings: StateFlow<Settings>,
+    /** What EventSub reports; see [me.lesh.chatter.eventsub.EventSubClient]. */
+    private val events: Flow<EventSubDelivery>,
     private val scope: CoroutineScope,
     /** See [IncomingMessages]. */
     onWrote: (userId: String, channelId: String) -> Unit,
@@ -124,6 +130,17 @@ class ChatRepository(
 
     /** Conversations whose replies count as mentions; see [FollowedThreads]. */
     val threads = FollowedThreads()
+
+    /** Messages AutoMod holds where the user moderates; see [AutoModQueue]. */
+    val autoMod = AutoModQueue(builder, rooms)
+
+    /** Who moderated what, where the user moderates; see [ModLog]. */
+    private val modLog = ModLog(buffers, modNotices)
+
+    /** The user's own messages AutoMod holds; see [OwnHolds]. */
+    private val ownHolds = OwnHolds(buffers, holdNotices)
+
+    private val channelChanges = ChannelChanges { ch -> channelRepo.info.value[ch].let { it?.title.orEmpty() to it?.game.orEmpty() } }
 
     // --- state touched only on `worker` ---
     // What is timed here for [send] is SystemClock.elapsedRealtime: with the phone's clock set back,
@@ -175,6 +192,8 @@ class ChatRepository(
         onReward = rewards::seen,
         onWrote = onWrote,
         threads = threads,
+        modLog = modLog,
+        moderates = { it in rooms.moderated.value },
     )
 
     /** What the reconnects have to catch up on; see [MissedMessages]. */
@@ -269,6 +288,9 @@ class ChatRepository(
                 }
             }
         }
+        scope.launch(worker) { events.collect(::onEvent) }
+        // A mod no more: the held messages are not the user's to decide.
+        scope.launch(worker) { rooms.moderated.collect { autoMod.keepOnly(it) } }
 
         // Only what the filters are made of: another setting or a token refresh must not send every
         // message in memory through them again.
@@ -473,8 +495,9 @@ class ChatRepository(
         // A guest connection is read-only, and every command needs a login.
         val sender = auth.account?.takeIf { it.userId == account } ?: return@withContext SendResult.NotConnected
         CommandParser.parse(text)?.let { command ->
+            val asked = System.currentTimeMillis()
             val outcome = commands.execute(command, rooms.id(channel), sender)
-            system(channel, outcome.text)
+            report(channel, command, outcome, asked)
             return@withContext if (outcome.worked) SendResult.Ok else SendResult.CommandError
         }
 
@@ -545,14 +568,49 @@ class ChatRepository(
         if (text.startsWith("/me ")) "$CTCP_ACTION${text.substring(4)}$CTCP_END" else text
 
     /**
+     * The command's result as a line in the chat. For a timeout, ban or clear that worked, IRC's
+     * CLEARCHAT says it a moment later and the mod log names who did it; only if neither came, e.g.
+     * while IRC rejoins after a network change, is the command's own line shown. [asked] is when the
+     * command went out, epoch millis: CLEARCHAT can arrive before Helix's answer.
+     */
+    private fun report(channel: String, command: ChatCommand, outcome: CommandOutcome, asked: Long) {
+        val (target, timeout) = when (command) {
+            is ChatCommand.Timeout -> command.user to true
+            is ChatCommand.Ban -> command.user to false
+            ChatCommand.Clear -> null to false
+            else -> return system(channel, outcome.text)
+        }
+        if (!outcome.worked) return system(channel, outcome.text)
+        scope.launch(worker) {
+            delay(CONFIRMATION_FALLBACK_MS)
+            if (!modLog.saidSince(channel, target, timeout, asked)) system(channel, outcome.text)
+        }
+    }
+
+    /**
      * Runs a moderation command (e.g. from the message actions) and reports the result in the chat.
      */
     fun runCommand(channel: String, command: ChatCommand) {
         val account = auth.account
         scope.launch(worker) {
-            system(channel, commands.execute(command, rooms.id(channel), account).text)
+            val asked = System.currentTimeMillis()
+            report(channel, command, commands.execute(command, rooms.id(channel), account), asked)
             // Twitch announces no pin, so the bar would wait for the next check.
             if (command is ChatCommand.Pin || command is ChatCommand.Unpin) scope.launch { pins.refresh(channel) }
+        }
+    }
+
+    /**
+     * Lets a held message into the chat or denies it. If Twitch did not take it, the chat says why and
+     * the message is offered again.
+     */
+    fun resolveHeld(held: HeldMessage, allow: Boolean) = scope.launch(worker) {
+        if (!autoMod.decide(held)) return@launch
+        // Shown before a switch: the next account was not asked about it.
+        val account = auth.account?.takeIf { it.userId == held.owner } ?: return@launch
+        commands.resolveHeld(held.item.id, allow, account)?.let { refusal ->
+            system(held.item.channel, refusal.text)
+            if (refusal.worthRetrying && auth.account?.userId == held.owner) autoMod.putBack(held)
         }
     }
 
@@ -567,6 +625,10 @@ class ChatRepository(
         threads.clear()
         pins.clear()
         rewards.clear()
+        autoMod.clear()
+        modLog.clear()
+        ownHolds.clear()
+        channelChanges.clear()
         loadedChannels.clear()
         held.clear()
         historyMissing.clear()
@@ -605,6 +667,8 @@ class ChatRepository(
             rooms.forget(ch)
             sharedChats.forget(ch)
             pins.forget(ch)
+            autoMod.forget(ch)
+            channelChanges.forget(ch)
             loadedChannels.remove(ch)
             held.remove(ch)
             missed.forget(ch)
@@ -848,6 +912,33 @@ class ChatRepository(
         withContext(worker) { sharedChats.described(partners) }
     }
 
+    private fun onEvent(delivery: EventSubDelivery) {
+        // Delivered just before an account switch.
+        if (delivery.owner != auth.account?.userId) return
+        when (val event = delivery.event) {
+            is EventSubEvent.AutoModHeld -> {
+                autoMod.onHeld(event, delivery.owner)
+                scope.launch(worker) {
+                    delay(AutoModQueue.LIFETIME_MS)
+                    autoMod.dropExpired()
+                }
+            }
+            is EventSubEvent.AutoModResolved -> autoMod.onResolved(event)
+            is EventSubEvent.Moderation -> rooms.channelOf(event.channelId)?.takeIf { it in rooms.moderated.value }
+                ?.let { modLog.fromEventSub(it, event.moderator, event.action) }
+            is EventSubEvent.OwnMessageHeld -> {
+                val login = auth.account?.login ?: return
+                rooms.channelOf(event.channelId)?.let { ownHolds.onHeld(it, event.messageId, event.text, login) }
+            }
+            is EventSubEvent.OwnMessageResolved -> rooms.channelOf(event.channelId)?.let { ownHolds.onResolved(it, event.messageId, event.status) }
+            is EventSubEvent.ChannelUpdated -> rooms.channelOf(event.channelId)?.let { channel ->
+                val change = channelChanges.changed(channel, event.title, event.category) ?: return@let
+                change.title?.let { system(channel, context.getString(R.string.channel_new_title, it)) }
+                change.category?.let { system(channel, context.getString(R.string.channel_new_category, it)) }
+            }
+        }
+    }
+
     /** A built mention: inbox, unread count and notification. */
     private fun onMention(item: ChatItem, watched: Boolean, owner: String?) {
         // The inbox gets every mention; one seen arriving is already read. A missed one can be far up
@@ -892,6 +983,9 @@ class ChatRepository(
 
     private companion object {
         const val TAG = "ChatRepository"
+
+        /** IRC's CLEARCHAT follows a command within a second; this leaves room for a slow network. */
+        const val CONFIRMATION_FALLBACK_MS = 5_000L
 
         /** Twitch's least time between two messages of a viewer in one channel. */
         const val CHANNEL_SEND_INTERVAL_MS = 1_000L

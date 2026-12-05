@@ -5,6 +5,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.NotLoggedInException
@@ -33,19 +34,43 @@ class CommandExecutor(
         }
         return try {
             run(command, channelId.orEmpty(), me, helix.onlyWhile { auth.account?.userId == me })
-        } catch (e: HttpException) {
-            when {
-                e.code == 401 && e.apiMessage?.contains("scope", ignoreCase = true) == true -> failed(R.string.cmd_error_scope)
-                e.code == 401 || e.code == 403 -> failed(R.string.cmd_error_permission, e.apiMessage ?: "")
-                else -> failed(R.string.cmd_error_generic, e.apiMessage ?: "HTTP ${e.code}")
-            }
-        } catch (_: NotLoggedInException) {
-            failed(R.string.notif_reply_other_account)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failed(R.string.cmd_error_generic, e.message ?: e.toString())
+            failure(e)
         }
+    }
+
+    /** Why Twitch did not take a decision on a held message, and whether trying again may help. */
+    data class HeldRefusal(val text: String, val worthRetrying: Boolean)
+
+    /** Lets a message AutoMod held into the chat or denies it, as [account] only; null if Twitch took it. */
+    suspend fun resolveHeld(messageId: String, allow: Boolean, account: Account): HeldRefusal? {
+        val me = account.userId
+        if (!TwitchScopes.allows(account.scopes, EventSubPlan.AUTOMOD_SCOPE)) return HeldRefusal(str(R.string.cmd_error_scope), false)
+        return try {
+            helix.onlyWhile { auth.account?.userId == me }.resolveHeldMessage(me, messageId, allow)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Lost on the way, or Twitch busy. Anything else, like a message already decided or
+            // expired, would only be refused again.
+            val worthRetrying = when (e) {
+                is HttpException -> e.code == 429 || e.code >= 500
+                is NotLoggedInException -> false
+                else -> true
+            }
+            HeldRefusal(failure(e).text, worthRetrying)
+        }
+    }
+
+    private fun failure(e: Exception): CommandOutcome = when {
+        e is NotLoggedInException -> failed(R.string.notif_reply_other_account)
+        e !is HttpException -> failed(R.string.cmd_error_generic, e.message ?: e.toString())
+        e.code == 401 && e.apiMessage?.contains("scope", ignoreCase = true) == true -> failed(R.string.cmd_error_scope)
+        e.code == 401 || e.code == 403 -> failed(R.string.cmd_error_permission, e.apiMessage ?: "")
+        else -> failed(R.string.cmd_error_generic, e.apiMessage ?: "HTTP ${e.code}")
     }
 
     private suspend fun run(command: ChatCommand, channel: String, me: String, helix: HelixApi): CommandOutcome = when (command) {

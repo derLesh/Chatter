@@ -1,0 +1,202 @@
+package me.lesh.chatter.eventsub
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.net.EventSubApi
+import me.lesh.chatter.net.HttpException
+import me.lesh.chatter.testing.FakeWebSockets
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class EventSubClientTest {
+    private val sockets = FakeWebSockets()
+
+    /** Plays Helix: remembers who subscribed what, and refuses what [refuse] names. */
+    private inner class FakeApi(val owner: String) : EventSubApi {
+        val subscribed = mutableListOf<Pair<String, String>>()
+        val attempts = mutableListOf<String>()
+        val refuse = mutableSetOf<String>()
+        /** Sessions whose requests never get an answer, like on a network that just died. */
+        val stalled = mutableSetOf<String>()
+
+        override suspend fun subscribe(type: String, version: String, condition: Map<String, String>, sessionId: String): String {
+            attempts += type
+            if (sessionId in stalled) awaitCancellation()
+            if (type in refuse) throw HttpException(403, "")
+            subscribed += type to sessionId
+            return "$type@$sessionId"
+        }
+
+        override suspend fun unsubscribe(subscriptionId: String) = Unit
+
+        override suspend fun findSubscription(type: String, condition: Map<String, String>, sessionId: String) = null
+    }
+
+    private val apis = HashMap<String, FakeApi>()
+
+    private fun TestScope.client() = EventSubClient(
+        sockets,
+        { owner -> apis.getOrPut(owner) { FakeApi(owner) } },
+        backgroundScope,
+        // A phone started a second ago: its clock is nowhere near the time of day.
+        clock = { testScheduler.currentTime + 1_000 },
+    )
+
+    private fun TestScope.pass(millis: Long) {
+        advanceTimeBy(millis)
+        runCurrent()
+    }
+
+    private fun sub(type: String, channel: String = "1") =
+        EventSubSubscription(type, "2", mapOf("broadcaster_user_id" to channel, "moderator_user_id" to "me"))
+
+    private fun welcome(session: String, keepalive: Int = 300) =
+        """{"metadata":{"message_id":"w-$session","message_type":"session_welcome"},
+           "payload":{"session":{"id":"$session","keepalive_timeout_seconds":$keepalive}}}"""
+
+    private fun keepalive(id: String) = """{"metadata":{"message_id":"$id","message_type":"session_keepalive"},"payload":{}}"""
+
+    private fun cleared(messageId: String) =
+        """{"metadata":{"message_id":"$messageId","message_type":"notification","message_timestamp":"2026-11-03T20:00:00Z",
+             "subscription_type":"channel.moderate","subscription_version":"2"},
+           "payload":{"subscription":{"id":"s"},"event":{"broadcaster_user_id":"1","moderator_user_login":"mod",
+             "moderator_user_name":"Mod","action":"clear"}}}"""
+
+    @Test
+    fun nothingToHearOpensNoSocket() = runTest {
+        val client = client()
+        client.update("me", emptyList())
+        client.update(null, listOf(sub("channel.moderate")))
+        assertTrue(sockets.opened.isEmpty())
+    }
+
+    @Test
+    fun theWelcomeSubscribesTheSession() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("automod.message.hold"), sub("channel.moderate")))
+        sockets.opened.single().receive(welcome("s1"))
+        runCurrent()
+        assertEquals(listOf("automod.message.hold" to "s1", "channel.moderate" to "s1"), apis.getValue("me").subscribed)
+    }
+
+    @Test
+    fun aMessageSentTwiceArrivesOnce() = runTest {
+        val client = client()
+        val events = mutableListOf<EventSubDelivery>()
+        backgroundScope.launch { client.events.collect { events += it } }
+        runCurrent()
+        client.update("me", listOf(sub("channel.moderate")))
+        val socket = sockets.opened.single()
+        socket.receive(welcome("s1"))
+        socket.receive(cleared("m1"))
+        socket.receive(cleared("m1"))
+        socket.receive(cleared("m2"))
+        runCurrent()
+        assertEquals(listOf("me", "me"), events.map { it.owner })
+    }
+
+    @Test
+    fun aMovedSessionKeepsItsSubscriptions() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate")))
+        val old = sockets.opened.single()
+        old.receive(welcome("s1"))
+        runCurrent()
+        old.receive(
+            """{"metadata":{"message_id":"r","message_type":"session_reconnect"},
+               "payload":{"session":{"id":"s1","reconnect_url":"wss://eventsub.wss.twitch.tv/ws?id=next"}}}"""
+        )
+        val next = sockets.opened.last()
+        assertFalse("the old one stays until the new one is welcomed", old.closed)
+        next.receive(welcome("s1"))
+        runCurrent()
+        assertTrue(old.closed)
+        assertEquals(1, apis.getValue("me").subscribed.size)
+    }
+
+    @Test
+    fun anOverdueKeepaliveReplacesTheSocket() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate")))
+        val first = sockets.opened.single()
+        first.receive(welcome("s1", keepalive = 10))
+        pass(9_000)
+        first.receive(keepalive("k1"))
+        pass(10_000 + 15_000 - 1)
+        assertFalse(first.cancelled)
+        pass(1)
+        assertTrue(first.cancelled)
+        pass(2_000)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    @Test
+    fun anotherAccountStartsItsOwnSession() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate")))
+        val first = sockets.opened.single()
+        first.receive(welcome("s1"))
+        runCurrent()
+        client.update("other", listOf(sub("channel.moderate")))
+        assertTrue(first.closed)
+        sockets.opened.last().receive(welcome("s2"))
+        runCurrent()
+        assertEquals(listOf("channel.moderate" to "s2"), apis.getValue("other").subscribed)
+        client.update(null, emptyList())
+        assertTrue(sockets.opened.last().closed)
+    }
+
+    @Test
+    fun aRefusedSubscriptionIsNotAskedForAgain() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("automod.message.hold"), sub("channel.moderate")))
+        apis.getValue("me").refuse += "automod.message.hold"
+        val first = sockets.opened.single()
+        first.receive(welcome("s1"))
+        runCurrent()
+        first.listener.onFailure(first, RuntimeException("gone"), null)
+        pass(2_000)
+        sockets.opened.last().receive(welcome("s2"))
+        runCurrent()
+        assertEquals(listOf("channel.moderate" to "s1", "channel.moderate" to "s2"), apis.getValue("me").subscribed)
+        assertEquals(1, apis.getValue("me").attempts.count { it == "automod.message.hold" })
+    }
+
+    @Test
+    fun aRequestOfTheEndedSessionDoesNotHoldUpTheNextOne() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate")))
+        apis.getValue("me").stalled += "s1"
+        val first = sockets.opened.single()
+        first.receive(welcome("s1"))
+        runCurrent()
+        first.listener.onFailure(first, RuntimeException("gone"), null)
+        pass(2_000)
+        sockets.opened.last().receive(welcome("s2"))
+        runCurrent()
+        assertEquals(listOf("channel.moderate" to "s2"), apis.getValue("me").subscribed)
+    }
+
+    @Test
+    fun nothingOfThePreviousAccountArrivesAfterASwitch() = runTest {
+        val client = client()
+        val events = mutableListOf<EventSubDelivery>()
+        backgroundScope.launch { client.events.collect { events += it } }
+        runCurrent()
+        client.update("me", listOf(sub("channel.moderate")))
+        val old = sockets.opened.single()
+        old.receive(welcome("s1"))
+        client.switchOwner("other")
+        old.receive(cleared("m1"))
+        runCurrent()
+        assertTrue(events.isEmpty())
+    }
+}
