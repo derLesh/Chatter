@@ -458,15 +458,22 @@ class ChatRepository(
 
     /**
      * [sendId] names this send in a [Refusal], so whoever sent it can tell a refusal of theirs from
-     * one of another message in the same channel.
+     * one of another message in the same channel. [account] is the user id it was written as: it
+     * goes out as that account or not at all, even if the user switches while it waits.
      */
-    suspend fun send(channel: String, input: String, replyTo: ChatItem?, sendId: String = UUID.randomUUID().toString()): SendResult = withContext(worker) {
+    suspend fun send(
+        channel: String,
+        input: String,
+        replyTo: ChatItem?,
+        sendId: String = UUID.randomUUID().toString(),
+        account: String? = auth.account?.userId,
+    ): SendResult = withContext(worker) {
         val text = input.trim()
         if (text.isEmpty()) return@withContext SendResult.Empty
         // A guest connection is read-only, and every command needs a login.
-        if (auth.account == null) return@withContext SendResult.NotConnected
+        val sender = auth.account?.takeIf { it.userId == account } ?: return@withContext SendResult.NotConnected
         CommandParser.parse(text)?.let { command ->
-            val outcome = commands.execute(command, rooms.id(channel))
+            val outcome = commands.execute(command, rooms.id(channel), sender)
             system(channel, outcome.text)
             return@withContext if (outcome.worked) SendResult.Ok else SendResult.CommandError
         }
@@ -493,7 +500,7 @@ class ChatRepository(
         }
 
         val replyParent = replyTo?.takeIf { it.canReply && !it.id.startsWith("local-") }
-        if (!irc.sendMessage(channel, wire(outgoing), replyParent?.id)) return@withContext SendResult.NotConnected
+        if (!irc.sendMessage(sender.login, channel, wire(outgoing), replyParent?.id)) return@withContext SendResult.NotConnected
         // Only what went out counts towards Twitch's limit.
         rateLimiter.record(now)
 
@@ -504,7 +511,7 @@ class ChatRepository(
         }
         // Shown as typed: the extra space is only for Twitch.
         val echo = builder.buildOwn(
-            channel, wire(text), state, auth.account?.login.orEmpty(), auth.account?.userId, rooms.id(channel), reply,
+            channel, wire(text), state, sender.login, sender.userId, rooms.id(channel), reply,
             // An answered message restored with its draft has no segments; the quote is built from its text.
             replyParent?.segments?.ifEmpty { null },
             timestamp = incoming.ownTimestamp(channel),
@@ -517,7 +524,7 @@ class ChatRepository(
             .flatMap { listOf(it.emote) + it.overlays }
             .distinctBy { it.name }
             .map { UsedEmote(it.name, it.url) }
-        stats.countSent(channel, emotes, Addressees.of(echo, auth.account?.login.orEmpty()))
+        stats.countSent(channel, emotes, Addressees.of(echo, sender.login))
         SendResult.Ok
     }
 
@@ -540,10 +547,13 @@ class ChatRepository(
     /**
      * Runs a moderation command (e.g. from the message actions) and reports the result in the chat.
      */
-    fun runCommand(channel: String, command: ChatCommand) = scope.launch(worker) {
-        system(channel, commands.execute(command, rooms.id(channel)).text)
-        // Twitch announces no pin, so the bar would wait for the next check.
-        if (command is ChatCommand.Pin || command is ChatCommand.Unpin) scope.launch { pins.refresh(channel) }
+    fun runCommand(channel: String, command: ChatCommand) {
+        val account = auth.account
+        scope.launch(worker) {
+            system(channel, commands.execute(command, rooms.id(channel), account).text)
+            // Twitch announces no pin, so the bar would wait for the next check.
+            if (command is ChatCommand.Pin || command is ChatCommand.Unpin) scope.launch { pins.refresh(channel) }
+        }
     }
 
     /** Drops all buffers, e.g. after logout. */

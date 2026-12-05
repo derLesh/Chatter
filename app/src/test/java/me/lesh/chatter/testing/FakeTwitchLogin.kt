@@ -1,0 +1,105 @@
+package me.lesh.chatter.testing
+
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.Key
+import java.security.KeyStore
+import java.security.KeyStoreSpi
+import java.security.Provider
+import java.security.Security
+import java.security.cert.Certificate
+import java.util.Collections
+import java.util.Date
+import java.util.Enumeration
+import javax.crypto.spec.SecretKeySpec
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.net.HelixApi
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+
+/**
+ * The real login with a Twitch that never leaves the computer. The token of a user is
+ * `token-<user id>`; requests other than the login's are answered by [answer], with 404 for null.
+ */
+class FakeTwitchLogin(private val answer: (Request) -> String? = { null }) {
+    /** Every request, in order, the login's own included. */
+    val requests: MutableList<Request> = Collections.synchronizedList(mutableListOf())
+
+    val http: OkHttpClient = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+        val request = chain.request()
+        requests += request
+        val body = if (request.url.encodedPath == "/oauth2/validate") {
+            val id = request.header("Authorization").orEmpty().substringAfter("token-")
+            """{"login":"${login(id)}","user_id":"$id","scopes":[]}"""
+        } else {
+            answer(request)
+        }
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+            .code(if (body == null) 404 else 200).message("")
+            .body(body.orEmpty().toResponseBody("application/json".toMediaType()))
+            .build()
+    }).build()
+
+    val auth: AuthRepository
+    val helix: HelixApi
+
+    init {
+        FakeKeystore.install()
+        auth = AuthRepository(MemoryStore(), http)
+        helix = HelixApi(http) { auth.freshToken() }
+        auth.helix = helix
+    }
+
+    /** Adds the account [userId] and makes it the active one. */
+    suspend fun logIn(userId: String) = auth.addToken(token(userId)).getOrThrow()
+
+    fun login(userId: String) = "user$userId"
+
+    fun token(userId: String) = "token-$userId"
+}
+
+/** Stands in for the Android Keystore, which the JVM has none of. */
+private object FakeKeystore {
+    private const val NAME = "AndroidKeyStore"
+
+    fun install() {
+        if (Security.getProvider(NAME) == null) Security.addProvider(Registration)
+    }
+
+    // Android's Provider lacks the constructor that replaced this one.
+    @Suppress("DEPRECATION")
+    private object Registration : Provider(NAME, 1.0, "for tests") {
+        private fun readResolve(): Any = Registration
+
+        init {
+            put("KeyStore.$NAME", OneKey::class.java.name)
+        }
+    }
+
+    class OneKey : KeyStoreSpi() {
+        private val key = SecretKeySpec(ByteArray(16), "AES")
+
+        override fun engineGetEntry(alias: String, protParam: KeyStore.ProtectionParameter?) = KeyStore.SecretKeyEntry(key)
+        override fun engineLoad(stream: InputStream?, password: CharArray?) = Unit
+        override fun engineGetKey(alias: String, password: CharArray?): Key = key
+        override fun engineContainsAlias(alias: String) = true
+        override fun engineIsKeyEntry(alias: String) = true
+        override fun engineIsCertificateEntry(alias: String) = false
+        override fun engineSize() = 1
+        override fun engineAliases(): Enumeration<String> = Collections.emptyEnumeration()
+        override fun engineGetCertificateChain(alias: String): Array<Certificate>? = null
+        override fun engineGetCertificate(alias: String): Certificate? = null
+        override fun engineGetCertificateAlias(cert: Certificate): String? = null
+        override fun engineGetCreationDate(alias: String): Date? = null
+        override fun engineSetKeyEntry(alias: String, key: Key, password: CharArray?, chain: Array<Certificate>?) = Unit
+        override fun engineSetKeyEntry(alias: String, key: ByteArray, chain: Array<Certificate>?) = Unit
+        override fun engineSetCertificateEntry(alias: String, cert: Certificate) = Unit
+        override fun engineDeleteEntry(alias: String) = Unit
+        override fun engineStore(stream: OutputStream?, password: CharArray?) = Unit
+    }
+}
