@@ -14,6 +14,14 @@ import me.lesh.chatter.chat.SavedMessages
 import me.lesh.chatter.chat.Snippet
 import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.emotes.HiddenEmoteRepository
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.util.runCatchingCancellable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -74,8 +82,11 @@ data class SettingsBackup(
          * [onPhone]. What the app does not know is skipped; see [readableAs]. Throws if this is no
          * Chatter backup.
          */
-        fun decode(text: String, onPhone: Settings = Settings()): SettingsBackup {
-            var file = json.parseToJsonElement(text).jsonObject
+        fun decode(text: String, onPhone: Settings = Settings()): SettingsBackup =
+            decode(json.parseToJsonElement(text).jsonObject, onPhone)
+
+        fun decode(written: JsonObject, onPhone: Settings): SettingsBackup {
+            var file = written
             require(file["app"].let { it == null || it == JsonPrimitive(APP) }) { "from another app" }
             val version = (file["version"] as? JsonPrimitive)?.intOrNull ?: VERSION
             (file["settings"] as? JsonObject)?.let { file = JsonObject(file + ("settings" to upgraded(it, version, onPhone))) }
@@ -177,7 +188,12 @@ class BackupManager(
     private val hiddenEmotes: HiddenEmoteRepository,
     private val hiddenBadges: HiddenBadgeRepository,
     private val channels: ChannelRepository,
+    /** Outlives every screen: a restore that stops halfway leaves a mix of old and new. */
+    private val scope: CoroutineScope,
 ) {
+    private val _restoring = MutableStateFlow<RestoreState?>(null)
+    val restoring: StateFlow<RestoreState?> = _restoring.asStateFlow()
+
     fun export(): String = SettingsBackup.encode(
         SettingsBackup(
             createdAt = System.currentTimeMillis(),
@@ -205,28 +221,60 @@ class BackupManager(
 
     /**
      * The backup in [text] after [BackupCheck], or null if it is not a Chatter backup. Nothing is
-     * written; [apply] does that once the user has seen the changes.
+     * written; [restore] does that once the user has seen the changes.
      */
-    fun read(text: String): SettingsBackup? {
-        val backup = runCatching { SettingsBackup.decode(text, onPhone = settings.settings.value) }.getOrNull() ?: return null
-        return BackupCheck.clean(backup)
+    fun read(text: String): CheckedBackup? = runCatching {
+        val file = SettingsBackup.json.parseToJsonElement(text).jsonObject
+        BackupCheck.check(file, SettingsBackup.decode(file, onPhone = settings.settings.value))
+    }.getOrNull()
+
+    /** Restores [backup] as [read] returned it, unless one is being restored; see [restoring]. */
+    fun restore(backup: SettingsBackup) {
+        val before = _restoring.value
+        if (before == RestoreState.Running || !_restoring.compareAndSet(before, RestoreState.Running)) return
+        scope.launch { _restoring.value = RestoreState.Done(notWritten = apply(backup)) }
     }
 
-    /** Applies [backup] as [read] returned it. */
-    suspend fun apply(backup: SettingsBackup) {
-        backup.settings?.let { settings.replaceAll(it) }
-        backup.recentEmotes?.let { settings.setRecentEmotes(it) }
-        backup.rules?.let { rules.replaceAll(it) }
-        backup.nicknames?.let { nicknames.replaceAll(it) }
-        backup.notes?.let { notes.replaceAll(it) }
-        if (backup.savedMessages != null || backup.snippets != null) saved.replaceAll(backup.savedMessages, backup.snippets)
-        backup.hiddenEmotes?.let { hiddenEmotes.replaceAll(it) }
-        backup.hiddenBadges?.let { hiddenBadges.replaceAll(it) }
-        backup.channels?.let {
-            channels.restore(it.logins, it.names, it.notificationsOff.toSet(), it.hiddenUnread.toSet(), it.groups)
+    /** Forgets how the last restore went. One still running goes on. */
+    fun dismissResult() = _restoring.update { state -> state.takeIf { it == RestoreState.Running } }
+
+    /** Writes every part of [backup], and returns those that failed; the others are restored. */
+    private suspend fun apply(backup: SettingsBackup): Set<BackupPart> {
+        val failed = LinkedHashSet<BackupPart>()
+        suspend fun <T : Any> write(part: BackupPart, value: T?, write: suspend (T) -> Unit) {
+            if (value == null) return
+            runCatchingCancellable { write(value) }.onFailure {
+                AppLog.e(TAG, "Could not restore $part (${it.javaClass.simpleName})")
+                failed += part
+            }
+        }
+        write(BackupPart.Settings, backup.settings) { settings.replaceAll(it) }
+        write(BackupPart.RecentEmotes, backup.recentEmotes) { settings.setRecentEmotes(it) }
+        write(BackupPart.Rules, backup.rules) { rules.replaceAll(it) }
+        write(BackupPart.Nicknames, backup.nicknames) { nicknames.replaceAll(it) }
+        write(BackupPart.Notes, backup.notes) { notes.replaceAll(it) }
+        write(BackupPart.SavedMessages, backup.savedMessages) { saved.replaceAll(it, snippets = null) }
+        write(BackupPart.Snippets, backup.snippets) { saved.replaceAll(messages = null, it) }
+        write(BackupPart.HiddenEmotes, backup.hiddenEmotes) { hiddenEmotes.replaceAll(it) }
+        write(BackupPart.HiddenBadges, backup.hiddenBadges) { hiddenBadges.replaceAll(it) }
+        write(BackupPart.Channels, backup.channels) {
             if (it.liveAlertsOn != null || it.liveAlertsOff != null) {
                 channels.restoreLiveAlerts(it.liveAlertsOn.orEmpty(), it.liveAlertsOff.orEmpty())
             }
+            // Last, as it also asks Twitch for the names and pictures.
+            channels.restore(it.logins, it.names, it.notificationsOff.toSet(), it.hiddenUnread.toSet(), it.groups)
         }
+        return failed
     }
+
+    private companion object {
+        const val TAG = "Backup"
+    }
+}
+
+sealed interface RestoreState {
+    data object Running : RestoreState
+
+    /** [notWritten] are the parts that are still as before the restore. */
+    data class Done(val notWritten: Set<BackupPart>) : RestoreState
 }

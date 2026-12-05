@@ -294,6 +294,7 @@
     </plurals>
     <string name="error_rate_limited">You are sending messages too quickly.</string>
     <string name="error_unsupported_command">Unknown command: /%1$s</string>
+    <string name="list_full">This list is full. Remove something from it first.</string>
     <string name="error_invalid_channel">That is not a valid channel.</string>
 
     <!-- Commands & moderation -->
@@ -477,6 +478,7 @@
     <string name="settings_image_hosts_add">Add image source</string>
     <string name="settings_image_hosts_edit">Edit image source</string>
     <string name="settings_image_hosts_edit_one">Edit %s</string>
+    <string name="settings_image_hosts_invalid">That is not the address of a site</string>
     <string name="settings_image_hosts_site">Site</string>
     <string name="settings_image_hosts_reset">Reset to default</string>
     <string name="settings_image_hosts_note">Only linked images from these sites show in the chat</string>
@@ -1386,7 +1388,20 @@
     <string name="backup_confirm_counts">Rules: %1$d · Nicknames: %2$d · Notes: %3$d · Channels: %4$d · Saved messages: %5$d · Snippets: %6$d</string>
     <string name="backup_confirm_hosts">Pictures linked in chat will be loaded from: %1$s</string>
     <string name="backup_confirm_no_hosts">Pictures linked in chat will not be loaded from any site</string>
+    <string name="backup_confirm_left_out">Not everything in this file can be restored. Left out: %1$s</string>
+    <plurals name="backup_confirm_too_long">
+        <item quantity="one">%1$d text is too long and will be cut</item>
+        <item quantity="other">%1$d texts are too long and will be cut</item>
+    </plurals>
+    <!-- One kind of data and how many of it, e.g. "Rules: 3". -->
+    <string name="backup_part_count">%1$s: %2$d</string>
+    <string name="backup_nicknames">Nicknames</string>
+    <string name="backup_notes">Notes</string>
+    <string name="backup_hidden_badges">Hidden badges</string>
+    <string name="backup_recent_emotes">Recent emotes</string>
     <string name="backup_restore">Restore</string>
+    <string name="backup_restoring">Restoring…</string>
+    <string name="backup_partly_imported">Restored, except for: %1$s. Try again.</string>
 
     <!-- Notification permission -->
     <string name="notification_intro_title">Know when somebody means you</string>

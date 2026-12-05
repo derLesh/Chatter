@@ -275,7 +275,7 @@ class AppContainer(
     val rules = RuleRepository(context.ruleStore, scope)
     val stats = StatsRepository(context.statsStore, scope)
     val backgroundHealth = BackgroundHealth(context, context.healthStore, scope)
-    val backup = BackupManager(settings, rules, nicknames, notes, saved, hiddenEmotes, hiddenBadges, channels)
+    val backup = BackupManager(settings, rules, nicknames, notes, saved, hiddenEmotes, hiddenBadges, channels, scope)
     val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, firstStart, scope)
     /** True while Chatter saves data; see [DataSaving]. */
     val dataSaving = DataSaving(context, settings.settings.map { it.mobileData }, scope)

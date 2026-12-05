@@ -28,9 +28,8 @@ class AddImageHostReceiver : BroadcastReceiver() {
         container.scope.launch {
             try {
                 val message = try {
-                    addSourceOf(page, container.settings)?.let { (host, known) ->
-                        app.getString(if (known) R.string.link_menu_image_host_known else R.string.link_menu_image_host_added, host)
-                    } ?: app.getString(R.string.link_menu_image_host_refused)
+                    val host = ImageLinks.imageSourceOf(page)
+                    if (host == null) app.getString(R.string.link_menu_image_host_refused) else app.getString(add(host, container.settings), host)
                 } catch (e: IOException) {
                     AppLog.w(TAG, "Image source not saved (${e.javaClass.simpleName})")
                     app.getString(R.string.link_menu_image_host_failed)
@@ -43,16 +42,19 @@ class AddImageHostReceiver : BroadcastReceiver() {
         }
     }
 
-    /** The host added for [page] and whether the list had it already; null for no image source. */
-    private suspend fun addSourceOf(page: String, settings: SettingsRepository): Pair<String, Boolean>? {
-        val host = ImageLinks.imageSourceOf(page) ?: return null
+    /** Adds [host] to the image sources and returns the text that says how that went. */
+    private suspend fun add(host: String, settings: SettingsRepository): Int {
         var known = false
-        settings.updateImageHosts { current ->
+        val room = settings.updateImageHosts { current ->
             // A parent site on the list covers its subdomains already.
             known = current.any { host == it || host.endsWith(".$it") }
             if (known) current else current + host
         }
-        return host to known
+        return when {
+            known -> R.string.link_menu_image_host_known
+            room -> R.string.link_menu_image_host_added
+            else -> R.string.list_full
+        }
     }
 
     private companion object {

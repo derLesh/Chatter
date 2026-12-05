@@ -57,10 +57,18 @@ class HiddenEmoteRepository(private val store: DataStore<Preferences>, scope: Co
         .map { p -> HiddenEmotes(decode(p[HIDDEN_EMOTES]).orEmpty()) }
         .stateIn(scope, SharingStarted.Eagerly, HiddenEmotes.NONE)
 
-    /** Hides [emote] in [channel], or everywhere for null. Replaces an earlier choice for it. */
-    suspend fun hide(emote: Emote, channel: String?) = change { all ->
-        all.filterNot { it.key == HiddenEmote.keyOf(emote.provider, emote.id) } +
-            HiddenEmote(emote.provider, emote.id, emote.name, emote.url, channel?.lowercase())
+    /**
+     * Hides [emote] in [channel], or everywhere for null. Replaces an earlier choice for it. False
+     * when there is no room for another.
+     */
+    suspend fun hide(emote: Emote, channel: String?): Boolean {
+        var room = true
+        change { all ->
+            val others = all.filterNot { it.key == HiddenEmote.keyOf(emote.provider, emote.id) }
+            room = others.size < all.size || all.size < MAX_HIDDEN
+            if (room) others + HiddenEmote(emote.provider, emote.id, emote.name, emote.url, channel?.lowercase()) else all
+        }
+        return room
     }
 
     suspend fun show(hidden: HiddenEmote) = change { all -> all - hidden }
@@ -74,9 +82,11 @@ class HiddenEmoteRepository(private val store: DataStore<Preferences>, scope: Co
         p[HIDDEN_EMOTES] = AppJson.encodeToString(edit(all))
     }
 
-    private companion object {
-        val HIDDEN_EMOTES = stringPreferencesKey("hidden_emotes")
+    companion object {
+        const val MAX_HIDDEN = 2000
 
-        fun decode(raw: String?): List<HiddenEmote>? = decodeStored(raw, emptyList(), "hidden emotes")
+        private val HIDDEN_EMOTES = stringPreferencesKey("hidden_emotes")
+
+        private fun decode(raw: String?): List<HiddenEmote>? = decodeStored(raw, emptyList(), "hidden emotes")
     }
 }

@@ -22,15 +22,18 @@ class NicknameRepository(private val store: DataStore<Preferences>, scope: Corou
         .map { p -> decode(p[NICKNAMES]).orEmpty() }
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    /** Sets a nickname; blank restores the Twitch name. */
-    suspend fun set(login: String, nickname: String) {
+    /** Sets a nickname; blank restores the Twitch name. False when there is no room for another. */
+    suspend fun set(login: String, nickname: String): Boolean {
         val key = login.lowercase()
-        val chosen = nickname.trim()
+        var room = true
         store.edit { p ->
             // Never writes over nicknames it cannot read; see decodeStored.
             val all = decode(p[NICKNAMES]) ?: return@edit
-            p[NICKNAMES] = AppJson.encodeToString(if (chosen.isEmpty()) all - key else all + (key to chosen))
+            val chosen = nickname.trim().take(maxLength(all[key].orEmpty()))
+            room = chosen.isEmpty() || key in all || all.size < MAX_NICKNAMES
+            if (room) p[NICKNAMES] = AppJson.encodeToString(if (chosen.isEmpty()) all - key else all + (key to chosen))
         }
+        return room
     }
 
     /** Replaces all nicknames, for restoring a backup. */
@@ -40,9 +43,15 @@ class NicknameRepository(private val store: DataStore<Preferences>, scope: Corou
 
     fun nicknameOf(login: String?): String? = login?.let { nicknames.value[it.lowercase()] }
 
-    private companion object {
-        val NICKNAMES = stringPreferencesKey("chatter_nicknames")
+    companion object {
+        const val MAX_LENGTH = 200
+        const val MAX_NICKNAMES = 2000
 
-        fun decode(raw: String?): Map<String, String>? = decodeStored(raw, emptyMap(), "nicknames")
+        /** How long [current] may become; one from before there was a limit keeps its length. */
+        fun maxLength(current: String): Int = maxOf(MAX_LENGTH, current.length)
+
+        private val NICKNAMES = stringPreferencesKey("chatter_nicknames")
+
+        private fun decode(raw: String?): Map<String, String>? = decodeStored(raw, emptyMap(), "nicknames")
     }
 }

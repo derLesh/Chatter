@@ -550,6 +550,16 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     // The channel page can remove channels and offers undo like the chat does.
     val snackbar = remember { SnackbarHostState() }
     OfferUndoRemoval(vm, snackbar)
+    // The chat shows these while it is on screen; here the settings do, such as for a list that is full.
+    LaunchedEffect(resources) {
+        vm.messages.collect { message ->
+            snackbar.showPill(
+                message.fill
+                    ?.let { fill -> PillContent.filled(fill, message.tone) { resources.getString(message.text, it) } }
+                    ?: PillContent(resources.getString(message.text), message.tone),
+            )
+        }
+    }
 
     // Nothing to answer, so a pill like other failures rather than a sheet with a question.
     addFailed?.let { error ->
