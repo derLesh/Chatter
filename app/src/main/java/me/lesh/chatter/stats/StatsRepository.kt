@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import me.lesh.chatter.chat.ChatStats
 import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -222,7 +223,8 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
         scope.launch {
             saving.withLock {
                 val loaded = load()
-                _stats.value = loaded
+                // Unreadable, today's counts are only kept in memory, until a reset starts over.
+                _stats.value = loaded ?: Stats()
                 saved = loaded
             }
             // Fold on every change, so traffic is attributed to the side it happened on.
@@ -247,7 +249,7 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
     }
 
     private suspend fun flush() = saving.withLock {
-        // Not loaded yet; saving would overwrite the stored stats.
+        // Not loaded yet, or unreadable: saving would overwrite the stored stats.
         val before = saved ?: return@withLock
         fold()
         val current = _stats.value
@@ -371,17 +373,19 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
         }
     }
 
-    /** The stored stats, or new ones written right away, so "counting since" is the first start. */
-    private suspend fun load(): Stats {
-        decode(store.data.first()[STATS])?.let { stored ->
-            val today = LocalDate.now()
-            val current = stored.withYearSeeded(today).let { it.copy(years = keptYears(it.years, today)) }
-            // Stored at once: seeded from the totals, the year must not depend on a later count to
-            // be kept, or a quiet December would lose it to January's seeding.
-            if (current != stored) save(current)
-            return current
-        }
-        return Stats(since = System.currentTimeMillis()).withYearSeeded().also { save(it) }
+    /**
+     * The stored stats, or new ones written right away, so "counting since" is the first start.
+     * Null when the stored ones cannot be read; see [decodeStored].
+     */
+    private suspend fun load(): Stats? {
+        val raw = store.data.first()[STATS] ?: return Stats(since = System.currentTimeMillis()).withYearSeeded().also { save(it) }
+        val stored = decodeStored(raw, Stats(), "stats") ?: return null
+        val today = LocalDate.now()
+        val current = stored.withYearSeeded(today).let { it.copy(years = keptYears(it.years, today)) }
+        // Stored at once: seeded from the totals, the year must not depend on a later count to be
+        // kept, or a quiet December would lose it to January's seeding.
+        if (current != stored) save(current)
+        return current
     }
 
     private suspend fun save(stats: Stats) {
@@ -402,8 +406,5 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
 
         /** Refresh rate of a screen showing the stats. */
         const val LIVE_INTERVAL_MS = 250L
-
-        fun decode(raw: String?): Stats? =
-            raw?.let { runCatching { AppJson.decodeFromString<Stats>(it) }.getOrNull() }
     }
 }
