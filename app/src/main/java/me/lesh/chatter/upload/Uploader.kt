@@ -53,8 +53,8 @@ enum class SiteKey(val label: String, val required: Boolean) {
 
 /** The sites Chatter knows itself; two take a key. [deletesAt] is empty where nothing can be deleted. */
 enum class PresetUploader(val id: String, val title: String, val favicon: Int, val key: SiteKey?, val deletesAt: String) {
-    /** Known from Chatterino. Answers `{"link", "key", "delete"}`; the key deletes the picture again. */
-    KappaLol("kappa.lol", "kappa.lol", R.drawable.uploader_kappa_lol, null, "https://kappa.lol/api/delete?key=…"),
+    /** Known from Chatterino as kappa.lol. Answers `{"link", "key", "delete"}`; the key deletes the picture again. */
+    KappaLol("kappalol.com", "kappalol.com", R.drawable.uploader_kappa_lol, null, "https://kappalol.com/api/delete?key=…"),
 
     /** Answers with nothing but the link. Deleting needs the account's userhash. */
     Catbox("catbox.moe", "catbox.moe", R.drawable.uploader_catbox, SiteKey.CatboxUserhash, "https://catbox.moe/user/api.php"),
@@ -68,6 +68,9 @@ enum class PresetUploader(val id: String, val title: String, val favicon: Int, v
 
     companion object {
         fun byId(id: String): PresetUploader? = entries.firstOrNull { it.id == id }
+
+        /** [id] as it is called now: kappa.lol moved to kappalol.com when the registry froze its domain. */
+        fun currentId(id: String): String = if (id == "kappa.lol") KappaLol.id else id
     }
 }
 
@@ -90,7 +93,7 @@ data class UploadTarget(val id: String, val name: String, val favicon: Int?, val
 
     /** How a picture uploaded here is deleted, read from the site's [answer] for [link]. */
     fun deletion(answer: String, link: String): Deletion? = when (preset) {
-        PresetUploader.KappaLol -> UploadAnswer.text(answer, "key")?.let { Deletion("https://kappa.lol/api/delete?key=$it") }
+        PresetUploader.KappaLol -> UploadAnswer.text(answer, "key")?.let { Deletion("https://kappalol.com/api/delete?key=$it") }
         PresetUploader.Catbox -> key?.let {
             Deletion(
                 CATBOX_API,
@@ -114,7 +117,7 @@ data class UploadTarget(val id: String, val name: String, val favicon: Int?, val
             val set = key?.trim()?.takeIf { it.isNotEmpty() }
             if (preset.key?.required == true && set == null) return null
             val host = when (preset) {
-                PresetUploader.KappaLol -> UploadHost("https://kappa.lol/api/upload", "file", "link")
+                PresetUploader.KappaLol -> UploadHost("https://kappalol.com/api/upload", "file", "link")
                 PresetUploader.Catbox -> UploadHost(
                     CATBOX_API, "fileToUpload", "",
                     extraFields = mapOf("reqtype" to "fileupload") + listOfNotNull(set?.let { "userhash" to it }),
@@ -167,7 +170,7 @@ object UploadAnswer {
 
     /**
      * Whether a deletion the site answered without an error worked: a JSON answer says so in
-     * `success` (kappa.lol, Imgur), catbox.moe answers in words.
+     * `success` (kappalol.com, Imgur), catbox.moe answers in words.
      */
     fun deleted(body: String): Boolean {
         val json = runCatching { AppJson.parseToJsonElement(body) as? JsonObject }.getOrNull()

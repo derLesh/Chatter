@@ -1936,7 +1936,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     fun removeCustomUploader(id: String) = viewModelScope.launch {
         c.uploaders.update { setup -> setup.copy(custom = setup.custom.filterNot { it.id == id }) }
-        if (settings.value.uploader == id) c.settings.setUploader(PresetUploader.KappaLol.id)
+        if (settings.value.uploader == id) c.settings.setUploader(PresetUploader.Nuuls.id)
     }
 
     /**

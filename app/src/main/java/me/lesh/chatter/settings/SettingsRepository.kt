@@ -171,7 +171,7 @@ data class Settings(
     /** The only hosts linked images are loaded from. */
     val imageHosts: List<String> = ImageLinks.DEFAULT_HOSTS,
     /** The id of the upload site pictures go to, unless the send screen picks another for one. */
-    val uploader: String = PresetUploader.KappaLol.id,
+    val uploader: String = PresetUploader.Nuuls.id,
     /** Take location, camera and time out of a picture before it is uploaded. */
     val removePictureInfo: Boolean = true,
     /** Show the GIFs subs post instead of their title. */
@@ -320,7 +320,7 @@ class SettingsRepository(
             updateCheck = p[UPDATE_CHECK] ?: true,
             inlineImages = p[INLINE_IMAGES] ?: true,
             imageHosts = hosts(p[IMAGE_HOSTS]),
-            uploader = p[UPLOADER] ?: PresetUploader.KappaLol.id,
+            uploader = p[UPLOADER]?.let(PresetUploader::currentId) ?: PresetUploader.Nuuls.id,
             removePictureInfo = p[REMOVE_PICTURE_INFO] ?: true,
             showGifs = p[SHOW_GIFS] ?: true,
             postSites = postSites(p[POST_SITES]),

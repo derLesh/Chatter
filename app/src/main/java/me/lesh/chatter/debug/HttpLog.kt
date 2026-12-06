@@ -45,7 +45,7 @@ class HttpLog(private val tag: String, private val level: AppLog.Level = AppLog.
         /** Twitch's and Chatter's own paths are endpoints; a user or channel is only ever in the query. */
         private val PATH_IS_ENDPOINT = setOf("api.twitch.tv", "api.lesh.me", "api.github.com")
 
-        /** Query values that are keys: kappa.lol's deletes the picture uploaded with it. */
+        /** Query values that are keys: kappalol.com's deletes the picture uploaded with it. */
         private val SECRET_PARAMS = setOf("key")
 
         /** Paths that end in a key: Imgur deletes a picture at /3/image/<deletehash>. */

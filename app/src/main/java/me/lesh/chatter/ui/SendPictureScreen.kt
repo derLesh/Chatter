@@ -76,7 +76,7 @@ import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.StatusPill
 import me.lesh.chatter.upload.UploadTarget
 
-/** Room the message keeps for a link not uploaded yet; kappa.lol's are about 25 characters. */
+/** Room the message keeps for a link not uploaded yet; nuuls.com's are about 30 characters. */
 private const val LINK_ROOM = 40
 
 /**

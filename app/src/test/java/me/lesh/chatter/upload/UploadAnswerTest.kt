@@ -9,13 +9,20 @@ import org.junit.Test
 /** The link and the way to delete it in an upload site's answer, the way each site sends them. */
 class UploadAnswerTest {
     private val kappaAnswer =
-        """{"id":"AbCdE","ext":".png","key":"s3cr3t","link":"https://kappa.lol/AbCdE","delete":"https://kappa.lol/delete?s3cr3t"}"""
+        """{"id":"AbCdE","ext":".png","key":"s3cr3t","link":"https://kappalol.com/AbCdE","delete":"https://kappalol.com/delete?s3cr3t"}"""
 
     @Test
     fun kappaLolAnswersWithJsonAndAKeyToDeleteWith() {
         val kappa = UploadTarget.of(PresetUploader.KappaLol, null)!!
-        assertEquals("https://kappa.lol/AbCdE", UploadAnswer.link(kappaAnswer, kappa.host.linkKey))
-        assertEquals(Deletion("https://kappa.lol/api/delete?key=s3cr3t"), kappa.deletion(kappaAnswer, "https://kappa.lol/AbCdE"))
+        assertEquals("https://kappalol.com/AbCdE", UploadAnswer.link(kappaAnswer, kappa.host.linkKey))
+        assertEquals(Deletion("https://kappalol.com/api/delete?key=s3cr3t"), kappa.deletion(kappaAnswer, "https://kappalol.com/AbCdE"))
+    }
+
+    /** kappa.lol's domain was frozen; a choice of it carries over to kappalol.com. */
+    @Test
+    fun kappaLolChosenBeforeIsKappalolComNow() {
+        assertEquals("kappalol.com", PresetUploader.currentId("kappa.lol"))
+        assertEquals("catbox.moe", PresetUploader.currentId("catbox.moe"))
     }
 
     /** catbox.moe answers with nothing but the link, and deletes only for the account's userhash. */

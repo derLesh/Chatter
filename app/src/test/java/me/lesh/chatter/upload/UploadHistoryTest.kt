@@ -29,16 +29,16 @@ class UploadHistoryTest {
         now = { clock++ },
     )
 
-    private fun uploaded(n: Int) = UploadedPicture("https://kappa.lol/$n", null)
+    private fun uploaded(n: Int) = UploadedPicture("https://kappalol.com/$n", null)
 
     @Test
     fun theNewestComesFirstAndOnlyTenStay() = runTest {
         val dir = folder.newFolder()
         val history = history(dir, this)
-        repeat(12) { history.add(picture, uploaded(it), "kappa.lol") }
+        repeat(12) { history.add(picture, uploaded(it), "kappalol.com") }
 
         val links = history.uploads.value.map { it.link }
-        assertEquals((11 downTo 2).map { "https://kappa.lol/$it" }, links)
+        assertEquals((11 downTo 2).map { "https://kappalol.com/$it" }, links)
         // Only the ten kept have a preview left.
         assertEquals(10, dir.listFiles { f -> f.name.endsWith(".jpg") }!!.size)
     }
@@ -50,7 +50,7 @@ class UploadHistoryTest {
 
         val again = history(dir, this)
         testScheduler.advanceUntilIdle()
-        assertEquals(listOf("https://kappa.lol/1"), again.uploads.value.map { it.link })
+        assertEquals(listOf("https://kappalol.com/1"), again.uploads.value.map { it.link })
         assertEquals("catbox.moe", again.uploads.value.single().site)
     }
 
@@ -58,18 +58,18 @@ class UploadHistoryTest {
     @Test
     fun anUploadBeforeTheListIsReadKeepsTheOlderOnes() = runTest {
         val dir = folder.newFolder()
-        history(dir, this).add(picture, uploaded(1), "kappa.lol")
+        history(dir, this).add(picture, uploaded(1), "kappalol.com")
 
         val again = history(dir, this)
-        again.add(picture, uploaded(2), "kappa.lol")
-        assertEquals(listOf("https://kappa.lol/2", "https://kappa.lol/1"), again.uploads.value.map { it.link })
+        again.add(picture, uploaded(2), "kappalol.com")
+        assertEquals(listOf("https://kappalol.com/2", "https://kappalol.com/1"), again.uploads.value.map { it.link })
     }
 
     @Test
     fun removingTakesThePreviewAlong() = runTest {
         val dir = folder.newFolder()
         val history = history(dir, this)
-        val upload = history.add(picture, uploaded(1), "kappa.lol")
+        val upload = history.add(picture, uploaded(1), "kappalol.com")
         assertTrue(history.preview(upload).exists())
 
         history.remove(upload.id)
@@ -81,7 +81,17 @@ class UploadHistoryTest {
     fun aPreviewThatCannotBeMadeLeavesTheLink() = runTest {
         val dir = folder.newFolder()
         val history = UploadHistory(dir, this, makePreview = { _, _ -> error("not a picture") }, io = StandardTestDispatcher(testScheduler))
-        history.add(picture, uploaded(1), "kappa.lol")
+        history.add(picture, uploaded(1), "kappalol.com")
         assertEquals(1, history.uploads.value.size)
+    }
+
+    @Test
+    fun anUploadToKappaLolMovesToKappalolCom() {
+        val old = RecentUpload("1", "https://kappa.lol/AbCdE", "kappa.lol", Deletion("https://kappa.lol/api/delete?key=k"), at = 0)
+        val moved = UploadHistory.movedFromKappaLol(old)
+        assertEquals("https://kappalol.com/AbCdE", moved.link)
+        assertEquals(Deletion("https://kappalol.com/api/delete?key=k"), moved.deletion)
+        val catbox = old.copy(link = "https://files.catbox.moe/a.png", deletion = null)
+        assertEquals(catbox, UploadHistory.movedFromKappaLol(catbox))
     }
 }

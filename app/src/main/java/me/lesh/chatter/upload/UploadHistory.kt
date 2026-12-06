@@ -89,6 +89,7 @@ class UploadHistory(
         if (loaded) return
         loaded = true
         _uploads.value = runCatching { AppJson.decodeFromString<List<RecentUpload>>(file.read()) }.getOrDefault(emptyList())
+            .map(::movedFromKappaLol)
     }
 
     private fun save(uploads: List<RecentUpload>) {
@@ -100,6 +101,19 @@ class UploadHistory(
         const val MAX = 10
         private const val PREVIEW_PX = 192
         private const val PREVIEW_QUALITY = 80
+        private const val KAPPA_LOL = "https://kappa.lol/"
+        private const val KAPPALOL_COM = "https://kappalol.com/"
+
+        /**
+         * [upload] with its link and deletion on kappalol.com if it went to kappa.lol: the domain is
+         * frozen, and kappalol.com serves the same files and takes the same keys.
+         */
+        internal fun movedFromKappaLol(upload: RecentUpload): RecentUpload = upload.copy(
+            link = upload.link.movedFromKappaLol(),
+            deletion = upload.deletion?.let { it.copy(url = it.url.movedFromKappaLol()) },
+        )
+
+        private fun String.movedFromKappaLol() = if (startsWith(KAPPA_LOL)) KAPPALOL_COM + removePrefix(KAPPA_LOL) else this
 
         /** A JPEG of [picture] no larger than [PREVIEW_PX] on its longer side. */
         fun writePreview(picture: Picture, target: File) {
