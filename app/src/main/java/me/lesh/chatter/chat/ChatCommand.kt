@@ -32,6 +32,9 @@ sealed interface ChatCommand {
 }
 
 object CommandParser {
+    /** Twitch's longest timeout, two weeks, in seconds. */
+    const val MAX_TIMEOUT_SECONDS = 1_209_600
+
     /** Commands and their syntax, for autocomplete and usage hints. */
     val COMMANDS: Map<String, String> = linkedMapOf(
         "me" to "/me <message>",
@@ -83,7 +86,7 @@ object CommandParser {
                 val seconds = args.getOrNull(1)?.let { parseDuration(it) }
                 when {
                     args.size >= 2 && seconds == null -> usage()
-                    else -> ChatCommand.Timeout(user, (seconds ?: 600).coerceIn(1, 1_209_600), afterFirst(2))
+                    else -> ChatCommand.Timeout(user, (seconds ?: 600).coerceIn(1, MAX_TIMEOUT_SECONDS), afterFirst(2))
                 }
             }
             "w", "whisper" -> {
@@ -139,8 +142,17 @@ object CommandParser {
             "d" -> 86_400
             else -> 604_800
         }
-        return (n * factor).takeIf { it <= Int.MAX_VALUE }?.toInt()
+        // Checked before multiplying: a long enough number would wrap around to a small one.
+        if (n > Int.MAX_VALUE / factor) return null
+        return (n * factor).toInt()
     }
+
+    /**
+     * A timeout length typed into the user card, in seconds: "30m", "2h", "3d", "1w", and a bare
+     * number in minutes, since nobody there means seconds. Null for invalid input or zero; a length
+     * over [MAX_TIMEOUT_SECONDS] comes back as it is, so the card can say it is too long.
+     */
+    fun parseTimeoutLength(text: String): Int? = parseDuration(text.trim(), defaultUnit = 60)?.takeIf { it > 0 }
 
     /** "BlueViolet" / "blue_violet" -> "blue_violet"; hex colors stay as they are. */
     private fun normalizeColor(color: String): String =

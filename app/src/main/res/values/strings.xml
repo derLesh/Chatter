@@ -423,6 +423,39 @@
     <string name="timeout_short_10m">10 min</string>
     <string name="timeout_short_1h">1 h</string>
     <string name="timeout_short_1d">1 day</string>
+    <string name="user_card_delete">Delete</string>
+    <string name="timeout_custom">Own length</string>
+    <string name="ban_with_reason">Ban with a reason</string>
+    <string name="timeout_sheet_title">Time out %1$s</string>
+    <string name="timeout_length_label">Length</string>
+    <string name="timeout_length_hint">e.g. 30 (minutes), 2h or 3d. Up to 2 weeks</string>
+    <string name="timeout_length_invalid">Write it like 30, 2h or 3d</string>
+    <string name="timeout_length_too_long">At most 2 weeks</string>
+    <string name="timeout_confirm">Time out for %1$s</string>
+    <string name="ban_sheet_title">Ban %1$s</string>
+    <string name="ban_sheet_text">The ban lasts until you lift it.</string>
+    <string name="mod_reason_label">Reason (optional)</string>
+    <string name="mod_reason_hint">e.g. Spam. %1$s sees the reason.</string>
+    <plurals name="timeout_length_seconds">
+        <item quantity="one">%d s</item>
+        <item quantity="other">%d s</item>
+    </plurals>
+    <plurals name="timeout_length_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <plurals name="timeout_length_hours">
+        <item quantity="one">%d h</item>
+        <item quantity="other">%d h</item>
+    </plurals>
+    <plurals name="timeout_length_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="timeout_length_weeks">
+        <item quantity="one">%d week</item>
+        <item quantity="other">%d weeks</item>
+    </plurals>
 
     <!-- Settings pages -->
     <string name="settings_appearance_summary">Theme, colors, text size</string>
