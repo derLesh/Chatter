@@ -1,1 +1,0 @@
-patch: Say "Disconnected from Twitch" when mentions stop, not that Chatter is no longer listening

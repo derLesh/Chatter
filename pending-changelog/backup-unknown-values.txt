@@ -1,2 +1,0 @@
-patch: Restore a backup even when it holds a choice this version does not know
-patch: Keep bots, badges and special messages added since an older backup turned on when restoring it

@@ -3,6 +3,57 @@
 Every release of Chatter, newest first. Written from the entries in `pending-changelog/` by
 `./gradlew releaseVersion`, and shown in the app under Settings → About → Changelog.
 
+## 0.17.0 — 2026-12-06
+- minor: Allow or deny messages AutoMod holds back right above the chat where you are a mod
+- minor: Choose how deleted messages look: struck through, grayed out, only “Message deleted”, or hidden
+- minor: In channels you moderate, a deleted message says which mod deleted it
+- minor: Learn when a mod lets your message through after AutoMod held it, or turns it down
+- minor: Let others see your 7TV badge and name color when you write with Chatter
+- minor: Pick your own timeout length and give a reason for a timeout or ban on the user card
+- minor: Pull a bot command's hint down behind the input to read the chat above it
+- minor: See how much space and data Chatter uses in total, and what takes the most
+- minor: See in the chat when a channel you watch changes its title or category
+- minor: See the 7TV badges and name colors of people you saw before right after opening Chatter
+- minor: See the group a setting is in when you search the settings
+- minor: See when you last saved a backup of your settings
+- minor: See which mod timed out, banned or warned someone and why, and who changed the chat modes, where you are a mod
+- minor: See which settings category is new after an update
+- minor: Undo a ban or timeout from the user card right after giving it
+- patch: Close Twitch's login page fully once it is done, so it no longer runs on in the background
+- patch: Draw 7TV paints in all their colors again, not just the first one
+- patch: Find mentions in your inbox, and get notified, when they were written while you were offline
+- patch: Finish clearing the cache when you leave the page meanwhile
+- patch: Hear what tapping and holding a message does, with TalkBack on
+- patch: Keep bots, badges and special messages added since an older backup turned on when restoring it
+- patch: Keep getting mentions and sending planned messages after a phone restart or an update
+- patch: Keep mentions, whispers and the 7TV login when Twitch ends your login, until you log out
+- patch: Keep running when the phone's storage is full, and say that changes are not saved
+- patch: Keep sending notifications when Twitch ends the login of one of your accounts
+- patch: Keep the chosen upload site for a picture when Android ended Chatter meanwhile
+- patch: Keep the login from failing when Android closes Chatter while you fetch Twitch's code from another app
+- patch: Keep the stats when they cannot be read, instead of starting over and writing over them
+- patch: Load far more of what you missed after a reconnect, and say in the chat where messages are missing
+- patch: Load the latest messages only once after logging out and in again
+- patch: Log out at the bottom of the account page, in red
+- patch: Never send a planned message or a notification reply as another account after switching
+- patch: Open Stats at the top instead of scrolled down to its lower sections
+- patch: Open a mention from its notification without being told the message is gone
+- patch: Reach the login button right away, with TalkBack on
+- patch: Read the settings more easily, with clearer texts and words other apps use too
+- patch: Restore a backup even when it holds a choice this version does not know
+- patch: Say "Disconnected from Twitch" when mentions stop, not that Chatter is no longer listening
+- patch: Say that a backup could not be saved, not that the file could not be read
+- patch: Say when the login of one of your accounts ended and which account you chat as now
+- patch: Say where the year in review is still found after hiding its card in the settings
+- patch: Send messages and join channels without a long wait after the phone's clock was set back
+- patch: Shorten the hints in the settings
+- patch: Show Twitch badges right after logging in from guest mode or getting a connection back
+- patch: Show a planned message as failed when Twitch refuses it right away, instead of losing it
+- patch: Show messages a mod deleted as deleted when they come from the recent messages or were missed offline
+- patch: Stay logged in when Twitch chat refuses a login that still works
+- patch: Strike through the links in a deleted message too
+- patch: Upload pictures to nuuls.com by default, and to kappalol.com instead of kappa.lol, which is offline
+
 ## 0.16.0 — 2026-11-29
 - minor: Change the tags and stream language of your channel on its page
 - minor: Find Send the same message again under Settings → Typing, no longer in Labs

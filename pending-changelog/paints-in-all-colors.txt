@@ -1,1 +1,0 @@
-patch: Draw 7TV paints in all their colors again, not just the first one

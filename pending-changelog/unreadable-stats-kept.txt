@@ -1,1 +1,0 @@
-patch: Keep the stats when they cannot be read, instead of starting over and writing over them

@@ -1,1 +1,0 @@
-patch: Upload pictures to nuuls.com by default, and to kappalol.com instead of kappa.lol, which is offline

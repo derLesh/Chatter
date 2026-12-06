@@ -1,1 +1,0 @@
-patch: Say where the year in review is still found after hiding its card in the settings

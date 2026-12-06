@@ -1,1 +1,0 @@
-minor: See which settings category is new after an update

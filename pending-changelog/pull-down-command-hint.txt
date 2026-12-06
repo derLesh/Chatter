@@ -1,1 +1,0 @@
-minor: Pull a bot command's hint down behind the input to read the chat above it

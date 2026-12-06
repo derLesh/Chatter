@@ -1,1 +1,0 @@
-minor: Choose how deleted messages look: struck through, grayed out, only “Message deleted”, or hidden

@@ -1,1 +1,0 @@
-patch: Close Twitch's login page fully once it is done, so it no longer runs on in the background

@@ -1,1 +1,0 @@
-patch: Keep running when the phone's storage is full, and say that changes are not saved

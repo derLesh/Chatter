@@ -1,2 +1,0 @@
-patch: Say when the login of one of your accounts ended and which account you chat as now
-patch: Keep sending notifications when Twitch ends the login of one of your accounts

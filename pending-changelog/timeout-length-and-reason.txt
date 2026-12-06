@@ -1,1 +1,0 @@
-minor: Pick your own timeout length and give a reason for a timeout or ban on the user card

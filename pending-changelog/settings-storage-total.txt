@@ -1,1 +1,0 @@
-minor: See how much space and data Chatter uses in total, and what takes the most

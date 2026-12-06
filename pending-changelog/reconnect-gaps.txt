@@ -1,1 +1,0 @@
-patch: Load far more of what you missed after a reconnect, and say in the chat where messages are missing

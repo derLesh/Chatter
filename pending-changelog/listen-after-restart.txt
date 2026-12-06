@@ -1,1 +1,0 @@
-patch: Keep getting mentions and sending planned messages after a phone restart or an update

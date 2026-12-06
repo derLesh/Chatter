@@ -1,1 +1,0 @@
-patch: Keep the chosen upload site for a picture when Android ended Chatter meanwhile
