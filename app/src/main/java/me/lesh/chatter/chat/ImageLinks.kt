@@ -21,7 +21,7 @@ object ImageLinks {
         "media.discordapp.net",
         "files.catbox.moe",
         "i.nuuls.com",
-        "kappa.lol",
+        "kappalol.com",
     )
 
     /** [DEFAULT_HOSTS] before the app noted which ones an install has been given. */
@@ -48,7 +48,7 @@ object ImageLinks {
      */
     private val IMAGE_TYPES = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "heic", "heif")
 
-    /** Longest id an Imgur, Gyazo or kappa.lol link is expected to have. */
+    /** Longest id an Imgur, Gyazo or kappalol.com link is expected to have. */
     private const val MAX_ID = 64
 
     /**
@@ -69,13 +69,13 @@ object ImageLinks {
         val file = segments.lastOrNull().orEmpty()
         if (file.substringAfterLast('.', "").lowercase() in IMAGE_TYPES) return parsed.toString()
         // Imgur and Gyazo links point to a page; the picture is on their image host under the same
-        // id. kappa.lol serves the file itself, with or without a file type. Albums and galleries
+        // id. kappalol.com serves the file itself, with or without a file type. Albums and galleries
         // stay links. The id goes into a URL built here, so only ASCII letters and digits pass.
         val id = segments.singleOrNull()?.takeIf { it.length in 1..MAX_ID && it.all(::isPlainAscii) } ?: return null
         return when {
             host == "imgur.com" || host.endsWith(".imgur.com") -> "https://i.imgur.com/$id.png"
             host == "gyazo.com" || host.endsWith(".gyazo.com") -> "https://i.gyazo.com/$id.png"
-            host == "kappa.lol" || host.endsWith(".kappa.lol") -> "https://kappa.lol/$id"
+            host == "kappalol.com" || host.endsWith(".kappalol.com") -> "https://kappalol.com/$id"
             else -> null
         }
     }

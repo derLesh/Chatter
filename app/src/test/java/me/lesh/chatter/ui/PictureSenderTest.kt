@@ -30,7 +30,7 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class PictureSenderTest {
     private val picture = Picture(File("shared.png"), "image/png")
-    private val online = UploadedPicture("https://kappa.lol/AbCdE", Deletion("https://kappa.lol/api/delete?key=k", inBrowser = false))
+    private val online = UploadedPicture("https://kappalol.com/AbCdE", Deletion("https://kappalol.com/api/delete?key=k", inBrowser = false))
 
     /** Hands every upload and message to the test, which decides how each one ends. */
     private class ControlledOutbox : PictureOutbox {
@@ -84,7 +84,7 @@ class PictureSenderTest {
         assertEquals(PictureStep.Sending, sender.step)
         assertEquals(listOf(online), outbox.remembered)
         val (message, result) = outbox.sends.removeFirst()
-        assertEquals("forsen: look at this https://kappa.lol/AbCdE", message)
+        assertEquals("forsen: look at this https://kappalol.com/AbCdE", message)
 
         result.complete(SendResult.Ok)
         scope.runCurrent()
@@ -100,7 +100,7 @@ class PictureSenderTest {
         scope.runCurrent()
         outbox.uploads.removeFirst().complete(online)
         scope.runCurrent()
-        assertEquals("forsen: https://kappa.lol/AbCdE", outbox.sends.removeFirst().first)
+        assertEquals("forsen: https://kappalol.com/AbCdE", outbox.sends.removeFirst().first)
     }
 
     @Test
@@ -220,12 +220,12 @@ class PictureSenderTest {
         val again = restoredTo("removed", UploaderSetup(), link = online.link)
         again.send()
         scope.runCurrent()
-        assertEquals("xqc: hi https://kappa.lol/AbCdE", outbox.sends.removeFirst().first)
+        assertEquals("xqc: hi https://kappalol.com/AbCdE", outbox.sends.removeFirst().first)
         assertTrue(outbox.uploads.isEmpty())
     }
 
     /** A window brought back with a picture for [site], while [stored] still waits to be read. */
-    private fun restoredTo(site: String, stored: UploaderSetup, default: String = "kappa.lol", link: String? = null): PictureSender {
+    private fun restoredTo(site: String, stored: UploaderSetup, default: String = "kappalol.com", link: String? = null): PictureSender {
         val file = File.createTempFile("picture", ".png").apply { deleteOnExit() }
         val sites = File.createTempFile("uploaders", ".json").apply { deleteOnExit() }
         sites.writeText(AppJson.encodeToString(stored))

@@ -100,17 +100,17 @@ class ImageLinksTest {
     @Test
     fun aNewDefaultHostJoinsAStoredListOnce() {
         val stored = listOf("imgur.com", "example.com")
-        assertEquals(stored + "kappa.lol", ImageLinks.withNewDefaults(stored, ImageLinks.FIRST_DEFAULT_HOSTS))
+        assertEquals(stored + "kappalol.com", ImageLinks.withNewDefaults(stored, ImageLinks.FIRST_DEFAULT_HOSTS))
         // Given before and removed since.
         assertEquals(stored, ImageLinks.withNewDefaults(stored, ImageLinks.DEFAULT_HOSTS))
         assertEquals(emptyList<String>(), ImageLinks.withNewDefaults(emptyList(), ImageLinks.FIRST_DEFAULT_HOSTS))
     }
 
     @Test
-    fun aKappaLolLinkWithoutAFileTypeIsThePictureItself() {
-        assertEquals("https://kappa.lol/mXYBA", ImageLinks.imageUrl("https://kappa.lol/mXYBA", hosts))
-        assertEquals("https://kappa.lol/mXYBA.png", ImageLinks.imageUrl("https://kappa.lol/mXYBA.png", hosts))
-        assertNull(ImageLinks.imageUrl("https://kappa.lol/mXYBA.mp4", hosts))
+    fun aKappalolComLinkWithoutAFileTypeIsThePictureItself() {
+        assertEquals("https://kappalol.com/mXYBA", ImageLinks.imageUrl("https://kappalol.com/mXYBA", hosts))
+        assertEquals("https://kappalol.com/mXYBA.png", ImageLinks.imageUrl("https://kappalol.com/mXYBA.png", hosts))
+        assertNull(ImageLinks.imageUrl("https://kappalol.com/mXYBA.mp4", hosts))
     }
 
     @Test

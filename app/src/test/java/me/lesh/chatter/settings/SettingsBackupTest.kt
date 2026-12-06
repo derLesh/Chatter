@@ -160,12 +160,12 @@ class SettingsBackupTest {
         fun restored(hosts: String, known: String) =
             settings("""{"app":"Chatter","version":4,"settings":{"imageHosts":[$hosts]},"defaultImageHosts":[$known]}""").imageHosts
         val beforeKappa = ImageLinks.FIRST_DEFAULT_HOSTS.joinToString(",") { "\"$it\"" }
-        assertEquals(listOf("imgur.com", "kappa.lol"), restored(""""imgur.com"""", beforeKappa))
+        assertEquals(listOf("imgur.com", "kappalol.com"), restored(""""imgur.com"""", beforeKappa))
         assertEquals("emptied stays empty", emptyList<String>(), restored("", beforeKappa))
-        assertEquals("removed stays removed", listOf("imgur.com"), restored(""""imgur.com"""", "$beforeKappa,\"kappa.lol\""))
+        assertEquals("removed stays removed", listOf("imgur.com"), restored(""""imgur.com"""", "$beforeKappa,\"kappalol.com\""))
         assertEquals(
-            "a version 3 that knew all of them",
-            listOf("imgur.com"),
+            "a version 3 knew kappa.lol, not kappalol.com",
+            listOf("imgur.com", "kappalol.com"),
             settings("""{"app":"Chatter","version":3,"settings":{"imageHosts":["imgur.com"]}}""").imageHosts,
         )
     }
