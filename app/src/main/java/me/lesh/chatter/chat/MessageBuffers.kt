@@ -589,8 +589,7 @@ class MessageBuffers(
     private fun publishSnapshot(channel: String, flow: MutableStateFlow<List<ChatItem>>, items: List<ChatItem>) {
         preparationJobs.remove(channel)?.cancel()
         items.takeLast(INITIAL_PREPARATION_COUNT).forEach { it.body.prepare() }
-        publishPrepared(flow, items)
-        if (items.all { it.body.isPrepared }) return
+        if (publishPrepared(flow, items)) return
         preparationJobs[channel] = scope.launch(worker) {
             var remaining = PREPARATION_CHUNK_SIZE
             for (i in items.lastIndex downTo 0) {
@@ -610,7 +609,14 @@ class MessageBuffers(
         }
     }
 
-    private fun publishPrepared(flow: MutableStateFlow<List<ChatItem>>, items: List<ChatItem>) {
+    /** True when every body was built, so [items] itself went out. */
+    private fun publishPrepared(flow: MutableStateFlow<List<ChatItem>>, items: List<ChatItem>): Boolean {
+        // The usual case, up to ten times a second. Nothing changes a snapshot once it is taken, so it
+        // can go out without a copy.
+        if (items.all { it.body.isPrepared }) {
+            flow.value = items
+            return true
+        }
         // Keep an already displayed body until its replacement is ready, preserving scroll anchors.
         val previous = flow.value.associateBy { it.id }
         flow.value = items.mapNotNull { item ->
@@ -619,6 +625,7 @@ class MessageBuffers(
                 else -> previous[item.id]?.let { item.copy(body = it.body) }
             }
         }
+        return false
     }
 
     private fun publishUnread() {
