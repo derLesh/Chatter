@@ -24,7 +24,9 @@ data class UploadHost(
     val headers: Map<String, String> = emptyMap(),
 ) {
     val isValid: Boolean
-        get() = url.startsWith(HTTPS) && url.length > HTTPS.length && this.field.isNotBlank()
+        get() = url.startsWith(HTTPS) && url.length > HTTPS.length && this.field.isNotBlank() &&
+            // A header without its value is a key that could not be decrypted, see UploaderSecrets.
+            headers.values.none { it.isBlank() }
 
     /** The site's name: its address without "https://" and path. */
     val domain: String get() = url.removePrefix(HTTPS).substringBefore('/')

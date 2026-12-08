@@ -6,6 +6,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HttpException
@@ -229,7 +230,10 @@ class PictureSenderTest {
         val file = File.createTempFile("picture", ".png").apply { deleteOnExit() }
         val sites = File.createTempFile("uploaders", ".json").apply { deleteOnExit() }
         sites.writeText(AppJson.encodeToString(stored))
-        val store = UploaderStore(sites, scope, io = StandardTestDispatcher(scope.testScheduler))
+        val store = UploaderStore(
+            sites, scope, io = StandardTestDispatcher(scope.testScheduler),
+            encrypt = { it }, decrypt = { Decrypted.Plain(it) },
+        )
         return PictureSender(scope, outbox) {}.apply {
             restore(AppJson.encodeToString(SavedPicture(file.path, "image/png", "hi", "xqc", site, link))) {
                 store.stored().targetOrDefault(it, default)
