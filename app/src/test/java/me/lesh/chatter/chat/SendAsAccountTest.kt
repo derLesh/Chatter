@@ -50,11 +50,12 @@ class SendAsAccountTest {
         val emotes = EmoteRepository(helix, thirdParty)
         val badges = BadgeRepository(helix, thirdParty, ChatterApi(http), supporterTitle = { "" }, contributorTitle = { "" })
         val chatters = ChatterRegistry()
+        val blocked = BlockedUsersRepository(helix, scope)
         return ChatRepository(
             context, irc, MessageBuilder(emotes, badges, chatters), emotes, badges, CheermoteRepository(helix),
             ChannelRepository(MemoryStore(), helix, scope), thirdParty, helix, auth,
-            CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth)), NoNotices,
-            { _, _ -> null }, NoHoldNotices, chatters, BlockedUsersRepository(helix, scope), NoStats,
+            CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), NoNotices,
+            { _, _ -> null }, NoHoldNotices, chatters, blocked, NoStats,
             MutableStateFlow(emptyList()), MutableStateFlow(Settings()), emptyFlow(), scope,
             onWrote = { _, _ -> },
         )
