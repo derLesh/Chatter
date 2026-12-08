@@ -101,11 +101,12 @@ class ChatRepositoryTest {
     private val auth = AuthRepository(MemoryStore(), http)
     private val emotes = EmoteRepository(helix, thirdParty)
     private val badges = BadgeRepository(helix, thirdParty, ChatterApi(http), supporterTitle = { "" }, contributorTitle = { "" })
+    private val blocked = BlockedUsersRepository(helix, scope)
     private val chat = ChatRepository(
         context, connection, MessageBuilder(emotes, badges), emotes, badges, CheermoteRepository(helix),
         ChannelRepository(MemoryStore(preferencesOf(stringPreferencesKey("channels") to "forsen,xqc")), helix, scope),
-        thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth)), notices,
-        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), BlockedUsersRepository(helix, scope), stats,
+        thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
+        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
         MutableStateFlow(emptyList()), MutableStateFlow(Settings()), emptyFlow(), scope, onWrote = { _, _ -> }, worker = dispatcher,
     )
 

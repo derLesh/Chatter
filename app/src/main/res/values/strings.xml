@@ -403,11 +403,37 @@
     <string name="cmd_raid">Raid to %1$s started.</string>
     <string name="cmd_unraid">Raid cancelled.</string>
     <string name="cmd_color">Name color changed to %1$s.</string>
+    <string name="cmd_warned">%1$s has been warned.</string>
+    <string name="cmd_monitored">%1$s is now monitored.</string>
+    <string name="cmd_restricted">%1$s is now restricted.</string>
+    <string name="cmd_unmonitored">%1$s is no longer monitored.</string>
+    <string name="cmd_unrestricted">%1$s is no longer restricted.</string>
+    <string name="cmd_shield_on">Shield Mode is on.</string>
+    <string name="cmd_shield_off">Shield Mode is off.</string>
+    <string name="cmd_mods">Mods of your channel: %1$s</string>
+    <string name="cmd_no_mods">Your channel has no mods.</string>
+    <string name="cmd_vips">VIPs of your channel: %1$s</string>
+    <string name="cmd_no_vips">Your channel has no VIPs.</string>
+    <plurals name="cmd_commercial">
+        <item quantity="one">Ad break of %d second started.</item>
+        <item quantity="other">Ad break of %d seconds started.</item>
+    </plurals>
+    <plurals name="cmd_commercial_next">
+        <item quantity="one">The next one is possible in %d minute.</item>
+        <item quantity="other">The next one is possible in %d minutes.</item>
+    </plurals>
+    <string name="cmd_clipped">Clip made, ready in a few seconds:</string>
+    <string name="cmd_marker_at">Marker set at %1$s.</string>
+    <string name="cmd_marker_set">Marker set.</string>
+    <string name="cmd_blocked">%1$s is blocked.</string>
+    <string name="cmd_unblocked">%1$s is no longer blocked.</string>
     <string name="cmd_error_scope">Chatter is not allowed to do this yet. Log in again under Settings → Account to allow it.</string>
     <string name="cmd_error_permission">Not allowed: %1$s</string>
     <string name="cmd_error_generic">Command failed: %1$s</string>
     <string name="cmd_error_no_user">User %1$s not found</string>
     <string name="cmd_error_no_channel">The channel is not ready yet. Try again in a moment.</string>
+    <string name="cmd_error_own_channel">Twitch shows this list only in your own channel.</string>
+    <string name="cmd_error_no_clip">Twitch made no clip</string>
 
     <!-- User card -->
     <string name="user_no_messages">No messages yet</string>

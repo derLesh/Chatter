@@ -248,6 +248,41 @@ class HelixApi(
         http.send("DELETE", url("moderation/bans", "broadcaster_id" to channelId, "moderator_id" to modId, "user_id" to userId), headers())
     }
 
+    /** [userId] can write again once they confirm the warning. Twitch wants a [reason], up to 500 characters. */
+    suspend fun warn(channelId: String, modId: String, userId: String, reason: String) {
+        val body = buildJsonObject {
+            putJsonObject("data") {
+                put("user_id", userId)
+                put("reason", reason)
+            }
+        }
+        http.send("POST", url("moderation/warnings", "broadcaster_id" to channelId, "moderator_id" to modId), headers(), body.toString())
+    }
+
+    /** Shield Mode applies the stricter settings the broadcaster chose for an attack, or Twitch's own. */
+    suspend fun setShieldMode(channelId: String, modId: String, on: Boolean) {
+        val body = buildJsonObject { put("is_active", on) }
+        http.send("PUT", url("moderation/shield_mode", "broadcaster_id" to channelId, "moderator_id" to modId), headers(), body.toString())
+    }
+
+    /** Flags [userId]'s messages for the mods or, [restricted], shows them to the mods alone. */
+    suspend fun markSuspicious(channelId: String, modId: String, userId: String, restricted: Boolean) {
+        val body = buildJsonObject {
+            put("user_id", userId)
+            put("status", if (restricted) "RESTRICTED" else "ACTIVE_MONITORING")
+        }
+        http.send("POST", url("moderation/suspicious_users", "broadcaster_id" to channelId, "moderator_id" to modId), headers(), body.toString())
+    }
+
+    /** Takes either mark of [markSuspicious] away: Twitch keeps one per chatter. */
+    suspend fun unmarkSuspicious(channelId: String, modId: String, userId: String) {
+        http.send(
+            "DELETE",
+            url("moderation/suspicious_users", "broadcaster_id" to channelId, "moderator_id" to modId, "user_id" to userId),
+            headers(),
+        )
+    }
+
     /** Deletes one message, or clears the whole chat when [messageId] is null. */
     suspend fun deleteMessages(channelId: String, modId: String, messageId: String?) {
         http.send("DELETE", url("moderation/chat", "broadcaster_id" to channelId, "moderator_id" to modId, "message_id" to messageId), headers())
@@ -290,8 +325,12 @@ class HelixApi(
         http.send(if (add) "POST" else "DELETE", url("channels/vips", "broadcaster_id" to channelId, "user_id" to userId), headers())
     }
 
-    suspend fun announce(channelId: String, modId: String, message: String) {
-        val body = buildJsonObject { put("message", message) }
+    /** [color] is "blue", "green", "orange" or "purple"; null takes the channel's own. */
+    suspend fun announce(channelId: String, modId: String, message: String, color: String? = null) {
+        val body = buildJsonObject {
+            put("message", message)
+            color?.let { put("color", it) }
+        }
         http.send("POST", url("chat/announcements", "broadcaster_id" to channelId, "moderator_id" to modId), headers(), body.toString())
     }
 
@@ -305,6 +344,49 @@ class HelixApi(
 
     suspend fun cancelRaid(channelId: String) {
         http.send("DELETE", url("raids", "broadcaster_id" to channelId), headers())
+    }
+
+    /** The mods of the user's own channel; Twitch lists no other channel's. Paginated. */
+    suspend fun moderators(broadcasterId: String): List<HelixRoleHolder> =
+        allPages("moderation/moderators", "broadcaster_id" to broadcasterId, "first" to "100")
+
+    /** The VIPs of the user's own channel; Twitch lists no other channel's. Paginated. */
+    suspend fun vips(broadcasterId: String): List<HelixRoleHolder> =
+        allPages("channels/vips", "broadcaster_id" to broadcasterId, "first" to "100")
+
+    /**
+     * Runs an ad break of about [seconds] in the user's own channel, while it is live. Twitch refuses
+     * everybody else, its editors and mods too.
+     */
+    suspend fun startCommercial(broadcasterId: String, seconds: Int): HelixCommercial? {
+        val body = buildJsonObject {
+            put("broadcaster_id", broadcasterId)
+            put("length", seconds)
+        }
+        val answer = http.send("POST", url("channels/commercial"), headers(), body.toString())
+        return AppJson.decodeFromString<HelixList<HelixCommercial>>(answer).data.firstOrNull()
+    }
+
+    /**
+     * Starts a clip of the live stream of [broadcasterId]. Twitch makes it in the background, which
+     * takes a few seconds, and may still fail.
+     */
+    suspend fun createClip(broadcasterId: String): HelixNewClip? {
+        val answer = http.send("POST", url("clips", "broadcaster_id" to broadcasterId), headers())
+        return AppJson.decodeFromString<HelixList<HelixNewClip>>(answer).data.firstOrNull()
+    }
+
+    /**
+     * Marks this moment of the live stream of [broadcasterId], to find it for a highlight later: the
+     * user's own channel, or one they are an editor of. [description] takes up to 140 characters.
+     */
+    suspend fun createMarker(broadcasterId: String, description: String?): HelixMarker? {
+        val body = buildJsonObject {
+            put("user_id", broadcasterId)
+            description?.let { put("description", it) }
+        }
+        val answer = http.send("POST", url("streams/markers"), headers(), body.toString())
+        return AppJson.decodeFromString<HelixList<HelixMarker>>(answer).data.firstOrNull()
     }
 
     /**
@@ -536,6 +618,32 @@ data class HelixChatter(
     @SerialName("user_id") val userId: String,
     @SerialName("user_login") val userLogin: String = "",
     @SerialName("user_name") val userName: String = "",
+)
+
+/** A mod or VIP of a channel. */
+@Serializable
+data class HelixRoleHolder(
+    @SerialName("user_id") val userId: String,
+    @SerialName("user_login") val userLogin: String = "",
+    @SerialName("user_name") val userName: String = "",
+)
+
+@Serializable
+data class HelixCommercial(
+    /** Seconds; Twitch may run a shorter break than asked for. */
+    val length: Int = 0,
+    /** Seconds until the next break can start. */
+    @SerialName("retry_after") val retryAfter: Int = 0,
+)
+
+/** A clip Twitch is still making. [id] is its slug, as in clips.twitch.tv/<id>. */
+@Serializable
+data class HelixNewClip(val id: String)
+
+@Serializable
+data class HelixMarker(
+    /** How far into the stream, in seconds. */
+    @SerialName("position_seconds") val positionSeconds: Int = 0,
 )
 
 @Serializable

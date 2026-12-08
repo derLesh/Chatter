@@ -9,6 +9,12 @@ sealed interface ChatCommand {
     data class Ban(val user: String, val reason: String?) : ChatCommand
     data class Unban(val user: String) : ChatCommand
     data class Timeout(val user: String, val seconds: Int, val reason: String?) : ChatCommand
+    /** [user] can write again once they confirm the warning. */
+    data class Warn(val user: String, val reason: String) : ChatCommand
+    /** Flags [user]'s messages for the mods or, [restricted], shows them to the mods alone. */
+    data class Monitor(val user: String, val restricted: Boolean) : ChatCommand
+    /** Lifts either mark, as Twitch keeps one per chatter; [restricted] only picks the line. */
+    data class Unmonitor(val user: String, val restricted: Boolean) : ChatCommand
     data class Delete(val messageId: String) : ChatCommand
     /** [seconds] from 30 to 1800; null pins until the stream ends. */
     data class Pin(val messageId: String, val seconds: Int?) : ChatCommand
@@ -18,13 +24,22 @@ sealed interface ChatCommand {
     data class Settings(val settings: JsonObject) : ChatCommand
     data class Mod(val user: String, val add: Boolean) : ChatCommand
     data class Vip(val user: String, val add: Boolean) : ChatCommand
-    data class Announce(val message: String) : ChatCommand
+    data object Mods : ChatCommand
+    data object Vips : ChatCommand
+    /** [color] is Twitch's name for it: blue, green, orange or purple; null takes the channel's own. */
+    data class Announce(val message: String, val color: String? = null) : ChatCommand
+    data class ShieldMode(val on: Boolean) : ChatCommand
     data class Shoutout(val user: String) : ChatCommand
     data class Raid(val user: String) : ChatCommand
     data object Unraid : ChatCommand
+    /** An ad break of 30 to 180 [seconds]. */
+    data class Commercial(val seconds: Int) : ChatCommand
+    data object Clip : ChatCommand
+    data class Marker(val description: String?) : ChatCommand
     data class Color(val color: String) : ChatCommand
-    /** The only command addressed to a person instead of a channel. */
+    /** Addressed to a person instead of a channel, like [Block]. */
     data class Whisper(val user: String, val message: String) : ChatCommand
+    data class Block(val user: String, val block: Boolean) : ChatCommand
 
     /** A known command with wrong arguments; [usage] shows the syntax. */
     data class Usage(val usage: String) : ChatCommand
@@ -44,6 +59,11 @@ object CommandParser {
         "unban" to "/unban <user>",
         "timeout" to "/timeout <user> [duration] [reason]",
         "untimeout" to "/untimeout <user>",
+        "warn" to "/warn <user> <reason>",
+        "monitor" to "/monitor <user>",
+        "unmonitor" to "/unmonitor <user>",
+        "restrict" to "/restrict <user>",
+        "unrestrict" to "/unrestrict <user>",
         "clear" to "/clear",
         "slow" to "/slow [seconds]",
         "slowoff" to "/slowoff",
@@ -55,15 +75,28 @@ object CommandParser {
         "emoteonlyoff" to "/emoteonlyoff",
         "uniquechat" to "/uniquechat",
         "uniquechatoff" to "/uniquechatoff",
+        "shield" to "/shield",
+        "shieldoff" to "/shieldoff",
+        "announce" to "/announce <message>",
+        "announceblue" to "/announceblue <message>",
+        "announcegreen" to "/announcegreen <message>",
+        "announceorange" to "/announceorange <message>",
+        "announcepurple" to "/announcepurple <message>",
+        "shoutout" to "/shoutout <user>",
         "mod" to "/mod <user>",
         "unmod" to "/unmod <user>",
         "vip" to "/vip <user>",
         "unvip" to "/unvip <user>",
-        "announce" to "/announce <message>",
-        "shoutout" to "/shoutout <user>",
+        "mods" to "/mods",
+        "vips" to "/vips",
         "raid" to "/raid <channel>",
         "unraid" to "/unraid",
+        "commercial" to "/commercial [seconds]",
         "color" to "/color <color>",
+        "clip" to "/clip",
+        "marker" to "/marker [description]",
+        "block" to "/block <user>",
+        "unblock" to "/unblock <user>",
     )
 
     /** Null for normal messages and `/me`, which is sent as a chat message. */
@@ -89,6 +122,12 @@ object CommandParser {
                     else -> ChatCommand.Timeout(user, (seconds ?: 600).coerceIn(1, MAX_TIMEOUT_SECONDS), afterFirst(2))
                 }
             }
+            "warn" -> {
+                val reason = afterFirst(1)
+                if (user == null || reason == null) usage() else ChatCommand.Warn(user, reason)
+            }
+            "monitor", "restrict" -> user?.let { ChatCommand.Monitor(it, restricted = name == "restrict") } ?: usage()
+            "unmonitor", "unrestrict" -> user?.let { ChatCommand.Unmonitor(it, restricted = name == "unrestrict") } ?: usage()
             "w", "whisper" -> {
                 val message = afterFirst(1)
                 if (user == null || message == null) usage() else ChatCommand.Whisper(user, message)
@@ -116,13 +155,25 @@ object CommandParser {
             "emoteonlyoff" -> ChatCommand.Settings(buildJsonObject { put("emote_mode", false) })
             "uniquechat" -> ChatCommand.Settings(buildJsonObject { put("unique_chat_mode", true) })
             "uniquechatoff" -> ChatCommand.Settings(buildJsonObject { put("unique_chat_mode", false) })
+            "shield", "shieldoff" -> ChatCommand.ShieldMode(on = name == "shield")
             "mod", "unmod" -> user?.let { ChatCommand.Mod(it, name == "mod") } ?: usage()
             "vip", "unvip" -> user?.let { ChatCommand.Vip(it, name == "vip") } ?: usage()
-            "announce" -> rest.ifBlank { null }?.let { ChatCommand.Announce(it) } ?: usage()
+            "mods" -> ChatCommand.Mods
+            "vips" -> ChatCommand.Vips
+            "announce", "announceblue", "announcegreen", "announceorange", "announcepurple" ->
+                rest.ifBlank { null }?.let { ChatCommand.Announce(it, name.removePrefix("announce").ifEmpty { null }) } ?: usage()
             "shoutout" -> user?.let { ChatCommand.Shoutout(it) } ?: usage()
             "raid" -> user?.let { ChatCommand.Raid(it) } ?: usage()
             "unraid" -> ChatCommand.Unraid
+            "commercial" -> {
+                // 30 seconds without a length, as in Twitch's own chat; most channels get 180 at most.
+                val seconds = args.firstOrNull()?.let { parseDuration(it) ?: return usage() } ?: 30
+                if (seconds in 30..180) ChatCommand.Commercial(seconds) else usage()
+            }
+            "clip" -> ChatCommand.Clip
+            "marker" -> ChatCommand.Marker(rest.ifBlank { null })
             "color" -> args.firstOrNull()?.let { ChatCommand.Color(normalizeColor(it)) } ?: usage()
+            "block", "unblock" -> user?.let { ChatCommand.Block(it, block = name == "block") } ?: usage()
             else -> ChatCommand.Unknown(name)
         }
     }

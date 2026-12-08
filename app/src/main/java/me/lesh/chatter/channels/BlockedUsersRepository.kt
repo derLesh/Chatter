@@ -39,18 +39,23 @@ class BlockedUsersRepository(private val helix: HelixApi, scope: CoroutineScope)
     }
 
     /** Blocks or unblocks on Twitch; the local list follows once Twitch confirmed. */
-    suspend fun setBlocked(user: HelixBlockedUser, blocked: Boolean): Boolean {
-        val asOwner = owner
-        val ok = runCatchingCancellable { helix.setBlocked(user.userId, blocked) }
+    suspend fun setBlocked(user: HelixBlockedUser, blocked: Boolean): Boolean =
+        runCatchingCancellable { change(user, blocked) }
             .onFailure { AppLog.w(TAG, "Blocking ${AppLog.user(user.userLogin)} failed: ${it.message}") }
             .isSuccess
-        if (ok && owner == asOwner) {
-            _blocked.update { list ->
-                if (blocked) (list + user).distinctBy { it.userId }.sortedBy { it.userLogin }
-                else list.filterNot { it.userId == user.userId }
-            }
+
+    /**
+     * Like [setBlocked], but throws what Twitch answered instead. [api] asks Twitch, e.g. one that
+     * only works while the account that typed `/block` is logged in.
+     */
+    suspend fun change(user: HelixBlockedUser, blocked: Boolean, api: HelixApi = helix) {
+        val asOwner = owner
+        api.setBlocked(user.userId, blocked)
+        if (owner != asOwner) return
+        _blocked.update { list ->
+            if (blocked) (list + user).distinctBy { it.userId }.sortedBy { it.userLogin }
+            else list.filterNot { it.userId == user.userId }
         }
-        return ok
     }
 
     fun isBlocked(login: String): Boolean = login.lowercase() in logins.value

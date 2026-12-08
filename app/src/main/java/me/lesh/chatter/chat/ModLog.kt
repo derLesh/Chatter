@@ -71,6 +71,7 @@ class ModLog(
             }
             else -> {
                 liftedLogin(action)?.let { markSaid(liftKey(channel, it)) }
+                if (action is ModAction.Warn) markSaid(warnKey(channel, action.target.login))
                 notices.describe(moderator, action)?.let { add(channel, it) }
                 return
             }
@@ -100,6 +101,10 @@ class ModLog(
     /** Whether EventSub reported a ban or timeout of [target] lifted since [since], epoch millis. IRC never does. */
     fun liftedSince(channel: String, target: String, since: Long): Boolean =
         (said[liftKey(channel, target)] ?: Long.MIN_VALUE) >= since
+
+    /** Whether EventSub reported a warning of [target] since [since], epoch millis. IRC never does. */
+    fun warnedSince(channel: String, target: String, since: Long): Boolean =
+        (said[warnKey(channel, target)] ?: Long.MIN_VALUE) >= since
 
     fun clear() {
         unpaired.clear()
@@ -147,6 +152,8 @@ class ModLog(
     }
 
     private fun liftKey(channel: String, target: String) = key(channel, target, timeout = false) + "\u0000u"
+
+    private fun warnKey(channel: String, target: String) = key(channel, target, timeout = false) + "\u0000w"
 
     private fun add(channel: String, text: String): String {
         val id = UUID.randomUUID().toString()

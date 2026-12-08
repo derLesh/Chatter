@@ -399,11 +399,37 @@
     <string name="cmd_raid">Raid zu %1$s gestartet.</string>
     <string name="cmd_unraid">Raid abgebrochen.</string>
     <string name="cmd_color">Namensfarbe geändert zu %1$s.</string>
+    <string name="cmd_warned">%1$s wurde verwarnt.</string>
+    <string name="cmd_monitored">%1$s wird jetzt überwacht.</string>
+    <string name="cmd_restricted">%1$s ist jetzt eingeschränkt.</string>
+    <string name="cmd_unmonitored">%1$s wird nicht mehr überwacht.</string>
+    <string name="cmd_unrestricted">%1$s ist nicht mehr eingeschränkt.</string>
+    <string name="cmd_shield_on">Der Schildmodus ist an.</string>
+    <string name="cmd_shield_off">Der Schildmodus ist aus.</string>
+    <string name="cmd_mods">Mods deines Kanals: %1$s</string>
+    <string name="cmd_no_mods">Dein Kanal hat keine Mods.</string>
+    <string name="cmd_vips">VIPs deines Kanals: %1$s</string>
+    <string name="cmd_no_vips">Dein Kanal hat keine VIPs.</string>
+    <plurals name="cmd_commercial">
+        <item quantity="one">Werbepause von %d Sekunde gestartet.</item>
+        <item quantity="other">Werbepause von %d Sekunden gestartet.</item>
+    </plurals>
+    <plurals name="cmd_commercial_next">
+        <item quantity="one">Die nächste ist in %d Minute möglich.</item>
+        <item quantity="other">Die nächste ist in %d Minuten möglich.</item>
+    </plurals>
+    <string name="cmd_clipped">Clip erstellt, in ein paar Sekunden fertig:</string>
+    <string name="cmd_marker_at">Marker gesetzt bei %1$s.</string>
+    <string name="cmd_marker_set">Marker gesetzt.</string>
+    <string name="cmd_blocked">%1$s ist blockiert.</string>
+    <string name="cmd_unblocked">%1$s ist nicht mehr blockiert.</string>
     <string name="cmd_error_scope">Chatter darf das noch nicht. Melde dich unter Einstellungen → Konto neu an, um es zu erlauben.</string>
     <string name="cmd_error_permission">Nicht erlaubt: %1$s</string>
     <string name="cmd_error_generic">Befehl fehlgeschlagen: %1$s</string>
     <string name="cmd_error_no_user">Nutzer %1$s nicht gefunden</string>
     <string name="cmd_error_no_channel">Der Kanal ist noch nicht bereit. Versuch es gleich noch mal.</string>
+    <string name="cmd_error_own_channel">Diese Liste zeigt Twitch nur in deinem eigenen Kanal.</string>
+    <string name="cmd_error_no_clip">Twitch hat keinen Clip erstellt</string>
 
     <!-- User card -->
     <string name="user_no_messages">Noch keine Nachrichten</string>

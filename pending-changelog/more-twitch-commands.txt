@@ -1,0 +1,2 @@
+minor: Use /warn, /shield, /monitor, /restrict, /clip, /marker, /commercial, /mods, /vips and /block in the chat
+minor: Send announcements in color with /announceblue, /announcegreen, /announceorange or /announcepurple
