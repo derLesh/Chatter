@@ -50,55 +50,6 @@ object CommandParser {
     /** Twitch's longest timeout, two weeks, in seconds. */
     const val MAX_TIMEOUT_SECONDS = 1_209_600
 
-    /** Commands and their syntax, for autocomplete and usage hints. */
-    val COMMANDS: Map<String, String> = linkedMapOf(
-        "me" to "/me <message>",
-        "w" to "/w <user> <message>",
-        "whisper" to "/whisper <user> <message>",
-        "ban" to "/ban <user> [reason]",
-        "unban" to "/unban <user>",
-        "timeout" to "/timeout <user> [duration] [reason]",
-        "untimeout" to "/untimeout <user>",
-        "warn" to "/warn <user> <reason>",
-        "monitor" to "/monitor <user>",
-        "unmonitor" to "/unmonitor <user>",
-        "restrict" to "/restrict <user>",
-        "unrestrict" to "/unrestrict <user>",
-        "clear" to "/clear",
-        "slow" to "/slow [seconds]",
-        "slowoff" to "/slowoff",
-        "followers" to "/followers [duration]",
-        "followersoff" to "/followersoff",
-        "subscribers" to "/subscribers",
-        "subscribersoff" to "/subscribersoff",
-        "emoteonly" to "/emoteonly",
-        "emoteonlyoff" to "/emoteonlyoff",
-        "uniquechat" to "/uniquechat",
-        "uniquechatoff" to "/uniquechatoff",
-        "shield" to "/shield",
-        "shieldoff" to "/shieldoff",
-        "announce" to "/announce <message>",
-        "announceblue" to "/announceblue <message>",
-        "announcegreen" to "/announcegreen <message>",
-        "announceorange" to "/announceorange <message>",
-        "announcepurple" to "/announcepurple <message>",
-        "shoutout" to "/shoutout <user>",
-        "mod" to "/mod <user>",
-        "unmod" to "/unmod <user>",
-        "vip" to "/vip <user>",
-        "unvip" to "/unvip <user>",
-        "mods" to "/mods",
-        "vips" to "/vips",
-        "raid" to "/raid <channel>",
-        "unraid" to "/unraid",
-        "commercial" to "/commercial [seconds]",
-        "color" to "/color <color>",
-        "clip" to "/clip",
-        "marker" to "/marker [description]",
-        "block" to "/block <user>",
-        "unblock" to "/unblock <user>",
-    )
-
     /** Null for normal messages and `/me`, which is sent as a chat message. */
     fun parse(input: String): ChatCommand? {
         val text = input.trim()
@@ -108,7 +59,7 @@ object CommandParser {
         val rest = parts.getOrNull(1)?.trim().orEmpty()
         val args = if (rest.isEmpty()) emptyList() else rest.split(Regex("\\s+"))
         val user = args.firstOrNull()?.removePrefix("@")?.lowercase()
-        fun usage() = ChatCommand.Usage(COMMANDS.getValue(name))
+        fun usage() = ChatCommand.Usage(TwitchCommands.named(name)!!.usage)
         fun afterFirst(n: Int) = args.drop(n).joinToString(" ").ifBlank { null }
 
         return when (name) {

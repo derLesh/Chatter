@@ -2,20 +2,29 @@ package me.lesh.chatter.chat
 
 /**
  * One argument as a command's usage writes it: "<dauer>", "[user]", "<join|leave>" or a fixed word
- * like "list". [choices] are the words it can be, empty when anything goes.
+ * like "list". [choices] are the words it can be, empty when anything goes. [usual] are values
+ * offered for a single word that may also be another, like a timeout's lengths.
  */
-data class BotArgument(val shown: String, val choices: List<String> = emptyList(), val namesSomeone: Boolean = false) {
+data class BotArgument(
+    val shown: String,
+    val choices: List<String> = emptyList(),
+    val namesSomeone: Boolean = false,
+    val usual: List<String> = emptyList(),
+) {
     fun accepts(word: String) = choices.isEmpty() || choices.any { it.equals(word, ignoreCase = true) }
 }
 
-/** What follows a bot command in the input. [current] is the word the cursor is in, "" between words. */
+/**
+ * What follows a bot's or Twitch's command in the input. [current] is the word the cursor is in,
+ * "" between words.
+ */
 data class TypedArguments(val command: String, val before: List<String>, val current: String)
 
 /** One way of writing a command, with the argument the cursor is in, if it is in one. */
 data class UsageForm(val arguments: List<BotArgument>, val current: Int?)
 
 /**
- * The hint above the input while a bot command's arguments are typed: [forms] are the ways of
+ * The hint above the input while a command's arguments are typed: [forms] are the ways of
  * writing it that still fit what was typed. [choices] and [namesSomeone] say what to offer for the
  * argument the cursor is in, [parameters] the named ones not used yet, which can go anywhere.
  */
@@ -85,14 +94,14 @@ object BotUsage {
     fun forms(arguments: String): List<List<BotArgument>> = split(arguments).filter { it.isNotEmpty() }.map { form -> form.map(::argument) }
 
     /**
-     * Null unless the input starts with something like a command and the cursor is past it. A
-     * space between quotes stays in its word: on:"tomorrow 10am" is one.
+     * Null unless the input starts with something like a bot's command or Twitch's, like "/ban",
+     * and the cursor is past it. A space between quotes stays in its word: on:"tomorrow 10am" is one.
      */
     fun typed(text: String, cursor: Int): TypedArguments? {
         val end = text.indexOf(' ')
         if (end <= 0 || cursor <= end || cursor > text.length) return null
         val command = text.substring(0, end)
-        if (!BotCommands.startsLikeCommand(command)) return null
+        if (!BotCommands.startsLikeCommand(command) && !command.startsWith('/')) return null
         val words = ArrayList<String>()
         val word = StringBuilder()
         var quoted = false
@@ -108,34 +117,44 @@ object BotUsage {
         return if (word.isEmpty()) TypedArguments(command, words, "") else TypedArguments(command, words, word.toString())
     }
 
+    /** Where [typed] is in [command]'s arguments; see the other [hint]. */
+    fun hint(command: BotSuggestion, typed: TypedArguments): ArgumentHint? =
+        hint(forms(command.arguments), command.description, typed, command.parameters)
+
     /**
-     * Where [typed] is in [command]'s arguments. The last argument of a form takes the rest of the
-     * message when anything goes there: "!fb <nachricht>" is followed by a whole sentence.
+     * Where [typed] is in the arguments of a command written in one of [forms]. [parameters] are the
+     * named ones, which can go anywhere. The last argument of a form takes the rest of the message
+     * when anything goes there: "!fb <nachricht>" is followed by a whole sentence, but
+     * "/slow [seconds]" by one number.
      */
-    fun hint(command: BotSuggestion, typed: TypedArguments): ArgumentHint? {
-        val forms = forms(command.arguments)
-        if (forms.isEmpty() && command.parameters.isEmpty()) return null
+    fun hint(
+        forms: List<List<BotArgument>>,
+        description: String,
+        typed: TypedArguments,
+        parameters: List<String> = emptyList(),
+    ): ArgumentHint? {
+        if (forms.isEmpty() && parameters.isEmpty()) return null
         fun named(word: String, parameter: String) = word.startsWith(parameter.substringBefore(':') + ":", ignoreCase = true)
         fun typing(option: String) = option.startsWith(typed.current, ignoreCase = true)
-        val parameters = command.parameters.filter { p ->
+        val unused = parameters.filter { p ->
             typed.before.none { named(it, p) } && typing(p) && !p.equals(typed.current, ignoreCase = true)
         }
-        val before = typed.before.filterNot { word -> command.parameters.any { named(word, it) } }
+        val before = typed.before.filterNot { word -> parameters.any { named(word, it) } }
         val position = before.size
         fun at(form: List<BotArgument>, index: Int) =
-            form.getOrNull(index) ?: form.last().takeIf { it.choices.isEmpty() }
+            form.getOrNull(index) ?: form.last().takeIf { it.choices.isEmpty() && it.usual.isEmpty() }
         val fitting = forms.filter { form -> before.indices.all { i -> at(form, i)?.accepts(before[i]) == true } }
         if (fitting.isEmpty()) {
-            return ArgumentHint(typed.command, forms.map { UsageForm(it, null) }, command.description, parameters = parameters)
+            return ArgumentHint(typed.command, forms.map { UsageForm(it, null) }, description, parameters = unused)
         }
         val current = fitting.mapNotNull { at(it, position) }
         return ArgumentHint(
             command = typed.command,
             forms = fitting.map { form -> UsageForm(form, at(form, position)?.let { minOf(position, form.lastIndex) }) },
-            description = command.description,
-            choices = current.flatMap { it.choices }.distinctBy { it.lowercase() }.filter(::typing),
+            description = description,
+            choices = current.flatMap { it.choices + it.usual }.distinctBy { it.lowercase() }.filter(::typing),
             namesSomeone = current.any { it.namesSomeone },
-            parameters = parameters,
+            parameters = unused,
         )
     }
 

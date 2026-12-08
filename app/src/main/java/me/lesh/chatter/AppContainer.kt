@@ -55,6 +55,7 @@ import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.ScheduledMessages
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.SevenTvPostSource
+import me.lesh.chatter.chat.TwitchCommands
 import me.lesh.chatter.chat.TwitchPostSource
 import me.lesh.chatter.chat.UserPictures
 import me.lesh.chatter.chat.BotCommands
@@ -247,6 +248,7 @@ class AppContainer(
         BotApi(http), BotListFiles(context.cacheDir.resolve("bot-commands")), scope,
         botsOn = { settings.settings.value.botCommands },
     )
+    val twitchCommands = TwitchCommands { context.getString(it) }
     private val sevenTvApi = SevenTvApi(http)
     /** Posts for the cards that replace their links, one source per site. */
     val posts = PostRepository(
