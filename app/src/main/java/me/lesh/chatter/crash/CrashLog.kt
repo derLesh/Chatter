@@ -2,6 +2,7 @@ package me.lesh.chatter.crash
 
 import android.os.Build
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.debug.CleaningRule
 import me.lesh.chatter.debug.LogPrivacy
 import me.lesh.chatter.debug.LogReport
 import java.io.File
@@ -227,15 +228,34 @@ class CrashLog(private val dir: File, private val device: DeviceInfo) {
         /**
          * Login secrets an error message may quote: a request's headers, the login redirect, the
          * chat's PASS line. The name stays, so the report still says what was there.
+         *
+         * Each runs only on a text with its name, compared ignoring case like the pattern does,
+         * and with the ":" or "=" it needs. "password" is looked for by its end: on Android a ß
+         * matches its "ss". Internal for tests.
          */
-        private val SECRETS = listOf(
+        internal val SECRETS = listOf(
             // The whole value, whatever scheme it names: "Authorization: Bearer …", "OAuth …".
-            Regex("""(?i)\b((?:proxy-)?authorization["']?\s*[:=]\s*["']?)[^\r\n"',;}]+"""),
-            Regex("""(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+"""),
-            Regex("""(?i)\b(oauth:)[A-Za-z0-9._~+/=-]+"""),
+            CleaningRule(
+                Regex("""(?i)\b((?:proxy-)?authorization["']?\s*[:=]\s*["']?)[^\r\n"',;}]+"""),
+                needs = { assigns(it) && it.contains("authorization", ignoreCase = true) },
+                ::keepName,
+            ),
+            CleaningRule(Regex("""(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+"""), needs = { it.contains("bearer", ignoreCase = true) }, ::keepName),
+            CleaningRule(Regex("""(?i)\b(oauth:)[A-Za-z0-9._~+/=-]+"""), needs = { it.contains("oauth:", ignoreCase = true) }, ::keepName),
             // As URL parameter, form field or JSON: access_token=…, "refresh_token":"…".
-            Regex("""(?i)\b((?:access_|refresh_|id_)?token|client_secret|password|passwd)(["']?\s*[:=]\s*["']?)[^\s&"',;}#]+"""),
+            CleaningRule(
+                Regex("""(?i)\b((?:access_|refresh_|id_)?token|client_secret|password|passwd)(["']?\s*[:=]\s*["']?)[^\s&"',;}#]+"""),
+                needs = { text -> assigns(text) && SECRET_NAMES.any { text.contains(it, ignoreCase = true) } },
+                ::keepName,
+            ),
         )
+
+        /** What the last pattern of [SECRETS] needs one of; "word" and "wd" end "password" and "passwd". */
+        private val SECRET_NAMES = listOf("token", "client_secret", "word", "wd")
+
+        private fun assigns(text: String) = text.indexOf(':') >= 0 || text.indexOf('=') >= 0
+
+        private fun keepName(match: MatchResult): String = match.groupValues.drop(1).joinToString("") + HIDDEN
 
         /**
          * [text] cleaned line by line like the private log: no secrets, no links past their host,
@@ -253,9 +273,7 @@ class CrashLog(private val dir: File, private val device: DeviceInfo) {
         private val ERROR_PAGE = Regex("""(?s)\b(HTTP \d{3}): .*?(?=\n\s*at |\nCaused by: |\n\s*Suppressed: |\z)""")
 
         /** [text] with the values [SECRETS] finds replaced. Internal for tests. */
-        internal fun hideSecrets(text: String): String = SECRETS.fold(text) { result, secret ->
-            secret.replace(result) { match -> match.groupValues.drop(1).joinToString("") + HIDDEN }
-        }
+        internal fun hideSecrets(text: String): String = SECRETS.fold(text) { result, secret -> secret.apply(result) }
 
         /** The crash as it goes into a bug report; see [Crash] for its parts. Internal for tests. */
         internal fun format(at: Long, thread: String, error: Throwable, device: DeviceInfo, log: List<String> = emptyList()): String {

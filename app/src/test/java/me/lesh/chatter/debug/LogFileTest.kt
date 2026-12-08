@@ -45,4 +45,31 @@ class LogFileTest {
         assertEquals(listOf("archived", "archived too", "in the file"), day.map { it.private })
         assertEquals(day.size, day.map { it.number }.distinct().size)
     }
+
+    @Test
+    fun appendedLinesAreInTheFileWithoutAFlushOrAWait() {
+        val file = folder.root.resolve("log.tsv")
+        val log = LogFile(file, LogArchive(folder.root.resolve("days")))
+        log.open {}
+        val entry = AppLog.Entry(1, System.currentTimeMillis(), AppLog.Level.Info, "Chat", "main", "hello", "hello")
+        log.append(listOf(entry)) { listOf(entry) }
+        // Waits for the file's thread, unlike day() without writing anything out itself.
+        log.days()
+        assertEquals(listOf(LogFile.encode(entry)), file.readLines())
+    }
+
+    @Test
+    fun aRewriteTakesOnlyTheLinesAppendedBeforeIt() {
+        val file = folder.root.resolve("log.tsv")
+        val log = LogFile(file, LogArchive(folder.root.resolve("days")))
+        log.open {}
+        fun entry(n: Long) = AppLog.Entry(n, 1_700_000_000_000 + n, AppLog.Level.Info, "Chat", "main", "line $n", "line $n")
+        val all = (1L..2L * AppLog.KEPT + 5).map(::entry)
+        // The log in memory already holds the last five, kept while the file still wrote the others.
+        val current = { all.takeLast(AppLog.KEPT + 5) }
+        log.append(all.take(2 * AppLog.KEPT), current)
+        log.append(all.takeLast(5), current)
+        log.days()
+        assertEquals(all.takeLast(AppLog.KEPT + 5).map { it.private }, file.readLines().map { LogFile.decode(it, number = 0)!!.private })
+    }
 }

@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import kotlin.concurrent.thread
 
 /** What a crash leaves behind for a bug report. */
 class CrashLogTest {
@@ -130,6 +131,14 @@ class CrashLogTest {
         val crash = log().latest()!!
         assertEquals("", crash.log)
         assertEquals("java.lang.Error: old\n\tat a.b.C.d(C.kt:1)", crash.trace)
+    }
+
+    @Test
+    fun theLogTailHasTheLineWrittenJustBeforeOnAnotherThread() {
+        AppLog.clear()
+        thread { AppLog.e("Chat", "Refused access_token=${secrets[0]}") }.join()
+        val tail = CrashLog.logTail()
+        assertTrue(tail.last(), tail.last().endsWith("Refused access_token=[hidden]"))
     }
 
     @Test

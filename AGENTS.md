@@ -137,9 +137,10 @@ after the push: get the subject right before committing.
   its release as `SettingsPage.released`, which marks it as new.
 - **Log through `AppLog`, names only marked.** It feeds the log under Settings → About Chatter → Log that
   users put into bug reports, and the last 5,000 lines are stored on the phone. Use `AppLog.v` for
-  what happens many times a minute. A name goes in through `AppLog.channel`, `AppLog.user` or
-  `AppLog.hidden`, so only the full log shows it; messages never go in. `LogPrivacy` cleans links,
-  error pages and secrets from the private log, but cannot know a name.
+  what happens many times a minute, and `AppLog.v(tag) { … }` when the line takes work to put
+  together: the log's own thread does that work. A name goes in through `AppLog.channel`,
+  `AppLog.user` or `AppLog.hidden`, so only the full log shows it; messages never go in.
+  `LogPrivacy` cleans links, error pages and secrets from the private log, but cannot know a name.
 - **Parsing gets a test.** Anything that reads a format — IRC tags, 7TV events, the changelog —
   gets a test in `app/src/test/`.
 
