@@ -2047,9 +2047,10 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
      * deletion page opened, by the caller; the entry then leaves the list here.
      */
     fun deleteUpload(upload: RecentUpload) {
-        val deletion = upload.deletion ?: return
+        val inBrowser = upload.deletion?.inBrowser ?: return
         viewModelScope.launch {
-            val deleted = deletion.inBrowser || runCatchingCancellable { c.imageUploader.delete(deletion) }.getOrDefault(false)
+            val deleted = inBrowser || c.uploadHistory.decryptedDeletion(upload.id)
+                ?.let { runCatchingCancellable { c.imageUploader.delete(it) }.getOrDefault(false) } == true
             if (deleted) c.uploadHistory.remove(upload.id) else _messages.send(UiMessage(R.string.upload_delete_failed))
         }
     }
