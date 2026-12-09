@@ -3,20 +3,24 @@ package me.lesh.chatter.debug
 import java.io.BufferedWriter
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
  * The log on the phone's storage, so the last [AppLog.KEPT] lines survive a restart and a crash.
- * One line per entry, its fields split by tabs. Everything runs on a thread of its own; lines are
- * flushed every [FLUSH_SECONDS] and at once on a crash. Lines the file lets go of move into
- * [archive], by day.
+ * One line per entry, its fields split by tabs. Everything runs on [worker], one thread. Each
+ * [append] writes its lines out at once: no timer wakes the thread while no line comes, and a
+ * process Android ends loses only the lines still on their way. Lines the file lets go of move
+ * into [archive], by day.
  */
-internal class LogFile(private val file: File, private val archive: LogArchive? = null) {
-    private val worker: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task ->
+internal class LogFile(
+    private val file: File,
+    private val archive: LogArchive? = null,
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor { task ->
         Thread(task, "AppLog file").apply { isDaemon = true }
-    }
+    },
+) {
     private var writer: BufferedWriter? = null
     private var linesInFile = 0
 
@@ -30,19 +34,25 @@ internal class LogFile(private val file: File, private val archive: LogArchive? 
         linesInFile = old.size
         file.parentFile?.mkdirs()
         writer = runCatching { file.bufferedWriter(bufferSize = 16_384).also { w -> old.forEach { w.appendLine(it) } } }.getOrNull()
-        worker.scheduleWithFixedDelay({ runCatching { writer?.flush() } }, FLUSH_SECONDS, FLUSH_SECONDS, TimeUnit.SECONDS)
     }
 
-    /** [current] is asked for when the file has grown to twice what is kept, to write it anew. */
-    fun append(entry: AppLog.Entry, current: () -> List<AppLog.Entry>) = worker.execute {
-        val w = writer ?: return@execute
+    /**
+     * [entries], oldest first. [current] is asked for when the file has grown to twice what is kept,
+     * to write it anew; of what it returns, only the entries up to the one appended then go in.
+     */
+    fun append(entries: List<AppLog.Entry>, current: () -> List<AppLog.Entry>) = worker.execute {
+        if (writer == null) return@execute
         runCatching {
-            w.appendLine(encode(entry))
-            if (++linesInFile >= 2 * AppLog.KEPT) {
-                val kept = current()
-                archiveAllBut(kept.size)
-                rewrite(kept)
+            for (entry in entries) {
+                writer?.appendLine(encode(entry))
+                if (++linesInFile >= 2 * AppLog.KEPT) {
+                    // Lines kept after this one are on their way here and come after the rewrite.
+                    val kept = current().filter { it.number <= entry.number }
+                    archiveAllBut(kept.size)
+                    rewrite(kept)
+                }
             }
+            writer?.flush()
         }
     }
 
@@ -88,7 +98,7 @@ internal class LogFile(private val file: File, private val archive: LogArchive? 
         }
     }
 
-    /** Waits a moment for the lines still in the buffer; for a crash, before the process ends. */
+    /** Waits a moment for what was appended before; for a crash, before the process ends. */
     fun flushNow() {
         runCatching { worker.submit { writer?.flush() }.get(500, TimeUnit.MILLISECONDS) }
     }
@@ -102,8 +112,6 @@ internal class LogFile(private val file: File, private val archive: LogArchive? 
     }
 
     internal companion object {
-        private const val FLUSH_SECONDS = 2L
-
         fun encode(e: AppLog.Entry): String =
             listOf(e.at.toString(), e.level.letter.toString(), e.tag, e.thread, e.private, e.full).joinToString("\t") { escape(it) }
 

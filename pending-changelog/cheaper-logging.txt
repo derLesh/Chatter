@@ -1,0 +1,1 @@
+patch: Write the app's log with less work, which saves battery while a busy chat runs in the background
