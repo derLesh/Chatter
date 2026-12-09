@@ -1,0 +1,1 @@
+patch: Use less memory while a busy chat is on screen
