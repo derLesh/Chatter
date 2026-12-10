@@ -40,10 +40,14 @@ import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.theme.LiveRed
 import kotlinx.coroutines.delay
 
-/** Finds a channel by name as it is typed; a tap on a result or Add takes it. */
+/**
+ * Finds a channel by name as it is typed, with the ones the user moderates first; a tap on a result
+ * or Add takes it.
+ */
 @Composable
 fun AddChannelSheet(
     search: suspend (String) -> List<HelixChannelSearch>,
+    loadModerated: suspend () -> List<HelixChannelSearch>,
     imageLoader: ImageLoader,
     onAdd: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -52,8 +56,11 @@ fun AddChannelSheet(
     var results by remember { mutableStateOf<List<HelixChannelSearch>>(emptyList()) }
     // The query the results belong to; until they arrive, "nothing found" would be a lie.
     var resultsFor by remember { mutableStateOf<String?>(null) }
+    var moderated by remember { mutableStateOf<List<HelixChannelSearch>>(emptyList()) }
+    val suggestions = remember(query, moderated, results) { channelSuggestions(query, moderated, results) }
     val focus = remember { FocusRequester() }
 
+    LaunchedEffect(Unit) { moderated = loadModerated() }
     LaunchedEffect(query) {
         delay(300) // debounce typing
         results = search(query)
@@ -79,7 +86,7 @@ fun AddChannelSheet(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).focusRequester(focus),
             )
         }
-        if (results.isEmpty() && query.isNotBlank() && resultsFor == query) {
+        if (suggestions.isEmpty() && query.isNotBlank() && resultsFor == query) {
             item(key = "none") {
                 Text(
                     stringResource(R.string.add_channel_none_found),
@@ -89,7 +96,8 @@ fun AddChannelSheet(
                 )
             }
         }
-        items(results, key = { "result:${it.id}" }) { r ->
+        items(suggestions, key = { "result:${it.channel.id}" }) { suggestion ->
+            val r = suggestion.channel
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -114,6 +122,14 @@ fun AddChannelSheet(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (suggestion.moderated) {
+                    Text(
+                        stringResource(R.string.add_channel_moderated),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                }
                 if (r.isLive) Text(stringResource(R.string.live), color = LiveRed, style = MaterialTheme.typography.labelMedium)
             }
         }

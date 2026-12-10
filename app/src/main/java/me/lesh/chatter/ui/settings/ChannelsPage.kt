@@ -93,6 +93,7 @@ internal fun ChannelsPage(vm: MainViewModel, settings: Settings) {
     if (showAdd) {
         AddChannelSheet(
             search = vm::searchChannels,
+            loadModerated = vm::moderatedChannelsToAdd,
             imageLoader = vm.imageLoader,
             onAdd = vm::addChannel,
             onDismiss = { showAdd = false },

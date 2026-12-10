@@ -13,6 +13,8 @@ import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
 import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -365,6 +367,31 @@ class ChannelRepository(
 
     suspend fun search(query: String): List<HelixChannelSearch> =
         if (query.isBlank()) emptyList() else runCatchingCancellable { helix.searchChannels(query.trim()) }.getOrDefault(emptyList())
+
+    /**
+     * The channels [userId] moderates, with picture and whether they are live; empty if Twitch
+     * refuses, e.g. for a login without the scope.
+     */
+    suspend fun moderated(userId: String): List<HelixChannelSearch> = runCatchingCancellable {
+        val channels = helix.moderatedChannels(userId)
+        if (channels.isEmpty()) return@runCatchingCancellable emptyList()
+        coroutineScope {
+            val users = async { helix.usersById(channels.map { it.broadcasterId }).associateBy { it.id } }
+            val live = async {
+                runCatchingCancellable { helix.liveStreams(channels.map { it.broadcasterLogin }) }
+                    .getOrDefault(emptyList()).mapTo(HashSet()) { it.userLogin.lowercase() }
+            }
+            channels.map { ch ->
+                HelixChannelSearch(
+                    id = ch.broadcasterId,
+                    login = ch.broadcasterLogin,
+                    displayName = ch.broadcasterName.ifEmpty { ch.broadcasterLogin },
+                    isLive = ch.broadcasterLogin.lowercase() in live.await(),
+                    thumbnailUrl = users.await()[ch.broadcasterId]?.profileImageUrl.orEmpty(),
+                )
+            }
+        }
+    }.onFailure { AppLog.w(TAG, "Moderated channels: ${it.message}") }.getOrDefault(emptyList())
 
     private suspend fun saveCache() {
         val list = _info.value.values.map { it.copy(isLive = false, viewers = 0, title = "", game = "") }

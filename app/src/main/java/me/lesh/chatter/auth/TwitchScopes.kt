@@ -44,11 +44,11 @@ object TwitchScopes {
         "moderator:read:moderators", "moderator:read:vips",
         // Whether a mod let the user's own message through after AutoMod held it, over EventSub.
         "user:read:chat",
+        // The channels the user moderates, suggested first when adding a channel.
+        "user:read:moderated_channels",
 
-        // Not used yet. Sending chat and whispers over EventSub, the channels the user moderates,
-        // and their subs.
-        "user:write:chat", "user:read:whispers",
-        "user:read:moderated_channels", "user:read:subscriptions",
+        // Not used yet. Sending chat and whispers over EventSub, and the user's subs.
+        "user:write:chat", "user:read:whispers", "user:read:subscriptions",
         // Not used yet. More moderation: AutoMod settings and how long someone follows.
         "moderator:manage:automod_settings", "moderator:read:followers",
         // Not used yet. The user's own channel: snoozing ads, polls, predictions, rewards, subs,

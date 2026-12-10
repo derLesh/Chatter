@@ -194,6 +194,7 @@ fun ChatSheets(
     if (sheets.showAdd) {
         AddChannelSheet(
             search = vm::searchChannels,
+            loadModerated = vm::moderatedChannelsToAdd,
             imageLoader = vm.imageLoader,
             onAdd = vm::addChannel,
             onDismiss = { sheets.showAdd = false },
