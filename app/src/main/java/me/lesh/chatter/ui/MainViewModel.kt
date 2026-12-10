@@ -90,6 +90,7 @@ import me.lesh.chatter.net.SevenTvLoginStart
 import me.lesh.chatter.ui.chat.EmoteAdding
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
+import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.net.HelixFollowedChannel
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.settings.DeletedMessages
@@ -1767,6 +1768,14 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     }
 
     suspend fun searchChannels(query: String): List<HelixChannelSearch> = c.channels.search(query)
+
+    /** The channels the user moderates that are not open yet; empty for guests. */
+    suspend fun moderatedChannelsToAdd(): List<HelixChannelSearch> {
+        val account = c.auth.account ?: return emptyList()
+        if (!TwitchScopes.allows(account.scopes, "user:read:moderated_channels")) return emptyList()
+        val open = c.channels.channels.value.toSet()
+        return c.channels.moderated(account.userId).filter { it.login.lowercase() !in open }
+    }
 
     // ---- Login / settings ----------------------------------------------------------------------
 

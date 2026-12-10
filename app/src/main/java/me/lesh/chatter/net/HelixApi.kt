@@ -350,6 +350,10 @@ class HelixApi(
     suspend fun moderators(broadcasterId: String): List<HelixRoleHolder> =
         allPages("moderation/moderators", "broadcaster_id" to broadcasterId, "first" to "100")
 
+    /** The channels [userId] moderates, without their own. Paginated; needs user:read:moderated_channels. */
+    suspend fun moderatedChannels(userId: String): List<HelixModeratedChannel> =
+        allPages("moderation/channels", "user_id" to userId, "first" to "100")
+
     /** The VIPs of the user's own channel; Twitch lists no other channel's. Paginated. */
     suspend fun vips(broadcasterId: String): List<HelixRoleHolder> =
         allPages("channels/vips", "broadcaster_id" to broadcasterId, "first" to "100")
@@ -626,6 +630,13 @@ data class HelixRoleHolder(
     @SerialName("user_id") val userId: String,
     @SerialName("user_login") val userLogin: String = "",
     @SerialName("user_name") val userName: String = "",
+)
+
+@Serializable
+data class HelixModeratedChannel(
+    @SerialName("broadcaster_id") val broadcasterId: String,
+    @SerialName("broadcaster_login") val broadcasterLogin: String,
+    @SerialName("broadcaster_name") val broadcasterName: String = "",
 )
 
 @Serializable
