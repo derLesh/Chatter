@@ -114,7 +114,7 @@ class IncomingMessages(
 
     /** A message the user just sent, shown under a temporary id until Twitch confirms it. */
     fun sent(item: ChatItem) {
-        item.reply?.let { threads.wroteIn(it.threadId) }
+        item.reply?.let { threads.wroteIn(it.threadId, by = item.login?.let(accountOf)) }
         buffers.add(item)
         unconfirmed.getOrPut(item.channel) { ArrayDeque() }.addLast(Pending(item, now()))
     }
@@ -226,7 +226,7 @@ class IncomingMessages(
         }
         if (current.hides(built)) return
         built.rewardId?.let { onReward(it, rooms.id(channel)) }
-        val item = rules.apply(built)?.let(::followThread) ?: return
+        val item = rules.apply(built)?.let { followThread(it, self) } ?: return
         rememberChatter(channel, item)
         buffers.add(item)
         // Live messages only; the history was received long ago.
@@ -243,7 +243,7 @@ class IncomingMessages(
      */
     fun addHistory(channel: String, items: List<ChatItem>, missedFrom: Long?, self: String): List<ChatItem> {
         if (missedFrom == null) return buffers.merge(channel, items)
-        val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it) else it })
+        val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it, self) else it })
         val watched = windows.isWatching(channel)
         fresh.forEach { if (it.isMention && !it.deleted && it.timestamp >= missedFrom) reportMention(it, watched, self) }
         return fresh
@@ -257,15 +257,17 @@ class IncomingMessages(
 
     /**
      * Follows a thread the user takes part in, and makes a reply in a followed thread a mention.
-     * Twitch only marks the user in a reply that answers them directly.
+     * Twitch only marks the user in a reply that answers them directly. [self] is the login [item]
+     * was built for: after an account switch, that one's threads are gone and it follows no more.
      */
-    private fun followThread(item: ChatItem): ChatItem {
+    private fun followThread(item: ChatItem, self: String): ChatItem {
         val reply = item.reply ?: return item
-        if (item.isOwn || reply.parentLogin.equals(selfLogin(), ignoreCase = true)) {
-            threads.wroteIn(reply.threadId)
+        val account = accountOf(self)
+        if (item.isOwn || reply.parentLogin.equals(self, ignoreCase = true)) {
+            threads.wroteIn(reply.threadId, account)
             return item
         }
-        return if (threads.replied(reply.threadId) && !item.isMention) item.copy(isMention = true) else item
+        return if (threads.replied(reply.threadId, account) && !item.isMention) item.copy(isMention = true) else item
     }
 
     /** False for a Shared Chat message already reported through another channel of the session. */
