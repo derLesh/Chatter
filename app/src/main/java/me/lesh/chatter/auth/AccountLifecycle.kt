@@ -1,0 +1,132 @@
+package me.lesh.chatter.auth
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import me.lesh.chatter.irc.ChatConnector
+import me.lesh.chatter.irc.ConnectionState
+import me.lesh.chatter.irc.RefusedLogin
+
+/**
+ * What belongs to the account that is reading. [AccountLifecycle] says when an account comes and
+ * goes; a renewed token of the same account is neither.
+ */
+interface AccountBound {
+    /** Another account takes over: what was loaded for the previous one goes, right before [enter]. */
+    fun leave()
+
+    /**
+     * [userId] reads from now on, null for a guest. What it loads is launched in [loads], so a load
+     * waiting for the network holds up nothing else.
+     */
+    fun enter(userId: String?, loads: CoroutineScope)
+
+    /** Nobody reads any more. */
+    fun loggedOut()
+
+    /** Deletes what is kept for accounts the user took off the phone. */
+    suspend fun forget(userIds: Set<String>)
+
+    /** Hands what was stored before it had an owner to the accounts in [userIds]. */
+    suspend fun adoptOwnerless(userIds: List<String>)
+}
+
+/**
+ * Follows the login through its states for everything bound to an account: the chat connection,
+ * what each account loads and leaves behind, the renewal of its token, and the deletion of an
+ * account's data once the user took it off the phone.
+ */
+class AccountLifecycle(
+    private val auth: AuthRepository,
+    private val connector: ChatConnector,
+    /** The chat connection's state, to answer a refused login. */
+    private val connection: StateFlow<ConnectionState>,
+    private val bound: AccountBound,
+    private val scope: CoroutineScope,
+    /** Epoch milliseconds, like [Account.expiresAt]. */
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    fun start() {
+        scope.launch { followLogin() }
+        scope.launch { renewBeforeExpiry() }
+        scope.launch {
+            RefusedLogin(connection, renewLogin = { auth.refresh() }, connect = connector::connectUnlessClosedByUser).watch()
+        }
+        // Only an account the user took off the phone loses its data. One whose login ended keeps
+        // it: the whispers are stored nowhere else.
+        scope.launch {
+            auth.removed.filter { it.isNotEmpty() }.collect { gone ->
+                bound.forget(gone)
+                auth.dataDeleted(gone)
+            }
+        }
+    }
+
+    /**
+     * Keeps handing ownerless inbox entries to the accounts on the phone, for as long as the app
+     * runs. Called once [AuthRepository.restore] is done, so the list is the real one.
+     */
+    suspend fun adoptOwnerlessData() {
+        auth.knownUserIds.collect { bound.adoptOwnerless(it) }
+    }
+
+    /** Logs the active account out. */
+    suspend fun logout() {
+        connector.disconnect()
+        auth.logout()
+        // Another account may have taken over and needs the connection the logout closed.
+        connector.connect()
+    }
+
+    /** Logs one account out, active or not, or removes one whose login ended. */
+    suspend fun remove(userId: String) {
+        if (userId == auth.account?.userId) connector.disconnect()
+        auth.remove(userId)
+        connector.connect()
+    }
+
+    private suspend fun followLogin(): Nothing = coroutineScope {
+        var userId: String? = null
+        auth.state.collect { state ->
+            // First, in the order the logins come: a logout closes what the previous login opened.
+            connector.follow(state)
+            when (state) {
+                is AuthState.LoggedIn -> if (state.account.userId != userId) {
+                    // An account switch: the loaded block list, mentions and whispers belong to the
+                    // previous account.
+                    if (userId != null) bound.leave()
+                    userId = state.account.userId
+                    bound.enter(state.account.userId, loads = this)
+                }
+                AuthState.Guest -> {
+                    // Only reachable from the login screen, so there is no account state to undo.
+                    userId = null
+                    bound.enter(null, loads = this)
+                }
+                AuthState.LoggedOut -> {
+                    userId = null
+                    bound.loggedOut()
+                }
+                AuthState.Loading -> Unit
+            }
+        }
+    }
+
+    /** Renews the access token shortly before it expires. */
+    private suspend fun renewBeforeExpiry() {
+        auth.state.collectLatest { state ->
+            if (state is AuthState.LoggedIn && state.account.refreshToken != null) {
+                delay((state.account.expiresAt - clock() - RENEW_BEFORE_MS).coerceAtLeast(0))
+                auth.refresh(state.account)
+            }
+        }
+    }
+
+    private companion object {
+        const val RENEW_BEFORE_MS = 10 * 60_000L
+    }
+}
