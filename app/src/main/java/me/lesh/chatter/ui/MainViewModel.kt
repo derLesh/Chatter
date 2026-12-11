@@ -1859,12 +1859,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     }
 
     fun logout() {
-        viewModelScope.launch {
-            c.disconnect()
-            c.auth.logout()
-            // Another account may have taken over and needs the connection the logout closed.
-            c.connect()
-        }
+        viewModelScope.launch { c.accountLifecycle.logout() }
     }
 
     /** Acts as another logged-in account from now on. */
@@ -1874,11 +1869,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     /** Logs one account out, active or not, or removes one whose login ended. */
     fun removeAccount(userId: String) {
-        viewModelScope.launch {
-            if (userId == c.auth.account?.userId) c.disconnect()
-            c.auth.remove(userId)
-            c.connect()
-        }
+        viewModelScope.launch { c.accountLifecycle.remove(userId) }
     }
 
     /** Refreshes the stored profiles of all accounts, unless that happened within the last day. */
