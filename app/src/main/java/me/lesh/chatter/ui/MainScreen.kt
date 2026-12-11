@@ -346,7 +346,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onRemove = vm::removeChannel,
                 onRename = { sheets.renameTarget = it },
                 onMove = vm::moveChannel,
-                onMenuOpen = vm::prepareChannelPage,
+                onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
@@ -376,7 +376,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onRemove = vm::removeChannel,
                 onRename = { sheets.renameTarget = it },
                 onMove = vm::moveChannel,
-                onMenuOpen = vm::prepareChannelPage,
+                onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
@@ -567,16 +567,16 @@ private fun ChatInput(
         ?.let { roomStates[it] ?: RoomState() }
     InputBar(
         value = vm.input,
-        onValueChange = { activity.note(); vm.onInputChange(it) },
+        onValueChange = { activity.note(); vm.autocomplete.onInputChange(it) },
         enabled = vm.sendChannel != null && connection == ConnectionState.Connected,
         replyTo = vm.replyTo.takeIf { inThread || sheets.threadOf == null },
-        suggestions = vm.suggestions,
-        argumentHint = vm.argumentHint,
+        suggestions = vm.autocomplete.suggestions,
+        argumentHint = vm.autocomplete.argumentHint,
         tuckedHint = vm.tuckedHint,
         onTuckedHint = vm::tuckHint,
         draftShown = vm.draftShown,
         imageLoader = loader,
-        onSuggestion = vm::applySuggestion,
+        onSuggestion = vm.autocomplete::applySuggestion,
         // In the conversation the reply is the point; it closes with the sheet.
         onCancelReply = if (inThread) null else vm::cancelReply,
         emotePicker = { modifier, settled -> ChannelEmotePicker(vm, vm.sendChannel, modifier, settled) },
@@ -611,7 +611,7 @@ private class PictureSources(val pick: () -> Unit, val takePhoto: (() -> Unit)?)
 /** Opens Android's photo picker, which needs no storage permission; the pick opens the send screen. */
 @Composable
 private fun pickPicture(vm: MainViewModel): () -> Unit {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::openPicture) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm.pictureInput::openPicture) }
     return { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
@@ -627,27 +627,27 @@ private fun takePhoto(vm: MainViewModel): (() -> Unit)? {
     // Saved, as Android may end Chatter while the camera app is open.
     var pendingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        pendingPhoto?.let { vm.openPhoto(File(it), taken) }
+        pendingPhoto?.let { vm.pictureInput.openPhoto(File(it), taken) }
         pendingPhoto = null
     }
     fun startCamera() {
         val photo = try {
-            vm.photoTarget()
+            vm.pictureInput.photoTarget()
         } catch (_: IOException) {
             // The phone's storage is full, for one.
-            vm.cameraUnavailable(noRoom = true)
+            vm.pictureInput.cameraUnavailable(noRoom = true)
             return
         }
         try {
             camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", photo))
             pendingPhoto = photo.path
         } catch (_: ActivityNotFoundException) {
-            vm.openPhoto(photo, taken = false)
-            vm.cameraUnavailable()
+            vm.pictureInput.openPhoto(photo, taken = false)
+            vm.pictureInput.cameraUnavailable()
         } catch (_: SecurityException) {
             // The camera was taken away between the check and the start, e.g. in Android's settings.
-            vm.openPhoto(photo, taken = false)
-            vm.cameraUnavailable(blocked = true)
+            vm.pictureInput.openPhoto(photo, taken = false)
+            vm.pictureInput.cameraUnavailable(blocked = true)
         }
     }
     // Android refuses without a dialog once the user has refused twice; then only the app's
@@ -659,7 +659,7 @@ private fun takePhoto(vm: MainViewModel): (() -> Unit)? {
         val noDialog = !reasonBefore && !reasonAfter && SystemClock.elapsedRealtime() - askedAt < SILENT_REFUSAL_MS
         when {
             granted -> startCamera()
-            noDialog -> vm.cameraUnavailable(blocked = true)
+            noDialog -> vm.pictureInput.cameraUnavailable(blocked = true)
         }
     }
     val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }

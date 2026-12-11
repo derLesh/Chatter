@@ -1,9 +1,6 @@
 package me.lesh.chatter.ui
 
-import android.net.Uri
 import android.os.Bundle
-import android.os.SystemClock
-import java.io.File
 import java.io.IOException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -19,7 +16,6 @@ import me.lesh.chatter.AppContainer
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.upload.Picture
-import me.lesh.chatter.upload.PictureTooLargeException
 import me.lesh.chatter.upload.RecentUpload
 import me.lesh.chatter.upload.CustomUploader
 import me.lesh.chatter.upload.PresetUploader
@@ -34,25 +30,15 @@ import me.lesh.chatter.auth.TokenOwner
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.channels.ChannelGroup
-import me.lesh.chatter.channels.ChannelAbout
-import me.lesh.chatter.channels.ChannelSettingsChange
-import me.lesh.chatter.channels.ChannelSettingsForm
 import me.lesh.chatter.channels.RemovedPage
-import me.lesh.chatter.channels.SettingsPart
-import me.lesh.chatter.channels.StreamCategory
 import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.chat.ChatCommand
 import me.lesh.chatter.chat.Bot
-import me.lesh.chatter.chat.ArgumentHint
-import me.lesh.chatter.chat.BotCommands
-import me.lesh.chatter.chat.BotSuggestion
-import me.lesh.chatter.chat.BotUsage
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ChatModes
 import me.lesh.chatter.chat.ChatRole
-import me.lesh.chatter.chat.TwitchCommand
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.HeldMessage
 import me.lesh.chatter.chat.ImageLinks
@@ -61,33 +47,19 @@ import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.InboxMention
-import me.lesh.chatter.chat.InboxWhisper
 import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.SendResult
-import me.lesh.chatter.chat.SharedItems
-import me.lesh.chatter.chat.SharedItemsFinder
 import me.lesh.chatter.chat.WhisperResult
 import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.DeviceInfo
-import me.lesh.chatter.emotes.ChannelEmoteSet
 import me.lesh.chatter.emotes.Emoji
-import me.lesh.chatter.emotes.EmojiCatalog
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteOwner
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
-import me.lesh.chatter.emotes.HiddenEmotes
-import me.lesh.chatter.emotes.EmoteAccess
-import me.lesh.chatter.emotes.EmoteEditOutcome
-import me.lesh.chatter.emotes.EmoteSetChoice
-import me.lesh.chatter.ui.chat.EmoteEditing
 import me.lesh.chatter.ui.chat.PlannedTime
-import me.lesh.chatter.emotes.EmoteButton
-import me.lesh.chatter.auth.SevenTvLogin
-import me.lesh.chatter.net.SevenTvLoginStart
-import me.lesh.chatter.ui.chat.EmoteAdding
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.auth.TwitchScopes
@@ -116,17 +88,14 @@ import me.lesh.chatter.util.Autocomplete
 import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 import me.lesh.chatter.util.runCatchingCancellable
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -136,6 +105,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import me.lesh.chatter.util.shownVersion
+import me.lesh.chatter.ui.channels.ChannelPageController
 import me.lesh.chatter.ui.pill.PillTone
 
 /**
@@ -143,54 +113,6 @@ import me.lesh.chatter.ui.pill.PillTone
  * Resolved on screen, so a message that is up follows a language change.
  */
 data class UiMessage(val text: Int, val fill: String? = null, val tone: PillTone = PillTone.Error)
-
-/**
- * A change to a channel's 7TV emotes, made again once the 7TV login is done if it needed one.
- * [account] is the Twitch account it was tapped for; an emote's name is the one it has in the channel.
- */
-sealed interface PendingEmoteEdit {
-    val channel: String
-    val account: String?
-
-    /**
-     * To [set], or to the channel's active set for null: [channel]'s, or [sourceRoomId]'s for a
-     * Shared Chat message. [quiet]: from a linked emote's card, whose button shows it got added.
-     */
-    data class Add(
-        override val channel: String,
-        val sourceRoomId: String?,
-        val set: EmoteSetChoice?,
-        val emoteId: String,
-        val name: String,
-        override val account: String?,
-        val quiet: Boolean,
-    ) : PendingEmoteEdit
-
-    /** In [setId], the channel's active set when the card asked. */
-    data class Rename(
-        override val channel: String,
-        val setId: String,
-        val emoteId: String,
-        val name: String,
-        val newName: String,
-        override val account: String?,
-    ) : PendingEmoteEdit
-
-    /** Out of [setId], the channel's active set when the card asked. */
-    data class Remove(
-        override val channel: String,
-        val setId: String,
-        val emoteId: String,
-        val name: String,
-        override val account: String?,
-    ) : PendingEmoteEdit
-
-    /** Makes [set] the channel's active set, from the channel settings. */
-    data class SwitchSet(override val channel: String, val set: ChannelEmoteSet, override val account: String?) : PendingEmoteEdit
-}
-
-/** 7TV's login page, opened for the Twitch account [account]; [then] is made once it is done. */
-data class SevenTvLoginPage(val start: SevenTvLoginStart, val account: String, val then: PendingEmoteEdit?)
 
 /** A message to scroll to: [id] in [channel]'s chat. */
 data class MessageJump(val channel: String, val id: String)
@@ -216,18 +138,6 @@ class Removal(val name: String, val removed: RemovedPage) : UndoOffer
 
 /** A ban or timeout given from the user card. */
 class ModerationOffer(val undo: ModerationUndo) : UndoOffer
-
-sealed interface Suggestion {
-    data class EmoteSuggestion(val emote: Emote) : Suggestion
-    data class UserSuggestion(val name: String) : Suggestion
-    /** One of Twitch's commands, like /ban. */
-    data class CommandSuggestion(val command: TwitchCommand) : Suggestion
-    data class BotCommandSuggestion(val command: BotSuggestion) : Suggestion
-    /** A word for a bot command's argument, like one of its choices or a name. */
-    data class ArgumentSuggestion(val value: String) : Suggestion
-    /** [shortcode] is the one that matched what was typed. */
-    data class EmojiSuggestion(val emoji: Emoji, val shortcode: String) : Suggestion
-}
 
 class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) : ViewModel() {
     val authState = c.auth.state
@@ -384,242 +294,24 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     // ---- Changing 7TV emotes from their cards --------------------------------------------------
 
-    private val _askSevenTvLogin = MutableStateFlow<PendingEmoteEdit?>(null)
-    /** The change that needs the 7TV login, while the sheet asking for it is up. */
-    val askSevenTvLogin: StateFlow<PendingEmoteEdit?> = _askSevenTvLogin
-    private val _sevenTvLogin = MutableStateFlow<SevenTvLoginPage?>(null)
-    /** 7TV's login page while it is open. */
-    val sevenTvLogin: StateFlow<SevenTvLoginPage?> = _sevenTvLogin
-    val sevenTvLoggedIn: StateFlow<Boolean> get() = c.sevenTvEditing.loggedIn
-    private var sevenTvLoginStarting: Job? = null
-    private val emoteChanges = MutableStateFlow(0)
     val activeAccountId: StateFlow<String?> = c.auth.state
         .map { (it as? AuthState.LoggedIn)?.account?.userId }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    // A change or login here, another account, or 7TV's live update of any channel's emotes.
-    private val emoteEditRevision: Flow<Any> = combine(emoteChanges, activeAccountId, c.emotes.version) { added, account, emotes ->
-        Triple(added, account, emotes)
-    }
+    /** Changes to 7TV emotes from their cards and the channel settings, with the 7TV login they need. */
+    val sevenTv = SevenTvEdits(c.sevenTvEditing, activeAccountId, c.emotes.version, viewModelScope) { _messages.send(it) }
 
-    val emoteAdding: EmoteAdding = object : EmoteAdding {
-        override val revision: Flow<Any> = emoteEditRevision
-
-        override suspend fun button(channel: String, sourceRoomId: String?, emoteId: String): EmoteButton =
-            c.sevenTvEditing.button(channel, sourceRoomId, emoteId)
-
-        override suspend fun add(channel: String, sourceRoomId: String?, emoteId: String, name: String) {
-            editSevenTvEmote(PendingEmoteEdit.Add(channel, sourceRoomId, null, emoteId, name, activeAccountId.value, quiet = true))
-        }
-    }
-
-    /** The emote card's changes run here rather than on the card, which closes as they start. */
-    val emoteEditing: EmoteEditing = object : EmoteEditing {
-        override val revision: Flow<Any> = emoteEditRevision
-
-        override suspend fun access(channel: String, emoteId: String, shownName: String, fresh: Boolean): EmoteAccess? =
-            c.sevenTvEditing.access(channel, emoteId, shownName, fresh)
-
-        override suspend fun sets(channel: String, emoteId: String, name: String): List<EmoteSetChoice>? =
-            c.sevenTvEditing.sets(channel, emoteId, name)
-
-        override fun add(channel: String, set: EmoteSetChoice?, emoteId: String, name: String) {
-            viewModelScope.launch { editSevenTvEmote(PendingEmoteEdit.Add(channel, null, set, emoteId, name, activeAccountId.value, quiet = false)) }
-        }
-
-        override fun rename(channel: String, setId: String, emoteId: String, name: String, newName: String) {
-            viewModelScope.launch { editSevenTvEmote(PendingEmoteEdit.Rename(channel, setId, emoteId, name, newName, activeAccountId.value)) }
-        }
-
-        override fun remove(channel: String, setId: String, emoteId: String, name: String) {
-            viewModelScope.launch { editSevenTvEmote(PendingEmoteEdit.Remove(channel, setId, emoteId, name, activeAccountId.value)) }
-        }
-    }
-
-    private suspend fun editSevenTvEmote(edit: PendingEmoteEdit): EmoteEditOutcome {
-        val editing = c.sevenTvEditing
-        val outcome = when (edit) {
-            is PendingEmoteEdit.Add ->
-                editing.add(edit.channel, edit.sourceRoomId, edit.set?.id, edit.set?.active == true, edit.emoteId, edit.name, edit.account)
-            is PendingEmoteEdit.Rename -> editing.rename(edit.channel, edit.setId, edit.emoteId, edit.name, edit.newName, edit.account)
-            is PendingEmoteEdit.Remove -> editing.remove(edit.channel, edit.setId, edit.emoteId, edit.name, edit.account)
-            is PendingEmoteEdit.SwitchSet -> editing.activateSet(edit.channel, edit.set.id, edit.account)
-        }
-        when (outcome) {
-            EmoteEditOutcome.Done -> {
-                emoteChanges.update { it + 1 }
-                val done = when (edit) {
-                    is PendingEmoteEdit.Add -> when {
-                        edit.quiet -> null
-                        edit.set != null && !edit.set.active -> UiMessage(R.string.seventv_added_to_set, edit.set.name, tone = PillTone.Success)
-                        else -> UiMessage(R.string.seventv_added_to_channel, edit.name, tone = PillTone.Success)
-                    }
-                    is PendingEmoteEdit.Rename -> UiMessage(R.string.seventv_renamed_to, edit.newName, tone = PillTone.Success)
-                    is PendingEmoteEdit.Remove -> UiMessage(R.string.seventv_removed_from_channel, edit.name, tone = PillTone.Success)
-                    is PendingEmoteEdit.SwitchSet -> UiMessage(R.string.seventv_set_activated, edit.set.name, tone = PillTone.Success)
-                }
-                done?.let { _messages.send(it) }
-            }
-            EmoteEditOutcome.NameTaken -> _messages.send(
-                when (edit) {
-                    is PendingEmoteEdit.Rename -> UiMessage(R.string.seventv_name_taken, edit.newName)
-                    is PendingEmoteEdit.Add if edit.set != null && !edit.set.active -> UiMessage(R.string.seventv_name_taken_in_set, edit.set.name)
-                    is PendingEmoteEdit.Add -> UiMessage(R.string.seventv_name_taken, edit.name)
-                    is PendingEmoteEdit.Remove -> UiMessage(R.string.seventv_name_taken, edit.name)
-                    // Switching adds no name, so 7TV has no reason to say this.
-                    is PendingEmoteEdit.SwitchSet -> UiMessage(R.string.seventv_switch_failed, edit.set.name)
-                },
-            )
-            EmoteEditOutcome.Failed -> _messages.send(
-                when (edit) {
-                    is PendingEmoteEdit.Add -> UiMessage(R.string.seventv_add_failed, edit.name)
-                    is PendingEmoteEdit.Rename -> UiMessage(R.string.seventv_rename_failed, edit.name)
-                    is PendingEmoteEdit.Remove -> UiMessage(R.string.seventv_remove_failed, edit.name)
-                    is PendingEmoteEdit.SwitchSet -> UiMessage(R.string.seventv_switch_failed, edit.set.name)
-                },
-            )
-            EmoteEditOutcome.SetSwitched -> _messages.send(UiMessage(R.string.seventv_set_switched, tone = PillTone.Warning))
-            // The channel settings say beforehand that saving logs in; asking again would only be another tap.
-            EmoteEditOutcome.NeedsLogin -> if (edit is PendingEmoteEdit.SwitchSet) openSevenTvLogin(edit) else _askSevenTvLogin.value = edit
-        }
-        return outcome
-    }
-
-    fun dismissSevenTvLoginQuestion() {
-        _askSevenTvLogin.value = null
-    }
-
-    /**
-     * Opens 7TV's login page for the active account; [then] is made once it is done. A second tap
-     * while one is starting or open does nothing, so the page and its verifier stay one pair.
-     */
-    fun openSevenTvLogin(then: PendingEmoteEdit? = null) {
-        _askSevenTvLogin.value = null
-        val account = activeAccountId.value ?: return
-        if (_sevenTvLogin.value != null || sevenTvLoginStarting?.isActive == true) return
-        sevenTvLoginStarting = viewModelScope.launch {
-            try {
-                val start = c.sevenTvEditing.startLogin()
-                if (activeAccountId.value == account) _sevenTvLogin.value = SevenTvLoginPage(start, account, then)
-            } catch (e: IOException) {
-                AppLog.w("SevenTv", "Could not start the 7TV login: ${e.message}")
-                _messages.send(UiMessage(R.string.seventv_login_failed))
-            }
-        }
-    }
-
-    /** Finishes the login with 7TV's callback [url] from the login page. */
-    fun finishSevenTvLogin(url: String) {
-        val page = _sevenTvLogin.value ?: return
-        _sevenTvLogin.value = null
-        val code = SevenTvLogin.code(url)
-        viewModelScope.launch {
-            if (code == null || !c.sevenTvEditing.finishLogin(page.start, code, page.account)) {
-                _messages.send(UiMessage(R.string.seventv_login_failed))
-                return@launch
-            }
-            emoteChanges.update { it + 1 }
-            page.then?.takeIf { it.account == page.account }?.let { editSevenTvEmote(it) }
-        }
-    }
-
-    fun closeSevenTvLogin() {
-        _sevenTvLogin.value = null
-    }
-
-    fun logoutSevenTv() = c.sevenTvEditing.logout()
-
-    // ---- Channel settings: title, category and 7TV emote set -----------------------------------
-
-    suspend fun searchCategories(query: String): List<StreamCategory> = c.channelSettings.searchCategories(query)
-
-    /**
-     * Saves [change] and returns the part of it that went through: the title, category, tags and
-     * language if Twitch took them, the 7TV set if it is switched. A switch that first needs a 7TV
-     * login is not, yet. Each part brings its own message.
-     */
-    fun saveChannelSettings(channel: String, change: ChannelSettingsChange): Deferred<ChannelSettingsChange> {
-        val account = activeAccountId.value
-        return viewModelScope.async {
-            val streamSaved = change.changesStream && c.channelSettings.saveStream(channel, change, account)
-            if (change.changesStream) {
-                _messages.send(
-                    if (streamSaved) UiMessage(R.string.channel_settings_saved, tone = PillTone.Success) else UiMessage(R.string.channel_settings_save_failed),
-                )
-            }
-            val switched = change.emoteSet?.takeIf { editSevenTvEmote(PendingEmoteEdit.SwitchSet(channel, it, account)) == EmoteEditOutcome.Done }
-            val applied = (if (streamSaved) change else ChannelSettingsChange()).copy(emoteSet = switched)
-            // The page then asks again, also when it was closed before the answers came; after a
-            // refusal too, which may mean what it showed is gone.
-            pageLoads.keys.removeAll { it.first == channel }
-            applied
-        }
-    }
-
-    // ---- Channel page: what Twitch says about a channel, and what its chat shared --------------
-
-    /**
-     * What a channel page asks Twitch and 7TV, started as soon as the page may be opened and kept
-     * a few minutes, so the page shows complete at once. [settings] holds null where the user may
-     * change nothing, and fails where that could not be found out. Touched on the main thread only.
-     */
-    private class PageLoad(val at: Long, val about: Deferred<ChannelAbout?>, val settings: Deferred<Result<ChannelSettingsForm?>>)
-
-    /** By page and the account it was loaded for; holds only the last pages held or opened. */
-    private val pageLoads = LinkedHashMap<Pair<String, String?>, PageLoad>()
-
-    /** Starts loading [page]'s channel page, as its menu opens; opening it then waits less or not at all. */
-    fun prepareChannelPage(page: String) {
-        if (!ChannelGroup.isKey(page)) pageLoad(page)
-    }
-
-    private fun pageLoad(page: String): PageLoad {
-        val now = SystemClock.elapsedRealtime()
-        pageLoads.entries.removeAll { now - it.value.at > PAGE_FRESH_MS }
-        val key = page to activeAccountId.value
-        pageLoads[key]?.let { return it }
-        while (pageLoads.size >= PAGES_KEPT) pageLoads.remove(pageLoads.keys.first())
-        return PageLoad(
-            at = now,
-            about = viewModelScope.async { runCatchingCancellable { c.channelAbout.load(page) }.getOrNull() },
-            settings = viewModelScope.async {
-                runCatchingCancellable { if (c.channelSettings.mayChange(page)) c.channelSettings.load(page) else null }
-            },
-        ).also { pageLoads[key] = it }
-    }
-
-    /**
-     * What Twitch says about [page] and, where the user may change it, its settings. What failed
-     * is not kept, so the next visit tries again.
-     */
-    suspend fun channelPage(page: String): Pair<ChannelAbout?, ChannelSettingsForm?> {
-        val load = pageLoad(page)
-        val about = load.about.await()
-        val settings = load.settings.await()
-        val form = settings.getOrNull()
-        val partFailed = form != null && (form.stream == SettingsPart.Failed || form.emoteSets == SettingsPart.Failed)
-        if (about == null || settings.isFailure || partFailed) pageLoads.values.remove(load)
-        return about to settings.getOrNull()
-    }
-
-    /**
-     * The media and links in the messages of [page], a channel or a combined chat, as its chat
-     * shows them. What counts as media is what the chat shows as a picture, GIF or video card right
-     * now; with Battery Saver or data saving on, that is nothing, so nothing is fetched for it.
-     */
-    suspend fun sharedIn(page: String): SharedItems {
-        val messages = c.chat.shownIn(page)
-        val s = settings.value
-        val previews = !powerSaveMode.value && !saveData.value
-        return withContext(Dispatchers.Default) {
-            SharedItemsFinder.find(
-                messages,
-                imageHosts = if (s.inlineImages && previews) s.imageHosts else emptyList(),
-                postSites = if (previews) s.postSites else emptySet(),
-                gifs = s.showGifs && previews,
-            )
-        }
-    }
+    internal val channelPages = ChannelPageController(
+        scope = viewModelScope,
+        activeAccountId = activeAccountId,
+        channelAbout = c.channelAbout,
+        channelSettings = c.channelSettings,
+        sevenTv = sevenTv,
+        settings = settings,
+        shownIn = c.chat::shownIn,
+        previewsAllowed = { !powerSaveMode.value && !saveData.value },
+        tell = { _messages.send(it) },
+    )
 
     private val composer = Composer(
         scope = viewModelScope,
@@ -632,7 +324,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
             override suspend fun report(result: SendResult) = reportSendResult(result)
         },
-        onInputReplaced = ::updateSuggestions,
+        onInputReplaced = { autocomplete.refresh() },
     )
 
     private suspend fun reportSendResult(result: SendResult) {
@@ -671,6 +363,17 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         onSent = { requestedChannel.value = it },
     )
 
+    internal val pictureInput = PictureInput(
+        scope = viewModelScope,
+        files = c.imageUploader,
+        open = picture::open,
+        channels = channels,
+        sendChannel = { composer.sendChannel },
+        removeInfo = { settings.value.removePictureInfo },
+        defaultUploader = { uploaderOrDefault(null) },
+        tell = { _messages.send(it) },
+    )
+
     val input: TextFieldValue get() = composer.input
     val replyTo: ChatItem? get() = composer.replyTo
     /** See [Composer.replyStarts]. */
@@ -694,11 +397,23 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         if (forDraft == composer.draftShown) composer.tuckedHint = command
     }
 
-    var suggestions by mutableStateOf<List<Suggestion>>(emptyList())
-        private set
+    internal val inputEmotes = InputEmotes(settings, emoteVersion, hiddenEmotes) { channel ->
+        c.emotes.available(channel?.let { c.chat.rooms.id(it) })
+    }
 
-    var argumentHint by mutableStateOf<ArgumentHint?>(null)
-        private set
+    internal val autocomplete: InputSuggestions = InputSuggestions(
+        scope = viewModelScope,
+        composer = composer,
+        picture = picture,
+        settings = settings,
+        botCommands = c.botCommands,
+        twitchCommands = c.twitchCommands,
+        roleIn = ::roleIn,
+        chatters = c.chat::chatters,
+        emotesFor = inputEmotes::forChannel,
+        emoji = c.emoji::all,
+        rememberEmote = { name -> saveSetting { addRecentEmote(name) } },
+    )
 
     /**
      * True for a bubble's view model. A bubble lives in its notification, so it never clears that
@@ -759,8 +474,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** Outside services that just did not answer, by display name; the pill names them for a moment. */
     val unreachable: StateFlow<List<String>> = _unreachable
 
-    private var suggestionJob: Job? = null
-
     init {
         // Each new one keeps the pill up a little longer, so an outage of several shows them together.
         viewModelScope.launch {
@@ -800,12 +513,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
                 val shownBefore = composer.draftShown
                 composer.useAccount(active, accounts.mapTo(HashSet()) { it.userId })
                 // As on a page change: what was suggested belongs to the other account's draft.
-                if (composer.draftShown != shownBefore) {
-                    suggestionJob?.cancel()
-                    suggestions = emptyList()
-                    argumentHint = null
-                }
-                updateSuggestions()
+                autocomplete.refresh(reset = composer.draftShown != shownBefore)
             }
         }
     }
@@ -947,16 +655,13 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         if (page != null && !inBubble) rememberLastChannel(page)
         // A suggestion still on its way belongs to the page that was left; the draft that came
         // back gets its own, so a command's hint is there again.
-        suggestionJob?.cancel()
-        suggestions = emptyList()
-        argumentHint = null
-        updateSuggestions()
+        autocomplete.refresh(reset = true)
     }
 
     /** Writes in [channel] from now on; it must be one of the page's channels. */
     fun selectSendChannel(channel: String) {
         composer.selectSendChannel(channel)
-        updateSuggestions()
+        autocomplete.refresh()
     }
 
     /** Tells the chat that the whisper tab is in front, so arriving whispers do not notify. */
@@ -1010,170 +715,12 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         super.onCleared()
     }
 
-    // ---- Input & autocomplete --------------------------------------------------------------
-
-    fun onInputChange(value: TextFieldValue) {
-        composer.input = value
-        updateSuggestions()
-    }
-
-    private fun updateSuggestions() {
-        suggestionJob?.cancel()
-        val channel = sendChannel
-        val word = Autocomplete.currentWord(input.text, input.selection.start)
-        val arguments = BotUsage.typed(input.text, input.selection.start)
-        if (channel == null || (word == null && arguments == null)) {
-            suggestions = emptyList()
-            argumentHint = null
-            return
-        }
-        // Off the main thread: ranking runs per keystroke over every emote the account has, a few
-        // thousand for a well subscribed one.
-        val typed = input
-        suggestionJob = viewModelScope.launch {
-            suspend fun show(hint: ArgumentHint?) {
-                val ranked = withContext(Dispatchers.Default) {
-                    val forArgument = if (hint == null || arguments == null) emptyList() else argumentSuggestions(channel, hint, arguments.current)
-                    if (forArgument.isNotEmpty() || word == null) forArgument else rank(channel, word)
-                }
-                // Only for the input and channel they were made for.
-                if (input != typed || sendChannel != channel) return
-                argumentHint = hint
-                suggestions = ranked
-            }
-            if (arguments == null) return@launch show(null)
-            if (arguments.command.startsWith('/')) return@launch show(c.twitchCommands.hint(arguments, roleIn(channel)))
-            // What is known now first: a bot's help for the command can take seconds the first time.
-            val known = c.botCommands.hint(channel, arguments, askHelp = false)
-            show(known)
-            val withHelp = c.botCommands.hint(channel, arguments)
-            if (withHelp != known) show(withHelp)
-        }
-    }
-
-    /**
-     * The argument's choices, names where it wants someone, then the named parameters. Offered
-     * before anything is typed; an "@" the user typed stays.
-     */
-    private suspend fun argumentSuggestions(channel: String, hint: ArgumentHint, typed: String): List<Suggestion> {
-        val at = if (typed.startsWith("@")) "@" else ""
-        val names = if (!hint.namesSomeone || !settings.value.userSuggestions) emptyList()
-        else Autocomplete.rankUsers(typed, c.chat.chatters(channel), limit = 15).map { at + it }
-        // A chatter can be called like a choice, and the chip row takes each one once.
-        return (hint.choices + names + hint.parameters).distinctBy { it.lowercase() }.map { Suggestion.ArgumentSuggestion(it) }
-    }
-
-    /** Without [commands] only emotes, emoji and names: a message going with a picture is never a command. */
-    private suspend fun rank(channel: String, word: Autocomplete.Word, commands: Boolean = true): List<Suggestion> {
-        // A sign can also start a Twitch smiley like ">(", so without a command the emotes get it.
-        if (commands && word.start == 0 && BotCommands.startsLikeCommand(word.text)) {
-            val commands = c.botCommands.suggest(channel, word.text)
-            if (commands.isNotEmpty()) return commands.map { Suggestion.BotCommandSuggestion(it) }
-        }
-        val shortcode = EmojiCatalog.typedShortcode(word.text)
-        return if (commands && word.start == 0 && word.text.startsWith("/")) {
-            c.twitchCommands.suggest(word.text, roleIn(channel)).map { Suggestion.CommandSuggestion(it) }
-        } else if (shortcode != null) {
-            if (!settings.value.emoteSuggestions) emptyList()
-            else EmojiCatalog.search(shortcode, c.emoji.all()).map { (emoji, code) -> Suggestion.EmojiSuggestion(emoji, code) }
-        } else if (word.text.startsWith("@")) {
-            if (!settings.value.userSuggestions) emptyList()
-            else Autocomplete.rankUsers(word.text, c.chat.chatters(channel)).map { Suggestion.UserSuggestion(it) }
-        } else if (word.text == ":" || word.text == ";") {
-            // The Twitch smileys start here, so one character already offers them.
-            if (!settings.value.emoteSuggestions) emptyList()
-            else Autocomplete.rankEmotes(word.text, emotesFor(channel)).map { Suggestion.EmoteSuggestion(it) }
-        } else if (word.text.length >= 2) {
-            val s = settings.value
-            // A plain word can be either: emotes first, since they are typed without "@", names
-            // after.
-            val emotes = if (!s.emoteSuggestions) emptyList() else {
-                Autocomplete.rankEmotes(word.text, emotesFor(channel)).map { Suggestion.EmoteSuggestion(it) }
-            }
-            val users = if (!s.userSuggestions) emptyList() else {
-                Autocomplete.rankUsers(word.text, c.chat.chatters(channel), limit = 15)
-                    .map { Suggestion.UserSuggestion(it) }
-            }
-            emotes + users
-        } else emptyList()
-    }
-
     /**
      * The account's role in [channel], for the commands it can run there. Its own channel counts
      * before Twitch says so.
      */
     private fun roleIn(channel: String): ChatRole =
         if (channel.equals(ownLogin, ignoreCase = true)) ChatRole.Broadcaster else roles.value[channel] ?: ChatRole.Viewer
-
-    fun applySuggestion(s: Suggestion) {
-        composer.input = withSuggestion(input, s) ?: return
-        // A command or an argument is followed by the hint for the next argument.
-        updateSuggestions()
-    }
-
-    /** [typed] with the word at the cursor replaced by [s]; null if there is no word to replace. */
-    private fun withSuggestion(typed: TextFieldValue, s: Suggestion): TextFieldValue? {
-        val cursor = typed.selection.start
-        // An argument can be offered between two words, before anything of it is typed.
-        val word = Autocomplete.currentWord(typed.text, cursor)
-            ?: Autocomplete.Word(cursor, cursor, "").takeIf { s is Suggestion.ArgumentSuggestion }
-            ?: return null
-        val value = when (s) {
-            is Suggestion.EmoteSuggestion -> s.emote.name.also { rememberEmote(it) }
-            // An "@" the user typed stays either way.
-            is Suggestion.UserSuggestion ->
-                if (settings.value.mentionWithAt || word.text.startsWith("@")) "@${s.name}" else s.name
-            is Suggestion.CommandSuggestion -> "/${s.command.name}"
-            is Suggestion.BotCommandSuggestion -> s.command.typed
-            is Suggestion.ArgumentSuggestion -> s.value
-            is Suggestion.EmojiSuggestion -> s.emoji.value.also { rememberEmote(it) }
-        }
-        // "format:" is followed by its value, not a space.
-        val space = !(s is Suggestion.ArgumentSuggestion && value.endsWith(":"))
-        val (text, newCursor) = Autocomplete.replace(typed.text, word, value, space)
-        return TextFieldValue(text, TextRange(newCursor))
-    }
-
-    fun insertEmote(emote: Emote) {
-        val (text, cursor) = Autocomplete.insert(input.text, input.selection.start, emote.name)
-        composer.input = TextFieldValue(text, TextRange(cursor))
-        rememberEmote(emote.name)
-    }
-
-    /** Puts an emote or emoji into the message going with a picture. */
-    internal fun insertInto(sender: PictureSender, value: String) {
-        val (text, cursor) = Autocomplete.insert(sender.text.text, sender.text.selection.start, value)
-        onPictureTextChange(TextFieldValue(text, TextRange(cursor)))
-        rememberEmote(value)
-    }
-
-    private var pictureSuggestionJob: Job? = null
-
-    /** The message going with a picture was typed in; offers emotes, emoji and names as the chat does. */
-    internal fun onPictureTextChange(value: TextFieldValue) {
-        picture.text = value
-        pictureSuggestionJob?.cancel()
-        val channel = picture.channel
-        val word = Autocomplete.currentWord(value.text, value.selection.start)
-        if (channel == null || word == null) {
-            picture.suggestions = emptyList()
-            return
-        }
-        pictureSuggestionJob = viewModelScope.launch {
-            val ranked = withContext(Dispatchers.Default) { rank(channel, word, commands = false) }
-            if (picture.text == value && picture.channel == channel) picture.suggestions = ranked
-        }
-    }
-
-    internal fun applyPictureSuggestion(s: Suggestion) {
-        onPictureTextChange(withSuggestion(picture.text, s) ?: return)
-    }
-
-    fun insertEmoji(emoji: Emoji) {
-        val (text, cursor) = Autocomplete.insert(input.text, input.selection.start, emoji.value)
-        composer.input = TextFieldValue(text, TextRange(cursor))
-        rememberEmote(emoji.value)
-    }
 
     /** Every emoji the phone can draw, for the picker. */
     suspend fun emoji(): List<Emoji> = c.emoji.all()
@@ -1194,47 +741,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         return true
     }
 
-    private fun rememberEmote(name: String) {
-        saveSetting { addRecentEmote(name) }
-    }
-
-    /** What [emotesFor] last returned and its inputs. */
-    private class EmoteList(
-        val channel: String?,
-        val version: Int,
-        val providers: Set<EmoteProvider>,
-        val globalsOff: Set<EmoteProvider>,
-        val unlisted: Boolean,
-        val hidden: HiddenEmotes,
-        val emotes: List<Emote>,
-    )
-
-    @Volatile private var lastEmoteList: EmoteList? = null
-
-    /**
-     * Emotes the user can type in [channel]; unlisted 7TV emotes only if enabled, hidden ones never.
-     * Cached until an input changes, since building it walks every emote and autocomplete asks per
-     * keystroke.
-     */
-    fun emotesFor(channel: String?): List<Emote> {
-        val s = settings.value
-        val version = emoteVersion.value
-        val hidden = hiddenEmotes.value
-        lastEmoteList?.let {
-            if (it.channel == channel && it.version == version &&
-                it.providers == s.emoteProviders && it.globalsOff == s.globalEmotesOff &&
-                it.unlisted == s.showUnlisted7tv && it.hidden == hidden
-            ) return it.emotes
-        }
-        val emotes = c.emotes.available(channel?.let { c.chat.rooms.id(it) })
-            .filter { it.provider in s.emoteProviders }
-            .filter { it.isChannel || it.provider !in s.globalEmotesOff }
-            .filterNot { !s.showUnlisted7tv && it.unlisted }
-            .filterNot { hidden.hides(it, channel) }
-        lastEmoteList = EmoteList(channel, version, s.emoteProviders, s.globalEmotesOff, s.showUnlisted7tv, hidden, emotes)
-        return emotes
-    }
-
     /** The channels the Twitch emotes belong to, by channel id; changes with [emoteVersion]. */
     fun emoteOwners(): Map<String, EmoteOwner> = c.emotes.twitchOwners
 
@@ -1247,7 +753,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** Puts [text] into the input to send it again, with the cursor at its end. */
     fun reuseSent(text: String) {
         composer.input = TextFieldValue(text, TextRange(text.length))
-        updateSuggestions()
+        autocomplete.refresh()
     }
 
     /** Asks Twitch to switch the chat modes where the input sends to; ROOMSTATE then shows them. */
@@ -1500,7 +1006,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         if (c.auth.account == null || settings.value.readOnly) return false
         if (!settings.value.deletedMessages.canAnswer(item)) return false
         composer.startReply(item)
-        updateSuggestions()
+        autocomplete.refresh()
         return true
     }
 
@@ -1547,7 +1053,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         composer.input = TextFieldValue("")
         composer.cancelReply()
         composer.plannedTime = null
-        updateSuggestions()
+        autocomplete.refresh()
         return true
     }
 
@@ -1564,7 +1070,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
             // The reply the input had would otherwise carry over to a message that had none.
             composer.cancelReply()
             taken.reply?.toItem()?.let(composer::startReply)
-            updateSuggestions()
+            autocomplete.refresh()
         }
     }
 
@@ -1859,12 +1365,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     }
 
     fun logout() {
-        viewModelScope.launch {
-            c.disconnect()
-            c.auth.logout()
-            // Another account may have taken over and needs the connection the logout closed.
-            c.connect()
-        }
+        viewModelScope.launch { c.accountLifecycle.logout() }
     }
 
     /** Acts as another logged-in account from now on. */
@@ -1874,11 +1375,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     /** Logs one account out, active or not, or removes one whose login ended. */
     fun removeAccount(userId: String) {
-        viewModelScope.launch {
-            if (userId == c.auth.account?.userId) c.disconnect()
-            c.auth.remove(userId)
-            c.connect()
-        }
+        viewModelScope.launch { c.accountLifecycle.remove(userId) }
     }
 
     /** Refreshes the stored profiles of all accounts, unless that happened within the last day. */
@@ -1960,66 +1457,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         c.uploaders.update { setup -> setup.copy(custom = setup.custom.filterNot { it.id == id }) }
         if (settings.value.uploader == id) c.settings.setUploader(PresetUploader.Nuuls.id)
     }
-
-    /**
-     * Opens the send screen with [uri], shared from another app or picked in the input. The picture
-     * is copied first: the right to read a shared one ends with the activity that got it.
-     */
-    fun openPicture(uri: Uri) {
-        AppLog.d("Upload", "A picture came in")
-        openCopied { c.imageUploader.copy(uri, removeInfo = it) }
-    }
-
-    /** A new empty file for the camera app to write a photo taken in the input into; see [openPhoto]. */
-    internal fun photoTarget(): File = c.imageUploader.photoTarget()
-
-    /** Opens the send screen with the [photo] the camera app took; with none taken, [taken] is false. */
-    fun openPhoto(photo: File, taken: Boolean) {
-        if (!taken) {
-            c.imageUploader.discardPhoto(photo)
-            return
-        }
-        AppLog.d("Upload", "A photo was taken")
-        openCopied { c.imageUploader.copyPhoto(photo, removeInfo = it) }
-    }
-
-    /**
-     * Says why taking a photo did not start: [blocked] once only Android's settings can allow the
-     * camera, [noRoom] when the file for the photo could not be made, else no camera app.
-     */
-    fun cameraUnavailable(blocked: Boolean = false, noRoom: Boolean = false) {
-        val text = when {
-            blocked -> R.string.camera_refused
-            noRoom -> R.string.picture_unreadable
-            else -> R.string.camera_missing
-        }
-        viewModelScope.launch { _messages.send(UiMessage(text)) }
-    }
-
-    /** [copy] gets whether to remove the picture info. */
-    private fun openCopied(copy: suspend (Boolean) -> Picture) {
-        viewModelScope.launch {
-            runCatchingCancellable { copy(settings.value.removePictureInfo) }
-                .onSuccess {
-                    picture.open(it, pictureChannel(), uploaderOrDefault(null))
-                    pictureOpened.value = true
-                }
-                .onFailure {
-                    AppLog.w("Upload", "The picture could not be copied in", it)
-                    _messages.send(UiMessage(if (it is PictureTooLargeException) R.string.picture_too_large else R.string.picture_unreadable))
-                }
-        }
-    }
-
-    /**
-     * Set when a picture came in, so the settings close and the send screen is seen: a picture
-     * shared while the app was left in the settings would otherwise wait underneath them. Cleared
-     * once the settings are closed.
-     */
-    internal val pictureOpened = MutableStateFlow(false)
-
-    /** The channel the input writes to, else the first one; null before any is open. */
-    private fun pictureChannel(): String? = sendChannel?.takeIf { it in channels.value } ?: channels.value.firstOrNull()
 
     /** The site [id], or the one from the settings; waits until both are read after a start. */
     internal suspend fun uploaderOrDefault(id: String?): UploadTarget? =
@@ -2164,12 +1601,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
         /** Enough to show what a rule finds in a busy chat, few enough to try on every keystroke. */
         const val RULE_TRY_MESSAGES = 300
-
-        /** How long a channel page's answers from Twitch and 7TV are shown again without asking. */
-        const val PAGE_FRESH_MS = 5 * 60_000L
-
-        /** Channel pages whose answers are kept at once; a handful is all one sitting opens. */
-        const val PAGES_KEPT = 16
     }
 }
 

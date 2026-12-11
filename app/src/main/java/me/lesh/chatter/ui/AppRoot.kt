@@ -95,12 +95,12 @@ fun AppRoot(vm: MainViewModel) {
     // Kept while the look back slides away, after the year was cleared.
     var shownRecapYear by remember { mutableIntStateOf(0) }
     recapYear?.let { shownRecapYear = it }
-    val pictureOpened by vm.pictureOpened.collectAsStateWithLifecycle()
+    val pictureOpened by vm.pictureInput.opened.collectAsStateWithLifecycle()
     LaunchedEffect(pictureOpened) {
         if (!pictureOpened) return@LaunchedEffect
         showSettings = false
         vm.closeRecap()
-        vm.pictureOpened.value = false
+        vm.pictureInput.acknowledgeOpen()
     }
     when (auth) {
         AuthState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))

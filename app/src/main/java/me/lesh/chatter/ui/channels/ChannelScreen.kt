@@ -117,7 +117,7 @@ fun ChannelScreen(
 ) {
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
-    val sevenTvLoggedIn by vm.sevenTvLoggedIn.collectAsStateWithLifecycle()
+    val sevenTvLoggedIn by vm.sevenTv.loggedIn.collectAsStateWithLifecycle()
     val account by vm.activeAccountId.collectAsStateWithLifecycle()
     val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
     val saveData by vm.saveData.collectAsStateWithLifecycle()
@@ -142,7 +142,7 @@ fun ChannelScreen(
             delay(PAGE_WAIT_MS)
             slow = true
         }
-        val load = async { if (ChannelGroup.isKey(page)) null to null else vm.channelPage(page) }
+        val load = async { if (ChannelGroup.isKey(page)) null to null else vm.channelPages.load(page) }
         val answer = withTimeoutOrNull(PAGE_GIVE_UP_MS) { load.await() }
         spinner.cancel()
         waited = true
@@ -152,7 +152,7 @@ fun ChannelScreen(
         settings = form?.let(::ChannelSettingsState)
     }
     // Asked again when Battery Saver or data saving changes, which decide what is a preview.
-    LaunchedEffect(page, powerSave, saveData) { shared = vm.sharedIn(page) }
+    LaunchedEffect(page, powerSave, saveData) { shared = vm.channelPages.sharedIn(page) }
     val owner = settings != null
     var tab by rememberSaveable(page) { mutableIntStateOf(0) }
     var saving by remember(page) { mutableStateOf(false) }
@@ -225,13 +225,13 @@ fun ChannelScreen(
                             onClick = {
                                 saving = true
                                 val change = form.change
-                                val result = vm.saveChannelSettings(page, change)
+                                val result = vm.channelPages.save(page, change)
                                 scope.launch {
                                     // What did not go through stays as typed, to try again.
                                     val applied = result.await()
                                     if (applied != ChannelSettingsChange()) {
                                         settings = settings?.saved(applied)
-                                        about = vm.channelPage(page).first ?: about
+                                        about = vm.channelPages.load(page).first ?: about
                                     }
                                     saving = false
                                 }
@@ -266,7 +266,7 @@ fun ChannelScreen(
                     }
                 }
                 if (settingsShown) {
-                    channelSettingsItems(settings, sevenTvLoggedIn, vm.imageLoader, vm::searchCategories)
+                    channelSettingsItems(settings, sevenTvLoggedIn, vm.imageLoader, vm.channelPages::searchCategories)
                 } else {
                     if (group == null) aboutItems(about)
                     sharedItems(

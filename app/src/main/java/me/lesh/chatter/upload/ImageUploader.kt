@@ -39,6 +39,14 @@ const val CAMERA_FOLDER = "camera"
 /** A picture copied into the app, so it outlives the permission of the app that shared it. */
 data class Picture(val file: File, val type: String)
 
+/** The files a share, a selection or a camera result needs before any upload. */
+internal interface PictureFiles {
+    suspend fun copy(uri: Uri, removeInfo: Boolean): Picture
+    fun photoTarget(): File
+    suspend fun copyPhoto(photo: File, removeInfo: Boolean): Picture
+    fun discardPhoto(photo: File)
+}
+
 /**
  * Copies pictures in, uploads them, and deletes them from a site again. [cameraDir] is where the
  * phone's camera app writes photos taken from the input, and [ownFiles] the authority of the
@@ -50,7 +58,7 @@ class ImageUploader(
     private val dir: File,
     private val cameraDir: File,
     private val ownFiles: String,
-) {
+) : PictureFiles {
     // A photo is a few megabytes, and the phone's upload can be slow.
     private val http = http.newBuilder().writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
@@ -66,7 +74,7 @@ class ImageUploader(
      * With [removeInfo] it is copied without what tells where, when and with what it was taken;
      * a picture that cannot be cleaned is refused rather than sent with it.
      */
-    suspend fun copy(uri: Uri, removeInfo: Boolean): Picture = withContext(Dispatchers.IO) {
+    override suspend fun copy(uri: Uri, removeInfo: Boolean): Picture = withContext(Dispatchers.IO) {
         // Any app can share into Chatter, and a file:// link or one of Chatter's own would be read
         // with Chatter's rights. A content:// link is read with the rights the sharing app granted.
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw UnreadablePictureException("Not a shared content link")
@@ -82,7 +90,7 @@ class ImageUploader(
      * (`res/xml/shared_files.xml`). Each photo gets a name of its own, as a camera app may keep its
      * grant to the file; one left by a camera app that never came back is deleted here.
      */
-    fun photoTarget(): File {
+    override fun photoTarget(): File {
         cameraDir.mkdirs()
         cameraDir.listFiles()?.forEach { it.delete() }
         // Created rather than left to the camera app, some of which open it to read and write.
@@ -90,7 +98,7 @@ class ImageUploader(
     }
 
     /** Copies the [photo] the camera app took in, the way [copy] does a shared picture, and deletes it. */
-    suspend fun copyPhoto(photo: File, removeInfo: Boolean): Picture = withContext(Dispatchers.IO) {
+    override suspend fun copyPhoto(photo: File, removeInfo: Boolean): Picture = withContext(Dispatchers.IO) {
         try {
             keep(read(photo.inputStream()), givenType = null, removeInfo)
         } finally {
@@ -98,7 +106,7 @@ class ImageUploader(
         }
     }
 
-    fun discardPhoto(photo: File) {
+    override fun discardPhoto(photo: File) {
         photo.delete()
     }
 

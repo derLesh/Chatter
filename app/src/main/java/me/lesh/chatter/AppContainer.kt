@@ -26,6 +26,8 @@ import coil3.serviceLoaderEnabled
 import coil3.size.Size
 import me.lesh.chatter.ai.OnDeviceModel
 import me.lesh.chatter.assistant.AssistantAccess
+import me.lesh.chatter.auth.AccountBound
+import me.lesh.chatter.auth.AccountLifecycle
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.DevLogin
@@ -88,7 +90,6 @@ import me.lesh.chatter.eventsub.EventSubFeeds
 import me.lesh.chatter.irc.ChatConnector
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
-import me.lesh.chatter.irc.RefusedLogin
 import me.lesh.chatter.net.BlueskyApi
 import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.DataSaving
@@ -383,6 +384,47 @@ class AppContainer(
     val appIcons = AppIconSwitcher(context, settings, scope)
     val liveAlerts = LiveAlerts(helix, auth, channels, settings.settings, activeUserId, chat.windows.anyVisible, notifier, scope)
 
+    /** What each account loads, and what goes with it; see [AccountLifecycle]. */
+    private val accountData = object : AccountBound {
+        override fun leave() {
+            blocked.clear()
+            notifier.clearConversations()
+        }
+
+        override fun enter(userId: String?, loads: CoroutineScope) {
+            chat.resync()
+            loads.launch { emotes.loadGlobal() }
+            loads.launch { badges.retryMissing() }
+            if (userId != null) loads.launch { channels.refreshUsers(channels.currentChannels()) }
+        }
+
+        override fun loadFor(userId: String, loads: CoroutineScope) {
+            loads.launch { emotes.loadTwitchUserEmotes(userId) }
+            loads.launch { blocked.load(userId) }
+        }
+
+        override fun loggedOut() {
+            chat.reset()
+            emotes.clear()
+            blocked.clear()
+            notifier.clearConversations()
+        }
+
+        override suspend fun forget(userIds: Set<String>) {
+            inbox.forget(userIds)
+            whisperInbox.forget(userIds)
+            sevenTvEditing.forget(userIds)
+        }
+
+        override suspend fun adoptOwnerless(userIds: List<String>) {
+            inbox.adoptOwnerless(userIds)
+            whisperInbox.adoptOwnerless(userIds)
+        }
+    }
+
+    /** Logins, logouts, account switches and token renewals, for everything bound to an account. */
+    internal val accountLifecycle = AccountLifecycle(auth, connector, irc.state, accountData, scope)
+
     /** Gemini Nano, for the catch-up summary (beta). */
     val onDeviceModel = OnDeviceModel(context)
     private val assistantAccess = AssistantAccess(context)
@@ -506,76 +548,9 @@ class AppContainer(
             channels.loadCache()
             auth.restore()
             DevLogin.logInIfWaiting(context.filesDir, auth)
-            // Collected after restore(), so the list is the real one.
-            auth.knownUserIds.collect { ids ->
-                inbox.adoptOwnerless(ids)
-                whisperInbox.adoptOwnerless(ids)
-            }
+            accountLifecycle.adoptOwnerlessData()
         }
-        // Only an account the user took off the phone loses its inbox. One whose login ended keeps
-        // it: the whispers are stored nowhere else.
-        scope.launch {
-            auth.removed.filter { it.isNotEmpty() }.collect { gone ->
-                inbox.forget(gone)
-                whisperInbox.forget(gone)
-                sevenTvEditing.forget(gone)
-                auth.dataDeleted(gone)
-            }
-        }
-        scope.launch {
-            var userId: String? = null
-            auth.state.collect { state ->
-                // First, in the order the logins come: a logout closes what the previous login opened.
-                connector.follow(state)
-                when (state) {
-                    is AuthState.LoggedIn -> {
-                        if (state.account.userId != userId) {
-                            // An account switch: the loaded block list, mentions and whispers
-                            // belong to the previous account.
-                            if (userId != null) {
-                                blocked.clear()
-                                notifier.clearConversations()
-                            }
-                            userId = state.account.userId
-                            chat.resync()
-                            launch { emotes.loadGlobal() }
-                            launch { badges.retryMissing() }
-                            launch { emotes.loadTwitchUserEmotes(state.account.userId) }
-                            launch { channels.refreshUsers(channels.currentChannels()) }
-                            launch { blocked.load(state.account.userId) }
-                        }
-                    }
-                    AuthState.Guest -> {
-                        // Only reachable from the login screen, so there is no account state to
-                        // undo.
-                        userId = null
-                        chat.resync()
-                        launch { emotes.loadGlobal() }
-                        launch { badges.retryMissing() }
-                    }
-                    AuthState.LoggedOut -> {
-                        userId = null
-                        chat.reset()
-                        emotes.clear()
-                        blocked.clear()
-                        notifier.clearConversations()
-                    }
-                    AuthState.Loading -> Unit
-                }
-            }
-        }
-        // Renews the access token shortly before it expires.
-        scope.launch {
-            auth.state.collectLatest { state ->
-                if (state is AuthState.LoggedIn && state.account.refreshToken != null) {
-                    delay((state.account.expiresAt - System.currentTimeMillis() - 10 * 60_000L).coerceAtLeast(0))
-                    auth.refresh(state.account)
-                }
-            }
-        }
-        scope.launch {
-            RefusedLogin(irc.state, renewLogin = { auth.refresh() }, connect = connector::connectUnlessClosedByUser).watch()
-        }
+        accountLifecycle.start()
         // The user did not ask for this. Without a word the app would go quiet, or write as the
         // other account.
         scope.launch {

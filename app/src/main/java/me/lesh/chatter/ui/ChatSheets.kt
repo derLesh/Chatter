@@ -185,10 +185,10 @@ fun ChatSheets(
             emotes = tap.seg.all,
             channel = tap.channel,
             imageLoader = loader,
-            onInsert = { vm.insertEmote(it) },
+            onInsert = { vm.autocomplete.insertEmote(it) },
             onHide = vm::hideEmote,
             onDismiss = { sheets.emoteCard = null },
-            editing = vm.emoteEditing,
+            editing = vm.sevenTv.editing,
         )
     }
     if (sheets.showAdd) {
@@ -234,11 +234,11 @@ internal fun ChannelEmotePicker(
     channel: String?,
     modifier: Modifier,
     settled: () -> Boolean,
-    onPick: (Emote) -> Unit = vm::insertEmote,
-    onPickEmoji: (Emoji) -> Unit = vm::insertEmoji,
+    onPick: (Emote) -> Unit = vm.autocomplete::insertEmote,
+    onPickEmoji: (Emoji) -> Unit = vm.autocomplete::insertEmoji,
 ) {
     val emoteVersion by vm.emoteVersion.collectAsStateWithLifecycle()
-    val emotes = remember(channel, emoteVersion) { vm.emotesFor(channel) }
+    val emotes = remember(channel, emoteVersion) { vm.inputEmotes.forChannel(channel) }
     // Otherwise the picker would build its tabs twice: without emoji in the first frame, then with.
     val emoji by produceState(vm.emojiReady ?: emptyList()) { value = vm.emoji() }
     val owners = remember(emoteVersion) { vm.emoteOwners() }
