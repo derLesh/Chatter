@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
         }
         // Recents would bring back a picture that was sent or closed long ago.
         if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true && !fromRecents) {
-            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(vm::openPicture)
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(vm.pictureInput::openPicture)
         }
         val channel = intent.getStringExtra(EXTRA_CHANNEL)
         val message = intent.getStringExtra(EXTRA_MESSAGE)

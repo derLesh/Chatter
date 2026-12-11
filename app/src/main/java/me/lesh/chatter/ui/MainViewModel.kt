@@ -1,8 +1,6 @@
 package me.lesh.chatter.ui
 
-import android.net.Uri
 import android.os.Bundle
-import java.io.File
 import java.io.IOException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -18,7 +16,6 @@ import me.lesh.chatter.AppContainer
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.upload.Picture
-import me.lesh.chatter.upload.PictureTooLargeException
 import me.lesh.chatter.upload.RecentUpload
 import me.lesh.chatter.upload.CustomUploader
 import me.lesh.chatter.upload.PresetUploader
@@ -383,6 +380,17 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
             override fun discard(picture: Picture) = c.imageUploader.discard(picture)
         },
         onSent = { requestedChannel.value = it },
+    )
+
+    internal val pictureInput = PictureInput(
+        scope = viewModelScope,
+        files = c.imageUploader,
+        open = picture::open,
+        channels = channels,
+        sendChannel = { composer.sendChannel },
+        removeInfo = { settings.value.removePictureInfo },
+        defaultUploader = { uploaderOrDefault(null) },
+        tell = { _messages.send(it) },
     )
 
     val input: TextFieldValue get() = composer.input
@@ -1665,66 +1673,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         c.uploaders.update { setup -> setup.copy(custom = setup.custom.filterNot { it.id == id }) }
         if (settings.value.uploader == id) c.settings.setUploader(PresetUploader.Nuuls.id)
     }
-
-    /**
-     * Opens the send screen with [uri], shared from another app or picked in the input. The picture
-     * is copied first: the right to read a shared one ends with the activity that got it.
-     */
-    fun openPicture(uri: Uri) {
-        AppLog.d("Upload", "A picture came in")
-        openCopied { c.imageUploader.copy(uri, removeInfo = it) }
-    }
-
-    /** A new empty file for the camera app to write a photo taken in the input into; see [openPhoto]. */
-    internal fun photoTarget(): File = c.imageUploader.photoTarget()
-
-    /** Opens the send screen with the [photo] the camera app took; with none taken, [taken] is false. */
-    fun openPhoto(photo: File, taken: Boolean) {
-        if (!taken) {
-            c.imageUploader.discardPhoto(photo)
-            return
-        }
-        AppLog.d("Upload", "A photo was taken")
-        openCopied { c.imageUploader.copyPhoto(photo, removeInfo = it) }
-    }
-
-    /**
-     * Says why taking a photo did not start: [blocked] once only Android's settings can allow the
-     * camera, [noRoom] when the file for the photo could not be made, else no camera app.
-     */
-    fun cameraUnavailable(blocked: Boolean = false, noRoom: Boolean = false) {
-        val text = when {
-            blocked -> R.string.camera_refused
-            noRoom -> R.string.picture_unreadable
-            else -> R.string.camera_missing
-        }
-        viewModelScope.launch { _messages.send(UiMessage(text)) }
-    }
-
-    /** [copy] gets whether to remove the picture info. */
-    private fun openCopied(copy: suspend (Boolean) -> Picture) {
-        viewModelScope.launch {
-            runCatchingCancellable { copy(settings.value.removePictureInfo) }
-                .onSuccess {
-                    picture.open(it, pictureChannel(), uploaderOrDefault(null))
-                    pictureOpened.value = true
-                }
-                .onFailure {
-                    AppLog.w("Upload", "The picture could not be copied in", it)
-                    _messages.send(UiMessage(if (it is PictureTooLargeException) R.string.picture_too_large else R.string.picture_unreadable))
-                }
-        }
-    }
-
-    /**
-     * Set when a picture came in, so the settings close and the send screen is seen: a picture
-     * shared while the app was left in the settings would otherwise wait underneath them. Cleared
-     * once the settings are closed.
-     */
-    internal val pictureOpened = MutableStateFlow(false)
-
-    /** The channel the input writes to, else the first one; null before any is open. */
-    private fun pictureChannel(): String? = sendChannel?.takeIf { it in channels.value } ?: channels.value.firstOrNull()
 
     /** The site [id], or the one from the settings; waits until both are read after a start. */
     internal suspend fun uploaderOrDefault(id: String?): UploadTarget? =
