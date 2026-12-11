@@ -133,7 +133,7 @@ class ChatRepository(
     val rewards = RewardNames(helix, auth, scope)
 
     /** Conversations whose replies count as mentions; see [FollowedThreads]. */
-    val threads = FollowedThreads()
+    val threads = FollowedThreads(account = { auth.account?.userId })
 
     /** Messages AutoMod holds where the user moderates; see [AutoModQueue]. */
     val autoMod = AutoModQueue(builder, rooms)
@@ -264,6 +264,9 @@ class ChatRepository(
 
     private val _unreadMentions = MutableStateFlow<Map<String, Int>>(emptyMap())
     val unreadMentions: StateFlow<Map<String, Int>> = _unreadMentions
+
+    /** The user id whose mentions [unreadMentions] counts; touched only on [worker]. */
+    private var unreadOwner: String? = null
 
     /** New messages per channel since the user last looked. */
     val unreadMessages: StateFlow<Map<String, Int>> get() = buffers.unreadMessages
@@ -658,16 +661,31 @@ class ChatRepository(
         // What comes after a logout is a first load, and nothing is missed in channels that start empty.
         wasConnected = false
         _unreadMentions.value = emptyMap()
+        unreadOwner = null
     }
 
     /**
      * Joins all channels again. Called after login and on every account switch, so what Twitch said
      * about the previous account (a timeout, a mod badge, which channels answered) goes first.
      */
-    fun resync() = scope.launch(worker) {
-        rooms.clear()
-        joinedChannels = emptyList()
-        syncChannels(channelRepo.channels.value)
+    fun resync(): Job {
+        threads.forgetOtherAccount()
+        return scope.launch(worker) {
+            countUnreadFor(auth.account?.userId)
+            rooms.clear()
+            joinedChannels = emptyList()
+            syncChannels(channelRepo.channels.value)
+        }
+    }
+
+    /**
+     * Starts the unread mention counts over when they are another account's. Called on the next
+     * mention too, which can arrive before [resync] runs after a switch.
+     */
+    private fun countUnreadFor(account: String?) {
+        if (account == unreadOwner) return
+        unreadOwner = account
+        _unreadMentions.value = emptyMap()
     }
 
     // ---------------------------------------------------------------------------------------
@@ -972,6 +990,7 @@ class ChatRepository(
         // One matched for the previous account goes to its inbox only, like a late whisper: the
         // unread counts and the notifications are the active account's.
         if (owner == null || owner != auth.account?.userId) return
+        countUnreadFor(owner)
         _unreadMentions.update { it + (item.channel to (it[item.channel] ?: 0) + 1) }
         // Muted channels still count mentions, without notifying.
         if (item.channel in channelRepo.mutedChannels.value) return

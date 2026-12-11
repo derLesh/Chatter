@@ -67,7 +67,11 @@ class IncomingMessagesTest {
     private val refused = mutableListOf<String>()
     private val wrote = mutableListOf<Pair<String, String>>()
 
-    private val threads = FollowedThreads { clock }
+    /** The user ids of the accounts on the phone, by login. */
+    private val accounts = mapOf("lukas" to "1", "second" to "2")
+
+    /** The active account is the one [self] names. */
+    private val threads = FollowedThreads(account = { accounts[self] }) { clock }
 
     private val incoming = IncomingMessages(
         builder = builder,
@@ -79,7 +83,7 @@ class IncomingMessagesTest {
         stats = stats,
         filters = { filters },
         selfLogin = { self },
-        accountOf = { login -> mapOf("lukas" to "1", "second" to "2")[login.lowercase()] },
+        accountOf = { login -> accounts[login.lowercase()] },
         onMention = { item, watched, owner ->
             mentioned += item to watched
             mentionOwners += owner
@@ -408,6 +412,38 @@ class IncomingMessagesTest {
         incoming.handle(reply("someone", to = "lukas", thread = "root", id = "b"))
         incoming.handle(reply("other", to = "someone", thread = "root", id = "c"))
         assertEquals("only direct answers still mention", listOf("a", "b"), mentioned.map { it.first.id })
+    }
+
+    @Test
+    fun theNextAccountDoesNotFollowThePreviousOnesThreads() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.handle(reply("someone", to = "lukas", thread = "root", id = "a"))
+        threads.unfollow("other-root")
+        switchTo("second")
+        incoming.handle(reply("other", to = "someone", thread = "root", id = "b"))
+        incoming.handle(reply("someone", to = "second", thread = "other-root", id = "c"))
+        incoming.handle(reply("other", to = "someone", thread = "other-root", id = "d"))
+        assertEquals("and does not keep its unfollows", listOf("a", "c", "d"), mentioned.map { it.first.id })
+        assertEquals(listOf("1", "2", "2"), mentionOwners)
+    }
+
+    /** Read for the previous account, e.g. history whose load began before the switch. */
+    @Test
+    fun aMessageReadForThePreviousAccountFollowsNothingForTheNext() = runTest(dispatcher) {
+        buffers.open("forsen")
+        val answered = reply("someone", to = "lukas", thread = "root", id = "a").at(2_000)
+        switchTo("second")
+        incoming.addHistory("forsen", listOf(answered), missedFrom = 1_000L, self = "lukas")
+        incoming.sent(own("local-1").copy(reply = ReplyInfo("x", "someone", "someone", "question", threadId = "mine")))
+        incoming.handle(reply("other", to = "someone", thread = "root", id = "b"))
+        incoming.handle(reply("other", to = "someone", thread = "mine", id = "c"))
+        assertEquals(listOf("a"), mentioned.map { it.first.id })
+        assertEquals(emptyMap<String, Long>(), threads.followed.value)
+    }
+
+    private fun switchTo(login: String) {
+        self = login
+        filters = filters.copy(mentions = MentionMatcher(login, emptyList()))
     }
 
     @Test
