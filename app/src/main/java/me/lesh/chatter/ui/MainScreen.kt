@@ -567,16 +567,16 @@ private fun ChatInput(
         ?.let { roomStates[it] ?: RoomState() }
     InputBar(
         value = vm.input,
-        onValueChange = { activity.note(); vm.onInputChange(it) },
+        onValueChange = { activity.note(); vm.autocomplete.onInputChange(it) },
         enabled = vm.sendChannel != null && connection == ConnectionState.Connected,
         replyTo = vm.replyTo.takeIf { inThread || sheets.threadOf == null },
-        suggestions = vm.suggestions,
-        argumentHint = vm.argumentHint,
+        suggestions = vm.autocomplete.suggestions,
+        argumentHint = vm.autocomplete.argumentHint,
         tuckedHint = vm.tuckedHint,
         onTuckedHint = vm::tuckHint,
         draftShown = vm.draftShown,
         imageLoader = loader,
-        onSuggestion = vm::applySuggestion,
+        onSuggestion = vm.autocomplete::applySuggestion,
         // In the conversation the reply is the point; it closes with the sheet.
         onCancelReply = if (inThread) null else vm::cancelReply,
         emotePicker = { modifier, settled -> ChannelEmotePicker(vm, vm.sendChannel, modifier, settled) },

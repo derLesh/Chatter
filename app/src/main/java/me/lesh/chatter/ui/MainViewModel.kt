@@ -34,16 +34,11 @@ import me.lesh.chatter.channels.RemovedPage
 import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.chat.ChatCommand
 import me.lesh.chatter.chat.Bot
-import me.lesh.chatter.chat.ArgumentHint
-import me.lesh.chatter.chat.BotCommands
-import me.lesh.chatter.chat.BotSuggestion
-import me.lesh.chatter.chat.BotUsage
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ChatModes
 import me.lesh.chatter.chat.ChatRole
-import me.lesh.chatter.chat.TwitchCommand
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.HeldMessage
 import me.lesh.chatter.chat.ImageLinks
@@ -60,12 +55,10 @@ import me.lesh.chatter.chat.WhisperResult
 import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.emotes.Emoji
-import me.lesh.chatter.emotes.EmojiCatalog
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteOwner
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
-import me.lesh.chatter.emotes.HiddenEmotes
 import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
@@ -145,18 +138,6 @@ class Removal(val name: String, val removed: RemovedPage) : UndoOffer
 
 /** A ban or timeout given from the user card. */
 class ModerationOffer(val undo: ModerationUndo) : UndoOffer
-
-sealed interface Suggestion {
-    data class EmoteSuggestion(val emote: Emote) : Suggestion
-    data class UserSuggestion(val name: String) : Suggestion
-    /** One of Twitch's commands, like /ban. */
-    data class CommandSuggestion(val command: TwitchCommand) : Suggestion
-    data class BotCommandSuggestion(val command: BotSuggestion) : Suggestion
-    /** A word for a bot command's argument, like one of its choices or a name. */
-    data class ArgumentSuggestion(val value: String) : Suggestion
-    /** [shortcode] is the one that matched what was typed. */
-    data class EmojiSuggestion(val emoji: Emoji, val shortcode: String) : Suggestion
-}
 
 class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) : ViewModel() {
     val authState = c.auth.state
@@ -343,7 +324,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
             override suspend fun report(result: SendResult) = reportSendResult(result)
         },
-        onInputReplaced = ::updateSuggestions,
+        onInputReplaced = { autocomplete.refresh() },
     )
 
     private suspend fun reportSendResult(result: SendResult) {
@@ -416,11 +397,23 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         if (forDraft == composer.draftShown) composer.tuckedHint = command
     }
 
-    var suggestions by mutableStateOf<List<Suggestion>>(emptyList())
-        private set
+    internal val inputEmotes = InputEmotes(settings, emoteVersion, hiddenEmotes) { channel ->
+        c.emotes.available(channel?.let { c.chat.rooms.id(it) })
+    }
 
-    var argumentHint by mutableStateOf<ArgumentHint?>(null)
-        private set
+    internal val autocomplete: InputSuggestions = InputSuggestions(
+        scope = viewModelScope,
+        composer = composer,
+        picture = picture,
+        settings = settings,
+        botCommands = c.botCommands,
+        twitchCommands = c.twitchCommands,
+        roleIn = ::roleIn,
+        chatters = c.chat::chatters,
+        emotesFor = inputEmotes::forChannel,
+        emoji = c.emoji::all,
+        rememberEmote = { name -> saveSetting { addRecentEmote(name) } },
+    )
 
     /**
      * True for a bubble's view model. A bubble lives in its notification, so it never clears that
@@ -481,8 +474,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** Outside services that just did not answer, by display name; the pill names them for a moment. */
     val unreachable: StateFlow<List<String>> = _unreachable
 
-    private var suggestionJob: Job? = null
-
     init {
         // Each new one keeps the pill up a little longer, so an outage of several shows them together.
         viewModelScope.launch {
@@ -522,12 +513,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
                 val shownBefore = composer.draftShown
                 composer.useAccount(active, accounts.mapTo(HashSet()) { it.userId })
                 // As on a page change: what was suggested belongs to the other account's draft.
-                if (composer.draftShown != shownBefore) {
-                    suggestionJob?.cancel()
-                    suggestions = emptyList()
-                    argumentHint = null
-                }
-                updateSuggestions()
+                autocomplete.refresh(reset = composer.draftShown != shownBefore)
             }
         }
     }
@@ -669,16 +655,13 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         if (page != null && !inBubble) rememberLastChannel(page)
         // A suggestion still on its way belongs to the page that was left; the draft that came
         // back gets its own, so a command's hint is there again.
-        suggestionJob?.cancel()
-        suggestions = emptyList()
-        argumentHint = null
-        updateSuggestions()
+        autocomplete.refresh(reset = true)
     }
 
     /** Writes in [channel] from now on; it must be one of the page's channels. */
     fun selectSendChannel(channel: String) {
         composer.selectSendChannel(channel)
-        updateSuggestions()
+        autocomplete.refresh()
     }
 
     /** Tells the chat that the whisper tab is in front, so arriving whispers do not notify. */
@@ -732,170 +715,12 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         super.onCleared()
     }
 
-    // ---- Input & autocomplete --------------------------------------------------------------
-
-    fun onInputChange(value: TextFieldValue) {
-        composer.input = value
-        updateSuggestions()
-    }
-
-    private fun updateSuggestions() {
-        suggestionJob?.cancel()
-        val channel = sendChannel
-        val word = Autocomplete.currentWord(input.text, input.selection.start)
-        val arguments = BotUsage.typed(input.text, input.selection.start)
-        if (channel == null || (word == null && arguments == null)) {
-            suggestions = emptyList()
-            argumentHint = null
-            return
-        }
-        // Off the main thread: ranking runs per keystroke over every emote the account has, a few
-        // thousand for a well subscribed one.
-        val typed = input
-        suggestionJob = viewModelScope.launch {
-            suspend fun show(hint: ArgumentHint?) {
-                val ranked = withContext(Dispatchers.Default) {
-                    val forArgument = if (hint == null || arguments == null) emptyList() else argumentSuggestions(channel, hint, arguments.current)
-                    if (forArgument.isNotEmpty() || word == null) forArgument else rank(channel, word)
-                }
-                // Only for the input and channel they were made for.
-                if (input != typed || sendChannel != channel) return
-                argumentHint = hint
-                suggestions = ranked
-            }
-            if (arguments == null) return@launch show(null)
-            if (arguments.command.startsWith('/')) return@launch show(c.twitchCommands.hint(arguments, roleIn(channel)))
-            // What is known now first: a bot's help for the command can take seconds the first time.
-            val known = c.botCommands.hint(channel, arguments, askHelp = false)
-            show(known)
-            val withHelp = c.botCommands.hint(channel, arguments)
-            if (withHelp != known) show(withHelp)
-        }
-    }
-
-    /**
-     * The argument's choices, names where it wants someone, then the named parameters. Offered
-     * before anything is typed; an "@" the user typed stays.
-     */
-    private suspend fun argumentSuggestions(channel: String, hint: ArgumentHint, typed: String): List<Suggestion> {
-        val at = if (typed.startsWith("@")) "@" else ""
-        val names = if (!hint.namesSomeone || !settings.value.userSuggestions) emptyList()
-        else Autocomplete.rankUsers(typed, c.chat.chatters(channel), limit = 15).map { at + it }
-        // A chatter can be called like a choice, and the chip row takes each one once.
-        return (hint.choices + names + hint.parameters).distinctBy { it.lowercase() }.map { Suggestion.ArgumentSuggestion(it) }
-    }
-
-    /** Without [commands] only emotes, emoji and names: a message going with a picture is never a command. */
-    private suspend fun rank(channel: String, word: Autocomplete.Word, commands: Boolean = true): List<Suggestion> {
-        // A sign can also start a Twitch smiley like ">(", so without a command the emotes get it.
-        if (commands && word.start == 0 && BotCommands.startsLikeCommand(word.text)) {
-            val commands = c.botCommands.suggest(channel, word.text)
-            if (commands.isNotEmpty()) return commands.map { Suggestion.BotCommandSuggestion(it) }
-        }
-        val shortcode = EmojiCatalog.typedShortcode(word.text)
-        return if (commands && word.start == 0 && word.text.startsWith("/")) {
-            c.twitchCommands.suggest(word.text, roleIn(channel)).map { Suggestion.CommandSuggestion(it) }
-        } else if (shortcode != null) {
-            if (!settings.value.emoteSuggestions) emptyList()
-            else EmojiCatalog.search(shortcode, c.emoji.all()).map { (emoji, code) -> Suggestion.EmojiSuggestion(emoji, code) }
-        } else if (word.text.startsWith("@")) {
-            if (!settings.value.userSuggestions) emptyList()
-            else Autocomplete.rankUsers(word.text, c.chat.chatters(channel)).map { Suggestion.UserSuggestion(it) }
-        } else if (word.text == ":" || word.text == ";") {
-            // The Twitch smileys start here, so one character already offers them.
-            if (!settings.value.emoteSuggestions) emptyList()
-            else Autocomplete.rankEmotes(word.text, emotesFor(channel)).map { Suggestion.EmoteSuggestion(it) }
-        } else if (word.text.length >= 2) {
-            val s = settings.value
-            // A plain word can be either: emotes first, since they are typed without "@", names
-            // after.
-            val emotes = if (!s.emoteSuggestions) emptyList() else {
-                Autocomplete.rankEmotes(word.text, emotesFor(channel)).map { Suggestion.EmoteSuggestion(it) }
-            }
-            val users = if (!s.userSuggestions) emptyList() else {
-                Autocomplete.rankUsers(word.text, c.chat.chatters(channel), limit = 15)
-                    .map { Suggestion.UserSuggestion(it) }
-            }
-            emotes + users
-        } else emptyList()
-    }
-
     /**
      * The account's role in [channel], for the commands it can run there. Its own channel counts
      * before Twitch says so.
      */
     private fun roleIn(channel: String): ChatRole =
         if (channel.equals(ownLogin, ignoreCase = true)) ChatRole.Broadcaster else roles.value[channel] ?: ChatRole.Viewer
-
-    fun applySuggestion(s: Suggestion) {
-        composer.input = withSuggestion(input, s) ?: return
-        // A command or an argument is followed by the hint for the next argument.
-        updateSuggestions()
-    }
-
-    /** [typed] with the word at the cursor replaced by [s]; null if there is no word to replace. */
-    private fun withSuggestion(typed: TextFieldValue, s: Suggestion): TextFieldValue? {
-        val cursor = typed.selection.start
-        // An argument can be offered between two words, before anything of it is typed.
-        val word = Autocomplete.currentWord(typed.text, cursor)
-            ?: Autocomplete.Word(cursor, cursor, "").takeIf { s is Suggestion.ArgumentSuggestion }
-            ?: return null
-        val value = when (s) {
-            is Suggestion.EmoteSuggestion -> s.emote.name.also { rememberEmote(it) }
-            // An "@" the user typed stays either way.
-            is Suggestion.UserSuggestion ->
-                if (settings.value.mentionWithAt || word.text.startsWith("@")) "@${s.name}" else s.name
-            is Suggestion.CommandSuggestion -> "/${s.command.name}"
-            is Suggestion.BotCommandSuggestion -> s.command.typed
-            is Suggestion.ArgumentSuggestion -> s.value
-            is Suggestion.EmojiSuggestion -> s.emoji.value.also { rememberEmote(it) }
-        }
-        // "format:" is followed by its value, not a space.
-        val space = !(s is Suggestion.ArgumentSuggestion && value.endsWith(":"))
-        val (text, newCursor) = Autocomplete.replace(typed.text, word, value, space)
-        return TextFieldValue(text, TextRange(newCursor))
-    }
-
-    fun insertEmote(emote: Emote) {
-        val (text, cursor) = Autocomplete.insert(input.text, input.selection.start, emote.name)
-        composer.input = TextFieldValue(text, TextRange(cursor))
-        rememberEmote(emote.name)
-    }
-
-    /** Puts an emote or emoji into the message going with a picture. */
-    internal fun insertInto(sender: PictureSender, value: String) {
-        val (text, cursor) = Autocomplete.insert(sender.text.text, sender.text.selection.start, value)
-        onPictureTextChange(TextFieldValue(text, TextRange(cursor)))
-        rememberEmote(value)
-    }
-
-    private var pictureSuggestionJob: Job? = null
-
-    /** The message going with a picture was typed in; offers emotes, emoji and names as the chat does. */
-    internal fun onPictureTextChange(value: TextFieldValue) {
-        picture.text = value
-        pictureSuggestionJob?.cancel()
-        val channel = picture.channel
-        val word = Autocomplete.currentWord(value.text, value.selection.start)
-        if (channel == null || word == null) {
-            picture.suggestions = emptyList()
-            return
-        }
-        pictureSuggestionJob = viewModelScope.launch {
-            val ranked = withContext(Dispatchers.Default) { rank(channel, word, commands = false) }
-            if (picture.text == value && picture.channel == channel) picture.suggestions = ranked
-        }
-    }
-
-    internal fun applyPictureSuggestion(s: Suggestion) {
-        onPictureTextChange(withSuggestion(picture.text, s) ?: return)
-    }
-
-    fun insertEmoji(emoji: Emoji) {
-        val (text, cursor) = Autocomplete.insert(input.text, input.selection.start, emoji.value)
-        composer.input = TextFieldValue(text, TextRange(cursor))
-        rememberEmote(emoji.value)
-    }
 
     /** Every emoji the phone can draw, for the picker. */
     suspend fun emoji(): List<Emoji> = c.emoji.all()
@@ -916,47 +741,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         return true
     }
 
-    private fun rememberEmote(name: String) {
-        saveSetting { addRecentEmote(name) }
-    }
-
-    /** What [emotesFor] last returned and its inputs. */
-    private class EmoteList(
-        val channel: String?,
-        val version: Int,
-        val providers: Set<EmoteProvider>,
-        val globalsOff: Set<EmoteProvider>,
-        val unlisted: Boolean,
-        val hidden: HiddenEmotes,
-        val emotes: List<Emote>,
-    )
-
-    @Volatile private var lastEmoteList: EmoteList? = null
-
-    /**
-     * Emotes the user can type in [channel]; unlisted 7TV emotes only if enabled, hidden ones never.
-     * Cached until an input changes, since building it walks every emote and autocomplete asks per
-     * keystroke.
-     */
-    fun emotesFor(channel: String?): List<Emote> {
-        val s = settings.value
-        val version = emoteVersion.value
-        val hidden = hiddenEmotes.value
-        lastEmoteList?.let {
-            if (it.channel == channel && it.version == version &&
-                it.providers == s.emoteProviders && it.globalsOff == s.globalEmotesOff &&
-                it.unlisted == s.showUnlisted7tv && it.hidden == hidden
-            ) return it.emotes
-        }
-        val emotes = c.emotes.available(channel?.let { c.chat.rooms.id(it) })
-            .filter { it.provider in s.emoteProviders }
-            .filter { it.isChannel || it.provider !in s.globalEmotesOff }
-            .filterNot { !s.showUnlisted7tv && it.unlisted }
-            .filterNot { hidden.hides(it, channel) }
-        lastEmoteList = EmoteList(channel, version, s.emoteProviders, s.globalEmotesOff, s.showUnlisted7tv, hidden, emotes)
-        return emotes
-    }
-
     /** The channels the Twitch emotes belong to, by channel id; changes with [emoteVersion]. */
     fun emoteOwners(): Map<String, EmoteOwner> = c.emotes.twitchOwners
 
@@ -969,7 +753,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** Puts [text] into the input to send it again, with the cursor at its end. */
     fun reuseSent(text: String) {
         composer.input = TextFieldValue(text, TextRange(text.length))
-        updateSuggestions()
+        autocomplete.refresh()
     }
 
     /** Asks Twitch to switch the chat modes where the input sends to; ROOMSTATE then shows them. */
@@ -1222,7 +1006,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         if (c.auth.account == null || settings.value.readOnly) return false
         if (!settings.value.deletedMessages.canAnswer(item)) return false
         composer.startReply(item)
-        updateSuggestions()
+        autocomplete.refresh()
         return true
     }
 
@@ -1269,7 +1053,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         composer.input = TextFieldValue("")
         composer.cancelReply()
         composer.plannedTime = null
-        updateSuggestions()
+        autocomplete.refresh()
         return true
     }
 
@@ -1286,7 +1070,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
             // The reply the input had would otherwise carry over to a message that had none.
             composer.cancelReply()
             taken.reply?.toItem()?.let(composer::startReply)
-            updateSuggestions()
+            autocomplete.refresh()
         }
     }
 

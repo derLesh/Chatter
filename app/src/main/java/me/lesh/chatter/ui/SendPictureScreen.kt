@@ -196,13 +196,13 @@ fun SendPictureScreen(vm: MainViewModel) {
                     }
                     InputBar(
                         value = sender.text,
-                        onValueChange = vm::onPictureTextChange,
+                        onValueChange = vm.autocomplete::onPictureTextChange,
                         // Offline the picture would be uploaded for a message that cannot go out.
                         enabled = sender.canSend && connection == ConnectionState.Connected,
                         replyTo = null,
                         suggestions = sender.suggestions,
                         imageLoader = vm.imageLoader,
-                        onSuggestion = vm::applyPictureSuggestion,
+                        onSuggestion = vm.autocomplete::applyPictureSuggestion,
                         onCancelReply = null,
                         emotePicker = { modifier, settled ->
                             ChannelEmotePicker(
@@ -210,8 +210,8 @@ fun SendPictureScreen(vm: MainViewModel) {
                                 sender.channel,
                                 modifier,
                                 settled,
-                                onPick = { vm.insertInto(sender, it.name) },
-                                onPickEmoji = { vm.insertInto(sender, it.value) },
+                                onPick = { vm.autocomplete.insertIntoPicture(it.name) },
+                                onPickEmoji = { vm.autocomplete.insertIntoPicture(it.value) },
                             )
                         },
                         onSend = sender::send,
