@@ -21,8 +21,11 @@ import java.util.UUID
 
 /** What a [Composer] needs from the chat to send. */
 internal interface Outbox {
-    /** [sendId] comes back in a [Refusal] of this message; see [ChatRepository.send]. */
-    suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String): SendResult
+    /**
+     * [sendId] comes back in a [Refusal] of this message. [account] is the user id it was written
+     * as; it goes out as that account or not at all. See [ChatRepository.send].
+     */
+    suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult
 
     /** How many seconds slow mode makes the user wait in [channel] after writing there. */
     fun slowSeconds(channel: String): Int
@@ -106,25 +109,43 @@ internal class Composer(
     /** The drafts of the other accounts on the phone, by user id, until one of them is active again. */
     private val otherAccounts = HashMap<String, Map<String, Draft>>()
 
-    /**
-     * A message this window sent: page, answered message, time and the id it went out under, in
-     * case Twitch refuses it.
-     */
-    private class Sent(val text: String, val page: String, val replyTo: ChatItem?, val at: Long, val sendId: String)
-
-    /** The last message this window sent per channel. */
-    private val sent = HashMap<String, Sent>()
-
-    /** Pages with a message on its way. A second tap there would send the same text again. */
-    private val sendingPages = HashSet<String>()
+    /** The user ids of the accounts on the phone, as [useAccount] last named them. */
+    private var loggedIn: Set<String> = emptySet()
 
     /**
-     * When slow mode lets the user write again, per channel. Only this window's messages are known.
+     * A message this window sent: the account it went out as, page, answered message, time and the
+     * id it went out under, in case Twitch refuses it.
      */
-    private val slowUntil = mutableStateMapOf<String, Long>()
+    private class Sent(
+        val text: String,
+        val account: String?,
+        val channel: String,
+        val page: String,
+        val replyTo: ChatItem?,
+        val at: Long,
+        val sendId: String,
+    )
+
+    /**
+     * The last message this window sent per account and channel, so one account's message still
+     * waiting for Twitch's answer is not lost to the next account writing there.
+     */
+    private val sent = HashMap<Pair<String?, String>, Sent>()
+
+    /**
+     * Pages with a message on its way, per account. A second tap there would send the same text
+     * again; another account's draft on that page is a message of its own.
+     */
+    private val sendingPages = HashSet<Pair<String?, String>>()
+
+    /**
+     * When slow mode lets the user write again, per account and channel: it holds back only the
+     * account that wrote. Only this window's messages are known.
+     */
+    private val slowUntil = mutableStateMapOf<Pair<String?, String>, Long>()
 
     /** When the user may write in [sendChannel] again; 0 if now. */
-    val sendWaitUntil: Long get() = sendChannel?.let { slowUntil[it] } ?: 0L
+    val sendWaitUntil: Long get() = sendChannel?.let { slowUntil[account to it] } ?: 0L
 
     /**
      * Shows [page], which reads [channels]. False if nothing changed. The same page with other
@@ -132,21 +153,22 @@ internal class Composer(
      */
     fun show(page: String?, channels: List<String>): Boolean {
         if (shownPage == page && shownChannels == channels) return false
-        if (shownPage != page) swapDraft(shownPage, page)
+        val draftChannel = if (shownPage == page) sendChannel else swapDraft(shownPage, page)?.channel
         shownPage = page
         shownChannels = channels
         // A combined chat that lost the answered message's channel cannot answer it.
         if (replyTo?.channel !in channels) replyTo = null
         sendChannel = replyTo?.channel
+            ?: draftChannel?.takeIf { it in channels }
             ?: page?.let { sendChannels[it] }?.takeIf { it in channels }
             ?: channels.firstOrNull()
         return true
     }
 
-    /** Stores the input under [from] and restores the draft of [to]. */
-    private fun swapDraft(from: String?, to: String?) {
+    /** Stores the input under [from] and restores the draft of [to], which it returns. */
+    private fun swapDraft(from: String?, to: String?): Draft? {
         if (from != null) {
-            val left = Draft(input, replyTo, plannedTime, tuckedHint)
+            val left = currentDraft()
             if (left.isEmpty) drafts.remove(from) else drafts[from] = left
         }
         val draft = to?.let(drafts::remove)
@@ -156,7 +178,10 @@ internal class Composer(
         tuckedHint = draft?.tuckedHint
         draftPages = drafts.keys.toSet()
         draftShown++
+        return draft
     }
+
+    private fun currentDraft() = Draft(input, replyTo, plannedTime, tuckedHint, sendChannel)
 
     /** Writes in [channel] from now on; it must be one of the page's channels. */
     fun selectSendChannel(channel: String) {
@@ -184,34 +209,42 @@ internal class Composer(
         if (plannedTime != null) return
         val channel = sendChannel ?: return
         val page = shownPage ?: return
-        if (!sendingPages.add(page)) return
+        // The account on screen when Send was tapped, even if another one is active by the time the
+        // chat takes the message.
+        val writer = account
+        if (!sendingPages.add(writer to page)) return
         val submitted = Draft(input, replyTo)
         val text = submitted.input.text.trim()
         val sendId = UUID.randomUUID().toString()
         scope.launch {
             try {
-                when (val result = outbox.send(channel, text, submitted.replyTo, sendId)) {
+                when (val result = outbox.send(channel, text, submitted.replyTo, sendId, writer)) {
                     SendResult.Ok -> {
                         // A command is not a message: no slow mode, nothing to restore.
                         if (CommandParser.parse(text) == null) {
                             val at = now()
-                            sent[channel] = Sent(text, page, submitted.replyTo, at, sendId)
+                            sent[writer to channel] = Sent(text, writer, channel, page, submitted.replyTo, at, sendId)
                             val slow = outbox.slowSeconds(channel)
-                            if (slow > 0) slowUntil[channel] = at + slow * 1000L
+                            if (slow > 0) slowUntil[writer to channel] = at + slow * 1000L
                         }
-                        clearSent(page, submitted)
+                        clearSent(writer, page, submitted)
                     }
                     else -> outbox.report(result)
                 }
             } finally {
-                sendingPages.remove(page)
+                sendingPages.remove(writer to page)
             }
         }
     }
 
-    /** Takes [submitted] out of [page]'s input, which the user may have changed or left meanwhile. */
-    private fun clearSent(page: String, submitted: Draft) {
-        if (page == shownPage) {
+    /**
+     * Takes [submitted] out of [page]'s input as [writer], which the user may have changed, left or
+     * switched away from meanwhile.
+     */
+    private fun clearSent(writer: String?, page: String, submitted: Draft) {
+        if (writer != account) {
+            writer?.let { id -> updateOtherDraft(id, page) { it?.afterSending(submitted) } }
+        } else if (page == shownPage) {
             val remaining = Draft(input, replyTo).afterSending(submitted)
             input = remaining.input
             replyTo = remaining.replyTo
@@ -224,31 +257,53 @@ internal class Composer(
     }
 
     /**
-     * Twitch refused a message. If it is the last one this window sent in its channel, it goes back
-     * into the input of its page so nothing has to be retyped, unless something new is being
-     * written there. A planned message or one from another window is not this window's to restore.
+     * Replaces the draft of [page] that the inactive account [id] left with what [change] makes of
+     * it; null keeps it as it was. An account no longer on the phone keeps nothing.
+     */
+    private fun updateOtherDraft(id: String, page: String, change: (Draft?) -> Draft?) {
+        if (id !in loggedIn) return
+        val pages = otherAccounts[id].orEmpty()
+        val changed = change(pages[page]) ?: return
+        val updated = if (changed.isEmpty) pages - page else pages + (page to changed)
+        if (updated.isEmpty()) otherAccounts.remove(id) else otherAccounts[id] = updated
+    }
+
+    /**
+     * Twitch refused a message. If it is the last one this window sent in its channel as its
+     * account, it goes back into the input of its page so nothing has to be retyped, unless
+     * something new is being written there. A planned message or one from another window is not
+     * this window's to restore, and one written as an account the user has since switched from
+     * waits in that account's draft.
      */
     fun onRefused(refusal: Refusal) {
         val channel = refusal.channel
-        if (sent[channel]?.sendId != refusal.sendId) return
-        val refused = sent.remove(channel) ?: return
+        val key = sent.entries.firstOrNull { (key, it) -> key.second == channel && it.sendId == refusal.sendId }?.key ?: return
+        val refused = sent.remove(key) ?: return
         if (now() - refused.at > REFUSAL_WINDOW_MS) return
         // A refused message started no slow mode.
-        slowUntil.remove(channel)
-        val restored = TextFieldValue(refused.text, TextRange(refused.text.length))
-        if (refused.page == shownPage) {
+        slowUntil.remove(refused.account to channel)
+        if (refused.account != account) {
+            refused.account?.let { id -> updateOtherDraft(id, refused.page) { refused.takenBackInto(it) } }
+        } else if (refused.page == shownPage) {
             if (input.text.isNotBlank()) return
             selectSendChannel(channel)
-            input = restored
+            input = TextFieldValue(refused.text, TextRange(refused.text.length))
             if (replyTo == null) replyTo = refused.replyTo
             onInputReplaced()
         } else {
-            // A time picked there with nothing typed yet takes the message, as the input on screen does.
-            val waiting = drafts[refused.page]
-            if (waiting != null && (waiting.input.text.isNotBlank() || waiting.replyTo != null)) return
-            drafts[refused.page] = Draft(restored, refused.replyTo, waiting?.plannedTime)
+            drafts[refused.page] = refused.takenBackInto(drafts[refused.page]) ?: return
             draftPages = drafts.keys.toSet()
         }
+    }
+
+    /**
+     * [waiting], the draft of a page not on screen, with this refused message back in it; null if
+     * something new is written there. A time picked there with nothing typed yet takes the message,
+     * as the input on screen does.
+     */
+    private fun Sent.takenBackInto(waiting: Draft?): Draft? {
+        if (waiting != null && (waiting.input.text.isNotBlank() || waiting.replyTo != null)) return null
+        return Draft(TextFieldValue(text, TextRange(text.length)), replyTo, waiting?.plannedTime, channel = channel)
     }
 
     /**
@@ -267,17 +322,19 @@ internal class Composer(
             replyTo = draft?.replyTo?.takeIf { it.channel in shownChannels }
             plannedTime = draft?.plannedTime
             tuckedHint = draft?.tuckedHint
-            replyTo?.let { sendChannel = it.channel }
+            // The draft goes where it was written for, not where the other account last wrote.
+            (replyTo?.channel ?: draft?.channel?.takeIf { it in shownChannels })?.let { sendChannel = it }
             draftPages = drafts.keys.toSet()
             draftShown++
         }
+        this.loggedIn = loggedIn
         otherAccounts.keys.retainAll(loggedIn)
     }
 
     /** The drafts of [account], the input on screen included. */
     private fun allDrafts(): Map<String, Draft> {
         val all = HashMap(drafts)
-        val current = Draft(input, replyTo, plannedTime, tuckedHint)
+        val current = currentDraft()
         shownPage?.let { if (!current.isEmpty) all[it] = current }
         return all
     }
@@ -320,7 +377,8 @@ internal class SavedDrafts(
 
 /**
  * A [Draft] as text. Of an answered message only what the reply strip and Twitch need; of a planned
- * time either the minutes after sending or the moment, in ms since the epoch.
+ * time either the minutes after sending or the moment, in ms since the epoch. Without a [channel]
+ * the combined chat's chosen channel applies.
  */
 @Serializable
 internal class SavedDraft(
@@ -330,11 +388,13 @@ internal class SavedDraft(
     val reply: SavedReply? = null,
     val plannedInMinutes: Int? = null,
     val plannedAt: Long? = null,
+    val channel: String? = null,
 ) {
     fun toDraft() = Draft(
         TextFieldValue(text, TextRange(selectionStart.coerceIn(0, text.length), selectionEnd.coerceIn(0, text.length))),
         reply?.toItem(),
         plannedInMinutes?.let(PlannedTime::In) ?: plannedAt?.let(PlannedTime::At),
+        channel = channel,
     )
 
     companion object {
@@ -345,6 +405,7 @@ internal class SavedDraft(
             reply = draft.replyTo?.let(SavedReply::of),
             plannedInMinutes = (draft.plannedTime as? PlannedTime.In)?.minutes,
             plannedAt = (draft.plannedTime as? PlannedTime.At)?.time,
+            channel = draft.channel,
         )
     }
 }

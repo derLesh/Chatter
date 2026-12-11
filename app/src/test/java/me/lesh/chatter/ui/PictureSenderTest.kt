@@ -40,6 +40,8 @@ class PictureSenderTest {
         val remembered = mutableListOf<UploadedPicture>()
         val reported = mutableListOf<SendResult>()
         val discarded = mutableListOf<Picture>()
+        val sentAs = mutableListOf<String?>()
+        override var account: String? = "me"
 
         override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit): UploadedPicture =
             CompletableDeferred<UploadedPicture>().also(uploads::addLast).await()
@@ -48,8 +50,10 @@ class PictureSenderTest {
             remembered += uploaded
         }
 
-        override suspend fun send(channel: String, text: String): SendResult =
-            CompletableDeferred<SendResult>().also { sends.addLast("$channel: $text" to it) }.await()
+        override suspend fun send(channel: String, text: String, account: String?): SendResult {
+            sentAs += account
+            return CompletableDeferred<SendResult>().also { sends.addLast("$channel: $text" to it) }.await()
+        }
 
         override suspend fun report(result: SendResult) {
             reported += result
@@ -122,6 +126,39 @@ class PictureSenderTest {
         assertTrue(outbox.uploads.isEmpty())
         assertEquals(PictureStep.Sending, sender.step)
         assertEquals(1, outbox.sends.size)
+    }
+
+    @Test
+    fun aSecondTapUploadsNothingMore() {
+        openAndType()
+        sender.send()
+        sender.send()
+        scope.runCurrent()
+        assertEquals(1, outbox.uploads.size)
+    }
+
+    /** An upload takes a while; the account may change meanwhile, by hand or because a login ran out. */
+    @Test
+    fun theLinkGoesOutAsTheAccountOfTheTap() {
+        openAndType()
+        sender.send()
+        scope.runCurrent()
+        outbox.account = "second"
+        outbox.uploads.removeFirst().complete(online)
+        scope.runCurrent()
+        assertEquals(listOf<String?>("me"), outbox.sentAs)
+
+        // The chat sends nothing for an account that is no longer active.
+        outbox.sends.removeFirst().second.complete(SendResult.NotConnected)
+        scope.runCurrent()
+        assertEquals(PictureStep.NotSent, sender.step)
+        assertTrue(sender.isOpen)
+        assertEquals(online, sender.uploaded)
+
+        sender.send()
+        scope.runCurrent()
+        assertTrue(outbox.uploads.isEmpty())
+        assertEquals(listOf("me", "second"), outbox.sentAs)
     }
 
     @Test
