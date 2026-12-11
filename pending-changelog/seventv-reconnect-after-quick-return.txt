@@ -1,0 +1,1 @@
+patch: Catch up on 7TV emote changes after a lost connection, also when you came back to Chatter within 30 minutes

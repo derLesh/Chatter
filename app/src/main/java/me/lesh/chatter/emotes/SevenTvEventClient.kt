@@ -130,7 +130,7 @@ class SevenTvEventClient(
     /** Retrying without a network cannot succeed; see [setNetwork]. */
     private var networkUp = true
 
-    /** Whether a connection since [start] got a hello, which makes the next one a reconnect. */
+    /** Whether a connection since [start] after a [stop] got a hello, which makes the next one a reconnect. */
     private var helloSinceStart = false
 
     private val _events = MutableSharedFlow<SevenTvEvent>(extraBufferCapacity = 32)
@@ -144,9 +144,12 @@ class SevenTvEventClient(
     val reconnected: SharedFlow<Unit> = _reconnected
 
     fun start() = synchronized(lock) {
+        // A start while running, e.g. back in the app within its grace period, keeps the connection
+        // it has: its next hello is still a reconnect.
+        if (!wanted) helloSinceStart = false
         wanted = true
-        helloSinceStart = false
-        if (socket == null && networkUp && subscriptions.isNotEmpty()) open()
+        // During a reconnect's wait the job opens it; doing it here would skip the backoff.
+        if (socket == null && networkUp && subscriptions.isNotEmpty() && reconnectJob?.isActive != true) open()
     }
 
     fun stop() = synchronized(lock) {
