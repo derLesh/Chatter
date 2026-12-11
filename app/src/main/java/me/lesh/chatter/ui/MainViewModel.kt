@@ -2,7 +2,6 @@ package me.lesh.chatter.ui
 
 import android.net.Uri
 import android.os.Bundle
-import android.os.SystemClock
 import java.io.File
 import java.io.IOException
 import androidx.compose.runtime.getValue
@@ -34,12 +33,7 @@ import me.lesh.chatter.auth.TokenOwner
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.channels.ChannelGroup
-import me.lesh.chatter.channels.ChannelAbout
-import me.lesh.chatter.channels.ChannelSettingsChange
-import me.lesh.chatter.channels.ChannelSettingsForm
 import me.lesh.chatter.channels.RemovedPage
-import me.lesh.chatter.channels.SettingsPart
-import me.lesh.chatter.channels.StreamCategory
 import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.chat.ChatCommand
 import me.lesh.chatter.chat.Bot
@@ -61,13 +55,10 @@ import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.InboxMention
-import me.lesh.chatter.chat.InboxWhisper
 import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.SendResult
-import me.lesh.chatter.chat.SharedItems
-import me.lesh.chatter.chat.SharedItemsFinder
 import me.lesh.chatter.chat.WhisperResult
 import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.DeviceInfo
@@ -78,7 +69,6 @@ import me.lesh.chatter.emotes.EmoteOwner
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.emotes.HiddenEmotes
-import me.lesh.chatter.emotes.EmoteEditOutcome
 import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
@@ -108,10 +98,8 @@ import me.lesh.chatter.util.Autocomplete
 import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 import me.lesh.chatter.util.runCatchingCancellable
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,6 +115,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import me.lesh.chatter.util.shownVersion
+import me.lesh.chatter.ui.channels.ChannelPageController
 import me.lesh.chatter.ui.pill.PillTone
 
 /**
@@ -334,97 +323,17 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** Changes to 7TV emotes from their cards and the channel settings, with the 7TV login they need. */
     val sevenTv = SevenTvEdits(c.sevenTvEditing, activeAccountId, c.emotes.version, viewModelScope) { _messages.send(it) }
 
-    // ---- Channel settings: title, category and 7TV emote set -----------------------------------
-
-    suspend fun searchCategories(query: String): List<StreamCategory> = c.channelSettings.searchCategories(query)
-
-    /**
-     * Saves [change] and returns the part of it that went through: the title, category, tags and
-     * language if Twitch took them, the 7TV set if it is switched. A switch that first needs a 7TV
-     * login is not, yet. Each part brings its own message.
-     */
-    fun saveChannelSettings(channel: String, change: ChannelSettingsChange): Deferred<ChannelSettingsChange> {
-        val account = activeAccountId.value
-        return viewModelScope.async {
-            val streamSaved = change.changesStream && c.channelSettings.saveStream(channel, change, account)
-            if (change.changesStream) {
-                _messages.send(
-                    if (streamSaved) UiMessage(R.string.channel_settings_saved, tone = PillTone.Success) else UiMessage(R.string.channel_settings_save_failed),
-                )
-            }
-            val switched = change.emoteSet?.takeIf { sevenTv.edit(PendingEmoteEdit.SwitchSet(channel, it, account)) == EmoteEditOutcome.Done }
-            val applied = (if (streamSaved) change else ChannelSettingsChange()).copy(emoteSet = switched)
-            // The page then asks again, also when it was closed before the answers came; after a
-            // refusal too, which may mean what it showed is gone.
-            pageLoads.keys.removeAll { it.first == channel }
-            applied
-        }
-    }
-
-    // ---- Channel page: what Twitch says about a channel, and what its chat shared --------------
-
-    /**
-     * What a channel page asks Twitch and 7TV, started as soon as the page may be opened and kept
-     * a few minutes, so the page shows complete at once. [settings] holds null where the user may
-     * change nothing, and fails where that could not be found out. Touched on the main thread only.
-     */
-    private class PageLoad(val at: Long, val about: Deferred<ChannelAbout?>, val settings: Deferred<Result<ChannelSettingsForm?>>)
-
-    /** By page and the account it was loaded for; holds only the last pages held or opened. */
-    private val pageLoads = LinkedHashMap<Pair<String, String?>, PageLoad>()
-
-    /** Starts loading [page]'s channel page, as its menu opens; opening it then waits less or not at all. */
-    fun prepareChannelPage(page: String) {
-        if (!ChannelGroup.isKey(page)) pageLoad(page)
-    }
-
-    private fun pageLoad(page: String): PageLoad {
-        val now = SystemClock.elapsedRealtime()
-        pageLoads.entries.removeAll { now - it.value.at > PAGE_FRESH_MS }
-        val key = page to activeAccountId.value
-        pageLoads[key]?.let { return it }
-        while (pageLoads.size >= PAGES_KEPT) pageLoads.remove(pageLoads.keys.first())
-        return PageLoad(
-            at = now,
-            about = viewModelScope.async { runCatchingCancellable { c.channelAbout.load(page) }.getOrNull() },
-            settings = viewModelScope.async {
-                runCatchingCancellable { if (c.channelSettings.mayChange(page)) c.channelSettings.load(page) else null }
-            },
-        ).also { pageLoads[key] = it }
-    }
-
-    /**
-     * What Twitch says about [page] and, where the user may change it, its settings. What failed
-     * is not kept, so the next visit tries again.
-     */
-    suspend fun channelPage(page: String): Pair<ChannelAbout?, ChannelSettingsForm?> {
-        val load = pageLoad(page)
-        val about = load.about.await()
-        val settings = load.settings.await()
-        val form = settings.getOrNull()
-        val partFailed = form != null && (form.stream == SettingsPart.Failed || form.emoteSets == SettingsPart.Failed)
-        if (about == null || settings.isFailure || partFailed) pageLoads.values.remove(load)
-        return about to settings.getOrNull()
-    }
-
-    /**
-     * The media and links in the messages of [page], a channel or a combined chat, as its chat
-     * shows them. What counts as media is what the chat shows as a picture, GIF or video card right
-     * now; with Battery Saver or data saving on, that is nothing, so nothing is fetched for it.
-     */
-    suspend fun sharedIn(page: String): SharedItems {
-        val messages = c.chat.shownIn(page)
-        val s = settings.value
-        val previews = !powerSaveMode.value && !saveData.value
-        return withContext(Dispatchers.Default) {
-            SharedItemsFinder.find(
-                messages,
-                imageHosts = if (s.inlineImages && previews) s.imageHosts else emptyList(),
-                postSites = if (previews) s.postSites else emptySet(),
-                gifs = s.showGifs && previews,
-            )
-        }
-    }
+    internal val channelPages = ChannelPageController(
+        scope = viewModelScope,
+        activeAccountId = activeAccountId,
+        channelAbout = c.channelAbout,
+        channelSettings = c.channelSettings,
+        sevenTv = sevenTv,
+        settings = settings,
+        shownIn = c.chat::shownIn,
+        previewsAllowed = { !powerSaveMode.value && !saveData.value },
+        tell = { _messages.send(it) },
+    )
 
     private val composer = Composer(
         scope = viewModelScope,
@@ -1960,12 +1869,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
         /** Enough to show what a rule finds in a busy chat, few enough to try on every keystroke. */
         const val RULE_TRY_MESSAGES = 300
-
-        /** How long a channel page's answers from Twitch and 7TV are shown again without asking. */
-        const val PAGE_FRESH_MS = 5 * 60_000L
-
-        /** Channel pages whose answers are kept at once; a handful is all one sitting opens. */
-        const val PAGES_KEPT = 16
     }
 }
 
