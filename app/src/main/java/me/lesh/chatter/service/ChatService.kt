@@ -64,7 +64,8 @@ class ChatService : Service() {
         container.notifier.clearNotListening()
         listening = true
         container.backgroundHealth.setListening(true)
-        container.connect()
+        // Opening the app has connected already; a start without it must not undo a Disconnect.
+        container.connectUnlessClosedByUser()
 
         // With the app in front, a notification would cover what the user is reading; they get a
         // vibration and the unread counts instead.
@@ -112,7 +113,7 @@ class ChatService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
             AppLog.i(TAG, "Disconnect tapped in the notification")
-            container.disconnect()
+            container.closeByUser()
             closeWindows()
             stopSelf()
             return START_NOT_STICKY
@@ -127,7 +128,7 @@ class ChatService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (container.settings.settings.value.closeWithApp && !container.chat.windows.bubbleVisible) {
             AppLog.i(TAG, "Swiped away, closing with the app")
-            container.disconnect()
+            container.closeByUser()
             stopSelf()
         }
         super.onTaskRemoved(rootIntent)

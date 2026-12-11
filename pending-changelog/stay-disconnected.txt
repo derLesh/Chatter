@@ -1,0 +1,1 @@
+patch: Stay disconnected after Disconnect in the notification or closing with the app, until Chatter is opened again
