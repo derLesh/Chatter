@@ -52,10 +52,7 @@ class KeepingStore(
             withContext(NonCancellable) {
                 var changed: Preferences? = null
                 try {
-                    val written = file.updateData { stored -> transform(waiting.value ?: stored).also { changed = it } }
-                    waiting.value = null
-                    unsaved.saved(name)
-                    written
+                    write { transform(it).also { result -> changed = result } }
                 } catch (e: IOException) {
                     // Without a result it was not the write that failed.
                     val kept = changed?.toPreferences() ?: throw e
@@ -65,4 +62,30 @@ class KeepingStore(
                 }
             }
         }
+
+    /**
+     * Like [updateData], for a change the caller acts on only once it is on the phone, e.g. before
+     * a message goes out. A failed write is reported like any other, then thrown: the change is
+     * dropped instead of kept in memory, and what waited before keeps waiting.
+     */
+    suspend fun updateSaved(transform: suspend (Preferences) -> Preferences): Preferences =
+        changing.withLock {
+            withContext(NonCancellable) {
+                var changed = false
+                try {
+                    write { transform(it).also { changed = true } }
+                } catch (e: IOException) {
+                    if (changed) unsaved.failed(name, e, tellUser) { update(tellUser = false) { it } }
+                    throw e
+                }
+            }
+        }
+
+    /** Writes [transform] of everything, the waiting changes included. Only under [changing]. */
+    private suspend fun write(transform: suspend (Preferences) -> Preferences): Preferences {
+        val written = file.updateData { stored -> transform(waiting.value ?: stored) }
+        waiting.value = null
+        unsaved.saved(name)
+        return written
+    }
 }

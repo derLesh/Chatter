@@ -1,0 +1,1 @@
+patch: Never send a planned message twice when the phone's storage is full

@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -27,9 +28,19 @@ class ScheduledMessagesTest {
         var writeMs = 0L
         private val writing = Mutex()
 
+        /** Makes [updateSaved] fail, after running this in its place, e.g. what happens meanwhile. */
+        var failSaved: (() -> Unit)? = null
+
         override suspend fun update(change: (List<ScheduledMessage>) -> List<ScheduledMessage>) = writing.withLock {
             delay(writeMs)
             state.update(change)
+        }
+
+        override suspend fun updateSaved(change: (List<ScheduledMessage>) -> List<ScheduledMessage>) {
+            val failing = failSaved ?: return update(change)
+            writing.withLock { change(state.value) }
+            failing()
+            throw IOException("No space left on device")
         }
     }
 
@@ -174,6 +185,52 @@ class ScheduledMessagesTest {
         runCurrent()
         assertEquals(emptyList<String>(), delivered)
         assertEquals(listOf(true to false), store.state.value.map { it.failed to it.sending })
+    }
+
+    /** Taken back by the user while the sending mark failed: failing the others must not bring it back. */
+    @Test
+    fun oneTakenWhileItsMarkFailsStaysGone() = runTest {
+        advanceTimeBy(ScheduledMessages.MISSED_AFTER_MS + 60_000)
+        store.state.value = listOf(
+            ScheduledMessage("taken", "me", "forsen", "taken back", sendAt = 0),
+            ScheduledMessage("late", "me", "forsen", "too late", sendAt = 0),
+        )
+        val scheduled = ScheduledMessages(store, backgroundScope, deliver = { _, _ -> answer }, alarm = {}, now = { testScheduler.currentTime })
+        val failures = mutableListOf<ScheduledMessage>()
+        backgroundScope.launch { scheduled.failures.collect { failures += it } }
+        runCurrent()
+        store.failSaved = { store.state.update { all -> all.filterNot { it.id == "taken" } } }
+        scheduled.sendDue()
+        runCurrent()
+        assertEquals(listOf("late" to true), store.state.value.map { it.id to it.failed })
+        assertEquals(listOf("late"), failures.map { it.id })
+    }
+
+    @Test
+    fun oneWhoseMarkFailsIsTriedAgainAMinuteLater() = runTest {
+        val scheduled = scheduler()
+        store.failSaved = {}
+        scheduled.add("me", "forsen", "hello", replyTo = null, sendAt = 1_000)
+        advanceTimeBy(1_000)
+        runCurrent()
+        store.failSaved = null
+        advanceTimeBy(ScheduledMessages.RETRY_MS - 1)
+        runCurrent()
+        assertEquals("not before the minute is up", emptyList<String>(), delivered)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf("hello"), delivered)
+        assertEquals(emptyList<ScheduledMessage>(), store.state.value)
+    }
+
+    /** Taken back in memory only, it would still go out after a restart. */
+    @Test
+    fun oneWhoseTakingBackCannotBeSavedStaysPlanned() = runTest {
+        store.state.value = listOf(ScheduledMessage("id", "me", "forsen", "hello", sendAt = 60_000))
+        val scheduled = ScheduledMessages(store, backgroundScope, deliver = { _, _ -> answer }, alarm = {})
+        store.failSaved = {}
+        assertNull(scheduled.take("id"))
+        assertEquals(listOf("id"), store.state.value.map { it.id })
     }
 
     @Test
