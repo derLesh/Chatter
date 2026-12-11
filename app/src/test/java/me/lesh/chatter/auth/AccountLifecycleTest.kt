@@ -2,12 +2,16 @@ package me.lesh.chatter.auth
 
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.lesh.chatter.irc.ChatConnector
@@ -22,6 +26,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
 
@@ -58,6 +63,9 @@ class AccountLifecycleTest {
         clearWebSession = {},
     ).also { auth -> auth.helix = HelixApi(http) { auth.freshToken() } }
 
+    /** Each account's own load, in the order they started. */
+    private val ownLoads = Collections.synchronizedList(mutableListOf<Pair<String, Job>>())
+
     /** What [AccountBound] was told, in order. */
     private val told = Collections.synchronizedList(mutableListOf<String>())
 
@@ -68,6 +76,11 @@ class AccountLifecycleTest {
 
         override fun enter(userId: String?, loads: CoroutineScope) {
             told += "enter ${userId ?: "guest"}"
+        }
+
+        override fun loadFor(userId: String, loads: CoroutineScope) {
+            // An answer that never comes, so only the lifecycle ends it.
+            ownLoads += userId to loads.launch { awaitCancellation() }
         }
 
         override fun loggedOut() {
@@ -124,11 +137,62 @@ class AccountLifecycleTest {
     }
 
     @Test
+    fun anAccountsOwnLoadsEndWithItsTurnButNotWithItsToken() = runBlocking {
+        started()
+        logIn("lesh-1")
+        val first = ownLoads.single().second
+
+        logIn("lesh-2")
+        assertTrue("a renewed token keeps the load", first.isActive)
+        assertEquals(1, ownLoads.size)
+
+        logIn("other-1")
+        assertTrue("the next account ends it", first.isCancelled)
+        val (owner, second) = ownLoads.last()
+        assertEquals("id-other", owner)
+        assertTrue(second.isActive)
+
+        lifecycle.logout()
+        lifecycle.logout()
+        assertTrue("the logout ends it", ownLoads.all { it.second.isCancelled })
+        assertEquals("logged out", told.last())
+
+        // The login is still followed afterwards.
+        logIn("lesh-3")
+        assertEquals("id-lesh", ownLoads.last().first)
+        assertTrue(ownLoads.last().second.isActive)
+    }
+
+    @Test
+    fun aFailingLoadLeavesTheLoginFollowed() = runBlocking {
+        val failing = object : AccountBound by bound {
+            override fun loadFor(userId: String, loads: CoroutineScope) {
+                loads.launch { throw IllegalStateException("broken") }
+                bound.loadFor(userId, loads)
+            }
+        }
+        val quiet = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + CoroutineExceptionHandler { _, _ -> })
+        try {
+            AccountLifecycle(auth, ChatConnector(irc, auth.state), irc.state, failing, quiet).also {
+                auth.restore()
+                it.start()
+            }
+            logIn("lesh-1")
+            assertTrue("the other load goes on", ownLoads.single().second.isActive)
+            logIn("other-1")
+            assertEquals(listOf("logged out", "enter id-lesh", "leave", "enter id-other"), told)
+        } finally {
+            quiet.cancel()
+        }
+    }
+
+    @Test
     fun aGuestLoadsWithoutAnAccount() = runBlocking {
         started()
         auth.continueAsGuest()
 
         assertEquals(listOf("logged out", "enter guest"), told)
+        assertEquals(emptyList<Pair<String, Job>>(), ownLoads)
     }
 
     @Test

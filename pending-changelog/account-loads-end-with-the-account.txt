@@ -1,0 +1,1 @@
+patch: Stop loading the previous account's Twitch emotes and block list once you switch accounts or log out

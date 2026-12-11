@@ -1,11 +1,14 @@
 package me.lesh.chatter.auth
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import me.lesh.chatter.irc.ChatConnector
 import me.lesh.chatter.irc.ConnectionState
@@ -15,15 +18,23 @@ import me.lesh.chatter.irc.RefusedLogin
  * What belongs to the account that is reading. [AccountLifecycle] says when an account comes and
  * goes; a renewed token of the same account is neither.
  */
-interface AccountBound {
+internal interface AccountBound {
     /** Another account takes over: what was loaded for the previous one goes, right before [enter]. */
     fun leave()
 
     /**
-     * [userId] reads from now on, null for a guest. What it loads is launched in [loads], so a load
-     * waiting for the network holds up nothing else.
+     * [userId] reads from now on, null for a guest. What every reader needs is launched in [loads],
+     * so a load waiting for the network holds up nothing else.
      */
     fun enter(userId: String?, loads: CoroutineScope)
+
+    /**
+     * Loads what only [userId] uses, in [loads]. These loads are cancelled when another account, a
+     * guest or the logout follows, so an answer they still wait for is dropped. What they stored
+     * before stays until the next account's loads replace it, and loads started elsewhere, such as
+     * a reload the user asked for, go on.
+     */
+    fun loadFor(userId: String, loads: CoroutineScope)
 
     /** Nobody reads any more. */
     fun loggedOut()
@@ -40,7 +51,7 @@ interface AccountBound {
  * what each account loads and leaves behind, the renewal of its token, and the deletion of an
  * account's data once the user took it off the phone.
  */
-class AccountLifecycle(
+internal class AccountLifecycle(
     private val auth: AuthRepository,
     private val connector: ChatConnector,
     /** The chat connection's state, to answer a refused login. */
@@ -90,24 +101,38 @@ class AccountLifecycle(
     }
 
     private suspend fun followLogin(): Nothing = coroutineScope {
+        val collector = coroutineContext.job
         var userId: String? = null
+        // The active account's own loads. A supervisor, so one that fails takes neither the others
+        // nor this collector along.
+        var accountLoads: Job? = null
+        fun endAccountLoads() {
+            accountLoads?.cancel()
+            accountLoads = null
+        }
         auth.state.collect { state ->
             // First, in the order the logins come: a logout closes what the previous login opened.
             connector.follow(state)
             when (state) {
                 is AuthState.LoggedIn -> if (state.account.userId != userId) {
+                    endAccountLoads()
                     // An account switch: the loaded block list, mentions and whispers belong to the
                     // previous account.
                     if (userId != null) bound.leave()
-                    userId = state.account.userId
-                    bound.enter(state.account.userId, loads = this)
+                    val id = state.account.userId
+                    userId = id
+                    bound.enter(id, loads = this)
+                    val loads = SupervisorJob(collector).also { accountLoads = it }
+                    bound.loadFor(id, CoroutineScope(coroutineContext + loads))
                 }
                 AuthState.Guest -> {
                     // Only reachable from the login screen, so there is no account state to undo.
+                    endAccountLoads()
                     userId = null
                     bound.enter(null, loads = this)
                 }
                 AuthState.LoggedOut -> {
+                    endAccountLoads()
                     userId = null
                     bound.loggedOut()
                 }

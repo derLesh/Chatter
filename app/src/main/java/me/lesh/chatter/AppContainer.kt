@@ -395,9 +395,11 @@ class AppContainer(
             chat.resync()
             loads.launch { emotes.loadGlobal() }
             loads.launch { badges.retryMissing() }
-            if (userId == null) return
+            if (userId != null) loads.launch { channels.refreshUsers(channels.currentChannels()) }
+        }
+
+        override fun loadFor(userId: String, loads: CoroutineScope) {
             loads.launch { emotes.loadTwitchUserEmotes(userId) }
-            loads.launch { channels.refreshUsers(channels.currentChannels()) }
             loads.launch { blocked.load(userId) }
         }
 
@@ -421,7 +423,7 @@ class AppContainer(
     }
 
     /** Logins, logouts, account switches and token renewals, for everything bound to an account. */
-    val accountLifecycle = AccountLifecycle(auth, connector, irc.state, accountData, scope)
+    internal val accountLifecycle = AccountLifecycle(auth, connector, irc.state, accountData, scope)
 
     /** Gemini Nano, for the catch-up summary (beta). */
     val onDeviceModel = OnDeviceModel(context)
