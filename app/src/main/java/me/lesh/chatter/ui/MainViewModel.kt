@@ -71,7 +71,6 @@ import me.lesh.chatter.chat.SharedItemsFinder
 import me.lesh.chatter.chat.WhisperResult
 import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.DeviceInfo
-import me.lesh.chatter.emotes.ChannelEmoteSet
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.EmojiCatalog
 import me.lesh.chatter.emotes.Emote
@@ -79,15 +78,8 @@ import me.lesh.chatter.emotes.EmoteOwner
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.emotes.HiddenEmotes
-import me.lesh.chatter.emotes.EmoteAccess
 import me.lesh.chatter.emotes.EmoteEditOutcome
-import me.lesh.chatter.emotes.EmoteSetChoice
-import me.lesh.chatter.ui.chat.EmoteEditing
 import me.lesh.chatter.ui.chat.PlannedTime
-import me.lesh.chatter.emotes.EmoteButton
-import me.lesh.chatter.auth.SevenTvLogin
-import me.lesh.chatter.net.SevenTvLoginStart
-import me.lesh.chatter.ui.chat.EmoteAdding
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.auth.TwitchScopes
@@ -126,7 +118,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -143,54 +134,6 @@ import me.lesh.chatter.ui.pill.PillTone
  * Resolved on screen, so a message that is up follows a language change.
  */
 data class UiMessage(val text: Int, val fill: String? = null, val tone: PillTone = PillTone.Error)
-
-/**
- * A change to a channel's 7TV emotes, made again once the 7TV login is done if it needed one.
- * [account] is the Twitch account it was tapped for; an emote's name is the one it has in the channel.
- */
-sealed interface PendingEmoteEdit {
-    val channel: String
-    val account: String?
-
-    /**
-     * To [set], or to the channel's active set for null: [channel]'s, or [sourceRoomId]'s for a
-     * Shared Chat message. [quiet]: from a linked emote's card, whose button shows it got added.
-     */
-    data class Add(
-        override val channel: String,
-        val sourceRoomId: String?,
-        val set: EmoteSetChoice?,
-        val emoteId: String,
-        val name: String,
-        override val account: String?,
-        val quiet: Boolean,
-    ) : PendingEmoteEdit
-
-    /** In [setId], the channel's active set when the card asked. */
-    data class Rename(
-        override val channel: String,
-        val setId: String,
-        val emoteId: String,
-        val name: String,
-        val newName: String,
-        override val account: String?,
-    ) : PendingEmoteEdit
-
-    /** Out of [setId], the channel's active set when the card asked. */
-    data class Remove(
-        override val channel: String,
-        val setId: String,
-        val emoteId: String,
-        val name: String,
-        override val account: String?,
-    ) : PendingEmoteEdit
-
-    /** Makes [set] the channel's active set, from the channel settings. */
-    data class SwitchSet(override val channel: String, val set: ChannelEmoteSet, override val account: String?) : PendingEmoteEdit
-}
-
-/** 7TV's login page, opened for the Twitch account [account]; [then] is made once it is done. */
-data class SevenTvLoginPage(val start: SevenTvLoginStart, val account: String, val then: PendingEmoteEdit?)
 
 /** A message to scroll to: [id] in [channel]'s chat. */
 data class MessageJump(val channel: String, val id: String)
@@ -384,150 +327,12 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     // ---- Changing 7TV emotes from their cards --------------------------------------------------
 
-    private val _askSevenTvLogin = MutableStateFlow<PendingEmoteEdit?>(null)
-    /** The change that needs the 7TV login, while the sheet asking for it is up. */
-    val askSevenTvLogin: StateFlow<PendingEmoteEdit?> = _askSevenTvLogin
-    private val _sevenTvLogin = MutableStateFlow<SevenTvLoginPage?>(null)
-    /** 7TV's login page while it is open. */
-    val sevenTvLogin: StateFlow<SevenTvLoginPage?> = _sevenTvLogin
-    val sevenTvLoggedIn: StateFlow<Boolean> get() = c.sevenTvEditing.loggedIn
-    private var sevenTvLoginStarting: Job? = null
-    private val emoteChanges = MutableStateFlow(0)
     val activeAccountId: StateFlow<String?> = c.auth.state
         .map { (it as? AuthState.LoggedIn)?.account?.userId }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    // A change or login here, another account, or 7TV's live update of any channel's emotes.
-    private val emoteEditRevision: Flow<Any> = combine(emoteChanges, activeAccountId, c.emotes.version) { added, account, emotes ->
-        Triple(added, account, emotes)
-    }
-
-    val emoteAdding: EmoteAdding = object : EmoteAdding {
-        override val revision: Flow<Any> = emoteEditRevision
-
-        override suspend fun button(channel: String, sourceRoomId: String?, emoteId: String): EmoteButton =
-            c.sevenTvEditing.button(channel, sourceRoomId, emoteId)
-
-        override suspend fun add(channel: String, sourceRoomId: String?, emoteId: String, name: String) {
-            editSevenTvEmote(PendingEmoteEdit.Add(channel, sourceRoomId, null, emoteId, name, activeAccountId.value, quiet = true))
-        }
-    }
-
-    /** The emote card's changes run here rather than on the card, which closes as they start. */
-    val emoteEditing: EmoteEditing = object : EmoteEditing {
-        override val revision: Flow<Any> = emoteEditRevision
-
-        override suspend fun access(channel: String, emoteId: String, shownName: String, fresh: Boolean): EmoteAccess? =
-            c.sevenTvEditing.access(channel, emoteId, shownName, fresh)
-
-        override suspend fun sets(channel: String, emoteId: String, name: String): List<EmoteSetChoice>? =
-            c.sevenTvEditing.sets(channel, emoteId, name)
-
-        override fun add(channel: String, set: EmoteSetChoice?, emoteId: String, name: String) {
-            viewModelScope.launch { editSevenTvEmote(PendingEmoteEdit.Add(channel, null, set, emoteId, name, activeAccountId.value, quiet = false)) }
-        }
-
-        override fun rename(channel: String, setId: String, emoteId: String, name: String, newName: String) {
-            viewModelScope.launch { editSevenTvEmote(PendingEmoteEdit.Rename(channel, setId, emoteId, name, newName, activeAccountId.value)) }
-        }
-
-        override fun remove(channel: String, setId: String, emoteId: String, name: String) {
-            viewModelScope.launch { editSevenTvEmote(PendingEmoteEdit.Remove(channel, setId, emoteId, name, activeAccountId.value)) }
-        }
-    }
-
-    private suspend fun editSevenTvEmote(edit: PendingEmoteEdit): EmoteEditOutcome {
-        val editing = c.sevenTvEditing
-        val outcome = when (edit) {
-            is PendingEmoteEdit.Add ->
-                editing.add(edit.channel, edit.sourceRoomId, edit.set?.id, edit.set?.active == true, edit.emoteId, edit.name, edit.account)
-            is PendingEmoteEdit.Rename -> editing.rename(edit.channel, edit.setId, edit.emoteId, edit.name, edit.newName, edit.account)
-            is PendingEmoteEdit.Remove -> editing.remove(edit.channel, edit.setId, edit.emoteId, edit.name, edit.account)
-            is PendingEmoteEdit.SwitchSet -> editing.activateSet(edit.channel, edit.set.id, edit.account)
-        }
-        when (outcome) {
-            EmoteEditOutcome.Done -> {
-                emoteChanges.update { it + 1 }
-                val done = when (edit) {
-                    is PendingEmoteEdit.Add -> when {
-                        edit.quiet -> null
-                        edit.set != null && !edit.set.active -> UiMessage(R.string.seventv_added_to_set, edit.set.name, tone = PillTone.Success)
-                        else -> UiMessage(R.string.seventv_added_to_channel, edit.name, tone = PillTone.Success)
-                    }
-                    is PendingEmoteEdit.Rename -> UiMessage(R.string.seventv_renamed_to, edit.newName, tone = PillTone.Success)
-                    is PendingEmoteEdit.Remove -> UiMessage(R.string.seventv_removed_from_channel, edit.name, tone = PillTone.Success)
-                    is PendingEmoteEdit.SwitchSet -> UiMessage(R.string.seventv_set_activated, edit.set.name, tone = PillTone.Success)
-                }
-                done?.let { _messages.send(it) }
-            }
-            EmoteEditOutcome.NameTaken -> _messages.send(
-                when (edit) {
-                    is PendingEmoteEdit.Rename -> UiMessage(R.string.seventv_name_taken, edit.newName)
-                    is PendingEmoteEdit.Add if edit.set != null && !edit.set.active -> UiMessage(R.string.seventv_name_taken_in_set, edit.set.name)
-                    is PendingEmoteEdit.Add -> UiMessage(R.string.seventv_name_taken, edit.name)
-                    is PendingEmoteEdit.Remove -> UiMessage(R.string.seventv_name_taken, edit.name)
-                    // Switching adds no name, so 7TV has no reason to say this.
-                    is PendingEmoteEdit.SwitchSet -> UiMessage(R.string.seventv_switch_failed, edit.set.name)
-                },
-            )
-            EmoteEditOutcome.Failed -> _messages.send(
-                when (edit) {
-                    is PendingEmoteEdit.Add -> UiMessage(R.string.seventv_add_failed, edit.name)
-                    is PendingEmoteEdit.Rename -> UiMessage(R.string.seventv_rename_failed, edit.name)
-                    is PendingEmoteEdit.Remove -> UiMessage(R.string.seventv_remove_failed, edit.name)
-                    is PendingEmoteEdit.SwitchSet -> UiMessage(R.string.seventv_switch_failed, edit.set.name)
-                },
-            )
-            EmoteEditOutcome.SetSwitched -> _messages.send(UiMessage(R.string.seventv_set_switched, tone = PillTone.Warning))
-            // The channel settings say beforehand that saving logs in; asking again would only be another tap.
-            EmoteEditOutcome.NeedsLogin -> if (edit is PendingEmoteEdit.SwitchSet) openSevenTvLogin(edit) else _askSevenTvLogin.value = edit
-        }
-        return outcome
-    }
-
-    fun dismissSevenTvLoginQuestion() {
-        _askSevenTvLogin.value = null
-    }
-
-    /**
-     * Opens 7TV's login page for the active account; [then] is made once it is done. A second tap
-     * while one is starting or open does nothing, so the page and its verifier stay one pair.
-     */
-    fun openSevenTvLogin(then: PendingEmoteEdit? = null) {
-        _askSevenTvLogin.value = null
-        val account = activeAccountId.value ?: return
-        if (_sevenTvLogin.value != null || sevenTvLoginStarting?.isActive == true) return
-        sevenTvLoginStarting = viewModelScope.launch {
-            try {
-                val start = c.sevenTvEditing.startLogin()
-                if (activeAccountId.value == account) _sevenTvLogin.value = SevenTvLoginPage(start, account, then)
-            } catch (e: IOException) {
-                AppLog.w("SevenTv", "Could not start the 7TV login: ${e.message}")
-                _messages.send(UiMessage(R.string.seventv_login_failed))
-            }
-        }
-    }
-
-    /** Finishes the login with 7TV's callback [url] from the login page. */
-    fun finishSevenTvLogin(url: String) {
-        val page = _sevenTvLogin.value ?: return
-        _sevenTvLogin.value = null
-        val code = SevenTvLogin.code(url)
-        viewModelScope.launch {
-            if (code == null || !c.sevenTvEditing.finishLogin(page.start, code, page.account)) {
-                _messages.send(UiMessage(R.string.seventv_login_failed))
-                return@launch
-            }
-            emoteChanges.update { it + 1 }
-            page.then?.takeIf { it.account == page.account }?.let { editSevenTvEmote(it) }
-        }
-    }
-
-    fun closeSevenTvLogin() {
-        _sevenTvLogin.value = null
-    }
-
-    fun logoutSevenTv() = c.sevenTvEditing.logout()
+    /** Changes to 7TV emotes from their cards and the channel settings, with the 7TV login they need. */
+    val sevenTv = SevenTvEdits(c.sevenTvEditing, activeAccountId, c.emotes.version, viewModelScope) { _messages.send(it) }
 
     // ---- Channel settings: title, category and 7TV emote set -----------------------------------
 
@@ -547,7 +352,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
                     if (streamSaved) UiMessage(R.string.channel_settings_saved, tone = PillTone.Success) else UiMessage(R.string.channel_settings_save_failed),
                 )
             }
-            val switched = change.emoteSet?.takeIf { editSevenTvEmote(PendingEmoteEdit.SwitchSet(channel, it, account)) == EmoteEditOutcome.Done }
+            val switched = change.emoteSet?.takeIf { sevenTv.edit(PendingEmoteEdit.SwitchSet(channel, it, account)) == EmoteEditOutcome.Done }
             val applied = (if (streamSaved) change else ChannelSettingsChange()).copy(emoteSet = switched)
             // The page then asks again, also when it was closed before the answers came; after a
             // refusal too, which may mean what it showed is gone.

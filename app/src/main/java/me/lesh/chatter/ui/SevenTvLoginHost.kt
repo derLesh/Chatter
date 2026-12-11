@@ -31,28 +31,28 @@ import me.lesh.chatter.auth.SevenTvLogin
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SevenTvLoginHost(vm: MainViewModel) {
-    val asking by vm.askSevenTvLogin.collectAsStateWithLifecycle()
+    val asking by vm.sevenTv.askLogin.collectAsStateWithLifecycle()
     asking?.let { emote ->
         FormSheet(
             title = stringResource(R.string.seventv_login_title),
             text = stringResource(R.string.seventv_login_text),
             confirmLabel = stringResource(R.string.seventv_login_confirm),
-            onConfirm = { vm.openSevenTvLogin(emote) },
-            onDismiss = vm::dismissSevenTvLoginQuestion,
+            onConfirm = { vm.sevenTv.openLogin(emote) },
+            onDismiss = vm.sevenTv::dismissLoginQuestion,
         )
     }
-    val page by vm.sevenTvLogin.collectAsStateWithLifecycle()
+    val page by vm.sevenTv.loginPage.collectAsStateWithLifecycle()
     val login = page?.start ?: return
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        onBackCompleted = vm::closeSevenTvLogin,
+        onBackCompleted = vm.sevenTv::closeLogin,
     )
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column {
             TopAppBar(
                 title = { Text(stringResource(R.string.seventv_login_title)) },
                 navigationIcon = {
-                    IconButton(onClick = vm::closeSevenTvLogin) {
+                    IconButton(onClick = vm.sevenTv::closeLogin) {
                         Icon(Icons.Default.Close, stringResource(R.string.seventv_login_close))
                     }
                 },
@@ -61,7 +61,7 @@ fun SevenTvLoginHost(vm: MainViewModel) {
                 url = login.authorizeUrl,
                 modifier = Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(),
                 isRedirect = SevenTvLogin::isCallback,
-                onRedirect = vm::finishSevenTvLogin,
+                onRedirect = vm.sevenTv::finishLogin,
             )
         }
     }

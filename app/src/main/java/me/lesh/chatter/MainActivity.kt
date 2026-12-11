@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
             ChatterTheme(settings.themeMode, settings.dynamicColor, settings.pureBlack) {
                 LinkGuard(settings) {
                     ImageViewerHost(vm.imageLoader) {
-                        CompositionLocalProvider(LocalPosts provides vm.posts, LocalEmoteAdding provides vm.emoteAdding) {
+                        CompositionLocalProvider(LocalPosts provides vm.posts, LocalEmoteAdding provides vm.sevenTv.adding) {
                             TapWatchHost { AppRoot(vm) }
                         }
                     }

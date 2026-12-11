@@ -117,7 +117,7 @@ fun ChannelScreen(
 ) {
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
-    val sevenTvLoggedIn by vm.sevenTvLoggedIn.collectAsStateWithLifecycle()
+    val sevenTvLoggedIn by vm.sevenTv.loggedIn.collectAsStateWithLifecycle()
     val account by vm.activeAccountId.collectAsStateWithLifecycle()
     val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
     val saveData by vm.saveData.collectAsStateWithLifecycle()

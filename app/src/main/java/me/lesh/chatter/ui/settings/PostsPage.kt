@@ -184,7 +184,7 @@ internal fun PostSitePage(site: PostSite, settings: Settings, vm: MainViewModel)
  */
 @Composable
 private fun SevenTvAccountGroup(vm: MainViewModel) {
-    val loggedIn by vm.sevenTvLoggedIn.collectAsStateWithLifecycle()
+    val loggedIn by vm.sevenTv.loggedIn.collectAsStateWithLifecycle()
     // A 7TV login belongs to a Twitch account; a guest has none to keep it for.
     val auth by vm.authState.collectAsStateWithLifecycle()
     if (auth !is AuthState.LoggedIn) return
@@ -216,9 +216,9 @@ private fun SevenTvAccountGroup(vm: MainViewModel) {
                 },
                 trailingContent = {
                     if (loggedIn) {
-                        OutlinedButton(onClick = vm::logoutSevenTv) { Text(stringResource(R.string.settings_seventv_logout_button)) }
+                        OutlinedButton(onClick = vm.sevenTv::logout) { Text(stringResource(R.string.settings_seventv_logout_button)) }
                     } else {
-                        Button(onClick = { vm.openSevenTvLogin() }) { Text(stringResource(R.string.settings_seventv_login_button)) }
+                        Button(onClick = { vm.sevenTv.openLogin() }) { Text(stringResource(R.string.settings_seventv_login_button)) }
                     }
                 },
                 colors = transparentItem(),
