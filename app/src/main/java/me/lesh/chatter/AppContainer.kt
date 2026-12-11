@@ -85,6 +85,7 @@ import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.emotes.SevenTvPresence
 import me.lesh.chatter.eventsub.EventSubClient
 import me.lesh.chatter.eventsub.EventSubFeeds
+import me.lesh.chatter.irc.ChatConnector
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.irc.RefusedLogin
@@ -307,6 +308,7 @@ class AppContainer(
     val updates = UpdateRepository(http, settings, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_CHECK, dataSaving.active, scope)
     // Only called once connected, when [chat] exists.
     val irc: IrcConnection = IrcConnection(socketHttp, scope, situation = ::situation) { chat.priority(it) }
+    private val connector = ChatConnector(irc, auth.state)
     val whisperSender = WhisperSender(context, helix, auth) { owner, login, userId, name, text ->
         whisperInbox.addSent(owner, login, userId, name, text, System.currentTimeMillis())
     }
@@ -523,10 +525,10 @@ class AppContainer(
         scope.launch {
             var userId: String? = null
             auth.state.collect { state ->
+                // First, in the order the logins come: a logout closes what the previous login opened.
+                connector.follow(state)
                 when (state) {
                     is AuthState.LoggedIn -> {
-                        // Also after every token refresh, to hand the new token to the connection.
-                        connect()
                         if (state.account.userId != userId) {
                             // An account switch: the loaded block list, mentions and whispers
                             // belong to the previous account.
@@ -547,14 +549,12 @@ class AppContainer(
                         // Only reachable from the login screen, so there is no account state to
                         // undo.
                         userId = null
-                        connect()
                         chat.resync()
                         launch { emotes.loadGlobal() }
                         launch { badges.retryMissing() }
                     }
                     AuthState.LoggedOut -> {
                         userId = null
-                        irc.disconnect()
                         chat.reset()
                         emotes.clear()
                         blocked.clear()
@@ -574,7 +574,7 @@ class AppContainer(
             }
         }
         scope.launch {
-            RefusedLogin(irc.state, renewLogin = { auth.refresh() }, connect = ::connect).watch()
+            RefusedLogin(irc.state, renewLogin = { auth.refresh() }, connect = connector::connectUnlessClosedByUser).watch()
         }
         // The user did not ask for this. Without a word the app would go quiet, or write as the
         // other account.
@@ -637,14 +637,8 @@ class AppContainer(
         watchPhoneState()
     }
 
-    /** Opens the chat connection for an account or a guest. Safe to call repeatedly. */
-    fun connect() {
-        when (val state = auth.state.value) {
-            is AuthState.LoggedIn -> irc.connect(state.account.login, state.account.token)
-            AuthState.Guest -> irc.connectAnonymously()
-            AuthState.LoggedOut, AuthState.Loading -> Unit
-        }
-    }
+    /** Opens the chat connection for an account or a guest, also after the user closed it. Safe to call repeatedly. */
+    fun connect() = connector.connect()
 
     /**
      * Sends a reply typed into a notification. The broadcast may have started the process, so this
@@ -698,7 +692,13 @@ class AppContainer(
         return whisperSender.send(login, userId, text, account)
     }
 
-    fun disconnect() = irc.disconnect()
+    /** Like [connect], but leaves the connection closed when the user closed it. */
+    fun connectUnlessClosedByUser() = connector.connectUnlessClosedByUser()
+
+    fun disconnect() = connector.disconnect()
+
+    /** Closes the chat connection until the app, a reply or a planned message opens it again. */
+    fun closeByUser() = connector.closeByUser()
 
     /**
      * Android's battery saver. While it is on, emotes are drawn as stills regardless of the
