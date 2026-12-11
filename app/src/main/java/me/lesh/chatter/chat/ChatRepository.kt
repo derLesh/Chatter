@@ -1,8 +1,6 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.stats.UsedEmote
 import android.content.Context
-import android.os.SystemClock
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.Account
@@ -16,14 +14,12 @@ import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.emotes.label
 import me.lesh.chatter.eventsub.EventSubDelivery
 import me.lesh.chatter.eventsub.EventSubEvent
-import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
-import me.lesh.chatter.util.RateLimiter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -33,7 +29,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -147,13 +142,6 @@ class ChatRepository(
     private val channelChanges = ChannelChanges { ch -> channelRepo.info.value[ch].let { it?.title.orEmpty() to it?.game.orEmpty() } }
 
     // --- state touched only on `worker` ---
-    // What is timed here for [send] is SystemClock.elapsedRealtime: with the phone's clock set back,
-    // sending would wait for as long as the jump.
-    /** Per channel, the last line as it went out and when; see [RepeatedMessages]. */
-    private val lastSent = HashMap<String, Pair<String, Long>>()
-    private val rateLimiter = RateLimiter(30_000)
-    /** Per channel, when the next message of a viewer may go out; see [send]. */
-    private val nextSendAt = HashMap<String, Long>()
     private val loadedChannels = HashSet<String>()
     /** Whether the chat was connected since the start or the last [reset]; the next connection is then a reconnect. */
     private var wasConnected = false
@@ -207,6 +195,24 @@ class ChatRepository(
         lastLive = incoming::lastLive,
         fetch = thirdParty::recentMessages,
         merge = { channel, lines -> mergeHistory(channel, lines, missedOnly = true) },
+    )
+
+    /** What the user sends; see [OutgoingMessages]. */
+    private val outgoing = OutgoingMessages(
+        irc = irc,
+        builder = builder,
+        rooms = rooms,
+        incoming = incoming,
+        buffers = buffers,
+        modLog = modLog,
+        commands = commands,
+        stats = stats,
+        settings = settings,
+        account = { auth.account },
+        say = ::system,
+        pinChanged = { pins.refresh(it) },
+        scope = scope,
+        worker = worker,
     )
 
     private val _refused = MutableSharedFlow<Refusal>(extraBufferCapacity = 8)
@@ -485,144 +491,18 @@ class ChatRepository(
         chatterRegistry.names(channel)
     }
 
-    /**
-     * [sendId] names this send in a [Refusal], so whoever sent it can tell a refusal of theirs from
-     * one of another message in the same channel. [account] is the user id it was written as: it
-     * goes out as that account or not at all, even if the user switches while it waits.
-     */
+    /** See [OutgoingMessages.send]. */
     suspend fun send(
         channel: String,
         input: String,
         replyTo: ChatItem?,
         sendId: String = UUID.randomUUID().toString(),
         account: String? = auth.account?.userId,
-    ): SendResult = withContext(worker) {
-        val text = input.trim()
-        if (text.isEmpty()) return@withContext SendResult.Empty
-        // A guest connection is read-only, and every command needs a login.
-        val sender = auth.account?.takeIf { it.userId == account } ?: return@withContext SendResult.NotConnected
-        CommandParser.parse(text)?.let { command ->
-            val asked = System.currentTimeMillis()
-            val outcome = commands.execute(command, rooms.id(channel), sender)
-            report(channel, command, outcome, asked)
-            return@withContext if (outcome.worked) SendResult.Ok else SendResult.CommandError
-        }
+    ): SendResult = outgoing.send(channel, input, replyTo, sendId, account)
 
-        // Twitch ignores a viewer's second message within a second in one channel, e.g. two planned
-        // messages due at once, so each send waits for the next free second there. The worker is one
-        // thread, so no other send takes the same second while this one waits.
-        if (!rooms.isPrivileged(channel)) {
-            val slot = maxOf(SystemClock.elapsedRealtime(), nextSendAt[channel] ?: 0L)
-            nextSendAt[channel] = slot + CHANNEL_SEND_INTERVAL_MS
-            delay(slot - SystemClock.elapsedRealtime())
-        }
-
-        val now = SystemClock.elapsedRealtime()
-        val (previous, previousAt) = lastSent[channel] ?: (null to 0L)
-        // Mods, VIPs and the broadcaster may repeat themselves anyway.
-        val varied = settings.value.sendRepeats && !rooms.isPrivileged(channel) &&
-            RepeatedMessages.isRepeat(text, previous, now - previousAt)
-        val outgoing = if (varied) RepeatedMessages.vary(text) else text
-
-        val state = rooms.userState(channel)
-        if (!rateLimiter.hasRoom(now, if (rooms.isPrivileged(channel)) 100 else 20)) {
-            return@withContext SendResult.RateLimited
-        }
-
-        val replyParent = replyTo?.takeIf { it.canReply && !it.id.startsWith("local-") }
-        if (!irc.sendMessage(sender.login, channel, wire(outgoing), replyParent?.id)) return@withContext SendResult.NotConnected
-        // Only what went out counts towards Twitch's limit.
-        rateLimiter.record(now)
-
-        lastSent[channel] = outgoing to now
-        val reply = replyParent?.let {
-            // Twitch files the answer under the parent's conversation; the echo does the same.
-            ReplyInfo(it.id, it.login.orEmpty(), it.displayName.orEmpty(), it.text, threadId = it.reply?.threadId ?: it.id, parentColor = it.color)
-        }
-        // Shown as typed: the extra space is only for Twitch.
-        val echo = builder.buildOwn(
-            channel, wire(text), state, sender.login, sender.userId, rooms.id(channel), reply,
-            // An answered message restored with its draft has no segments; the quote is built from its text.
-            replyParent?.segments?.ifEmpty { null },
-            timestamp = incoming.ownTimestamp(channel),
-            id = MessageBuilder.OWN_ID_PREFIX + sendId,
-        )
-        incoming.sent(echo)
-        awaitConfirmation(echo)
-        // The echo's segments are built by now, on this worker, for the chat to draw.
-        val emotes = echo.segments.filterIsInstance<Segment.EmoteSeg>()
-            .flatMap { listOf(it.emote) + it.overlays }
-            .distinctBy { it.name }
-            .map { UsedEmote(it.name, it.url) }
-        stats.countSent(channel, emotes, Addressees.of(echo, sender.login))
-        SendResult.Ok
-    }
-
-    /**
-     * Twitch answers a sent message within a second. Without an answer the connection may have died
-     * unnoticed, which the socket only reports once it tries to read, so it is asked; a little later
-     * the message is given up on.
-     */
-    private fun awaitConfirmation(echo: ChatItem) = scope.launch(worker) {
-        delay(PROBE_AFTER_MS)
-        if (!incoming.isUnconfirmed(echo.channel, echo.id)) return@launch
-        irc.checkAlive()
-        delay(GIVE_UP_AFTER_MS - PROBE_AFTER_MS)
-        incoming.expire(echo.channel, echo.id)
-    }
-
-    private fun wire(text: String): String =
-        if (text.startsWith("/me ")) "$CTCP_ACTION${text.substring(4)}$CTCP_END" else text
-
-    /**
-     * The command's result as a line in the chat. For a timeout, ban or clear that worked, IRC's
-     * CLEARCHAT says it a moment later and the mod log names who did it; only if neither came, e.g.
-     * while IRC rejoins after a network change, is the command's own line shown. A deleted message
-     * that EventSub names the mod on needs no line either, nor an unban or a warning EventSub
-     * reports. [asked] is when the command went out, epoch millis: CLEARCHAT can arrive before
-     * Helix's answer.
-     */
-    private fun report(channel: String, command: ChatCommand, outcome: CommandOutcome, asked: Long) {
-        fun say() = system(channel, outcome.text, outcome.link)
-        val reported: () -> Boolean = when (command) {
-            is ChatCommand.Timeout -> { -> modLog.saidSince(channel, command.user, timeout = true, since = asked) }
-            is ChatCommand.Ban -> { -> modLog.saidSince(channel, command.user, timeout = false, since = asked) }
-            ChatCommand.Clear -> { -> modLog.saidSince(channel, null, timeout = false, since = asked) }
-            // IRC never tells of an unban or a warning, so without the scopes for EventSub the line
-            // comes at once.
-            is ChatCommand.Unban -> if (EventSubPlan.readsModeration(auth.account?.scopes)) {
-                { -> modLog.liftedSince(channel, command.user, since = asked) }
-            } else return say()
-            is ChatCommand.Warn -> if (EventSubPlan.readsModeration(auth.account?.scopes)) {
-                { -> modLog.warnedSince(channel, command.user, since = asked) }
-            } else return say()
-            // Struck through without a name, the message does not say the user deleted it. Without
-            // the scopes for EventSub nothing will name them, so the line comes at once.
-            is ChatCommand.Delete -> if (EventSubPlan.readsModeration(auth.account?.scopes)) {
-                { -> buffers.findLast(channel) { it.id == command.messageId }?.deletedBy != null }
-            } else return say()
-            else -> return say()
-        }
-        if (!outcome.worked) return say()
-        scope.launch(worker) {
-            delay(CONFIRMATION_FALLBACK_MS)
-            if (!reported()) say()
-        }
-    }
-
-    /**
-     * Runs a moderation command (e.g. from the message actions) as [account] only, and reports the
-     * result in the chat.
-     */
+    /** See [OutgoingMessages.runCommand]. */
     fun runCommand(channel: String, command: ChatCommand, account: Account? = auth.account): Deferred<CommandOutcome> =
-        scope.async(worker) {
-            val asked = System.currentTimeMillis()
-            val outcome = commands.execute(command, rooms.id(channel), account)
-            report(channel, command, outcome, asked)
-            // Twitch announces no pin, so the bar would wait for the next check.
-            if (command is ChatCommand.Pin || command is ChatCommand.Unpin) scope.launch { pins.refresh(channel) }
-            outcome
-        }
+        outgoing.runCommand(channel, command, account)
 
     /**
      * Lets a held message into the chat or denies it. If Twitch did not take it, the chat says why and
@@ -1028,12 +908,6 @@ class ChatRepository(
     private companion object {
         const val TAG = "ChatRepository"
 
-        /** IRC and EventSub report a command within a second; this leaves room for a slow network. */
-        const val CONFIRMATION_FALLBACK_MS = 5_000L
-
-        /** Twitch's least time between two messages of a viewer in one channel. */
-        const val CHANNEL_SEND_INTERVAL_MS = 1_000L
-
         /** How long channels of one [priority] load before the next ones start. */
         const val HEAD_START_MS = 5_000L
 
@@ -1048,17 +922,5 @@ class ChatRepository(
 
         /** How long the history waits for the channel's emotes. */
         const val EMOTES_BEFORE_HISTORY_MS = 3_000L
-
-        /** How long a sent message waits for Twitch before the connection is checked. */
-        const val PROBE_AFTER_MS = 3_000L
-
-        /**
-         * How long a sent message waits for Twitch before it counts as lost. Inside the 10 seconds
-         * in which the input and the planned messages still take a refused message back.
-         */
-        const val GIVE_UP_AFTER_MS = 8_000L
-
-        const val CTCP_ACTION = "\u0001ACTION "
-        const val CTCP_END = "\u0001"
     }
 }

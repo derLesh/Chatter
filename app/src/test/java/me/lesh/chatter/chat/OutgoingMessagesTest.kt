@@ -1,0 +1,199 @@
+package me.lesh.chatter.chat
+
+import android.content.ContextWrapper
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.auth.Account
+import me.lesh.chatter.channels.BlockedUsersRepository
+import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.irc.ConnectionState
+import me.lesh.chatter.irc.IrcMessage
+import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.stats.TalkedTo
+import me.lesh.chatter.stats.UsedEmote
+import me.lesh.chatter.testing.FakeTwitchLogin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+/** Messages going out: as which account, how fast, how often, and what happens without an answer. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class OutgoingMessagesTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+    private val settings = MutableStateFlow(Settings())
+    private val buffers = MessageBuffers(scope, dispatcher, settings)
+    private val rooms = Rooms()
+    private val chatters = ChatterRegistry()
+    private val builder = MessageBuilder(
+        object : EmoteSource {
+            override fun lookup(channelId: String?, word: String): Emote? = null
+            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
+        },
+        { _, _, _ -> emptyList() },
+        chatters,
+    )
+
+    private val notices = object : ChatNotices {
+        override fun chatCleared() = ""
+        override fun timeout(name: String, seconds: Int) = ""
+        override fun ban(name: String) = ""
+        override fun notConfirmed() = "Not confirmed."
+        override fun messagesMissing() = ""
+        override fun messagesMaybeMissing() = ""
+    }
+
+    private val stats = object : ChatStats {
+        var sent = 0
+        override fun countReceived(channel: String) = Unit
+        override fun countMention(by: TalkedTo?) = Unit
+        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) {
+            sent++
+        }
+    }
+
+    /** Echo ids Twitch never answered and that were given up on. */
+    private val givenUp = mutableListOf<String>()
+
+    private val incoming = IncomingMessages(
+        builder, buffers, rooms, ChatWindows(), chatters, notices, stats,
+        filters = { ChatFilters() },
+        selfLogin = { "lukas" },
+        accountOf = { null },
+        onMention = { _, _, _ -> },
+        onWhisper = { _, _ -> },
+        onRoomFound = {},
+        onRefused = { _, echoId -> givenUp += echoId },
+        now = { scope.testScheduler.currentTime },
+    )
+
+    /** What went out, as "<time> <channel> <text>". */
+    private inner class Connection : ChatConnection {
+        val sent = mutableListOf<String>()
+        var probes = 0
+        override val messages = emptyFlow<IrcMessage>()
+        override val state = MutableStateFlow(ConnectionState.Connected)
+        override fun join(channel: String) = Unit
+        override fun part(channel: String) = Unit
+        override fun sendMessage(login: String, channel: String, text: String, replyParentId: String?): Boolean {
+            sent += "${scope.testScheduler.currentTime} $channel $text"
+            return true
+        }
+        override fun checkAlive() {
+            probes++
+        }
+    }
+
+    private val connection = Connection()
+    private var active: Account? = Account("lukas", "1", "token-1", refreshToken = null, expiresAt = Long.MAX_VALUE)
+
+    private val outgoing: OutgoingMessages = run {
+        val twitch = FakeTwitchLogin()
+        val context = ContextWrapper(null)
+        // Its list is shared for as long as the scope runs, so it ends with the test.
+        val blocked = BlockedUsersRepository(twitch.helix, scope.backgroundScope)
+        OutgoingMessages(
+            irc = connection,
+            builder = builder,
+            rooms = rooms,
+            incoming = incoming,
+            buffers = buffers,
+            modLog = ModLog(buffers, { _, _ -> null }),
+            commands = CommandExecutor(context, twitch.helix, twitch.auth, WhisperSender(context, twitch.helix, twitch.auth), blocked),
+            stats = stats,
+            settings = settings,
+            account = { active },
+            say = { _, _, _ -> },
+            pinChanged = {},
+            scope = scope,
+            worker = dispatcher,
+            elapsed = { scope.testScheduler.currentTime },
+        )
+    }
+
+    private suspend fun send(channel: String, text: String, account: String? = "1", sendId: String = text) =
+        outgoing.send(channel, text, replyTo = null, sendId = sendId, asAccount = account)
+
+    @Test
+    fun aMessageGoesOutOnlyAsTheAccountItWasWrittenAs() = scope.runTest {
+        assertEquals(SendResult.NotConnected, send("forsen", "hello", account = "2"))
+        assertEquals(SendResult.NotConnected, send("forsen", "hello", account = null))
+        active = null
+        assertEquals(SendResult.NotConnected, send("forsen", "hello"))
+        assertEquals(emptyList<String>(), connection.sent)
+        assertEquals(SendResult.Empty, send("forsen", "  "))
+    }
+
+    @Test
+    fun aViewersMessagesInOneChannelGoOutASecondApart() = scope.runTest {
+        val first = async { send("forsen", "one") }
+        val second = async { send("forsen", "two") }
+        val elsewhere = async { send("xqc", "three") }
+        assertEquals(listOf(SendResult.Ok, SendResult.Ok, SendResult.Ok), listOf(first, second, elsewhere).map { it.await() })
+
+        assertEquals(listOf("0 forsen one", "0 xqc three", "1000 forsen two"), connection.sent.sorted())
+        assertEquals(3, stats.sent)
+    }
+
+    @Test
+    fun aModeratorIsNotKeptWaiting() = scope.runTest {
+        rooms.onUserState("forsen", mapOf("badges" to "moderator/1"))
+        send("forsen", "one")
+        send("forsen", "two")
+
+        assertEquals(listOf("0 forsen one", "0 forsen two"), connection.sent)
+    }
+
+    @Test
+    fun aViewerSendsTwentyMessagesIn30Seconds() = scope.runTest {
+        repeat(20) { assertEquals(SendResult.Ok, send("channel$it", "hi")) }
+        assertEquals(SendResult.RateLimited, send("channel20", "hi"))
+        assertEquals(20, connection.sent.size)
+
+        advanceTimeBy(30_001)
+        assertEquals(SendResult.Ok, send("channel21", "hi"))
+    }
+
+    @Test
+    fun aRepeatIsChangedOnlyWhenTheUserAllowsIt() = scope.runTest {
+        send("forsen", "same", sendId = "a")
+        send("forsen", "same", sendId = "b")
+        settings.value = Settings(sendRepeats = true)
+        send("forsen", "same", sendId = "c")
+
+        val texts = connection.sent.map { it.substringAfter("forsen ") }
+        assertEquals(listOf("same", "same"), texts.take(2))
+        assertNotEquals("same", texts[2])
+        assertEquals(RepeatedMessages.vary("same"), texts[2])
+    }
+
+    @Test
+    fun meGoesOutAsAnAction() = scope.runTest {
+        send("forsen", "/me waves")
+        assertEquals("0 forsen \u0001ACTION waves\u0001", connection.sent.single())
+    }
+
+    @Test
+    fun aMessageTwitchDoesNotAnswerIsCheckedOnAndThenGivenUp() = scope.runTest {
+        send("forsen", "hello", sendId = "hello-id")
+        advanceTimeBy(OutgoingMessages.PROBE_AFTER_MS - 1)
+        runCurrent()
+        assertEquals(0, connection.probes)
+
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(1, connection.probes)
+        assertEquals(emptyList<String>(), givenUp)
+
+        advanceTimeBy(OutgoingMessages.GIVE_UP_AFTER_MS)
+        runCurrent()
+        assertEquals(listOf(MessageBuilder.OWN_ID_PREFIX + "hello-id"), givenUp)
+    }
+}
