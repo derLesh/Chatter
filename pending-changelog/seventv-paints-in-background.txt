@@ -1,0 +1,1 @@
+patch: Show 7TV paints and badges on messages written in the first 30 minutes after leaving Chatter
