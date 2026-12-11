@@ -359,7 +359,8 @@ class IrcConnection(
                 val msg = IrcMessage.parse(text, lineStart, end) ?: continue
                 lastCommand = msg.command
                 traffic.count(msg)?.let { AppLog.d(TAG, it) }
-                if (msg.command != "PRIVMSG") AppLog.v(TAG, describe(msg))
+                // Put together on the log's thread: the tags take a while, and this thread reads the socket.
+                if (msg.command != "PRIVMSG") AppLog.v(TAG) { describe(msg) }
                 when (msg.command) {
                     "001" -> onWelcome(webSocket)
                     "ROOMSTATE" -> msg.channel?.let { synchronized(lock) { joins.answered(it) } }
@@ -473,9 +474,9 @@ class IrcConnection(
 
         /**
          * "← USERNOTICE in channel 2, msg-id=raid". The full log adds the tags, which name users;
-         * a chat line's text never goes in.
+         * a chat line's text never goes in. Internal for the benchmark.
          */
-        private fun describe(msg: IrcMessage): String {
+        internal fun describe(msg: IrcMessage): String {
             val where = msg.channel?.let { " in ${AppLog.channel(it)}" }.orEmpty()
             val kind = msg.tag("msg-id")?.let { ", msg-id=$it" }.orEmpty()
             val tags = msg.tags.takeIf { it.isNotEmpty() }

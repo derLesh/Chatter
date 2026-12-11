@@ -5,14 +5,20 @@ import me.lesh.chatter.R
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixBlockedUser
+import me.lesh.chatter.net.HelixRoleHolder
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.NotLoggedInException
 import kotlinx.coroutines.CancellationException
 
-/** What running a command gave: the line to show in the chat, and whether it [worked]. */
-data class CommandOutcome(val text: String, val worked: Boolean)
+/**
+ * What running a command gave: the line to show in the chat, and whether it [worked]. [link] goes
+ * after the line, like a new clip's.
+ */
+data class CommandOutcome(val text: String, val worked: Boolean, val link: String? = null)
 
 /** Runs [ChatCommand]s through Helix and returns a line to show in the chat. */
 class CommandExecutor(
@@ -20,13 +26,21 @@ class CommandExecutor(
     private val helix: HelixApi,
     private val auth: AuthRepository,
     private val whispers: WhisperSender,
+    private val blocked: BlockedUsersRepository,
 ) {
     /** Runs [command] as [account] only: after a switch it fails instead of running as the next one. */
     suspend fun execute(command: ChatCommand, channelId: String?, account: Account?): CommandOutcome {
         val me = account?.userId ?: return failed(R.string.error_not_connected)
-        // A whisper needs no channel; every other command does. Twitch tells the channel's id
-        // right after joining it.
-        if (channelId == null && command !is ChatCommand.Whisper) return failed(R.string.cmd_error_no_channel)
+        // Whispers and blocks need no channel; every other command does. Twitch tells the channel's
+        // id right after joining it.
+        if (channelId == null && command !is ChatCommand.Whisper && command !is ChatCommand.Block) {
+            return failed(R.string.cmd_error_no_channel)
+        }
+        // Twitch would answer that the ids do not match, which says nothing to someone used to
+        // Twitch's own chat, where both lists work everywhere.
+        if ((command == ChatCommand.Mods || command == ChatCommand.Vips) && channelId != me) {
+            return failed(R.string.cmd_error_own_channel)
+        }
         // Without the scope Twitch would only answer 401; telling the user how to grant it helps
         // more.
         requiredScope(command)?.let { scope ->
@@ -86,6 +100,18 @@ class CommandExecutor(
             helix.unban(channel, me, userId(command.user))
             done(R.string.cmd_unbanned, command.user)
         }
+        is ChatCommand.Warn -> {
+            helix.warn(channel, me, userId(command.user), command.reason)
+            done(R.string.cmd_warned, command.user)
+        }
+        is ChatCommand.Monitor -> {
+            helix.markSuspicious(channel, me, userId(command.user), command.restricted)
+            done(if (command.restricted) R.string.cmd_restricted else R.string.cmd_monitored, command.user)
+        }
+        is ChatCommand.Unmonitor -> {
+            helix.unmarkSuspicious(channel, me, userId(command.user))
+            done(if (command.restricted) R.string.cmd_unrestricted else R.string.cmd_unmonitored, command.user)
+        }
         is ChatCommand.Delete -> {
             helix.deleteMessages(channel, me, command.messageId)
             done(R.string.cmd_deleted)
@@ -114,9 +140,15 @@ class CommandExecutor(
             helix.setVip(channel, userId(command.user), command.add)
             done(if (command.add) R.string.cmd_vipped else R.string.cmd_unvipped, command.user)
         }
+        ChatCommand.Mods -> listed(helix.moderators(channel), R.string.cmd_mods, R.string.cmd_no_mods)
+        ChatCommand.Vips -> listed(helix.vips(channel), R.string.cmd_vips, R.string.cmd_no_vips)
         is ChatCommand.Announce -> {
-            helix.announce(channel, me, command.message)
+            helix.announce(channel, me, command.message, command.color)
             done(R.string.cmd_announced)
+        }
+        is ChatCommand.ShieldMode -> {
+            helix.setShieldMode(channel, me, command.on)
+            done(if (command.on) R.string.cmd_shield_on else R.string.cmd_shield_off)
         }
         is ChatCommand.Shoutout -> {
             helix.shoutout(channel, me, userId(command.user))
@@ -130,30 +162,68 @@ class CommandExecutor(
             helix.cancelRaid(channel)
             done(R.string.cmd_unraid)
         }
+        is ChatCommand.Commercial -> {
+            val ad = helix.startCommercial(channel, command.seconds)
+            val length = ad?.length ?: command.seconds
+            val started = plural(R.plurals.cmd_commercial, length, length)
+            // Rounded up: a break started once that time is up is never refused.
+            val nextInMinutes = ((ad?.retryAfter ?: 0) + 59) / 60
+            val next = if (nextInMinutes > 0) " " + plural(R.plurals.cmd_commercial_next, nextInMinutes, nextInMinutes) else ""
+            CommandOutcome(started + next, worked = true)
+        }
+        ChatCommand.Clip -> {
+            val clip = helix.createClip(channel) ?: throw IllegalStateException(str(R.string.cmd_error_no_clip))
+            CommandOutcome(str(R.string.cmd_clipped), worked = true, link = "https://clips.twitch.tv/${clip.id}")
+        }
+        is ChatCommand.Marker -> {
+            val marker = helix.createMarker(channel, command.description)
+            if (marker == null) done(R.string.cmd_marker_set) else done(R.string.cmd_marker_at, streamTime(marker.positionSeconds))
+        }
         is ChatCommand.Color -> {
             helix.setChatColor(me, command.color)
             done(R.string.cmd_color, command.color)
         }
         is ChatCommand.Whisper -> whispers.send(command.user, userId = null, message = command.message, account = me).let { CommandOutcome(it.message, it.sent) }
+        is ChatCommand.Block -> {
+            val user = helix.users(listOf(command.user)).firstOrNull()
+                ?: throw IllegalArgumentException(str(R.string.cmd_error_no_user, command.user))
+            // Through the block list, so that it and the hidden messages follow at once.
+            blocked.change(HelixBlockedUser(user.id, user.login, user.displayName), command.block, helix)
+            done(if (command.block) R.string.cmd_blocked else R.string.cmd_unblocked, command.user)
+        }
         is ChatCommand.Usage -> failed(R.string.cmd_usage, command.usage)
         is ChatCommand.Unknown -> failed(R.string.error_unsupported_command, command.name)
     }
 
-    /** The moderation scope [command] needs, or null if any account may run it. */
+    /** The scope [command] needs, or null if any account may run it. */
     private fun requiredScope(command: ChatCommand): String? = when (command) {
         is ChatCommand.Ban, is ChatCommand.Timeout, is ChatCommand.Unban -> "moderator:manage:banned_users"
+        is ChatCommand.Warn -> "moderator:manage:warnings"
+        is ChatCommand.Monitor, is ChatCommand.Unmonitor -> "moderator:manage:suspicious_users"
         is ChatCommand.Delete, ChatCommand.Clear, is ChatCommand.Pin, is ChatCommand.Unpin -> "moderator:manage:chat_messages"
         is ChatCommand.Settings -> "moderator:manage:chat_settings"
         is ChatCommand.Announce -> "moderator:manage:announcements"
+        is ChatCommand.ShieldMode -> "moderator:manage:shield_mode"
         is ChatCommand.Shoutout -> "moderator:manage:shoutouts"
-        is ChatCommand.Mod -> "channel:manage:moderators"
-        is ChatCommand.Vip -> "channel:manage:vips"
+        is ChatCommand.Mod, ChatCommand.Mods -> "channel:manage:moderators"
+        is ChatCommand.Vip, ChatCommand.Vips -> "channel:manage:vips"
         is ChatCommand.Raid, ChatCommand.Unraid -> "channel:manage:raids"
+        is ChatCommand.Commercial -> "channel:edit:commercial"
+        ChatCommand.Clip -> "clips:edit"
+        is ChatCommand.Marker -> "channel:manage:broadcast"
+        is ChatCommand.Block -> "user:manage:blocked_users"
         else -> null
     }
 
     private suspend fun userId(login: String): String =
         helix.users(listOf(login)).firstOrNull()?.id ?: throw IllegalArgumentException(str(R.string.cmd_error_no_user, login))
+
+    /** [line] with everyone in [people] by name, in alphabetical order, or [nobody] for none. */
+    private fun listed(people: List<HelixRoleHolder>, line: Int, nobody: Int): CommandOutcome {
+        if (people.isEmpty()) return done(nobody)
+        val names = people.map { it.userName.ifEmpty { it.userLogin } }.sortedBy { it.lowercase() }
+        return done(line, names.joinToString(", "))
+    }
 
     private fun formatDuration(seconds: Int): String = when {
         seconds % 86_400 == 0 -> "${seconds / 86_400}d"
@@ -162,9 +232,18 @@ class CommandExecutor(
         else -> "${seconds}s"
     }
 
+    /** How far into a stream, like a video player shows it: "1:02:03", or "2:03" in the first hour. */
+    private fun streamTime(seconds: Int): String {
+        val hours = seconds / 3600
+        val minutes = seconds % 3600 / 60
+        return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds % 60) else "%d:%02d".format(minutes, seconds % 60)
+    }
+
     private fun done(res: Int, vararg args: Any) = CommandOutcome(str(res, *args), worked = true)
 
     private fun failed(res: Int, vararg args: Any) = CommandOutcome(str(res, *args), worked = false)
 
     private fun str(res: Int, vararg args: Any) = context.getString(res, *args)
+
+    private fun plural(res: Int, count: Int, vararg args: Any) = context.resources.getQuantityString(res, count, *args)
 }

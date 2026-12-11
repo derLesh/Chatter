@@ -16,7 +16,7 @@ object TwitchScopes {
         // Whispers arrive over IRC only for tokens with whispers:read. Sending goes through Helix,
         // which wants user:manage:whispers.
         "whispers:read", "user:manage:whispers",
-        // The block list, and blocking from the user card.
+        // The block list, blocking from the user card, and /block.
         "user:read:blocked_users", "user:manage:blocked_users",
         // The chatter list for name suggestions; Twitch only answers where the user moderates.
         "moderator:read:chatters",
@@ -24,31 +24,36 @@ object TwitchScopes {
         // moderator or broadcaster.
         "moderator:manage:banned_users", "moderator:manage:chat_messages", "moderator:manage:chat_settings",
         "moderator:manage:announcements", "moderator:manage:shoutouts",
-        // /mod, /vip and /raid in the user's own channel.
+        // /shield, and /monitor and /restrict for suspicious chatters.
+        "moderator:manage:shield_mode", "moderator:manage:suspicious_users",
+        // /mod, /vip, /mods, /vips and /raid in the user's own channel.
         "channel:manage:moderators", "channel:manage:vips", "channel:manage:raids",
+        // /commercial in the user's own channel.
+        "channel:edit:commercial",
+        // /clip.
+        "clips:edit",
         // The names of rewards redeemed with a message in the user's own channel.
         "channel:read:redemptions",
-        // Title and category of the user's own channel, from the channel settings.
+        // Title and category of the user's own channel, from the channel settings, and /marker.
         "channel:manage:broadcast",
         // Messages AutoMod holds, over EventSub, and letting them in or denying them.
         "moderator:manage:automod",
-        // With the moderation scopes above: which mod did what, over EventSub.
+        // With the moderation scopes above: which mod did what, over EventSub. The warnings one is
+        // also for /warn.
         "moderator:manage:blocked_terms", "moderator:manage:unban_requests", "moderator:manage:warnings",
         "moderator:read:moderators", "moderator:read:vips",
         // Whether a mod let the user's own message through after AutoMod held it, over EventSub.
         "user:read:chat",
+        // The channels the user moderates, suggested first when adding a channel.
+        "user:read:moderated_channels",
 
-        // Not used yet. Sending chat and whispers over EventSub, the channels the user moderates,
-        // their subs, and /clip.
-        "user:write:chat", "user:read:whispers",
-        "user:read:moderated_channels", "user:read:subscriptions", "clips:edit",
-        // Not used yet. More moderation: /warn, AutoMod settings, shield mode, suspicious users and
-        // how long someone follows.
-        "moderator:manage:automod_settings", "moderator:manage:shield_mode", "moderator:manage:suspicious_users",
-        "moderator:read:followers",
-        // Not used yet. The user's own channel: ads, polls, predictions, rewards, subs, bits, hype
-        // trains, goals and charity.
-        "channel:moderate", "channel:edit:commercial", "channel:manage:ads",
+        // Not used yet. Sending chat and whispers over EventSub, and the user's subs.
+        "user:write:chat", "user:read:whispers", "user:read:subscriptions",
+        // Not used yet. More moderation: AutoMod settings and how long someone follows.
+        "moderator:manage:automod_settings", "moderator:read:followers",
+        // Not used yet. The user's own channel: snoozing ads, polls, predictions, rewards, subs,
+        // bits, hype trains, goals and charity.
+        "channel:moderate", "channel:manage:ads",
         "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions",
         "channel:read:subscriptions", "bits:read", "channel:read:hype_train", "channel:read:goals",
         "channel:read:charity",

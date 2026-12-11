@@ -1,0 +1,1 @@
+minor: Typing / shows what each command does, only offers what works in the channel and suggests names and values

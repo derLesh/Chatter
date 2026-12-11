@@ -165,7 +165,6 @@ import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.chat.ArgumentHint
 import me.lesh.chatter.chat.Bot
-import me.lesh.chatter.chat.BotSuggestion
 import me.lesh.chatter.chat.UsageForm
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatModes
@@ -563,12 +562,12 @@ fun InputBar(
                                     onSuggestion,
                                     bottomGap = 4.dp,
                                     // Its own corners too, which would show over the morph's outline.
-                                    chipCorner = { s -> if (s is Suggestion.BotCommandSuggestion) intoChip.corner() else CHIP_CORNER },
+                                    chipCorner = { s -> if (s.typedCommand != null) intoChip.corner() else CHIP_CORNER },
                                 ) { s ->
                                     // Filling the outline, so the hint below is hidden as it shrinks
                                     // into the chip; its text is narrower than the hint and stays put.
-                                    if (s is Suggestion.BotCommandSuggestion) morph(s.command.typed, SharedTransitionScope.ResizeMode.RemeasureToBounds, EnterTransition.None, chipExit, intoChip)
-                                    else Modifier
+                                    s.typedCommand?.let { morph(it, SharedTransitionScope.ResizeMode.RemeasureToBounds, EnterTransition.None, chipExit, intoChip) }
+                                        ?: Modifier
                                 }
                             }
                             if (hint != null) {
@@ -1566,7 +1565,7 @@ private fun SuggestionRow(
             when (it) {
                 is Suggestion.EmoteSuggestion -> "e:" + it.emote.name
                 is Suggestion.UserSuggestion -> "u:" + it.name
-                is Suggestion.CommandSuggestion -> "c:" + it.name
+                is Suggestion.CommandSuggestion -> "c:" + it.command.name
                 is Suggestion.BotCommandSuggestion -> "b:" + it.command.typed.lowercase()
                 is Suggestion.ArgumentSuggestion -> "a:" + it.value
                 is Suggestion.EmojiSuggestion -> "j:" + it.emoji.value
@@ -1598,8 +1597,12 @@ private fun SuggestionRow(
                         Text(s.emote.name, style = MaterialTheme.typography.bodyMedium)
                     }
                     is Suggestion.UserSuggestion -> Text("@" + s.name, style = MaterialTheme.typography.bodyMedium)
-                    is Suggestion.CommandSuggestion -> Text(s.usage, style = MaterialTheme.typography.bodyMedium)
-                    is Suggestion.BotCommandSuggestion -> BotCommandChip(s.command)
+                    is Suggestion.CommandSuggestion -> s.command.let { command ->
+                        CommandChip("/" + command.name, command.arguments.joinToString(" ") { it.shown }, stringResource(command.about))
+                    }
+                    is Suggestion.BotCommandSuggestion -> s.command.let { command ->
+                        CommandChip(command.typed, command.arguments, command.description, stringResource(botName(command.bot)))
+                    }
                     is Suggestion.ArgumentSuggestion -> Text(s.value, style = MaterialTheme.typography.bodyMedium)
                     is Suggestion.EmojiSuggestion -> {
                         Text(s.emoji.value, fontSize = 20.sp)
@@ -1623,35 +1626,45 @@ fun botName(bot: Bot): Int = when (bot) {
     Bot.Streamlabs -> R.string.bot_streamlabs
 }
 
+/** The command a chip offers, which grows into the hint once picked; null for anything else. */
+private val Suggestion.typedCommand: String?
+    get() = when (this) {
+        is Suggestion.CommandSuggestion -> "/" + command.name
+        is Suggestion.BotCommandSuggestion -> command.typed
+        else -> null
+    }
+
 /**
- * A bot command with what follows it and, below, what it does or answers, cut short so the chip
- * stays small.
+ * A command with what follows it and, below, what it does or answers, cut short so the chip stays
+ * small. [source] names the bot it belongs to.
  */
 @Composable
-private fun BotCommandChip(command: BotSuggestion) {
+private fun CommandChip(typed: String, arguments: String, description: String, source: String? = null) {
     val faint = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.widthIn(max = 220.dp).padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 buildAnnotatedString {
-                    append(command.typed)
-                    if (command.arguments.isNotEmpty()) withStyle(SpanStyle(color = faint)) { append(" " + command.arguments) }
+                    append(typed)
+                    if (arguments.isNotEmpty()) withStyle(SpanStyle(color = faint)) { append(" " + arguments) }
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Text(
-                " \u00B7 ${stringResource(botName(command.bot))}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            if (source != null) {
+                Text(
+                    " \u00B7 $source",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
-        if (command.description.isNotBlank()) {
+        if (description.isNotBlank()) {
             Text(
-                command.description,
+                description,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

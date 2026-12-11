@@ -1,0 +1,1 @@
+patch: Encrypt the upload keys kept with your recent uploads too

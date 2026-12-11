@@ -53,6 +53,69 @@ class CommandParserTest {
     }
 
     @Test
+    fun warnings() {
+        assertEquals(ChatCommand.Warn("troll", "no spoilers please"), CommandParser.parse("/warn @Troll no spoilers please"))
+        // Twitch wants a reason.
+        assertEquals(ChatCommand.Usage("/warn <user> <reason>"), CommandParser.parse("/warn troll"))
+        assertEquals(ChatCommand.Usage("/warn <user> <reason>"), CommandParser.parse("/warn"))
+    }
+
+    @Test
+    fun suspiciousChatters() {
+        assertEquals(ChatCommand.Monitor("troll", restricted = false), CommandParser.parse("/monitor Troll"))
+        assertEquals(ChatCommand.Monitor("troll", restricted = true), CommandParser.parse("/restrict @troll"))
+        assertEquals(ChatCommand.Unmonitor("troll", restricted = false), CommandParser.parse("/unmonitor troll"))
+        assertEquals(ChatCommand.Unmonitor("troll", restricted = true), CommandParser.parse("/unrestrict troll"))
+        for (name in listOf("monitor", "unmonitor", "restrict", "unrestrict")) {
+            assertEquals(ChatCommand.Usage("/$name <user>"), CommandParser.parse("/$name"))
+        }
+    }
+
+    @Test
+    fun shieldMode() {
+        assertEquals(ChatCommand.ShieldMode(on = true), CommandParser.parse("/shield"))
+        assertEquals(ChatCommand.ShieldMode(on = false), CommandParser.parse("/ShieldOff"))
+    }
+
+    @Test
+    fun announcementsInColor() {
+        assertEquals(ChatCommand.Announce("raffle at 8", "blue"), CommandParser.parse("/announceblue raffle at 8"))
+        assertEquals(ChatCommand.Announce("gg", "green"), CommandParser.parse("/announcegreen gg"))
+        assertEquals(ChatCommand.Announce("gg", "orange"), CommandParser.parse("/announceorange gg"))
+        assertEquals(ChatCommand.Announce("gg", "purple"), CommandParser.parse("/announcepurple gg"))
+        assertEquals(ChatCommand.Announce("gg", null), CommandParser.parse("/announce gg"))
+        assertEquals(ChatCommand.Usage("/announceblue <message>"), CommandParser.parse("/announceblue   "))
+    }
+
+    @Test
+    fun clipsAndMarkers() {
+        assertEquals(ChatCommand.Clip, CommandParser.parse("/clip"))
+        assertEquals(ChatCommand.Marker(null), CommandParser.parse("/marker"))
+        assertEquals(ChatCommand.Marker("boss fight"), CommandParser.parse("/marker boss fight"))
+    }
+
+    @Test
+    fun commercials() {
+        assertEquals(ChatCommand.Commercial(30), CommandParser.parse("/commercial"))
+        assertEquals(ChatCommand.Commercial(90), CommandParser.parse("/commercial 90"))
+        assertEquals(ChatCommand.Commercial(180), CommandParser.parse("/commercial 3m"))
+        // An ad interrupts every viewer, so a length outside 30 to 180 seconds is not guessed at.
+        for (length in listOf("10", "200", "long")) {
+            assertEquals(length, ChatCommand.Usage("/commercial [seconds]"), CommandParser.parse("/commercial $length"))
+        }
+    }
+
+    @Test
+    fun rolesAndBlocks() {
+        assertEquals(ChatCommand.Mods, CommandParser.parse("/mods"))
+        assertEquals(ChatCommand.Vips, CommandParser.parse("/vips"))
+        assertEquals(ChatCommand.Block("troll", block = true), CommandParser.parse("/block @Troll"))
+        assertEquals(ChatCommand.Block("troll", block = false), CommandParser.parse("/unblock troll"))
+        assertEquals(ChatCommand.Usage("/block <user>"), CommandParser.parse("/block"))
+        assertEquals(ChatCommand.Usage("/unblock <user>"), CommandParser.parse("/unblock"))
+    }
+
+    @Test
     fun whispers() {
         assertEquals(ChatCommand.Whisper("friend", "see you later"), CommandParser.parse("/w friend see you later"))
         assertEquals(ChatCommand.Whisper("friend", "hi"), CommandParser.parse("/whisper @Friend hi"))

@@ -136,7 +136,8 @@ class BotUsageTest {
         assertNull(BotUsage.typed("!fl", 3))
         assertNull(BotUsage.typed("!fl A320", 2))
         assertNull(BotUsage.typed("hello there", 8))
-        assertNull(BotUsage.typed("/ban someone", 8))
+        // Twitch's own commands alike.
+        assertEquals(TypedArguments("/ban", emptyList(), "som"), BotUsage.typed("/ban someone", 8))
     }
 
     @Test
@@ -185,6 +186,17 @@ class BotUsageTest {
         assertEquals(0, hint(weather, "\$weather alerts:true ")?.forms?.single()?.current)
         // What was just put in is not offered again.
         assertEquals(emptyList<String>(), hint(weather, "\$weather format:")?.parameters)
+    }
+
+    @Test
+    fun usualValuesAreOfferedForOneWord() {
+        val slow = listOf(listOf(BotArgument("[seconds]", usual = listOf("3", "30", "120"))))
+        fun hint(text: String) = BotUsage.hint(slow, "Slow mode", BotUsage.typed(text, text.length)!!)
+        assertEquals(listOf("3", "30", "120"), hint("/slow ")?.choices)
+        assertEquals(listOf("3", "30"), hint("/slow 3")?.choices)
+        // Another value fits too, unlike a choice, but takes no words after it.
+        assertEquals(0, hint("/slow 45")!!.forms.single().current)
+        assertNull(hint("/slow 45 ")!!.forms.single().current)
     }
 
     @Test

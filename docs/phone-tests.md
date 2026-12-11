@@ -17,6 +17,20 @@ It runs against the `microbenchmark` build type: the debug build, not debuggable
 runs unoptimized and would measure nothing a user runs), with an application id of its own,
 because a connected test uninstalls what it tested afterwards.
 
+## What a log line costs
+
+`LogCostBenchmark`, in the same package, measures what one line in the app's log costs: on the
+thread that writes it, and on all of the app's threads until the line is cleaned, kept and written
+to the file. Run it before and after a change to `debug/`, or to a line written many times a
+minute, and put both numbers into the commit:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.benchmark.LogCostBenchmark
+```
+
+The numbers end up in `LogCost.txt` under
+`app/build/outputs/connected_android_test_additional_output/`.
+
 ## Screen tests
 
 The tests in `app/src/androidTest/.../flows` check that the real activity, recreated, comes back on

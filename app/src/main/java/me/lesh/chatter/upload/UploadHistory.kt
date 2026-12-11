@@ -13,13 +13,20 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.auth.Decrypted
+import me.lesh.chatter.auth.TokenCipher
+import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.storage.UnsavedChanges
 import me.lesh.chatter.storage.WholeTextFile
 import java.io.File
 import java.util.UUID
 
-/** One picture the user uploaded, newest first in [UploadHistory.uploads]. [at] is in ms; [site] its name. */
+/**
+ * One picture the user uploaded, newest first in [UploadHistory.uploads]. [at] is in ms; [site] its
+ * name. The form and header values of its [deletion] stay encrypted, since they may hold the site's
+ * key; [UploadHistory.decryptedDeletion] gives them back for sending.
+ */
 @Serializable
 data class RecentUpload(
     val id: String,
@@ -34,6 +41,11 @@ data class RecentUpload(
  * again. It stays on this phone: the folder is outside the settings backup and the transfer to a
  * new phone (data_extraction_rules.xml lists only what moves), and a deletion link never goes into
  * the log, since it deletes the picture.
+ *
+ * A deletion can carry the key the user gave the site, catbox.moe's userhash or Imgur's Client-ID,
+ * so its form and header values are encrypted like the logins, each on its own and marked as in
+ * [UploaderSecrets], and only decrypted to delete. Its link stays readable: it can delete only that
+ * one picture, and older builds use it as it is.
  */
 class UploadHistory(
     private val dir: File,
@@ -42,6 +54,8 @@ class UploadHistory(
     private val makePreview: (Picture, File) -> Unit = ::writePreview,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
+    private val encrypt: (String) -> String = TokenCipher::encrypt,
+    private val decrypt: (String) -> Decrypted = TokenCipher::open,
 ) {
     private val _uploads = MutableStateFlow<List<RecentUpload>>(emptyList())
     val uploads: StateFlow<List<RecentUpload>> = _uploads.asStateFlow()
@@ -82,23 +96,75 @@ class UploadHistory(
         }
     }
 
+    /**
+     * The deletion of [id] with its keys decrypted, to send to the site; null if it has none or the
+     * keystore does not answer now. A key that can never be decrypted again takes the deletion off
+     * the entry, which stays for its link.
+     */
+    suspend fun decryptedDeletion(id: String): Deletion? = withContext(io) {
+        lock.withLock {
+            loadOnce()
+            val deletion = _uploads.value.firstOrNull { it.id == id }?.deletion ?: return@withLock null
+            val results = deletion.values().filter { it.startsWith(MARK) }.associateWith { decrypt(it.removePrefix(MARK)) }
+            when {
+                Decrypted.Lost in results.values -> {
+                    AppLog.w(TAG, "The key to delete an upload can never be decrypted again, keeping the upload without it")
+                    save(_uploads.value.map { if (it.id == id) it.copy(deletion = null) else it })
+                    null
+                }
+                Decrypted.Unavailable in results.values -> null
+                else -> deletion.mapValues { (results[it] as? Decrypted.Plain)?.text ?: it }
+            }
+        }
+    }
+
     private var loaded = false
 
     /** Reads the file before the first change, so an upload right after the start keeps the older ones. */
     private fun loadOnce() {
         if (loaded) return
         loaded = true
-        _uploads.value = runCatching { AppJson.decodeFromString<List<RecentUpload>>(file.read()) }.getOrDefault(emptyList())
+        val stored = runCatching { AppJson.decodeFromString<List<RecentUpload>>(file.read()) }.getOrDefault(emptyList())
             .map(::movedFromKappaLol)
+        val inClear = stored.count { !it.isSealed }
+        _uploads.value = stored.map(::sealed)
+        // Older versions kept the keys in the clear. While the keystore does not answer, the file
+        // stays as it is rather than lose them.
+        if (inClear > 0 && _uploads.value.all { it.isSealed }) {
+            AppLog.i(TAG, "Encrypted the keys of $inClear recent upload(s) stored in the clear")
+            write()
+        }
     }
 
     private fun save(uploads: List<RecentUpload>) {
-        _uploads.value = uploads
-        file.write(AppJson.encodeToString(uploads))
+        _uploads.value = uploads.map(::sealed)
+        write()
+    }
+
+    /**
+     * Writes [uploads] to the file. A key the keystore did not encrypt is never written in the
+     * clear: its deletion is left out of the file, kept in memory and encrypted with the next change.
+     */
+    private fun write() {
+        file.write(AppJson.encodeToString(_uploads.value.map { if (it.isSealed) it else it.copy(deletion = null) }))
+    }
+
+    /** [upload] with the form and header values of its deletion encrypted; as it is if the keystore does not answer. */
+    private fun sealed(upload: RecentUpload): RecentUpload {
+        if (upload.isSealed) return upload
+        return try {
+            upload.copy(deletion = upload.deletion?.mapValues { if (it.inClear) MARK + encrypt(it) else it })
+        } catch (e: Exception) {
+            // Class name only, as in TokenCipher.
+            AppLog.w(TAG, "Could not encrypt the key to delete an upload (${e.javaClass.simpleName}), will try again")
+            upload
+        }
     }
 
     companion object {
         const val MAX = 10
+        private const val TAG = "UploadHistory"
+        private const val MARK = UploaderSecrets.MARK
         private const val PREVIEW_PX = 192
         private const val PREVIEW_QUALITY = 80
         private const val KAPPA_LOL = "https://kappa.lol/"
@@ -114,6 +180,18 @@ class UploadHistory(
         )
 
         private fun String.movedFromKappaLol() = if (startsWith(KAPPA_LOL)) KAPPALOL_COM + removePrefix(KAPPA_LOL) else this
+
+        /** The values that may hold the site's key: the form's and the headers'. */
+        private fun Deletion.values(): List<String> = form.values + headers.values
+
+        private fun Deletion.mapValues(transform: (String) -> String) =
+            copy(form = form.mapValues { transform(it.value) }, headers = headers.mapValues { transform(it.value) })
+
+        /** A value an older version or a silent keystore left unencrypted. */
+        private val String.inClear: Boolean get() = isNotBlank() && !startsWith(MARK)
+
+        /** Whether this upload keeps no key in the clear. */
+        private val RecentUpload.isSealed: Boolean get() = deletion == null || deletion.values().none { it.inClear }
 
         /** A JPEG of [picture] no larger than [PREVIEW_PX] on its longer side. */
         fun writePreview(picture: Picture, target: File) {

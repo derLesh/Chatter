@@ -27,7 +27,7 @@ sealed interface Decrypted {
     data object Unavailable : Decrypted
 }
 
-/** Encrypts the OAuth tokens with a key that never leaves the Android Keystore. */
+/** Encrypts the logins' tokens and the upload sites' keys with a key that never leaves the Android Keystore. */
 object TokenCipher {
     private const val TAG = "TokenCipher"
     private const val ALIAS = "chatter_token_key"

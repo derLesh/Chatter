@@ -1,0 +1,1 @@
+minor: Suggest the channels you moderate first while you type a name to add

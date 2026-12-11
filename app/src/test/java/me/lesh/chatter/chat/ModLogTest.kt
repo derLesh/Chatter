@@ -125,6 +125,19 @@ class ModLogTest {
         assertEquals(listOf("Mod banned Viewer", "Mod unbanned Viewer"), shown())
     }
 
+    /** `/warn`: EventSub's line names the mod and the reason, so the command's own is skipped. */
+    @Test
+    fun aCommandLearnsWhetherTheChatSaidTheWarning() = lines {
+        val asked = clock
+        assertFalse(log.warnedSince("forsen", "viewer", since = asked))
+        clock += 500
+        log.fromEventSub("forsen", "Mod", ModAction.Warn(viewer, reason = "no spoilers"))
+        assertTrue(log.warnedSince("forsen", "VIEWER", since = asked))
+        assertFalse(log.warnedSince("forsen", "viewer", since = clock + 1))
+        assertFalse(log.saidSince("forsen", "viewer", timeout = false, since = asked))
+        assertFalse(log.liftedSince("forsen", "viewer", since = asked))
+    }
+
     @Test
     fun anEndedTimeoutCountsAsLifted() = lines {
         val asked = clock

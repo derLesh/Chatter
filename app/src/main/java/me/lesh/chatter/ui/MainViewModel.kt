@@ -52,8 +52,8 @@ import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ChatModes
 import me.lesh.chatter.chat.ChatRole
+import me.lesh.chatter.chat.TwitchCommand
 import me.lesh.chatter.chat.ChatRule
-import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.HeldMessage
 import me.lesh.chatter.chat.ImageLinks
 import me.lesh.chatter.chat.ModerationUndo
@@ -90,6 +90,7 @@ import me.lesh.chatter.net.SevenTvLoginStart
 import me.lesh.chatter.ui.chat.EmoteAdding
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
+import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.net.HelixFollowedChannel
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.settings.DeletedMessages
@@ -219,7 +220,8 @@ class ModerationOffer(val undo: ModerationUndo) : UndoOffer
 sealed interface Suggestion {
     data class EmoteSuggestion(val emote: Emote) : Suggestion
     data class UserSuggestion(val name: String) : Suggestion
-    data class CommandSuggestion(val name: String, val usage: String) : Suggestion
+    /** One of Twitch's commands, like /ban. */
+    data class CommandSuggestion(val command: TwitchCommand) : Suggestion
     data class BotCommandSuggestion(val command: BotSuggestion) : Suggestion
     /** A word for a bot command's argument, like one of its choices or a name. */
     data class ArgumentSuggestion(val value: String) : Suggestion
@@ -1036,6 +1038,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
                 suggestions = ranked
             }
             if (arguments == null) return@launch show(null)
+            if (arguments.command.startsWith('/')) return@launch show(c.twitchCommands.hint(arguments, roleIn(channel)))
             // What is known now first: a bot's help for the command can take seconds the first time.
             val known = c.botCommands.hint(channel, arguments, askHelp = false)
             show(known)
@@ -1065,9 +1068,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         }
         val shortcode = EmojiCatalog.typedShortcode(word.text)
         return if (commands && word.start == 0 && word.text.startsWith("/")) {
-            val typed = word.text.substring(1).lowercase()
-            CommandParser.COMMANDS.filterKeys { it.startsWith(typed) }
-                .map { (name, usage) -> Suggestion.CommandSuggestion(name, usage) }
+            c.twitchCommands.suggest(word.text, roleIn(channel)).map { Suggestion.CommandSuggestion(it) }
         } else if (shortcode != null) {
             if (!settings.value.emoteSuggestions) emptyList()
             else EmojiCatalog.search(shortcode, c.emoji.all()).map { (emoji, code) -> Suggestion.EmojiSuggestion(emoji, code) }
@@ -1093,6 +1094,13 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         } else emptyList()
     }
 
+    /**
+     * The account's role in [channel], for the commands it can run there. Its own channel counts
+     * before Twitch says so.
+     */
+    private fun roleIn(channel: String): ChatRole =
+        if (channel.equals(ownLogin, ignoreCase = true)) ChatRole.Broadcaster else roles.value[channel] ?: ChatRole.Viewer
+
     fun applySuggestion(s: Suggestion) {
         composer.input = withSuggestion(input, s) ?: return
         // A command or an argument is followed by the hint for the next argument.
@@ -1111,7 +1119,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
             // An "@" the user typed stays either way.
             is Suggestion.UserSuggestion ->
                 if (settings.value.mentionWithAt || word.text.startsWith("@")) "@${s.name}" else s.name
-            is Suggestion.CommandSuggestion -> "/${s.name}"
+            is Suggestion.CommandSuggestion -> "/${s.command.name}"
             is Suggestion.BotCommandSuggestion -> s.command.typed
             is Suggestion.ArgumentSuggestion -> s.value
             is Suggestion.EmojiSuggestion -> s.emoji.value.also { rememberEmote(it) }
@@ -1761,6 +1769,14 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     suspend fun searchChannels(query: String): List<HelixChannelSearch> = c.channels.search(query)
 
+    /** The channels the user moderates that are not open yet; empty for guests. */
+    suspend fun moderatedChannelsToAdd(): List<HelixChannelSearch> {
+        val account = c.auth.account ?: return emptyList()
+        if (!TwitchScopes.allows(account.scopes, "user:read:moderated_channels")) return emptyList()
+        val open = c.channels.channels.value.toSet()
+        return c.channels.moderated(account.userId).filter { it.login.lowercase() !in open }
+    }
+
     // ---- Login / settings ----------------------------------------------------------------------
 
     /** Writes a setting off the main thread; the screen follows through [settings]. */
@@ -2040,9 +2056,10 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
      * deletion page opened, by the caller; the entry then leaves the list here.
      */
     fun deleteUpload(upload: RecentUpload) {
-        val deletion = upload.deletion ?: return
+        val inBrowser = upload.deletion?.inBrowser ?: return
         viewModelScope.launch {
-            val deleted = deletion.inBrowser || runCatchingCancellable { c.imageUploader.delete(deletion) }.getOrDefault(false)
+            val deleted = inBrowser || c.uploadHistory.decryptedDeletion(upload.id)
+                ?.let { runCatchingCancellable { c.imageUploader.delete(it) }.getOrDefault(false) } == true
             if (deleted) c.uploadHistory.remove(upload.id) else _messages.send(UiMessage(R.string.upload_delete_failed))
         }
     }

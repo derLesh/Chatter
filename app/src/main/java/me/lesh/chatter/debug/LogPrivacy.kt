@@ -23,15 +23,19 @@ internal object LogPrivacy {
     )
     private val HEX_GROUP = Regex("[0-9A-Fa-f]{1,4}")
 
-    fun clean(text: String): String {
-        var result = CrashLog.hideSecrets(text)
-        result = HTTP_BODY.replace(result) { it.groupValues[1] }
-        result = URL.replace(result) { "${it.groupValues[1]}/…" }
-        result = EMAIL.replace(result, HIDDEN)
-        result = IPV6_CANDIDATE.replace(result) { if (isIpv6(it.value)) HIDDEN else it.value }
-        result = IPV4.replace(result, HIDDEN)
-        return result
-    }
+    /** What [clean] does after [CrashLog.hideSecrets], in this order. Internal for tests. */
+    internal val RULES = listOf(
+        CleaningRule(HTTP_BODY, needs = { "HTTP " in it }) { it.groupValues[1] },
+        CleaningRule(URL, needs = { "://" in it }) { "${it.groupValues[1]}/…" },
+        CleaningRule(EMAIL, needs = { '@' in it }) { HIDDEN },
+        CleaningRule(IPV6_CANDIDATE, needs = { it.count(':') >= 2 }) { if (isIpv6(it.value)) HIDDEN else it.value },
+        CleaningRule(IPV4, needs = { it.count('.') >= 3 }) { HIDDEN },
+    )
+
+    fun clean(text: String): String = cleanWithoutSecrets(CrashLog.hideSecrets(text))
+
+    /** [clean] for a text [CrashLog.hideSecrets] has already been through. */
+    fun cleanWithoutSecrets(text: String): String = RULES.fold(text) { result, rule -> rule.apply(result) }
 
     /**
      * Whether [text] reads as an IPv6 address: with "::" and at least one group, or written out with
@@ -48,4 +52,23 @@ internal object LogPrivacy {
         if (groups.any { !HEX_GROUP.matches(it) }) return false
         return if (halves.size == 2) groups.size in 1..7 else groups.size in 4..8
     }
+
+    private fun String.count(char: Char): Int {
+        var count = 0
+        for (c in this) if (c == char) count++
+        return count
+    }
+}
+
+/**
+ * A pattern and what each match is replaced with. [needs] is what a text has to contain before the
+ * pattern can match it at all: a plain search, far cheaper than the pattern, and most log lines have
+ * none of it. It may say yes too often, never too rarely.
+ */
+internal class CleaningRule(
+    val pattern: Regex,
+    val needs: (String) -> Boolean,
+    private val replacement: (MatchResult) -> CharSequence,
+) {
+    fun apply(text: String): String = if (needs(text)) pattern.replace(text, replacement) else text
 }

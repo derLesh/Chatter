@@ -575,29 +575,35 @@ class ChatRepository(
      * The command's result as a line in the chat. For a timeout, ban or clear that worked, IRC's
      * CLEARCHAT says it a moment later and the mod log names who did it; only if neither came, e.g.
      * while IRC rejoins after a network change, is the command's own line shown. A deleted message
-     * that EventSub names the mod on needs no line either. [asked] is when the command went out,
-     * epoch millis: CLEARCHAT can arrive before Helix's answer.
+     * that EventSub names the mod on needs no line either, nor an unban or a warning EventSub
+     * reports. [asked] is when the command went out, epoch millis: CLEARCHAT can arrive before
+     * Helix's answer.
      */
     private fun report(channel: String, command: ChatCommand, outcome: CommandOutcome, asked: Long) {
+        fun say() = system(channel, outcome.text, outcome.link)
         val reported: () -> Boolean = when (command) {
             is ChatCommand.Timeout -> { -> modLog.saidSince(channel, command.user, timeout = true, since = asked) }
             is ChatCommand.Ban -> { -> modLog.saidSince(channel, command.user, timeout = false, since = asked) }
             ChatCommand.Clear -> { -> modLog.saidSince(channel, null, timeout = false, since = asked) }
-            // IRC never tells of an unban, so without the scopes for EventSub the line comes at once.
+            // IRC never tells of an unban or a warning, so without the scopes for EventSub the line
+            // comes at once.
             is ChatCommand.Unban -> if (EventSubPlan.readsModeration(auth.account?.scopes)) {
                 { -> modLog.liftedSince(channel, command.user, since = asked) }
-            } else return system(channel, outcome.text)
+            } else return say()
+            is ChatCommand.Warn -> if (EventSubPlan.readsModeration(auth.account?.scopes)) {
+                { -> modLog.warnedSince(channel, command.user, since = asked) }
+            } else return say()
             // Struck through without a name, the message does not say the user deleted it. Without
             // the scopes for EventSub nothing will name them, so the line comes at once.
             is ChatCommand.Delete -> if (EventSubPlan.readsModeration(auth.account?.scopes)) {
                 { -> buffers.findLast(channel) { it.id == command.messageId }?.deletedBy != null }
-            } else return system(channel, outcome.text)
-            else -> return system(channel, outcome.text)
+            } else return say()
+            else -> return say()
         }
-        if (!outcome.worked) return system(channel, outcome.text)
+        if (!outcome.worked) return say()
         scope.launch(worker) {
             delay(CONFIRMATION_FALLBACK_MS)
-            if (!reported()) system(channel, outcome.text)
+            if (!reported()) say()
         }
     }
 
@@ -981,9 +987,13 @@ class ChatRepository(
         if (!watched && active) _whisperEvents.tryEmit(whisper)
     }
 
-    private fun system(channel: String, text: String) = buffers.add(
-        ChatItem(id = UUID.randomUUID().toString(), channel = channel, kind = MessageKind.Notice,
-            timestamp = System.currentTimeMillis(), systemText = text, text = text)
+    /** A line of the app's own in the chat; [link] follows the text, and can show as a card. */
+    private fun system(channel: String, text: String, link: String? = null) = buffers.add(
+        ChatItem(
+            id = UUID.randomUUID().toString(), channel = channel, kind = MessageKind.Notice,
+            timestamp = System.currentTimeMillis(), systemText = text, text = if (link == null) text else "$text $link",
+            body = if (link == null) MessageBody.EMPTY else MessageBody.of(listOf(Segment.Link(link, link))),
+        )
     )
 
     /** Shows that the history is loading. Only for a full load; the gap after a reconnect has its own status. */
