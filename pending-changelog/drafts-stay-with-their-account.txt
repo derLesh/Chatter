@@ -1,0 +1,1 @@
+patch: Keep drafts, refused messages and pictures with the account they were written as when switching accounts

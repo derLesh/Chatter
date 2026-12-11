@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
+import me.lesh.chatter.chat.Refusal
 import me.lesh.chatter.chat.ReplyInfo
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.ui.chat.PlannedTime
@@ -13,6 +14,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -41,17 +43,18 @@ class ComposerFlowTest {
 
     /** Hands each message to the test, which decides when and how sending ends. */
     private class ControlledOutbox : Outbox {
-        class Sending(val channel: String, val text: String, val replyTo: ChatItem?) {
+        class Sending(val channel: String, val text: String, val replyTo: ChatItem?, val sendId: String, val account: String?) {
             val result = CompletableDeferred<SendResult>()
         }
 
         val sending = ArrayDeque<Sending>()
         val reported = mutableListOf<SendResult>()
+        var slowSeconds = 0
 
-        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String): SendResult =
-            Sending(channel, text, replyTo).also(sending::addLast).result.await()
+        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult =
+            Sending(channel, text, replyTo, sendId, account).also(sending::addLast).result.await()
 
-        override fun slowSeconds(channel: String) = 0
+        override fun slowSeconds(channel: String) = slowSeconds
 
         override suspend fun report(result: SendResult) {
             reported += result
@@ -315,5 +318,172 @@ class ComposerFlowTest {
         scope.runCurrent()
         assertEquals(0, outbox.sending.size)
         assertEquals("later", composer.input.text)
+    }
+
+    private val accounts = setOf("me", "second")
+
+    private fun switchTo(account: String) = composer.useAccount(account, accounts)
+
+    @Test
+    fun aDraftKeepsItsChannelWhileAnotherAccountWritesElsewhere() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        type("for xqc")
+        switchTo("second")
+        composer.selectSendChannel(Fixture.FORSEN)
+
+        switchTo("me")
+        assertEquals(Fixture.XQC, composer.sendChannel)
+        val sending = send()
+        assertEquals(Fixture.XQC, sending.channel)
+        assertEquals("for xqc", sending.text)
+    }
+
+    @Test
+    fun aDraftKeepsItsChannelAfterTheProcessEnds() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        type("for xqc")
+        switchTo("second")
+        composer.selectSendChannel(Fixture.FORSEN)
+        val saved = composer.save()!!
+
+        val after = Composer(scope, outbox)
+        after.restore(saved)
+        after.show(Fixture.BOTH, Fixture.bothChannels)
+        after.useAccount("me", accounts)
+        assertEquals("for xqc", after.input.text)
+        assertEquals(Fixture.XQC, after.sendChannel)
+    }
+
+    @Test
+    fun aDraftOnAnotherTabKeepsItsChannelThroughAnAccountSwitchAndTheProcessEnding() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        type("for xqc")
+        showChannel(Fixture.FORSEN)
+        switchTo("second")
+        showBoth()
+        composer.selectSendChannel(Fixture.FORSEN)
+        showChannel(Fixture.FORSEN)
+        val saved = composer.save()!!
+
+        val after = Composer(scope, outbox)
+        after.restore(saved)
+        after.useAccount("me", accounts)
+        after.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
+        after.show(Fixture.BOTH, Fixture.bothChannels)
+        assertEquals("for xqc", after.input.text)
+        assertEquals(Fixture.XQC, after.sendChannel)
+    }
+
+    @Test
+    fun aMessageGoesOutAsTheAccountItWasWrittenAs() {
+        showChannel(Fixture.FORSEN)
+        type("as me")
+        composer.send()
+        switchTo("second")
+        scope.runCurrent()
+        assertEquals("me", outbox.sending.removeFirst().account)
+    }
+
+    @Test
+    fun aRefusalAfterSwitchingAccountsWaitsForItsOwnAccount() {
+        showChannel(Fixture.FORSEN)
+        type("as me only")
+        val sending = send()
+        sending.finish()
+        switchTo("second")
+
+        composer.onRefused(Refusal(Fixture.FORSEN, sending.sendId))
+        assertEquals("", composer.input.text)
+        switchTo("me")
+        assertEquals("as me only", composer.input.text)
+    }
+
+    @Test
+    fun aRefusalIsNotLostToTheNextAccountWritingInTheSameChannel() {
+        showChannel(Fixture.FORSEN)
+        type("as me")
+        val mine = send()
+        mine.finish()
+        switchTo("second")
+        type("as second")
+        val theirs = send()
+        theirs.finish()
+
+        composer.onRefused(Refusal(Fixture.FORSEN, mine.sendId))
+        assertEquals("", composer.input.text)
+        composer.onRefused(Refusal(Fixture.FORSEN, theirs.sendId))
+        assertEquals("as second", composer.input.text)
+        switchTo("me")
+        assertEquals("as me", composer.input.text)
+    }
+
+    @Test
+    fun aRefusalOfAnotherAccountLeavesItsNewDraftAlone() {
+        showChannel(Fixture.FORSEN)
+        type("first")
+        val sending = send()
+        sending.finish()
+        type("written since")
+        switchTo("second")
+
+        composer.onRefused(Refusal(Fixture.FORSEN, sending.sendId))
+        switchTo("me")
+        assertEquals("written since", composer.input.text)
+    }
+
+    @Test
+    fun aSendThatEndsAfterSwitchingAccountsClearsOnlyItsOwnDraft() {
+        showChannel(Fixture.FORSEN)
+        type("delivered")
+        val sending = send()
+        switchTo("second")
+        // The same words written as the other account are a message of their own.
+        type("delivered")
+
+        sending.finish()
+        assertEquals("delivered", composer.input.text)
+        switchTo("me")
+        assertEquals("", composer.input.text)
+        assertEquals(emptySet<String>(), composer.draftPages)
+    }
+
+    @Test
+    fun aSendThatEndsAfterSwitchingAccountsKeepsWhatWasWrittenSince() {
+        showChannel(Fixture.FORSEN)
+        type("delivered")
+        val sending = send()
+        type("delivered, and more")
+        switchTo("second")
+
+        sending.finish()
+        switchTo("me")
+        assertEquals("delivered, and more", composer.input.text)
+    }
+
+    @Test
+    fun anotherAccountMayWriteOnAPageWhileOneSendsThere() {
+        showChannel(Fixture.FORSEN)
+        type("as me")
+        send()
+        switchTo("second")
+        type("as second")
+        assertEquals("second", send().account)
+    }
+
+    @Test
+    fun slowModeHoldsBackOnlyTheAccountThatWrote() {
+        outbox.slowSeconds = 30
+        showChannel(Fixture.FORSEN)
+        type("slow")
+        send().finish()
+        assertTrue(composer.sendWaitUntil > 0)
+
+        switchTo("second")
+        assertEquals(0L, composer.sendWaitUntil)
+        switchTo("me")
+        assertTrue(composer.sendWaitUntil > 0)
     }
 }

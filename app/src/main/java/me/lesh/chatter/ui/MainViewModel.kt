@@ -624,7 +624,8 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     private val composer = Composer(
         scope = viewModelScope,
         outbox = object : Outbox {
-            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String) = c.chat.send(channel, text, replyTo, sendId)
+            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) =
+                c.chat.send(channel, text, replyTo, sendId, account)
 
             override fun slowSeconds(channel: String) =
                 SendLimits.slowSeconds(roomStates.value[channel], roles.value[channel])
@@ -658,7 +659,10 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
                 c.uploadHistory.add(picture, uploaded, target.name)
             }
 
-            override suspend fun send(channel: String, text: String) = c.chat.send(channel, text, replyTo = null)
+            override val account: String? get() = c.auth.account?.userId
+
+            override suspend fun send(channel: String, text: String, account: String?) =
+                c.chat.send(channel, text, replyTo = null, account = account)
 
             override suspend fun report(result: SendResult) = reportSendResult(result)
 

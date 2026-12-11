@@ -30,7 +30,11 @@ internal interface PictureOutbox {
     /** Keeps an upload under Settings → Links & images, even when the message is never sent. */
     suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget)
 
-    suspend fun send(channel: String, text: String): SendResult
+    /** The user id the chat writes as now; null for a guest. */
+    val account: String?
+
+    /** Sends as [account] or not at all, even if another account is active by then. */
+    suspend fun send(channel: String, text: String, account: String?): SendResult
 
     /** Tells the user why a message did not go out. */
     suspend fun report(result: SendResult)
@@ -114,10 +118,15 @@ internal class PictureSender(
         val picture = picture ?: return
         val channel = channel ?: return
         val target = uploader
+        // Bound at the tap: an upload takes a while, and the link must not go out as an account
+        // switched to meanwhile, by the user or because a login ran out.
+        val account = outbox.account
+        // Busy before the work starts, so a second tap cannot upload the picture twice.
+        step = if (uploaded != null) PictureStep.Sending else PictureStep.Uploading(0f)
         job = scope.launch {
             val link = uploaded ?: target?.let { upload(picture, it) } ?: return@launch
             step = PictureStep.Sending
-            val result = outbox.send(channel, messageWith(link.link))
+            val result = outbox.send(channel, messageWith(link.link), account)
             if (result == SendResult.Ok) {
                 // Cleared first, so closing does not cancel this very send.
                 job = null
