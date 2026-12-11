@@ -136,6 +136,28 @@ class KeepingStoreTest {
         assertEquals(preferencesOf(a to 3, b to 1), file.data.first())
     }
 
+    /** For a change acted on only once it is on the phone: it throws instead of keeping it. */
+    @Test
+    fun aSavedChangeThatCannotBeWrittenThrowsAndIsDropped() = runTest {
+        val told = mutableListOf<Unit>()
+        backgroundScope.launch { unsaved.failures.toList(told) }
+        runCurrent()
+        file.full = true
+        store.edit { it[b] = 7 }
+        runCurrent()
+        val error = runCatching { store.updateSaved { it.toMutablePreferences().apply { this[a] = 2 } } }.exceptionOrNull()
+        runCurrent()
+
+        assertTrue(error is IOException)
+        assertEquals("dropped, what waited before stays", preferencesOf(a to 1, b to 7), store.data.first())
+        assertEquals(2, told.size)
+
+        file.full = false
+        store.updateSaved { it.toMutablePreferences().apply { this[a] = 3 } }
+        assertEquals("written with what waited", preferencesOf(a to 3, b to 7), file.data.first())
+        assertTrue(store.saved)
+    }
+
     @Test
     fun otherErrorsStillThrow() = runTest {
         assertTrue(runCatching { store.edit { error("a bug") } }.exceptionOrNull() is IllegalStateException)
