@@ -1,0 +1,1 @@
+patch: Keep a pulled-down bot command hint on the input field when replying, below the reply

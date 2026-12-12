@@ -19,7 +19,9 @@ import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.chat.ArgumentHint
 import me.lesh.chatter.chat.BotArgument
 import me.lesh.chatter.chat.BotUsage
+import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRole
+import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.TwitchCommands
 import me.lesh.chatter.chat.UsageForm
 import me.lesh.chatter.settings.ThemeMode
@@ -28,8 +30,10 @@ import me.lesh.chatter.ui.theme.ChatterTheme
 
 /*
  * The input while a command is typed: a bot's with its hint on the input and made-up names above
- * it, Twitch's while a mod types its name, and /timeout at its length. And while the chat
- * reconnects: the send button with its cloud, and with a message waiting for the connection.
+ * it, Twitch's while a mod types its name, and /timeout at its length. Answering someone, the reply
+ * lies between the names and the hint, out or pulled down, and right on the input before anything
+ * is typed. And while the chat reconnects: the send button with its cloud, and with a message
+ * waiting for the connection.
  */
 
 private val REMIND_HINT = ArgumentHint(
@@ -44,12 +48,24 @@ private val REMIND_HINT = ArgumentHint(
 
 private val NAMES = listOf("northlight", "coffeecat", "mila").map { Suggestion.ArgumentSuggestion(it) }
 
+private val ANSWERED = ChatItem(
+    id = "m1",
+    channel = "channel",
+    kind = MessageKind.Chat,
+    timestamp = 0L,
+    login = "northlight",
+    displayName = "northlight",
+    text = "Remind me about the raffle later",
+)
+
 @Composable
 private fun Typing(
     typed: String,
     suggestions: List<Suggestion>,
     hint: ArgumentHint?,
     dark: Boolean,
+    replyTo: ChatItem? = null,
+    tucked: Boolean = false,
     connected: Boolean = true,
     sending: Boolean = false,
 ) {
@@ -57,12 +73,12 @@ private fun Typing(
         val context = LocalContext.current
         Surface(color = MaterialTheme.colorScheme.background) {
             // Room above the input, where the hint and the suggestions lie over the chat.
-            Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().height(if (replyTo != null) 280.dp else 200.dp), contentAlignment = Alignment.BottomCenter) {
                 InputBar(
                     value = TextFieldValue(typed, TextRange(typed.length)),
                     onValueChange = {},
                     enabled = true,
-                    replyTo = null,
+                    replyTo = replyTo,
                     suggestions = suggestions,
                     imageLoader = remember { ImageLoader(context) },
                     onSuggestion = {},
@@ -73,6 +89,7 @@ private fun Typing(
                     onReuseSent = {},
                     suggestionsOverChat = true,
                     argumentHint = hint,
+                    tuckedHint = hint?.command?.takeIf { tucked },
                     connected = connected,
                     sending = sending,
                 )
@@ -147,3 +164,18 @@ fun OfflineEmptyDark() = Typing("", emptyList(), null, dark = true, connected = 
 @Preview(widthDp = 400)
 @Composable
 fun WaitingForConnectionDark() = Typing("gg that was close", emptyList(), null, dark = true, connected = false, sending = true)
+
+@PreviewTest
+@Preview(widthDp = 400)
+@Composable
+fun ReplyingWithCommand() = Typing("!remind ", NAMES, REMIND_HINT, dark = false, replyTo = ANSWERED)
+
+@PreviewTest
+@Preview(widthDp = 400)
+@Composable
+fun ReplyingWithCommandTucked() = Typing("!remind ", NAMES, REMIND_HINT, dark = false, replyTo = ANSWERED, tucked = true)
+
+@PreviewTest
+@Preview(widthDp = 400)
+@Composable
+fun Replying() = Typing("", emptyList(), null, dark = false, replyTo = ANSWERED)
