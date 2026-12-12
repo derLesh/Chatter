@@ -1,0 +1,1 @@
+minor: End a timeout or lift a ban from the chatter's card, which says how long a timeout has left

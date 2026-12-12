@@ -90,6 +90,7 @@ fun ChatSheets(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val modChannels by vm.modChannels.collectAsStateWithLifecycle()
     val suspiciousChatters by vm.suspiciousChatters.collectAsStateWithLifecycle()
+    val penalizedChatters by vm.penalizedChatters.collectAsStateWithLifecycle()
     val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
     val notes by vm.notes.collectAsStateWithLifecycle()
@@ -101,6 +102,7 @@ fun ChatSheets(
             canModerate = item.channel in modChannels,
             // What Twitch said since the message, e.g. a mod restricted them meanwhile.
             suspicion = item.login?.let { suspiciousChatters[item.channel]?.get(it.lowercase()) } ?: item.suspicion,
+            penalty = item.login?.let { penalizedChatters[item.channel]?.get(it.lowercase()) },
             guest = guest,
             style = if (settings.userCardAttachments) style else style.withoutAttachments(),
             imageLoader = loader,
@@ -128,6 +130,7 @@ fun ChatSheets(
             onTimeout = { seconds, reason -> vm.timeoutUser(item, seconds, reason) },
             onBan = { reason -> vm.banUser(item, reason) },
             onLowTrust = { vm.setLowTrust(item, it) },
+            onLiftPenalty = { vm.liftPenalty(item) },
             onDismiss = { sheets.actionItem = null },
         )
     }

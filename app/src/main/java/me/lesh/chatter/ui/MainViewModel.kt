@@ -209,6 +209,16 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         val login = item.login ?: return
         c.chat.setLowTrust(item.channel, login, status)
     }
+
+    /** Who was seen timed out or banned where the user moderates, per channel by lowercase login. */
+    val penalizedChatters = c.chat.penalized.penalties
+
+    /** Ends the timeout or ban of [item]'s author; if Twitch refuses, the chat says why. */
+    fun liftPenalty(item: ChatItem) {
+        val login = item.login ?: return
+        c.chat.runCommand(item.channel, ChatCommand.Unban(login))
+    }
+
     /** Shared Chat partners of every channel currently sharing its chat. */
     val sharedChats = c.chat.sharedChats.sessions
     /** Name and picture of every Shared Chat partner seen so far, by channel id. */

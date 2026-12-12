@@ -73,6 +73,9 @@ class IncomingMessagesTest {
     /** The active account is the one [self] names. */
     private val threads = FollowedThreads(account = { accounts[self] }) { clock }
 
+    private val penalized = PenalizedChatters { clock }
+    private val moderated = mutableSetOf("forsen")
+
     private val incoming = IncomingMessages(
         builder = builder,
         buffers = buffers,
@@ -93,6 +96,8 @@ class IncomingMessagesTest {
         onRefused = { channel, echoId -> refused += "$channel/$echoId" },
         onWrote = { userId, channelId -> wrote += userId to channelId },
         threads = threads,
+        penalized = penalized,
+        moderates = { it in moderated },
         now = { clock },
     )
 
@@ -592,6 +597,42 @@ class IncomingMessagesTest {
         incoming.handle(line("@ban-duration=600 :tmi.twitch.tv CLEARCHAT #forsen :rulebreaker"))
         incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen"))
         assertTrue(rooms.penalties.value.isEmpty())
+    }
+
+    @Test
+    fun someoneElsesTimeoutAndBanAreKeptWhereTheUserModerates() {
+        incoming.handle(line("@ban-duration=600 :tmi.twitch.tv CLEARCHAT #forsen :rulebreaker"))
+        incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen :spammer"))
+        incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen"))
+        assertEquals(
+            mapOf("forsen" to mapOf("rulebreaker" to Penalty.TimedOut(clock + 600_000), "spammer" to Penalty.Banned)),
+            penalized.penalties.value,
+        )
+    }
+
+    @Test
+    fun someoneElsesBanIsNotKeptWhereTheUserDoesNotModerate() {
+        incoming.handle(line(":tmi.twitch.tv CLEARCHAT #xqc :spammer"))
+        assertTrue(penalized.penalties.value.isEmpty())
+    }
+
+    /** Only EventSub tells of a lifted ban, and only with the scopes for it. */
+    @Test
+    fun aMessageFromSomeoneBannedShowsTheBanWasLifted() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen :spammer"))
+        incoming.handle(privmsg("spammer", "sorry"))
+        assertTrue(penalized.penalties.value.isEmpty())
+    }
+
+    @Test
+    fun aMessageFromASharedChatPartnerLeavesTheBanHere() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen :spammer"))
+        incoming.handle(
+            line("@id=p1;room-id=1;source-room-id=2;display-name=spammer :spammer!spammer@spammer.tmi.twitch.tv PRIVMSG #forsen :hi"),
+        )
+        assertEquals(Penalty.Banned, penalized.penalties.value["forsen"]?.get("spammer"))
     }
 
     /** After a restart the CLEARCHAT is gone; Twitch's refusal says how long is left. */

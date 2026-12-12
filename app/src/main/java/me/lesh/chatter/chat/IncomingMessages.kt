@@ -62,6 +62,8 @@ class IncomingMessages(
     private val modLog: ModLog? = null,
     /** Puts the marks EventSub sent ahead onto the messages; see [SuspiciousChatters]. */
     private val suspicious: SuspiciousChatters? = null,
+    /** Where the user moderates, who was timed out or banned; see [PenalizedChatters]. */
+    private val penalized: PenalizedChatters? = null,
     private val moderates: (channel: String) -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -226,6 +228,8 @@ class IncomingMessages(
         built.sourceRoomId?.let { partner ->
             sharedChats.unknown(listOf(partner)).takeIf { it.isNotEmpty() }?.let(onPartnersFound)
         }
+        // A partner's message says nothing about this channel's bans.
+        if (built.sourceRoomId == null) built.login?.let { penalized?.lifted(channel, it) }
         if (current.hides(built)) return
         built.rewardId?.let { onReward(it, rooms.id(channel)) }
         val marked = suspicious?.marked(built) ?: built
@@ -304,6 +308,9 @@ class IncomingMessages(
         if (target.equals(selfLogin(), ignoreCase = true)) {
             val seconds = duration?.toLongOrNull()
             rooms.penalize(channel, if (seconds == null) Penalty.Banned else Penalty.TimedOut(now() + seconds * 1000))
+        }
+        if (penalized != null && moderates(channel)) {
+            if (duration != null) penalized.timedOut(channel, target, duration.toLongOrNull() ?: 0) else penalized.banned(channel, target)
         }
         val seconds = duration?.toIntOrNull()
         val text = if (duration != null) notices.timeout(target, seconds ?: 0) else notices.ban(target)

@@ -27,6 +27,7 @@ internal class OutgoingMessages(
     private val incoming: IncomingMessages,
     private val buffers: MessageBuffers,
     private val modLog: ModLog,
+    private val penalized: PenalizedChatters,
     private val commands: CommandExecutor,
     private val stats: ChatStats,
     private val settings: StateFlow<Settings>,
@@ -157,6 +158,7 @@ internal class OutgoingMessages(
      * Helix's answer.
      */
     private fun report(channel: String, command: ChatCommand, outcome: CommandOutcome, asked: Long) {
+        if (outcome.worked) remember(channel, command)
         fun say() = say(channel, outcome.text, outcome.link)
         val reported: () -> Boolean = when (command) {
             is ChatCommand.Timeout -> { -> modLog.saidSince(channel, command.user, timeout = true, since = asked) }
@@ -181,6 +183,19 @@ internal class OutgoingMessages(
         scope.launch(worker) {
             delay(CONFIRMATION_FALLBACK_MS)
             if (!reported()) say()
+        }
+    }
+
+    /**
+     * What a command that worked did to someone's timeout or ban. IRC and EventSub say it too, but
+     * IRC may be rejoining, and an unban only EventSub reports, with scopes the user may not have.
+     */
+    private fun remember(channel: String, command: ChatCommand) {
+        when (command) {
+            is ChatCommand.Timeout -> penalized.timedOut(channel, command.user, command.seconds.toLong())
+            is ChatCommand.Ban -> penalized.banned(channel, command.user)
+            is ChatCommand.Unban -> penalized.lifted(channel, command.user)
+            else -> Unit
         }
     }
 
