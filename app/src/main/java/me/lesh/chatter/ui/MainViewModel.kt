@@ -41,7 +41,6 @@ import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ChatModes
 import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.ChatRule
-import me.lesh.chatter.chat.HeldMessage
 import me.lesh.chatter.chat.ImageLinks
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
@@ -197,11 +196,9 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         hiddenPins = hiddenPins + pin.item.id
     }
 
-    /** Messages AutoMod holds where the user moderates, per channel. */
-    val heldMessages = c.chat.autoMod.held
-
-    fun resolveHeld(held: HeldMessage, allow: Boolean) {
-        c.chat.resolveHeld(held, allow)
+    /** Lets the message AutoMod holds in [item] into the chat, or denies it. */
+    fun resolveHeld(item: ChatItem, allow: Boolean) {
+        c.chat.resolveHeld(item, allow)
     }
 
     /** Monitored and restricted chatters where the user moderates, per channel by lowercase login. */

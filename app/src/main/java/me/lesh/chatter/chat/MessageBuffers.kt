@@ -163,7 +163,7 @@ class MessageBuffers(
         buffers[channel]?.any { it.timestamp <= time && isFromTwitch(it) } == true
 
     private fun isFromTwitch(item: ChatItem) =
-        item.kind != MessageKind.Notice && !item.id.startsWith(MessageBuilder.OWN_ID_PREFIX)
+        item.kind != MessageKind.Notice && item.autoMod == null && !item.id.startsWith(MessageBuilder.OWN_ID_PREFIX)
 
     /** What of [items] never was in [channel]. What is older than all it holds was there and got trimmed. */
     fun neverIn(channel: String, items: List<ChatItem>): List<ChatItem> {

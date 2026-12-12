@@ -364,10 +364,12 @@
     <string name="bot_hint_collapse">Show less</string>
     <string name="bot_hint_show">Show the hint</string>
     <string name="bot_hint_hide">Pull the hint down</string>
-    <plurals name="automod_held">
-        <item quantity="one">AutoMod holds %d message</item>
-        <item quantity="other">AutoMod holds %d messages</item>
-    </plurals>
+    <string name="automod_holds">AutoMod holds this back: %1$s</string>
+    <string name="automod_allowed_by">Allowed by %1$s</string>
+    <string name="automod_allowed">Allowed</string>
+    <string name="automod_denied_by">Denied by %1$s</string>
+    <string name="automod_denied">Denied</string>
+    <string name="automod_expired">No longer open</string>
     <string name="automod_allow">Allow</string>
     <string name="automod_deny">Deny</string>
     <string name="automod_blocked_term">Blocked term</string>
@@ -380,6 +382,7 @@
     <string name="automod_race">Race, ethnicity or religion</string>
     <string name="automod_sex_terms">Sexual words</string>
     <string name="automod_swearing">Swearing</string>
+    <string name="automod_smart_detection">Smart detection</string>
     <string name="settings_appearance">Appearance</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>

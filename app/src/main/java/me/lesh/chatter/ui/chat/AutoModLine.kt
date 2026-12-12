@@ -1,0 +1,96 @@
+package me.lesh.chatter.ui.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import me.lesh.chatter.R
+import me.lesh.chatter.chat.AutoModHold
+import me.lesh.chatter.eventsub.HoldReason
+
+/** The mark over a message AutoMod holds: why, while it is open; who decided, once it is not. */
+@Composable
+internal fun AutoModMark(hold: AutoModHold, style: ChatStyle, rowStyle: ChatStyle) {
+    val labelSize = (style.fontSize - 2).sp
+    val color = if (hold.undecided) rowStyle.warning else style.secondaryText
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(
+            ImageVector.vectorResource(R.drawable.ic_shield),
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(with(LocalDensity.current) { labelSize.toDp() }),
+        )
+        Text(
+            text = autoModText(hold),
+            color = color,
+            fontSize = labelSize,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/** Deny and allow, under a held message that is still open. */
+@Composable
+internal fun AutoModButtons(onDecide: (allow: Boolean) -> Unit) {
+    ConnectedButtons(
+        listOf(
+            ButtonAction(R.string.automod_deny, danger = true) { onDecide(false) },
+            ButtonAction(R.string.automod_allow) { onDecide(true) },
+        ),
+        tonal = true,
+        compact = true,
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun autoModText(hold: AutoModHold): String {
+    val by = hold.decidedBy
+    return when (hold.state) {
+        AutoModHold.State.Pending, AutoModHold.State.Deciding -> stringResource(R.string.automod_holds, reasonText(hold.reason))
+        AutoModHold.State.Allowed -> if (by != null) stringResource(R.string.automod_allowed_by, by) else stringResource(R.string.automod_allowed)
+        AutoModHold.State.Denied -> if (by != null) stringResource(R.string.automod_denied_by, by) else stringResource(R.string.automod_denied)
+        AutoModHold.State.Expired -> stringResource(R.string.automod_expired)
+    }
+}
+
+@Composable
+private fun reasonText(reason: HoldReason): String = when (reason) {
+    HoldReason.BlockedTerm -> stringResource(R.string.automod_blocked_term)
+    is HoldReason.AutoMod -> {
+        val category = AUTOMOD_CATEGORIES[reason.category]?.let { stringResource(it) }
+            ?: reason.category.replace('_', ' ')
+        if (reason.level > 0) stringResource(R.string.automod_reason_level, category, reason.level) else category
+    }
+}
+
+/** Twitch's AutoMod categories; it has named some of them in two ways. */
+private val AUTOMOD_CATEGORIES = mapOf(
+    "aggressive" to R.string.automod_aggression,
+    "aggression" to R.string.automod_aggression,
+    "bullying" to R.string.automod_bullying,
+    "disability" to R.string.automod_disability,
+    "sexuality" to R.string.automod_sexuality,
+    "sexuality_sex_or_gender" to R.string.automod_sexuality,
+    "misogyny" to R.string.automod_misogyny,
+    "race_ethnicity_or_religion" to R.string.automod_race,
+    "racism" to R.string.automod_race,
+    "sex_based_terms" to R.string.automod_sex_terms,
+    "swearing" to R.string.automod_swearing,
+    "profanity" to R.string.automod_swearing,
+    // Learned from the channel's earlier decisions rather than from a list of words.
+    "smartdetection" to R.string.automod_smart_detection,
+    "smart_detection" to R.string.automod_smart_detection,
+)

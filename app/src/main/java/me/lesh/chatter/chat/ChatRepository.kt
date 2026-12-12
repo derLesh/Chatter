@@ -130,8 +130,8 @@ class ChatRepository(
     /** Conversations whose replies count as mentions; see [FollowedThreads]. */
     val threads = FollowedThreads(account = { auth.account?.userId })
 
-    /** Messages AutoMod holds where the user moderates; see [AutoModQueue]. */
-    val autoMod = AutoModQueue(builder, rooms)
+    /** Messages AutoMod holds where the user moderates; see [AutoModHolds]. */
+    private val autoMod = AutoModHolds(buffers, builder, rooms)
 
     /** Who moderated what, where the user moderates; see [ModLog]. */
     private val modLog = ModLog(buffers, modNotices)
@@ -539,16 +539,20 @@ class ChatRepository(
     }
 
     /**
-     * Lets a held message into the chat or denies it. If Twitch did not take it, the chat says why and
-     * the message is offered again.
+     * Lets a message AutoMod holds into the chat or denies it. If Twitch did not take it, the chat says
+     * why and the line offers it again, unless trying again cannot help.
      */
-    fun resolveHeld(held: HeldMessage, allow: Boolean) = scope.launch(worker) {
-        if (!autoMod.decide(held)) return@launch
+    fun resolveHeld(item: ChatItem, allow: Boolean) = scope.launch(worker) {
         // Shown before a switch: the next account was not asked about it.
-        val account = auth.account?.takeIf { it.userId == held.owner } ?: return@launch
-        commands.resolveHeld(held.item.id, allow, account)?.let { refusal ->
-            system(held.item.channel, refusal.text)
-            if (refusal.worthRetrying && auth.account?.userId == held.owner) autoMod.putBack(held)
+        val account = auth.account?.takeIf { it.userId == item.autoMod?.owner } ?: return@launch
+        val hold = autoMod.decide(item) ?: return@launch
+        val refusal = commands.resolveHeld(hold.messageId, allow, account)
+        when {
+            refusal == null -> autoMod.decided(hold, item.channel, allow, by = account.displayName.ifEmpty { account.login })
+            else -> {
+                system(item.channel, refusal.text)
+                if (refusal.worthRetrying) autoMod.reopen(hold, item.channel) else autoMod.close(hold, item.channel)
+            }
         }
     }
 
@@ -874,8 +878,8 @@ class ChatRepository(
             is EventSubEvent.AutoModHeld -> {
                 autoMod.onHeld(event, delivery.owner)
                 scope.launch(worker) {
-                    delay(AutoModQueue.LIFETIME_MS)
-                    autoMod.dropExpired()
+                    delay(AutoModHolds.LIFETIME_MS)
+                    autoMod.expireLost()
                 }
             }
             is EventSubEvent.AutoModResolved -> autoMod.onResolved(event)
