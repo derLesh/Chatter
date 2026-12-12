@@ -139,6 +139,9 @@ class ChatRepository(
     /** The user's own messages AutoMod holds; see [OwnHolds]. */
     private val ownHolds = OwnHolds(buffers, holdNotices)
 
+    /** Monitored and restricted chatters where the user moderates; see [SuspiciousChatters]. */
+    val suspicious = SuspiciousChatters(buffers, builder, addWithheld = ::addWithheld)
+
     private val channelChanges = ChannelChanges { ch -> channelRepo.info.value[ch].let { it?.title.orEmpty() to it?.game.orEmpty() } }
 
     // --- state touched only on `worker` ---
@@ -185,6 +188,7 @@ class ChatRepository(
         onWrote = onWrote,
         threads = threads,
         modLog = modLog,
+        suspicious = suspicious,
         moderates = { it in rooms.moderated.value },
     )
 
@@ -303,7 +307,12 @@ class ChatRepository(
         }
         scope.launch(worker) { events.collect(::onEvent) }
         // A mod no more: the held messages are not the user's to decide.
-        scope.launch(worker) { rooms.moderated.collect { autoMod.keepOnly(it) } }
+        scope.launch(worker) {
+            rooms.moderated.collect {
+                autoMod.keepOnly(it)
+                suspicious.keepOnly(it)
+            }
+        }
 
         // Only what the filters are made of: another setting or a token refresh must not send every
         // message in memory through them again.
@@ -505,6 +514,31 @@ class ChatRepository(
         outgoing.runCommand(channel, command, account)
 
     /**
+     * Sets [login] to monitored or restricted in [channel], or back, as the user. The card shows the
+     * new status once Twitch took it, also where EventSub does not report it.
+     */
+    fun setLowTrust(channel: String, login: String, status: LowTrust): Deferred<CommandOutcome> {
+        val known = suspicious.flagged.value[channel]?.get(login.lowercase())?.status
+        val command = when (status) {
+            LowTrust.Off -> ChatCommand.Unmonitor(login, restricted = known == LowTrust.Restricted)
+            else -> ChatCommand.Monitor(login, restricted = status == LowTrust.Restricted)
+        }
+        val outcome = runCommand(channel, command)
+        scope.launch(worker) { if (outcome.await().worked) suspicious.onChanged(channel, login, status) }
+        return outcome
+    }
+
+    /** A restricted chatter's message, which only EventSub brings; hidden like any other by the mute list and rules. */
+    private fun addWithheld(item: ChatItem) {
+        val current = filters
+        if (current.hides(item)) return
+        val shown = current.rules.apply(item) ?: return
+        incoming.rememberChatter(shown.channel, shown)
+        buffers.add(shown)
+        if (!windows.isWatching(shown.channel)) buffers.countUnread(shown.channel)
+    }
+
+    /**
      * Lets a held message into the chat or denies it. If Twitch did not take it, the chat says why and
      * the message is offered again.
      */
@@ -530,6 +564,7 @@ class ChatRepository(
         pins.clear()
         rewards.clear()
         autoMod.clear()
+        suspicious.clear()
         modLog.clear()
         ownHolds.clear()
         channelChanges.clear()
@@ -587,6 +622,7 @@ class ChatRepository(
             sharedChats.forget(ch)
             pins.forget(ch)
             autoMod.forget(ch)
+            suspicious.forget(ch)
             channelChanges.forget(ch)
             loadedChannels.remove(ch)
             held.remove(ch)
@@ -850,6 +886,10 @@ class ChatRepository(
                 rooms.channelOf(event.channelId)?.let { ownHolds.onHeld(it, event.messageId, event.text, login) }
             }
             is EventSubEvent.OwnMessageResolved -> rooms.channelOf(event.channelId)?.let { ownHolds.onResolved(it, event.messageId, event.status) }
+            is EventSubEvent.SuspiciousMessage -> rooms.channelOf(event.channelId)?.takeIf { it in rooms.moderated.value }
+                ?.let { suspicious.onMessage(it, event) }
+            is EventSubEvent.LowTrustChanged -> rooms.channelOf(event.channelId)?.takeIf { it in rooms.moderated.value }
+                ?.let { suspicious.onChanged(it, event.login, event.status) }
             is EventSubEvent.ChannelUpdated -> rooms.channelOf(event.channelId)?.let { channel ->
                 val change = channelChanges.changed(channel, event.title, event.category) ?: return@let
                 change.title?.let { system(channel, context.getString(R.string.channel_new_title, it)) }

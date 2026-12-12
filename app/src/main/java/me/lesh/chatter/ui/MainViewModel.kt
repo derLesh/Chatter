@@ -35,6 +35,7 @@ import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.chat.ChatCommand
 import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.LowTrust
 import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ChatModes
@@ -201,6 +202,15 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     fun resolveHeld(held: HeldMessage, allow: Boolean) {
         c.chat.resolveHeld(held, allow)
+    }
+
+    /** Monitored and restricted chatters where the user moderates, per channel by lowercase login. */
+    val suspiciousChatters = c.chat.suspicious.flagged
+
+    /** Sets the author of [item] to monitored or restricted, or back; the chat says whether it worked. */
+    fun setLowTrust(item: ChatItem, status: LowTrust) {
+        val login = item.login ?: return
+        c.chat.setLowTrust(item.channel, login, status)
     }
     /** Shared Chat partners of every channel currently sharing its chat. */
     val sharedChats = c.chat.sharedChats.sessions

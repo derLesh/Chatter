@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -53,7 +54,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -109,6 +114,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.R
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.LowTrust
+import me.lesh.chatter.chat.Suspicion
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.ui.IconTab
@@ -149,13 +156,16 @@ private val NEW_ACCOUNT = Duration.ofDays(7)
  * left out. [note] is the user's private note on the author, empty if there is none. Tapping a
  * badge offers to hide its kind, or to show it again; [onBadgeHidden] receives the choice. A
  * message tapped in the history goes to [onOpenMessage], which opens the card on it. The tapped
- * message's text can be selected and copied in part.
+ * message's text can be selected and copied in part. A mod sees why Twitch flags the author,
+ * [suspicion], and sets them to monitored or restricted on the moderate tab through [onLowTrust].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserCardSheet(
     item: ChatItem,
     canModerate: Boolean,
+    /** Null when neither Twitch nor a mod flagged the author since the start. */
+    suspicion: Suspicion?,
     guest: Boolean,
     style: ChatStyle,
     imageLoader: ImageLoader,
@@ -185,6 +195,7 @@ fun UserCardSheet(
     /** Seconds, from [TIMEOUTS] or typed in [TimeoutSheet]; the reason is null when none was given. */
     onTimeout: (seconds: Int, reason: String?) -> Unit,
     onBan: (reason: String?) -> Unit,
+    onLowTrust: (LowTrust) -> Unit,
     onDismiss: () -> Unit,
 ) {
     // Keyed by the author, not the message: opening another of their messages from the history
@@ -328,6 +339,7 @@ fun UserCardSheet(
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
                 )
             }
+            if (canModerateAuthor && suspicion != null) SuspicionRow(suspicion)
             if (!item.isOwn) NoteRow(note, onNote)
 
             val tabs = if (canModerateAuthor) CardTab.entries else CardTab.entries - CardTab.Moderate
@@ -363,6 +375,8 @@ fun UserCardSheet(
                         onCustomTimeout = { askingTimeout = true },
                         onBan = { onBan(null); onDismiss() },
                         onBanWithReason = { askingBan = true },
+                        lowTrust = suspicion?.status,
+                        onLowTrust = onLowTrust,
                         // Scrolls where the window is too low for the whole tab, e.g. in split screen;
                         // the size is the content's, measured inside the scroll.
                         modifier = Modifier
@@ -455,7 +469,8 @@ fun UserCardSheet(
  * heading of their own, one tap each, and a + for a length and reason of one's own; then deleting
  * the message and banning, the ban in the error colours. Ban is a split button: the large part bans
  * at once, the pen beside it asks for a reason first. The heading sits close to the lengths and
- * apart from the rest, so they read as the timeout's.
+ * apart from the rest, so they read as the timeout's. Below them, with [onLowTrust], whether the
+ * author is monitored or restricted, [lowTrust], null where that is not known.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -468,6 +483,8 @@ internal fun ModeratePage(
     onBan: () -> Unit,
     onBanWithReason: () -> Unit,
     modifier: Modifier = Modifier,
+    lowTrust: LowTrust? = null,
+    onLowTrust: ((LowTrust) -> Unit)? = null,
 ) {
     Column(modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)) {
         message()
@@ -547,6 +564,78 @@ internal fun ModeratePage(
                     )
                 }
             }
+        }
+        if (onLowTrust != null) LowTrustChoice(lowTrust, onLowTrust)
+    }
+}
+
+/** The choice between off, monitored and restricted, with a line on what the chosen one does. */
+@Composable
+private fun LowTrustChoice(status: LowTrust?, onPick: (LowTrust) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 24.dp)) {
+        Icon(
+            ImageVector.vectorResource(R.drawable.ic_visibility),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.low_trust_title), style = MaterialTheme.typography.titleMedium)
+    }
+    val choices = listOf(
+        LowTrust.Off to R.string.low_trust_off,
+        LowTrust.Monitored to R.string.low_trust_monitor,
+        LowTrust.Restricted to R.string.low_trust_restrict,
+    )
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        choices.forEachIndexed { i, (choice, label) ->
+            SegmentedButton(
+                selected = status == choice,
+                onClick = { if (status != choice) onPick(choice) },
+                shape = SegmentedButtonDefaults.itemShape(i, choices.size),
+                // "Einschränken" takes a third of a 360 dp phone's row; the check mark would cut it.
+                icon = {},
+            ) {
+                // One word each, so a label that does not fit shrinks rather than breaks.
+                val size = LocalTextStyle.current.fontSize
+                Text(
+                    stringResource(label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = size * 0.6f, maxFontSize = size),
+                )
+            }
+        }
+    }
+    val hint = when (status) {
+        LowTrust.Monitored -> R.string.low_trust_monitor_hint
+        LowTrust.Restricted -> R.string.low_trust_restrict_hint
+        else -> null
+    }
+    if (hint != null) {
+        Text(
+            stringResource(hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+        )
+    }
+}
+
+/** Why Twitch or a mod flagged the author, below the name, where a mod sees it before anything else. */
+@Composable
+private fun SuspicionRow(suspicion: Suspicion) {
+    val reasons = suspicionReasons(suspicion).ifEmpty { return }
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Icon(ImageVector.vectorResource(R.drawable.ic_visibility), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(reasons, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

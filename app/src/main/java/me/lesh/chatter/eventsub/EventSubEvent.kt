@@ -1,5 +1,8 @@
 package me.lesh.chatter.eventsub
 
+import me.lesh.chatter.chat.BanEvasion
+import me.lesh.chatter.chat.LowTrust
+import me.lesh.chatter.chat.Suspicion
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixFragment
 import kotlinx.serialization.json.JsonArray
@@ -53,6 +56,24 @@ sealed interface EventSubEvent {
         val moderator: String,
         val action: ModAction,
     ) : EventSubEvent
+
+    /**
+     * A message from a monitored or restricted chatter, where the user moderates. A restricted
+     * chatter's messages reach the mods this way only; IRC never carries them.
+     */
+    data class SuspiciousMessage(
+        override val channelId: String,
+        val messageId: String,
+        val userId: String,
+        val login: String,
+        val displayName: String,
+        val text: String,
+        val fragments: List<HelixFragment>,
+        val suspicion: Suspicion,
+    ) : EventSubEvent
+
+    /** A mod set a chatter to monitored or restricted, or back. Twitch's own flags do not come this way. */
+    data class LowTrustChanged(override val channelId: String, val login: String, val status: LowTrust) : EventSubEvent
 }
 
 /** Why AutoMod held a message. */
@@ -128,6 +149,12 @@ internal sealed interface EventSubFrame {
                     val moderator = e.str("moderator_user_name")?.ifEmpty { null } ?: e.str("moderator_user_login") ?: return null
                     EventSubEvent.Moderation(channelId, moderator, action)
                 }
+                "channel.suspicious_user.message" -> suspiciousMessage(channelId, e)
+                "channel.suspicious_user.update" -> {
+                    val login = e.str("user_login") ?: return null
+                    val status = lowTrust(e.str("low_trust_status")) ?: return null
+                    EventSubEvent.LowTrustChanged(channelId, login, status)
+                }
                 else -> null
             }
         }
@@ -152,6 +179,40 @@ internal sealed interface EventSubFrame {
                 reason = reason,
                 heldAt = time(e.str("held_at")) ?: System.currentTimeMillis(),
             )
+        }
+
+        private fun suspiciousMessage(channelId: String, e: JsonObject): EventSubEvent.SuspiciousMessage? {
+            val message = e.obj("message") ?: return null
+            val login = e.str("user_login") ?: return null
+            val types = (e["types"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+            val banEvasion = when (e.str("ban_evasion_evaluation")) {
+                "likely" -> BanEvasion.Likely
+                "possible" -> BanEvasion.Possible
+                else -> null
+            }
+            return EventSubEvent.SuspiciousMessage(
+                channelId = channelId,
+                messageId = message.str("message_id") ?: return null,
+                userId = e.str("user_id").orEmpty(),
+                login = login,
+                displayName = e.str("user_name")?.ifEmpty { null } ?: login,
+                text = message.str("text").orEmpty(),
+                fragments = fragments(message),
+                suspicion = Suspicion(
+                    // Twitch sends these for monitored and restricted chatters only.
+                    status = lowTrust(e.str("low_trust_status")) ?: LowTrust.Monitored,
+                    banEvasion = banEvasion,
+                    sharedBans = (e["shared_ban_channel_ids"] as? JsonArray)?.size ?: 0,
+                    markedByMod = "manually_added" in types,
+                ),
+            )
+        }
+
+        private fun lowTrust(status: String?): LowTrust? = when (status) {
+            "active_monitoring" -> LowTrust.Monitored
+            "restricted" -> LowTrust.Restricted
+            "no_treatment" -> LowTrust.Off
+            else -> null
         }
 
         private fun holdStatus(status: String?): HoldStatus? = when (status) {

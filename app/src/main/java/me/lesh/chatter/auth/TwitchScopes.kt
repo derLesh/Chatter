@@ -26,6 +26,9 @@ object TwitchScopes {
         "moderator:manage:announcements", "moderator:manage:shoutouts",
         // /shield, and /monitor and /restrict for suspicious chatters.
         "moderator:manage:shield_mode", "moderator:manage:suspicious_users",
+        // The marks on monitored and restricted chatters' messages, over EventSub, which does not
+        // take the manage scope above for it.
+        "moderator:read:suspicious_users",
         // /mod, /vip, /mods, /vips and /raid in the user's own channel.
         "channel:manage:moderators", "channel:manage:vips", "channel:manage:raids",
         // /commercial in the user's own channel.

@@ -60,6 +60,8 @@ class IncomingMessages(
     private val threads: FollowedThreads = FollowedThreads(),
     /** Where the user moderates, timeouts, bans, clears and deletions go through it; see [ModLog]. */
     private val modLog: ModLog? = null,
+    /** Puts the marks EventSub sent ahead onto the messages; see [SuspiciousChatters]. */
+    private val suspicious: SuspiciousChatters? = null,
     private val moderates: (channel: String) -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -226,7 +228,8 @@ class IncomingMessages(
         }
         if (current.hides(built)) return
         built.rewardId?.let { onReward(it, rooms.id(channel)) }
-        val item = rules.apply(built)?.let { followThread(it, self) } ?: return
+        val marked = suspicious?.marked(built) ?: built
+        val item = rules.apply(marked)?.let { followThread(it, self) } ?: return
         rememberChatter(channel, item)
         buffers.add(item)
         // Live messages only; the history was received long ago.

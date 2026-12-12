@@ -215,6 +215,23 @@ fun MessageRow(
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             },
     ) {
+        item.suspicion?.let { suspicion ->
+            val labelSize = (style.fontSize - 2).sp
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(
+                    ImageVector.vectorResource(R.drawable.ic_visibility),
+                    contentDescription = null,
+                    tint = rowStyle.warning,
+                    modifier = Modifier.size(with(LocalDensity.current) { labelSize.toDp() }),
+                )
+                Text(
+                    text = suspicionMark(suspicion),
+                    color = rowStyle.warning,
+                    fontSize = labelSize,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
         if (firstMessage) {
             val labelSize = (style.fontSize - 2).sp
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -346,6 +363,8 @@ internal fun ChatStyle.rowBackground(item: ChatItem): Color {
         // A rule's own color beats the mention color.
         item.highlight != null -> Color(item.highlight).copy(alpha = HIGHLIGHT_ALPHA)
         item.isMention -> mentionBackground
+        // Above the paid highlights: a mod has to see it whatever else the message is.
+        item.suspicion != null -> suspiciousBackground
         item.powerUp == PowerUp.Highlighted && SpecialMessage.Highlighted in specialMessages -> highlightedBackground
         firstMessage -> firstMessageBackground
         // Cheers stand out a little, like subs.
