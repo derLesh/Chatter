@@ -78,6 +78,7 @@ import kotlinx.coroutines.delay
 import me.lesh.chatter.R
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.NamePaint
+import me.lesh.chatter.chat.AutoModHold
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.LinkText
 import me.lesh.chatter.chat.MessageKind
@@ -121,9 +122,9 @@ private const val IMAGE_LOADING_HINT_DELAY_MS = 300L
 
 /**
  * How a message was touched; the screen decides what each does. [Thread] is a tap on the reply
- * line.
+ * line; [Allow] and [Deny] are the buttons under a message AutoMod holds.
  */
-enum class MessageGesture { Tap, NameTap, Hold, Thread }
+enum class MessageGesture { Tap, NameTap, Hold, Thread, Allow, Deny }
 
 /**
  * One message. [onGesture] receives taps, holds and name taps; without it the row is display only,
@@ -184,6 +185,9 @@ fun MessageRow(
     val firstMessage = item.isFirstMessage && SpecialMessage.FirstMessage in style.specialMessages
     val background = style.rowBackground(item)
     val deletedLook = style.deletedMessages.lookOf(item)
+    val hold = item.autoMod
+    // Allowed, it arrives in the chat on its own, so its held copy keeps only the mark.
+    val bodyShown = hold?.state != AutoModHold.State.Allowed
     // Pictures and posts show as their link until they have loaded.
     val attachmentStyle = remember(rowStyle, deletedLook) { rowStyle.withLinksFor(deletedLook) }
 
@@ -207,6 +211,7 @@ fun MessageRow(
             // and emotes never overlap, so the result looks the same.
             .graphicsLayer {
                 alpha = when {
+                    hold?.undecided == false -> DELETED_ALPHA
                     deletedLook == DeletedMessages.StruckThrough -> STRUCK_THROUGH_ALPHA
                     item.historical -> if (style.dark) HISTORICAL_ALPHA else HISTORICAL_ALPHA_LIGHT
                     deletedLook != null -> DELETED_ALPHA
@@ -215,6 +220,7 @@ fun MessageRow(
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             },
     ) {
+        hold?.let { AutoModMark(it, style, rowStyle) }
         item.suspicion?.let { suspicion ->
             val labelSize = (style.fontSize - 2).sp
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -311,7 +317,7 @@ fun MessageRow(
                 fontWeight = FontWeight.Medium,
             )
         }
-        if (built.text.isNotEmpty()) {
+        if (built.text.isNotEmpty() && bodyShown) {
             val paint = item.paint?.takeIf { style.paints && built.nameRange != null }
             val uriHandler = LocalUriHandler.current
             val textLayout = remember { TextLayoutHolder() }
@@ -329,7 +335,7 @@ fun MessageRow(
                 PaintedLine(built, paint, inlineContent, rowStyle, lineHeight, imageLoader, linkTaps, onTextLayout = { textLayout.result = it })
             }
         }
-        if (built.images.isNotEmpty() || built.gifs.isNotEmpty()) {
+        if ((built.images.isNotEmpty() || built.gifs.isNotEmpty()) && bodyShown) {
             // Side by side while they fit; two pictures in a message usually belong together.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(IMAGE_GAP),
@@ -341,7 +347,10 @@ fun MessageRow(
                 built.gifs.forEach { gif -> LinkedImage(gif.url, attachmentStyle, imageLoader, alone, title = gif.title) }
             }
         }
-        style.postCard?.let { card -> built.posts.forEach { PostCard(it, card, attachmentStyle, imageLoader, item.channel, item.sourceRoomId) } }
+        style.postCard?.takeIf { bodyShown }?.let { card -> built.posts.forEach { PostCard(it, card, attachmentStyle, imageLoader, item.channel, item.sourceRoomId) } }
+        if (hold?.open == true && onGesture != null) {
+            AutoModButtons { allow -> onGesture(item, if (allow) MessageGesture.Allow else MessageGesture.Deny) }
+        }
     }
 }
 
@@ -363,8 +372,9 @@ internal fun ChatStyle.rowBackground(item: ChatItem): Color {
         // A rule's own color beats the mention color.
         item.highlight != null -> Color(item.highlight).copy(alpha = HIGHLIGHT_ALPHA)
         item.isMention -> mentionBackground
-        // Above the paid highlights: a mod has to see it whatever else the message is.
-        item.suspicion != null -> suspiciousBackground
+        // Above the paid highlights: a mod has to see it whatever else the message is. A message
+        // AutoMod holds takes the same red until someone decided.
+        item.suspicion != null || item.autoMod?.undecided == true -> suspiciousBackground
         item.powerUp == PowerUp.Highlighted && SpecialMessage.Highlighted in specialMessages -> highlightedBackground
         firstMessage -> firstMessageBackground
         // Cheers stand out a little, like subs.

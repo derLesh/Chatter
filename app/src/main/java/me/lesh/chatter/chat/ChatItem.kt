@@ -213,8 +213,10 @@ data class ChatItem(
     val rewardId: String? = null,
     /** Streams in a row of a watch streak notice; Twitch's own text is English only. */
     val watchStreak: Int? = null,
+    /** Set on a message AutoMod holds back, shown to the mods deciding on it; see [AutoModHolds]. */
+    val autoMod: AutoModHold? = null,
 ) {
-    val canReply: Boolean get() = kind == MessageKind.Chat || kind == MessageKind.Action
+    val canReply: Boolean get() = (kind == MessageKind.Chat || kind == MessageKind.Action) && autoMod == null
 
     val segments: List<Segment> get() = body.segments
     val badges: List<Badge> get() = body.badges
