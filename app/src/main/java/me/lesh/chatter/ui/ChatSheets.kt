@@ -89,6 +89,7 @@ fun ChatSheets(
     val scope = rememberCoroutineScope()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val modChannels by vm.modChannels.collectAsStateWithLifecycle()
+    val suspiciousChatters by vm.suspiciousChatters.collectAsStateWithLifecycle()
     val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
     val notes by vm.notes.collectAsStateWithLifecycle()
@@ -98,6 +99,8 @@ fun ChatSheets(
         UserCardSheet(
             item = item,
             canModerate = item.channel in modChannels,
+            // What Twitch said since the message, e.g. a mod restricted them meanwhile.
+            suspicion = item.login?.let { suspiciousChatters[item.channel]?.get(it.lowercase()) } ?: item.suspicion,
             guest = guest,
             style = if (settings.userCardAttachments) style else style.withoutAttachments(),
             imageLoader = loader,
@@ -124,6 +127,7 @@ fun ChatSheets(
             onSave = { keep -> if (keep) vm.saveMessage(item) else vm.unsaveMessage(item.id) },
             onTimeout = { seconds, reason -> vm.timeoutUser(item, seconds, reason) },
             onBan = { reason -> vm.banUser(item, reason) },
+            onLowTrust = { vm.setLowTrust(item, it) },
             onDismiss = { sheets.actionItem = null },
         )
     }

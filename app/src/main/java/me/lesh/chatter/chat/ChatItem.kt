@@ -186,6 +186,8 @@ data class ChatItem(
     val highlight: Int? = null,
     /** Twitch's `first-msg`: the user's first message in this channel ever. */
     val isFirstMessage: Boolean = false,
+    /** Why the sender is flagged, where the user moderates; see [SuspiciousChatters]. */
+    val suspicion: Suspicion? = null,
     val isOwn: Boolean = false,
     val reply: ReplyInfo? = null,
     val deleted: Boolean = false,

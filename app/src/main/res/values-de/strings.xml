@@ -496,6 +496,12 @@
     <string name="user_card_delete">Löschen</string>
     <string name="timeout_custom">Eigene Dauer</string>
     <string name="ban_with_reason">Bannen mit Grund</string>
+    <string name="low_trust_title">Überwachung</string>
+    <string name="low_trust_off">Aus</string>
+    <string name="low_trust_monitor">Überwachen</string>
+    <string name="low_trust_restrict">Einschränken</string>
+    <string name="low_trust_monitor_hint">Mods sehen eine Markierung an den Nachrichten.</string>
+    <string name="low_trust_restrict_hint">Nur Mods sehen die Nachrichten.</string>
     <string name="timeout_sheet_title">Timeout für %1$s</string>
     <string name="timeout_length_label">Dauer</string>
     <string name="timeout_length_hint">z. B. 30 (Minuten), 2h oder 3d. Bis zu 2 Wochen</string>
@@ -1051,6 +1057,15 @@
     <string name="name_colors_rgb_loop">RGB Loop</string>
 
     <string name="first_message">Erste Nachricht</string>
+    <string name="suspicion_monitored">Überwacht</string>
+    <string name="suspicion_restricted">Eingeschränkt</string>
+    <string name="suspicion_likely_evader">Umgeht wohl einen Bann</string>
+    <string name="suspicion_possible_evader">Umgeht vielleicht einen Bann</string>
+    <string name="suspicion_by_mod">Von einem Mod gesetzt</string>
+    <plurals name="suspicion_shared_bans">
+        <item quantity="one">In %d Kanal gebannt, der Banns teilt</item>
+        <item quantity="other">In %d Kanälen gebannt, die Banns teilen</item>
+    </plurals>
     <string name="reward_redeemed">Hat eine Belohnung eingelöst</string>
     <string name="reward_redeemed_named">Hat „%1$s“ eingelöst</string>
     <string name="message_effect">Mit Effekt gesendet</string>

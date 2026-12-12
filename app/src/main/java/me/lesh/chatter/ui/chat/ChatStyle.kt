@@ -48,6 +48,10 @@ data class ChatStyle(
     val noticeBackground: Color,
     val firstMessageBackground: Color,
     val accent: Color,
+    /** The mark on a monitored or restricted chatter's message. */
+    val warning: Color = Color.Unspecified,
+    /** Background of a monitored or restricted chatter's message. */
+    val suspiciousBackground: Color = Color.Transparent,
     /** How name colors are adjusted for readability. */
     val nameColors: NameColorPalette,
     /** Nicknames by lowercase login. */
@@ -193,6 +197,9 @@ fun rememberChatStyle(
             noticeBackground = if (dark) colors.primaryContainer.copy(alpha = 0.35f) else colors.primary.copy(alpha = 0.16f),
             firstMessageBackground = colors.tertiary.copy(alpha = 0.18f),
             accent = colors.primary,
+            warning = colors.error,
+            // The pale error color of a dark theme only greys the row; its deep red container reads as red.
+            suspiciousBackground = if (dark) colors.errorContainer.copy(alpha = 0.4f) else colors.error.copy(alpha = 0.14f),
             nameColors = settings.nameColors,
             nicknames = nicknames,
             nameStyle = settings.nameStyle,
@@ -241,5 +248,6 @@ fun ChatStyle.forRow(item: ChatItem): ChatStyle {
         textBackground = behind,
         linkColor = chatColor(linkColor.toArgb(), dark = false, background = behind),
         accent = chatColor(accent.toArgb(), dark = false, background = behind),
+        warning = if (warning.isUnspecified) warning else chatColor(warning.toArgb(), dark = false, background = behind),
     )
 }

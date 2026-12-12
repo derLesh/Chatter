@@ -60,4 +60,15 @@ class EventSubPlanTest {
         assertEquals((1..EventSubPlan.MAX_TITLE_CHANNELS).map { it.toString() }, updates.map { it.condition["broadcaster_user_id"] })
         assertTrue(updates.all { it.type == "channel.update" })
     }
+
+    @Test
+    fun aModHearsOfSuspiciousChattersWhereTheLoginAllowsIt() {
+        val subs = EventSubPlan.subscriptions("me", scopes = null, moderated = listOf("10"))
+        assertEquals(
+            listOf("channel.suspicious_user.message", "channel.suspicious_user.update"),
+            subs.filter { it.type.startsWith("channel.suspicious_user.") }.map { it.type },
+        )
+        val without = EventSubPlan.subscriptions("me", scopes = setOf("moderator:manage:suspicious_users"), moderated = listOf("10"))
+        assertTrue(without.none { it.type.startsWith("channel.suspicious_user.") })
+    }
 }

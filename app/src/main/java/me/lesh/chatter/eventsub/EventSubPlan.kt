@@ -21,6 +21,7 @@ object EventSubPlan {
         fun allows(scope: String) = TwitchScopes.allows(scopes, scope)
         val autoMod = allows(AUTOMOD_SCOPE)
         val modLog = readsModeration(scopes)
+        val suspicious = allows(SUSPICIOUS_SCOPE)
         return buildList {
             for (channelId in moderated) {
                 val asMod = mapOf("broadcaster_user_id" to channelId, "moderator_user_id" to userId)
@@ -29,6 +30,10 @@ object EventSubPlan {
                     add(EventSubSubscription("automod.message.update", "2", asMod))
                 }
                 if (modLog) add(EventSubSubscription("channel.moderate", "2", asMod))
+                if (suspicious) {
+                    add(EventSubSubscription("channel.suspicious_user.message", "1", asMod))
+                    add(EventSubSubscription("channel.suspicious_user.update", "1", asMod))
+                }
             }
             // AutoMod never holds a mod's message. Only channels the user looked at: they are the
             // ones written in, and every new session subscribes again.
@@ -49,6 +54,9 @@ object EventSubPlan {
     }
 
     const val AUTOMOD_SCOPE = "moderator:manage:automod"
+
+    /** Twitch refuses the manage scope here, though it covers reading elsewhere. */
+    private const val SUSPICIOUS_SCOPE = "moderator:read:suspicious_users"
     private const val CHAT_SCOPE = "user:read:chat"
 
     /** How many of the channels looked at hear of the user's held messages. */

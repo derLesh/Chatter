@@ -500,6 +500,12 @@
     <string name="user_card_delete">Delete</string>
     <string name="timeout_custom">Own length</string>
     <string name="ban_with_reason">Ban with a reason</string>
+    <string name="low_trust_title">Monitoring</string>
+    <string name="low_trust_off">Off</string>
+    <string name="low_trust_monitor">Monitor</string>
+    <string name="low_trust_restrict">Restrict</string>
+    <string name="low_trust_monitor_hint">Mods see a mark on their messages.</string>
+    <string name="low_trust_restrict_hint">Only mods see their messages.</string>
     <string name="timeout_sheet_title">Time out %1$s</string>
     <string name="timeout_length_label">Length</string>
     <string name="timeout_length_hint">e.g. 30 (minutes), 2h or 3d. Up to 2 weeks</string>
@@ -1068,6 +1074,15 @@
     <string name="name_colors_rgb_loop">RGB Loop</string>
 
     <string name="first_message">First message</string>
+    <string name="suspicion_monitored">Monitored</string>
+    <string name="suspicion_restricted">Restricted</string>
+    <string name="suspicion_likely_evader">Likely ban evader</string>
+    <string name="suspicion_possible_evader">Possible ban evader</string>
+    <string name="suspicion_by_mod">Set by a mod</string>
+    <plurals name="suspicion_shared_bans">
+        <item quantity="one">Banned in %d channel that shares bans</item>
+        <item quantity="other">Banned in %d channels that share bans</item>
+    </plurals>
     <string name="reward_redeemed">Redeemed a reward</string>
     <string name="reward_redeemed_named">Redeemed %1$s</string>
     <string name="message_effect">Sent with an effect</string>

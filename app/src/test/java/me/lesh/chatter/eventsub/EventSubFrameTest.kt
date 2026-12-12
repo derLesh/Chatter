@@ -1,5 +1,8 @@
 package me.lesh.chatter.eventsub
 
+import me.lesh.chatter.chat.BanEvasion
+import me.lesh.chatter.chat.LowTrust
+import me.lesh.chatter.chat.Suspicion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -195,5 +198,56 @@ class EventSubFrameTest {
                 """{"broadcaster_user_id":"1","title":"Ranked grind","language":"en","category_id":"516575","category_name":"Valorant","content_classification_labels":[]}""",
             ).event,
         )
+    }
+
+    @Test
+    fun aSuspiciousMessageSaysWhyTwitchFlagsTheChatter() {
+        val event = notification(
+            "channel.suspicious_user.message",
+            """
+            {"broadcaster_user_id":"1337","broadcaster_user_name":"Streamer","broadcaster_user_login":"streamer",
+             "user_id":"42","user_name":"NewAccount","user_login":"newaccount",
+             "low_trust_status":"restricted","shared_ban_channel_ids":["100","200"],
+             "types":["ban_evader","banned_in_shared_channel"],"ban_evasion_evaluation":"likely",
+             "message":{"message_id":"msg-1","text":"hi Kappa","fragments":[
+               {"type":"text","text":"hi ","cheermote":null,"emote":null},
+               {"type":"emote","text":"Kappa","cheermote":null,"emote":{"id":"25","emote_set_id":"0"}}]}}
+            """,
+        ).event as EventSubEvent.SuspiciousMessage
+        assertEquals("1337", event.channelId)
+        assertEquals("msg-1", event.messageId)
+        assertEquals("newaccount", event.login)
+        assertEquals("NewAccount", event.displayName)
+        assertEquals("hi Kappa", event.text)
+        assertEquals("25", event.fragments[1].emote?.id)
+        assertEquals(Suspicion(LowTrust.Restricted, BanEvasion.Likely, sharedBans = 2, markedByMod = false), event.suspicion)
+    }
+
+    @Test
+    fun aMonitoredChatterAddedByAModWithoutSharedBans() {
+        val event = notification(
+            "channel.suspicious_user.message",
+            """
+            {"broadcaster_user_id":"1337","user_id":"42","user_name":"Viewer","user_login":"viewer",
+             "low_trust_status":"active_monitoring","shared_ban_channel_ids":null,"types":["manually_added"],
+             "ban_evasion_evaluation":"unknown","message":{"message_id":"msg-2","text":"hello","fragments":[]}}
+            """,
+        ).event as EventSubEvent.SuspiciousMessage
+        assertEquals(Suspicion(LowTrust.Monitored, banEvasion = null, sharedBans = 0, markedByMod = true), event.suspicion)
+    }
+
+    @Test
+    fun aStatusChangeAndItsRemoval() {
+        fun update(status: String) = notification(
+            "channel.suspicious_user.update",
+            """
+            {"broadcaster_user_id":"1337","moderator_user_id":"7","moderator_user_name":"Mod","moderator_user_login":"mod",
+             "user_id":"42","user_name":"Viewer","user_login":"viewer","low_trust_status":"$status"}
+            """,
+        ).event
+        assertEquals(EventSubEvent.LowTrustChanged("1337", "viewer", LowTrust.Monitored), update("active_monitoring"))
+        assertEquals(EventSubEvent.LowTrustChanged("1337", "viewer", LowTrust.Restricted), update("restricted"))
+        assertEquals(EventSubEvent.LowTrustChanged("1337", "viewer", LowTrust.Off), update("no_treatment"))
+        assertNull(update("something_new"))
     }
 }

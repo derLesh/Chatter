@@ -8,15 +8,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
+import me.lesh.chatter.chat.BanEvasion
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.LowTrust
 import me.lesh.chatter.chat.MessageBody
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Segment
+import me.lesh.chatter.chat.Suspicion
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 
-/* The user card's moderate tab, with the message it is about, as a mod sees it. */
+/*
+ * The user card's moderate tab, with the message it is about, as a mod sees it: a monitored chatter
+ * Twitch takes for a ban evader, and one whose status is not known.
+ */
 
 private val tapped = ChatItem(
     id = "1",
@@ -27,10 +33,12 @@ private val tapped = ChatItem(
     displayName = "Northlight",
     color = 0xFFFF7F50.toInt(),
     body = MessageBody.of(listOf(Segment.Text("FOLLOW MY CHANNEL!!! follow follow follow, everyone come over"))),
+    suspicion = Suspicion(LowTrust.Monitored, BanEvasion.Likely),
 )
 
 private val tappedLong = tapped.copy(
     id = "2",
+    suspicion = null,
     body = MessageBody.of(
         listOf(
             Segment.Text(
@@ -56,6 +64,8 @@ private fun Moderate(dark: Boolean, item: ChatItem = tapped) {
                 onCustomTimeout = {},
                 onBan = {},
                 onBanWithReason = {},
+                lowTrust = item.suspicion?.status,
+                onLowTrust = {},
             )
         }
     }
