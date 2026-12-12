@@ -1,6 +1,10 @@
 package me.lesh.chatter.ui.chat
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
@@ -223,6 +227,10 @@ import androidx.compose.ui.geometry.Size
  *
  * [attachedLength] is what the message gets on top of the typed text, like a picture's link: it
  * counts towards Twitch's limit, and the message may go out without text.
+ *
+ * Without the chat [connected] the input stays usable and only the send button shows it, by a
+ * cloud: a message sent then waits for the connection, with a ring around the button while
+ * [sending]. The button pops once the connection is back, so the user sees they can send again.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -264,6 +272,8 @@ fun InputBar(
     tuckedHint: String? = null,
     onTuckedHint: (command: String?, forDraft: Int) -> Unit = { _, _ -> },
     draftShown: Int = 0,
+    connected: Boolean = true,
+    sending: Boolean = false,
 ) {
     val stripe = buildStripe && BuildStripe.offered
     val choosing = sendChannels.size > 1 && sendChannel != null
@@ -332,7 +342,7 @@ fun InputBar(
     val typed = value.text.isNotEmpty() || attachedLength > 0
     val waiting = sendLater?.waiting.orEmpty()
     val offersMenu = !typed || sendLater != null
-    // Offline the planned messages can still be dropped before they go out on reconnecting.
+    // Without a channel to write in, the planned messages can still be dropped.
     val menuUsable = enabled || waiting.isNotEmpty()
     val scope = rememberCoroutineScope()
     val panels = rememberInputPanels()
@@ -676,7 +686,18 @@ fun InputBar(
                 placeholder = placeholder,
                 leadingButtons = leadingButtons,
                 trailing = trailing,
-                sendButton = { SendButton(sendable, if (planning) 0 else waitLeft, planning, send) },
+                sendButton = {
+                    SendButton(
+                        canSend = sendable,
+                        waitLeft = if (planning) 0 else waitLeft,
+                        planning = planning,
+                        // A planned message goes out on its own later, connected or not.
+                        connected = connected || planning,
+                        waitingForConnection = sending && !connected,
+                        typed = typed,
+                        onSend = send,
+                    )
+                },
                 stripe = stripe,
                 outlined = planning,
                 modifier = Modifier
@@ -930,38 +951,102 @@ private fun InputField(
 /**
  * Filled once there is something to send, and squarer while pressed (Expressive). While [planning]
  * it shows the clock of sending later.
+ *
+ * Without the chat [connected] it stays usable but quiet, with a cloud, and a ring runs around it
+ * while a message is [waitingForConnection]. When the connection is back it fills again with a
+ * pop, and with something [typed] the phone ticks too: the moment the user can send again.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SendButton(canSend: Boolean, waitLeft: Int, planning: Boolean, onSend: () -> Unit, modifier: Modifier = Modifier) {
-    FilledIconButton(
-        onClick = onSend,
-        shapes = IconButtonDefaults.shapes(),
-        enabled = canSend,
-        // Spelled out: the defaults drew the arrow too faint to make out on the filled
-        // button, and the empty one should look like the plain button it replaces.
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = Color.Transparent,
-            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        modifier = modifier,
+private fun SendButton(
+    canSend: Boolean,
+    waitLeft: Int,
+    planning: Boolean,
+    connected: Boolean,
+    waitingForConnection: Boolean,
+    typed: Boolean,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        if (connected) colors.primary else colors.onSurface.copy(alpha = 0.12f),
+        label = "send button",
+    )
+    val contentColor by animateColorAsState(
+        if (connected) colors.onPrimary else colors.onSurfaceVariant,
+        label = "send icon",
+    )
+    val pop = remember { Animatable(1f) }
+    val haptics = LocalHapticFeedback.current
+    val hasTyped by rememberUpdatedState(typed)
+    val wasOffline = remember { booleanArrayOf(false) }
+    LaunchedEffect(connected) {
+        if (!connected) {
+            wasOffline[0] = true
+            return@LaunchedEffect
+        }
+        if (!wasOffline[0]) return@LaunchedEffect
+        wasOffline[0] = false
+        if (hasTyped) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        pop.animateTo(SEND_POP_SCALE, spring(stiffness = Spring.StiffnessMedium))
+        pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.graphicsLayer {
+            scaleX = pop.value
+            scaleY = pop.value
+        },
     ) {
-        if (waitLeft > 0) {
-            val wait = pluralStringResource(R.plurals.send_wait, waitLeft, waitLeft)
-            Text(
-                "$waitLeft",
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.semantics { contentDescription = wait },
+        FilledIconButton(
+            onClick = onSend,
+            shapes = IconButtonDefaults.shapes(),
+            enabled = canSend,
+            // Spelled out: the defaults drew the arrow too faint to make out on the filled
+            // button, and the empty one should look like the plain button it replaces.
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = containerColor,
+                contentColor = contentColor,
+                disabledContainerColor = Color.Transparent,
+                disabledContentColor = colors.onSurfaceVariant,
+            ),
+        ) {
+            when {
+                waitLeft > 0 -> {
+                    val wait = pluralStringResource(R.plurals.send_wait, waitLeft, waitLeft)
+                    Text(
+                        "$waitLeft",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.semantics { contentDescription = wait },
+                    )
+                }
+                planning -> Icon(painterResource(R.drawable.ic_schedule_send), contentDescription = stringResource(R.string.send_later))
+                waitingForConnection -> Icon(
+                    Icons.AutoMirrored.Filled.Send,
+                    contentDescription = stringResource(R.string.send_waiting_for_connection),
+                )
+                !connected -> Icon(
+                    painterResource(R.drawable.ic_cloud_off),
+                    contentDescription = stringResource(R.string.send_once_connected),
+                )
+                else -> Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.send))
+            }
+        }
+        if (waitingForConnection) {
+            CircularProgressIndicator(
+                color = colors.primary,
+                trackColor = Color.Transparent,
+                strokeWidth = 2.5.dp,
+                // On the button's edge: any wider and the field's rounded end cuts it off.
+                modifier = Modifier.size(40.dp),
             )
-        } else if (planning) {
-            Icon(painterResource(R.drawable.ic_schedule_send), contentDescription = stringResource(R.string.send_later))
-        } else {
-            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.send))
         }
     }
 }
+
+/** How far the send button grows when the connection is back, before it settles. */
+private const val SEND_POP_SCALE = 1.15f
 
 /** A combined chat's target channel as its picture, with the others a tap away. */
 @Composable

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -136,7 +137,10 @@ internal class Composer(
      * Pages with a message on its way, per account. A second tap there would send the same text
      * again; another account's draft on that page is a message of its own.
      */
-    private val sendingPages = HashSet<Pair<String?, String>>()
+    private val sendingPages = mutableStateSetOf<Pair<String?, String>>()
+
+    /** Whether the input on screen is on its way, e.g. waiting for the connection to come back. */
+    val sendingShown: Boolean get() = shownPage?.let { (account to it) in sendingPages } == true
 
     /**
      * When slow mode lets the user write again, per account and channel: it holds back only the

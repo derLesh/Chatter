@@ -568,7 +568,9 @@ private fun ChatInput(
     InputBar(
         value = vm.input,
         onValueChange = { activity.note(); vm.autocomplete.onInputChange(it) },
-        enabled = vm.sendChannel != null && connection == ConnectionState.Connected,
+        enabled = vm.sendChannel != null,
+        connected = connection == ConnectionState.Connected,
+        sending = vm.sendingShown,
         replyTo = vm.replyTo.takeIf { inThread || sheets.threadOf == null },
         suggestions = vm.autocomplete.suggestions,
         argumentHint = vm.autocomplete.argumentHint,

@@ -140,7 +140,9 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                 InputBar(
                     value = vm.input,
                     onValueChange = vm.autocomplete::onInputChange,
-                    enabled = connection == ConnectionState.Connected,
+                    enabled = true,
+                    connected = connection == ConnectionState.Connected,
+                    sending = vm.sendingShown,
                     replyTo = vm.replyTo,
                     suggestions = vm.autocomplete.suggestions,
                     argumentHint = vm.autocomplete.argumentHint,

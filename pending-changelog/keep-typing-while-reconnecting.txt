@@ -1,0 +1,1 @@
+minor: Keep typing while the chat reconnects, and a message sent meanwhile goes out once it is back

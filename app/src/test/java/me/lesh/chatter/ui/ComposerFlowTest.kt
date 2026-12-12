@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -247,6 +248,20 @@ class ComposerFlowTest {
         scope.runCurrent()
         assertEquals(0, outbox.sending.size)
         sending.finish()
+    }
+
+    /** The send button shows a message waiting, e.g. for the connection, on its own page only. */
+    @Test
+    fun aMessageOnItsWayShowsOnItsPageOnly() {
+        showChannel(Fixture.FORSEN)
+        type("hello")
+        val sending = send()
+        assertTrue(composer.sendingShown)
+        showChannel(Fixture.XQC)
+        assertFalse(composer.sendingShown)
+        showChannel(Fixture.FORSEN)
+        sending.finish()
+        assertFalse(composer.sendingShown)
     }
 
     @Test

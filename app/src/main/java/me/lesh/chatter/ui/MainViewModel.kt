@@ -51,6 +51,7 @@ import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.irc.awaitConnected
 import me.lesh.chatter.chat.WhisperResult
 import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.DeviceInfo
@@ -316,8 +317,12 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     private val composer = Composer(
         scope = viewModelScope,
         outbox = object : Outbox {
-            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) =
-                c.chat.send(channel, text, replyTo, sendId, account)
+            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult {
+                // A connection that drops for a moment should not cost the message: it waits, and
+                // the send button shows it waiting.
+                c.irc.state.awaitConnected(SEND_WAIT_MS)
+                return c.chat.send(channel, text, replyTo, sendId, account)
+            }
 
             override fun slowSeconds(channel: String) =
                 SendLimits.slowSeconds(roomStates.value[channel], roles.value[channel])
@@ -384,6 +389,8 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     val sendChannel: String? get() = composer.sendChannel
     /** When the user may write in [sendChannel] again; 0 if now. */
     val sendWaitUntil: Long get() = composer.sendWaitUntil
+    /** See [Composer.sendingShown]. */
+    val sendingShown: Boolean get() = composer.sendingShown
     /** See [Composer.draftShown]. */
     val draftShown: Int get() = composer.draftShown
     /** See [Composer.tuckedHint]. */
@@ -1601,6 +1608,12 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
         /** Enough to show what a rule finds in a busy chat, few enough to try on every keystroke. */
         const val RULE_TRY_MESSAGES = 300
+
+        /**
+         * How long a message sent while the chat reconnects waits for it. Long enough for a network
+         * change; a message much later than that may no longer fit the chat.
+         */
+        const val SEND_WAIT_MS = 15_000L
     }
 }
 
