@@ -497,6 +497,10 @@
     <string name="timeout_short_1h">1 Std.</string>
     <string name="timeout_short_1d">1 Tag</string>
     <string name="user_card_delete">Löschen</string>
+    <string name="user_card_timed_out">Stummgeschaltet, noch %1$s</string>
+    <string name="user_card_banned">Gebannt</string>
+    <string name="user_card_lift_timeout">Stummschaltung beenden</string>
+    <string name="user_card_unban">Entbannen</string>
     <string name="timeout_custom">Eigene Dauer</string>
     <string name="ban_with_reason">Bannen mit Grund</string>
     <string name="low_trust_title">Überwachung</string>

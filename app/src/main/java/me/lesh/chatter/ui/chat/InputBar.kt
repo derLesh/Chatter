@@ -1159,7 +1159,7 @@ private class OnTopOfAnchor : DropdownMenuPopupPositionProvider {
 
 /** A timeout's rest: "4:32", "1:04:32", or whole days for the long ones Twitch allows (up to 14). */
 @Composable
-private fun timeLeft(seconds: Long): String {
+internal fun timeLeft(seconds: Long): String {
     val hours = seconds / 3600
     val minutes = seconds / 60 % 60
     val secs = seconds % 60

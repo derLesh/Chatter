@@ -142,6 +142,9 @@ class ChatRepository(
     /** Monitored and restricted chatters where the user moderates; see [SuspiciousChatters]. */
     val suspicious = SuspiciousChatters(buffers, builder, addWithheld = ::addWithheld)
 
+    /** Who was timed out or banned where the user moderates; see [PenalizedChatters]. */
+    val penalized = PenalizedChatters()
+
     private val channelChanges = ChannelChanges { ch -> channelRepo.info.value[ch].let { it?.title.orEmpty() to it?.game.orEmpty() } }
 
     // --- state touched only on `worker` ---
@@ -189,6 +192,7 @@ class ChatRepository(
         threads = threads,
         modLog = modLog,
         suspicious = suspicious,
+        penalized = penalized,
         moderates = { it in rooms.moderated.value },
     )
 
@@ -209,6 +213,7 @@ class ChatRepository(
         incoming = incoming,
         buffers = buffers,
         modLog = modLog,
+        penalized = penalized,
         commands = commands,
         stats = stats,
         settings = settings,
@@ -311,6 +316,7 @@ class ChatRepository(
             rooms.moderated.collect {
                 autoMod.keepOnly(it)
                 suspicious.keepOnly(it)
+                penalized.keepOnly(it)
             }
         }
 
@@ -569,6 +575,7 @@ class ChatRepository(
         rewards.clear()
         autoMod.clear()
         suspicious.clear()
+        penalized.clear()
         modLog.clear()
         ownHolds.clear()
         channelChanges.clear()
@@ -627,6 +634,7 @@ class ChatRepository(
             pins.forget(ch)
             autoMod.forget(ch)
             suspicious.forget(ch)
+            penalized.forget(ch)
             channelChanges.forget(ch)
             loadedChannels.remove(ch)
             held.remove(ch)
@@ -883,8 +891,10 @@ class ChatRepository(
                 }
             }
             is EventSubEvent.AutoModResolved -> autoMod.onResolved(event)
-            is EventSubEvent.Moderation -> rooms.channelOf(event.channelId)?.takeIf { it in rooms.moderated.value }
-                ?.let { modLog.fromEventSub(it, event.moderator, event.action) }
+            is EventSubEvent.Moderation -> rooms.channelOf(event.channelId)?.takeIf { it in rooms.moderated.value }?.let {
+                modLog.fromEventSub(it, event.moderator, event.action)
+                penalized.onModAction(it, event.action)
+            }
             is EventSubEvent.OwnMessageHeld -> {
                 val login = auth.account?.login ?: return
                 rooms.channelOf(event.channelId)?.let { ownHolds.onHeld(it, event.messageId, event.text, login) }

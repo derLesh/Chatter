@@ -501,6 +501,10 @@
     <string name="timeout_short_1h">1 h</string>
     <string name="timeout_short_1d">1 day</string>
     <string name="user_card_delete">Delete</string>
+    <string name="user_card_timed_out">Timed out, %1$s left</string>
+    <string name="user_card_banned">Banned</string>
+    <string name="user_card_lift_timeout">End timeout</string>
+    <string name="user_card_unban">Unban</string>
     <string name="timeout_custom">Own length</string>
     <string name="ban_with_reason">Ban with a reason</string>
     <string name="low_trust_title">Monitoring</string>

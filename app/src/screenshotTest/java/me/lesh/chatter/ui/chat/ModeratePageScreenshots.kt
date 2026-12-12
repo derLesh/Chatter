@@ -13,6 +13,7 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.LowTrust
 import me.lesh.chatter.chat.MessageBody
 import me.lesh.chatter.chat.MessageKind
+import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.chat.Suspicion
 import me.lesh.chatter.settings.Settings
@@ -21,7 +22,7 @@ import me.lesh.chatter.ui.theme.ChatterTheme
 
 /*
  * The user card's moderate tab, with the message it is about, as a mod sees it: a monitored chatter
- * Twitch takes for a ban evader, and one whose status is not known.
+ * Twitch takes for a ban evader, one whose status is not known, and chatters seen timed out or banned.
  */
 
 private val tapped = ChatItem(
@@ -50,7 +51,7 @@ private val tappedLong = tapped.copy(
 )
 
 @Composable
-private fun Moderate(dark: Boolean, item: ChatItem = tapped) {
+private fun Moderate(dark: Boolean, item: ChatItem = tapped, penalty: Penalty? = null) {
     ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
         val context = LocalContext.current
         val imageLoader = remember { ImageLoader(context) }
@@ -64,6 +65,7 @@ private fun Moderate(dark: Boolean, item: ChatItem = tapped) {
                 onCustomTimeout = {},
                 onBan = {},
                 onBanWithReason = {},
+                penalty = penalty,
                 lowTrust = item.suspicion?.status,
                 onLowTrust = {},
             )
@@ -92,3 +94,16 @@ fun ModeratePageSmallLargeText() = Moderate(dark = false, item = tappedLong)
 @Preview(widthDp = 320, fontScale = 2f, locale = "de")
 @Composable
 fun ModeratePageNarrowLargestText() = Moderate(dark = false)
+
+/** Half a second over 8:12, so the countdown reads 8:13 if rendering starts within that half second. */
+private fun timedOut() = Penalty.TimedOut(System.currentTimeMillis() + 492_500)
+
+@PreviewTest
+@Preview(widthDp = 400)
+@Composable
+fun ModeratePageTimedOut() = Moderate(dark = false, penalty = timedOut())
+
+@PreviewTest
+@Preview(widthDp = 400, locale = "de")
+@Composable
+fun ModeratePageBannedDarkGerman() = Moderate(dark = true, penalty = Penalty.Banned)

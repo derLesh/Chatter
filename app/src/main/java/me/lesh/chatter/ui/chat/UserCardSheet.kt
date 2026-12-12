@@ -108,6 +108,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -115,6 +116,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.LowTrust
+import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.chat.Suspicion
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.settings.DeletedMessages
@@ -158,6 +160,8 @@ private val NEW_ACCOUNT = Duration.ofDays(7)
  * message tapped in the history goes to [onOpenMessage], which opens the card on it. The tapped
  * message's text can be selected and copied in part. A mod sees why Twitch flags the author,
  * [suspicion], and sets them to monitored or restricted on the moderate tab through [onLowTrust].
+ * Where the author was seen timed out or banned, [penalty], the tab offers [onLiftPenalty] instead
+ * of the timeout lengths.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,6 +170,8 @@ fun UserCardSheet(
     canModerate: Boolean,
     /** Null when neither Twitch nor a mod flagged the author since the start. */
     suspicion: Suspicion?,
+    /** Null when Chatter did not see the author timed out or banned in this channel. */
+    penalty: Penalty?,
     guest: Boolean,
     style: ChatStyle,
     imageLoader: ImageLoader,
@@ -196,6 +202,7 @@ fun UserCardSheet(
     onTimeout: (seconds: Int, reason: String?) -> Unit,
     onBan: (reason: String?) -> Unit,
     onLowTrust: (LowTrust) -> Unit,
+    onLiftPenalty: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     // Keyed by the author, not the message: opening another of their messages from the history
@@ -375,6 +382,8 @@ fun UserCardSheet(
                         onCustomTimeout = { askingTimeout = true },
                         onBan = { onBan(null); onDismiss() },
                         onBanWithReason = { askingBan = true },
+                        penalty = penalty,
+                        onLiftPenalty = { onLiftPenalty(); onDismiss() },
                         lowTrust = suspicion?.status,
                         onLowTrust = onLowTrust,
                         // Scrolls where the window is too low for the whole tab, e.g. in split screen;
@@ -469,8 +478,10 @@ fun UserCardSheet(
  * heading of their own, one tap each, and a + for a length and reason of one's own; then deleting
  * the message and banning, the ban in the error colours. Ban is a split button: the large part bans
  * at once, the pen beside it asks for a reason first. The heading sits close to the lengths and
- * apart from the rest, so they read as the timeout's. Below them, with [onLowTrust], whether the
- * author is monitored or restricted, [lowTrust], null where that is not known.
+ * apart from the rest, so they read as the timeout's. While the author is timed out or banned,
+ * [penalty], the heading says so and [onLiftPenalty] takes the lengths' place; a banned author has
+ * no Ban button. Below them, with [onLowTrust], whether the author is monitored or restricted,
+ * [lowTrust], null where that is not known.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -483,27 +494,45 @@ internal fun ModeratePage(
     onBan: () -> Unit,
     onBanWithReason: () -> Unit,
     modifier: Modifier = Modifier,
+    penalty: Penalty? = null,
+    onLiftPenalty: () -> Unit = {},
     lowTrust: LowTrust? = null,
     onLowTrust: ((LowTrust) -> Unit)? = null,
 ) {
+    val timedOutUntil = (penalty as? Penalty.TimedOut)?.until ?: 0L
+    // Ticks like the input's countdown, and the lengths come back once the timeout ran out.
+    val timeoutLeft by produceState(secondsUntil(timedOutUntil), timedOutUntil) {
+        while (value > 0) {
+            delay(250)
+            value = secondsUntil(timedOutUntil)
+        }
+    }
+    val banned = penalty == Penalty.Banned
     Column(modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)) {
         message()
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 16.dp)) {
             Icon(
-                ImageVector.vectorResource(R.drawable.ic_timer),
+                if (banned) Icons.Default.Lock else ImageVector.vectorResource(R.drawable.ic_timer),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (banned || timeoutLeft > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(10.dp))
-            Text(stringResource(R.string.action_timeout), style = MaterialTheme.typography.titleMedium)
+            val heading = when {
+                banned -> stringResource(R.string.user_card_banned)
+                timeoutLeft > 0 -> stringResource(R.string.user_card_timed_out, timeLeft(timeoutLeft))
+                else -> stringResource(R.string.action_timeout)
+            }
+            Text(heading, style = MaterialTheme.typography.titleMedium)
         }
-        ConnectedButtons(
+        val lengths = if (banned || timeoutLeft > 0) {
+            val lift = ImageVector.vectorResource(R.drawable.ic_lock_open)
+            listOf(ButtonAction(if (banned) R.string.user_card_unban else R.string.user_card_lift_timeout, lift, onClick = onLiftPenalty))
+        } else {
             TIMEOUTS.map { (label, seconds) -> ButtonAction(label) { onTimeout(seconds) } } +
-                ButtonAction(R.string.timeout_custom, Icons.Default.Add, iconOnly = true, onClick = onCustomTimeout),
-            tonal = true,
-            modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
-        )
+                ButtonAction(R.string.timeout_custom, Icons.Default.Add, iconOnly = true, onClick = onCustomTimeout)
+        }
+        ConnectedButtons(lengths, tonal = true, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
         // Less side padding than a button's default, so lock and "Bannen" still fit beside the pen
         // on a 360 dp phone with larger text.
         val padding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
@@ -531,6 +560,7 @@ internal fun ModeratePage(
                     )
                 }
             }
+            if (banned) return@Row
             val banColors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -639,6 +669,9 @@ private fun SuspicionRow(suspicion: Suspicion) {
         }
     }
 }
+
+private fun secondsUntil(epochMillis: Long): Long =
+    ((epochMillis - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
 
 private enum class CardTab(val label: Int, val icon: Int) {
     Message(R.string.user_card_tab_message, R.drawable.ic_chat),
