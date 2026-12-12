@@ -10,9 +10,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -25,6 +27,16 @@ import kotlin.random.Random
  * until one is back.
  */
 enum class ConnectionState { Disconnected, Connecting, WaitingForNetwork, Connected, AuthFailed }
+
+/**
+ * Waits up to [maxWaitMs] while the connection comes back, e.g. after the network dropped for a
+ * moment. True once it is up; false at once when nothing brings it back, i.e. it was closed or the
+ * login refused.
+ */
+suspend fun StateFlow<ConnectionState>.awaitConnected(maxWaitMs: Long): Boolean =
+    withTimeoutOrNull(maxWaitMs) {
+        first { it != ConnectionState.Connecting && it != ConnectionState.WaitingForNetwork }
+    } == ConnectionState.Connected
 
 /**
  * One authenticated WebSocket to Twitch chat for reading and sending. Reconnects with exponential

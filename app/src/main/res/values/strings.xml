@@ -126,6 +126,8 @@
         <item quantity="other">Slow mode: %d seconds until the next message</item>
     </plurals>
     <string name="send">Send</string>
+    <string name="send_once_connected">Send once connected</string>
+    <string name="send_waiting_for_connection">Waiting for the connection to send</string>
     <string name="recently_sent">Recently sent</string>
     <string name="recently_sent_none">Nothing sent here yet</string>
     <string name="chat_modes">Moderation</string>

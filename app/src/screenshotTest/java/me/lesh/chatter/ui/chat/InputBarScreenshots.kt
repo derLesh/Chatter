@@ -28,7 +28,8 @@ import me.lesh.chatter.ui.theme.ChatterTheme
 
 /*
  * The input while a command is typed: a bot's with its hint on the input and made-up names above
- * it, Twitch's while a mod types its name, and /timeout at its length.
+ * it, Twitch's while a mod types its name, and /timeout at its length. And while the chat
+ * reconnects: the send button with its cloud, and with a message waiting for the connection.
  */
 
 private val REMIND_HINT = ArgumentHint(
@@ -44,7 +45,14 @@ private val REMIND_HINT = ArgumentHint(
 private val NAMES = listOf("northlight", "coffeecat", "mila").map { Suggestion.ArgumentSuggestion(it) }
 
 @Composable
-private fun Typing(typed: String, suggestions: List<Suggestion>, hint: ArgumentHint?, dark: Boolean) {
+private fun Typing(
+    typed: String,
+    suggestions: List<Suggestion>,
+    hint: ArgumentHint?,
+    dark: Boolean,
+    connected: Boolean = true,
+    sending: Boolean = false,
+) {
     ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
         val context = LocalContext.current
         Surface(color = MaterialTheme.colorScheme.background) {
@@ -65,6 +73,8 @@ private fun Typing(typed: String, suggestions: List<Suggestion>, hint: ArgumentH
                     onReuseSent = {},
                     suggestionsOverChat = true,
                     argumentHint = hint,
+                    connected = connected,
+                    sending = sending,
                 )
             }
         }
@@ -117,3 +127,23 @@ fun TypingTimeoutLight() = TypingTimeout(dark = false)
 @Preview(widthDp = 400)
 @Composable
 fun TypingTimeoutDark() = TypingTimeout(dark = true)
+
+@PreviewTest
+@Preview(widthDp = 400)
+@Composable
+fun OfflineLight() = Typing("gg that was close", emptyList(), null, dark = false, connected = false)
+
+@PreviewTest
+@Preview(widthDp = 400)
+@Composable
+fun OfflineDark() = Typing("gg that was close", emptyList(), null, dark = true, connected = false)
+
+@PreviewTest
+@Preview(widthDp = 400)
+@Composable
+fun OfflineEmptyDark() = Typing("", emptyList(), null, dark = true, connected = false)
+
+@PreviewTest
+@Preview(widthDp = 400)
+@Composable
+fun WaitingForConnectionDark() = Typing("gg that was close", emptyList(), null, dark = true, connected = false, sending = true)
