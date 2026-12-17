@@ -27,7 +27,7 @@ changelog = "0.1.0"
 ksp = "2.3.14"
 appfunctions = "1.0.0"
 # Gemini Nano through Android's AICore; beta, like the features built on it.
-mlkitGenaiPrompt = "1.0.0-beta5"
+mlkitGenaiPrompt = "1.0.0"
 # The QR scanner of the token login: CameraX shows the camera, ZXing reads the code, both on the
 # phone and without Google Play services.
 camerax = "1.7.0"
