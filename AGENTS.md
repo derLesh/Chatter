@@ -69,6 +69,11 @@ notice, not the commits that got it there:
 - **Nothing nobody notices.** Code changes and speed nobody feels get no line; such a commit is a
   `ref`, not a `fix` or `perf` that needs one.
 
+Before a release, `pending-changelog/highlights.txt` gets up to five `highlight:` lines that sum up
+what is new, which the app shows first; `pending-changelog/README.md` has their format and what
+earns one. Write them from all the pending entries when asked to prepare a release, not with each
+change.
+
 ## Commit messages
 
 Every subject is `type(scope): what changed`, in the imperative, with no trailing dot and at most
@@ -109,8 +114,8 @@ than amending and force-pushing, and stack pull requests when a change is too bi
 
 - `version.properties` — `./gradlew releaseVersion` writes it, from the pending entries.
 - `CHANGELOG.md` — the same task writes it. The app ships this file and shows it under Settings →
-  About Chatter → Changelog, so its shape matters: `## <version> — <date>` opens a release and
-  `- <level>: <text>` is one entry.
+  About Chatter → Changelog, so its shape matters: `## <version> — <date>` opens a release,
+  `- <level>: <text>` is one entry and `- highlight: <title> | <sentence>` one highlight.
 
 ## How Chatter behaves
 

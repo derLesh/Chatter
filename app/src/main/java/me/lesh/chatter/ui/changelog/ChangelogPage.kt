@@ -12,13 +12,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
+import me.lesh.chatter.changelog.Highlight
 import me.lesh.chatter.changelog.Level
 import me.lesh.chatter.changelog.Release
 
@@ -54,7 +64,10 @@ fun ChangelogPage(releases: List<Release>, currentVersion: String) {
     }
 }
 
-/** One release: version, date and changes. */
+/**
+ * One release: version, date and changes. A release with highlights shows them and keeps the full
+ * list behind a button, so a long release does not bury what is new.
+ */
 @Composable
 fun ReleaseCard(release: Release, isCurrent: Boolean = false) {
     Surface(
@@ -92,27 +105,71 @@ fun ReleaseCard(release: Release, isCurrent: Boolean = false) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            release.groups.forEach { group ->
-                // Entries without a level get no heading.
-                val label = LEVEL_LABELS[group.level]
-                if (label != null) {
-                    Text(
-                        stringResource(label),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-                    )
-                } else {
-                    Spacer(Modifier.height(12.dp))
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    group.entries.forEach { entry ->
-                        Row {
-                            Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.width(8.dp))
-                            Text(entry, style = MaterialTheme.typography.bodyMedium)
-                        }
+            if (release.highlights.isEmpty()) {
+                ChangeGroups(release)
+            } else {
+                Highlights(release.highlights)
+                var showAll by rememberSaveable(release.version.toString()) { mutableStateOf(false) }
+                val count = release.groups.sumOf { it.entries.size }
+                if (showAll) {
+                    ChangeGroups(release)
+                } else if (count > 0) {
+                    TextButton(onClick = { showAll = true }, modifier = Modifier.padding(top = 4.dp)) {
+                        Text(pluralStringResource(R.plurals.changelog_show_all, count, count))
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Highlights(highlights: List<Highlight>) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(top = 16.dp),
+    ) {
+        highlights.forEach { highlight ->
+            Row {
+                Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    buildAnnotatedString {
+                        val hasDetail = highlight.detail.isNotEmpty()
+                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                            append(if (hasDetail) "${highlight.title}." else highlight.title)
+                        }
+                        if (hasDetail) append(" ${highlight.detail}")
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+/** Every change of [release], under the heading of its level. */
+@Composable
+private fun ChangeGroups(release: Release) {
+    release.groups.forEach { group ->
+        // Entries without a level get no heading.
+        val label = LEVEL_LABELS[group.level]
+        if (label != null) {
+            Text(
+                stringResource(label),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+            )
+        } else {
+            Spacer(Modifier.height(12.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            group.entries.forEach { entry ->
+                Row {
+                    Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                    Text(entry, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

@@ -168,6 +168,25 @@ private val SAMPLE_CHANGELOG = """
     ChangelogPage(ChangelogParser.parse(SAMPLE_CHANGELOG), currentVersion = "2.1.0")
 }
 
+private val SAMPLE_CHANGELOG_WITH_HIGHLIGHTS = """
+    ## 2.2.0 — 2026-12-20
+    - highlight: Whispers like a messaging app | One conversation per person, with search, emotes and answers from the notification
+    - highlight: Search the chat | Filter by name or text and jump to the message it finds
+    - minor: Search whispers by name or text and jump right to the whisper you found
+    - minor: Send up to 10 images in one message, each with its own link
+    - patch: Show each whisper's time inside its bubble, as in a messaging app
+""".trimIndent()
+
+@PreviewTest @Preview(widthDp = 411)
+@Composable fun ChangelogHighlights() = Page(dark = false) {
+    ChangelogPage(ChangelogParser.parse(SAMPLE_CHANGELOG_WITH_HIGHLIGHTS), currentVersion = "2.2.0")
+}
+
+@PreviewTest @Preview(widthDp = 411)
+@Composable fun ChangelogHighlightsDark() = Page(dark = true) {
+    ChangelogPage(ChangelogParser.parse(SAMPLE_CHANGELOG_WITH_HIGHLIGHTS), currentVersion = "2.2.0")
+}
+
 @Composable
 private fun SettingsHome(dark: Boolean, notificationWarning: Int? = null) {
     ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {

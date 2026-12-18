@@ -509,11 +509,12 @@ jobs:
           name: chatter-${{ needs.build.outputs.version }}
 
       # Play shows these under "What's new" and cuts after 500 characters, so entries are trimmed to
-      # whole lines that fit.
+      # whole lines that fit. Highlights go first, as "Title. Sentence".
       - name: Write the Play release notes
         run: |
           mkdir -p "$RUNNER_TEMP/whatsnew"
-          sed 's/^- [a-z]*: /• /' build-out/notes.md | grep -v '^$' | awk '
+          { grep '^- highlight: ' build-out/notes.md || true; grep -v '^- highlight: ' build-out/notes.md; } |
+            sed -e 's/^- highlight: \(.*\) | \(.*\)$/• \1. \2/' -e 's/^- [a-z]*: /• /' | grep -v '^$' | awk '
             { if (length(out) + length($0) + 1 > 500) exit; out = out $0 "\n"; print }
           ' > "$RUNNER_TEMP/whatsnew/whatsnew-en-US"
           cp "$RUNNER_TEMP/whatsnew/whatsnew-en-US" "$RUNNER_TEMP/whatsnew/whatsnew-de-DE"

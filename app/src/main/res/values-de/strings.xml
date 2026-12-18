@@ -1393,6 +1393,11 @@
     <string name="changelog_whats_new">Neu in dieser Version</string>
     <string name="changelog_updated_to">Chatter wurde auf %1$s aktualisiert</string>
     <string name="changelog_got_it">Alles klar</string>
+    <!-- Below the highlights of a release; opens all of its changes. -->
+    <plurals name="changelog_show_all">
+        <item quantity="one">%d Änderung zeigen</item>
+        <item quantity="other">Alle %d Änderungen zeigen</item>
+    </plurals>
 
     <!-- Chat-Bubble -->
     <string name="settings_bubbles">Chat-Bubbles</string>

@@ -34,6 +34,21 @@ Write the entry for the person reading the changelog in the app, not for whoever
 what they can now do, in one line, no trailing dot, under 120 characters. `./gradlew checkChangelog`
 holds you to that.
 
+## Highlights
+
+A release with many entries opens with a few highlights, and the app keeps the full list behind
+a button. A highlight sums up entries that are already there, so it moves no version:
+
+```text
+highlight: Whispers like a messaging app | One conversation per person, with search, emotes and answers from the notification
+```
+
+A title under 40 characters, ` | `, and one sentence under 120, neither with a trailing dot. Up to
+five per release, for what people could not do before or a limit they kept running into, never
+for a routine fix. They go into `highlights.txt` here, written just before a release from all the
+pending entries; a release without one shows its entries as before. Google Play gets them first
+under "What's new".
+
 ## Commands
 
 ```sh

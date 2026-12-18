@@ -104,4 +104,36 @@ class ChangelogParserTest {
             ChangelogParser.parse("## 2.1.0 - 2026-05-05\n- patch: Fixed\n")[0].version,
         )
     }
+
+    @Test
+    fun `reads highlights apart from the changes they sum up`() {
+        val release = ChangelogParser.parse(
+            """
+            ## 0.19.0 — 2026-12-20
+            - minor: Search whispers by name or text
+            - highlight: Whispers like a messaging app | One conversation per person, with search
+            - patch: Show each whisper's time inside its bubble
+            - highlight: Search the chat | Filter and jump to a message it finds
+            """.trimIndent(),
+        )[0]
+        assertEquals(
+            listOf(
+                Highlight("Whispers like a messaging app", "One conversation per person, with search"),
+                Highlight("Search the chat", "Filter and jump to a message it finds"),
+            ),
+            release.highlights,
+        )
+        assertEquals(2, release.groups.sumOf { it.entries.size })
+    }
+
+    @Test
+    fun `keeps a highlight without a sentence`() {
+        val release = ChangelogParser.parse("## 1.0.0\n- highlight: Whispers\n- minor: Whisper\n")[0]
+        assertEquals(listOf(Highlight("Whispers", "")), release.highlights)
+    }
+
+    @Test
+    fun `leaves a release without highlights as it was`() {
+        assertTrue(ChangelogParser.parse(changelog).all { it.highlights.isEmpty() })
+    }
 }

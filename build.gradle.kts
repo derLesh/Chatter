@@ -47,6 +47,18 @@ val pendingLines: List<Pair<String, String>> = pendingDirFile.listFiles()
 fun levelOf(line: String): Level? = Level.entries.firstOrNull { line.startsWith("${it.name.lowercase()}: ") }
 
 /**
+ * A highlight sums up entries for the top of a release, "highlight: <title> | <sentence>". It moves
+ * no version, since the entries it sums up do that.
+ */
+val highlightPrefix = "highlight: "
+
+fun isHighlight(line: String): Boolean = line.startsWith(highlightPrefix)
+
+val pendingHighlights: List<String> = pendingLines
+    .filter { (_, line) -> isHighlight(line) }
+    .map { (_, line) -> line.removePrefix(highlightPrefix) }
+
+/**
  * Pending entries with a valid level. Invalid ones are left to checkChangelog, which explains them;
  * a typo in an entry must not break every build.
  */
@@ -56,7 +68,7 @@ val pendingEntries: List<Pair<Level, String>> = pendingLines.mapNotNull { (_, li
 
 /** Lines checkChangelog will reject, so changelogStatus can point them out. */
 val malformedEntries: List<String> = pendingLines
-    .filter { (_, line) -> levelOf(line) == null }
+    .filter { (_, line) -> levelOf(line) == null && !isHighlight(line) }
     .map { (file, line) -> "  ?      $line  [$file]" }
 
 val released = Properties().apply { versionFile.inputStream().use { load(it) } }
@@ -86,9 +98,15 @@ changelog {
     ignoreFiles.set(notEntries)
 
     // The level lets a release compute its version and the app group entries. These rules also see
-    // blank lines, so each one lets them pass.
-    addRule("must start with \"patch: \", \"minor: \" or \"major: \"") { line ->
-        line.isBlank() || Level.entries.any { line.startsWith("${it.name.lowercase()}: ") }
+    // blank lines, so each one lets them pass. They run in the task, so they cannot call the
+    // script's own functions.
+    addRule("must start with \"patch: \", \"minor: \", \"major: \" or \"highlight: \"") { line ->
+        line.isBlank() || line.startsWith("highlight: ") || Level.entries.any { line.startsWith("${it.name.lowercase()}: ") }
+    }
+    addRule("as a highlight, must be \"highlight: <title> | <sentence>\", the title under 40 characters and the sentence under 120") { line ->
+        val parts = line.removePrefix("highlight: ").split(" | ")
+        !line.startsWith("highlight: ") || parts.size == 2 && parts.all { it.isNotBlank() } &&
+            parts[0].length < 40 && parts[1].length < 120 && !parts[0].endsWith(".")
     }
     addRule("must say something after its level") { line ->
         line.isBlank() || line.substringAfter(": ").isNotBlank()
@@ -96,7 +114,9 @@ changelog {
     addRule("must read as a sentence, so it cannot end with a dot") { line ->
         line.isBlank() || !line.endsWith(".")
     }
-    addRule("must stay under 120 characters to read well on a phone") { it.length <= 120 }
+    addRule("must stay under 120 characters to read well on a phone") { line ->
+        line.startsWith("highlight: ") || line.length <= 120
+    }
 
     commit {
         prefix = "## $nextVersion — ${LocalDate.now()}"
@@ -110,7 +130,7 @@ changelog {
 // Task actions must not reference the build script, or the configuration cache cannot store them,
 // so each action copies what it needs into a local first.
 val pendingCount = pendingEntries.size
-val pendingReport = pendingEntries.map { (level, line) ->
+val pendingReport = pendingHighlights.map { "  ★      $it" } + pendingEntries.map { (level, line) ->
     "  ${level.name.lowercase().padEnd(5)}  ${line.substringAfter(": ")}"
 }
 val nextCode = if (pendingEntries.isEmpty()) releasedCode else releasedCode + 1
