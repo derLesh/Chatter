@@ -1,0 +1,1 @@
+patch: Keep the inbox tab names and their unread counts on one line on narrow screens

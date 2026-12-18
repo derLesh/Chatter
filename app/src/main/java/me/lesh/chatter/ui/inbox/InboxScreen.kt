@@ -92,7 +92,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
@@ -514,17 +513,7 @@ internal fun InboxContent(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             // No line under the tabs, like the channel tabs.
-            if (!searching) PrimaryTabRow(selectedTabIndex = pager.currentPage, divider = {}) {
-                InboxTab(R.string.inbox_tab_mentions, mentionUnread, tab == INBOX_TAB_MENTIONS) {
-                    scope.launch { pager.animateScrollToPage(INBOX_TAB_MENTIONS) }
-                }
-                InboxTab(R.string.inbox_tab_whispers, whisperUnread, tab == INBOX_TAB_WHISPERS) {
-                    scope.launch { pager.animateScrollToPage(INBOX_TAB_WHISPERS) }
-                }
-                InboxTab(R.string.inbox_tab_saved, 0, tab == INBOX_TAB_SAVED) {
-                    scope.launch { pager.animateScrollToPage(INBOX_TAB_SAVED) }
-                }
-            }
+            if (!searching) InboxTabs(tab, mentionUnread, whisperUnread, onSelect = { scope.launch { pager.animateScrollToPage(it) } })
             HorizontalPager(pager, Modifier.weight(1f), userScrollEnabled = !searching) { page ->
                 when (page) {
                     INBOX_TAB_MENTIONS -> MentionList(mentions, info, pictures, nameOf, ownLogin, imageLoader, onOpenMention)
@@ -561,7 +550,7 @@ internal fun ClearInboxSheet(tab: Int, onConfirm: () -> Unit, onDismiss: () -> U
 }
 
 @Composable
-private fun InboxTab(label: Int, unread: Int, selected: Boolean, onClick: () -> Unit) {
+internal fun InboxTab(label: Int, unread: Int, selected: Boolean, onClick: () -> Unit) {
     Tab(
         selected = selected,
         onClick = onClick,
