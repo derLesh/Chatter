@@ -1,0 +1,1 @@
+minor: Search whispers by name or text and jump right to the whisper you found

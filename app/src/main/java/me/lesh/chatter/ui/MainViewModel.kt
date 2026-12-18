@@ -549,14 +549,25 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     /** The whisper conversation open in the inbox, or null for its tabs. */
     val whisperTarget = MutableStateFlow<WhisperTarget?>(null)
 
-    /** Opens the conversation with [login] in the inbox, from a user card, a notification or its row. */
-    fun openWhisper(login: String, userId: String?, displayName: String?) {
+    /**
+     * The whisper the open conversation should scroll to and flash, found by the search. Cleared by
+     * the conversation once it scrolled there.
+     */
+    val requestedWhisper = MutableStateFlow<String?>(null)
+
+    /**
+     * Opens the conversation with [login] in the inbox, from a user card, a notification, its row
+     * or the search; [at] is the id of a whisper to scroll to.
+     */
+    fun openWhisper(login: String, userId: String?, displayName: String?, at: String? = null) {
         whisperTarget.value = WhisperTarget(login.lowercase(), userId, displayName ?: login)
+        requestedWhisper.value = at
         requestedInbox.value = INBOX_TAB_WHISPERS
     }
 
     fun closeWhisper() {
         whisperTarget.value = null
+        requestedWhisper.value = null
     }
 
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)

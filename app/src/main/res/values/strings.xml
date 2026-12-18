@@ -1590,6 +1590,10 @@
     <string name="inbox_yesterday">Yesterday</string>
     <string name="inbox_whispers_empty">No whispers</string>
     <string name="inbox_whispers_empty_hint">Your private conversations appear here</string>
+    <string name="inbox_whispers_search">Search whispers</string>
+    <string name="inbox_search_none">No results</string>
+    <string name="inbox_search_conversations">Conversations</string>
+    <string name="inbox_search_whispers">Messages</string>
     <string name="inbox_empty">No mentions</string>
     <string name="inbox_empty_hint">Messages with your name or a highlighted word appear here</string>
     <string name="inbox_empty_hint_named">Messages with @%1$s or a highlighted word appear here</string>

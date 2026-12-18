@@ -56,6 +56,8 @@ import me.lesh.chatter.ui.chat.rememberChatStyle
 @Preview @Composable fun MentionsDark() = SampleInbox(dark = true, tab = INBOX_TAB_MENTIONS)
 @Preview @Composable fun WhispersLight() = SampleInbox(dark = false, tab = INBOX_TAB_WHISPERS)
 @Preview @Composable fun WhispersDark() = SampleInbox(dark = true, tab = INBOX_TAB_WHISPERS)
+@Preview @Composable fun WhisperSearchLight() = SampleInbox(dark = false, tab = INBOX_TAB_WHISPERS, query = "link")
+@Preview @Composable fun WhisperSearchDark() = SampleInbox(dark = true, tab = INBOX_TAB_WHISPERS, query = "mi")
 @Preview @Composable fun EmptyLight() = SampleInbox(dark = false, tab = INBOX_TAB_MENTIONS, empty = true)
 @Preview @Composable fun ClearLight() = SampleInbox(dark = false, tab = INBOX_TAB_MENTIONS, clearing = true)
 @Preview @Composable fun ChatLight() = SampleChat(dark = false)
@@ -82,7 +84,7 @@ private fun SampleTheme(dark: Boolean, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SampleInbox(dark: Boolean, tab: Int, empty: Boolean = false, clearing: Boolean = false) {
+private fun SampleInbox(dark: Boolean, tab: Int, empty: Boolean = false, clearing: Boolean = false, query: String? = null) {
     val now = remember { System.currentTimeMillis() }
     val mentions = if (empty) emptyList() else sampleMentions(now)
     val whispers = if (empty) emptyList() else sampleWhispers(now)
@@ -96,12 +98,16 @@ private fun SampleInbox(dark: Boolean, tab: Int, empty: Boolean = false, clearin
             info = SampleChannels,
             pictures = SamplePictures,
             nameOf = { _, displayName -> displayName },
+            nicknames = emptyMap(),
             ownLogin = "lesh",
             imageLoader = sampleImageLoader(),
             snackbar = remember { SnackbarHostState() },
+            whisperQuery = query,
+            onWhisperQuery = {},
             onBack = {},
             onOpenMention = {},
             onOpenConversation = {},
+            onOpenWhisper = { _, _ -> },
             onMarkAllRead = {},
             onClear = {},
             savedTab = {
@@ -135,6 +141,8 @@ private fun SampleChat(dark: Boolean, empty: Boolean = false) {
             drawn = emptyMap(),
             style = rememberChatStyle(Settings(), emptyMap()),
             snackbar = remember { SnackbarHostState() },
+            jumpTo = null,
+            onJumped = {},
             onBack = {},
             onOpenUser = {},
             onDelete = {},

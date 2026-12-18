@@ -1,7 +1,17 @@
 package me.lesh.chatter.ui.inbox
 
 import android.text.format.DateFormat
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +76,8 @@ data class WhisperTarget(val login: String, val userId: String?, val displayName
  * One whisper conversation, laid out like a messaging app: their whispers on the left, the user's
  * on the right, the newest at the bottom beside the [input], which gets the background to sit on.
  * Twitch keeps no whisper history to load, so it holds what Chatter received and sent. Their
- * picture and name on top open their user card through [onOpenUser].
+ * picture and name on top open their user card through [onOpenUser]. [jumpTo] is the id of a
+ * whisper to scroll to and flash, as one the search found; [onJumped] follows once it did.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +92,8 @@ internal fun WhisperChat(
     drawn: Map<String, List<Segment>>,
     style: ChatStyle,
     snackbar: SnackbarHostState,
+    jumpTo: String?,
+    onJumped: () -> Unit,
     onBack: () -> Unit,
     onOpenUser: () -> Unit,
     onDelete: () -> Unit,
@@ -135,7 +148,7 @@ internal fun WhisperChat(
                 ) { PersonAvatar(name, nameColor, pictureUrl, imageLoader, size = EMPTY_PICTURE_SIZE) }
             }
         } else {
-            Bubbles(messages, drawn, style, imageLoader, Modifier.padding(padding))
+            Bubbles(messages, drawn, style, imageLoader, jumpTo, onJumped, Modifier.padding(padding))
         }
     }
 
@@ -161,8 +174,34 @@ private fun Bubbles(
     drawn: Map<String, List<Segment>>,
     style: ChatStyle,
     imageLoader: ImageLoader,
+    jumpTo: String?,
+    onJumped: () -> Unit,
     modifier: Modifier,
 ) {
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var flashing by remember { mutableStateOf<String?>(null) }
+    val flash = remember { Animatable(0f) }
+    val currentOnJumped by rememberUpdatedState(onJumped)
+    LaunchedEffect(jumpTo) {
+        val target = jumpTo ?: return@LaunchedEffect
+        val index = messages.indexOfFirst { it.id == target }
+        currentOnJumped()
+        if (index < 0) return@LaunchedEffect
+        // reverseLayout puts the target at the bottom; half a screen back puts it in the middle.
+        list.scrollToItem(index)
+        val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
+        list.scrollBy(-((list.layoutInfo.viewportSize.height - row) / 2).coerceAtLeast(0).toFloat())
+        // Its own coroutine: clearing jumpTo restarts this effect, which must not cut the flash short.
+        scope.launch {
+            flashing = target
+            flash.snapTo(0f)
+            flash.animateTo(1f, tween(FLASH_IN_MS))
+            flash.animateTo(0f, tween(FLASH_OUT_MS))
+            flashing = null
+        }
+    }
+    val flashColor = style.mentionBackground.copy(alpha = FLASH_ALPHA)
     val zone = remember { ZoneId.systemDefault() }
     val today = LocalDate.now(zone)
     fun dayOf(w: InboxWhisper) = Instant.ofEpochMilli(w.timestamp).atZone(zone).toLocalDate()
@@ -171,6 +210,7 @@ private fun Bubbles(
         newer.timestamp - older.timestamp < GROUP_GAP_MS
 
     LazyColumn(
+        state = list,
         reverseLayout = true,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         modifier = modifier.fillMaxSize(),
@@ -181,7 +221,15 @@ private fun Bubbles(
             val firstOfDay = older == null || dayOf(older) != dayOf(whisper)
             val joinsOlder = joined(older, whisper)
             val joinsNewer = joined(whisper, newer)
-            Column(Modifier.animateItem().padding(top = if (joinsOlder) 2.dp else 10.dp)) {
+            Column(
+                Modifier
+                    .animateItem()
+                    .padding(top = if (joinsOlder) 2.dp else 10.dp)
+                    .then(
+                        if (whisper.id == flashing) Modifier.drawBehind { drawRoundRect(flashColor, cornerRadius = CornerRadius(12.dp.toPx()), alpha = flash.value) }
+                        else Modifier,
+                    ),
+            ) {
                 if (firstOfDay) {
                     Text(
                         dayLabel(dayOf(whisper), today),
@@ -282,6 +330,10 @@ private fun ownBubbleColor(): Color {
     val colors = MaterialTheme.colorScheme
     return if (isAppInDarkTheme()) colors.primaryContainer else lerp(colors.surfaceContainerHighest, colors.primaryContainer, 0.6f)
 }
+
+private const val FLASH_IN_MS = 150
+private const val FLASH_OUT_MS = 1_200
+private const val FLASH_ALPHA = 0.5f
 
 /** Longer apart than this, two whispers from one side start a new group. */
 private const val GROUP_GAP_MS = 5 * 60_000L

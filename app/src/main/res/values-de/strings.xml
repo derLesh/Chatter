@@ -1570,6 +1570,10 @@
     <string name="inbox_yesterday">Gestern</string>
     <string name="inbox_whispers_empty">Keine Flüsternachrichten</string>
     <string name="inbox_whispers_empty_hint">Hier stehen eure privaten Nachrichten</string>
+    <string name="inbox_whispers_search">Flüsternachrichten durchsuchen</string>
+    <string name="inbox_search_none">Keine Treffer</string>
+    <string name="inbox_search_conversations">Unterhaltungen</string>
+    <string name="inbox_search_whispers">Nachrichten</string>
     <string name="inbox_empty">Keine Erwähnungen</string>
     <string name="inbox_empty_hint">Nachrichten mit deinem Namen oder einem hervorgehobenen Wort erscheinen hier</string>
     <string name="inbox_empty_hint_named">Nachrichten mit @%1$s oder einem hervorgehobenen Wort erscheinen hier</string>
