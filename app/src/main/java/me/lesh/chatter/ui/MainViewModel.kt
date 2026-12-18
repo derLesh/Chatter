@@ -58,6 +58,7 @@ import me.lesh.chatter.chat.SlowWait
 import me.lesh.chatter.irc.awaitConnected
 import me.lesh.chatter.chat.WhisperConversation
 import me.lesh.chatter.chat.InboxWhisper
+import me.lesh.chatter.chat.KnownChatter
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.DeviceInfo
@@ -557,7 +558,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
 
     /**
      * Opens the conversation with [login] in the inbox, from a user card, a notification, its row
-     * or the search; [at] is the id of a whisper to scroll to.
+     * or a new whisper; [at] is the id of a whisper to scroll to.
      */
     fun openWhisper(login: String, userId: String?, displayName: String?, at: String? = null) {
         whisperTarget.value = WhisperTarget(login.lowercase(), userId, displayName ?: login)
@@ -569,6 +570,13 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         whisperTarget.value = null
         requestedWhisper.value = null
     }
+
+    /** Everyone seen in the open channels, to start a whisper with. */
+    suspend fun knownChatters(): List<KnownChatter> = c.chat.knownChatters()
+
+    /** [login]'s Twitch account; null if there is none, a failure if Twitch did not answer. */
+    suspend fun findUser(login: String): Result<HelixUser?> =
+        runCatchingCancellable { c.helix.users(listOf(login)).firstOrNull() }
 
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)
     /** One-off feedback for the snackbar. */

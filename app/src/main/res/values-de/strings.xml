@@ -1574,6 +1574,10 @@
     <string name="inbox_search_none">Keine Treffer</string>
     <string name="inbox_search_conversations">Unterhaltungen</string>
     <string name="inbox_search_whispers">Nachrichten</string>
+    <string name="new_whisper">Neue Flüsternachricht</string>
+    <string name="new_whisper_name">Nutzername</string>
+    <string name="new_whisper_none_found">Kein Chatter gefunden. Gib den genauen Nutzernamen ein.</string>
+    <string name="new_whisper_to">%1$s eine Flüsternachricht schreiben</string>
     <string name="inbox_empty">Keine Erwähnungen</string>
     <string name="inbox_empty_hint">Nachrichten mit deinem Namen oder einem hervorgehobenen Wort erscheinen hier</string>
     <string name="inbox_empty_hint_named">Nachrichten mit @%1$s oder einem hervorgehobenen Wort erscheinen hier</string>

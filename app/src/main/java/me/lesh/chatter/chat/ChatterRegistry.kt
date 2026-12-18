@@ -58,6 +58,15 @@ class ChatterRegistry {
         return recent + rest.entries.filter { it.key !in seen }.map { it.value }.sorted()
     }
 
+    /** Like [names], with each one's login, to start a whisper with them. */
+    fun people(channel: String): List<KnownChatter> {
+        val recent = perChannel[channel]?.entries?.map { (login, chatter) -> KnownChatter(login, chatter.displayName, chatter.color) }
+            ?.reversed().orEmpty()
+        val rest = present[channel] ?: return recent
+        val seen = perChannel[channel]?.keys.orEmpty()
+        return recent + rest.entries.filter { it.key !in seen }.map { KnownChatter(it.key, it.value, null) }.sortedBy { it.displayName }
+    }
+
     fun remove(channel: String) {
         perChannel.remove(channel)
         present.remove(channel)
@@ -72,6 +81,9 @@ class ChatterRegistry {
         const val MAX_CHATTERS = 500
     }
 }
+
+/** Someone seen in an open channel; [login] in lower case, [color] null if unknown. */
+data class KnownChatter(val login: String, val displayName: String, val color: Int?)
 
 /** Who Twitch lists in a chat: [entries] as far as fetched, [total] counting everyone. */
 data class ChatterList(val entries: List<Entry>, val total: Int) {

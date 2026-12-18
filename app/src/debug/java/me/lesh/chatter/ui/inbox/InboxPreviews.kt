@@ -108,6 +108,7 @@ private fun SampleInbox(dark: Boolean, tab: Int, empty: Boolean = false, clearin
             onOpenMention = {},
             onOpenConversation = {},
             onOpenWhisper = { _, _ -> },
+            onNewWhisper = {},
             onMarkAllRead = {},
             onClear = {},
             savedTab = {

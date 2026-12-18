@@ -51,6 +51,7 @@ private fun Whispers(dark: Boolean, query: String? = null) {
             onOpenMention = {},
             onOpenConversation = {},
             onOpenWhisper = { _, _ -> },
+            onNewWhisper = {},
             onMarkAllRead = {},
             onClear = {},
             savedTab = {},

@@ -1,0 +1,1 @@
+minor: Start a whisper from the inbox, with names completed from the chatters you have seen

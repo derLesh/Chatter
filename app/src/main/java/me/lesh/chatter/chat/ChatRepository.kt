@@ -551,6 +551,11 @@ class ChatRepository(
         buffers.channels().flatMap { chatterRegistry.names(it) }.distinctBy { it.lowercase() }
     }
 
+    /** [ChatterRegistry.people] of every open channel, each person once. */
+    suspend fun knownChatters(): List<KnownChatter> = withContext(worker) {
+        buffers.channels().flatMap { chatterRegistry.people(it) }.distinctBy { it.login }
+    }
+
     /** See [OutgoingMessages.send]. */
     suspend fun send(
         channel: String,
