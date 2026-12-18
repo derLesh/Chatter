@@ -52,6 +52,23 @@ Write the line for the person who reads it in the app: what they can now do, one
 dot, under 120 characters. `./gradlew checkChangelog` says when a line does not hold up, and
 `pending-changelog/README.md` has the full format.
 
+A release with 37 lines of equal weight hides what is new. So the changelog counts what people
+notice, not the commits that got it there:
+
+- **Read `pending-changelog/` first.** Work on something not yet released changes its entry
+  instead of adding one: a fix to it fixed nothing anyone had, and a new part of it widens the
+  line it belongs to.
+- **One feature, one line.** Whispers that work like a messaging app are one line, not one for
+  search, one for emotes and one for links. A part gets a line of its own only when someone would
+  look for it by itself.
+- **Fixes to the same thing merge.** Four lines about catching up on 7TV changes become "Catch up
+  on 7TV changes after a lost connection, a busy chat or time in the background".
+- **The reader's gain, in the app's words.** Name what they see and where to find it, never how it
+  works: "Keep getting held messages and mod activity after switching between Wi-Fi and mobile
+  data", not "Restart the EventSub session on a network change".
+- **Nothing nobody notices.** Code changes and speed nobody feels get no line; such a commit is a
+  `ref`, not a `fix` or `perf` that needs one.
+
 ## Commit messages
 
 Every subject is `type(scope): what changed`, in the imperative, with no trailing dot and at most
