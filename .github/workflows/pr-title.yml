@@ -1,4 +1,8 @@
 # labeler.yml starts when this is done and finds it by this name.
+#
+# Pull requests are squashed: the title becomes the one commit on master, so the title is what gets
+# checked, together with the changelog entry for the pull request as a whole. The commits on the
+# branch are free form. A title changed after the last push is checked again too.
 name: PR title
 
 on:
@@ -16,12 +20,15 @@ jobs:
     name: PR title
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      PR_TITLE: ${{ github.event.pull_request.title }}
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
     steps:
-      # Only reads the event title, so fork PRs need no checkout or token permissions.
       - name: Check the title against the commit convention
         shell: bash
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           types='feat|fix|perf|ref|docs|test|build|ci|chore|revert'
           if [[ "$PR_TITLE" == *$'\n'* || "$PR_TITLE" == *$'\r'* ]] ||
@@ -29,5 +36,22 @@ jobs:
             echo '::error title=Invalid PR title::Use "type(scope): what changed" on one line, at most 100 characters and no trailing dot. The scope is optional and uses lowercase letters, digits or hyphens.'
             echo "Allowed types: $types"
             echo 'Example: fix(chat): keep replies visible after rotating the phone'
+            exit 1
+          fi
+
+      # Only reads the history: nothing from the pull request is run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the changelog entry
+        shell: bash
+        run: |
+          if grep -qE '^(feat|fix|perf)[(!:]' <<< "$PR_TITLE" &&
+             ! git diff --name-only --diff-filter=AMR "$BASE...$HEAD" \
+               | grep '^pending-changelog/' | grep -qv '/README\.md$'; then
+            echo '::error title=Missing changelog entry::A feat, fix or perf pull request changes what users get, so it needs its entry in pending-changelog/.'
             exit 1
           fi

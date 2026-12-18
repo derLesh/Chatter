@@ -18,13 +18,19 @@ because R8, the resource shrinker and resource linking only ever run there, and 
 time to find out one of them is unhappy. Release builds skip lint's own cut-down check
 (`checkReleaseBuilds`), since CI runs the full one and a release only builds a commit CI passed.
 
-CI checks every new commit's subject and that a `feat`, `fix` or `perf` commit brings its file in
-`pending-changelog/`. Since master takes pushes directly, that check comes after the push.
-Dependabot and the workflows that commit write subjects in the same form as everyone else.
+CI checks every new commit's subject on master and that a `feat`, `fix` or `perf` commit brings
+its file in `pending-changelog/`. Since master takes pushes directly, that check comes after the
+push. Dependabot and the workflows that commit write subjects in the same form as everyone else.
+
+Pull requests are squash-merged, the only merge the repository allows: the title becomes the
+subject, GitHub adds ` (#123)`, and the body stays empty. CI leaves the commits on a pull request
+branch alone and checks the title and the entry instead.
 
 ## Pull request titles and labels
 
-`.github/workflows/pr-title.yml` checks the title on `pull_request`, without any token permissions.
+`.github/workflows/pr-title.yml` checks the title on `pull_request`, and that a `feat`, `fix` or
+`perf` pull request adds a file to `pending-changelog/`. It reads only the history it checks out,
+with a token that can read and nothing more.
 `.github/workflows/labeler.yml` needs to write, also for pull requests from forks, so it starts
 after the title check through `workflow_run`. That always runs the file on master: a change to it
 shows only after the merge. It must never check out or run anything from the pull request.

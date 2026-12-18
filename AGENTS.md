@@ -83,6 +83,11 @@ The scope is optional and names the part of the app in lower case: `chat`, `irc`
 something away. CI checks every subject, but master takes pushes directly, so that check comes
 after the push: get the subject right before committing.
 
+A pull request is squashed into one commit on master, its title followed by ` (#123)`. So the
+title follows these rules and a `feat`, `fix` or `perf` pull request brings its changelog entry;
+the commits on the branch are only for the review. Push a review fix as a commit of its own rather
+than amending and force-pushing, and stack pull requests when a change is too big for one.
+
 ## Never edit these by hand
 
 - `version.properties` — `./gradlew releaseVersion` writes it, from the pending entries.

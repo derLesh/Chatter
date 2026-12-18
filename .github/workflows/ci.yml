@@ -43,15 +43,18 @@ jobs:
       - name: Check the Gradle wrapper
         uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      # The convention in AGENTS.md. Merges and the reverts git writes are left alone. Without a
-      # known base (a manual run) only the newest commit is checked.
+      # The convention in AGENTS.md, for what lands on master. A pull request is squashed into its
+      # title, which pr-title.yml checks, so its own commits are left alone; on master the squash
+      # adds " (#123)" after the title. Merges and the reverts git writes are left alone too.
+      # Without a known base (a manual run) only the newest commit is checked.
       - name: Check the commit messages and their changelog entries
+        if: github.event_name != 'pull_request'
         run: |
           types='feat|fix|perf|ref|docs|test|build|ci|chore|revert'
           if git cat-file -e "$BASE^{commit}" 2>/dev/null; then range="$BASE..$HEAD"; else range="-1 $HEAD"; fi
           failed=0
           for commit in $(git rev-list --no-merges $range); do
-            subject=$(git log -1 --format=%s "$commit")
+            subject=$(git log -1 --format=%s "$commit" | sed -E 's/ \(#[0-9]+\)$//')
             case "$subject" in 'Revert "'*) continue ;; esac
             if ! grep -qE "^($types)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$" <<< "$subject" || [ ${#subject} -gt 100 ]; then
               echo "::error::${commit:0:7} \"$subject\" is not \"type(scope): what changed\", at most 100 characters and no trailing dot."
