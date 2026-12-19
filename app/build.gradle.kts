@@ -153,6 +153,11 @@ android {
         // does.
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR"
+
+        // No device with 32-bit x86 runs Android 13; even the emulator images are 64-bit only.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -196,6 +201,19 @@ android {
     // AOT-compiles the app when a connected test installs it, like the benchmark plugin does;
     // interpreted code would measure the JIT.
     experimentalProperties["android.experimental.force-aot-compilation"] = true
+
+    // Chatter is in English and German. Without the filter the libraries bring their strings in
+    // some 80 languages, the biggest part of the APK after the code.
+    androidResources {
+        localeFilters += listOf("en", "de")
+    }
+
+    packaging {
+        resources {
+            // Metadata for Kotlin reflection and the coroutines debugger, neither of which the app uses.
+            excludes += listOf("kotlin/**", "DebugProbesKt.bin")
+        }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

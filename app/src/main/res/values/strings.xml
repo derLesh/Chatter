@@ -353,6 +353,7 @@
     <string name="login_token_scanned">Code read</string>
     <string name="login_token_camera_stop">Turn off the camera</string>
     <string name="login_token_camera_refused">Chatter is not allowed to use the camera</string>
+    <string name="login_token_camera_unavailable">Couldn\'t start the camera. Paste the token instead.</string>
     <string name="login_token_camera_allow">Allow the camera</string>
     <string name="login_token_camera_settings">Allow in settings</string>
     <string name="login_token_checking">Checking the token…</string>

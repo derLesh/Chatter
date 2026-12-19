@@ -349,6 +349,7 @@
     <string name="login_token_scanned">Code gelesen</string>
     <string name="login_token_camera_stop">Kamera ausschalten</string>
     <string name="login_token_camera_refused">Chatter darf die Kamera nicht nutzen</string>
+    <string name="login_token_camera_unavailable">Die Kamera ließ sich nicht starten. Füge den Token stattdessen ein.</string>
     <string name="login_token_camera_allow">Kamera erlauben</string>
     <string name="login_token_camera_settings">In den Einstellungen erlauben</string>
     <string name="login_token_checking">Token wird geprüft …</string>

@@ -1,0 +1,1 @@
+patch: Make Chatter smaller to download and to keep on the phone

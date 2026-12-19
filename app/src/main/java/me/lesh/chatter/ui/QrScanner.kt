@@ -11,8 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
-import androidx.camera.view.CameraController
-import androidx.camera.view.LifecycleCameraController
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,7 +36,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,9 +68,12 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import me.lesh.chatter.R
+import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.util.QrDecoder
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.awaitCancellation
 
 /**
  * A card with a frame to tap. Tapped, the camera fills the card and the frame shows where the code
@@ -158,6 +162,10 @@ fun QrScanCard(
                     cameraOn = false
                     onScanned(code)
                 },
+                onUnavailable = {
+                    cameraOn = false
+                    access = CameraAccess.Unavailable
+                },
                 modifier = Modifier.fillMaxSize(),
             )
             // Keeps the caption readable on a bright picture.
@@ -209,6 +217,7 @@ fun QrScanCard(
             Text(
                 when {
                     showCamera -> stringResource(R.string.login_token_scan_aim)
+                    access == CameraAccess.Unavailable -> stringResource(R.string.login_token_camera_unavailable)
                     access != CameraAccess.Unasked -> stringResource(R.string.login_token_camera_refused)
                     scanned -> stringResource(R.string.login_token_scanned)
                     else -> caption
@@ -222,37 +231,61 @@ fun QrScanCard(
     }
 }
 
-private enum class CameraAccess { Unasked, Refused, Blocked }
+private const val TAG = "QrScanner"
+
+/** [Unavailable]: allowed, but the phone has no back camera or it would not start. */
+private enum class CameraAccess { Unasked, Refused, Blocked, Unavailable }
 
 private fun cameraAllowed(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
-/** The back camera, passing each frame to [QrDecoder] on a thread of its own until one holds a code. */
+/**
+ * The back camera, passing each frame to [QrDecoder] on a thread of its own until one holds a code.
+ * Binds the use cases itself rather than through a CameraController, which would bring photo and
+ * video capture into the APK.
+ */
 @Composable
-private fun CameraPreview(onScanned: (String) -> Unit, modifier: Modifier) {
+private fun CameraPreview(onScanned: (String) -> Unit, onUnavailable: () -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnScanned by rememberUpdatedState(onScanned)
-    val controller = remember {
-        LifecycleCameraController(context).apply {
-            cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
-            imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-        }
-    }
+    val currentOnUnavailable by rememberUpdatedState(onUnavailable)
+    val preview = remember { Preview.Builder().build() }
 
-    DisposableEffect(lifecycleOwner) {
+    LaunchedEffect(lifecycleOwner) {
+        val cameras = try {
+            ProcessCameraProvider.awaitInstance(context)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Camera did not start", e)
+            currentOnUnavailable()
+            return@LaunchedEffect
+        }
         val decoding = Executors.newSingleThreadExecutor()
         val found = AtomicBoolean(false)
         val main = ContextCompat.getMainExecutor(context)
-        controller.setImageAnalysisAnalyzer(decoding) { frame ->
+        val analysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        analysis.setAnalyzer(decoding) { frame ->
             val code = frame.use { if (found.get()) null else it.readQrCode() }
             if (code != null && found.compareAndSet(false, true)) main.execute { currentOnScanned(code) }
         }
-        controller.bindToLifecycle(lifecycleOwner)
-        onDispose {
-            controller.unbind()
-            controller.clearImageAnalysisAnalyzer()
+        try {
+            cameras.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            awaitCancellation()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // No back camera, or none CameraX can use.
+            AppLog.w(TAG, "Camera did not start", e)
+            currentOnUnavailable()
+        } finally {
+            // A frame still being decoded must not report a code once the camera is closed.
+            found.set(true)
+            cameras.unbind(preview, analysis)
+            analysis.clearAnalyzer()
             decoding.shutdown()
         }
     }
@@ -263,7 +296,7 @@ private fun CameraPreview(onScanned: (String) -> Unit, modifier: Modifier) {
                 // A TextureView, which follows the rounded clip; a SurfaceView would draw over it.
                 implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 scaleType = PreviewView.ScaleType.FILL_CENTER
-                this.controller = controller
+                preview.surfaceProvider = surfaceProvider
             }
         },
         modifier = modifier,
