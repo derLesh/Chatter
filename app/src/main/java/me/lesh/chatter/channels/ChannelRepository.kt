@@ -439,7 +439,9 @@ class ChannelRepository(
     private suspend fun saveCache() {
         // Written before the read, the cache would lose every channel not known yet.
         loadCache()
-        val list = _info.value.values.map { it.copy(isLive = false, viewers = 0, title = "", game = "") }
+        // A removed channel stays in memory, so undoing the removal keeps its picture, but not on disk.
+        val kept = currentChannels().toSet()
+        val list = _info.value.values.filter { it.login in kept }.map { it.copy(isLive = false, viewers = 0, title = "", game = "") }
         store.edit { it[INFO_CACHE] = AppJson.encodeToString(list) }
     }
 

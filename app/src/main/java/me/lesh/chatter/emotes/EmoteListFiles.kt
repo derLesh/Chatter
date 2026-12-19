@@ -1,9 +1,8 @@
 package me.lesh.chatter.emotes
 
+import me.lesh.chatter.storage.GzipText
 import me.lesh.chatter.storage.KeptLists
 import java.io.File
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 
 /**
  * The emote lists of the last start, so messages get their emotes right away instead of turning
@@ -11,24 +10,18 @@ import java.util.zip.GZIPOutputStream
  *
  * One small gzip file per scope: "global" or a Twitch channel id. A channel with a few hundred
  * emotes takes a few kilobytes. The lists can be downloaded again, so they live in the cache folder.
+ * At most [MAX_CHANNELS] channel files; those written longest ago go first.
  */
 class EmoteListFiles(private val folder: File) : KeptLists {
     internal fun read(scope: String): ProviderEmotes? {
         val file = file(scope) ?: return null
-        return runCatching {
-            if (!file.isFile) return null
-            decode(GZIPInputStream(file.inputStream()).bufferedReader().use { it.readText() })
-        }.getOrNull()
+        return decode(GzipText.read(file) ?: return null)
     }
 
     internal fun write(scope: String, emotes: ProviderEmotes) {
         val file = file(scope) ?: return
-        runCatching {
-            folder.mkdirs()
-            // Renamed into place, so a write cut short by the app ending leaves the old list.
-            val partial = File(folder, "${file.name}.part")
-            GZIPOutputStream(partial.outputStream()).bufferedWriter().use { it.write(encode(emotes)) }
-            if (!partial.renameTo(file)) partial.delete()
+        if (GzipText.write(file, encode(emotes)) && scope != GLOBAL) {
+            GzipText.trim(folder, SUFFIX, MAX_CHANNELS, spare = "$GLOBAL$SUFFIX")
         }
     }
 
@@ -42,10 +35,15 @@ class EmoteListFiles(private val folder: File) : KeptLists {
         folder.deleteRecursively()
     }
 
-    private fun file(scope: String): File? = if (SCOPE.matches(scope)) File(folder, "$scope.tsv.gz") else null
+    private fun file(scope: String): File? = if (SCOPE.matches(scope)) File(folder, "$scope$SUFFIX") else null
 
     companion object {
         const val GLOBAL = "global"
+
+        /** Shared chat partners load emotes too, so more than the open channels may come. */
+        const val MAX_CHANNELS = 100
+
+        private const val SUFFIX = ".tsv.gz"
 
         /** Goes up when the format changes; a file in another format is ignored. */
         private const val FORMAT = "1"

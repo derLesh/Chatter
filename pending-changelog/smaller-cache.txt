@@ -1,0 +1,1 @@
+patch: Keep at most half as many pictures on the phone, and count and clear all of them under Settings → Storage & data

@@ -182,6 +182,9 @@ class ImageUploader(
         dir.listFiles()?.filter { it !in inUse }?.forEach { it.delete() }
     }
 
+    /** Bytes of the copies on disk, for the storage page. */
+    fun size(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0L
+
     /** Uploads [picture] to [target]; [onProgress] gets the share sent so far, 0 to 1. */
     suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit): UploadedPicture {
         val host = target.host

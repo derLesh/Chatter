@@ -65,6 +65,19 @@ class ChannelCacheTest {
     }
 
     @Test
+    fun aRemovedChannelLeavesTheStoredCacheButNotTheOneInMemory() {
+        runBlocking {
+            channels.remove("xqc")
+            channels.rememberId("forsen", "1")
+        }
+
+        val stored = runBlocking { store.data.first()[stringPreferencesKey("channel_info")]!! }
+        assertEquals(listOf("forsen"), AppJson.decodeFromString<List<ChannelInfo>>(stored).map { it.login })
+        // Undoing the removal brings its picture and id back without asking Twitch.
+        assertEquals("71092938", channels.idOf("xqc"))
+    }
+
+    @Test
     fun readingTwiceKeepsWhatChangedInBetween() {
         runBlocking {
             channels.loadCache()

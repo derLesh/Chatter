@@ -65,4 +65,24 @@ class EmoteListFilesTest {
         assertTrue(files.read(EmoteListFiles.GLOBAL) != null)
         assertNull(files.read("1"))
     }
+
+    @Test
+    fun theChannelsWrittenLongestAgoGoFirstButTheGlobalListStays() {
+        val files = files()
+        val dir = folder.root.resolve("emote-lists")
+        val list = ProviderEmotes(bttv = mapOf("AngelThump" to wide))
+        files.write(EmoteListFiles.GLOBAL, list)
+        dir.resolve("global.tsv.gz").setLastModified(1_000L)
+        repeat(EmoteListFiles.MAX_CHANNELS) { i ->
+            files.write("$i", list)
+            dir.resolve("$i.tsv.gz").setLastModified(1_000_000L + i * 1_000L)
+        }
+
+        files.write("999", list)
+
+        assertNull("the oldest channel went", files.read("0"))
+        assertTrue(files.read("1") != null)
+        assertTrue(files.read("999") != null)
+        assertTrue(files.read(EmoteListFiles.GLOBAL) != null)
+    }
 }

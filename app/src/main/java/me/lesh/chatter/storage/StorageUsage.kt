@@ -10,6 +10,7 @@ import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.chat.BotCommands
 import me.lesh.chatter.chat.SavedMessages
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.upload.ImageUploader
 import coil3.disk.DiskCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -54,6 +55,8 @@ data class StorageReport(
 class StorageUsage(
     private val context: Context,
     private val images: () -> DiskCache,
+    /** Holds the pictures about to be sent. */
+    private val uploader: ImageUploader,
     private val emoteLists: Cache?,
     /** The emote and badge lists kept between starts. */
     private val keptLists: KeptLists,
@@ -71,9 +74,9 @@ class StorageUsage(
                 .queryStatsForPackage(StorageManager.UUID_DEFAULT, context.packageName, Process.myUserHandle())
         }.onFailure { AppLog.w(TAG, "Android did not say how much space Chatter takes", it) }.getOrNull()
         StorageReport(
-            // The shared pictures of the look back at the year count as pictures too, and so does
-            // a photo whose camera app never came back.
-            images = runCatching { images().size }.getOrDefault(0L) +
+            // The shared pictures of the look back at the year count as pictures too, and so do
+            // a photo whose camera app never came back and the pictures about to be sent.
+            images = runCatching { images().size }.getOrDefault(0L) + uploader.size() +
                 PICTURE_DIRS.sumOf { name -> context.cacheDir.resolve(name).walk().filter { it.isFile }.sumOf { it.length() } },
             emoteLists = (runCatching { emoteLists?.size() }.getOrNull() ?: 0L) + runCatching { keptLists.size() }.getOrDefault(0L),
             botCommands = runCatching { botCommands.size() }.getOrDefault(0L),
@@ -96,6 +99,9 @@ class StorageUsage(
         clearSevenTv()
         // Pictures of the look back at the year that were shared, and a photo left by the camera app.
         PICTURE_DIRS.forEach { context.cacheDir.resolve(it).deleteRecursively() }
+        // Only those an app ended mid-send left behind; a picture still on the send screen stays.
+        runCatching { uploader.discardUnused(restored = emptyList()) }
+            .onFailure { AppLog.w(TAG, "Could not delete the pictures left from sending", it) }
     }
 
     private companion object {

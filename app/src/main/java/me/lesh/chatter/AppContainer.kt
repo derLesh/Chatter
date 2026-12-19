@@ -362,12 +362,12 @@ class AppContainer(
     private val diskCache by lazy {
         DiskCache.Builder()
             .directory(context.cacheDir.resolve("images"))
-            .maxSizeBytes(100L * 1024 * 1024)
+            .maxSizeBytes(IMAGE_CACHE_BYTES)
             .build()
     }
 
     val storage = StorageUsage(
-        context, { diskCache }, http.cache,
+        context, { diskCache }, imageUploader, http.cache,
         AllKeptLists(listOf(emoteListFiles, twitchEmoteFiles, twitchBadgeFiles)), botCommands, badges, whisperInbox::size, uploadHistory::size,
     ) {
         sevenTvEvents.startOver(badges::forgetCosmetics)
@@ -823,7 +823,13 @@ class AppContainer(
         const val NOTIFICATION_SEND_TIMEOUT_MS = 15_000L
 
         /** Enough for the emote and badge lists of many channels. */
-        const val HTTP_CACHE_BYTES = 20L * 1024 * 1024
+        const val HTTP_CACHE_BYTES = 10L * 1024 * 1024
+
+        /**
+         * Emotes, badges and avatars of a busy evening fit with room to spare; beyond that it fills
+         * with pictures linked in chat that are seldom shown twice.
+         */
+        const val IMAGE_CACHE_BYTES = 50L * 1024 * 1024
 
         /** Far above any emote; a long GIF linked in chat can come close. */
         const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
