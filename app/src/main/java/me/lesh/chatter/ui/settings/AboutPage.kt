@@ -154,7 +154,7 @@ private fun rememberReportIssue(vm: MainViewModel): () -> Unit {
     }
     return {
         scope.launch {
-            val last = vm.lastCrash()
+            val last = vm.crashReports.last()
             if (last == null) {
                 open()
             } else {

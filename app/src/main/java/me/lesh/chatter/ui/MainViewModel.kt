@@ -47,7 +47,6 @@ import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.SlowWait
 import me.lesh.chatter.irc.awaitConnected
-import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.Emote
@@ -92,6 +91,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import me.lesh.chatter.util.shownVersion
 import me.lesh.chatter.ui.channels.ChannelPageController
+import me.lesh.chatter.ui.settings.CrashReports
 import me.lesh.chatter.ui.pill.PillTone
 
 /**
@@ -1106,56 +1106,7 @@ class MainViewModel(
 
     // ---- Bug reports -------------------------------------------------------------------------
 
-    /** The last recorded crash; null if there is none. */
-    suspend fun lastCrash(): Crash? = withContext(Dispatchers.IO) { c.crashLog.latest() }
-
-    private val _crashes = MutableStateFlow<List<Crash>?>(null)
-    /** The kept crashes, newest first; null until [loadCrashes] has read them. */
-    val crashes: StateFlow<List<Crash>?> = _crashes
-
-    fun loadCrashes() {
-        viewModelScope.launch(Dispatchers.IO) { _crashes.value = c.crashLog.all() }
-    }
-
-    fun deleteCrash(at: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
-            c.crashLog.delete(at)
-            _crashes.value = c.crashLog.all()
-        }
-    }
-
-    fun clearCrashes() {
-        viewModelScope.launch(Dispatchers.IO) {
-            c.crashLog.clear()
-            _crashes.value = emptyList()
-        }
-    }
-
-    private val _crashToOffer = MutableStateFlow<Crash?>(null)
-    /** A crash since the last start that has not been offered for reporting yet, while the sheet asking is up. */
-    val crashToOffer: StateFlow<Crash?> = _crashToOffer
-
-    init {
-        viewModelScope.launch(Dispatchers.IO) {
-            c.earlierExitsRead.await()
-            _crashToOffer.value = c.crashLog.unoffered()
-        }
-    }
-
-    private val _offeredCrashShown = MutableStateFlow<Crash?>(null)
-    /** The crash the start asked about, while it is open after "Show it"; here so it outlasts turning the phone. */
-    val offeredCrashShown: StateFlow<Crash?> = _offeredCrashShown
-
-    /** Asked once per crash, whatever the answer. */
-    fun crashOffered() {
-        val crash = _crashToOffer.value ?: return
-        _crashToOffer.value = null
-        viewModelScope.launch(Dispatchers.IO) { c.crashLog.markOffered(crash.at) }
-    }
-
-    fun showOfferedCrash(crash: Crash?) {
-        _offeredCrashShown.value = crash
-    }
+    internal val crashReports = CrashReports(viewModelScope, c.crashLog, c.earlierExitsRead)
 
     /** App and device details for bug reports. */
     val device: DeviceInfo = DeviceInfo.current(shownVersion, BuildConfig.VERSION_CODE)

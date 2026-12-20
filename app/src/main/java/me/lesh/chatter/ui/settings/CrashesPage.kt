@@ -55,8 +55,8 @@ import java.util.Date
  */
 @Composable
 internal fun CrashesPage(vm: MainViewModel) {
-    LaunchedEffect(Unit) { vm.loadCrashes() }
-    val crashes by vm.crashes.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.crashReports.load() }
+    val crashes by vm.crashReports.crashes.collectAsStateWithLifecycle()
     // By time, so the open crash outlasts turning the phone.
     var shownAt by rememberSaveable { mutableStateOf<Long?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -101,7 +101,7 @@ internal fun CrashesPage(vm: MainViewModel) {
             onReport = { report(crash) },
             onDelete = {
                 shownAt = null
-                vm.deleteCrash(crash.at)
+                vm.crashReports.delete(crash.at)
             },
             onDismiss = { shownAt = null },
         )
@@ -111,7 +111,7 @@ internal fun CrashesPage(vm: MainViewModel) {
             title = stringResource(R.string.crashes_clear_title),
             confirmLabel = stringResource(R.string.crashes_clear_confirm),
             destructive = true,
-            onConfirm = vm::clearCrashes,
+            onConfirm = vm.crashReports::clear,
             onDismiss = { confirmClear = false },
         )
     }
@@ -215,19 +215,19 @@ private fun shareCrash(context: Context, crash: Crash) {
  */
 @Composable
 fun CrashOfferSheet(vm: MainViewModel) {
-    val crash by vm.crashToOffer.collectAsStateWithLifecycle()
+    val crash by vm.crashReports.toOffer.collectAsStateWithLifecycle()
     val releases by vm.unreadReleases.collectAsStateWithLifecycle()
-    val showing by vm.offeredCrashShown.collectAsStateWithLifecycle()
+    val showing by vm.crashReports.offeredShown.collectAsStateWithLifecycle()
     val report = rememberCrashReport(vm.device)
     showing?.let { shown ->
         CrashSheet(
             shown,
             onReport = { report(shown) },
             onDelete = {
-                vm.showOfferedCrash(null)
-                vm.deleteCrash(shown.at)
+                vm.crashReports.showOffered(null)
+                vm.crashReports.delete(shown.at)
             },
-            onDismiss = { vm.showOfferedCrash(null) },
+            onDismiss = { vm.crashReports.showOffered(null) },
         )
     }
     val offered = crash ?: return
@@ -236,7 +236,7 @@ fun CrashOfferSheet(vm: MainViewModel) {
         title = stringResource(if (offered.isHang) R.string.crash_offer_title_hang else R.string.crash_offer_title),
         text = stringResource(if (offered.isHang) R.string.crash_offer_text_hang else R.string.crash_offer_text),
         confirmLabel = stringResource(R.string.crash_offer_show),
-        onConfirm = { vm.showOfferedCrash(offered) },
-        onDismiss = vm::crashOffered,
+        onConfirm = { vm.crashReports.showOffered(offered) },
+        onDismiss = vm.crashReports::offered,
     )
 }
