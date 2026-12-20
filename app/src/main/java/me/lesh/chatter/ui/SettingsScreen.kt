@@ -148,6 +148,8 @@ import me.lesh.chatter.ui.settings.addMentionKeyword
 import me.lesh.chatter.ui.settings.addMuteKeyword
 import me.lesh.chatter.ui.settings.removeMentionKeyword
 import me.lesh.chatter.ui.settings.removeMuteKeyword
+import me.lesh.chatter.ui.settings.messagesToTryRulesOn
+import me.lesh.chatter.ui.settings.saveRule
 
 /** Sections only group the list visually. Every row leads straight to its page. */
 internal enum class SettingsSection(val title: Int? = null) {

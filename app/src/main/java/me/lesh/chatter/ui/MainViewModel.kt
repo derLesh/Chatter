@@ -37,7 +37,6 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ChatRole
-import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.RoomState
@@ -909,23 +908,6 @@ class MainViewModel(
     val lastBackupAt: StateFlow<Long?> = c.settings.lastBackupAt
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    // ---- Highlight rules ---------------------------------------------------------------------
-
-    /** The newest messages in memory, for trying a rule on them in the editor. */
-    suspend fun messagesToTryRulesOn(): List<ChatItem> = c.chat.newestMessages(RULE_TRY_MESSAGES)
-
-    fun saveRule(rule: ChatRule) {
-        viewModelScope.launch { tellIfFull(c.rules.save(rule)) }
-    }
-
-    fun deleteRule(rule: ChatRule) {
-        viewModelScope.launch { c.rules.delete(rule.id) }
-    }
-
-    fun setRuleEnabled(rule: ChatRule, enabled: Boolean) {
-        viewModelScope.launch { c.rules.setEnabled(rule.id, enabled) }
-    }
-
     // ---- Mention inbox -----------------------------------------------------------------------
 
     /** Reads the mentions of the channels on screen, as opening them does. */
@@ -1323,9 +1305,6 @@ class MainViewModel(
         /** Where the drafts are kept when Android saves the window. */
         const val DRAFTS_KEY = "drafts"
         const val PICTURE_KEY = "picture"
-
-        /** Enough to show what a rule finds in a busy chat, few enough to try on every keystroke. */
-        const val RULE_TRY_MESSAGES = 300
 
         /**
          * How long a message sent while the chat reconnects waits for it. Long enough for a network
