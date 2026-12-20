@@ -15,10 +15,20 @@ import me.lesh.chatter.R
 import me.lesh.chatter.service.ChatNotifier
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.MainViewModel
+import me.lesh.chatter.ui.addChannel
 import me.lesh.chatter.ui.channels.AddChannelSheet
 import me.lesh.chatter.ui.channels.CombineChannelsSheet
 import me.lesh.chatter.ui.channels.ManageChannelsPage
 import me.lesh.chatter.ui.channels.RenameChannelSheet
+import me.lesh.chatter.ui.moderatedChannelsToAdd
+import me.lesh.chatter.ui.moveChannel
+import me.lesh.chatter.ui.removeChannel
+import me.lesh.chatter.ui.renameChannel
+import me.lesh.chatter.ui.saveGroup
+import me.lesh.chatter.ui.searchChannels
+import me.lesh.chatter.ui.setChannelNotify
+import me.lesh.chatter.ui.setChannelUnreadVisible
+import me.lesh.chatter.ui.twitchName
 
 @Composable
 internal fun ChannelsPage(vm: MainViewModel, settings: Settings) {

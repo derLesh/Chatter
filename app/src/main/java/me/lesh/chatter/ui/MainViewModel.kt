@@ -44,11 +44,7 @@ import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.EmoteOwner
 import me.lesh.chatter.ui.chat.PlannedTime
-import me.lesh.chatter.net.HelixChannelSearch
-import me.lesh.chatter.auth.TwitchScopes
-import me.lesh.chatter.net.HelixFollowedChannel
 import me.lesh.chatter.net.HelixUser
-import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.stats.YearStats
@@ -979,56 +975,9 @@ class MainViewModel(
 
     // ---- Channels ----------------------------------------------------------------------------
 
-    fun addChannel(name: String) {
-        viewModelScope.launch {
-            when (val added = c.channels.add(name)) {
-                ChannelRepository.Added.NotAChannel -> _messages.send(UiMessage(R.string.error_invalid_channel))
-                ChannelRepository.Added.NoRoom -> tellIfFull(room = false)
-                is ChannelRepository.Added.Channel -> {
-                    requestedChannel.value = added.login
-                    c.channels.refreshLive()
-                }
-            }
-        }
-    }
-
-    /**
-     * Removes a channel or combined chat (by key) and offers undo; its name, settings and places in
-     * combined chats are a lot to lose to a slip.
-     */
-    fun removeChannel(page: String) {
-        chatSearch.endFor(page)
-        val info = c.channels.info.value
-        val name = c.channels.groups.value[page]?.displayName(info) ?: info[page]?.displayName ?: page
-        viewModelScope.launch {
-            val removed = c.channels.remove(page) ?: return@launch
-            _undoOffers.send(Removal(name, removed))
-        }
-    }
-
     fun undo(offer: UndoOffer) = when (offer) {
         is Removal -> undoRemoval(offer)
         is ModerationOffer -> undoModeration(offer.undo)
-    }
-
-    /** Puts back what [removal] took and scrolls to it. */
-    private fun undoRemoval(removal: Removal) {
-        viewModelScope.launch {
-            c.channels.putBack(removal.removed)
-            requestedChannel.value = removal.removed.page
-        }
-    }
-
-    /**
-     * Creates a combined chat of [channels], or changes the one [key] names. A new one is opened
-     * right away, like a newly added channel.
-     */
-    fun saveGroup(key: String?, name: String, channels: Collection<String>) {
-        viewModelScope.launch {
-            val saved = c.channels.saveGroup(key, name, channels)
-            tellIfFull(room = saved != null)
-            if (key == null && saved != null) requestedChannel.value = saved
-        }
     }
 
     val appIcon: StateFlow<AppIcon> = c.appIcons.current
@@ -1038,60 +987,9 @@ class MainViewModel(
 
     val liveAlerts = c.channels.liveAlerts
 
-    fun setLiveAlert(login: String, enabled: Boolean) {
-        viewModelScope.launch { c.channels.setLiveAlert(login, enabled) }
-    }
-
-    /** Every channel the account follows, for the live notification page; null without an answer. */
-    suspend fun followedChannelList(): List<HelixFollowedChannel>? {
-        val userId = c.auth.account?.userId ?: return null
-        return runCatchingCancellable { c.helix.followedChannels(userId) }.getOrNull()
-    }
-
-    /**
-     * Opens a channel from a live notification. One that is not in the list is added, but only if
-     * Chatter notified about it: any app can start Chatter with this extra.
-     */
-    fun openLiveChannel(login: String) {
-        when {
-            login in c.channels.channels.value -> requestedChannel.value = login
-            c.liveAlerts.wasNotified(login) -> addChannel(login)
-        }
-    }
-
-    fun setChannelUnreadVisible(login: String, visible: Boolean) {
-        viewModelScope.launch { c.channels.setUnreadVisible(login, visible) }
-    }
-
-    fun setChannelNotify(login: String, enabled: Boolean) {
-        viewModelScope.launch { c.channels.setNotify(login, enabled) }
-    }
-
     /** Loads the emotes again, those of [channel] and the ones usable everywhere; returns when done. */
     suspend fun reloadEmotes(channel: String?) {
         c.chat.reloadEmotes(listOfNotNull(channel)).join()
-    }
-
-    fun renameChannel(login: String, name: String) {
-        viewModelScope.launch { c.channels.rename(login, name) }
-    }
-
-    /** The Twitch name, to show what clearing a custom name restores. */
-    fun twitchName(login: String): String = c.channels.twitchName(login)
-
-    /** Moves a channel or combined chat (by key). */
-    fun moveChannel(page: String, delta: Int) {
-        viewModelScope.launch { c.channels.move(page, delta) }
-    }
-
-    suspend fun searchChannels(query: String): List<HelixChannelSearch> = c.channels.search(query)
-
-    /** The channels the user moderates that are not open yet; empty for guests. */
-    suspend fun moderatedChannelsToAdd(): List<HelixChannelSearch> {
-        val account = c.auth.account ?: return emptyList()
-        if (!TwitchScopes.allows(account.scopes, "user:read:moderated_channels")) return emptyList()
-        val open = c.channels.channels.value.toSet()
-        return c.channels.moderated(account.userId).filter { it.login.lowercase() !in open }
     }
 
     // ---- Login ---------------------------------------------------------------------------------

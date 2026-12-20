@@ -28,8 +28,11 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.channels.ChannelAvatar
+import me.lesh.chatter.ui.followedChannelList
 import me.lesh.chatter.ui.notificationsAllowed
 import me.lesh.chatter.ui.openNotificationSettings
+import me.lesh.chatter.ui.setChannelNotify
+import me.lesh.chatter.ui.setLiveAlert
 
 /** Only current restrictions replace the home summary. A past stop can already be resolved. */
 internal data class NotificationStatus(val allowed: Boolean, val battery: BatteryRestrictions) {
