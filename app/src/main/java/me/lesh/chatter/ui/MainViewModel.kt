@@ -33,12 +33,8 @@ import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.chat.ChatSearch
 import me.lesh.chatter.chat.QuickFilter
 import me.lesh.chatter.chat.SearchHit
-import me.lesh.chatter.chat.ChatterList
 import me.lesh.chatter.chat.WhisperPartner
-import me.lesh.chatter.chat.UnbanRequest
-import me.lesh.chatter.chat.ChatCommand
 import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.LowTrust
 import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ChatRole
@@ -58,7 +54,6 @@ import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteOwner
 import me.lesh.chatter.emotes.HiddenEmote
-import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
@@ -218,19 +213,8 @@ class MainViewModel(
         hiddenPins = hiddenPins + pin.item.id
     }
 
-    /** Lets the message AutoMod holds in [item] into the chat, or denies it. */
-    fun resolveHeld(item: ChatItem, allow: Boolean) {
-        c.chat.resolveHeld(item, allow)
-    }
-
     /** Monitored and restricted chatters where the user moderates, per channel by lowercase login. */
     val suspiciousChatters = c.chat.suspicious.flagged
-
-    /** Sets the author of [item] to monitored or restricted, or back; the chat says whether it worked. */
-    fun setLowTrust(item: ChatItem, status: LowTrust) {
-        val login = item.login ?: return
-        c.chat.setLowTrust(item.channel, login, status)
-    }
 
     /** Who was seen timed out or banned where the user moderates, per channel by lowercase login. */
     val penalizedChatters = c.chat.penalized.penalties
@@ -243,12 +227,6 @@ class MainViewModel(
 
     /** The channel whose chatter list is open over the chat; null while none is. */
     val openChatters = MutableStateFlow<String?>(null)
-
-    /** Whether the login lets Chatter list who is in a chat; older logins do not. */
-    val listsChatters: Boolean get() = c.chat.listsChatters
-
-    /** Who is in [channel]'s chat right now; null when Twitch did not say. */
-    suspend fun chattersIn(channel: String): ChatterList? = c.chat.chattersIn(channel)
 
     /** Puts @[name] into the input, to write in [channel]. */
     fun mentionName(channel: String, name: String) {
@@ -263,28 +241,6 @@ class MainViewModel(
 
     /** The channel whose unban requests are open over the chat; null while none is. */
     val openUnbanRequests = MutableStateFlow<String?>(null)
-
-    /** Whether the login lets Chatter read and answer unban requests; older logins do not. */
-    val answersUnbanRequests: Boolean get() = c.chat.unbanRequests.allowed
-
-    /** Asks Twitch again for [channel]'s open unban requests; [onFailed] if that did not work. */
-    fun reloadUnbanRequests(channel: String, onFailed: () -> Unit) {
-        viewModelScope.launch { if (!c.chat.unbanRequests.load(channel)) onFailed() }
-    }
-
-    /** Unbans the chatter of [request] or turns them down, with [answer] for them; [onFailed] if Twitch refused. */
-    fun answerUnbanRequest(channel: String, request: UnbanRequest, approve: Boolean, answer: String?, onFailed: () -> Unit) {
-        viewModelScope.launch { if (!c.chat.unbanRequests.resolve(channel, request, approve, answer)) onFailed() }
-    }
-
-    /** Whether the login lets Twitch tell Chatter what mods do; older logins do not. */
-    val readsModeration: Boolean get() = EventSubPlan.readsModeration(c.auth.account?.scopes)
-
-    /** Ends the timeout or ban of [item]'s author; if Twitch refuses, the chat says why. */
-    fun liftPenalty(item: ChatItem) {
-        val login = item.login ?: return
-        c.chat.runCommand(item.channel, ChatCommand.Unban(login))
-    }
 
     /** Shared Chat partners of every channel currently sharing its chat. */
     val sharedChats = c.chat.sharedChats.sessions
@@ -650,6 +606,8 @@ class MainViewModel(
     private val _undoOffers = Channel<UndoOffer>(Channel.CONFLATED)
     /** What was just done and may be taken back, each offered once. */
     val undoOffers = _undoOffers.receiveAsFlow()
+
+    internal suspend fun offerUndo(offer: UndoOffer) = _undoOffers.send(offer)
 
     /** Channels whose recent messages just failed to load; the pill says so for a moment. */
     private val historyFailed = MutableStateFlow<Set<String>>(emptySet())
@@ -1118,54 +1076,6 @@ class MainViewModel(
 
     fun openSaved() {
         requestedInbox.value = INBOX_TAB_SAVED
-    }
-
-    fun deleteMessage(item: ChatItem) {
-        c.chat.runCommand(item.channel, ChatCommand.Delete(item.id))
-    }
-
-    /** [seconds] null pins until the stream ends. */
-    fun pinMessage(item: ChatItem, seconds: Int?) {
-        c.chat.runCommand(item.channel, ChatCommand.Pin(item.id, seconds))
-    }
-
-    fun unpinMessage(pin: PinnedMessage) {
-        c.chat.runCommand(pin.item.channel, ChatCommand.Unpin(pin.item.id))
-    }
-
-    /** Keeps the pin of [channel] current while the caller runs it, e.g. while it is on screen. */
-    suspend fun followPin(channel: String) = c.chat.pins.follow(channel)
-
-    /** [reason] is shown to the chatter; null gives none. */
-    fun timeoutUser(item: ChatItem, seconds: Int = 600, reason: String? = null) {
-        val login = item.login ?: return
-        moderateWithUndo(item, ChatCommand.Timeout(login, seconds, reason))
-    }
-
-    /** [reason] is shown to the chatter; null gives none. */
-    fun banUser(item: ChatItem, reason: String? = null) {
-        val login = item.login ?: return
-        moderateWithUndo(item, ChatCommand.Ban(login, reason))
-    }
-
-    /** Runs [command] on the author of [item] and, once Twitch took it, offers to take it back. */
-    private fun moderateWithUndo(item: ChatItem, command: ChatCommand) {
-        val account = c.auth.account
-        val name = item.displayName ?: item.login ?: return
-        viewModelScope.launch {
-            val outcome = c.chat.runCommand(item.channel, command, account).await()
-            ModerationUndo.after(item.channel, command, outcome, name, account)?.let { _undoOffers.send(ModerationOffer(it)) }
-        }
-    }
-
-    /** Lifts the ban or timeout as the account that gave it. If that fails, a pill says so and the chat says why. */
-    private fun undoModeration(undo: ModerationUndo) {
-        viewModelScope.launch {
-            val outcome = c.chat.runCommand(undo.channel, undo.command, undo.account).await()
-            if (!outcome.worked) {
-                _messages.send(UiMessage(if (undo.timeout) R.string.undo_timeout_failed else R.string.undo_ban_failed, fill = undo.name))
-            }
-        }
     }
 
     /**

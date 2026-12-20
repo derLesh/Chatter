@@ -50,6 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatterList
 import me.lesh.chatter.ui.MainViewModel
+import me.lesh.chatter.ui.chattersIn
+import me.lesh.chatter.ui.listsChatters
 
 /**
  * Who is in [channel]'s chat, asked of Twitch when it opens and on Load again. A tap on a name

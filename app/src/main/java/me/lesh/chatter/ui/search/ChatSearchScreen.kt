@@ -79,6 +79,7 @@ import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.MessageRow
 import me.lesh.chatter.ui.chat.nameOf
 import me.lesh.chatter.ui.chat.rememberChatStyle
+import me.lesh.chatter.ui.resolveHeld
 
 /**
  * The search of the messages loaded in [session]'s chat, or in every open chat. A tap on a result
