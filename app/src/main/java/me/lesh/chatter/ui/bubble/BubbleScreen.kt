@@ -55,6 +55,7 @@ import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
 import kotlinx.coroutines.launch
+import me.lesh.chatter.ui.hideEmote
 
 /**
  * A single channel's chat sized for a bubble: a one-line header, the message list and the same

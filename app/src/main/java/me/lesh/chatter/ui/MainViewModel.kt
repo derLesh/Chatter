@@ -35,7 +35,6 @@ import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.RoomState
-import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.SendResult
@@ -43,11 +42,8 @@ import me.lesh.chatter.chat.SlowWait
 import me.lesh.chatter.irc.awaitConnected
 import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.emotes.Emoji
-import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteOwner
-import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.ui.chat.PlannedTime
-import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.net.HelixFollowedChannel
@@ -866,37 +862,6 @@ class MainViewModel(
     fun roleBadge(channel: String, role: ChatRole): Badge? =
         role.badgeTag?.let { c.badges.resolve(c.chat.rooms.id(channel), it, userId = null).firstOrNull() }
 
-    /**
-     * Blocks or unblocks on Twitch. Needs the Twitch id from the user card's profile, so it is
-     * offered once that loaded.
-     */
-    fun setBlocked(user: HelixUser, blocked: Boolean) {
-        viewModelScope.launch {
-            val target = HelixBlockedUser(user.id, user.login, user.displayName)
-            if (!c.blocked.setBlocked(target, blocked)) _messages.send(UiMessage(R.string.error_block_failed))
-        }
-    }
-
-    fun unblock(user: HelixBlockedUser) {
-        viewModelScope.launch {
-            if (!c.blocked.setBlocked(user, blocked = false)) _messages.send(UiMessage(R.string.error_block_failed))
-        }
-    }
-
-    /** Blocks someone by typed name; Twitch only takes ids, so the login is looked up first. */
-    fun blockByLogin(login: String) {
-        viewModelScope.launch {
-            val clean = login.trim().removePrefix("@").lowercase()
-            val user = runCatchingCancellable { c.helix.users(listOf(clean)).firstOrNull() }.getOrNull()
-            if (user == null) {
-                _messages.send(UiMessage(R.string.error_user_unknown))
-                return@launch
-            }
-            val target = HelixBlockedUser(user.id, user.login, user.displayName)
-            if (!c.blocked.setBlocked(target, blocked = true)) _messages.send(UiMessage(R.string.error_block_failed))
-        }
-    }
-
     // ---- Backup ------------------------------------------------------------------------------
 
     /** In epoch milliseconds, 0 if there was none; null until read. */
@@ -920,61 +885,6 @@ class MainViewModel(
 
     /** Whispers written in a conversation that Twitch has not accepted yet, or refused. */
     val outgoingWhispers = c.whisperOutbox.whispers
-
-    /** Shows [emote] as its name from now on: in [channel] only, or everywhere for null. */
-    fun hideEmote(emote: Emote, channel: String?) {
-        viewModelScope.launch { tellIfFull(c.hiddenEmotes.hide(emote, channel)) }
-    }
-
-    fun showEmote(hidden: HiddenEmote) {
-        viewModelScope.launch { c.hiddenEmotes.show(hidden) }
-    }
-
-    /** Leaves every badge of [badge]'s kind out, in every channel. */
-    fun hideBadge(badge: Badge) {
-        viewModelScope.launch { tellIfFull(c.hiddenBadges.hide(badge)) }
-    }
-
-    /** Shows the kind of badge [kind] names again; see [Badge.kind]. */
-    fun showBadge(kind: String) {
-        viewModelScope.launch { c.hiddenBadges.show(kind) }
-    }
-
-    /** One badge of every kind loaded so far; see [me.lesh.chatter.badges.BadgeRepository.knownKinds]. */
-    fun knownBadgeKinds(): List<Badge> = c.badges.knownKinds()
-
-    /** Sets a nickname for a chatter in every channel. Blank clears it. */
-    fun setNickname(login: String, nickname: String) {
-        viewModelScope.launch { tellIfFull(c.nicknames.set(login, nickname)) }
-    }
-
-    /** Keeps a private note on a chatter for every channel. Blank removes it. */
-    fun setNote(login: String, note: String) {
-        viewModelScope.launch { tellIfFull(c.notes.set(login, note)) }
-    }
-
-    /** Keeps [item] under Inbox → Saved and says so in the chat. */
-    fun saveMessage(item: ChatItem) {
-        viewModelScope.launch {
-            _messages.send(
-                if (c.saved.save(SavedMessage.of(item))) UiMessage(R.string.saved_message_done, tone = PillTone.Success)
-                else UiMessage(R.string.saved_messages_full),
-            )
-        }
-    }
-
-    fun unsaveMessage(id: String) {
-        viewModelScope.launch { c.saved.remove(id) }
-    }
-
-    /** Adds [text] as a snippet, or edits the one with [id]; false when there is no room left. */
-    suspend fun putSnippet(text: String, id: String? = null): Boolean = c.saved.putSnippet(text, id)
-
-    fun removeSnippet(id: String) {
-        viewModelScope.launch { c.saved.removeSnippet(id) }
-    }
-
-    suspend fun drawSaved(saved: List<SavedMessage>): List<ChatItem> = c.chat.drawSaved(saved)
 
     fun openSaved() {
         requestedInbox.value = INBOX_TAB_SAVED

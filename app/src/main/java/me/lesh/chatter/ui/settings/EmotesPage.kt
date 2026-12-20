@@ -45,7 +45,11 @@ import me.lesh.chatter.ui.chat.badgeBackground
 import me.lesh.chatter.ui.chat.badgeKindName
 import me.lesh.chatter.ui.chat.badgePicture
 import me.lesh.chatter.ui.chat.isWellKnownBadge
+import me.lesh.chatter.ui.hideBadge
+import me.lesh.chatter.ui.knownBadgeKinds
 import me.lesh.chatter.ui.logInAgain
+import me.lesh.chatter.ui.showBadge
+import me.lesh.chatter.ui.showEmote
 
 /** Emotes and badges in one place: one entry per provider, each opening its own page, and what holds for all of them. */
 @Composable
