@@ -26,7 +26,6 @@ import java.util.UUID
 import me.lesh.chatter.ai.ModelFailure
 import me.lesh.chatter.ai.ModelTrouble
 import me.lesh.chatter.auth.AuthState
-import me.lesh.chatter.auth.TokenOwner
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.RemovedPage
@@ -1501,25 +1500,6 @@ class MainViewModel(
 
     // ---- Login ---------------------------------------------------------------------------------
 
-    fun loginUrl(): String = c.auth.authorizeUrl()
-
-    /** Twitch's login page for another account; it has to ask who logs in. */
-    fun addAccountUrl(): String = c.auth.authorizeUrl(forceVerify = true)
-
-    /**
-     * Twitch's login page to log the active account in again, for a login that lacks scopes. The
-     * old token is revoked once the new one is in.
-     */
-    fun reauthorizeUrl(): String = c.auth.authorizeUrl(forceVerify = true)
-
-    suspend fun handleRedirect(url: String, authorizeUrl: String): Result<Unit>? = c.auth.handleRedirect(url, authorizeUrl)
-
-    /** See AuthRepository.addPastedToken. */
-    suspend fun logInWithPastedToken(text: String): Result<Unit>? = c.auth.addPastedToken(text)
-
-    /** See AuthRepository.ownerOfPasted. */
-    suspend fun ownerOfPastedToken(text: String): Result<TokenOwner>? = c.auth.ownerOfPasted(text)
-
     private val _linkedLogin = MutableStateFlow<LinkedLogin?>(null)
 
     /** A login handed over by the Chatter website, waiting for the user's yes; see LinkedLoginDialog. */
@@ -1549,45 +1529,6 @@ class MainViewModel(
         _linkedLogin.value = null
         // On the container's scope, so leaving the app right after still revokes it.
         c.scope.launch { c.auth.discardLinkedToken(token) }
-    }
-
-    /** Reads chats without an account; see AuthState.Guest. */
-    fun continueAsGuest() {
-        viewModelScope.launch { c.auth.continueAsGuest() }
-    }
-
-    /** From guest mode back to the login screen. */
-    fun leaveGuest() {
-        viewModelScope.launch { c.auth.leaveGuest() }
-    }
-
-    /** Profiling builds' way past the login: reads [channel] as a guest. */
-    fun readAsGuest(channel: String) {
-        viewModelScope.launch {
-            // The profile journeys need the chat right away, even on a fresh install.
-            c.settings.setOnboardingSeen(true)
-            if (c.auth.account == null) c.auth.continueAsGuest()
-            addChannel(channel)
-        }
-    }
-
-    fun logout() {
-        viewModelScope.launch { c.accountLifecycle.logout() }
-    }
-
-    /** Acts as another logged-in account from now on. */
-    fun switchAccount(userId: String) {
-        viewModelScope.launch { c.auth.switchTo(userId) }
-    }
-
-    /** Logs one account out, active or not, or removes one whose login ended. */
-    fun removeAccount(userId: String) {
-        viewModelScope.launch { c.accountLifecycle.remove(userId) }
-    }
-
-    /** Refreshes the stored profiles of all accounts, unless that happened within the last day. */
-    fun refreshAccounts() {
-        viewModelScope.launch { c.auth.refreshProfilesIfStale() }
     }
 
     /** Reads the battery settings again, e.g. after the user changed them. */
@@ -1632,15 +1573,6 @@ class MainViewModel(
 
     /** True while Twitch's login page is to open over the settings, which clear it. */
     internal val requestedLogin = MutableStateFlow(false)
-
-    /** Opens the login for an account whose login ended. */
-    fun logInAgain() {
-        requestedLogin.value = true
-    }
-
-    fun markEndedSeen(userId: String) {
-        viewModelScope.launch { c.auth.markEndedSeen(userId) }
-    }
 
     /** The screen a debug link asked for; AppRoot clears it, or the settings for one of theirs. */
     internal val requestedDevLink = MutableStateFlow<DevLink?>(null)

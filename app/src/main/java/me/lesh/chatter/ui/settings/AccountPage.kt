@@ -66,6 +66,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import me.lesh.chatter.ui.leaveGuest
+import me.lesh.chatter.ui.removeAccount
+import me.lesh.chatter.ui.switchAccount
 
 /**
  * The active account and the others to switch to. Chatter holds several Twitch logins at once (a

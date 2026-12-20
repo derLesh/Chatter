@@ -46,6 +46,7 @@ import me.lesh.chatter.ui.settings.setKeepScreenOn
 import me.lesh.chatter.ui.settings.setPureBlack
 import me.lesh.chatter.ui.settings.setSmoothScrolling
 import me.lesh.chatter.ui.settings.setThemeMode
+import me.lesh.chatter.ui.readAsGuest
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels {
