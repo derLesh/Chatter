@@ -35,7 +35,6 @@ import me.lesh.chatter.chat.QuickFilter
 import me.lesh.chatter.chat.SearchHit
 import me.lesh.chatter.chat.ChatterList
 import me.lesh.chatter.chat.WhisperPartner
-import me.lesh.chatter.chat.DrawnWhisper
 import me.lesh.chatter.chat.UnbanRequest
 import me.lesh.chatter.chat.ChatCommand
 import me.lesh.chatter.chat.ChatItem
@@ -47,16 +46,12 @@ import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.RoomState
-import me.lesh.chatter.chat.InboxMention
 import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.SlowWait
 import me.lesh.chatter.irc.awaitConnected
-import me.lesh.chatter.chat.WhisperConversation
-import me.lesh.chatter.chat.InboxWhisper
-import me.lesh.chatter.chat.KnownChatter
 import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.emotes.Emoji
@@ -634,13 +629,6 @@ class MainViewModel(
         requestedWhisper.value = null
     }
 
-    /** Everyone seen in the open channels, to start a whisper with. */
-    suspend fun knownChatters(): List<KnownChatter> = c.chat.knownChatters()
-
-    /** [login]'s Twitch account; null if there is none, a failure if Twitch did not answer. */
-    suspend fun findUser(login: String): Result<HelixUser?> =
-        runCatchingCancellable { c.helix.users(listOf(login)).firstOrNull() }
-
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)
     /** One-off feedback for the snackbar. */
     val messages = _messages.receiveAsFlow()
@@ -1057,11 +1045,6 @@ class MainViewModel(
 
     // ---- Mention inbox -----------------------------------------------------------------------
 
-    fun markInboxRead(mention: InboxMention) {
-        if (mention.read) return
-        viewModelScope.launch { c.inbox.markRead(mention.id) }
-    }
-
     /** Reads the mentions of the channels on screen, as opening them does. */
     fun readShownChannels() {
         composer.shownChannels.forEach { viewModelScope.launch { c.inbox.markChannelRead(it) } }
@@ -1075,68 +1058,8 @@ class MainViewModel(
         viewModelScope.launch { c.inbox.markRead(ids) }
     }
 
-    fun markInboxRead() {
-        viewModelScope.launch { c.inbox.markAllRead() }
-    }
-
-    fun clearInbox() {
-        viewModelScope.launch { c.inbox.clear() }
-    }
-
-    /** Shows the draft for the conversation with [login]. */
-    fun showWhisperDraft(login: String) = whisperDraft.show(c.auth.account?.userId, login)
-
-    /** See [WhisperDraft.leave]. */
-    fun leaveWhisperDraft(login: String) = whisperDraft.leave(c.auth.account?.userId, login)
-
     /** Whispers written in a conversation that Twitch has not accepted yet, or refused. */
     val outgoingWhispers = c.whisperOutbox.whispers
-
-    /**
-     * Sends the whisper written to [login] and empties the input; it shows in the conversation
-     * while it is sent. False without an account to send it as.
-     */
-    fun sendWhisper(login: String, userId: String?): Boolean {
-        val account = c.auth.account?.userId ?: return false
-        val typed = whisperDraft.text
-        val text = typed.text.trim()
-        if (text.isEmpty()) return true
-        c.whisperOutbox.send(account, login, userId, text)
-        whisperDraft.sent(account, login, typed)
-        return true
-    }
-
-    fun retryWhisper(id: String) = c.whisperOutbox.retry(id)
-
-    fun deleteUnsentWhisper(id: String) = c.whisperOutbox.delete(id)
-
-    /** The active account's user id, to tell its whispers being sent from another account's. */
-    val ownUserId: String? get() = c.auth.account?.userId
-
-    /** Puts [text] into the whisper to send it again, with the cursor at its end. */
-    fun reuseInWhisper(text: String) {
-        autocomplete.onWhisperTextChange(TextFieldValue(text, TextRange(text.length)))
-    }
-
-    /** See [me.lesh.chatter.chat.ChatRepository.drawWhispers]. */
-    suspend fun drawWhispers(whispers: List<InboxWhisper>, drawnBefore: Map<String, DrawnWhisper>): Map<String, DrawnWhisper> =
-        c.chat.drawWhispers(whispers, drawnBefore)
-
-    fun markConversationRead(conversation: WhisperConversation) {
-        viewModelScope.launch { c.whisperInbox.markConversationRead(conversation) }
-    }
-
-    fun clearConversation(conversation: WhisperConversation) {
-        viewModelScope.launch { c.whisperInbox.clearConversation(conversation) }
-    }
-
-    fun markWhispersRead() {
-        viewModelScope.launch { c.whisperInbox.markAllRead() }
-    }
-
-    fun clearWhispers() {
-        viewModelScope.launch { c.whisperInbox.clear() }
-    }
 
     /** Shows [emote] as its name from now on: in [channel] only, or everywhere for null. */
     fun hideEmote(emote: Emote, channel: String?) {
