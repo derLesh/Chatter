@@ -340,6 +340,14 @@ class HelixApi(
         http.send("DELETE", url("chat/pins", "broadcaster_id" to channelId, "moderator_id" to modId, "message_id" to messageId), headers())
     }
 
+    /**
+     * How many seconds Twitch holds back messages from everyone but mods in a chat; 0 when off.
+     * Twitch only tells it when asked as one of the chat's mods.
+     */
+    suspend fun nonModChatDelay(channelId: String, modId: String): Int =
+        http.getJson<HelixList<HelixChatSettings>>(url("chat/settings", "broadcaster_id" to channelId, "moderator_id" to modId), headers())
+            .data.firstOrNull()?.nonModDelaySeconds ?: 0
+
     suspend fun updateChatSettings(channelId: String, modId: String, settings: JsonObject) {
         http.send("PATCH", url("chat/settings", "broadcaster_id" to channelId, "moderator_id" to modId), headers(), settings.toString())
     }
@@ -736,6 +744,15 @@ data class HelixEmote(
 
 @Serializable
 data class HelixReward(val id: String, val title: String = "")
+
+@Serializable
+data class HelixChatSettings(
+    @SerialName("non_moderator_chat_delay") val nonModDelay: Boolean = false,
+    /** Null while the delay is off. */
+    @SerialName("non_moderator_chat_delay_duration") val nonModDelayDuration: Int? = null,
+) {
+    val nonModDelaySeconds: Int get() = if (nonModDelay) nonModDelayDuration ?: 0 else 0
+}
 
 @Serializable
 data class HelixPinnedMessage(

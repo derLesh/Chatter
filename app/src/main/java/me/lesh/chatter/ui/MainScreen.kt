@@ -606,6 +606,7 @@ private fun ChatInput(
         onSendChannel = vm::selectSendChannel,
         chatModes = chatModes,
         onChatModes = vm::changeChatModes,
+        onChatModesShown = vm::loadNonModDelay,
         onModActivity = vm.sendChannel?.takeIf { it in modChannels }?.let { channel -> { vm.openModActivity.value = channel } },
         onChatters = vm.sendChannel?.takeIf { it in modChannels && vm.listsChatters }?.let { channel -> { vm.openChatters.value = channel } },
         onUnbanRequests = vm.sendChannel?.takeIf { it in modChannels && vm.answersUnbanRequests }

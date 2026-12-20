@@ -1,6 +1,9 @@
 package me.lesh.chatter.chat
 
-/** A channel's chat modes, from ROOMSTATE. */
+/**
+ * A channel's chat modes, from ROOMSTATE. [nonModDelay] is not in ROOMSTATE: only a mod can ask
+ * Twitch for it, so it is 0 until the chat modes panel loaded it.
+ */
 data class RoomState(
     val emoteOnly: Boolean = false,
     /** Minimum follow time in minutes; -1 means followers-only is off. */
@@ -9,6 +12,8 @@ data class RoomState(
     /** Seconds between messages; 0 means slow mode is off. */
     val slow: Int = 0,
     val subsOnly: Boolean = false,
+    /** Seconds Twitch holds back messages from everyone but mods; 0 means off. */
+    val nonModDelay: Int = 0,
 ) {
     val isDefault: Boolean get() = this == RoomState()
 

@@ -76,6 +76,11 @@ class Rooms {
         return tags["room-id"]?.let { setId(channel, it) } ?: false
     }
 
+    /** Only for a channel Twitch already sent a ROOMSTATE for, as that brings the other modes. */
+    fun setNonModDelay(channel: String, seconds: Int) {
+        _states.update { states -> states[channel]?.let { states + (channel to it.copy(nonModDelay = seconds)) } ?: states }
+    }
+
     fun onUserState(channel: String, tags: Map<String, String>) {
         userStates[channel] = tags
         val role = ChatRole.fromBadges(tags["badges"].orEmpty())

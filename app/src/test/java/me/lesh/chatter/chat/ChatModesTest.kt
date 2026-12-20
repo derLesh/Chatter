@@ -41,6 +41,24 @@ class ChatModesTest {
     }
 
     @Test
+    fun theDelayForNonModsCarriesItsSeconds() {
+        val body = ChatModes.changes(RoomState(), RoomState(nonModDelay = 4))
+        assertEquals(JsonPrimitive(true), body["non_moderator_chat_delay"])
+        assertEquals(JsonPrimitive(4), body["non_moderator_chat_delay_duration"])
+    }
+
+    @Test
+    fun turningTheDelayOffSendsNoSeconds() {
+        val body = ChatModes.changes(RoomState(nonModDelay = 2), RoomState())
+        assertEquals(buildJsonObject { put("non_moderator_chat_delay", JsonPrimitive(false)) }, body)
+    }
+
+    @Test
+    fun roomStateKeepsTheDelayItDoesNotCarry() {
+        assertEquals(6, RoomState(nonModDelay = 6).update(mapOf("slow" to "10")).nonModDelay)
+    }
+
+    @Test
     fun theSameStateChangesNothing() {
         assertTrue(ChatModes.changes(RoomState(uniqueChat = true), RoomState(uniqueChat = true)).isEmpty())
     }

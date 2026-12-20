@@ -576,6 +576,40 @@ class ChatRepository(
         outgoing.runCommand(channel, command, account)
 
     /**
+     * Asks Twitch to switch the chat modes of [channel] to [modes]. ROOMSTATE then shows all but the
+     * delay for non-mods, which is kept here once Twitch took it.
+     */
+    fun changeChatModes(channel: String, modes: RoomState) {
+        val current = rooms.states.value[channel] ?: RoomState()
+        val changes = ChatModes.changes(current, modes)
+        if (changes.isEmpty()) return
+        val outcome = runCommand(channel, ChatCommand.Settings(changes))
+        if (modes.nonModDelay != current.nonModDelay) scope.launch(worker) {
+            if (outcome.await().worked && channel in joinedChannels) rooms.setNonModDelay(channel, modes.nonModDelay)
+        }
+    }
+
+    /**
+     * Asks Twitch for the delay for non-mods in [channel], which ROOMSTATE leaves out. Twitch only
+     * tells a mod, so a failure is only logged.
+     */
+    fun loadNonModDelay(channel: String) = scope.launch {
+        val account = auth.account ?: return@launch
+        val channelId = rooms.id(channel) ?: return@launch
+        val seconds = try {
+            helix.nonModChatDelay(channelId, account.userId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.d(TAG, "No chat delay for ${AppLog.channel(channel)}: ${e.message}")
+            return@launch
+        }
+        withContext(worker) {
+            if (channel in joinedChannels && auth.account?.userId == account.userId) rooms.setNonModDelay(channel, seconds)
+        }
+    }
+
+    /**
      * Sets [login] to monitored or restricted in [channel], or back, as the user. The card shows the
      * new status once Twitch took it, also where EventSub does not report it.
      */

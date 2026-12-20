@@ -74,6 +74,7 @@ Keep their words apart.
 | Subscribers-only chat | Chat nur für Abonnenten | | Posting requires a subscription. "Subs only" fits a compact English control. |
 | Emote-only chat | Chat nur mit Emotes | | Messages are limited to emotes. |
 | Unique chat | Unique Chat | | Twitch's restriction on repeated messages. |
+| Delay for non-mods | Verzögerung für Nicht-Mods | Chat delay | Twitch holds back messages from everyone but mods for a few seconds. "Delay" / "Verzögert" with the seconds in the status line. |
 | Shield Mode | Schildmodus | | Twitch's set of protective moderation settings. |
 
 ## Emotes and media

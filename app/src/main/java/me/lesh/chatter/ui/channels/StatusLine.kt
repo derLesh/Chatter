@@ -91,6 +91,7 @@ internal fun channelStatus(
         if (state.subsOnly) add(StatusPart("subs", stringResource(R.string.mode_subs)))
         if (state.emoteOnly) add(StatusPart("emotes", stringResource(R.string.mode_emotes)))
         if (state.uniqueChat) add(StatusPart("unique", stringResource(R.string.mode_unique)))
+        if (state.nonModDelay > 0) add(StatusPart("delay", stringResource(R.string.mode_non_mod_delay, state.nonModDelay)))
     }
     if (parts.isEmpty() && roleBadge == null) return null
     return StatusLine(parts, roleBadge)

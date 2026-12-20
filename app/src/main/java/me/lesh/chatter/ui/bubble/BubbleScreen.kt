@@ -165,6 +165,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                         ?.takeIf { it in modChannels }
                         ?.let { roomStates[it] ?: RoomState() },
                     onChatModes = vm::changeChatModes,
+                    onChatModesShown = vm::loadNonModDelay,
                     buildStripe = settings.buildStripe,
                     alwaysCountCharacters = settings.alwaysCountCharacters,
                     sendLater = sendLater(vm),

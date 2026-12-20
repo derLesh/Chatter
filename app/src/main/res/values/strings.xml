@@ -206,6 +206,7 @@
     <string name="chat_modes_any_follower">Right away</string>
     <string name="chat_modes_subs">Subs only</string>
     <string name="chat_modes_unique">Unique chat</string>
+    <string name="chat_modes_non_mod_delay">Delay for non-mods</string>
     <string name="reply_card_label">Replying to</string>
     <string name="reply_card_expand">Show whole message</string>
     <string name="reply_card_collapse">Show less</string>
@@ -1081,6 +1082,7 @@
     <string name="mode_subs">Subs</string>
     <string name="mode_emotes">Emotes only</string>
     <string name="mode_unique">Unique</string>
+    <string name="mode_non_mod_delay">Delay %1$ds</string>
     <string name="role_broadcaster">Broadcaster</string>
     <string name="role_moderator">Moderator</string>
     <string name="role_vip">VIP</string>

@@ -37,6 +37,27 @@ class HelixCommandsTest {
     }
 
     @Test
+    fun theDelayForNonModsIsAskedForAsTheMod() = loggedIn {
+        answer(
+            "GET /helix/chat/settings",
+            """{"data":[{"broadcaster_id":"1","slow_mode":false,"slow_mode_wait_time":null,"follower_mode":true,""" +
+                """"follower_mode_duration":0,"subscriber_mode":false,"emote_mode":false,"unique_chat_mode":false,""" +
+                """"non_moderator_chat_delay":true,"non_moderator_chat_delay_duration":4}]}""",
+        )
+        assertEquals(4, helix.nonModChatDelay(channelId = "1", modId = "2"))
+        assertEquals(mapOf("broadcaster_id" to "1", "moderator_id" to "2"), sent().query())
+    }
+
+    @Test
+    fun noDelayForNonModsIsZero() = loggedIn {
+        answer(
+            "GET /helix/chat/settings",
+            """{"data":[{"broadcaster_id":"1","non_moderator_chat_delay":false,"non_moderator_chat_delay_duration":null}]}""",
+        )
+        assertEquals(0, helix.nonModChatDelay(channelId = "1", modId = "2"))
+    }
+
+    @Test
     fun shieldModeIsSwitchedWithItsState() = loggedIn {
         answer("PUT /helix/moderation/shield_mode", "{}")
         helix.setShieldMode(channelId = "1", modId = "2", on = false)

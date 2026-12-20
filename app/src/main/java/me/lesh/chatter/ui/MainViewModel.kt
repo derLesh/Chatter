@@ -46,7 +46,6 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.LowTrust
 import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.chat.GapFilled
-import me.lesh.chatter.chat.ChatModes
 import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.ImageLinks
@@ -953,11 +952,14 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         autocomplete.refresh()
     }
 
-    /** Asks Twitch to switch the chat modes where the input sends to; ROOMSTATE then shows them. */
+    /** Asks Twitch to switch the chat modes where the input sends to. */
     fun changeChatModes(modes: RoomState) {
-        val channel = sendChannel ?: return
-        val changes = ChatModes.changes(roomStates.value[channel] ?: RoomState(), modes)
-        if (changes.isNotEmpty()) c.chat.runCommand(channel, ChatCommand.Settings(changes))
+        sendChannel?.let { c.chat.changeChatModes(it, modes) }
+    }
+
+    /** Loads the delay for non-mods where the input sends to, which only Twitch's API tells. */
+    fun loadNonModDelay() {
+        sendChannel?.let(c.chat::loadNonModDelay)
     }
 
     /** What the author of [item] said in its channel lately, oldest first. From memory. */

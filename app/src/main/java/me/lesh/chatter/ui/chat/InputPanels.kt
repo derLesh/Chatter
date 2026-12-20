@@ -398,7 +398,8 @@ private fun PanelToggle(
 }
 
 /**
- * Slow mode, followers-only and the switches Twitch gives a mod, each one tap away. A wait set by
+ * Slow mode, followers-only, the delay for non-mods and the switches Twitch gives a mod, each one
+ * tap away. A wait set by
  * command that Twitch's own list lacks still shows, selected, among the others.
  */
 @Composable
@@ -423,6 +424,13 @@ internal fun ChatModesPanel(modes: RoomState, onChange: (RoomState) -> Unit, onC
                 }
             },
             onSelect = { onChange(modes.copy(followersOnly = it)) },
+        )
+        ModeTitle(R.string.chat_modes_non_mod_delay)
+        ChoiceRow(
+            choices = (listOf(0) + ChatModes.NON_MOD_DELAY_SECONDS + modes.nonModDelay).distinct().sorted(),
+            selected = modes.nonModDelay,
+            label = { if (it == 0) stringResource(R.string.chat_modes_off) else "${it}s" },
+            onSelect = { onChange(modes.copy(nonModDelay = it)) },
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),

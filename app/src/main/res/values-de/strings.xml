@@ -206,6 +206,7 @@
     <string name="chat_modes_any_follower">Sofort</string>
     <string name="chat_modes_subs">Nur Subs</string>
     <string name="chat_modes_unique">Unique Chat</string>
+    <string name="chat_modes_non_mod_delay">Verzögerung für Nicht-Mods</string>
     <string name="reply_card_label">Antwort an</string>
     <string name="reply_card_expand">Ganze Nachricht zeigen</string>
     <string name="reply_card_collapse">Weniger zeigen</string>
@@ -1064,6 +1065,7 @@
     <string name="mode_subs">Subs</string>
     <string name="mode_emotes">Nur Emotes</string>
     <string name="mode_unique">Unique</string>
+    <string name="mode_non_mod_delay">Verzögert %1$ds</string>
     <string name="role_broadcaster">Streamer</string>
     <string name="role_moderator">Moderator</string>
     <string name="role_vip">VIP</string>
