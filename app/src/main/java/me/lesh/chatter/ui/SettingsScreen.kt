@@ -283,7 +283,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var addFailed by remember { mutableStateOf<String?>(null) }
     var addWithToken by rememberSaveable { mutableStateOf(false) }
     // A login from the website takes over from the token screen.
-    val linkedLogin by vm.linkedLogin.collectAsStateWithLifecycle()
+    val linkedLogin by vm.linkedLogin.state.collectAsStateWithLifecycle()
     LaunchedEffect(linkedLogin != null) { if (linkedLogin != null) addWithToken = false }
     // A page another screen asked for; back from it returns there instead of to its category.
     var openedFor by rememberSaveable { mutableStateOf<SettingsSubPage?>(null) }

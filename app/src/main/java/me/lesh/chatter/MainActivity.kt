@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
         // Recents start the task with its first intent again, which must not offer an old login.
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (intent.action == Intent.ACTION_VIEW && !fromRecents) {
-            LinkedToken.read(intent.dataString)?.let(vm::offerLinkedToken)
+            LinkedToken.read(intent.dataString)?.let(vm.linkedLogin::offer)
         }
         // Recents would bring back a picture that was sent or closed long ago.
         if (intent.type?.startsWith("image/") == true && !fromRecents) {

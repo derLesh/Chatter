@@ -90,7 +90,7 @@ fun LoginScreen(vm: MainViewModel) {
     var webError by remember { mutableStateOf<String?>(null) }
     var tokenLogin by rememberSaveable { mutableStateOf(false) }
     // A login from the website replaces the pasted one.
-    val linkedLogin by vm.linkedLogin.collectAsStateWithLifecycle()
+    val linkedLogin by vm.linkedLogin.state.collectAsStateWithLifecycle()
     LaunchedEffect(linkedLogin != null) { if (linkedLogin != null) tokenLogin = false }
     val sessionExpired by vm.sessionExpired.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()

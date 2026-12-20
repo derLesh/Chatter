@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
 
-/** Where a login handed over by the Chatter website stands; see [MainViewModel.offerLinkedToken]. */
+/** Where a login handed over by the Chatter website stands; see [LinkedLoginOffer]. */
 sealed interface LinkedLogin {
     val token: String
 
@@ -35,7 +35,7 @@ sealed interface LinkedLogin {
  */
 @Composable
 fun LinkedLoginSheet(vm: MainViewModel) {
-    val linked by vm.linkedLogin.collectAsStateWithLifecycle()
+    val linked by vm.linkedLogin.state.collectAsStateWithLifecycle()
     val state = linked ?: return
     if (state is LinkedLogin.Saving) return
     val context = LocalContext.current
@@ -52,10 +52,10 @@ fun LinkedLoginSheet(vm: MainViewModel) {
         },
         confirmLabel = stringResource(if (state is LinkedLogin.Failed) R.string.ok else R.string.login_token_confirm),
         confirmEnabled = state !is LinkedLogin.Checking,
-        onConfirm = { if (state is LinkedLogin.Failed) vm.dismissLinkedLogin() else vm.acceptLinkedLogin() },
+        onConfirm = { if (state is LinkedLogin.Failed) vm.linkedLogin.dismiss() else vm.linkedLogin.accept() },
         // Not in onDismiss, which also runs before onConfirm: dismissing revokes the token.
         onDismiss = {},
-        onCancel = vm::dismissLinkedLogin,
+        onCancel = vm.linkedLogin::dismiss,
     ) {
         if (state is LinkedLogin.Checking) {
             item(key = "checking") {

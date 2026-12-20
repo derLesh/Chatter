@@ -1500,36 +1500,14 @@ class MainViewModel(
 
     // ---- Login ---------------------------------------------------------------------------------
 
-    private val _linkedLogin = MutableStateFlow<LinkedLogin?>(null)
-
-    /** A login handed over by the Chatter website, waiting for the user's yes; see LinkedLoginDialog. */
-    val linkedLogin: StateFlow<LinkedLogin?> = _linkedLogin
-
-    fun offerLinkedToken(token: String) {
-        _linkedLogin.value = LinkedLogin.Checking(token)
-        viewModelScope.launch {
-            val owner = c.auth.ownerOf(token)
-            // A newer link or a cancel came in meanwhile.
-            if (_linkedLogin.value != LinkedLogin.Checking(token)) return@launch
-            _linkedLogin.value = owner.fold({ LinkedLogin.Ready(token, it) }, { LinkedLogin.Failed(token, it) })
-        }
-    }
-
-    fun acceptLinkedLogin() {
-        val ready = _linkedLogin.value as? LinkedLogin.Ready ?: return
-        _linkedLogin.value = LinkedLogin.Saving(ready.token, ready.login)
-        viewModelScope.launch {
-            val result = c.auth.addLinkedToken(ready.token)
-            _linkedLogin.value = result.exceptionOrNull()?.let { LinkedLogin.Failed(ready.token, it) }
-        }
-    }
-
-    fun dismissLinkedLogin() {
-        val token = _linkedLogin.value?.token ?: return
-        _linkedLogin.value = null
-        // On the container's scope, so leaving the app right after still revokes it.
-        c.scope.launch { c.auth.discardLinkedToken(token) }
-    }
+    /** A login handed over by the Chatter website, waiting for the user's yes. */
+    internal val linkedLogin = LinkedLoginOffer(
+        scope = viewModelScope,
+        lastingScope = c.scope,
+        ownerOf = c.auth::ownerOf,
+        logIn = c.auth::addLinkedToken,
+        revoke = c.auth::discardLinkedToken,
+    )
 
     /** Reads the battery settings again, e.g. after the user changed them. */
     fun refreshBatteryRestrictions() = c.backgroundHealth.refresh()
