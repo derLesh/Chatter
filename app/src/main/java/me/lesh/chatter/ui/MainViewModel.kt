@@ -16,13 +16,8 @@ import me.lesh.chatter.AppContainer
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.upload.Picture
-import me.lesh.chatter.upload.RecentUpload
-import me.lesh.chatter.upload.CustomUploader
-import me.lesh.chatter.upload.PresetUploader
-import me.lesh.chatter.upload.UploadHost
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
-import java.util.UUID
 import me.lesh.chatter.ai.ModelFailure
 import me.lesh.chatter.ai.ModelTrouble
 import me.lesh.chatter.auth.AuthState
@@ -1205,31 +1200,6 @@ class MainViewModel(
 
     fun dismissBackgroundStop() = c.backgroundHealth.dismiss()
 
-    /** The upload sites, the user's own ones and the keys given to the preset ones. */
-    val uploaderSetup = c.uploaders.setup
-
-    /** Gives a preset site the user's key, or takes it back with a blank one. */
-    fun setUploaderKey(preset: PresetUploader, key: String) = viewModelScope.launch {
-        c.uploaders.update { setup ->
-            val trimmed = key.trim()
-            setup.copy(keys = if (trimmed.isEmpty()) setup.keys - preset.id else setup.keys + (preset.id to trimmed))
-        }
-    }
-
-    /** Adds a site of the user's own, or replaces the one with the same id; returns its id. */
-    fun saveCustomUploader(id: String?, host: UploadHost): String {
-        val saved = CustomUploader(id ?: UUID.randomUUID().toString(), host)
-        viewModelScope.launch {
-            c.uploaders.update { setup -> setup.copy(custom = setup.custom.filterNot { it.id == saved.id } + saved) }
-        }
-        return saved.id
-    }
-
-    fun removeCustomUploader(id: String) = viewModelScope.launch {
-        c.uploaders.update { setup -> setup.copy(custom = setup.custom.filterNot { it.id == id }) }
-        if (settings.value.uploader == id) c.settings.setUploader(PresetUploader.Nuuls.id)
-    }
-
     /** The site [id], or the one from the settings; waits until both are read after a start. */
     internal suspend fun uploaderOrDefault(id: String?): UploadTarget? =
         c.uploaders.stored().targetOrDefault(id, c.settings.stored().uploader)
@@ -1248,24 +1218,6 @@ class MainViewModel(
 
     fun openUploaderSettings() {
         requestedSettingsPage.value = SettingsSubPage.ImageUploader
-    }
-
-    /** The last pictures uploaded, newest first. */
-    val recentUploads = c.uploadHistory.uploads
-
-    fun uploadPreview(upload: RecentUpload) = c.uploadHistory.preview(upload)
-
-    /**
-     * Deletes [upload] from its site and from the list. A site the user set up only gets its
-     * deletion page opened, by the caller; the entry then leaves the list here.
-     */
-    fun deleteUpload(upload: RecentUpload) {
-        val inBrowser = upload.deletion?.inBrowser ?: return
-        viewModelScope.launch {
-            val deleted = inBrowser || c.uploadHistory.decryptedDeletion(upload.id)
-                ?.let { runCatchingCancellable { c.imageUploader.delete(it) }.getOrDefault(false) } == true
-            if (deleted) c.uploadHistory.remove(upload.id) else _messages.send(UiMessage(R.string.upload_delete_failed))
-        }
     }
 
     suspend fun storageReport() = c.storage.measure()
