@@ -28,7 +28,6 @@ import me.lesh.chatter.ai.ModelTrouble
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.TokenOwner
 import me.lesh.chatter.badges.Badge
-import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.RemovedPage
 import me.lesh.chatter.channels.displayName
@@ -40,18 +39,14 @@ import me.lesh.chatter.chat.WhisperPartner
 import me.lesh.chatter.chat.DrawnWhisper
 import me.lesh.chatter.chat.UnbanRequest
 import me.lesh.chatter.chat.ChatCommand
-import me.lesh.chatter.chat.Bot
-import me.lesh.chatter.chat.SiteIconSource
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.LowTrust
 import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.ChatRule
-import me.lesh.chatter.chat.ImageLinks
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
-import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.InboxMention
 import me.lesh.chatter.chat.SavedMessage
@@ -68,7 +63,6 @@ import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteOwner
-import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.ui.chat.PlannedTime
@@ -77,27 +71,16 @@ import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.net.HelixFollowedChannel
 import me.lesh.chatter.net.HelixUser
-import me.lesh.chatter.settings.DeletedMessages
-import me.lesh.chatter.settings.EmoteSize
-import me.lesh.chatter.settings.LineSpacing
-import me.lesh.chatter.settings.MobileData
-import me.lesh.chatter.settings.PostCardSettings
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.settings.CheckedBackup
 import me.lesh.chatter.settings.RestoreState
 import me.lesh.chatter.settings.SettingsBackup
 import me.lesh.chatter.settings.SettingsRepository
-import me.lesh.chatter.settings.SpecialMessage
-import me.lesh.chatter.settings.TapAction
-import me.lesh.chatter.settings.ThemeMode
-import me.lesh.chatter.settings.NameStyle
-import me.lesh.chatter.settings.TimestampFormat
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.chat.ReadMark
 import me.lesh.chatter.ui.chat.canAnswer
 import me.lesh.chatter.ui.inbox.WhisperTarget
-import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.util.AppIcon
 import me.lesh.chatter.util.Autocomplete
 import me.lesh.chatter.util.INBOX_TAB_SAVED
@@ -173,7 +156,18 @@ class Removal(val name: String, val removed: RemovedPage) : UndoOffer
 /** A ban or timeout given from the user card. */
 class ModerationOffer(val undo: ModerationUndo) : UndoOffer
 
-class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) : ViewModel() {
+/**
+ * What the screens of one window read and do. Its actions are split by area into files of their
+ * own, as extension functions: the setting setters in `ui/settings/SettingSetters.kt`, for example.
+ */
+class MainViewModel(
+    /**
+     * Internal for those extension files only. Screens go through the view model's functions, so
+     * that it stays the one place the UI reaches the rest of the app.
+     */
+    internal val c: AppContainer,
+    savedState: SavedStateHandle,
+) : ViewModel() {
     val authState = c.auth.state
 
     /**
@@ -651,6 +645,19 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)
     /** One-off feedback for the snackbar. */
     val messages = _messages.receiveAsFlow()
+
+    /** Shows [message] in the pill. */
+    internal suspend fun tell(message: UiMessage) = _messages.send(message)
+
+    /** Says that a list takes no more when what was just added found no [room] in it. */
+    internal suspend fun tellIfFull(room: Boolean) {
+        if (!room) tell(UiMessage(R.string.list_full))
+    }
+
+    /** Writes a setting off the main thread; the screen follows through [settings]. */
+    internal fun saveSetting(write: suspend SettingsRepository.() -> Unit) {
+        viewModelScope.launch { c.settings.write() }
+    }
 
     // Only the latest; an undo for something done earlier is not worth showing any more.
     private val _undoOffers = Channel<UndoOffer>(Channel.CONFLATED)
@@ -1429,19 +1436,10 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         }
     }
 
-    fun setUnreadInTitleBar(v: Boolean) = saveSetting { setUnreadInTitleBar(v) }
-    fun setChannelTabs(v: Boolean) = saveSetting { setChannelTabs(v) }
-    fun setHaptics(v: Boolean) = saveSetting { setHaptics(v) }
-    fun setKeepScreenOn(v: Boolean) = saveSetting { setKeepScreenOn(v) }
-    fun setKeepScreenOnWhenQuiet(v: Boolean) = saveSetting { setKeepScreenOnWhenQuiet(v) }
-    fun setSeasonalAppIcons(v: Boolean) = saveSetting { setSeasonalAppIcons(v) }
     val appIcon: StateFlow<AppIcon> = c.appIcons.current
     fun pickAppIcon(icon: AppIcon) {
         viewModelScope.launch { c.appIcons.pick(icon) }
     }
-    fun setBubbles(v: Boolean) = saveSetting { setBubbles(v) }
-    fun setCloseWithApp(v: Boolean) = saveSetting { setCloseWithApp(v) }
-    fun setLiveNotifications(v: Boolean) = saveSetting { setLiveNotifications(v) }
 
     val liveAlerts = c.channels.liveAlerts
 
@@ -1465,38 +1463,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
             c.liveAlerts.wasNotified(login) -> addChannel(login)
         }
     }
-
-    fun setSenderAvatars(v: Boolean) = saveSetting { setSenderAvatars(v) }
-
-    fun setBadgeProvider(provider: BadgeProvider, enabled: Boolean) {
-        saveSetting { updateBadgeProviders { if (enabled) it + provider else it - provider } }
-    }
-
-    fun setEmoteProvider(provider: EmoteProvider, enabled: Boolean) {
-        saveSetting { updateEmoteProviders { if (enabled) it + provider else it - provider } }
-    }
-
-    fun setGlobalEmotes(provider: EmoteProvider, on: Boolean) = saveSetting { setGlobalEmotes(provider, on) }
-
-    fun setTimestamps(v: TimestampFormat) = saveSetting { setTimestamps(v) }
-    fun setNameStyle(v: NameStyle) = saveSetting { setNameStyle(v) }
-    fun setMessageTap(v: TapAction) = saveSetting { setMessageTap(v) }
-    fun setNameTap(v: TapAction) = saveSetting { setNameTap(v) }
-    fun setCopyFirst(v: Boolean) = saveSetting { setCopyFirst(v) }
-    fun setUserCardButtonsFirst(v: Boolean) = saveSetting { setUserCardButtonsFirst(v) }
-    fun setCatchUpSummary(v: Boolean) = saveSetting { setCatchUpSummary(v) }
-    fun setAssistantActions(v: Boolean) = saveSetting { setAssistantActions(v) }
-    fun setColorfulCategories(v: Boolean) = saveSetting { setColorfulCategories(v) }
-    fun setSendRepeats(v: Boolean) = saveSetting { setSendRepeats(v) }
-    fun setDeletedMessages(v: DeletedMessages) = saveSetting { setDeletedMessages(v) }
-    fun setEmoteSuggestions(v: Boolean) = saveSetting { setEmoteSuggestions(v) }
-    fun setMentionWithAt(v: Boolean) = saveSetting { setMentionWithAt(v) }
-
-    fun setBuildStripe(v: Boolean) = saveSetting { setBuildStripe(v) }
-    fun setAlwaysCountCharacters(v: Boolean) = saveSetting { setAlwaysCountCharacters(v) }
-    fun setReadOnly(v: Boolean) = saveSetting { setReadOnly(v) }
-    fun setUserSuggestions(v: Boolean) = saveSetting { setUserSuggestions(v) }
-    fun setBotCommands(bot: Bot, on: Boolean) = saveSetting { setBotCommands(bot, on) }
 
     fun setChannelUnreadVisible(login: String, visible: Boolean) {
         viewModelScope.launch { c.channels.setUnreadVisible(login, visible) }
@@ -1533,17 +1499,7 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         return c.channels.moderated(account.userId).filter { it.login.lowercase() !in open }
     }
 
-    // ---- Login / settings ----------------------------------------------------------------------
-
-    /** Writes a setting off the main thread; the screen follows through [settings]. */
-    private fun saveSetting(write: suspend SettingsRepository.() -> Unit) {
-        viewModelScope.launch { c.settings.write() }
-    }
-
-    /** Says that a list takes no more when what was just added found no [room] in it. */
-    private suspend fun tellIfFull(room: Boolean) {
-        if (!room) _messages.send(UiMessage(R.string.list_full))
-    }
+    // ---- Login ---------------------------------------------------------------------------------
 
     fun loginUrl(): String = c.auth.authorizeUrl()
 
@@ -1634,59 +1590,10 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
         viewModelScope.launch { c.auth.refreshProfilesIfStale() }
     }
 
-    fun setFontSize(v: Float) = saveSetting { setFontSize(v) }
-    fun setLineSpacing(v: LineSpacing) = saveSetting { setLineSpacing(v) }
-    fun setEmoteSize(v: EmoteSize) = saveSetting { setEmoteSize(v) }
-    fun setMessageLimit(v: Int) = saveSetting { setMessageLimit(v) }
-
-    /** Adds highlight words. Commas split, so a pasted list becomes separate words. */
-    fun addMentionKeyword(input: String) = saveSetting { tellIfFull(updateMentionKeywords { withWords(it, input) ?: it }) }
-
-    fun removeMentionKeyword(word: String) {
-        saveSetting { updateMentionKeywords { list -> list.filterNot { it.equals(word, ignoreCase = true) } } }
-    }
-
-    fun addMuteKeyword(input: String) = saveSetting { tellIfFull(updateMuteKeywords { withWords(it, input) ?: it }) }
-
-    fun removeMuteKeyword(word: String) {
-        saveSetting { updateMuteKeywords { list -> list.filterNot { it.equals(word, ignoreCase = true) } } }
-    }
-
-    /** The list with [input] added, or null if it holds nothing new. */
-    private fun withWords(current: List<String>, input: String): List<String>? {
-        val added = input.split(',').map { it.trim() }
-            .filter { it.isNotEmpty() && current.none { word -> word.equals(it, ignoreCase = true) } }
-            .distinctBy { it.lowercase() }
-        return if (added.isEmpty()) null else current + added
-    }
-
-    fun setThemeMode(v: ThemeMode) = saveSetting { setThemeMode(v) }
-    fun setDynamicColor(v: Boolean) = saveSetting { setDynamicColor(v) }
-
     /** Reads the battery settings again, e.g. after the user changed them. */
     fun refreshBatteryRestrictions() = c.backgroundHealth.refresh()
 
     fun dismissBackgroundStop() = c.backgroundHealth.dismiss()
-
-    fun setMobileData(v: MobileData) = saveSetting { setMobileData(v) }
-    fun setPureBlack(v: Boolean) = saveSetting { setPureBlack(v) }
-    fun setSpecialMessage(kind: SpecialMessage, on: Boolean) = saveSetting { setSpecialMessage(kind, on) }
-    fun setNameColors(v: NameColorPalette) = saveSetting { setNameColors(v) }
-    fun setAlternateBackground(v: Boolean) = saveSetting { setAlternateBackground(v) }
-    fun setMessageDividers(v: Boolean) = saveSetting { setMessageDividers(v) }
-    fun setHighlightColor(v: Int) = saveSetting { setHighlightColor(v) }
-    fun setSmoothScrolling(v: Boolean) = saveSetting { setSmoothScrolling(v) }
-    fun setInlineImages(v: Boolean) = saveSetting { setInlineImages(v) }
-    fun setLinksInApp(v: Boolean) = saveSetting { setLinksInApp(v) }
-    fun setPostsInTheirApp(v: Boolean) = saveSetting { setPostsInTheirApp(v) }
-    fun setLinksFullScreen(v: Boolean) = saveSetting { setLinksFullScreen(v) }
-    fun setChatAboveLinks(v: Boolean) = saveSetting { setChatAboveLinks(v) }
-    fun setUploader(v: UploadTarget) = saveSetting { setUploader(v.id) }
-    fun setRemovePictureInfo(v: Boolean) = saveSetting { setRemovePictureInfo(v) }
-    fun setRecentUploadsKept(v: Int) = viewModelScope.launch {
-        c.settings.setRecentUploadsKept(v)
-        c.uploadHistory.keepAtMost(v)
-    }
 
     /** The upload sites, the user's own ones and the keys given to the preset ones. */
     val uploaderSetup = c.uploaders.setup
@@ -1759,65 +1666,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
             if (deleted) c.uploadHistory.remove(upload.id) else _messages.send(UiMessage(R.string.upload_delete_failed))
         }
     }
-    fun setShowGifs(v: Boolean) = saveSetting { setShowGifs(v) }
-    fun setPostSite(site: PostSite, on: Boolean) = saveSetting { setPostSite(site, on) }
-    fun setBlurNsfwPosts(v: Boolean) = saveSetting { setBlurNsfwPosts(v) }
-    fun updatePostCard(site: PostSite, change: (PostCardSettings) -> PostCardSettings) = saveSetting { updatePostCard(site, change) }
-    fun setFullLinks(v: Boolean) = saveSetting { setFullLinks(v) }
-    fun setSiteIcons(v: Boolean) = saveSetting { setSiteIcons(v) }
-    fun setSiteIconSource(source: SiteIconSource, on: Boolean) = saveSetting { setSiteIconSource(source, on) }
-    fun moveSiteIconSource(source: SiteIconSource, by: Int) = saveSetting { moveSiteIconSource(source, by) }
-    fun setUserCardAttachments(v: Boolean) = saveSetting { setUserCardAttachments(v) }
-    fun setWhispersInChat(v: Boolean) = saveSetting { setWhispersInChat(v) }
-
-    /** Turns whatever was pasted into bare hosts. */
-    fun addImageHost(input: String) {
-        val added = input.split(',').map { ImageLinks.cleanHost(it) }.filter { it.isNotEmpty() }.distinct()
-        val (usable, unusable) = added.partition(ImageLinks::isPlainHost)
-        if (unusable.isNotEmpty()) refuseImageHost()
-        if (usable.isEmpty()) return
-        saveSetting { tellIfFull(updateImageHosts { current -> current + usable.filter { it !in current } }) }
-    }
-
-    /** A name without a dot would stand for every site under it, and a backup drops it for that. */
-    private fun refuseImageHost() {
-        viewModelScope.launch { _messages.send(UiMessage(R.string.settings_image_hosts_invalid)) }
-    }
-
-    fun removeImageHost(host: String) = saveSetting { updateImageHosts { it - host } }
-
-    /** Edits [old] in place, keeping the user's order. */
-    fun editImageHost(old: String, input: String) {
-        val host = ImageLinks.cleanHost(input)
-        if (host.isEmpty() || host == old) return
-        if (!ImageLinks.isPlainHost(host)) return refuseImageHost()
-        viewModelScope.launch {
-            c.settings.updateImageHosts { current ->
-                val at = current.indexOf(old)
-                when {
-                    at < 0 -> current
-                    // Already in the list further down; would be listed twice.
-                    host in current -> current - old
-                    else -> current.toMutableList().also { it[at] = host }
-                }
-            }
-        }
-    }
-
-    /** Back to the default hosts. */
-    fun resetImageHosts() = saveSetting { updateImageHosts { ImageLinks.DEFAULT_HOSTS } }
-
-    fun setCarouselChannels(v: Boolean) = saveSetting { setCarouselChannels(v) }
-    fun setEmotesEnabled(v: Boolean) = saveSetting { setEmotesEnabled(v) }
-    fun setZeroWidthEmotes(v: Boolean) = saveSetting { setZeroWidthEmotes(v) }
-    fun setShowUnlisted7tv(v: Boolean) = saveSetting { setShowUnlisted7tv(v) }
-    fun setSevenTvEvents(v: Boolean) = saveSetting { setSevenTvEvents(v) }
-    fun setSevenTvPaints(v: Boolean) = saveSetting { setSevenTvPaints(v) }
-    fun setFfzChannelBadges(v: Boolean) = saveSetting { setFfzChannelBadges(v) }
-    fun setFfzEffects(v: Boolean) = saveSetting { setFfzEffects(v) }
-    fun setLoadHistory(v: Boolean) = saveSetting { setLoadHistory(v) }
-    fun setAnimatedEmotes(v: Boolean) = saveSetting { setAnimatedEmotes(v) }
-    fun setSlowIdleEmotes(v: Boolean) = saveSetting { setSlowIdleEmotes(v) }
 
     suspend fun storageReport() = c.storage.measure()
 
@@ -1845,14 +1693,6 @@ class MainViewModel(private val c: AppContainer, savedState: SavedStateHandle) :
     val availableUpdate = c.updates.available
 
     fun checkForUpdate() = c.updates.checkIfDue()
-
-    fun setUpdateCheck(v: Boolean) {
-        viewModelScope.launch {
-            c.settings.setUpdateCheck(v)
-            // After a long time off, the stored answer may be stale.
-            if (v) c.updates.checkIfDue()
-        }
-    }
 
     private companion object {
         /** How long a channel must stay on screen to be remembered as the last one. */

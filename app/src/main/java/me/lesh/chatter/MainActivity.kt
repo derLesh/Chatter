@@ -40,6 +40,12 @@ import me.lesh.chatter.util.EXTRA_PROFILING_LARGE_EMOTES
 import me.lesh.chatter.util.EXTRA_PROFILING_PURE_BLACK
 import me.lesh.chatter.util.EXTRA_PROFILING_SMOOTH_SCROLLING
 import me.lesh.chatter.util.EXTRA_WHISPER_LOGIN
+import me.lesh.chatter.ui.settings.setAnimatedEmotes
+import me.lesh.chatter.ui.settings.setEmoteSize
+import me.lesh.chatter.ui.settings.setKeepScreenOn
+import me.lesh.chatter.ui.settings.setPureBlack
+import me.lesh.chatter.ui.settings.setSmoothScrolling
+import me.lesh.chatter.ui.settings.setThemeMode
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels {

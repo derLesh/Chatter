@@ -71,6 +71,17 @@ import me.lesh.chatter.ui.settings.siteIconItems
 import me.lesh.chatter.ui.settings.ThemeModeItem
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import kotlinx.coroutines.launch
+import me.lesh.chatter.ui.settings.addMentionKeyword
+import me.lesh.chatter.ui.settings.removeMentionKeyword
+import me.lesh.chatter.ui.settings.setAlternateBackground
+import me.lesh.chatter.ui.settings.setDynamicColor
+import me.lesh.chatter.ui.settings.setHighlightColor
+import me.lesh.chatter.ui.settings.setInlineImages
+import me.lesh.chatter.ui.settings.setMessageDividers
+import me.lesh.chatter.ui.settings.setPostSite
+import me.lesh.chatter.ui.settings.setPureBlack
+import me.lesh.chatter.ui.settings.setSpecialMessage
+import me.lesh.chatter.ui.settings.setThemeMode
 
 private enum class OnboardingStep { Welcome, Chat, Look, Highlights, Links }
 

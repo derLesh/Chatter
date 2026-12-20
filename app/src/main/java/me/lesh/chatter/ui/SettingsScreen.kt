@@ -144,6 +144,10 @@ import me.lesh.chatter.ui.update.UpdatePage
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import me.lesh.chatter.util.shownVersion
+import me.lesh.chatter.ui.settings.addMentionKeyword
+import me.lesh.chatter.ui.settings.addMuteKeyword
+import me.lesh.chatter.ui.settings.removeMentionKeyword
+import me.lesh.chatter.ui.settings.removeMuteKeyword
 
 /** Sections only group the list visually. Every row leads straight to its page. */
 internal enum class SettingsSection(val title: Int? = null) {
