@@ -156,8 +156,8 @@ fun ChatSearchScreen(vm: MainViewModel, session: ChatSearchSession, onBack: () -
             chatStyle.copy(searchMarks = search.words, searchMarkBackground = markColor, haptics = false)
         },
         imageLoader = loader,
-        onChange = vm::changeChatSearch,
-        onOpen = vm::openSearchHit,
+        onChange = vm.chatSearch::change,
+        onOpen = vm.chatSearch::openHit,
         onResolveHeld = vm::resolveHeld,
         onBack = onBack,
     )

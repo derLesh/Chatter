@@ -62,7 +62,7 @@ fun AppRoot(vm: MainViewModel) {
     LaunchedEffect(requestedChannel) {
         if (requestedChannel == null) return@LaunchedEffect
         channelPage = null
-        vm.hideChatSearch()
+        vm.chatSearch.hide()
         vm.openModActivity.value = null
         vm.openChatters.value = null
         vm.openUnbanRequests.value = null
@@ -73,7 +73,7 @@ fun AppRoot(vm: MainViewModel) {
         if (auth is AuthState.LoggedOut) {
             showSettings = false
             channelPage = null
-            vm.endChatSearch()
+            vm.chatSearch.end()
             vm.openModActivity.value = null
             vm.openChatters.value = null
             vm.openUnbanRequests.value = null
@@ -103,12 +103,12 @@ fun AppRoot(vm: MainViewModel) {
         vm.openModActivity.value = (link as? DevLink.ModActivity)?.channel
         vm.openChatters.value = (link as? DevLink.Chatters)?.channel
         vm.openUnbanRequests.value = (link as? DevLink.UnbanRequests)?.channel
-        vm.endChatSearch()
+        vm.chatSearch.end()
         when (link) {
             is DevLink.Chat -> link.channel?.let { vm.requestedChannel.value = it }
             is DevLink.Inbox -> vm.requestedInbox.value = link.tab
             is DevLink.Whisper -> vm.openWhisper(link.login, userId = null, displayName = null)
-            is DevLink.Search -> vm.openChatSearch(link.page)
+            is DevLink.Search -> vm.chatSearch.open(link.page)
             is DevLink.ChannelPage, is DevLink.ModActivity, is DevLink.Chatters,
             is DevLink.UnbanRequests -> Unit
             // The settings open on the link's page and clear it then.
@@ -130,7 +130,7 @@ fun AppRoot(vm: MainViewModel) {
     val unbanRequestsChannel by vm.openUnbanRequests.collectAsStateWithLifecycle()
     var shownUnbanRequestsChannel by remember { mutableStateOf("") }
     unbanRequestsChannel?.let { shownUnbanRequestsChannel = it }
-    val search by vm.chatSearch.collectAsStateWithLifecycle()
+    val search by vm.chatSearch.session.collectAsStateWithLifecycle()
     // Kept while the search slides away, after it ended.
     var shownSearch by remember { mutableStateOf<ChatSearchSession?>(null) }
     search?.let { shownSearch = it }
@@ -200,7 +200,7 @@ fun AppRoot(vm: MainViewModel) {
                 Screen.Recap -> vm::closeRecap
                 Screen.Settings -> if (picture) ({ showSettings = false }) else toChat
                 Screen.Picture -> ({ if (vm.picture.isBusy) vm.picture.cancel() else vm.picture.close() })
-                Screen.Search -> vm::endChatSearch
+                Screen.Search -> vm.chatSearch::end
                 else -> toChat
             }
             // The look back covers the settings and takes them out of composition; this brings them
@@ -240,7 +240,7 @@ fun AppRoot(vm: MainViewModel) {
                     Screen.Settings -> settingsState.SaveableStateProvider(Screen.Settings) { SettingsScreen(vm, onBack = back) }
                     Screen.Search -> shownSearch?.let { session ->
                         settingsState.SaveableStateProvider("search${session.key}") {
-                            ChatSearchScreen(vm, session, onBack = vm::endChatSearch)
+                            ChatSearchScreen(vm, session, onBack = vm.chatSearch::end)
                         }
                     }
                     Screen.Picture -> SendPictureScreen(vm)

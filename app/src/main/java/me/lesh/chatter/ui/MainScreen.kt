@@ -148,7 +148,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     // Kept, so the inputs can skip the recompositions every new message brings.
     val pictures = remember(pick, take) { PictureSources(pick, take) }
     val jump by vm.requestedMessage.collectAsStateWithLifecycle()
-    val search by vm.chatSearch.collectAsStateWithLifecycle()
+    val search by vm.chatSearch.session.collectAsStateWithLifecycle()
     val modChannels by vm.modChannels.collectAsStateWithLifecycle()
     val partnerMarks = remember(chatPartners) {
         chatPartners.mapValues { (_, p) -> ChannelMark(p.avatarUrl, p.displayName) }
@@ -510,8 +510,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 )
                                 SearchHint(
                                     words = search?.takeIf { !it.shown }?.query?.trim(),
-                                    onReturn = vm::returnToChatSearch,
-                                    onEnd = vm::endChatSearch,
+                                    onReturn = vm.chatSearch::returnTo,
+                                    onEnd = vm.chatSearch::end,
                                     modifier = Modifier.align(Alignment.CenterHorizontally),
                                 )
                             }
@@ -613,7 +613,7 @@ private fun ChatInput(
             ?.let { channel -> { vm.openUnbanRequests.value = channel } },
         unbanRequests = vm.sendChannel?.let { unbanRequests[it]?.size } ?: 0,
         // The chat on screen, which for a combined chat is more than the channel the input sends to.
-        onSearch = { vm.activePage.value?.let(vm::openChatSearch); Unit }.takeIf { !inThread },
+        onSearch = { vm.activePage.value?.let(vm.chatSearch::open); Unit }.takeIf { !inThread },
         buildStripe = settings.buildStripe,
         alwaysCountCharacters = settings.alwaysCountCharacters,
         sendLater = sendLater(vm),
