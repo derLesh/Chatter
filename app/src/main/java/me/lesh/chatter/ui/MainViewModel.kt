@@ -59,9 +59,6 @@ import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.net.HelixFollowedChannel
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.channels.ChannelRepository
-import me.lesh.chatter.settings.CheckedBackup
-import me.lesh.chatter.settings.RestoreState
-import me.lesh.chatter.settings.SettingsBackup
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.stats.YearStats
@@ -73,7 +70,6 @@ import me.lesh.chatter.util.Autocomplete
 import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 import me.lesh.chatter.util.runCatchingCancellable
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -87,7 +83,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import me.lesh.chatter.util.shownVersion
 import me.lesh.chatter.ui.channels.ChannelPageController
@@ -910,25 +905,9 @@ class MainViewModel(
 
     // ---- Backup ------------------------------------------------------------------------------
 
-    /** The whole configuration as a backup file. */
-    fun exportBackup(): String = c.backup.export()
-
     /** In epoch milliseconds, 0 if there was none; null until read. */
     val lastBackupAt: StateFlow<Long?> = c.settings.lastBackupAt
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    fun markBackupSaved() = saveSetting { setLastBackupAt(System.currentTimeMillis()) }
-
-    /** The backup in [text], checked but not applied; null if it is not a Chatter backup. */
-    suspend fun readBackup(text: String): CheckedBackup? = withContext(Dispatchers.Default) { c.backup.read(text) }
-
-    /** How far the last restore got; null before one and once its result was seen. */
-    val restoring: StateFlow<RestoreState?> = c.backup.restoring
-
-    /** Restores a backup from [readBackup] after the user has seen what it changes. */
-    fun restoreBackup(backup: SettingsBackup) = c.backup.restore(backup)
-
-    fun dismissRestoreResult() = c.backup.dismissResult()
 
     // ---- Highlight rules ---------------------------------------------------------------------
 
