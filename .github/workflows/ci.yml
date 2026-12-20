@@ -108,10 +108,19 @@ jobs:
         with:
           cache-disabled: true
 
+      # Retries for downloads, and a cleanup of the caches at the end of the build, so a saved cache
+      # holds what this build used and not every commit before it. Both files say more.
+      - name: Configure Gradle for CI
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/ci.init.gradle.kts ~/.gradle/init.d/
+          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
+
       # Dependencies and the wrapper, one entry per job. A changed build file starts from the last
       # entry and only downloads what is new.
       - name: Restore the Gradle home
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle-home
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -121,16 +130,41 @@ jobs:
           restore-keys: gradle-home-${{ github.job }}-
 
       # The build cache changes with every commit, the Gradle home rarely, so each has its own entry.
-      # A run starts from the newest one, a pull request from master's.
+      # A run starts from master's newest one.
       - name: Restore the build cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-${{ github.job }}-${{ github.sha }}
           restore-keys: gradle-build-cache-${{ github.job }}-
 
+      # --no-daemon, so the cleanup runs before the caches are saved: a daemon cleans up only when
+      # it stops, and on a runner it never does.
       - name: Changelog entries and unit tests
-        run: ./gradlew checkChangelog :app:testDebugUnitTest --continue
+        run: ./gradlew --no-daemon checkChangelog :app:testDebugUnitTest --continue
+
+      - name: Report the cache sizes
+        run: du -sh ~/.gradle/caches/build-cache-1 ~/.gradle/caches | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Only master saves: a pull request's caches could only be read by that pull request, and
+      # each one pushed master's out of the repository's 10 GB. An unchanged Gradle home is kept.
+      - name: Save the Gradle home
+        if: github.ref == 'refs/heads/master' && steps.gradle-home.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            !~/.gradle/caches/build-cache-1
+          key: ${{ steps.gradle-home.outputs.cache-primary-key }}
+
+      - name: Save the build cache
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
       - name: Upload the test reports
         if: failure()
@@ -166,9 +200,16 @@ jobs:
         with:
           cache-disabled: true
 
-      # As in the tests job.
+      # The caching is as in the tests job.
+      - name: Configure Gradle for CI
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/ci.init.gradle.kts ~/.gradle/init.d/
+          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
+
       - name: Restore the Gradle home
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle-home
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -178,7 +219,8 @@ jobs:
           restore-keys: gradle-home-${{ github.job }}-
 
       - name: Restore the build cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-${{ github.job }}-${{ github.sha }}
@@ -186,7 +228,27 @@ jobs:
 
       # On the release variant, since that is what ships.
       - name: Lint
-        run: ./gradlew :app:lintRelease
+        run: ./gradlew --no-daemon :app:lintRelease
+
+      - name: Report the cache sizes
+        run: du -sh ~/.gradle/caches/build-cache-1 ~/.gradle/caches | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the Gradle home
+        if: github.ref == 'refs/heads/master' && steps.gradle-home.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            !~/.gradle/caches/build-cache-1
+          key: ${{ steps.gradle-home.outputs.cache-primary-key }}
+
+      - name: Save the build cache
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
       - name: Upload the lint report
         if: failure()
@@ -221,9 +283,16 @@ jobs:
         with:
           cache-disabled: true
 
-      # As in the tests job.
+      # The caching is as in the tests job.
+      - name: Configure Gradle for CI
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/ci.init.gradle.kts ~/.gradle/init.d/
+          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
+
       - name: Restore the Gradle home
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle-home
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -233,7 +302,8 @@ jobs:
           restore-keys: gradle-home-${{ github.job }}-
 
       - name: Restore the build cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-${{ github.job }}-${{ github.sha }}
@@ -243,7 +313,27 @@ jobs:
       # time to find out they fail. Signed with the debug key, and without a Twitch Client ID: this
       # only proves it builds.
       - name: Release bundle
-        run: ./gradlew :app:bundleRelease
+        run: ./gradlew --no-daemon :app:bundleRelease
+
+      - name: Report the cache sizes
+        run: du -sh ~/.gradle/caches/build-cache-1 ~/.gradle/caches | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the Gradle home
+        if: github.ref == 'refs/heads/master' && steps.gradle-home.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            !~/.gradle/caches/build-cache-1
+          key: ${{ steps.gradle-home.outputs.cache-primary-key }}
+
+      - name: Save the build cache
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
       - name: Upload the mapping
         if: failure()
@@ -254,3 +344,35 @@ jobs:
           retention-days: 7
           path: app/build/outputs/mapping/release/
           if-no-files-found: ignore
+
+  # Every master commit saves a build cache of its own, but a run only ever starts from the newest.
+  # The older ones only fill the repository's 10 GB, until GitHub pushes out caches still in use.
+  # This job keeps the newest of each kind and deletes the rest. Gradle never runs here, so the
+  # write access to the caches stays away from the build.
+  prune-caches:
+    name: Prune caches
+    needs: [checks, tests, lint, release-build]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.checks.outputs.build == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A cache left over costs space, not correctness, so a failure here does not turn CI red for
+    # Nightly and the release.
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Delete all but the newest cache of each job and kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for job in tests lint release-build; do
+            for kind in gradle-home gradle-build-cache; do
+              gh cache list --ref refs/heads/master --key "$kind-$job-" --sort created_at --order desc \
+                --limit 100 --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
+                while read -r id key; do
+                  echo "Deleting $key"
+                  gh cache delete "$id"
+                done
+            done
+          done

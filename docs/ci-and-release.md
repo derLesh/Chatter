@@ -26,6 +26,23 @@ Pull requests are squash-merged, the only merge the repository allows: the title
 subject, GitHub adds ` (#123)`, and the body stays empty. CI leaves the commits on a pull request
 branch alone and checks the title and the entry instead.
 
+### Caches
+
+A repository gets 10 GB of Actions caches, and GitHub deletes the least recently used ones beyond
+that. The release build's caches alone take more than half, so CI keeps to three rules:
+
+- **Only master saves.** Each job has a Gradle home (dependencies, the wrapper) and a build
+  cache. Pull requests start from master's and save nothing, since no other branch could read
+  theirs.
+- **Gradle cleans up before saving.** `.github/gradle/ci.init.gradle.kts` drops build cache
+  entries this build did not use and that are older than a day. Without it each commit's outputs
+  piled up, about 40 MB a commit for the release build.
+- **One of each.** The `Prune caches` job deletes all but the newest cache per job and kind,
+  since a run only ever restores the newest.
+
+Each job writes the size of its caches into the run's summary. When a job finds no cache, it
+downloads everything at once. `.github/gradle/gradle.properties` gives each download six tries.
+
 ## Pull request titles and labels
 
 `.github/workflows/pr-title.yml` checks the title on `pull_request`, and that a `feat`, `fix` or
