@@ -200,9 +200,9 @@ rather than the `MainViewModel` gets one there when its look changes.
 ./gradlew :app:testDebugScreenshotTestDefaultTestSuite     # compare with those, report in app/build/reports/tests/
 ```
 
-The pictures are committed with the change that alters them. CI does not compare them: they are
-drawn on Windows, and whether Linux draws them pixel for pixel alike is untested. The phone still
-has the last word.
+The pictures stay on the computer: `.gitignore` keeps them out of the repository, and CI does not
+compare them. To see what an edit changes, render the references before it and compare after it.
+The phone still has the last word.
 
 ### Screenshots for GitHub
 

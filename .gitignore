@@ -8,6 +8,9 @@ captures/
 .cxx/
 __pycache__/
 
+# Screenshot test references, rendered on each computer
+app/src/screenshotTestDefaultDebug/
+
 # Play Console notes, kept out of the public repository
 docs/play-store/
 .DS_Store
