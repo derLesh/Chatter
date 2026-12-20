@@ -864,7 +864,7 @@ class MainViewModel(
     val lastBackupAt: StateFlow<Long?> = c.settings.lastBackupAt
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    // ---- Mention inbox -----------------------------------------------------------------------
+    // ---- Inbox ---------------------------------------------------------------------------------
 
     /** Reads the mentions of the channels on screen, as opening them does. */
     fun readShownChannels() {
@@ -885,6 +885,8 @@ class MainViewModel(
     fun openSaved() {
         requestedInbox.value = INBOX_TAB_SAVED
     }
+
+    // ---- Writing -------------------------------------------------------------------------------
 
     /**
      * Answers [item] with the next message. False if it cannot be answered, see [canAnswer], and
@@ -973,7 +975,18 @@ class MainViewModel(
     /** App and device details for bug reports. */
     val device: DeviceInfo = DeviceInfo.current(shownVersion, BuildConfig.VERSION_CODE)
 
-    // ---- Channels ----------------------------------------------------------------------------
+    // ---- Login ---------------------------------------------------------------------------------
+
+    /** A login handed over by the Chatter website, waiting for the user's yes. */
+    internal val linkedLogin = LinkedLoginOffer(
+        scope = viewModelScope,
+        lastingScope = c.scope,
+        ownerOf = c.auth::ownerOf,
+        logIn = c.auth::addLinkedToken,
+        revoke = c.auth::discardLinkedToken,
+    )
+
+    // ---- The rest ------------------------------------------------------------------------------
 
     fun undo(offer: UndoOffer) = when (offer) {
         is Removal -> undoRemoval(offer)
@@ -991,17 +1004,6 @@ class MainViewModel(
     suspend fun reloadEmotes(channel: String?) {
         c.chat.reloadEmotes(listOfNotNull(channel)).join()
     }
-
-    // ---- Login ---------------------------------------------------------------------------------
-
-    /** A login handed over by the Chatter website, waiting for the user's yes. */
-    internal val linkedLogin = LinkedLoginOffer(
-        scope = viewModelScope,
-        lastingScope = c.scope,
-        ownerOf = c.auth::ownerOf,
-        logIn = c.auth::addLinkedToken,
-        revoke = c.auth::discardLinkedToken,
-    )
 
     /** Reads the battery settings again, e.g. after the user changed them. */
     fun refreshBatteryRestrictions() = c.backgroundHealth.refresh()
