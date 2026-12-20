@@ -1,0 +1,1 @@
+patch: Use less battery in the background when Keep the screen on is turned on

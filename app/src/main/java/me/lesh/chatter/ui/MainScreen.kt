@@ -213,11 +213,14 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     // asleep next to an ended stream should not have the display on until the battery is empty.
     val view = LocalView.current
     val shownChat = remember(active) { active?.let(vm::chat) }
-    LaunchedEffect(settings.keepScreenOn, settings.keepScreenOnWhenQuiet, shownChat) {
+    LaunchedEffect(lifecycleOwner, settings.keepScreenOn, settings.keepScreenOnWhenQuiet, shownChat) {
         when {
             !settings.keepScreenOn || shownChat == null -> view.keepScreenOn = false
             settings.keepScreenOnWhenQuiet -> view.keepScreenOn = true
-            else -> screenOnWhileChatMoves(shownChat, activity.touches).collect { view.keepScreenOn = it }
+            // Watching the chat while stopped would keep its messages built in the background.
+            else -> lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                screenOnWhileChatMoves(shownChat, activity.touches).collect { view.keepScreenOn = it }
+            }
         }
     }
     DisposableEffect(view) {
