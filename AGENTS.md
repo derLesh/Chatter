@@ -161,10 +161,14 @@ than amending and force-pushing, and stack pull requests when a change is too bi
 - **Comments say why, in a line or three.** The Twitch quirk, the Compose limitation, the choice
   between two designs. No history ("used to", "before this change"), no retelling of the code
   below. KDoc goes on types and on any function whose purpose is not obvious from its name.
+- **`MainViewModel` holds state; its actions live by area** in extension files beside the screens
+  that call them (`ui/AccountActions.kt`, `ui/inbox/InboxActions.kt`,
+  `ui/settings/SettingSetters.kt` …). A new action joins its area's file. State with rules of its
+  own gets a class the view model holds, with a test, like `ChatSearchController`.
 - **A new setting touches six places:** the `Settings` data class, its key in `StoredSettings` with a
-  line in `read` and `writeAll`, a setter in `SettingsRepository`, a setter on `MainViewModel`, a row
-  on its page in `ui/settings/`, and a line in `SEARCH_INDEX` in `ui/settings/SettingsSearchPage.kt`
-  so the search finds it. A new category also gets the day of its release as
+  line in `read` and `writeAll`, a setter in `SettingsRepository`, a setter in
+  `ui/settings/SettingSetters.kt`, a row on its page in `ui/settings/`, and a line in `SEARCH_INDEX`
+  in `ui/settings/SettingsSearchPage.kt` so the search finds it. A new category also gets the day of its release as
   `SettingsPage.released`, which marks it as new.
 - **Log through `AppLog`, names only marked.** It feeds the log under Settings → About Chatter → Log that
   users put into bug reports, and the last 5,000 lines are stored on the phone. Use `AppLog.v` for
