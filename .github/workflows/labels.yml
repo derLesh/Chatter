@@ -22,13 +22,11 @@ jobs:
     permissions:
       contents: read
       issues: write
+    # The labeler reads .github/labels.yml through the API at the pushed commit, so it needs no
+    # checkout.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Create and update labels
         uses: crazy-max/ghaction-github-labeler@092cfbf23c7572d3b5d55be3d667ede3df412e52 # v7.0.0
         with:
-          yaml-file: .github/labels.yml
+          files: .github/labels.yml
           skip-delete: true
