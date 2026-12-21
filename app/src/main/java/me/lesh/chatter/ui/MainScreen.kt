@@ -596,7 +596,7 @@ private fun ChatInput(
         // In the conversation the reply is the point; it closes with the sheet.
         onCancelReply = if (inThread) null else vm::cancelReply,
         emotePicker = { modifier, settled ->
-            ChannelEmotePicker(vm.pickerEmotes, vm.sendChannel, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
+            ChannelEmotePicker(vm.pickerEmotes, vm.sendChannel, loader, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
         },
         onSend = vm::send,
         recentlySent = vm::recentlySent,

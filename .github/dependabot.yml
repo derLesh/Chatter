@@ -7,6 +7,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
+    # The workflows. The actions of our own have an entry below: with more than one folder,
+    # Dependabot adds "across 1 directory" to its titles, which made some longer than 100 characters.
     directory: /
     # "ci(deps): Bump …", as AGENTS.md asks of every commit.
     commit-message:
@@ -18,6 +20,19 @@ updates:
       interval: weekly
     groups:
       actions:
+        patterns: ["*"]
+
+  # Our own actions pin setup-java and cache, whose names are short enough for that addition.
+  - package-ecosystem: github-actions
+    directories: ["/.github/actions/*"]
+    commit-message:
+      prefix: ci
+      include: scope
+    labels: [dependencies]
+    schedule:
+      interval: weekly
+    groups:
+      gradle:
         patterns: ["*"]
 
   - package-ecosystem: gradle

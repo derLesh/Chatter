@@ -6,18 +6,40 @@ releasing.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every push and pull request, in two stages. `Checks` needs no
-Gradle and is done in seconds: the Gradle wrapper, the commit messages and the workflow scripts.
-Then three jobs run side by side, each with one Gradle call: `checkChangelog`, `spotlessCheck` and
-`detekt` with the unit tests, Android lint on the release variant, and a release bundle it throws
-away. Lint and R8 get a job
-each because in one Gradle call they share the runner's cores and both take twice as long.
+`.github/workflows/ci.yml` runs on every push and pull request. Its jobs start side by side:
 
-A push that only touches Markdown or `docs/` skips the second stage and still counts as green.
-Lint is part of the gate, so a new lint error fails the branch — and so is the release bundle,
-because R8, the resource shrinker and resource linking only ever run there, and a release is a bad
-time to find out one of them is unhappy. Release builds skip lint's own cut-down check
-(`checkReleaseBuilds`), since CI runs the full one and a release only builds a commit CI passed.
+| Job | On a pull request | On master |
+| --- | --- | --- |
+| `Checks` | the Gradle wrapper, the workflow scripts, formatting, changelog entries | the same and the commit messages |
+| `Unit tests` | all unit tests, detekt on the changed files | all unit tests, detekt on everything |
+| `Lint` | the changed files, all resources; unused resources when the change can cause one | `lintRelease` on everything |
+| `Release build` | left out | a release bundle it throws away |
+
+Each job asks `.github/scripts/ci-scope.sh` how much to check; `Scope` asks for the release build,
+which has to know before it starts. A pull request that touches the build, the manifest, the R8
+rules, a check's settings or `.github/` is checked like master, release build included. One that only
+touches Markdown or `docs/` skips everything that needs Gradle and still counts as green, and so does
+such a push.
+
+**Why pull requests check less.** Lint and detekt go through the source files one by one, mostly on a
+single core, and that took longer than everything else. R8 cannot be shortened at all, but over 300
+runs it only ever failed on new dependencies. The AppFunctions compiler is left out as well unless a
+file with AppFunctions changed, since master's output is still there. What a pull request can miss is
+a finding in a file it did not touch, and a release build that app code alone breaks. Both turn
+master red after the merge, and neither a nightly nor a release is built from a commit CI did not
+pass.
+
+**Lint on some files** is `:app:lintChanged` in `app/lint-changed.gradle.kts`, since the Android
+Gradle plugin cannot do it. To try it, or detekt on some files:
+
+```sh
+git diff --name-only origin/master > build/changed-files.txt
+./gradlew detekt :app:lintChanged -PchangedFiles=build/changed-files.txt
+```
+
+Lint is part of the gate, so a new lint error fails the branch. Release builds skip lint's own
+cut-down check (`checkReleaseBuilds`), since CI runs the full one and a release only builds a commit
+CI passed.
 
 CI checks every new commit's subject on master and that a `feat`, `fix` or `perf` commit brings
 its file in `pending-changelog/`. Since master takes pushes directly, that check comes after the
@@ -50,20 +72,30 @@ branch alone and checks the title and the entry instead.
 
 ### Caches
 
-A repository gets 10 GB of Actions caches, and GitHub deletes the least recently used ones beyond
-that. The release build's caches alone take more than half, so CI keeps to three rules:
+Each job has two, restored by `.github/actions/gradle-restore` and saved by `gradle-save`:
 
-- **Only master saves.** Each job has a Gradle home (dependencies, the wrapper) and a build
-  cache. Pull requests start from master's and save nothing, since no other branch could read
-  theirs.
-- **Gradle cleans up before saving.** `.github/gradle/ci.init.gradle.kts` drops build cache
-  entries this build did not use and that are older than a day. Without it each commit's outputs
-  piled up, about 40 MB a commit for the release build.
-- **One of each.** The `Prune caches` job deletes all but the newest cache per job and kind,
-  since a run only ever restores the newest.
+- **The Gradle home**, `gradle-home-<job>`: dependencies and the wrapper. A changed build file starts
+  from the last one and downloads only what is new.
+- **The last build**, `gradle-build-<job>`: `app/build` and `.gradle` as master left them, for the
+  jobs pull requests run. Gradle then compiles only what changed and skips configuring, which
+  together took over a minute.
 
-Each job writes the size of its caches into the run's summary. When a job finds no cache, it
-downloads everything at once. `.github/gradle/gradle.properties` gives each download six tries.
+A repository gets 10 GB, and GitHub deletes the least recently used ones beyond that, so:
+
+- **Only master saves**, and only master's can be read by every pull request.
+- **Master never starts from its last build.** It compiles everything, so a mistake of an incremental
+  build cannot live on in the cache.
+- **One of each.** The `Prune caches` job deletes all but the newest per job and kind.
+- **One Gradle version.** Saving a Gradle home drops what other versions left in it.
+
+**Keep the configuration cache reusable.** Gradle throws it away when anything it read while
+configuring has changed, and a pull request changes sources, `pending-changelog/` and the git history.
+A build script may read those only inside a task. To check, run a command twice with a changelog entry
+added in between; the second time has to say "Reusing configuration cache". Spotless reads the git
+history, so it has a Gradle call of its own.
+
+Each job on master writes the size of its caches into the run's summary.
+`.github/gradle/gradle.properties` holds Gradle's settings for CI.
 
 ## Pull request titles and labels
 
@@ -82,7 +114,8 @@ unless an Actions policy allows it, and a blocked run only says `startup_failure
 
 `.github/workflows/codeql.yml` replaces GitHub's default setup, which built every variant and wrote
 2.4 GB of cache per commit. It compiles only debug and release, and reads CI's dependency cache
-without writing one. Default setup must stay off (Settings → Code security), or GitHub refuses the
+without writing one. The Kotlin code is scanned on master and once a week, since it takes as long as
+all of CI once did; a pull request scans only the workflows. Default setup must stay off (Settings → Code security), or GitHub refuses the
 results.
 
 ## Pinned actions

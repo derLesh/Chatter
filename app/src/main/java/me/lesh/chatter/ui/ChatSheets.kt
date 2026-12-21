@@ -238,6 +238,8 @@ fun ChatSheets(
 internal fun ChannelEmotePicker(
     source: PickerEmotes,
     channel: String?,
+    /** The input's own, so the picker's emotes keep still where the chat's do. */
+    imageLoader: ImageLoader,
     modifier: Modifier,
     settled: () -> Boolean,
     onPick: (Emote) -> Unit,
@@ -253,7 +255,7 @@ internal fun ChannelEmotePicker(
         owners = owners,
         emoji = emoji,
         recent = source.recent.collectAsStateWithLifecycle().value,
-        imageLoader = source.imageLoader(),
+        imageLoader = imageLoader,
         onPick = onPick,
         onPickEmoji = onPickEmoji,
         onReload = { source.reload(channel) },

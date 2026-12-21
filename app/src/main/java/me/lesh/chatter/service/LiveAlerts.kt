@@ -1,13 +1,6 @@
 package me.lesh.chatter.service
 
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.TwitchScopes
-import me.lesh.chatter.channels.ChannelRepository
-import me.lesh.chatter.channels.LiveAlertChoices
-import me.lesh.chatter.net.HelixApi
-import me.lesh.chatter.net.HelixStream
-import me.lesh.chatter.settings.Settings
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -17,6 +10,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.channels.ChannelRepository
+import me.lesh.chatter.channels.LiveAlertChoices
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixStream
+import me.lesh.chatter.settings.Settings
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -45,7 +46,8 @@ class LiveAlerts(
     /** What the last look found live, or null before the first one for [alertsFor]. */
     private var live: Set<String>? = null
     private var alertsFor: String? = null
-    private var lastLook = 0L
+    /** By [SystemClock.elapsedRealtime], as the phone's own clock can be set back; null before the first look. */
+    private var lastLook: Long? = null
 
     fun start() {
         val wanted = settings.map { it.liveNotifications }.distinctUntilChanged()
@@ -62,9 +64,9 @@ class LiveAlerts(
                 if (userId == null && !onScreen) return@collectLatest
                 val interval = if (onScreen) ON_SCREEN_POLL_MS else POLL_MS
                 // Coming to the screen or leaving it does not ask again before it is due.
-                delay((lastLook + interval - System.currentTimeMillis()).coerceAtLeast(0))
+                delay(untilNextLook(lastLook, interval, SystemClock.elapsedRealtime()))
                 while (true) {
-                    lastLook = System.currentTimeMillis()
+                    lastLook = SystemClock.elapsedRealtime()
                     look(userId, onScreen)
                     delay(interval)
                 }
@@ -108,6 +110,10 @@ class LiveAlerts(
         private const val TAG = "LiveAlerts"
         private const val POLL_MS = 3 * 60_000L
         private const val ON_SCREEN_POLL_MS = 2 * 60_000L
+
+        /** Nothing before the first look, however recently the phone, and with it the clock, started. */
+        fun untilNextLook(lastLook: Long?, interval: Long, now: Long): Long =
+            if (lastLook == null) 0L else (lastLook + interval - now).coerceAtLeast(0L)
 
         /** Channels live now that were not before; none on the first look, with [before] null. */
         fun wentLive(before: Set<String>?, now: Set<String>): Set<String> = if (before == null) emptySet() else now - before

@@ -159,7 +159,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     onSuggestion = vm.autocomplete::applySuggestion,
                     onCancelReply = vm::cancelReply,
                     emotePicker = { modifier, settled ->
-                        ChannelEmotePicker(vm.pickerEmotes, channel, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
+                        ChannelEmotePicker(vm.pickerEmotes, channel, loader, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
                     },
                     onSend = vm::send,
                     recentlySent = vm::recentlySent,

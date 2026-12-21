@@ -1,6 +1,7 @@
 import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.HasHostTestsBuilder
 import com.android.build.api.variant.HostTestBuilder
+import dev.detekt.gradle.Detekt
 import org.gradle.process.ExecOperations
 import java.net.URLEncoder
 import java.util.Properties
@@ -396,6 +397,45 @@ detekt {
     baseline = rootProject.file("config/detekt/baseline.xml")
 }
 tasks.named("detekt") { dependsOn("detektDebug", "detektDebugUnitTest") }
+// What CI checks on a pull request: with -PchangedFiles=<list>, detekt only sees the files the list
+// names, one path per line from the root. The rest comes from the compiled classes, so types still
+// resolve. lint-changed.gradle.kts does the same for lint.
+//
+// The files are copied by a task because the list may only be read while tasks run: read any
+// earlier, even in an include, it would void the configuration cache for every pull request.
+providers.gradleProperty("changedFiles").orNull?.let { path ->
+    val list = rootProject.file(path)
+    val root = rootDir
+    val copies = rootProject.file(".gradle/detekt-changed")
+    val copyChangedFiles = tasks.register("copyChangedFiles") {
+        doLast {
+            copies.deleteRecursively()
+            list.readLines().filter { it.endsWith(".kt") && root.resolve(it).isFile }
+                .forEach { root.resolve(it).copyTo(copies.resolve(it)) }
+        }
+    }
+    val appClasses = layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")
+    // The detekt tasks exist only once the variants do.
+    afterEvaluate {
+        for ((name, sourceSets) in mapOf("detektDebug" to listOf("main", "debug"), "detektDebugUnitTest" to listOf("test", "testDebug"))) {
+            tasks.named<Detekt>(name) {
+                dependsOn(copyChangedFiles, "compileDebugKotlin")
+                setSource(fileTree(copies) { sourceSets.forEach { include("app/src/$it/**") } })
+                libraries.from(appClasses)
+            }
+        }
+    }
+    // The AppFunctions compiler reads every file to find the few that use them. As long as none of
+    // those changed, what it generated for master is still right.
+    val generated = layout.buildDirectory.dir("generated/ksp")
+    tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }.configureEach {
+        onlyIf("a file with AppFunctions changed") {
+            !generated.get().asFile.exists() || list.readLines().any { changed -> "/assistant/" in changed || root.resolve(changed).let { it.extension == "kt" && it.isFile && "androidx.appfunctions" in it.readText() } }
+        }
+    }
+    extra["androidSdk"] = androidComponents.sdkComponents.sdkDirectory
+    apply(from = "lint-changed.gradle.kts")
+}
 tasks.named("detektBaseline") { dependsOn("detektBaselineDebug", "detektBaselineDebugUnitTest") }
 
 ksp {

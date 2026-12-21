@@ -118,6 +118,10 @@ fun SendPictureScreen(vm: MainViewModel) {
     val targets = vm.uploaderSetup.collectAsStateWithLifecycle().value.targets
     val connection by vm.connection.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
+    val saveData by vm.saveData.collectAsStateWithLifecycle()
+    // As in the chat: the setting, battery saver and data saving all still the emotes.
+    val emoteLoader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
     var choosingChannel by rememberSaveable { mutableStateOf(false) }
     var choosingUploader by rememberSaveable { mutableStateOf(false) }
     var addingChannel by rememberSaveable { mutableStateOf(false) }
@@ -258,13 +262,14 @@ fun SendPictureScreen(vm: MainViewModel) {
                             enabled = sender.canSend && connection == ConnectionState.Connected,
                             replyTo = null,
                             suggestions = sender.suggestions,
-                            imageLoader = vm.imageLoader,
+                            imageLoader = emoteLoader,
                             onSuggestion = vm.autocomplete::applyPictureSuggestion,
                             onCancelReply = null,
                             emotePicker = { modifier, settled ->
                                 ChannelEmotePicker(
                                     vm.pickerEmotes,
                                     sender.channel,
+                                    emoteLoader,
                                     modifier,
                                     settled,
                                     onPick = { vm.autocomplete.insertIntoPicture(it.name) },

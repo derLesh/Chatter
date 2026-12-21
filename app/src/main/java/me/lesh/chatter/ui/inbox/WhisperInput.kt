@@ -64,6 +64,7 @@ internal fun WhisperInput(
             ChannelEmotePicker(
                 vm.emotes,
                 channel = null,
+                imageLoader,
                 modifier,
                 settled,
                 onPick = { draft.insert(it.name) },
