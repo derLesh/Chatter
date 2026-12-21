@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,7 +53,8 @@ class ScheduledMessagesTest {
     private val alarms = mutableListOf<Long?>()
 
     private fun TestScope.scheduler() = ScheduledMessages(
-        store, backgroundScope,
+        store,
+        backgroundScope,
         deliver = { message, _ ->
             delivered += message.text
             deliveredIds += message.id
@@ -153,12 +155,14 @@ class ScheduledMessagesTest {
     fun severalDueWhileOfflineShareOneWait() = runTest {
         store.state.value = List(5) { ScheduledMessage("$it", "me", "forsen", "message $it", sendAt = 0) }
         val scheduled = ScheduledMessages(
-            store, backgroundScope,
+            store,
+            backgroundScope,
             deliver = { _, maxWaitMs ->
                 delay(maxWaitMs)
                 SendResult.NotConnected
             },
-            alarm = {}, now = { testScheduler.currentTime },
+            alarm = {},
+            now = { testScheduler.currentTime },
         )
         scheduled.sendDue()
         assertEquals(ScheduledMessages.MAX_WAIT_MS, testScheduler.currentTime)
@@ -303,5 +307,25 @@ class ScheduledMessagesTest {
             ZonedDateTime.of(2026, 11, 7, 21, 30, 0, 0, zone).toInstant().toEpochMilli(),
             ScheduledMessages.nextAt(21, 30, now, zone),
         )
+    }
+
+    @Test
+    fun removingAnAccountDeletesOnlyItsPlannedMessages() = runTest {
+        val scheduled = scheduler()
+        scheduled.add("gone", "c", "private", replyTo = null, sendAt = 60_000)
+        scheduled.add("kept", "c", "other", replyTo = null, sendAt = 60_000)
+
+        assertTrue(scheduled.forget(setOf("gone")))
+        assertEquals(listOf("kept"), store.state.value.map { it.account })
+    }
+
+    @Test
+    fun aPlannedMessageThatCannotBeDeletedStaysForRetry() = runTest {
+        val scheduled = scheduler()
+        scheduled.add("gone", "c", "private", replyTo = null, sendAt = 60_000)
+        store.failSaved = {}
+
+        assertFalse(scheduled.forget(setOf("gone")))
+        assertEquals(listOf("gone"), store.state.value.map { it.account })
     }
 }

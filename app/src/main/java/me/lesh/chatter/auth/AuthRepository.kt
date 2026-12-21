@@ -101,6 +101,9 @@ class AuthRepository(
     private val encrypt: (String) -> String = TokenCipher::encrypt,
     private val decrypt: (String) -> Decrypted = TokenCipher::open,
     private val clearWebSession: suspend () -> Unit = WebSession::clear,
+    private val writeSaved: suspend (suspend (Preferences) -> Preferences) -> Preferences = { transform ->
+        store.updateData(transform)
+    },
 ) {
     private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
     val state: StateFlow<AuthState> = _state
@@ -144,8 +147,28 @@ class AuthRepository(
 
     private val refreshLock = Mutex()
 
-    /** Held for every change to the account list. */
+    /** Held for every short change to the account list. */
     private val writeLock = Mutex()
+
+    /** Serializes logging an account back in against deleting its old data. */
+    private val deletionLock = Mutex()
+
+    /** Deletes [userIds]' data with [bound], serialized against logging the same account back in. */
+    internal suspend fun deleteRemoved(userIds: Set<String>, bound: AccountBound): Boolean = deletionLock.withLock {
+        if (userIds.any { id -> _accounts.value.any { it.userId == id } }) return@withLock true
+        if (!bound.forget(userIds)) return@withLock false
+        writeLock.withLock {
+            val removed = _removed.value
+            try {
+                _removed.value = removed - userIds
+                persist()
+                true
+            } catch (e: Throwable) {
+                _removed.value = removed
+                throw e
+            }
+        }
+    }
 
     private var activeId: String? = null
 
@@ -379,29 +402,35 @@ class AuthRepository(
      * stay valid for months otherwise. If it was the active one, the next account takes over.
      */
     suspend fun remove(userId: String) {
-        val gone = writeLock.withLock {
+        writeLock.withLock {
             if (_accounts.value.none { it.userId == userId } && _ended.value.none { it.userId == userId }) return
-            val gone = takeOut(userId)
-            _ended.value = _ended.value.filter { it.userId != userId }
-            _removed.value += userId
-            AppLog.i(TAG, "Removed ${if (gone == null) "an ended login" else AppLog.user(gone.login)}, ${_accounts.value.size} account(s) left")
-            persist()
-            publish()
-            gone
-        } ?: return
+            val accounts = _accounts.value
+            val ended = _ended.value
+            val removed = _removed.value
+            val active = activeId
+            val current = accounts.firstOrNull { it.userId == userId }
+            val revoke = withContext(Dispatchers.IO) {
+                listOfNotNull(current?.token, current?.refreshToken).map(encrypt)
+            }
+            try {
+                takeOut(userId)
+                _ended.value = ended.filter { it.userId != userId }
+                _removed.value = removed + userId
+                AppLog.i(TAG, "Removed ${if (current == null) "an ended login" else AppLog.user(current.login)}, ${_accounts.value.size} account(s) left")
+                persist(revoke)
+                publish()
+            } catch (e: Throwable) {
+                _accounts.value = accounts
+                _ended.value = ended
+                _removed.value = removed
+                activeId = active
+                throw e
+            }
+        }
         // Twitch's WebView session would log the next person straight back in. It cannot be told
         // which account it belongs to, so it is cleared whenever an account goes.
         clearWebSession()
-        queueRevoke(listOfNotNull(gone.token, gone.refreshToken))
         revokePending()
-    }
-
-    /** The data of these [removed] accounts is gone. */
-    suspend fun dataDeleted(userIds: Set<String>) {
-        writeLock.withLock {
-            _removed.value -= userIds
-            persist()
-        }
     }
 
     /**
@@ -625,44 +654,69 @@ class AuthRepository(
      * here has its old tokens revoked.
      */
     private suspend fun saveAccount(account: Account) {
-        val replaced = writeLock.withLock {
-            // Replaced in place: the list order is the switcher's order.
-            val at = _accounts.value.indexOfFirst { it.userId == account.userId }
-            val before = _accounts.value.getOrNull(at)
-            _accounts.value =
-                if (at < 0) _accounts.value + account
-                else _accounts.value.toMutableList().also { it[at] = account }
-            activeId = account.userId
-            guest = false
-            _ended.value = _ended.value.filter { it.userId != account.userId }
-            markAllEndedSeen()
-            persist()
-            publish()
-            before
+        val replaced = deletionLock.withLock {
+            writeLock.withLock {
+                val accounts = _accounts.value
+                val ended = _ended.value
+                val removed = _removed.value
+                val active = activeId
+                val guestBefore = guest
+                val at = accounts.indexOfFirst { it.userId == account.userId }
+                val before = accounts.getOrNull(at)
+                val revoke = if (before != null && before.token != account.token) {
+                    withContext(Dispatchers.IO) { listOfNotNull(before.token, before.refreshToken).map(encrypt) }
+                } else {
+                    emptyList()
+                }
+                try {
+                    // Replaced in place: the list order is the switcher's order.
+                    _accounts.value =
+                        if (at < 0) accounts + account
+                        else accounts.toMutableList().also { it[at] = account }
+                    activeId = account.userId
+                    guest = false
+                    _ended.value = ended.filter { it.userId != account.userId }
+                    _removed.value = removed - account.userId
+                    markAllEndedSeen()
+                    persist(revoke)
+                    publish()
+                    before
+                } catch (e: Throwable) {
+                    _accounts.value = accounts
+                    _ended.value = ended
+                    _removed.value = removed
+                    activeId = active
+                    guest = guestBefore
+                    throw e
+                }
+            }
         }
-        if (replaced != null && replaced.token != account.token) {
-            queueRevoke(listOfNotNull(replaced.token, replaced.refreshToken))
-            revokePending()
-        }
+        if (replaced != null && replaced.token != account.token) revokePending()
     }
 
     /** Writes the accounts and the guest flag; call while holding [writeLock]. */
-    private suspend fun persist() {
+    private suspend fun persist(revoke: List<String> = emptyList()) {
         // An account logged in again replaces its unreadable entry.
         // The Keystore answers over IPC, and the callers include the UI.
         val list = withContext(Dispatchers.IO) { _accounts.value.map { it.stored() } } +
             unreadable.filter { u -> _accounts.value.none { it.userId == u.userId } }
         val active = activeId
-        store.edit { prefs ->
-            // Not prefs.clear(): the revoke queue lives in the same store.
-            if (list.isEmpty()) prefs.remove(ACCOUNTS_KEY) else prefs[ACCOUNTS_KEY] = AccountStore.encode(list)
-            if (_ended.value.isEmpty()) prefs.remove(ENDED_KEY) else prefs[ENDED_KEY] = AccountStore.encodeEnded(_ended.value)
-            if (_removed.value.isEmpty()) prefs.remove(REMOVED_KEY) else prefs[REMOVED_KEY] = AccountStore.encodeQueue(_removed.value)
-            if (active != null) prefs[ACTIVE_KEY] = active else prefs.remove(ACTIVE_KEY)
-            if (guest) prefs[GUEST_KEY] = true else prefs.remove(GUEST_KEY)
-            // Keys of the old single-account format.
-            LEGACY_KEYS.forEach { prefs.remove(it) }
+        val change: suspend (Preferences) -> Preferences = { prefs ->
+            prefs.toMutablePreferences().apply {
+                // Not clear(): the revoke queue lives in the same store.
+                if (list.isEmpty()) remove(ACCOUNTS_KEY) else this[ACCOUNTS_KEY] = AccountStore.encode(list)
+                if (_ended.value.isEmpty()) remove(ENDED_KEY) else this[ENDED_KEY] = AccountStore.encodeEnded(_ended.value)
+                if (_removed.value.isEmpty()) remove(REMOVED_KEY) else this[REMOVED_KEY] = AccountStore.encodeQueue(_removed.value)
+                if (active != null) this[ACTIVE_KEY] = active else remove(ACTIVE_KEY)
+                if (guest) this[GUEST_KEY] = true else remove(GUEST_KEY)
+                if (revoke.isNotEmpty()) {
+                    this[REVOKE_KEY] = AccountStore.encodeQueue(AccountStore.decodeQueue(prefs[REVOKE_KEY]) + revoke)
+                }
+                // Keys of the old single-account format.
+                LEGACY_KEYS.forEach { remove(it) }
+            }.toPreferences()
         }
+        if (revoke.isEmpty()) store.updateData(change) else writeSaved(change)
     }
 
     /** Publishes the active account as [state]; call while holding [writeLock]. */

@@ -7,12 +7,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import me.lesh.chatter.irc.ChatConnector
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.RefusedLogin
+import me.lesh.chatter.util.runCatchingCancellable
 
 /**
  * What belongs to the account that is reading. [AccountLifecycle] says when an account comes and
@@ -39,8 +40,8 @@ internal interface AccountBound {
     /** Nobody reads any more. */
     fun loggedOut()
 
-    /** Deletes what is kept for accounts the user took off the phone. */
-    suspend fun forget(userIds: Set<String>)
+    /** Deletes what is kept for accounts the user took off the phone; false if any deletion fails. */
+    suspend fun forget(userIds: Set<String>): Boolean
 
     /** Hands what was stored before it had an owner to the accounts in [userIds]. */
     suspend fun adoptOwnerless(userIds: List<String>)
@@ -60,6 +61,7 @@ internal class AccountLifecycle(
     private val scope: CoroutineScope,
     /** Epoch milliseconds, like [Account.expiresAt]. */
     private val clock: () -> Long = System::currentTimeMillis,
+    private val retryDelay: suspend (Long) -> Unit = { delay(it) },
 ) {
     fun start() {
         scope.launch { followLogin() }
@@ -70,9 +72,18 @@ internal class AccountLifecycle(
         // Only an account the user took off the phone loses its data. One whose login ended keeps
         // it: the whispers are stored nowhere else.
         scope.launch {
-            auth.removed.filter { it.isNotEmpty() }.collect { gone ->
-                bound.forget(gone)
-                auth.dataDeleted(gone)
+            var wait = RETRY_FIRST_MS
+            while (true) {
+                val gone = auth.removed.first { it.isNotEmpty() }
+                val deleted = runCatchingCancellable {
+                    auth.deleteRemoved(gone, bound)
+                }.getOrDefault(false)
+                if (deleted) {
+                    wait = RETRY_FIRST_MS
+                } else {
+                    retryDelay(wait)
+                    wait = (wait * 2).coerceAtMost(RETRY_MAX_MS)
+                }
             }
         }
     }
@@ -88,15 +99,26 @@ internal class AccountLifecycle(
     /** Logs the active account out. */
     suspend fun logout() {
         connector.disconnect()
-        auth.logout()
-        // Another account may have taken over and needs the connection the logout closed.
-        connector.connect()
+        try {
+            auth.logout()
+        } finally {
+            // Another account may have taken over and needs the connection the logout closed.
+            connector.connect()
+        }
     }
 
     /** Logs one account out, active or not, or removes one whose login ended. */
     suspend fun remove(userId: String) {
-        if (userId == auth.account?.userId) connector.disconnect()
-        auth.remove(userId)
+        val disconnected = userId == auth.account?.userId
+        if (disconnected) connector.disconnect()
+        var completed = false
+        try {
+            auth.remove(userId)
+            completed = true
+        } finally {
+            // A failed write must not leave the active account disconnected; success reconnects below.
+            if (disconnected && !completed) connector.connect()
+        }
         connector.connect()
     }
 
@@ -153,5 +175,7 @@ internal class AccountLifecycle(
 
     private companion object {
         const val RENEW_BEFORE_MS = 10 * 60_000L
+        const val RETRY_FIRST_MS = 30_000L
+        const val RETRY_MAX_MS = 5 * 60_000L
     }
 }

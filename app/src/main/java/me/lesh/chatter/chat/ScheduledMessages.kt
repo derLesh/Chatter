@@ -2,10 +2,6 @@ package me.lesh.chatter.chat
 
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
-import me.lesh.chatter.storage.KeepingStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +20,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.storage.KeepingStore
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalTime
@@ -152,6 +152,17 @@ class ScheduledMessages(
     suspend fun add(account: String, channel: String, text: String, replyTo: ChatItem?, sendAt: Long) {
         val message = ScheduledMessage(UUID.randomUUID().toString(), account, channel, text, sendAt, replyTo?.let(SavedReply::of))
         store.update { it + message }
+    }
+
+    /** Deletes the planned messages of [accounts], once the change is on the phone or waiting to retry. */
+    suspend fun forget(accounts: Collection<String>): Boolean = sending.withLock {
+        try {
+            store.updateSaved { all -> all.filterNot { it.account in accounts } }
+            true
+        } catch (e: IOException) {
+            AppLog.w(TAG, "Could not delete planned messages of removed accounts", e)
+            false
+        }
     }
 
     /**

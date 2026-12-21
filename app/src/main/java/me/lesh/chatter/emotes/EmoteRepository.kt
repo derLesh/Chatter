@@ -1,19 +1,5 @@
 package me.lesh.chatter.emotes
 
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.chat.AssetChanges
-import me.lesh.chatter.chat.EmoteSource
-import me.lesh.chatter.net.BttvEmote
-import me.lesh.chatter.net.FfzEmote
-import me.lesh.chatter.net.FfzRoomInfo
-import me.lesh.chatter.net.ServiceTrouble
-import me.lesh.chatter.net.SevenTvActiveEmote
-import me.lesh.chatter.net.SevenTvSetApi
-import me.lesh.chatter.net.SevenTvSetState
-import me.lesh.chatter.net.ThirdPartyEmoteApi
-import me.lesh.chatter.net.TrustedImages
-import me.lesh.chatter.net.TwitchEmoteApi
-import me.lesh.chatter.net.retryTransient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,6 +12,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import me.lesh.chatter.chat.AssetChanges
+import me.lesh.chatter.chat.EmoteSource
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.BttvEmote
+import me.lesh.chatter.net.FfzEmote
+import me.lesh.chatter.net.FfzRoomInfo
+import me.lesh.chatter.net.ServiceTrouble
+import me.lesh.chatter.net.SevenTvActiveEmote
+import me.lesh.chatter.net.SevenTvSetApi
+import me.lesh.chatter.net.SevenTvSetState
+import me.lesh.chatter.net.ThirdPartyEmoteApi
+import me.lesh.chatter.net.TrustedImages
+import me.lesh.chatter.net.TwitchEmoteApi
+import me.lesh.chatter.net.retryTransient
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -323,9 +323,17 @@ class EmoteRepository(
     }
 
     /** Deletes the kept Twitch emotes of [userIds], or of every account for null. Those in memory stay. */
-    fun forgetTwitchUserEmotes(userIds: Set<String>?) = synchronized(twitchFileLock) {
+    fun forgetTwitchUserEmotes(userIds: Set<String>?): Boolean = synchronized(twitchFileLock) {
         twitchUserForgotten++
-        if (userIds == null) twitchFiles?.clear() else userIds.forEach { twitchFiles?.delete(it) }
+        val files = twitchFiles ?: return@synchronized true
+        if (userIds == null) {
+            files.clear()
+            files.size() == 0L
+        } else {
+            var allDeleted = true
+            for (userId in userIds) allDeleted = files.delete(userId) && allDeleted
+            allDeleted
+        }
     }
 
     /** Whether the account's emotes listed at [loadedAt] are recent enough not to ask again. */
@@ -743,7 +751,8 @@ class EmoteRepository(
     private fun FfzEmote.toEmote(channel: Boolean): Emote? {
         val raw = animated?.let { it["2"] ?: it["1"] } ?: urls["2"] ?: urls["1"] ?: ""
         return Emote(
-            name = name, id = id.toString(),
+            name = name,
+            id = id.toString(),
             url = TrustedImages.url(raw) ?: return null,
             provider = EmoteProvider.Ffz,
             aspectRatio = if (height > 0) width.toFloat() / height else 1f,
@@ -798,7 +807,14 @@ class EmoteRepository(
         const val TWITCH_USER_REFRESH_DELAY_MS = 20_000L
 
         val BTTV_ZERO_WIDTH = setOf(
-            "SoSnowy", "IceCold", "SantaHat", "TopHat", "ReinDeer", "CandyCane", "cvMask", "cvHazmat",
+            "SoSnowy",
+            "IceCold",
+            "SantaHat",
+            "TopHat",
+            "ReinDeer",
+            "CandyCane",
+            "cvMask",
+            "cvHazmat",
         )
     }
 }

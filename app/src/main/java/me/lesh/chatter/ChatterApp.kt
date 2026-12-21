@@ -8,6 +8,8 @@ import androidx.compose.ui.contentcapture.ContentCaptureManager
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import me.lesh.chatter.crash.CrashLog
 import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.debug.AppLog
@@ -37,17 +39,12 @@ class ChatterApp : Application(), SingletonImageLoader.Factory {
         AppLog.d("App", "Ready after ${SystemClock.elapsedRealtime() - started} ms")
     }
 
-    /**
-     * Android may end the process next. Background stats and mentions are saved only every few
-     * minutes and whispers a moment after they change, so save them now.
-     */
+    /** Saves and log flushing run on workers; Android may still kill the process before they finish. */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_BACKGROUND) {
-            AppLog.flushNow()
-            container.stats.saveNow()
-            container.inbox.saveNow()
-            container.whisperInbox.saveNow()
+            container.scope.launch(Dispatchers.IO) { AppLog.flushNow() }
+            container.saveChangedData()
         }
     }
 

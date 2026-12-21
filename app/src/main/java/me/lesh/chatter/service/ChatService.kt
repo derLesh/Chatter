@@ -9,15 +9,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import me.lesh.chatter.debug.AppLog
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import me.lesh.chatter.ChatterApp
-import me.lesh.chatter.BuildConfig
-import me.lesh.chatter.R
-import me.lesh.chatter.auth.AuthState
-import me.lesh.chatter.irc.ConnectionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -28,6 +22,12 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import me.lesh.chatter.BuildConfig
+import me.lesh.chatter.ChatterApp
+import me.lesh.chatter.R
+import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.irc.ConnectionState
 
 /**
  * Keeps the process and the chat WebSocket alive in the background so mentions arrive in real time.
@@ -156,11 +156,8 @@ class ChatService : Service() {
 
     override fun onDestroy() {
         AppLog.i(TAG, "Stopped listening in the background")
-        // Without the service Android may end the process next, and up to ten minutes of statistics,
-        // a minute of mentions and a second of whispers are not saved yet.
-        container.stats.saveNow()
-        container.inbox.saveNow()
-        container.whisperInbox.saveNow()
+        // Start the writes on the container's workers; Android gives no time to await them here.
+        container.saveChangedData()
         // Stopped on purpose: later process ends cost no mentions. A service that could not start
         // was not, so the next restart of the phone tries again.
         if (listening) container.backgroundHealth.setListening(false)
@@ -183,7 +180,9 @@ class ChatService : Service() {
             else -> getString(R.string.notif_connecting)
         }
         val disconnect = PendingIntent.getService(
-            this, 1, Intent(this, ChatService::class.java).setAction(ACTION_DISCONNECT),
+            this,
+            1,
+            Intent(this, ChatService::class.java).setAction(ACTION_DISCONNECT),
             PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, ChatNotifier.CHANNEL_CONNECTION)

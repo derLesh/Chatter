@@ -1,5 +1,9 @@
 package me.lesh.chatter.emotes
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.BttvChannel
 import me.lesh.chatter.net.BttvEmote
 import me.lesh.chatter.net.FfzEmote
@@ -10,19 +14,15 @@ import me.lesh.chatter.net.HelixEmote
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvActiveEmote
-import me.lesh.chatter.net.SevenTvSetApi
-import me.lesh.chatter.net.SevenTvSetState
 import me.lesh.chatter.net.SevenTvEmoteData
 import me.lesh.chatter.net.SevenTvEmoteSet
 import me.lesh.chatter.net.SevenTvHost
+import me.lesh.chatter.net.SevenTvSetApi
+import me.lesh.chatter.net.SevenTvSetState
 import me.lesh.chatter.net.SevenTvUser
 import me.lesh.chatter.net.SevenTvUserRef
 import me.lesh.chatter.net.ThirdPartyEmoteApi
 import me.lesh.chatter.net.TwitchEmoteApi
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -442,8 +442,11 @@ class EmoteRepositoryTest {
         emotes.loadChannel("other", userId = null)
         runCurrent()
 
-        assertEquals("a second channel runs into the same outage and says nothing about it",
-            setOf(EmoteProvider.Ffz.label, EmoteProvider.SevenTv.label), said.toSet())
+        assertEquals(
+            "a second channel runs into the same outage and says nothing about it",
+            setOf(EmoteProvider.Ffz.label, EmoteProvider.SevenTv.label),
+            said.toSet(),
+        )
         watching.cancel()
     }
 
@@ -1052,10 +1055,13 @@ class EmoteRepositoryTest {
         assertEquals(setOf(channel, "other"), emotes.channelsForSevenTvSet("shared-set").toSet())
         emotes.removeChannel(channel)
         assertEquals(listOf("other"), emotes.channelsForSevenTvSet("shared-set"))
-        assertEquals(setOf(
-            SevenTvSubscription.ofObject("emote_set.update", "shared-set"),
-            SevenTvSubscription.ofObject("user.update", "user-other"),
-        ), emotes.sevenTvSubscriptions())
+        assertEquals(
+            setOf(
+                SevenTvSubscription.ofObject("emote_set.update", "shared-set"),
+                SevenTvSubscription.ofObject("user.update", "user-other"),
+            ),
+            emotes.sevenTvSubscriptions(),
+        )
     }
 
     @Test
@@ -1215,6 +1221,25 @@ class EmoteRepositoryTest {
         nextStart().forgetTwitchUserEmotes(userIds = null)
         assertNull(twitchFiles.read("1002"))
         assertEquals(0L, twitchFiles.size())
+    }
+
+    @Test
+    fun aFailedDeletionDoesNotStopTheOtherAccounts() = runTest {
+        val attempted = mutableListOf<String>()
+        val files = TwitchEmoteFiles(folder.root.resolve("twitch-emotes")) { file ->
+            attempted += file.name
+            if (file.name == "1001.tsv.gz") false else file.delete()
+        }
+        val kept = KeptTwitchEmotes(emptyList(), subscribed = emptySet(), owners = emptyList(), loadedAt = 1L)
+        files.write("1001", kept)
+        files.write("1002", kept)
+        val repository = EmoteRepository(twitch, providers, trouble, twitchFiles = files) { clock }
+
+        assertFalse(repository.forgetTwitchUserEmotes(linkedSetOf("1001", "1002")))
+
+        assertEquals(listOf("1001.tsv.gz", "1002.tsv.gz"), attempted)
+        assertTrue(files.read("1001") != null)
+        assertNull(files.read("1002"))
     }
 
     @Test

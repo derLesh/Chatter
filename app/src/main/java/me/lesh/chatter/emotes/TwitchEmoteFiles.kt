@@ -22,7 +22,7 @@ internal class KeptTwitchEmotes(
  * One gzip file per Twitch user id: 2,000 emotes take about 40 kB, mostly their ids. At most [MAX_ACCOUNTS] files;
  * an account taken off the phone takes its file along.
  */
-class TwitchEmoteFiles(private val folder: File) : KeptLists {
+class TwitchEmoteFiles(private val folder: File, private val deleteFile: (File) -> Boolean = File::delete) : KeptLists {
     internal fun read(userId: String): KeptTwitchEmotes? {
         val file = file(userId) ?: return null
         return decode(GzipText.read(file) ?: return null)
@@ -33,9 +33,7 @@ class TwitchEmoteFiles(private val folder: File) : KeptLists {
         if (GzipText.write(file, encode(kept))) GzipText.trim(folder, SUFFIX, MAX_ACCOUNTS)
     }
 
-    fun delete(userId: String) {
-        file(userId)?.delete()
-    }
+    fun delete(userId: String): Boolean = file(userId)?.let { !it.exists() || deleteFile(it) } ?: true
 
     override fun size(): Long = folder.listFiles()?.sumOf { it.length() } ?: 0L
 

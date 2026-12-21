@@ -2,6 +2,7 @@ package me.lesh.chatter.auth
 
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,11 +15,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import me.lesh.chatter.irc.ChatConnector
+import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.storage.KeepingStore
+import me.lesh.chatter.storage.UnsavedChanges
 import me.lesh.chatter.testing.FakeWebSockets
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -57,7 +63,8 @@ class AccountLifecycleTest {
     }.build()
 
     private val auth = AuthRepository(
-        store, http,
+        store,
+        http,
         encrypt = { "enc:$it" },
         decrypt = { if (it.startsWith("enc:")) Decrypted.Plain(it.removePrefix("enc:")) else Decrypted.Lost },
         clearWebSession = {},
@@ -68,6 +75,7 @@ class AccountLifecycleTest {
 
     /** What [AccountBound] was told, in order. */
     private val told = Collections.synchronizedList(mutableListOf<String>())
+    private var cleanupSucceeds = true
 
     private val bound = object : AccountBound {
         override fun leave() {
@@ -87,8 +95,9 @@ class AccountLifecycleTest {
             told += "logged out"
         }
 
-        override suspend fun forget(userIds: Set<String>) {
+        override suspend fun forget(userIds: Set<String>): Boolean {
             told += "forget ${userIds.sorted()}"
+            return cleanupSucceeds
         }
 
         override suspend fun adoptOwnerless(userIds: List<String>) = Unit
@@ -155,7 +164,7 @@ class AccountLifecycleTest {
         lifecycle.logout()
         lifecycle.logout()
         assertTrue("the logout ends it", ownLoads.all { it.second.isCancelled })
-        assertEquals("logged out", told.last())
+        assertTrue("the logout is followed", "logged out" in told)
 
         // The login is still followed afterwards.
         logIn("lesh-3")
@@ -223,6 +232,128 @@ class AccountLifecycleTest {
 
         assertEquals("id-lesh", auth.account?.userId)
         assertEquals(listOf("forget [id-other]"), told)
+    }
+
+    @Test
+    fun aFailedStrictRemovalRestoresOnlyTheConnectionItClosed() = runBlocking {
+        val file = MemoryStore()
+        val keeping = KeepingStore("auth", file, UnsavedChanges())
+        val strictAuth = AuthRepository(
+            keeping,
+            http,
+            encrypt = { "enc:$it" },
+            decrypt = { if (it.startsWith("enc:")) Decrypted.Plain(it.removePrefix("enc:")) else Decrypted.Lost },
+            clearWebSession = {},
+            writeSaved = keeping::updateSaved,
+        ).also { auth -> auth.helix = HelixApi(http) { auth.freshToken() } }
+        val sockets = FakeWebSockets()
+        val strictIrc = IrcConnection(sockets, ircScope, clock = { System.nanoTime() / 1_000_000 })
+        val connector = ChatConnector(strictIrc, strictAuth.state)
+        val strictLifecycle = AccountLifecycle(strictAuth, connector, strictIrc.state, bound, scope)
+        strictAuth.restore()
+        strictLifecycle.start()
+        valid += "other-1"
+        valid += "lesh-1"
+        strictAuth.addToken("other-1").getOrThrow()
+        strictAuth.addToken("lesh-1").getOrThrow()
+        assertEquals(ConnectionState.Connecting, strictIrc.state.value)
+
+        connector.closeByUser()
+        assertEquals(ConnectionState.Disconnected, strictIrc.state.value)
+        file.full = true
+
+        assertTrue(runCatchingCancellable { strictLifecycle.remove("id-other") }.exceptionOrNull() is java.io.IOException)
+        assertEquals("lesh-1", strictAuth.token)
+        assertEquals(ConnectionState.Disconnected, strictIrc.state.value)
+
+        assertTrue(runCatchingCancellable { strictLifecycle.remove("id-lesh") }.exceptionOrNull() is java.io.IOException)
+        assertEquals("lesh-1", strictAuth.token)
+        assertEquals(ConnectionState.Connecting, strictIrc.state.value)
+    }
+
+    @Test
+    fun aFailedDeletionKeepsTheRemovalMarkerAndIsRetried() = runBlocking {
+        val retry = CompletableDeferred<Unit>()
+        val retries = mutableListOf<Long>()
+        val retrying = AccountLifecycle(
+            auth,
+            ChatConnector(irc, auth.state),
+            irc.state,
+            bound,
+            scope,
+            retryDelay = { retries += it; retry.await() },
+        )
+        auth.restore()
+        retrying.start()
+        logIn("lesh-1")
+        cleanupSucceeds = false
+
+        retrying.remove("id-lesh")
+        withTimeout(5_000) { auth.removed.first { it.isNotEmpty() } }
+        withTimeout(5_000) { while (retries.isEmpty()) yield() }
+        assertEquals(setOf("id-lesh"), auth.removed.value)
+        assertEquals(listOf(30_000L), retries)
+
+        cleanupSucceeds = true
+        retry.complete(Unit)
+        withTimeout(5_000) { auth.removed.first { it.isEmpty() } }
+        assertEquals(listOf("forget [id-lesh]", "forget [id-lesh]"), told.filter { it.startsWith("forget") })
+    }
+
+    @Test
+    fun loggingInAgainBeforeRetryCancelsTheDeletion() = runBlocking {
+        val retry = CompletableDeferred<Unit>()
+        val retrying = AccountLifecycle(
+            auth,
+            ChatConnector(irc, auth.state),
+            irc.state,
+            bound,
+            scope,
+            retryDelay = { retry.await() },
+        )
+        auth.restore()
+        retrying.start()
+        logIn("lesh-1")
+        cleanupSucceeds = false
+        retrying.remove("id-lesh")
+        withTimeout(5_000) { auth.removed.first { it.isNotEmpty() } }
+
+        logIn("lesh-2")
+        cleanupSucceeds = true
+        retry.complete(Unit)
+
+        assertEquals("lesh-2", auth.token)
+        assertEquals(emptySet<String>(), auth.removed.value)
+        assertEquals(listOf("forget [id-lesh]"), told.filter { it.startsWith("forget") })
+    }
+
+    @Test
+    fun loggingInDuringDeletionWaitsForTheOldDataToGo() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val open = CompletableDeferred<Unit>()
+        val held = object : AccountBound by bound {
+            override suspend fun forget(userIds: Set<String>): Boolean {
+                entered.complete(Unit)
+                open.await()
+                return true
+            }
+        }
+        val retrying = AccountLifecycle(auth, ChatConnector(irc, auth.state), irc.state, held, scope)
+        auth.restore()
+        retrying.start()
+        logIn("lesh-1")
+        retrying.remove("id-lesh")
+        withTimeout(5_000) { entered.await() }
+
+        val login = launch { logIn("lesh-2") }
+        yield()
+        assertTrue("re-login waits for the old deletion", login.isActive)
+        assertEquals(null, auth.token)
+
+        open.complete(Unit)
+        withTimeout(5_000) { login.join() }
+        assertEquals("lesh-2", auth.token)
+        assertEquals(emptySet<String>(), auth.removed.value)
     }
 
     @Test

@@ -4,8 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -22,6 +20,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.storage.KeepingStore
+import java.io.IOException
 
 /** One mention, kept after the message has left the buffer. */
 @Serializable
@@ -49,6 +52,10 @@ class MentionInboxRepository(
     /** The active account's user id; only its mentions are shown. */
     private val owner: StateFlow<String?>,
     private val scope: CoroutineScope,
+    /** Every account still on the phone; null in isolated tests without account removal. */
+    private val accounts: StateFlow<List<String>>? = null,
+    /** Accounts whose data is being deleted; null in isolated tests without account removal. */
+    private val removed: StateFlow<Set<String>>? = null,
     /** Whether the app is on screen, which decides how soon a change is saved. */
     private val inFront: () -> Boolean = { true },
 ) {
@@ -74,7 +81,7 @@ class MentionInboxRepository(
         .map { list -> list.count { !it.read } }
         .stateIn(scope, SharingStarted.Eagerly, 0)
 
-    /** [account] is the user id the mention was for. */
+    /** [account] is the user id the mention was for; one removed meanwhile gets nothing. */
     suspend fun add(item: ChatItem, read: Boolean, account: String) {
         val mention = InboxMention(
             id = item.id,
@@ -86,11 +93,14 @@ class MentionInboxRepository(
             read = read,
             owner = account,
         )
-        update { list ->
-            if (list.any { it.id == mention.id }) return@update list
+        update {
+            if (accounts?.value?.contains(account) == false || removed?.value?.contains(account) == true) it
+            else if (it.any { row -> row.id == mention.id }) it
             // One missed while the connection was down can come after newer ones.
-            val at = list.indexOfFirst { it.timestamp <= mention.timestamp }.takeIf { it >= 0 } ?: list.size
-            (list.take(at) + mention + list.drop(at)).take(LIMIT)
+            else {
+                val at = it.indexOfFirst { row -> row.timestamp <= mention.timestamp }.takeIf { at -> at >= 0 } ?: it.size
+                (it.take(at) + mention + it.drop(at)).take(LIMIT)
+            }
         }
     }
 
@@ -123,10 +133,24 @@ class MentionInboxRepository(
         if (list.none { it.owner == me }) list else list.filterNot { it.owner == me }
     }
 
-    /** Deletes the mentions of [accounts], done once this returns. */
-    suspend fun forget(accounts: Collection<String>) {
-        update { list -> InboxOwners.forget(list, accounts) { it.owner } }
-        save()
+    /** Deletes the mentions of [accounts], once saved or waiting for the store's registered retry. */
+    suspend fun forget(accounts: Collection<String>): Boolean {
+        loaded.await()
+        return saving.withLock {
+            changing.withLock {
+                val current = all.value ?: return@withLock false
+                val next = InboxOwners.forget(current, accounts) { it.owner }
+                try {
+                    store.edit { it[MENTIONS] = AppJson.encodeToString(next) }
+                    saved = next
+                    all.value = next
+                    store !is KeepingStore || store.saved
+                } catch (e: IOException) {
+                    AppLog.w(TAG, "Could not delete mentions of removed accounts", e)
+                    false
+                }
+            }
+        }
     }
 
     /** See [InboxOwners.adoptOwnerless]. */
@@ -149,10 +173,8 @@ class MentionInboxRepository(
         }
     }
 
-    /** Writes what changed now, for moments the process may end. */
-    fun saveNow() {
-        scope.launch { save() }
-    }
+    /** Writes what changed now, on this repository's worker even if the caller is cancelled. */
+    suspend fun saveNow() = scope.launch { save() }.join()
 
     /** Never changes an inbox it cannot read; see [decodeStored]. */
     private suspend fun update(transform: (List<InboxMention>) -> List<InboxMention>) {
@@ -174,6 +196,7 @@ class MentionInboxRepository(
     }
 
     private companion object {
+        private const val TAG = "MentionInbox"
         val MENTIONS = stringPreferencesKey("inbox_mentions")
         /** A few days' worth without turning the store into a database. */
         const val LIMIT = 300
