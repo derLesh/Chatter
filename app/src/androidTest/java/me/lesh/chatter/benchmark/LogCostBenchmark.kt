@@ -8,7 +8,7 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.HttpLog
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.irc.IrcMessage
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,10 +40,11 @@ class LogCostBenchmark {
     /** What every image loaded over the network writes. */
     @Test
     fun imageLine() {
-        val urls = List(200) { "https://cdn.7tv.app/emote/01F6MZGCNG000255K4X1K7NT${it.toString().padStart(2, '0')}/2x.webp".toHttpUrl() }
+        val requests = List(200) {
+            Request.Builder().url("https://cdn.7tv.app/emote/01F6MZGCNG000255K4X1K7NT${it.toString().padStart(2, '0')}/2x.webp").build()
+        }
         measure("image line") { i ->
-            val url = urls[i % urls.size]
-            AppLog.v("Images", "GET ${AppLog.hidden(HttpLog.full(url), instead = HttpLog.shown(url))} → 200 (h2, 12 kB) in 34 ms")
+            AppLog.v("Images", "${HttpLog.what(requests[i % requests.size])} → 200 (h2, 12 kB) in 34 ms")
         }
     }
 
