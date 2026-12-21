@@ -1,9 +1,5 @@
 package me.lesh.chatter.channels
 
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.net.HelixApi
-import me.lesh.chatter.net.HelixBlockedUser
-import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -11,6 +7,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixBlockedUser
+import me.lesh.chatter.util.runCatchingCancellable
 
 /**
  * The user's block list on Twitch, so blocking here and on twitch.tv is the same thing. Loaded
@@ -39,8 +39,8 @@ class BlockedUsersRepository(private val helix: HelixApi, scope: CoroutineScope)
     }
 
     /** Blocks or unblocks on Twitch; the local list follows once Twitch confirmed. */
-    suspend fun setBlocked(user: HelixBlockedUser, blocked: Boolean): Boolean =
-        runCatchingCancellable { change(user, blocked) }
+    suspend fun setBlocked(user: HelixBlockedUser, blocked: Boolean, api: HelixApi = helix): Boolean =
+        runCatchingCancellable { change(user, blocked, api) }
             .onFailure { AppLog.w(TAG, "Blocking ${AppLog.user(user.userLogin)} failed: ${it.message}") }
             .isSuccess
 

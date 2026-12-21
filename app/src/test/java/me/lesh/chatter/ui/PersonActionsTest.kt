@@ -5,8 +5,10 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.R
+import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.testing.MainDispatcher
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -22,13 +24,24 @@ class PersonActionsTest {
     private var twitchAnswers = true
     private var blockTaken = true
     private var room = true
+    private var activeAccount: HelixApi? = HelixApi(OkHttpClient()) { null }
+    private val blockedAs = mutableListOf<HelixApi>()
+    private var whileLookingUp = {}
     private val blocks = mutableListOf<String>()
     private val told = mutableListOf<Int>()
 
     private fun TestScope.actions() = PersonActions(
         scope = backgroundScope,
-        usersByLogin = { logins -> if (twitchAnswers) listOf(viewer).filter { it.login in logins } else throw IOException("offline") },
-        changeBlock = { user, blocked -> blocks += "${user.userId} $blocked"; blockTaken },
+        usersByLogin = { logins ->
+            whileLookingUp()
+            if (twitchAnswers) listOf(viewer).filter { it.login in logins } else throw IOException("offline")
+        },
+        asActiveAccount = { activeAccount },
+        changeBlock = { user, blocked, api ->
+            blocks += "${user.userId} $blocked"
+            blockedAs += api
+            blockTaken
+        },
         keepNickname = { _, _ -> room },
         keepNote = { _, _ -> room },
         tell = { told += it.text },
@@ -40,6 +53,24 @@ class PersonActionsTest {
         runCurrent()
         assertEquals(listOf("7 true"), blocks)
         assertEquals(emptyList<Int>(), told)
+    }
+
+    @Test
+    fun aTypedNameIsBlockedAsTheAccountThatTypedIt() = runTest {
+        val typedAs = activeAccount
+        whileLookingUp = { activeAccount = HelixApi(OkHttpClient()) { null } }
+        actions().blockByLogin("viewer")
+        runCurrent()
+        assertEquals(listOf(typedAs), blockedAs)
+    }
+
+    @Test
+    fun saysWhenNobodyIsLoggedInToBlock() = runTest {
+        activeAccount = null
+        actions().setBlocked(viewer, blocked = true)
+        runCurrent()
+        assertEquals(emptyList<String>(), blocks)
+        assertEquals(listOf(R.string.error_block_failed), told)
     }
 
     @Test

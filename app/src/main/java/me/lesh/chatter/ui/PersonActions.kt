@@ -3,6 +3,8 @@ package me.lesh.chatter.ui
 import kotlinx.coroutines.CoroutineScope
 import me.lesh.chatter.AppContainer
 import me.lesh.chatter.R
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.util.runCatchingCancellable
@@ -11,8 +13,10 @@ import me.lesh.chatter.util.runCatchingCancellable
 internal class PersonActions(
     private val scope: CoroutineScope,
     private val usersByLogin: suspend (List<String>) -> List<HelixUser>,
+    /** Twitch for the account active now and no later one; null without a login. */
+    private val asActiveAccount: () -> HelixApi?,
     /** False when Twitch refused. */
-    private val changeBlock: suspend (user: HelixBlockedUser, blocked: Boolean) -> Boolean,
+    private val changeBlock: suspend (user: HelixBlockedUser, blocked: Boolean, api: HelixApi) -> Boolean,
     /** False when the list is full. */
     private val keepNickname: suspend (login: String, nickname: String) -> Boolean,
     /** False when the list is full. */
@@ -31,26 +35,29 @@ internal class PersonActions(
      * that loaded.
      */
     fun setBlocked(user: HelixUser, blocked: Boolean) {
-        scope.launchOnMain { block(user, blocked) }
+        val api = asActiveAccount()
+        scope.launchOnMain { block(user, blocked, api) }
     }
 
     fun unblock(user: HelixBlockedUser) {
-        scope.launchOnMain { change(user, blocked = false) }
+        val api = asActiveAccount()
+        scope.launchOnMain { change(user, blocked = false, api) }
     }
 
     /** Blocks someone by typed name; Twitch only takes ids, so the login is looked up first. */
     fun blockByLogin(login: String) {
+        val api = asActiveAccount()
         scope.launchOnMain {
             val user = profileOf(login.trim().removePrefix("@").lowercase())
-            if (user == null) tell(UiMessage(R.string.error_user_unknown)) else block(user, blocked = true)
+            if (user == null) tell(UiMessage(R.string.error_user_unknown)) else block(user, blocked = true, api)
         }
     }
 
-    private suspend fun block(user: HelixUser, blocked: Boolean) =
-        change(HelixBlockedUser(user.id, user.login, user.displayName), blocked)
+    private suspend fun block(user: HelixUser, blocked: Boolean, api: HelixApi?) =
+        change(HelixBlockedUser(user.id, user.login, user.displayName), blocked, api)
 
-    private suspend fun change(user: HelixBlockedUser, blocked: Boolean) {
-        if (!changeBlock(user, blocked)) tell(UiMessage(R.string.error_block_failed))
+    private suspend fun change(user: HelixBlockedUser, blocked: Boolean, api: HelixApi?) {
+        if (api == null || !changeBlock(user, blocked, api)) tell(UiMessage(R.string.error_block_failed))
     }
 
     /** Sets a nickname for a chatter in every channel. Blank clears it. */
@@ -67,8 +74,15 @@ internal class PersonActions(
 internal fun AppContainer.personActions(scope: CoroutineScope, tell: suspend (UiMessage) -> Unit) = PersonActions(
     scope = scope,
     usersByLogin = helix::users,
+    asActiveAccount = { helix.onlyForActiveAccount(auth) },
     changeBlock = blocked::setBlocked,
     keepNickname = nicknames::set,
     keepNote = notes::set,
     tell = tell,
 )
+
+/** As the account active now; a switch before a request makes it fail instead of using the next account. */
+internal fun HelixApi.onlyForActiveAccount(auth: AuthRepository): HelixApi? {
+    val userId = auth.account?.userId ?: return null
+    return onlyWhile { auth.account?.userId == userId }
+}
