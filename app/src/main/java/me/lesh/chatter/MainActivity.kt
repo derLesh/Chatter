@@ -3,6 +3,7 @@ package me.lesh.chatter
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.BadParcelableException
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -100,11 +101,17 @@ class MainActivity : ComponentActivity() {
         }
         // Recents would bring back a picture that was sent or closed long ago.
         if (intent.type?.startsWith("image/") == true && !fromRecents) {
-            when (intent.action) {
-                Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
-                Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-                else -> emptyList()
-            }.takeIf { it.isNotEmpty() }?.let(vm.pictureInput::openShared)
+            val shared = try {
+                when (intent.action) {
+                    Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+                    Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+                    else -> emptyList()
+                }
+            } catch (_: BadParcelableException) {
+                // A sharing app can put a broken parcelable in the extra; ignore that share.
+                emptyList()
+            }
+            shared.takeIf { it.isNotEmpty() }?.let(vm.pictureInput::openShared)
         }
         val channel = intent.getStringExtra(EXTRA_CHANNEL)
         val message = intent.getStringExtra(EXTRA_MESSAGE)
