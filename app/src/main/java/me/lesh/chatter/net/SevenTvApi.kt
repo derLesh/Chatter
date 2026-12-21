@@ -1,6 +1,5 @@
 package me.lesh.chatter.net
 
-import me.lesh.chatter.auth.SevenTvLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -16,6 +15,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import me.lesh.chatter.auth.SevenTvLogin
+import me.lesh.chatter.debug.LogNote
 import okhttp3.Cookie
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -275,7 +276,9 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
         }
         val text = try {
             val headers = if (token == null) emptyMap() else mapOf("Authorization" to "Bearer $token")
-            http.send("POST", "$V4/gql", headers, body.toString())
+            val name = query.substringAfter(' ').takeWhile { it.isLetter() }
+            val note = LogNote(name, channelId = variables["id"]?.jsonPrimitive?.content)
+            http.send("POST", "$V4/gql", headers, body.toString(), note)
         } catch (e: HttpException) {
             // 7TV answers a refused login with an error status as well as with a GraphQL error.
             if (e.code == 401) return GqlAnswer(null, listOf(GqlError("Login required", 401)))

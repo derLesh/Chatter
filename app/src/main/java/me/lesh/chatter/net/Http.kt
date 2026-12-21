@@ -1,6 +1,5 @@
 package me.lesh.chatter.net
 
-import me.lesh.chatter.debug.AppLog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -8,6 +7,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.debug.LogNote
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.FormBody
@@ -20,9 +21,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLPeerUnverifiedException
-import kotlin.random.Random
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.random.Random
 
 val AppJson = Json {
     ignoreUnknownKeys = true
@@ -77,8 +78,14 @@ private const val ERROR_PEEK_BYTES = 4096L
  * kilobytes.
  */
 @OptIn(ExperimentalSerializationApi::class)
-suspend inline fun <reified T> OkHttpClient.getJson(url: String, headers: Map<String, String> = emptyMap()): T {
-    val request = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+suspend inline fun <reified T> OkHttpClient.getJson(
+    url: String,
+    headers: Map<String, String> = emptyMap(),
+    note: LogNote? = null,
+): T {
+    val request = Request.Builder().url(url).tag(LogNote::class.java, note)
+        .apply { headers.forEach { (k, v) -> header(k, v) } }
+        .build()
     return fetchDecoding(request) { AppJson.decodeFromStream<T>(it) }
 }
 
@@ -132,10 +139,16 @@ suspend inline fun <reified T> OkHttpClient.postForm(url: String, fields: Map<St
 }
 
 /** POST/PUT/PATCH/DELETE with an optional JSON body. Returns the response body text. */
-suspend fun OkHttpClient.send(method: String, url: String, headers: Map<String, String>, json: String? = null): String {
+suspend fun OkHttpClient.send(
+    method: String,
+    url: String,
+    headers: Map<String, String>,
+    json: String? = null,
+    note: LogNote? = null,
+): String {
     val body = json?.toRequestBody("application/json".toMediaType())
         ?: if (method == "DELETE") null else ByteArray(0).toRequestBody()
-    val request = Request.Builder().url(url).method(method, body)
+    val request = Request.Builder().url(url).method(method, body).tag(LogNote::class.java, note)
         .apply { headers.forEach { (k, v) -> header(k, v) } }
         .build()
     return fetch(request)
