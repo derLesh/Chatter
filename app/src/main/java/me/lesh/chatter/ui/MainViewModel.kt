@@ -124,7 +124,6 @@ class MainViewModel(
     val groups = c.channels.groups
     val channelInfo = c.channels.info
     val customNames = c.channels.customNames
-    val mutedChannels = c.channels.mutedChannels
     val hiddenUnread = c.channels.hiddenUnread
     val lastChannel = c.channels.lastChannel
     val unreadMentions = c.chat.unreadMentions
@@ -457,6 +456,18 @@ class MainViewModel(
 
     /** The search of the chat, opened from the input's menu. */
     internal val chatSearch = ChatSearchController(::openMessage)
+
+    /** What the user does to the channel list, from the chat or the settings. */
+    internal val channelActions = ChannelActions(
+        scope = viewModelScope,
+        channels = c.channels,
+        account = { c.auth.account },
+        notifiedLive = c.liveAlerts::wasNotified,
+        open = { requestedChannel.value = it },
+        endSearch = chatSearch::endFor,
+        offerUndo = ::offerUndo,
+        tell = ::tell,
+    )
 
     /** What [search] finds on [pages] right now; see [me.lesh.chatter.chat.MessageBuffers.search]. */
     suspend fun searchChat(pages: List<String>, search: ChatSearch, nicknames: Map<String, String>): List<SearchHit> =
@@ -898,11 +909,9 @@ class MainViewModel(
     // ---- The rest ------------------------------------------------------------------------------
 
     fun undo(offer: UndoOffer) = when (offer) {
-        is Removal -> undoRemoval(offer)
+        is Removal -> channelActions.undo(offer)
         is ModerationOffer -> moderation.undo(offer.undo)
     }
-
-    val liveAlerts = c.channels.liveAlerts
 
     /** Reads the battery settings again, e.g. after the user changed them. */
     fun refreshBatteryRestrictions() = c.backgroundHealth.refresh()

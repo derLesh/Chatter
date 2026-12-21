@@ -258,7 +258,7 @@ fun AppRoot(vm: MainViewModel) {
                                 showInbox = false
                             },
                             onOpenChannel = { login ->
-                                vm.addChannel(login)
+                                vm.channelActions.add(login)
                                 showInbox = false
                             },
                             onBack = toChat,

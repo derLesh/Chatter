@@ -35,7 +35,6 @@ import me.lesh.chatter.chat.RuleEngine
 import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.SettingsSubPage
-import me.lesh.chatter.ui.searchChannels
 
 @Composable
 internal fun WordLists(settings: Settings, open: (SettingsSubPage) -> Unit) {

@@ -1,0 +1,113 @@
+package me.lesh.chatter.ui
+
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.R
+import me.lesh.chatter.auth.Account
+import me.lesh.chatter.channels.ChannelGroup
+import me.lesh.chatter.channels.ChannelRepository
+import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.testing.MemoryStore
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Changing the channel list, and what the chat window does about it. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChannelActionsTest {
+    private val opened = mutableListOf<String>()
+    private val searchesEnded = mutableListOf<String>()
+    private val removals = mutableListOf<Removal>()
+    private val told = mutableListOf<Int>()
+    private var account: Account? = null
+    private lateinit var channels: ChannelRepository
+
+    /** Without a login, so nothing here asks Twitch. */
+    private fun TestScope.actions(vararg pages: String): ChannelActions {
+        val here = TestScope(UnconfinedTestDispatcher(testScheduler)).backgroundScope
+        val store = MemoryStore(preferencesOf(stringPreferencesKey("channels") to pages.joinToString(",")))
+        channels = ChannelRepository(store, HelixApi(OkHttpClient()) { null }, here)
+        return ChannelActions(
+            scope = here,
+            channels = channels,
+            account = { account },
+            notifiedLive = { it == "lirik" },
+            open = opened::add,
+            endSearch = searchesEnded::add,
+            offerUndo = removals::add,
+            tell = { told += it.text },
+        )
+    }
+
+    @Test
+    fun anAddedChannelOpens() = runTest {
+        actions("xqc").add(" #Forsen ")
+        assertEquals(listOf("xqc", "forsen"), channels.channels.value)
+        assertEquals(listOf("forsen"), opened)
+    }
+
+    @Test
+    fun saysWhyAChannelWasNotAdded() = runTest {
+        actions("xqc").add("not a channel")
+        assertEquals(listOf(R.string.error_invalid_channel), told)
+
+        told.clear()
+        actions(*Array(ChannelRepository.MAX_PAGES) { "channel$it" }).add("forsen")
+        assertEquals(listOf(R.string.list_full), told)
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun aRemovedChannelEndsItsSearchAndCanBeTakenBack() = runTest {
+        val actions = actions("xqc", "forsen", "lirik")
+        actions.rename("forsen", "Forsen!")
+        actions.remove("forsen")
+        assertEquals(listOf("xqc", "lirik"), channels.channels.value)
+        assertEquals(listOf("forsen"), searchesEnded)
+
+        actions.undo(removals.single())
+        assertEquals(listOf("xqc", "forsen", "lirik"), channels.channels.value)
+        assertEquals("Forsen!", channels.customNames.value["forsen"])
+        assertEquals(listOf("forsen"), opened)
+    }
+
+    @Test
+    fun onlyANewCombinedChatOpens() = runTest {
+        val actions = actions("xqc", "forsen", "lirik")
+        actions.saveGroup(null, "Both", listOf("xqc", "forsen"))
+        val key = opened.single()
+        assertTrue(ChannelGroup.isKey(key))
+
+        actions.saveGroup(key, "Both", listOf("xqc", "lirik"))
+        assertEquals(listOf("xqc", "lirik"), channels.groups.value.getValue(key).channels)
+        assertEquals(listOf(key), opened)
+    }
+
+    @Test
+    fun saysWhenThereIsNoRoomForACombinedChat() = runTest {
+        actions(*Array(ChannelRepository.MAX_PAGES) { "channel$it" }).saveGroup(null, "Both", listOf("channel1", "channel2"))
+        assertEquals(listOf(R.string.list_full), told)
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    /** Any app can start Chatter with a channel to open. */
+    @Test
+    fun onlyAChannelChatterNotifiedAboutIsAddedFromOutside() = runTest {
+        val actions = actions("xqc")
+        actions.openLive("xqc")
+        actions.openLive("somebody")
+        actions.openLive("lirik")
+        assertEquals(listOf("xqc", "lirik"), opened)
+        assertEquals(listOf("xqc", "lirik"), channels.channels.value)
+    }
+
+    @Test
+    fun aGuestModeratesNothing() = runTest {
+        assertEquals(emptyList<Any>(), actions("xqc").moderatedToAdd())
+    }
+}

@@ -141,6 +141,7 @@ import me.lesh.chatter.ui.settings.accountsViewModel
 import me.lesh.chatter.ui.settings.addMentionKeyword
 import me.lesh.chatter.ui.settings.addMuteKeyword
 import me.lesh.chatter.ui.settings.backupViewModel
+import me.lesh.chatter.ui.settings.channelsViewModel
 import me.lesh.chatter.ui.settings.crashesViewModel
 import me.lesh.chatter.ui.settings.developerViewModel
 import me.lesh.chatter.ui.settings.filtersViewModel
@@ -557,8 +558,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             SettingsSubPage.SpecialMessages -> SpecialMessagesPage(settings, settingsVm)
                             SettingsSubPage.BotCommands -> BotCommandsPage(settings, settingsVm)
                             SettingsSubPage.AppIcons -> AppIconsPage(settings, settingsVm)
-                            SettingsSubPage.MentionChannels -> MentionChannelsPage(vm)
-                            SettingsSubPage.LiveChannels -> LiveChannelsPage(vm)
+                            SettingsSubPage.MentionChannels -> MentionChannelsPage(channelsViewModel())
+                            SettingsSubPage.LiveChannels -> LiveChannelsPage(channelsViewModel())
                             SettingsSubPage.Rules -> RulesPage(filtersViewModel(tell)) { rule = it?.id ?: NEW_RULE }
                             SettingsSubPage.Credits -> CreditsPage()
                             SettingsSubPage.DebugStats -> DebugStatsPage(developerViewModel())
@@ -600,7 +601,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 SettingsPage.Emotes -> EmotesPage(settings, settingsVm, hiddenListsViewModel(tell)) { subPage = it }
                                 SettingsPage.Filters -> FiltersPage(settings, settingsVm, filtersViewModel(tell)) { subPage = it }
                                 SettingsPage.Notifications -> NotificationsPage(settings, settingsVm, vm) { subPage = it }
-                                SettingsPage.Channels -> ChannelsPage(settings, settingsVm, vm)
+                                SettingsPage.Channels -> ChannelsPage(settings, settingsVm, channelsViewModel(), vm.channelActions)
                                 SettingsPage.Stats -> StatsPage(statsViewModel(), vm::openRecap) { page = SettingsPage.Channels }
                                 SettingsPage.Storage -> StoragePage(settings, settingsVm, storageViewModel())
                                 SettingsPage.Backup -> BackupPage(backupViewModel())

@@ -1,111 +1,105 @@
 package me.lesh.chatter.ui
 
-import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
+import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.net.HelixChannelSearch
-import me.lesh.chatter.net.HelixFollowedChannel
-import me.lesh.chatter.util.runCatchingCancellable
 
-// Adding, removing, combining and arranging channels, and what each of them notifies about.
-
-fun MainViewModel.addChannel(name: String) {
-    viewModelScope.launch {
-        when (val added = c.channels.add(name)) {
-            ChannelRepository.Added.NotAChannel -> tell(UiMessage(R.string.error_invalid_channel))
-            ChannelRepository.Added.NoRoom -> tellIfFull(room = false)
-            is ChannelRepository.Added.Channel -> {
-                requestedChannel.value = added.login
-                c.channels.refreshLive()
+/**
+ * Adding, removing, combining and arranging channels. It belongs to the chat window, also when the
+ * settings use it: what was just added opens there, and a removed channel ends its search there.
+ */
+internal class ChannelActions(
+    private val scope: CoroutineScope,
+    private val channels: ChannelRepository,
+    private val account: () -> Account?,
+    /** Whether Chatter posted a live notification for this channel. */
+    private val notifiedLive: (login: String) -> Boolean,
+    private val open: (page: String) -> Unit,
+    private val endSearch: (page: String) -> Unit,
+    private val offerUndo: suspend (Removal) -> Unit,
+    private val tell: suspend (UiMessage) -> Unit,
+) {
+    fun add(name: String) {
+        scope.launch {
+            when (val added = channels.add(name)) {
+                ChannelRepository.Added.NotAChannel -> tell(UiMessage(R.string.error_invalid_channel))
+                ChannelRepository.Added.NoRoom -> tell(UiMessage(R.string.list_full))
+                is ChannelRepository.Added.Channel -> {
+                    open(added.login)
+                    channels.refreshLive()
+                }
             }
         }
     }
-}
 
-/**
- * Removes a channel or combined chat (by key) and offers undo; its name, settings and places in
- * combined chats are a lot to lose to a slip.
- */
-fun MainViewModel.removeChannel(page: String) {
-    chatSearch.endFor(page)
-    val info = c.channels.info.value
-    val name = c.channels.groups.value[page]?.displayName(info) ?: info[page]?.displayName ?: page
-    viewModelScope.launch {
-        val removed = c.channels.remove(page) ?: return@launch
-        offerUndo(Removal(name, removed))
+    /**
+     * Removes a channel or combined chat (by key) and offers undo; its name, settings and places in
+     * combined chats are a lot to lose to a slip.
+     */
+    fun remove(page: String) {
+        endSearch(page)
+        val info = channels.info.value
+        val name = channels.groups.value[page]?.displayName(info) ?: info[page]?.displayName ?: page
+        scope.launch {
+            val removed = channels.remove(page) ?: return@launch
+            offerUndo(Removal(name, removed))
+        }
     }
-}
 
-/** Puts back what [removal] took and scrolls to it. */
-internal fun MainViewModel.undoRemoval(removal: Removal) {
-    viewModelScope.launch {
-        c.channels.putBack(removal.removed)
-        requestedChannel.value = removal.removed.page
+    /** Puts back what [removal] took and scrolls to it. */
+    fun undo(removal: Removal) {
+        scope.launch {
+            channels.putBack(removal.removed)
+            open(removal.removed.page)
+        }
     }
-}
 
-/**
- * Creates a combined chat of [channels], or changes the one [key] names. A new one is opened
- * right away, like a newly added channel.
- */
-fun MainViewModel.saveGroup(key: String?, name: String, channels: Collection<String>) {
-    viewModelScope.launch {
-        val saved = c.channels.saveGroup(key, name, channels)
-        tellIfFull(room = saved != null)
-        if (key == null && saved != null) requestedChannel.value = saved
+    /**
+     * Creates a combined chat of [members], or changes the one [key] names. A new one is opened
+     * right away, like a newly added channel.
+     */
+    fun saveGroup(key: String?, name: String, members: Collection<String>) {
+        scope.launch {
+            val saved = channels.saveGroup(key, name, members)
+            if (saved == null) tell(UiMessage(R.string.list_full)) else if (key == null) open(saved)
+        }
     }
-}
 
-fun MainViewModel.setLiveAlert(login: String, enabled: Boolean) {
-    viewModelScope.launch { c.channels.setLiveAlert(login, enabled) }
-}
-
-/** Every channel the account follows, for the live notification page; null without an answer. */
-suspend fun MainViewModel.followedChannelList(): List<HelixFollowedChannel>? {
-    val userId = c.auth.account?.userId ?: return null
-    return runCatchingCancellable { c.helix.followedChannels(userId) }.getOrNull()
-}
-
-/**
- * Opens a channel from a live notification. One that is not in the list is added, but only if
- * Chatter notified about it: any app can start Chatter with this extra.
- */
-fun MainViewModel.openLiveChannel(login: String) {
-    when {
-        login in c.channels.channels.value -> requestedChannel.value = login
-        c.liveAlerts.wasNotified(login) -> addChannel(login)
+    /**
+     * Opens a channel from a live notification. One that is not in the list is added, but only if
+     * Chatter notified about it: any app can start Chatter with this extra.
+     */
+    fun openLive(login: String) {
+        when {
+            login in channels.channels.value -> open(login)
+            notifiedLive(login) -> add(login)
+        }
     }
-}
 
-fun MainViewModel.setChannelUnreadVisible(login: String, visible: Boolean) {
-    viewModelScope.launch { c.channels.setUnreadVisible(login, visible) }
-}
+    fun rename(login: String, name: String) {
+        scope.launch { channels.rename(login, name) }
+    }
 
-fun MainViewModel.setChannelNotify(login: String, enabled: Boolean) {
-    viewModelScope.launch { c.channels.setNotify(login, enabled) }
-}
+    /** The Twitch name, to show what clearing a custom name restores. */
+    fun twitchName(login: String): String = channels.twitchName(login)
 
-fun MainViewModel.renameChannel(login: String, name: String) {
-    viewModelScope.launch { c.channels.rename(login, name) }
-}
+    /** Moves a channel or combined chat (by key). */
+    fun move(page: String, delta: Int) {
+        scope.launch { channels.move(page, delta) }
+    }
 
-/** The Twitch name, to show what clearing a custom name restores. */
-fun MainViewModel.twitchName(login: String): String = c.channels.twitchName(login)
+    suspend fun search(query: String): List<HelixChannelSearch> = channels.search(query)
 
-/** Moves a channel or combined chat (by key). */
-fun MainViewModel.moveChannel(page: String, delta: Int) {
-    viewModelScope.launch { c.channels.move(page, delta) }
-}
-
-suspend fun MainViewModel.searchChannels(query: String): List<HelixChannelSearch> = c.channels.search(query)
-
-/** The channels the user moderates that are not open yet; empty for guests. */
-suspend fun MainViewModel.moderatedChannelsToAdd(): List<HelixChannelSearch> {
-    val account = c.auth.account ?: return emptyList()
-    if (!TwitchScopes.allows(account.scopes, "user:read:moderated_channels")) return emptyList()
-    val open = c.channels.channels.value.toSet()
-    return c.channels.moderated(account.userId).filter { it.login.lowercase() !in open }
+    /** The channels the user moderates that are not open yet; empty for guests. */
+    suspend fun moderatedToAdd(): List<HelixChannelSearch> {
+        val account = account() ?: return emptyList()
+        if (!TwitchScopes.allows(account.scopes, "user:read:moderated_channels")) return emptyList()
+        val open = channels.channels.value.toSet()
+        return channels.moderated(account.userId).filter { it.login.lowercase() !in open }
+    }
 }

@@ -199,10 +199,10 @@ fun ChatSheets(
     }
     if (sheets.showAdd) {
         AddChannelSheet(
-            search = vm::searchChannels,
-            loadModerated = vm::moderatedChannelsToAdd,
+            search = vm.channelActions::search,
+            loadModerated = vm.channelActions::moderatedToAdd,
             imageLoader = vm.imageLoader,
-            onAdd = vm::addChannel,
+            onAdd = vm.channelActions::add,
             onDismiss = { sheets.showAdd = false },
         )
     }
@@ -216,7 +216,7 @@ fun ChatSheets(
             info = info,
             group = group,
             imageLoader = vm.imageLoader,
-            onSave = { name, members -> vm.saveGroup(group?.key, name, members) },
+            onSave = { name, members -> vm.channelActions.saveGroup(group?.key, name, members) },
             onDismiss = { sheets.combineTarget = null },
             preselected = sheets.combineWith,
         )
@@ -226,8 +226,8 @@ fun ChatSheets(
         RenameChannelSheet(
             login = login,
             currentName = customNames[login].orEmpty(),
-            twitchName = vm.twitchName(login),
-            onRename = { vm.renameChannel(login, it) },
+            twitchName = vm.channelActions.twitchName(login),
+            onRename = { vm.channelActions.rename(login, it) },
             onDismiss = { sheets.renameTarget = null },
         )
     }

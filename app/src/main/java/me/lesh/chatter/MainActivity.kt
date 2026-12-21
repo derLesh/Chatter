@@ -29,7 +29,6 @@ import me.lesh.chatter.ui.chat.LinkGuard
 import me.lesh.chatter.ui.chat.LocalEmoteAdding
 import me.lesh.chatter.ui.chat.LocalPosts
 import me.lesh.chatter.ui.chat.TapWatchHost
-import me.lesh.chatter.ui.openLiveChannel
 import me.lesh.chatter.ui.readAsGuest
 import me.lesh.chatter.ui.theme.ChatterTheme
 import me.lesh.chatter.util.EXTRA_CHANNEL
@@ -116,7 +115,7 @@ class MainActivity : ComponentActivity() {
             channel != null && message != null -> vm.openMessage(channel, message)
             channel != null -> vm.requestedChannel.value = channel
         }
-        intent.getStringExtra(EXTRA_LIVE_CHANNEL)?.let(vm::openLiveChannel)
+        intent.getStringExtra(EXTRA_LIVE_CHANNEL)?.let(vm.channelActions::openLive)
         intent.getIntExtra(EXTRA_INBOX_TAB, -1).takeIf { it >= 0 }?.let { vm.inbox.requestedTab.value = it }
         intent.getStringExtra(EXTRA_WHISPER_LOGIN)?.let { vm.inbox.openWhisper(it, userId = null, displayName = null) }
         // Any app can start this activity, so only the debug build follows these links.

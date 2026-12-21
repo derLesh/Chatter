@@ -16,7 +16,7 @@ fun MainViewModel.readAsGuest(channel: String) {
         // The profile journeys need the chat right away, even on a fresh install.
         c.settings.setOnboardingSeen(true)
         if (c.auth.account == null) c.auth.continueAsGuest()
-        addChannel(channel)
+        channelActions.add(channel)
     }
 }
 

@@ -28,11 +28,8 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.channels.ChannelAvatar
-import me.lesh.chatter.ui.followedChannelList
 import me.lesh.chatter.ui.notificationsAllowed
 import me.lesh.chatter.ui.openNotificationSettings
-import me.lesh.chatter.ui.setChannelNotify
-import me.lesh.chatter.ui.setLiveAlert
 
 /** Only current restrictions replace the home summary. A past stop can already be resolved. */
 internal data class NotificationStatus(val allowed: Boolean, val battery: BatteryRestrictions) {
@@ -129,11 +126,11 @@ internal fun MentionSettings(
 
 /** The same mention preferences that are available from each channel's menu. */
 @Composable
-internal fun MentionChannelsPage(vm: MainViewModel) {
+internal fun MentionChannelsPage(vm: ChannelsViewModel) {
     val context = LocalContext.current
     val channels by vm.channels.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
-    val muted by vm.mutedChannels.collectAsStateWithLifecycle()
+    val muted by vm.muted.collectAsStateWithLifecycle()
     SettingsGroup(R.string.live_channels_in_list, hint = if (channels.isEmpty()) null else R.string.settings_mention_sound_hint) {
         if (channels.isEmpty()) item {
             ListItem(headlineContent = { Text(stringResource(R.string.no_channels_title)) }, colors = transparentItem())
@@ -143,7 +140,7 @@ internal fun MentionChannelsPage(vm: MainViewModel) {
                 ChannelAlertSwitch(
                     name = info[login]?.displayName ?: login,
                     on = login !in muted,
-                    onChange = { vm.setChannelNotify(login, it) },
+                    onChange = { vm.setNotify(login, it) },
                     onSoundSettings = { openMentionSettings(context, login) },
                 ) {
                     ChannelAvatar(info[login], vm.imageLoader, 40.dp)
@@ -155,13 +152,13 @@ internal fun MentionChannelsPage(vm: MainViewModel) {
 
 /** Which channels notify when they go live; see [me.lesh.chatter.channels.LiveAlertChoices]. */
 @Composable
-internal fun LiveChannelsPage(vm: MainViewModel) {
+internal fun LiveChannelsPage(vm: ChannelsViewModel) {
     val channels by vm.channels.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val choices by vm.liveAlerts.collectAsStateWithLifecycle()
     // Null while loading; empty if Twitch did not answer or the account follows nobody.
     var follows by remember { mutableStateOf<List<HelixFollowedChannel>?>(null) }
-    LaunchedEffect(Unit) { follows = vm.followedChannelList().orEmpty().sortedBy { it.displayName.lowercase() } }
+    LaunchedEffect(Unit) { follows = vm.followed() }
 
     if (channels.isNotEmpty()) SettingsGroup(R.string.live_channels_in_list) {
         channels.forEach { login ->

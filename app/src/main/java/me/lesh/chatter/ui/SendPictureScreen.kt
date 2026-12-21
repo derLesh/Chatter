@@ -326,10 +326,10 @@ fun SendPictureScreen(vm: MainViewModel) {
     }
     if (addingChannel) {
         AddChannelSheet(
-            search = vm::searchChannels,
-            loadModerated = vm::moderatedChannelsToAdd,
+            search = vm.channelActions::search,
+            loadModerated = vm.channelActions::moderatedToAdd,
             imageLoader = vm.imageLoader,
-            onAdd = vm::addChannel,
+            onAdd = vm.channelActions::add,
             onDismiss = { addingChannel = false },
         )
     }
