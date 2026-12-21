@@ -1,13 +1,5 @@
 package me.lesh.chatter.service
 
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.TwitchScopes
-import me.lesh.chatter.channels.ChannelRepository
-import me.lesh.chatter.channels.LiveAlertChoices
-import me.lesh.chatter.net.HelixApi
-import me.lesh.chatter.net.HelixStream
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -17,6 +9,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.channels.ChannelRepository
+import me.lesh.chatter.channels.LiveAlertChoices
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixStream
+import me.lesh.chatter.settings.Settings
 import java.util.concurrent.ConcurrentHashMap
 
 /**
