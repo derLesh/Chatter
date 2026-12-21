@@ -138,7 +138,9 @@ fun SendPictureScreen(vm: MainViewModel) {
     // was not sent, or that a picked picture did not fit in.
     val messages = remember { SnackbarHostState() }
     val resources = LocalResources.current
-    LaunchedEffect(resources) {
+    val leaving = LocalScreenLeaving.current
+    LaunchedEffect(resources, leaving) {
+        if (leaving) return@LaunchedEffect
         vm.messages.collect { messages.showPill(pillOf(it, resources)) }
     }
     LaunchedEffect(sender.notice) {

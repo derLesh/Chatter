@@ -372,7 +372,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     OfferUndo(vm, snackbar)
     // The chat shows these while it is on screen; here the settings do, such as for a list that is full.
-    LaunchedEffect(resources) {
+    val leaving = LocalScreenLeaving.current
+    LaunchedEffect(resources, leaving) {
+        if (leaving) return@LaunchedEffect
         vm.messages.collect { snackbar.showPill(pillOf(it, resources)) }
     }
 

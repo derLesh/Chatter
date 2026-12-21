@@ -75,12 +75,13 @@ import me.lesh.chatter.chat.SharedItems
 import me.lesh.chatter.settings.postCard
 import me.lesh.chatter.ui.IconTab
 import me.lesh.chatter.ui.IconTabs
+import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.MainViewModel
-import me.lesh.chatter.ui.rememberPredictiveTransition
-import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.ui.rememberPredictiveTransition
+import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.theme.LiveRed
 import java.text.NumberFormat
 import java.time.ZoneId
@@ -162,7 +163,9 @@ fun ChannelScreen(
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     // The chat shows these while it is on screen; here the page does, as for a save.
-    LaunchedEffect(resources) {
+    val leaving = LocalScreenLeaving.current
+    LaunchedEffect(resources, leaving) {
+        if (leaving) return@LaunchedEffect
         vm.messages.collect { message ->
             snackbar.showPill(
                 message.fill

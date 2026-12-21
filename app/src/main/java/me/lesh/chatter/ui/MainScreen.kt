@@ -249,7 +249,9 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
 
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(resources, settings.haptics) {
+    val leaving = LocalScreenLeaving.current
+    LaunchedEffect(resources, settings.haptics, leaving) {
+        if (leaving) return@LaunchedEffect
         vm.messages.collect { message ->
             if (settings.haptics && message.tone.isProblem) haptics.performHapticFeedback(HapticFeedbackType.Reject)
             snackbar.showPill(

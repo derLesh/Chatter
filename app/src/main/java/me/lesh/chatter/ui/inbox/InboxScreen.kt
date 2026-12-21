@@ -127,6 +127,7 @@ import me.lesh.chatter.chat.excerptAround
 import me.lesh.chatter.chat.isDefaultPicture
 import me.lesh.chatter.chat.searchWhispers
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.ScreenViewModels
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.channels.ChannelAvatar
@@ -222,7 +223,9 @@ internal fun InboxScreen(
     val scope = rememberCoroutineScope()
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
-    LaunchedEffect(messages, resources) {
+    val leaving = LocalScreenLeaving.current
+    LaunchedEffect(messages, resources, leaving) {
+        if (leaving) return@LaunchedEffect
         messages.collect { launch { snackbar.showPill(pillOf(it, resources)) } }
     }
     var clearing by rememberSaveable { mutableStateOf<Int?>(null) }

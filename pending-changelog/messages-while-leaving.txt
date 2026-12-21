@@ -1,0 +1,1 @@
+patch: Show every failure and undo offer when leaving a screen right after doing something there
