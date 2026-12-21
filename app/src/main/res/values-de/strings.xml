@@ -1993,4 +1993,5 @@
         <item quantity="one">Googles Filter hat %d Nachricht ausgelassen</item>
         <item quantity="other">Googles Filter hat %d Nachrichten ausgelassen</item>
     </plurals>
+    <string name="probe_new_text">x</string>
 </resources>

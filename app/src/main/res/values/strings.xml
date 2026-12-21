@@ -2014,4 +2014,5 @@
         <item quantity="one">Google\'s filter left out %d message</item>
         <item quantity="other">Google\'s filter left out %d messages</item>
     </plurals>
+    <string name="probe_new_text">x</string>
 </resources>
