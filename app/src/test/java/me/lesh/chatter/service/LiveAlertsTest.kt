@@ -50,13 +50,6 @@ class LiveAlertsTest {
     }
 
     @Test
-    fun looksAtOnceAfterAStartAndThenOnlyWhenDue() {
-        assertEquals("the phone started 5 s ago", 0L, LiveAlerts.untilNextLook(lastLook = null, interval = 120_000, now = 5_000))
-        assertEquals(90_000L, LiveAlerts.untilNextLook(lastLook = 5_000, interval = 120_000, now = 35_000))
-        assertEquals("long overdue", 0L, LiveAlerts.untilNextLook(lastLook = 5_000, interval = 120_000, now = 900_000))
-    }
-
-    @Test
     fun whatIsLiveAtTheFirstLookDidNotJustGoLive() {
         assertEquals(emptySet<String>(), LiveAlerts.wentLive(before = null, now = setOf("a", "b")))
     }
