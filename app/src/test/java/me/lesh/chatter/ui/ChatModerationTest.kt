@@ -10,8 +10,10 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.chat.ChatCommand
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.CommandOutcome
+import me.lesh.chatter.chat.LowTrust
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.ModerationUndo
+import me.lesh.chatter.chat.PinnedMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -29,6 +31,7 @@ class ChatModerationTest {
     private val runs = mutableListOf<Run>()
     private val offers = mutableListOf<ModerationUndo>()
     private val told = mutableListOf<UiMessage>()
+    private val statuses = mutableListOf<String>()
     private val worked = CommandOutcome("", worked = true)
     private val refused = CommandOutcome("", worked = false)
     private val message = ChatItem("m1", "forsen", MessageKind.Chat, timestamp = 0, login = "viewer", displayName = "Viewer")
@@ -37,7 +40,7 @@ class ChatModerationTest {
         scope = backgroundScope,
         account = { active },
         run = { channel, command, account -> Run(channel, command, account).also { runs += it }.outcome },
-        setStatus = { _, _, _ -> },
+        setStatus = { channel, login, status -> statuses += "$channel $login $status" },
         offerUndo = { offers += it },
         tell = { told += it },
     )
@@ -81,6 +84,26 @@ class ChatModerationTest {
         runs.last().outcome.complete(refused)
         runCurrent()
         assertEquals(listOf(UiMessage(R.string.undo_ban_failed, fill = "Viewer")), told)
+    }
+
+    @Test
+    fun runsTheRestInTheMessagesChannelWithoutAnUndo() = runTest {
+        val moderation = moderation()
+        moderation.delete(message)
+        moderation.pin(message, seconds = 60)
+        moderation.unpin(PinnedMessage(message, pinnedBy = "mod", endsAt = null))
+        moderation.liftPenalty(message)
+        moderation.setLowTrust(message, LowTrust.Monitored)
+        runs.forEach { it.outcome.complete(worked) }
+        runCurrent()
+
+        assertEquals(
+            listOf(ChatCommand.Delete("m1"), ChatCommand.Pin("m1", 60), ChatCommand.Unpin("m1"), ChatCommand.Unban("viewer")),
+            runs.map { it.command },
+        )
+        assertEquals(listOf("forsen"), runs.map { it.channel }.distinct())
+        assertEquals(listOf("forsen viewer Monitored"), statuses)
+        assertEquals(0, offers.size)
     }
 
     @Test
