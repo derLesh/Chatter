@@ -1,11 +1,15 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.irc.IrcMessage
@@ -48,28 +52,34 @@ class MissedMessagesTest {
     private val moderation = mutableListOf<String>()
     private val requests = mutableListOf<Triple<String, Int, Long?>>()
     private val lastLive = HashMap<String, Long>()
+    private val ready = HashSet<String>()
+    private var answerGate: CompletableDeferred<Unit>? = null
 
     /** What the last merge was told. */
     private var missedFrom: Long? = null
     private fun missedFrom(channel: String) = missed.missedFrom(channel)
 
     private val missed: MissedMessages = MissedMessages(
-        buffers, notices, dispatcher,
+        buffers,
+        notices,
+        dispatcher,
         messageLimit = { settings.value.messageLimit },
         lastLive = { lastLive[it] ?: 0L },
+        roomStateReady = { it in ready },
         fetch = { channel, limit, after ->
             requests += Triple(channel, limit, after)
+            answerGate?.await()
             val times = written?.get(channel).orEmpty().takeIf { written != null } ?: throw IOException("down")
             RecentMessages(
                 times.filter { after == null || it * 1_000L > after }.takeLast(limit).map { line(channel, it) } + moderation,
                 errorCode = serviceError,
             )
         },
-        merge = { channel, lines ->
+        merge = { channel, lines, watermark ->
             missedFrom = missedFrom(channel)
             val history = HistoryLines(lines)
             buffers.markDeleted(channel, predicate = history::deletes)
-            buffers.merge(channel, buffers.neverIn(channel, history.items { build(it, historical = true) }))
+            buffers.merge(channel, buffers.neverIn(channel, history.items { build(it, historical = true) }, watermark))
         },
     )
 
@@ -328,5 +338,104 @@ class MissedMessagesTest {
 
         assertTrue(missed.fill("a").isEmpty())
         assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun liveMessagesCannotMoveTheReconnectTrimBoundary() = runTest(dispatcher) {
+        settings.value = Settings(messageLimit = 5)
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        written!!["a"] = (1..5).toList()
+        answerGate = CompletableDeferred()
+        val filling = async { missed.fill("a") }
+        runCurrent()
+        live("a", 6..10)
+
+        answerGate!!.complete(Unit)
+        val fresh = filling.await()
+
+        assertEquals(listOf("4", "5"), fresh.map { it.text })
+        assertEquals(listOf("6", "7", "8", "9", "10"), shown("a"))
+    }
+
+    @Test
+    fun aDelayedJoinGetsATailAfterItsRoomState() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        written!!["a"] = (1..4).toList()
+        answerGate = CompletableDeferred()
+        val filling = async {
+            missed.fill("a") {
+                ready += "a"
+                true
+            }
+        }
+        runCurrent()
+        assertEquals(1, requests.size)
+        written!!["a"] = (1..5).toList()
+
+        answerGate!!.complete(Unit)
+        answerGate = null
+        val fresh = filling.await()
+
+        assertEquals(2, requests.size)
+        assertEquals(listOf("4", "5"), fresh.map { it.text })
+        assertEquals(texts(1..5), shown("a"))
+    }
+
+    @Test
+    fun aJoinThatNeverBecomesReadyLeavesAWarning() = runTest(dispatcher) {
+        settings.value = Settings(messageLimit = 3)
+        buffers.open("a")
+        live("a", 1..2)
+        missed.connectionLost()
+        written!!["a"] = (1..2).toList()
+        answerGate = CompletableDeferred()
+        val filling = async { missed.fill("a") { answerGate!!.await(); false } }
+        runCurrent()
+        live("a", 3..4)
+
+        answerGate!!.complete(Unit)
+        filling.await()
+
+        assertEquals(1, requests.size)
+        assertEquals(listOf("maybe missing", "3", "4"), shown("a"))
+    }
+
+    @Test
+    fun aChannelWithoutMessagesDoesNotWaitForRoomState() = runTest(dispatcher) {
+        buffers.open("a")
+        missed.connectionLost()
+        written!!["a"] = listOf(1)
+        var waited = false
+
+        missed.fill("a") {
+            waited = true
+            false
+        }
+
+        assertTrue("first load", !waited)
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun aDisconnectCancelsTheWaitWithoutClosingTheGap() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..3)
+        missed.connectionLost()
+        written!!["a"] = (1..4).toList()
+        val filling = async { missed.fill("a") { awaitCancellation() } }
+        runCurrent()
+        assertEquals(1, requests.size)
+
+        filling.cancel()
+        runCurrent()
+        assertTrue(filling.isCancelled)
+
+        assertEquals(listOf("a"), missed.channels())
+        assertEquals(texts(1..3), shown("a"))
+        assertEquals(1, requests.size)
     }
 }

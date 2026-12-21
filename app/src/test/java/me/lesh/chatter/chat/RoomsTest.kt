@@ -70,6 +70,22 @@ class RoomsTest {
     }
 
     @Test
+    fun disconnectingForgetsOnlyReadinessUntilAFreshRoomState() {
+        rooms.onRoomState("forsen", mapOf("room-id" to "22484632", "slow" to "30"))
+        rooms.onUserState("forsen", mapOf("badges" to "moderator/1"))
+
+        rooms.disconnected()
+
+        assertEquals(emptySet<String>(), rooms.ready.value)
+        assertEquals("22484632", rooms.id("forsen"))
+        assertEquals(ChatRole.Moderator, rooms.roles.value["forsen"])
+        assertEquals(30, rooms.states.value["forsen"]?.slow)
+
+        rooms.onRoomState("forsen", emptyMap())
+        assertEquals(setOf("forsen"), rooms.ready.value)
+    }
+
+    @Test
     fun loggingOutForgetsWhoTheUserWasButNotWhichChannelIsWhich() {
         rooms.onRoomState("forsen", mapOf("room-id" to "22484632"))
         rooms.onUserState("forsen", mapOf("badges" to "moderator/1"))

@@ -18,17 +18,20 @@ class MissedMessages(
     private val worker: CoroutineDispatcher,
     private val messageLimit: () -> Int,
     private val lastLive: (channel: String) -> Long,
+    /** Whether the channel has a fresh ROOMSTATE on this connection. */
+    private val roomStateReady: (channel: String) -> Boolean,
     /** The newest [limit] messages the history service received after a time, or at all for null. */
     private val fetch: suspend (channel: String, limit: Int, after: Long?) -> RecentMessages,
     /** Adds history lines to a channel and returns what was not there yet. */
-    private val merge: (channel: String, lines: List<String>) -> List<ChatItem>,
+    private val merge: (channel: String, lines: List<String>, watermark: MessageBuffers.Watermark?) -> List<ChatItem>,
 ) {
     /**
      * @param since the newest message before the drop; null if the channel had none.
      * @param droppedAt the newest message of any channel before the drop. In a combined chat the
      * line of a quiet channel would otherwise stand where everything still arrived.
+     * @param watermark what was in the channel when the gap began; live trimming cannot move it.
      */
-    private class Gap(val since: Long?, val droppedAt: Long)
+    private class Gap(val since: Long?, val droppedAt: Long, val watermark: MessageBuffers.Watermark?)
 
     private val gaps = HashMap<String, Gap>()
 
@@ -41,7 +44,9 @@ class MissedMessages(
             listOfNotNull(lastLive(channel).takeIf { it > 0 }, buffers.newestWritten(channel)).maxOrNull()
         }
         val droppedAt = newest.values.filterNotNull().maxOrNull() ?: 0L
-        newest.forEach { (channel, since) -> gaps.getOrPut(channel) { Gap(since, droppedAt) } }
+        newest.forEach { (channel, since) ->
+            gaps.getOrPut(channel) { Gap(since, droppedAt, buffers.watermark(channel)) }
+        }
     }
 
     fun channels(): List<String> = gaps.keys.toList()
@@ -60,51 +65,78 @@ class MissedMessages(
 
     fun clear() = gaps.clear()
 
-    /** Fills the gap of [channel] and returns the messages that were missed. */
-    suspend fun fill(channel: String): List<ChatItem> {
+    /**
+     * Fills the gap of [channel] and returns the messages that were missed. If the JOIN was not
+     * ready before the first request, [awaitRoomState] bounds the wait for it. One more answer
+     * then covers the time up to the JOIN. False from the wait means it timed out.
+     */
+    suspend fun fill(channel: String, awaitRoomState: (suspend () -> Boolean)? = null): List<ChatItem> {
         val gap = withContext(worker) { gaps[channel] } ?: return emptyList()
         val limit = if (gap.since == null) FIRST_LOAD else minOf(MOST_PER_REQUEST, messageLimit())
-        val answer = try {
-            fetch(channel, limit, gap.since?.minus(OVERLAP_MS))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            AppLog.w(TAG, "Missed messages for ${AppLog.channel(channel)} failed: ${e.message}")
-            null
-        }
+        val after = gap.since?.minus(OVERLAP_MS)
+        val needsRoomState = awaitRoomState != null && gap.since != null &&
+            withContext(worker) { !roomStateReady(channel) }
+        val answer = request(channel, limit, after)
+        val ready = !needsRoomState || awaitRoomState.invoke()
+        val tail = if (needsRoomState && ready) request(channel, limit, after) else null
         return withContext(worker) {
             // The channel was closed or the chat reset meanwhile.
             if (gaps[channel] !== gap) return@withContext emptyList()
             // Before the gap is closed: merging asks [missedFrom].
-            val fresh = answer?.let { merge(channel, it.messages) }.orEmpty()
+            val fresh = listOfNotNull(answer, tail).flatMap { merge(channel, it.messages, gap.watermark) }
             gaps.remove(channel)
-            if (gap.since != null) mark(channel, gap.since, gap.droppedAt, answer, limit)
+            if (gap.since != null) {
+                val uncertain = needsRoomState && (!ready || tail == null)
+                mark(channel, gap.since, gap.droppedAt, listOfNotNull(answer, tail), limit, uncertain)
+            }
             fresh
         }
     }
 
-    private fun mark(channel: String, since: Long, droppedAt: Long, answer: RecentMessages?, limit: Int) {
+    private suspend fun request(channel: String, limit: Int, after: Long?): RecentMessages? = try {
+        fetch(channel, limit, after)
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        AppLog.w(TAG, "Missed messages for ${AppLog.channel(channel)} failed: ${e.message}")
+        null
+    }
+
+    private fun mark(
+        channel: String,
+        since: Long,
+        droppedAt: Long,
+        answers: List<RecentMessages>,
+        limit: Int,
+        uncertain: Boolean,
+    ) {
         // The same for every try at one gap, so a second drop before anyone wrote adds no second
         // line, and filling it then takes the first one away.
         val id = "missing-$channel-$since"
+        val answer = answers.lastOrNull()
         val oldest = answer?.takeIf { it.messages.size >= limit }?.messages?.mapNotNull(::sentAt)?.minOrNull()
         when {
-            oldest != null && oldest > since -> {
+            oldest != null && oldest > since && !uncertain -> {
                 AppLog.i(TAG, "${AppLog.channel(channel)} has a gap left: $limit messages were not enough")
                 buffers.remove(channel, id)
                 addLine(channel, id, minOf(droppedAt, oldest - 1), notices.messagesMissing())
             }
-            answer == null || answer.errorCode == RecentMessages.NOT_LISTENING ->
-                addLine(channel, id, droppedAt, notices.messagesMaybeMissing())
+            uncertain || answer == null || answers.any { it.errorCode == RecentMessages.NOT_LISTENING } ->
+                addLine(channel, id, droppedAt, notices.messagesMaybeMissing(), keepVisible = uncertain)
             else -> buffers.remove(channel, id)
         }
     }
 
-    private fun addLine(channel: String, id: String, at: Long, text: String) {
+    private fun addLine(channel: String, id: String, at: Long, text: String, keepVisible: Boolean = false) {
         // At the top of the chat it would say nothing: what is above has been trimmed as well.
-        if (!buffers.hasWrittenBefore(channel, at)) return
+        var placedAt = at
+        if (!buffers.hasWrittenBefore(channel, placedAt)) {
+            if (!keepVisible) return
+            // An unanswered JOIN still says so after a live burst trimmed everything before the drop.
+            placedAt = buffers.newestWritten(channel) ?: return
+        }
         buffers.merge(
             channel,
-            listOf(ChatItem(id = id, channel = channel, kind = MessageKind.Notice, timestamp = at, systemText = text, text = text)),
+            listOf(ChatItem(id = id, channel = channel, kind = MessageKind.Notice, timestamp = placedAt, systemText = text, text = text)),
         )
     }
 

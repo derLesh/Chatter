@@ -1,8 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.badges.Badge
-import me.lesh.chatter.badges.NamePaint
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -12,6 +9,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.badges.Badge
+import me.lesh.chatter.badges.NamePaint
+import me.lesh.chatter.settings.Settings
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
@@ -30,6 +30,14 @@ class MessageBuffers(
     private val worker: CoroutineDispatcher,
     private val settings: StateFlow<Settings>,
 ) {
+    /** What was in a channel when a reconnect gap began, so live trimming cannot change what was seen. */
+    class Watermark internal constructor(
+        val oldest: Long?,
+        private val ids: Set<String>,
+    ) {
+        fun contains(item: ChatItem): Boolean = item.id in ids
+    }
+
     private val buffers = HashMap<String, ArrayDeque<ChatItem>>()
     /** The ids in each buffer; the UI uses them as keys, so they must be unique. */
     private val ids = HashMap<String, HashSet<String>>()
@@ -172,11 +180,24 @@ class MessageBuffers(
     /** The whispers shown in [channel]. */
     fun whispersIn(channel: String): List<ChatItem> = buffers[channel]?.filter { it.whisper != null }.orEmpty()
 
-    /** What of [items] never was in [channel]. What is older than all it holds was there and got trimmed. */
-    fun neverIn(channel: String, items: List<ChatItem>): List<ChatItem> {
-        val oldest = buffers[channel]?.firstOrNull(::isFromTwitch)?.timestamp ?: return items
+    /** What was in [channel] now, for a reconnect history merge after live messages trimmed it. */
+    fun watermark(channel: String): Watermark = Watermark(oldestWritten(channel), ids[channel].orEmpty().toSet())
+
+    /**
+     * What of [items] never was in [channel]. What is older than [watermark]'s oldest message was
+     * there and got trimmed. A reconnect passes its gap's watermark, which live messages cannot move.
+     */
+    fun neverIn(channel: String, items: List<ChatItem>, watermark: Watermark? = null): List<ChatItem> {
+        if (watermark == null) {
+            val oldest = oldestWritten(channel) ?: return items
+            val known = ids[channel].orEmpty()
+            return items.filter { it.timestamp >= oldest && it.id !in known }
+        }
         val known = ids[channel].orEmpty()
-        return items.filter { it.timestamp >= oldest && it.id !in known }
+        return items.filter {
+            (watermark.oldest == null || it.timestamp >= watermark.oldest) &&
+                it.id !in known && !watermark.contains(it)
+        }
     }
 
     /**

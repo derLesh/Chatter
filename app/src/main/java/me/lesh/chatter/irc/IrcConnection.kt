@@ -1,8 +1,6 @@
 package me.lesh.chatter.irc
 
 import android.os.SystemClock
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.chat.ChatConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -15,6 +13,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import me.lesh.chatter.chat.ChatConnection
+import me.lesh.chatter.debug.AppLog
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -49,6 +49,8 @@ class IrcConnection(
     private val situation: () -> String = { "" },
     /** Milliseconds that only run forward: the phone's own clock can be set back, and waits would hang. */
     private val clock: () -> Long = SystemClock::elapsedRealtime,
+    /** Runs synchronously whenever the old socket closes, before a send can use its ROOMSTATEs. */
+    private val onDisconnect: () -> Unit = {},
     /** Join order after a connect, lower first; see [JoinQueue]. */
     joinRank: (String) -> Int = { 0 },
 ) : ChatConnection {
@@ -277,8 +279,10 @@ class IrcConnection(
         handshakeJob?.cancel()
         joinJob?.cancel()
         probeJob?.cancel()
-        socket?.cancel()
+        val oldSocket = socket
         socket = null
+        oldSocket?.cancel()
+        if (oldSocket != null) onDisconnect()
     }
 
     private fun scheduleReconnect(immediate: Boolean = false): Unit = synchronized(lock) {
@@ -541,7 +545,9 @@ class IrcConnection(
         private const val PROBE_TOKEN = "chatter"
 
         private fun isAuthFailure(text: String?) = text != null &&
-            (text.contains("authentication failed", ignoreCase = true) ||
-                text.contains("Improperly formatted auth", ignoreCase = true))
+            (
+                text.contains("authentication failed", ignoreCase = true) ||
+                    text.contains("Improperly formatted auth", ignoreCase = true)
+                )
     }
 }

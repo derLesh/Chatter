@@ -43,6 +43,11 @@ class Rooms {
      */
     val ready: StateFlow<Set<String>> = _ready
 
+    /** Forgets which channels answered on the old socket; a fresh ROOMSTATE marks them ready again. */
+    fun disconnected() {
+        _ready.value = emptySet()
+    }
+
     private val _penalties = MutableStateFlow<Map<String, Penalty>>(emptyMap())
     /** Channels where Twitch timed out or banned the user; only what arrived since the start. */
     val penalties: StateFlow<Map<String, Penalty>> = _penalties

@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.os.PowerManager
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.compose.runtime.snapshotFlow
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
@@ -24,6 +25,25 @@ import coil3.request.crossfade
 import coil3.request.maxBitmapSize
 import coil3.serviceLoaderEnabled
 import coil3.size.Size
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.ai.OnDeviceModel
 import me.lesh.chatter.assistant.AssistantAccess
 import me.lesh.chatter.auth.AccountBound
@@ -31,17 +51,19 @@ import me.lesh.chatter.auth.AccountLifecycle
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.DevLogin
-import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.badges.SevenTvCosmeticsFile
 import me.lesh.chatter.badges.TwitchBadgeFiles
 import me.lesh.chatter.changelog.ChangelogRepository
 import me.lesh.chatter.channels.BlockedUsersRepository
-import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.ChannelAboutSource
+import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.ChannelSettings
 import me.lesh.chatter.chat.AppChatNotices
 import me.lesh.chatter.chat.BlueskyPostSource
+import me.lesh.chatter.chat.BotCommands
+import me.lesh.chatter.chat.BotListFiles
 import me.lesh.chatter.chat.ChatRepository
 import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
@@ -50,10 +72,10 @@ import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
-import me.lesh.chatter.chat.SavedMessages
 import me.lesh.chatter.chat.PostRepository
 import me.lesh.chatter.chat.PreferencesScheduledStore
 import me.lesh.chatter.chat.RuleRepository
+import me.lesh.chatter.chat.SavedMessages
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.ScheduledMessages
 import me.lesh.chatter.chat.SendResult
@@ -61,9 +83,6 @@ import me.lesh.chatter.chat.SevenTvPostSource
 import me.lesh.chatter.chat.TwitchCommands
 import me.lesh.chatter.chat.TwitchPostSource
 import me.lesh.chatter.chat.UserPictures
-import me.lesh.chatter.chat.BotCommands
-import me.lesh.chatter.chat.BotListFiles
-import me.lesh.chatter.net.BotApi
 import me.lesh.chatter.chat.WhisperFiles
 import me.lesh.chatter.chat.WhisperInboxRepository
 import me.lesh.chatter.chat.WhisperOutbox
@@ -79,22 +98,22 @@ import me.lesh.chatter.debug.DebugStats
 import me.lesh.chatter.debug.HttpLog
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmojiRepository
-import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.EmoteListFiles
-import me.lesh.chatter.emotes.TwitchEmoteFiles
+import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.emotes.HiddenEmoteRepository
-import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.emotes.SevenTvEditing
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.emotes.SevenTvPresence
+import me.lesh.chatter.emotes.TwitchEmoteFiles
 import me.lesh.chatter.eventsub.EventSubClient
 import me.lesh.chatter.eventsub.EventSubFeeds
 import me.lesh.chatter.irc.ChatConnector
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.net.BlueskyApi
+import me.lesh.chatter.net.BotApi
 import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.DataSaving
 import me.lesh.chatter.net.FxTwitterApi
@@ -117,6 +136,7 @@ import me.lesh.chatter.storage.AllKeptLists
 import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
 import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.ui.chat.KeyboardHeight
 import me.lesh.chatter.update.UpdateRepository
 import me.lesh.chatter.upload.CAMERA_FOLDER
 import me.lesh.chatter.upload.ImageUploader
@@ -125,27 +145,6 @@ import me.lesh.chatter.upload.UploaderStore
 import me.lesh.chatter.util.AppIconSwitcher
 import me.lesh.chatter.util.ChannelIcons
 import me.lesh.chatter.util.ChannelShortcuts
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import androidx.compose.runtime.snapshotFlow
-import me.lesh.chatter.ui.chat.KeyboardHeight
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -255,7 +254,9 @@ class AppContainer(
     })
     val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope, unsaved)
     val botCommands = BotCommands(
-        BotApi(http), BotListFiles(context.cacheDir.resolve("bot-commands")), scope,
+        BotApi(http),
+        BotListFiles(context.cacheDir.resolve("bot-commands")),
+        scope,
         botsOn = { settings.settings.value.botCommands },
     )
     val twitchCommands = TwitchCommands { context.getString(it) }
@@ -263,8 +264,11 @@ class AppContainer(
     /** Posts for the cards that replace their links, one source per site. */
     val posts = PostRepository(
         listOf(
-            XPostSource(FxTwitterApi(http)), BlueskyPostSource(BlueskyApi(http)), YouTubePostSource(YouTubeApi(http)),
-            TwitchPostSource(helix), SevenTvPostSource(sevenTvApi),
+            XPostSource(FxTwitterApi(http)),
+            BlueskyPostSource(BlueskyApi(http)),
+            YouTubePostSource(YouTubeApi(http)),
+            TwitchPostSource(helix),
+            SevenTvPostSource(sevenTvApi),
         ),
         scope,
     )
@@ -272,7 +276,9 @@ class AppContainer(
     private val twitchEmoteFiles = TwitchEmoteFiles(context.cacheDir.resolve("twitch-emotes"))
     private val twitchBadgeFiles = TwitchBadgeFiles(context.cacheDir.resolve("twitch-badges"))
     val emotes = EmoteRepository(
-        helix, thirdParty, trouble,
+        helix,
+        thirdParty,
+        trouble,
         providersOn = { settings.settings.value.emoteProvidersOn },
         files = emoteListFiles,
         twitchFiles = twitchEmoteFiles,
@@ -304,7 +310,9 @@ class AppContainer(
     val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
     val whisperInbox = WhisperInboxRepository(WhisperFiles(context.filesDir.resolve("whispers"), unsaved), inboxStore, activeUserId, auth.knownUserIds, scope)
     val sevenTvEditing = SevenTvEditing(
-        authStore, sevenTvApi, activeUserId,
+        authStore,
+        sevenTvApi,
+        activeUserId,
         isActive = { it == auth.account?.userId && it !in auth.removed.value },
         channelId = { chat.rooms.id(it) },
         loadedNames = emotes::sevenTvNames,
@@ -322,7 +330,12 @@ class AppContainer(
     val userPictures = UserPictures({ logins -> helix.users(logins).associate { it.login.lowercase() to it.profileImageUrl } }, scope)
     val updates = UpdateRepository(http, settings, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_CHECK, dataSaving.active, scope)
     // Only called once connected, when [chat] exists.
-    val irc: IrcConnection = IrcConnection(socketHttp, scope, situation = ::situation) { chat.priority(it) }
+    val irc: IrcConnection = IrcConnection(
+        socketHttp,
+        scope,
+        situation = ::situation,
+        onDisconnect = { chat.rooms.disconnected() },
+    ) { chat.priority(it) }
     private val connector = ChatConnector(irc, auth.state)
     // Nothing sends before the container is built, so [chat] exists by then.
     val whisperSender = WhisperSender(context, helix, auth) { sent ->
@@ -347,7 +360,11 @@ class AppContainer(
         storedWhispers = { whisperInbox.whispers.value },
     )
     private val eventSubFeeds = EventSubFeeds(
-        eventSub, auth, chat.rooms, chat.windows, chat::priority,
+        eventSub,
+        auth,
+        chat.rooms,
+        chat.windows,
+        chat::priority,
         // Only a disconnect sets it: a lost connection that is being retried still counts as open.
         chatOpen = irc.state.map { it != ConnectionState.Disconnected }.distinctUntilChanged(),
         scope,
@@ -355,7 +372,10 @@ class AppContainer(
 
     /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(
-        PreferencesScheduledStore(scheduledStore), scope, ::sendScheduled, ScheduledSendAlarm(context)::set,
+        PreferencesScheduledStore(scheduledStore),
+        scope,
+        ::sendScheduled,
+        ScheduledSendAlarm(context)::set,
     )
 
     // One disk cache for both loaders; two caches on one directory would corrupt it.
@@ -407,10 +427,21 @@ class AppContainer(
     // Needs the image loader: mention notifications use the channel avatar as icon.
     private val channelIcons = ChannelIcons(context, channels, imageLoader)
     val notifier = ChatNotifier(
-        context, channels, helix, settings.settings, channelIcons, dataSaving.active, nicknames::nicknameOf, whisperInbox::whispersWith,
+        context,
+        channels,
+        helix,
+        settings.settings,
+        channelIcons,
+        dataSaving.active,
+        nicknames::nicknameOf,
+        whisperInbox::whispersWith,
     ) { auth.account?.userId }
     private val shortcuts = ChannelShortcuts(
-        context, channels.identities, auth.state.map { it is AuthState.LoggedIn }.distinctUntilChanged(), channelIcons, scope,
+        context,
+        channels.identities,
+        auth.state.map { it is AuthState.LoggedIn }.distinctUntilChanged(),
+        channelIcons,
+        scope,
     )
     val appIcons = AppIconSwitcher(context, settings, scope)
     val liveAlerts = LiveAlerts(helix, auth, channels, settings.settings, activeUserId, chat.windows.anyVisible, notifier, scope)
