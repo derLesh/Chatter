@@ -10,10 +10,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.emotes.Emoji
+import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.ui.channels.AddChannelSheet
 import me.lesh.chatter.ui.channels.CombineChannelsSheet
 import me.lesh.chatter.ui.channels.RenameChannelSheet
@@ -22,9 +25,6 @@ import me.lesh.chatter.ui.chat.ChannelMark
 import me.lesh.chatter.ui.chat.ChatStyle
 import me.lesh.chatter.ui.chat.EmoteCardSheet
 import me.lesh.chatter.ui.chat.EmotePicker
-import androidx.compose.ui.Modifier
-import me.lesh.chatter.emotes.Emoji
-import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.ui.chat.EmoteTap
 import me.lesh.chatter.ui.chat.HideBadgeSheet
 import me.lesh.chatter.ui.chat.NicknameSheet
@@ -33,7 +33,6 @@ import me.lesh.chatter.ui.chat.ThreadSheet
 import me.lesh.chatter.ui.chat.UserCardSheet
 import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.withoutAttachments
-import kotlinx.coroutines.launch
 
 /**
  * What the chat screen has open over itself. The chat and its title bar set it; [ChatSheets] draws
@@ -122,15 +121,15 @@ fun ChatSheets(
             onReply = if (settings.readOnly) null else ({ vm.startReply(item) }),
             onMention = if (settings.readOnly) null else ({ vm.mention(item) }),
             onWhisper = { userId -> item.login?.let { vm.openWhisper(it, userId, item.displayName) } },
-            onDelete = { vm.deleteMessage(item) },
-            onPin = { vm.pinMessage(item, it) },
+            onDelete = { vm.moderation.delete(item) },
+            onPin = { vm.moderation.pin(item, it) },
             // A guest has no inbox to find it in.
             saved = if (guest) null else remember(savedMessages, item.id) { savedMessages.any { it.id == item.id } },
             onSave = { keep -> if (keep) vm.saveMessage(item) else vm.unsaveMessage(item.id) },
-            onTimeout = { seconds, reason -> vm.timeoutUser(item, seconds, reason) },
-            onBan = { reason -> vm.banUser(item, reason) },
-            onLowTrust = { vm.setLowTrust(item, it) },
-            onLiftPenalty = { vm.liftPenalty(item) },
+            onTimeout = { seconds, reason -> vm.moderation.timeOut(item, seconds, reason) },
+            onBan = { reason -> vm.moderation.ban(item, reason) },
+            onLowTrust = { vm.moderation.setLowTrust(item, it) },
+            onLiftPenalty = { vm.moderation.liftPenalty(item) },
             onDismiss = { sheets.actionItem = null },
         )
     }

@@ -57,20 +57,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.AppChatNotices
 import me.lesh.chatter.chat.ModActivityEntry
+import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.eventsub.ModAction
-import me.lesh.chatter.ui.MainViewModel
+import me.lesh.chatter.ui.screenViewModel
 import java.util.Date
-import me.lesh.chatter.ui.readsModeration
 
 /** The mod activity page of [channel], over the chat. */
 @Composable
-fun ModActivityScreen(vm: MainViewModel, channel: String, onBack: () -> Unit) {
-    val all by vm.modActivity.collectAsStateWithLifecycle()
-    val info by vm.channelInfo.collectAsStateWithLifecycle()
+fun ModActivityScreen(channel: String, onBack: () -> Unit) {
+    val vm = screenViewModel(key = channel) { c ->
+        ModActivityViewModel(
+            channel = channel,
+            channelInfo = c.channels.info,
+            entries = c.chat.modActivity.entries,
+            reportedByTwitch = EventSubPlan.readsModeration(c.auth.account?.scopes),
+        )
+    }
     ModActivityPage(
-        channelName = info[channel]?.displayName ?: channel,
-        entries = all[channel].orEmpty(),
-        reportedByTwitch = vm.readsModeration,
+        channelName = vm.channelName.collectAsStateWithLifecycle().value,
+        entries = vm.entries.collectAsStateWithLifecycle().value,
+        reportedByTwitch = vm.reportedByTwitch,
         onBack = onBack,
     )
 }
@@ -80,14 +86,16 @@ internal enum class ModActivityFilter(val label: Int) {
     All(R.string.mod_activity_all),
     Penalties(R.string.mod_activity_penalties),
     Deleted(R.string.mod_activity_deleted),
-    Other(R.string.mod_activity_other);
+    Other(R.string.mod_activity_other),
+    ;
 
     fun shows(action: ModAction): Boolean = this == All || this == of(action)
 
     companion object {
         fun of(action: ModAction): ModActivityFilter = when (action) {
             is ModAction.Ban, is ModAction.Timeout, is ModAction.Unban, is ModAction.Untimeout,
-            is ModAction.Warn, is ModAction.UnbanRequest -> Penalties
+            is ModAction.Warn, is ModAction.UnbanRequest,
+            -> Penalties
             is ModAction.Delete, ModAction.Clear -> Deleted
             is ModAction.Mode, is ModAction.Role, is ModAction.Raid, is ModAction.Unraid -> Other
         }

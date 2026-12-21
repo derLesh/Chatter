@@ -262,9 +262,13 @@ fun AppRoot(vm: MainViewModel) {
                             },
                             onBack = toChat,
                         )
-                        Screen.ModActivity -> ModActivityScreen(vm, shownModActivityChannel, onBack = toChat)
-                        Screen.Chatters -> ChattersScreen(vm, shownChattersChannel, onBack = toChat)
-                        Screen.UnbanRequests -> UnbanRequestsScreen(vm, shownUnbanRequestsChannel, onBack = toChat)
+                        Screen.ModActivity -> ModActivityScreen(shownModActivityChannel, onBack = toChat)
+                        Screen.Chatters -> ChattersScreen(
+                            shownChattersChannel,
+                            onMention = { name -> vm.mentionName(shownChattersChannel, name) },
+                            onBack = toChat,
+                        )
+                        Screen.UnbanRequests -> UnbanRequestsScreen(shownUnbanRequestsChannel, onBack = toChat)
                         Screen.Channel -> channelPage?.let { page ->
                             ChannelScreen(
                                 vm,

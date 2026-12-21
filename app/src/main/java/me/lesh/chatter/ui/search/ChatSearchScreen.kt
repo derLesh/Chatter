@@ -25,9 +25,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -63,13 +63,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil3.ImageLoader
 import kotlinx.coroutines.delay
 import me.lesh.chatter.R
-import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.ChatSearch
-import me.lesh.chatter.chat.SearchHit
-import me.lesh.chatter.chat.QuickFilter
-import me.lesh.chatter.chat.narrowed
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.displayName
+import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.ChatSearch
+import me.lesh.chatter.chat.QuickFilter
+import me.lesh.chatter.chat.SearchHit
+import me.lesh.chatter.chat.narrowed
 import me.lesh.chatter.ui.ChatSearchSession
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SearchedChatter
@@ -79,7 +79,6 @@ import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.MessageRow
 import me.lesh.chatter.ui.chat.nameOf
 import me.lesh.chatter.ui.chat.rememberChatStyle
-import me.lesh.chatter.ui.resolveHeld
 
 /**
  * The search of the messages loaded in [session]'s chat, or in every open chat. A tap on a result
@@ -102,7 +101,13 @@ fun ChatSearchScreen(vm: MainViewModel, session: ChatSearchSession, onBack: () -
     val rewardNames by vm.rewardNames.collectAsStateWithLifecycle()
     val chatPartners by vm.chatPartners.collectAsStateWithLifecycle()
     val chatStyle = rememberChatStyle(
-        settings, nicknames, rewardNames, powerSave = powerSave, saveData = saveData, hiddenEmotes = hiddenEmotes, hiddenBadges = hiddenBadges,
+        settings,
+        nicknames,
+        rewardNames,
+        powerSave = powerSave,
+        saveData = saveData,
+        hiddenEmotes = hiddenEmotes,
+        hiddenBadges = hiddenBadges,
     )
 
     // The page searched first keeps a message that is also on another page. A combined chat's

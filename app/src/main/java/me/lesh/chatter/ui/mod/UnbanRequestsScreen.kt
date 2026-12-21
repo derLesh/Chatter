@@ -34,7 +34,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,32 +53,36 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.UnbanRequest
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.MainViewModel
-import me.lesh.chatter.ui.answerUnbanRequest
-import me.lesh.chatter.ui.answersUnbanRequests
 import me.lesh.chatter.ui.pill.MessagePillHost
-import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
-import me.lesh.chatter.ui.reloadUnbanRequests
+import me.lesh.chatter.ui.screenViewModel
 
 /** The open unban requests of [channel], over the chat; asked for again each time it opens. */
 @Composable
-fun UnbanRequestsScreen(vm: MainViewModel, channel: String, onBack: () -> Unit) {
-    val all by vm.unbanRequests.collectAsStateWithLifecycle()
-    val info by vm.channelInfo.collectAsStateWithLifecycle()
+fun UnbanRequestsScreen(channel: String, onBack: () -> Unit) {
+    val vm = screenViewModel(key = channel) { c ->
+        val requests = c.chat.unbanRequests
+        UnbanRequestsViewModel(
+            channel = channel,
+            channelInfo = c.channels.info,
+            pending = requests.pending,
+            allowed = requests.allowed,
+            load = { requests.load(channel) },
+            resolve = { request, approve, answer -> requests.resolve(channel, request, approve, answer) },
+            lastingScope = c.scope,
+        )
+    }
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
-    val say: (Int) -> Unit = { text -> scope.launch { snackbar.showPill(resources.getString(text), PillTone.Error) } }
-    val allowed = vm.answersUnbanRequests
-    LaunchedEffect(channel) { if (allowed) vm.reloadUnbanRequests(channel) { say(R.string.unban_requests_failed) } }
+    LaunchedEffect(vm, resources) {
+        vm.messages.collect { launch { snackbar.showPill(resources.getString(it.text), it.tone) } }
+    }
     UnbanRequestsPage(
-        channelName = info[channel]?.displayName ?: channel,
-        requests = all[channel].orEmpty(),
-        allowed = allowed,
-        onAnswer = { request, approve, answer ->
-            vm.answerUnbanRequest(channel, request, approve, answer) { say(R.string.unban_requests_answer_failed) }
-        },
+        channelName = vm.channelName.collectAsStateWithLifecycle().value,
+        requests = vm.requests.collectAsStateWithLifecycle().value,
+        allowed = vm.allowed,
+        onAnswer = vm::answer,
         onBack = onBack,
         snackbar = snackbar,
     )

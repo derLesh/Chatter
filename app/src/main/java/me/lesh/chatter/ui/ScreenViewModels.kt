@@ -10,6 +10,11 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import me.lesh.chatter.AppContainer
 import me.lesh.chatter.ChatterApp
 
@@ -37,6 +42,10 @@ internal fun ScreenViewModels(content: @Composable () -> Unit) {
     val owner = retain { ScreenViewModelOwner() }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
 }
+
+/** What [pick] takes out of [state], such as one channel's entry, for as long as somebody collects it. */
+internal fun <T, R> CoroutineScope.partOf(state: StateFlow<T>, pick: (T) -> R): StateFlow<R> =
+    state.map(pick).stateIn(this, SharingStarted.WhileSubscribed(), pick(state.value))
 
 private class ScreenViewModelOwner : ViewModelStoreOwner, RetainObserver {
     override val viewModelStore = ViewModelStore()

@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui
 
 import android.os.Bundle
-import java.io.IOException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -11,51 +10,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.AppContainer
-import me.lesh.chatter.BuildConfig
-import me.lesh.chatter.R
-import me.lesh.chatter.upload.Picture
-import me.lesh.chatter.upload.UploadTarget
-import me.lesh.chatter.upload.UploadedPicture
-import me.lesh.chatter.ai.ModelFailure
-import me.lesh.chatter.ai.ModelTrouble
-import me.lesh.chatter.auth.AuthState
-import me.lesh.chatter.badges.Badge
-import me.lesh.chatter.channels.ChannelGroup
-import me.lesh.chatter.channels.RemovedPage
-import me.lesh.chatter.channels.displayName
-import me.lesh.chatter.chat.ChatSearch
-import me.lesh.chatter.chat.SearchHit
-import me.lesh.chatter.chat.WhisperPartner
-import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.ChatStatus
-import me.lesh.chatter.chat.GapFilled
-import me.lesh.chatter.chat.ChatRole
-import me.lesh.chatter.chat.ModerationUndo
-import me.lesh.chatter.chat.PinnedMessage
-import me.lesh.chatter.chat.RoomState
-import me.lesh.chatter.chat.SendLimits
-import me.lesh.chatter.chat.ScheduledMessage
-import me.lesh.chatter.chat.SendResult
-import me.lesh.chatter.chat.SlowWait
-import me.lesh.chatter.irc.awaitConnected
-import me.lesh.chatter.crash.DeviceInfo
-import me.lesh.chatter.emotes.Emoji
-import me.lesh.chatter.emotes.EmoteOwner
-import me.lesh.chatter.ui.chat.PlannedTime
-import me.lesh.chatter.net.HelixUser
-import me.lesh.chatter.settings.SettingsRepository
-import me.lesh.chatter.stats.Stats
-import me.lesh.chatter.stats.YearStats
-import me.lesh.chatter.ui.chat.ReadMark
-import me.lesh.chatter.ui.chat.canAnswer
-import me.lesh.chatter.ui.inbox.WhisperTarget
-import me.lesh.chatter.util.AppIcon
-import me.lesh.chatter.util.Autocomplete
-import me.lesh.chatter.util.INBOX_TAB_SAVED
-import me.lesh.chatter.util.INBOX_TAB_WHISPERS
-import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -69,11 +23,57 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Locale
-import me.lesh.chatter.util.shownVersion
+import me.lesh.chatter.AppContainer
+import me.lesh.chatter.BuildConfig
+import me.lesh.chatter.R
+import me.lesh.chatter.ai.ModelFailure
+import me.lesh.chatter.ai.ModelTrouble
+import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.badges.Badge
+import me.lesh.chatter.channels.ChannelGroup
+import me.lesh.chatter.channels.RemovedPage
+import me.lesh.chatter.channels.displayName
+import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.ChatRole
+import me.lesh.chatter.chat.ChatSearch
+import me.lesh.chatter.chat.ChatStatus
+import me.lesh.chatter.chat.GapFilled
+import me.lesh.chatter.chat.ModerationUndo
+import me.lesh.chatter.chat.PinnedMessage
+import me.lesh.chatter.chat.RoomState
+import me.lesh.chatter.chat.ScheduledMessage
+import me.lesh.chatter.chat.SearchHit
+import me.lesh.chatter.chat.SendLimits
+import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.chat.SlowWait
+import me.lesh.chatter.chat.WhisperPartner
+import me.lesh.chatter.crash.DeviceInfo
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.emotes.Emoji
+import me.lesh.chatter.emotes.EmoteOwner
+import me.lesh.chatter.irc.awaitConnected
+import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.settings.SettingsRepository
+import me.lesh.chatter.stats.Stats
+import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.channels.ChannelPageController
-import me.lesh.chatter.ui.settings.CrashReports
+import me.lesh.chatter.ui.chat.PlannedTime
+import me.lesh.chatter.ui.chat.ReadMark
+import me.lesh.chatter.ui.chat.canAnswer
+import me.lesh.chatter.ui.inbox.WhisperTarget
 import me.lesh.chatter.ui.pill.PillTone
+import me.lesh.chatter.ui.settings.CrashReports
+import me.lesh.chatter.upload.Picture
+import me.lesh.chatter.upload.UploadTarget
+import me.lesh.chatter.upload.UploadedPicture
+import me.lesh.chatter.util.AppIcon
+import me.lesh.chatter.util.Autocomplete
+import me.lesh.chatter.util.INBOX_TAB_SAVED
+import me.lesh.chatter.util.INBOX_TAB_WHISPERS
+import me.lesh.chatter.util.runCatchingCancellable
+import me.lesh.chatter.util.shownVersion
+import java.io.IOException
+import java.util.Locale
 
 /**
  * A message for the pill: a string resource and its argument, [fill], which stands out in it.
@@ -180,8 +180,29 @@ class MainViewModel(
     /** Who was seen timed out or banned where the user moderates, per channel by lowercase login. */
     val penalizedChatters = c.chat.penalized.penalties
 
-    /** What mods did this session where the user moderates, per channel, newest first. */
-    val modActivity = c.chat.modActivity.entries
+    /** What the user does as a mod from a user card or a pin. */
+    internal val moderation = ChatModeration(
+        scope = viewModelScope,
+        account = { c.auth.account },
+        run = c.chat::runCommand,
+        setStatus = { channel, login, status -> c.chat.setLowTrust(channel, login, status) },
+        offerUndo = { offerUndo(ModerationOffer(it)) },
+        tell = ::tell,
+    )
+
+    /** Lets the message AutoMod holds in [item] into the chat, or denies it. */
+    fun resolveHeld(item: ChatItem, allow: Boolean) {
+        c.chat.resolveHeld(item, allow)
+    }
+
+    /** Keeps the pin of [channel] current while the caller runs it, e.g. while it is on screen. */
+    suspend fun followPin(channel: String) = c.chat.pins.follow(channel)
+
+    /** Whether the login lets Chatter list who is in a chat; older logins do not. */
+    val listsChatters: Boolean get() = c.chat.listsChatters
+
+    /** Whether the login lets Chatter read and answer unban requests; older logins do not. */
+    val answersUnbanRequests: Boolean get() = c.chat.unbanRequests.allowed
 
     /** The channel whose mod activity page is open over the chat; null while none is. */
     val openModActivity = MutableStateFlow<String?>(null)
@@ -635,7 +656,8 @@ class MainViewModel(
         combine(c.chat.connectionStatus, c.chat.historyLoading, historyFailed, groups) { connection, loading, failed, groups ->
             statusOf(page, connection, loading, failed, groups)
         }.stateIn(
-            viewModelScope, SharingStarted.WhileSubscribed(),
+            viewModelScope,
+            SharingStarted.WhileSubscribed(),
             statusOf(page, c.chat.connectionStatus.value, c.chat.historyLoading.value, historyFailed.value, groups.value),
         )
 
@@ -990,7 +1012,7 @@ class MainViewModel(
 
     fun undo(offer: UndoOffer) = when (offer) {
         is Removal -> undoRemoval(offer)
-        is ModerationOffer -> undoModeration(offer.undo)
+        is ModerationOffer -> moderation.undo(offer.undo)
     }
 
     val appIcon: StateFlow<AppIcon> = c.appIcons.current

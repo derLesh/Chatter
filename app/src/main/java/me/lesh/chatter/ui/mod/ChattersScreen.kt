@@ -30,9 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,39 +47,27 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatterList
-import me.lesh.chatter.ui.MainViewModel
-import me.lesh.chatter.ui.chattersIn
-import me.lesh.chatter.ui.listsChatters
+import me.lesh.chatter.ui.screenViewModel
 
 /**
  * Who is in [channel]'s chat, asked of Twitch when it opens and on Load again. A tap on a name
- * mentions them in the input and goes back to the chat, which the menu opened it from.
+ * goes to [onMention] and back to the chat, which the menu opened it from.
  */
 @Composable
-fun ChattersScreen(vm: MainViewModel, channel: String, onBack: () -> Unit) {
-    val info by vm.channelInfo.collectAsStateWithLifecycle()
-    val allowed = vm.listsChatters
-    var loads by remember { mutableIntStateOf(0) }
-    var list by remember { mutableStateOf<ChatterList?>(null) }
-    var loading by remember { mutableStateOf(allowed) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(channel, loads) {
-        if (!allowed) return@LaunchedEffect
-        loading = true
-        val fetched = vm.chattersIn(channel)
-        if (fetched != null) list = fetched
-        failed = fetched == null
-        loading = false
+fun ChattersScreen(channel: String, onMention: (name: String) -> Unit, onBack: () -> Unit) {
+    val vm = screenViewModel(key = channel) { c ->
+        ChattersViewModel(channel, c.channels.info, allowed = c.chat.listsChatters) { c.chat.chattersIn(channel) }
     }
+    val chatters by vm.chatters.collectAsStateWithLifecycle()
     ChattersPage(
-        channelName = info[channel]?.displayName ?: channel,
-        list = list,
-        loading = loading,
-        failed = failed,
-        allowed = allowed,
-        onRefresh = { loads++ },
+        channelName = vm.channelName.collectAsStateWithLifecycle().value,
+        list = chatters.list,
+        loading = chatters.loading,
+        failed = chatters.failed,
+        allowed = vm.allowed,
+        onRefresh = vm::refresh,
         onPick = { name ->
-            vm.mentionName(channel, name)
+            onMention(name)
             onBack()
         },
         onBack = onBack,
