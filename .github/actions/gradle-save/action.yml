@@ -33,7 +33,9 @@ runs:
 
     - name: Report the cache sizes
       shell: bash
-      run: du -shc ~/.gradle/caches ~/.gradle/wrapper .gradle app/build | tee -a "$GITHUB_STEP_SUMMARY"
+      run: |
+        mkdir -p app/build
+        du -shc ~/.gradle/caches ~/.gradle/wrapper .gradle app/build | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Save the Gradle home
       if: inputs.home-key != ''
