@@ -262,13 +262,8 @@ jobs:
   # write access to the caches stays away from the build.
   prune-caches:
     name: Prune caches
-<<<<<<< HEAD
-    needs: [checks, tests, lint, release-build]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/ci/faster-base' && needs.checks.outputs.scope != 'none' }}
-=======
     needs: [scope, checks, tests, lint, release-build]
     if: ${{ !cancelled() && github.ref == 'refs/heads/ci/faster-base' && needs.scope.outputs.scope != 'none' }}
->>>>>>> ci/faster
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # A cache left over costs space, not correctness, so a failure here does not turn CI red for
@@ -284,7 +279,7 @@ jobs:
         run: |
           for job in checks tests lint release-build; do
             for kind in gradle-home gradle-build; do
-              gh cache list --ref refs/heads/ci/faster-base --key "$kind-$job-" --sort created_at --order desc \
+              gh cache list --ref refs/heads/master --key "$kind-$job-" --sort created_at --order desc \
                 --limit 100 --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
                 while read -r id key; do
                   echo "Deleting $key"
