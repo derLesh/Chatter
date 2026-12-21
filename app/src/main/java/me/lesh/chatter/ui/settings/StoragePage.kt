@@ -37,25 +37,24 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.stats.Traffic
 import me.lesh.chatter.storage.StorageReport
-import me.lesh.chatter.ui.MainViewModel
 import java.text.NumberFormat
 
 /** What Chatter keeps on the phone and what it downloads; the cache can be cleared here. */
 @Composable
-internal fun StoragePage(settings: Settings, vm: SettingsViewModel, main: MainViewModel) {
+internal fun StoragePage(settings: Settings, vm: SettingsViewModel, storage: StorageViewModel) {
     val scope = rememberCoroutineScope()
-    val stats by main.stats.collectAsStateWithLifecycle()
+    val stats by storage.stats.collectAsStateWithLifecycle()
     var report by remember { mutableStateOf<StorageReport?>(null) }
     var clearing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { report = main.storageReport() }
+    LaunchedEffect(Unit) { report = storage.measure() }
 
-    val saving by main.saveData.collectAsStateWithLifecycle()
+    val saving by storage.saveData.collectAsStateWithLifecycle()
     MobileDataGroup(settings.mobileData, saving, vm::setMobileData)
     StorageGroup(report, settings.recentUploadsKept, clearing) {
         clearing = true
         scope.launch {
-            main.clearCache()
-            report = main.storageReport()
+            storage.clearCache()
+            report = storage.measure()
             clearing = false
         }
     }

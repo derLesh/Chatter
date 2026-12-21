@@ -2,18 +2,21 @@ package me.lesh.chatter.ui.settings
 
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.stateIn
 import me.lesh.chatter.R
 import me.lesh.chatter.ai.ModelState
+import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.ui.UiMessage
+import me.lesh.chatter.ui.launchOnMain
 import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.util.AppIcon
 
@@ -31,11 +34,19 @@ internal class SettingsViewModel(
     private val prepareModel: suspend () -> Unit,
     /** Looks for an update, unless that happened lately. */
     val checkForUpdate: suspend () -> Unit,
+    /** App and device details for bug reports. */
+    val device: DeviceInfo,
     /** Outlives the settings, which are often left right after changing something. */
     private val lastingScope: CoroutineScope,
 ) : ViewModel() {
     val settings: StateFlow<Settings> = repository.settings
     val imageLoader: ImageLoader get() = images()
+
+    /** Null until read, so a mark that is gone does not flash up. */
+    val openedNewCategories: StateFlow<Set<String>?> = repository.openedNewCategories
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun markNewCategoryOpened(name: String) = save { addOpenedNewCategory(name) }
 
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)
 
@@ -49,21 +60,18 @@ internal class SettingsViewModel(
         if (!room) tell(UiMessage(R.string.list_full))
     }
 
-    /**
-     * Writes a setting; the pages follow through [settings]. Started on the main thread, so that two
-     * quick changes of one setting are written in the order they were made.
-     */
+    /** Writes a setting; the pages follow through [settings]. */
     fun save(write: suspend SettingsRepository.() -> Unit) {
-        lastingScope.launch(Dispatchers.Main.immediate) { repository.write() }
+        lastingScope.launchOnMain { repository.write() }
     }
 
     fun pickAppIcon(icon: AppIcon) {
-        lastingScope.launch(Dispatchers.Main.immediate) { changeAppIcon(icon) }
+        lastingScope.launchOnMain { changeAppIcon(icon) }
     }
 
     /** Checks the model again, and downloads it if the phone can run it but does not have it. */
     fun prepareOnDeviceModel() {
-        lastingScope.launch { prepareModel() }
+        lastingScope.launchOnMain { prepareModel() }
     }
 }
 
@@ -77,6 +85,7 @@ internal fun settingsViewModel(): SettingsViewModel = screenViewModel { c ->
         onDeviceModel = c.onDeviceModel.state,
         prepareModel = c.onDeviceModel::prepare,
         checkForUpdate = c.updates::checkIfDue,
+        device = c.crashLog.device,
         lastingScope = c.scope,
     )
 }

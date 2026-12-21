@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.R
 import me.lesh.chatter.ai.ModelState
+import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.testing.MainDispatcher
@@ -38,6 +39,7 @@ class SettingsViewModelTest {
         onDeviceModel = MutableStateFlow(ModelState.Unsupported),
         prepareModel = {},
         checkForUpdate = { updateChecks++ },
+        device = DeviceInfo("1.0", 1, "17", 37, "Phone"),
         lastingScope = backgroundScope,
     )
 

@@ -7,25 +7,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.CrashLog
+import me.lesh.chatter.crash.DeviceInfo
 
-/**
- * The crashes kept on the phone, for the crash page and the question after a start whether to
- * report the last one. Everything is read and written on [io].
- */
-internal class CrashReports(
+/** The question after a start whether to report the last crash. Everything is read and written on [io]. */
+internal class CrashOffer(
     private val scope: CoroutineScope,
     private val log: CrashLog,
     /** Done once the crashes Android recorded about earlier runs are in [log]. */
     earlierExitsRead: Deferred<Unit>,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val _crashes = MutableStateFlow<List<Crash>?>(null)
-
-    /** The kept crashes, newest first; null until [load] has read them. */
-    val crashes: StateFlow<List<Crash>?> = _crashes
+    val device: DeviceInfo = log.device
 
     private val _toOffer = MutableStateFlow<Crash?>(null)
 
@@ -44,25 +38,8 @@ internal class CrashReports(
         }
     }
 
-    /** The last recorded crash; null if there is none. */
-    suspend fun last(): Crash? = withContext(io) { log.latest() }
-
-    fun load() {
-        scope.launch(io) { _crashes.value = log.all() }
-    }
-
     fun delete(at: Long) {
-        scope.launch(io) {
-            log.delete(at)
-            _crashes.value = log.all()
-        }
-    }
-
-    fun clear() {
-        scope.launch(io) {
-            log.clear()
-            _crashes.value = emptyList()
-        }
+        scope.launch(io) { log.delete(at) }
     }
 
     /** Asked once per crash, whatever the answer. */

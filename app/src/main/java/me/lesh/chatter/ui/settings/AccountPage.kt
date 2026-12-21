@@ -33,14 +33,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
@@ -51,8 +52,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -61,14 +60,11 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.MainViewModel
+import me.lesh.chatter.ui.leaveGuest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import me.lesh.chatter.ui.leaveGuest
-import me.lesh.chatter.ui.removeAccount
-import me.lesh.chatter.ui.switchAccount
 
 /**
  * The active account and the others to switch to. Chatter holds several Twitch logins at once (a
@@ -78,8 +74,8 @@ import me.lesh.chatter.ui.switchAccount
  * [me.lesh.chatter.auth.AuthRepository.refreshProfiles].
  */
 @Composable
-fun AccountPage(
-    vm: MainViewModel,
+internal fun AccountPage(
+    vm: AccountsViewModel,
     onAddAccount: () -> Unit,
     onAddAccountWithToken: () -> Unit,
     onReauthorize: () -> Unit,
@@ -91,7 +87,7 @@ fun AccountPage(
     val active = (auth as? AuthState.LoggedIn)?.account ?: run {
         if (auth is AuthState.Guest) {
             GuestCard(onLogIn = vm::leaveGuest)
-            EndedLogins(ended, vm.imageLoader, onLogIn = onAddAccount, onRemove = vm::removeAccount)
+            EndedLogins(ended, vm.imageLoader, onLogIn = onAddAccount, onRemove = vm::remove)
         }
         return
     }
@@ -102,12 +98,12 @@ fun AccountPage(
         accounts = accounts,
         active = active,
         imageLoader = vm.imageLoader,
-        onSwitch = vm::switchAccount,
+        onSwitch = vm::switchTo,
         onAdd = onAddAccount,
         onAddWithToken = onAddAccountWithToken,
         onLogout = { loggingOutId = it.userId },
     )
-    EndedLogins(ended, vm.imageLoader, onLogIn = onAddAccount, onRemove = vm::removeAccount)
+    EndedLogins(ended, vm.imageLoader, onLogIn = onAddAccount, onRemove = vm::remove)
     if (active.missingScopes.isNotEmpty()) MissingScopesCard(onReauthorize)
     SettingsGroup { item(R.string.logout) { LogoutItem(active.name) { loggingOutId = active.userId } } }
 
@@ -117,7 +113,7 @@ fun AccountPage(
             title = stringResource(R.string.account_logout_title, target.name),
             text = stringResource(if (last) R.string.account_logout_last_text else R.string.account_logout_text),
             confirmLabel = stringResource(R.string.logout),
-            onConfirm = { vm.removeAccount(target.userId) },
+            onConfirm = { vm.remove(target.userId) },
             onDismiss = { loggingOutId = null },
             destructive = true,
         )

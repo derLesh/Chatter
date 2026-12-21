@@ -137,16 +137,23 @@ import me.lesh.chatter.ui.settings.StatsPage
 import me.lesh.chatter.ui.settings.StoragePage
 import me.lesh.chatter.ui.settings.SupportPage
 import me.lesh.chatter.ui.settings.TypingPage
+import me.lesh.chatter.ui.settings.accountsViewModel
 import me.lesh.chatter.ui.settings.addMentionKeyword
 import me.lesh.chatter.ui.settings.addMuteKeyword
-import me.lesh.chatter.ui.settings.messagesToTryRulesOn
+import me.lesh.chatter.ui.settings.backupViewModel
+import me.lesh.chatter.ui.settings.crashesViewModel
+import me.lesh.chatter.ui.settings.developerViewModel
+import me.lesh.chatter.ui.settings.filtersViewModel
+import me.lesh.chatter.ui.settings.hiddenListsViewModel
 import me.lesh.chatter.ui.settings.notificationStatus
 import me.lesh.chatter.ui.settings.rememberNewCategories
 import me.lesh.chatter.ui.settings.removeMentionKeyword
 import me.lesh.chatter.ui.settings.removeMuteKeyword
-import me.lesh.chatter.ui.settings.saveRule
 import me.lesh.chatter.ui.settings.settingsViewModel
+import me.lesh.chatter.ui.settings.statsViewModel
+import me.lesh.chatter.ui.settings.storageViewModel
 import me.lesh.chatter.ui.settings.tileClickable
+import me.lesh.chatter.ui.settings.uploadsViewModel
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.update.UpdateCard
 import me.lesh.chatter.ui.update.UpdatePage
@@ -274,6 +281,9 @@ private data class SettingsPlace(
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val settingsVm = settingsViewModel()
+    val tell = settingsVm::tell
+    val login = loginViewModel()
+    val accounts = accountsViewModel()
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var subPage by rememberSaveable { mutableStateOf<SettingsSubPage?>(null) }
     var rule by rememberSaveable { mutableStateOf<String?>(null) }
@@ -309,7 +319,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         subPage = null
         page = SettingsPage.Account
         addWithToken = false
-        addAccount = TwitchLogin(vm.addAccountUrl(), signedOut = true)
+        addAccount = TwitchLogin(login.addAccountUrl(), signedOut = true)
         vm.requestedLogin.value = false
     }
     // AppRoot opened the settings for this link and leaves the page to them.
@@ -350,14 +360,14 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val auth by vm.authState.collectAsStateWithLifecycle()
     val update by vm.availableUpdate.collectAsStateWithLifecycle()
     val recap by vm.featuredRecap.collectAsStateWithLifecycle()
-    val openedNewCategories by vm.openedNewCategories.collectAsStateWithLifecycle()
+    val openedNewCategories by settingsVm.openedNewCategories.collectAsStateWithLifecycle()
     val newCategories = rememberNewCategories(openedNewCategories)
-    LaunchedEffect(page) { page?.takeIf { it.released != null }?.let { vm.markNewCategoryOpened(it.name) } }
+    LaunchedEffect(page) { page?.takeIf { it.released != null }?.let { settingsVm.markNewCategoryOpened(it.name) } }
     val scope = rememberCoroutineScope()
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
     // The toolbar shows the stored profile until Twitch refreshes it.
-    LaunchedEffect(Unit) { vm.refreshAccounts() }
+    LaunchedEffect(Unit) { accounts.refreshProfiles() }
     // The channel page can remove channels and offers undo like the chat does.
     val snackbar = remember { SnackbarHostState() }
     OfferUndo(vm, snackbar)
@@ -381,14 +391,14 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
     }
 
-    addAccount?.let { login ->
+    addAccount?.let { twitch ->
         NavigationBackHandler(
             state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
             onBackCompleted = { addAccount = null },
         )
-        LoginWebView(login.url, Modifier.fillMaxSize().safeDrawingPadding(), signedOut = login.signedOut) { redirect ->
+        LoginWebView(twitch.url, Modifier.fillMaxSize().safeDrawingPadding(), signedOut = twitch.signedOut) { redirect ->
             scope.launch {
-                val result = vm.handleRedirect(redirect, login.url) ?: return@launch
+                val result = login.handleRedirect(redirect, twitch.url) ?: return@launch
                 addAccount = null
                 addFailed = result.exceptionOrNull()?.let { it.message ?: it.toString() }
             }
@@ -397,7 +407,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     if (addWithToken) {
-        TokenLoginScreen(vm, onBack = { addWithToken = false }, onLoggedIn = { addWithToken = false })
+        TokenLoginScreen(login, onBack = { addWithToken = false }, onLoggedIn = { addWithToken = false })
         return
     }
 
@@ -449,19 +459,20 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
             // Full screen with its own bars, so as much of the log as possible fits.
             if (currentSub == SettingsSubPage.Log) {
-                LogScreen(vm, onBack = goBack)
+                LogScreen(settingsVm.device, auth, vm.channels.collectAsStateWithLifecycle().value.size, onBack = goBack)
                 return@AnimatedContent
             }
             if (currentRule != null) {
+                val filters = filtersViewModel(tell)
                 // Looked up once; the editor keeps its own copy from then on.
-                val editing = remember(currentRule) { vm.rules.value.find { it.id == currentRule } }
+                val editing = remember(currentRule) { filters.rules.value.find { it.id == currentRule } }
                 RuleEditorPage(
                     rule = editing,
-                    savedRules = vm.rules.collectAsStateWithLifecycle().value,
-                    mentions = remember(vm.ownLogin, settings.mentionKeywords) { MentionMatcher(vm.ownLogin, settings.mentionKeywords) },
-                    loadedMessages = vm::messagesToTryRulesOn,
+                    savedRules = filters.rules.collectAsStateWithLifecycle().value,
+                    mentions = remember(filters.ownLogin, settings.mentionKeywords) { MentionMatcher(filters.ownLogin, settings.mentionKeywords) },
+                    loadedMessages = filters::messagesToTryRulesOn,
                     onSave = {
-                        vm.saveRule(it)
+                        filters.saveRule(it)
                         goBack()
                     },
                     onBack = goBack,
@@ -503,7 +514,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     actions = {
                         when {
                             home -> AccountAction(auth, vm.imageLoader) { page = SettingsPage.Account }
-                            currentSub == SettingsSubPage.RecentUploads -> RecentUploadsKeptAction(settings, vm)
+                            currentSub == SettingsSubPage.RecentUploads -> RecentUploadsKeptAction(settings, uploadsViewModel(tell))
                         }
                     },
                     snackbar = snackbar,
@@ -511,7 +522,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ) {
                     CompositionLocalProvider(LocalSettingsTarget provides target.takeIf { currentSub == searchSubPage }) {
                         when (currentSub) {
-                            SettingsSubPage.BlockedUsers -> BlockedUsersPage(vm)
+                            SettingsSubPage.BlockedUsers -> BlockedUsersPage(filtersViewModel(tell))
                             SettingsSubPage.MentionKeywords -> KeywordsPage(
                                 words = settings.mentionKeywords,
                                 emptyText = R.string.keywords_none,
@@ -529,15 +540,15 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 onRemove = settingsVm::removeMuteKeyword,
                             )
                             SettingsSubPage.ImageHosts -> ImageHostsPage(settings.imageHosts, settingsVm)
-                            SettingsSubPage.ImageUploader -> ImageUploaderPage(settings, settingsVm, vm)
-                            SettingsSubPage.RecentUploads -> RecentUploadsPage(vm)
-                            SettingsSubPage.HiddenEmotes -> HiddenEmotesPage(vm)
-                            SettingsSubPage.ProviderTwitch -> ProviderPage(Provider.Twitch, settings, settingsVm, vm)
-                            SettingsSubPage.ProviderSevenTv -> ProviderPage(Provider.SevenTv, settings, settingsVm, vm)
-                            SettingsSubPage.ProviderBttv -> ProviderPage(Provider.Bttv, settings, settingsVm, vm)
-                            SettingsSubPage.ProviderFfz -> ProviderPage(Provider.Ffz, settings, settingsVm, vm)
-                            SettingsSubPage.ProviderChatterino -> ProviderPage(Provider.Chatterino, settings, settingsVm, vm)
-                            SettingsSubPage.ProviderChatter -> ProviderPage(Provider.Chatter, settings, settingsVm, vm)
+                            SettingsSubPage.ImageUploader -> ImageUploaderPage(settings, settingsVm, uploadsViewModel(tell))
+                            SettingsSubPage.RecentUploads -> RecentUploadsPage(uploadsViewModel(tell))
+                            SettingsSubPage.HiddenEmotes -> HiddenEmotesPage(hiddenListsViewModel(tell))
+                            SettingsSubPage.ProviderTwitch -> ProviderPage(Provider.Twitch, settings, settingsVm, hiddenListsViewModel(tell), vm)
+                            SettingsSubPage.ProviderSevenTv -> ProviderPage(Provider.SevenTv, settings, settingsVm, hiddenListsViewModel(tell), vm)
+                            SettingsSubPage.ProviderBttv -> ProviderPage(Provider.Bttv, settings, settingsVm, hiddenListsViewModel(tell), vm)
+                            SettingsSubPage.ProviderFfz -> ProviderPage(Provider.Ffz, settings, settingsVm, hiddenListsViewModel(tell), vm)
+                            SettingsSubPage.ProviderChatterino -> ProviderPage(Provider.Chatterino, settings, settingsVm, hiddenListsViewModel(tell), vm)
+                            SettingsSubPage.ProviderChatter -> ProviderPage(Provider.Chatter, settings, settingsVm, hiddenListsViewModel(tell), vm)
                             SettingsSubPage.PostsX -> PostSitePage(PostSite.X, settings, settingsVm)
                             SettingsSubPage.PostsBluesky -> PostSitePage(PostSite.Bluesky, settings, settingsVm)
                             SettingsSubPage.PostsYouTube -> PostSitePage(PostSite.YouTube, settings, settingsVm)
@@ -548,10 +559,10 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             SettingsSubPage.AppIcons -> AppIconsPage(settings, settingsVm)
                             SettingsSubPage.MentionChannels -> MentionChannelsPage(vm)
                             SettingsSubPage.LiveChannels -> LiveChannelsPage(vm)
-                            SettingsSubPage.Rules -> RulesPage(vm) { rule = it?.id ?: NEW_RULE }
+                            SettingsSubPage.Rules -> RulesPage(filtersViewModel(tell)) { rule = it?.id ?: NEW_RULE }
                             SettingsSubPage.Credits -> CreditsPage()
-                            SettingsSubPage.DebugStats -> DebugStatsPage(vm)
-                            SettingsSubPage.Crashes -> CrashesPage(vm)
+                            SettingsSubPage.DebugStats -> DebugStatsPage(developerViewModel())
+                            SettingsSubPage.Crashes -> CrashesPage(crashesViewModel(), settingsVm.device)
                             // Shown above, outside this scaffold.
                             SettingsSubPage.Log -> Unit
                             SettingsSubPage.Changelog -> {
@@ -582,28 +593,28 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 }
                                 SettingsPage.Appearance -> AppearancePage(settings, settingsVm) { subPage = it }
                                 SettingsPage.Messages -> MessagesPage(settings, settingsVm) { subPage = it }
-                                SettingsPage.Media -> MediaPage(settings, settingsVm, vm) { subPage = it }
+                                SettingsPage.Media -> MediaPage(settings, settingsVm, uploadsViewModel(tell)) { subPage = it }
                                 SettingsPage.Posts -> PostsPage(settings, settingsVm) { subPage = it }
                                 SettingsPage.Browser -> BrowserPage(settings, settingsVm)
                                 SettingsPage.Typing -> TypingPage(settings, settingsVm) { subPage = it }
-                                SettingsPage.Emotes -> EmotesPage(settings, settingsVm, vm) { subPage = it }
-                                SettingsPage.Filters -> FiltersPage(settings, settingsVm, vm) { subPage = it }
+                                SettingsPage.Emotes -> EmotesPage(settings, settingsVm, hiddenListsViewModel(tell)) { subPage = it }
+                                SettingsPage.Filters -> FiltersPage(settings, settingsVm, filtersViewModel(tell)) { subPage = it }
                                 SettingsPage.Notifications -> NotificationsPage(settings, settingsVm, vm) { subPage = it }
                                 SettingsPage.Channels -> ChannelsPage(settings, settingsVm, vm)
-                                SettingsPage.Stats -> StatsPage(vm) { page = SettingsPage.Channels }
-                                SettingsPage.Storage -> StoragePage(settings, settingsVm, vm)
-                                SettingsPage.Backup -> BackupPage(vm)
+                                SettingsPage.Stats -> StatsPage(statsViewModel(), vm::openRecap) { page = SettingsPage.Channels }
+                                SettingsPage.Storage -> StoragePage(settings, settingsVm, storageViewModel())
+                                SettingsPage.Backup -> BackupPage(backupViewModel())
                                 SettingsPage.Account -> AccountPage(
-                                    vm,
-                                    onAddAccount = { addAccount = TwitchLogin(vm.addAccountUrl(), signedOut = true) },
+                                    accounts,
+                                    onAddAccount = { addAccount = TwitchLogin(login.addAccountUrl(), signedOut = true) },
                                     onAddAccountWithToken = { addWithToken = true },
                                     // Same account: Twitch's session can stay, it only asks to grant the rest.
-                                    onReauthorize = { addAccount = TwitchLogin(vm.reauthorizeUrl(), signedOut = false) },
+                                    onReauthorize = { addAccount = TwitchLogin(login.reauthorizeUrl(), signedOut = false) },
                                 )
                                 SettingsPage.Beta -> BetaPage(settings, settingsVm)
-                                SettingsPage.Support -> SupportPage(vm)
-                                SettingsPage.About -> AboutPage(settings, settingsVm, vm) { subPage = it }
-                                SettingsPage.Developer -> DeveloperPage(vm) { subPage = it }
+                                SettingsPage.Support -> SupportPage(vm.ownTwitchId, vm.ownLogin)
+                                SettingsPage.About -> AboutPage(settings, settingsVm, crashesViewModel()) { subPage = it }
+                                SettingsPage.Developer -> DeveloperPage(developerViewModel(), vm::openRecap) { subPage = it }
                             }
                         }
                     }

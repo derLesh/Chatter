@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui
 
-import android.net.Uri
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -75,22 +74,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.launch
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.theme.readableNameColor
-import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** Login through Twitch's page in a WebView; the token comes from the redirect. */
 @Composable
-fun LoginScreen(vm: MainViewModel) {
+internal fun LoginScreen(vm: LoginViewModel, linked: LinkedLoginOffer) {
     var webLoginUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var webError by remember { mutableStateOf<String?>(null) }
     var tokenLogin by rememberSaveable { mutableStateOf(false) }
     // A login from the website replaces the pasted one.
-    val linkedLogin by vm.linkedLogin.state.collectAsStateWithLifecycle()
+    val linkedLogin by linked.state.collectAsStateWithLifecycle()
     LaunchedEffect(linkedLogin != null) { if (linkedLogin != null) tokenLogin = false }
     val sessionExpired by vm.sessionExpired.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()

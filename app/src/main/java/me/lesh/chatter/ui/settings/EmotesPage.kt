@@ -45,15 +45,11 @@ import me.lesh.chatter.ui.chat.badgeBackground
 import me.lesh.chatter.ui.chat.badgeKindName
 import me.lesh.chatter.ui.chat.badgePicture
 import me.lesh.chatter.ui.chat.isWellKnownBadge
-import me.lesh.chatter.ui.hideBadge
-import me.lesh.chatter.ui.knownBadgeKinds
 import me.lesh.chatter.ui.logInAgain
-import me.lesh.chatter.ui.showBadge
-import me.lesh.chatter.ui.showEmote
 
 /** Emotes and badges in one place: one entry per provider, each opening its own page, and what holds for all of them. */
 @Composable
-internal fun EmotesPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun EmotesPage(settings: Settings, vm: SettingsViewModel, lists: HiddenListsViewModel, open: (SettingsSubPage) -> Unit) {
     SettingsGroup(R.string.settings_group_emotes) {
         item(R.string.settings_emotes_enabled) { SwitchItem(R.string.settings_emotes_enabled, settings.emotesEnabled, vm::setEmotesEnabled, R.string.settings_emotes_new_messages_hint) }
         item(R.string.settings_emote_size) {
@@ -68,7 +64,7 @@ internal fun EmotesPage(settings: Settings, vm: SettingsViewModel, main: MainVie
         }
         item(R.string.settings_zero_width) { SwitchItem(R.string.settings_zero_width, settings.zeroWidthEmotes, vm::setZeroWidthEmotes, R.string.settings_zero_width_hint) }
         item(R.string.settings_hidden_emotes) {
-            val hidden by main.hiddenEmotes.collectAsStateWithLifecycle()
+            val hidden by lists.hiddenEmotes.collectAsStateWithLifecycle()
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_hidden_emotes)) },
                 supportingContent = {
@@ -83,7 +79,7 @@ internal fun EmotesPage(settings: Settings, vm: SettingsViewModel, main: MainVie
             )
         }
     }
-    val hiddenBadges by main.hiddenBadges.collectAsStateWithLifecycle()
+    val hiddenBadges by lists.hiddenBadges.collectAsStateWithLifecycle()
     SettingsGroup(R.string.settings_providers) {
         Provider.entries.forEach { provider ->
             item(provider.title) {
@@ -136,7 +132,7 @@ private fun providerSummary(provider: Provider, settings: Settings): Int {
 
 /** One provider: whether its emotes and badges show, which of its badges do, and for 7TV what else it brings. */
 @Composable
-internal fun ProviderPage(provider: Provider, settings: Settings, vm: SettingsViewModel, main: MainViewModel) {
+internal fun ProviderPage(provider: Provider, settings: Settings, vm: SettingsViewModel, lists: HiddenListsViewModel, main: MainViewModel) {
     SettingsGroup(R.string.settings_group_provider_content) {
         provider.emotes?.let { emotes ->
             item(R.string.settings_provider_emotes) {
@@ -175,7 +171,7 @@ internal fun ProviderPage(provider: Provider, settings: Settings, vm: SettingsVi
         SevenTvAccountGroup(main)
         SevenTvExtras(settings, vm, main)
     }
-    provider.badges?.takeIf { it in settings.badgeProviders }?.let { IndividualBadges(main, it, searchable = provider == Provider.Twitch) }
+    provider.badges?.takeIf { it in settings.badgeProviders }?.let { IndividualBadges(lists, it, searchable = provider == Provider.Twitch) }
 }
 
 /** Signing in to edit emotes does not depend on showing link previews. */
@@ -268,7 +264,7 @@ private fun SevenTvExtras(settings: Settings, vm: SettingsViewModel, main: MainV
  * ones show, so a badge hidden by holding it in chat can be shown again.
  */
 @Composable
-private fun IndividualBadges(vm: MainViewModel, provider: BadgeProvider, searchable: Boolean) {
+private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, searchable: Boolean) {
     val hidden by vm.hiddenBadges.collectAsStateWithLifecycle()
     val hiddenKinds by vm.hiddenBadgeKinds.collectAsStateWithLifecycle()
     // Read once, and sorted only by what was hidden on opening: a switch must not move its row.
@@ -355,7 +351,7 @@ private class BadgeKindRow(
 
 /** The emotes the user hid, each with where it is hidden and a button to show it again. */
 @Composable
-internal fun HiddenEmotesPage(vm: MainViewModel) {
+internal fun HiddenEmotesPage(vm: HiddenListsViewModel) {
     val hidden by vm.hiddenEmotes.collectAsStateWithLifecycle()
     SettingsGroup {
         if (hidden.isEmpty()) {

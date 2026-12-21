@@ -50,7 +50,6 @@ import me.lesh.chatter.crash.CrashIssue
 import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.util.shownVersion
 import java.text.DateFormat
@@ -61,14 +60,14 @@ import java.util.Date
  * so the second row lets them tell us, with the Twitch id filled in.
  */
 @Composable
-internal fun SupportPage(vm: MainViewModel) {
+internal fun SupportPage(ownTwitchId: String?, ownLogin: String) {
     SettingsGroup {
         item { LinkItem(R.string.settings_sponsor, R.string.settings_sponsor_summary, SPONSOR_URL) }
         item {
             LinkItem(
                 stringResource(R.string.settings_sponsor_claim),
                 stringResource(R.string.settings_sponsor_claim_summary),
-                claimUrl(vm.ownTwitchId, vm.ownLogin),
+                claimUrl(ownTwitchId, ownLogin),
             )
         }
     }
@@ -113,14 +112,14 @@ private fun ReportIssueItem(reportIssue: () -> Unit) {
  * sheet whether to put it into the form. Shows that sheet itself.
  */
 @Composable
-private fun rememberReportIssue(vm: MainViewModel): () -> Unit {
+private fun rememberReportIssue(device: DeviceInfo, lastCrash: suspend () -> Crash?): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val reportCrash = rememberCrashReport(vm.device)
+    val reportCrash = rememberCrashReport(device)
     var crash by remember { mutableStateOf<Crash?>(null) }
     // Off, so a report about something else does not send a crash nobody looked at.
     var withCrash by remember { mutableStateOf(false) }
-    val open = { context.startActivity(Intent(Intent.ACTION_VIEW, bugReportUrl(vm.device).toUri())) }
+    val open = { context.startActivity(Intent(Intent.ACTION_VIEW, bugReportUrl(device).toUri())) }
     crash?.let { last ->
         FormSheet(
             title = stringResource(R.string.settings_report_issue),
@@ -153,7 +152,7 @@ private fun rememberReportIssue(vm: MainViewModel): () -> Unit {
     }
     return {
         scope.launch {
-            val last = vm.crashReports.last()
+            val last = lastCrash()
             if (last == null) {
                 open()
             } else {
@@ -181,8 +180,8 @@ internal fun bugReportUrl(device: DeviceInfo, logs: String? = null, crash: Crash
         .toString()
 
 @Composable
-internal fun AboutPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel, open: (SettingsSubPage) -> Unit) {
-    val reportIssue = rememberReportIssue(main)
+internal fun AboutPage(settings: Settings, vm: SettingsViewModel, crashes: CrashesViewModel, open: (SettingsSubPage) -> Unit) {
+    val reportIssue = rememberReportIssue(vm.device, crashes::last)
     // The wordmark already shows the name, so no heading below.
     EnterInOrder {
         Column(

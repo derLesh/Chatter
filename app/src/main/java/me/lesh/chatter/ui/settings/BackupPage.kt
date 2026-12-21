@@ -18,24 +18,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.BackupCheck
 import me.lesh.chatter.settings.BackupPart
 import me.lesh.chatter.settings.CheckedBackup
 import me.lesh.chatter.settings.RestoreState
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SheetText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Exporting the configuration to a file and importing it, in Chatter's own format. */
 @Composable
-internal fun BackupPage(vm: MainViewModel) {
+internal fun BackupPage(vm: BackupViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<Int?>(null) }
@@ -53,7 +52,7 @@ internal fun BackupPage(vm: MainViewModel) {
         val checked = exported
         exported = null
         if (uri == null) return@rememberLauncherForActivityResult
-        val bytes = checked ?: vm.exportBackup().toByteArray()
+        val bytes = checked ?: vm.export().toByteArray()
         if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
             status = R.string.backup_too_large
         } else {
@@ -64,7 +63,7 @@ internal fun BackupPage(vm: MainViewModel) {
                             ?: error("no output stream")
                     }.fold({ R.string.backup_exported }, { R.string.backup_save_failed })
                 }
-                if (status == R.string.backup_exported) vm.markBackupSaved()
+                if (status == R.string.backup_exported) vm.markSaved()
             }
         }
     }
@@ -82,7 +81,7 @@ internal fun BackupPage(vm: MainViewModel) {
                     return@launch
                 }
                 // Nothing is written until the user has seen the changes.
-                pending = vm.readBackup(text)
+                pending = vm.read(text)
                 if (pending == null) status = R.string.backup_invalid
             }
         }
@@ -97,7 +96,7 @@ internal fun BackupPage(vm: MainViewModel) {
             confirmLabel = stringResource(R.string.backup_restore),
             onConfirm = {
                 status = null
-                vm.restoreBackup(backup)
+                vm.restore(backup)
             },
             onDismiss = { pending = null },
         ) {
@@ -144,7 +143,7 @@ internal fun BackupPage(vm: MainViewModel) {
         restoring = restoring == RestoreState.Running,
         onSave = {
             vm.dismissRestoreResult()
-            val bytes = vm.exportBackup().toByteArray()
+            val bytes = vm.export().toByteArray()
             if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
                 status = R.string.backup_too_large
             } else {

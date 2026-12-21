@@ -52,7 +52,6 @@ import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.UploaderIcon
 import me.lesh.chatter.upload.CustomUploader
@@ -65,9 +64,9 @@ import me.lesh.chatter.upload.UploadTarget
 import java.text.NumberFormat
 
 /** Upload destination, privacy and recent pictures. */
-internal fun GroupScope.sendingPictures(settings: Settings, vm: SettingsViewModel, main: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun GroupScope.sendingPictures(settings: Settings, vm: SettingsViewModel, uploads: UploadsViewModel, open: (SettingsSubPage) -> Unit) {
     item(R.string.settings_uploader) {
-        val setup by main.uploaderSetup.collectAsStateWithLifecycle()
+        val setup by uploads.setup.collectAsStateWithLifecycle()
         val chosen = setup.target(settings.uploader) ?: setup.targets.firstOrNull()
         ListItem(
             leadingContent = { Leading { UploaderIcon(chosen, 32.dp) } },
@@ -79,14 +78,14 @@ internal fun GroupScope.sendingPictures(settings: Settings, vm: SettingsViewMode
         )
     }
     item(R.string.settings_recent_uploads) {
-        val uploads by main.recentUploads.collectAsStateWithLifecycle()
+        val recent by uploads.recent.collectAsStateWithLifecycle()
         ListItem(
-            leadingContent = if (uploads.isEmpty()) null else ({ Leading { PreviewStack(uploads.take(3), main) } }),
+            leadingContent = if (recent.isEmpty()) null else ({ Leading { PreviewStack(recent.take(3), uploads) } }),
             headlineContent = { Text(stringResource(R.string.settings_recent_uploads)) },
             supportingContent = {
                 Text(
-                    if (uploads.isEmpty()) stringResource(R.string.settings_recent_uploads_none)
-                    else pluralStringResource(R.plurals.settings_recent_uploads_count, uploads.size, uploads.size),
+                    if (recent.isEmpty()) stringResource(R.string.settings_recent_uploads_none)
+                    else pluralStringResource(R.plurals.settings_recent_uploads_count, recent.size, recent.size),
                 )
             },
             trailingContent = { NavChevron() },
@@ -107,16 +106,16 @@ private fun Leading(content: @Composable () -> Unit) {
 
 /** The newest previews, laid over each other. */
 @Composable
-private fun PreviewStack(uploads: List<RecentUpload>, vm: MainViewModel) {
+private fun PreviewStack(uploads: List<RecentUpload>, vm: UploadsViewModel) {
     Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
         uploads.forEach { Preview(it, vm, 28) }
     }
 }
 
 @Composable
-private fun Preview(upload: RecentUpload, vm: MainViewModel, sizeDp: Int) {
+private fun Preview(upload: RecentUpload, vm: UploadsViewModel, sizeDp: Int) {
     AsyncImage(
-        model = vm.uploadPreview(upload),
+        model = vm.preview(upload),
         contentDescription = null,
         imageLoader = vm.imageLoader,
         contentScale = ContentScale.Crop,
@@ -131,8 +130,8 @@ private fun Preview(upload: RecentUpload, vm: MainViewModel, sizeDp: Int) {
  * info button for what the site does with a picture and, where it takes one, its key.
  */
 @Composable
-internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel) {
-    val setup by main.uploaderSetup.collectAsStateWithLifecycle()
+internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, uploads: UploadsViewModel) {
+    val setup by uploads.setup.collectAsStateWithLifecycle()
     val chosen = (setup.target(settings.uploader) ?: setup.targets.firstOrNull())?.id
     var aboutPreset by rememberSaveable { mutableStateOf<PresetUploader?>(null) }
     // The id of the site being edited; "" for a new one.
@@ -180,18 +179,18 @@ internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, main: 
     }
 
     aboutPreset?.let { preset ->
-        PresetUploaderSheet(preset, setup.keys[preset.id].orEmpty(), onSave = { main.setUploaderKey(preset, it) }, onDismiss = { aboutPreset = null })
+        PresetUploaderSheet(preset, setup.keys[preset.id].orEmpty(), onSave = { uploads.setKey(preset, it) }, onDismiss = { aboutPreset = null })
     }
     editing?.let { id ->
         val existing = setup.custom.firstOrNull { it.id == id }
         CustomUploaderSheet(
             existing = existing,
             onSave = { host ->
-                val saved = CustomUploader(main.saveCustomUploader(existing?.id, host), host)
+                val saved = CustomUploader(uploads.saveCustom(existing?.id, host), host)
                 // A new site is what the user wants to try; an edited one keeps the choice as it was.
                 if (existing == null) UploadTarget.of(saved)?.let(vm::setUploader)
             },
-            onRemove = existing?.let { { main.removeCustomUploader(it.id) } },
+            onRemove = existing?.let { { uploads.removeCustom(it.id) } },
             onDismiss = { editing = null },
         )
     }
@@ -356,8 +355,8 @@ private const val ROWS_AT_ONCE = 50
  * asks first, as the oldest go with their links to delete them.
  */
 @Composable
-internal fun RecentUploadsKeptAction(settings: Settings, vm: MainViewModel) {
-    val uploads by vm.recentUploads.collectAsStateWithLifecycle()
+internal fun RecentUploadsKeptAction(settings: Settings, vm: UploadsViewModel) {
+    val uploads by vm.recent.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
     // A smaller number picked while more are kept, waiting for the user to confirm.
     var keepFewer by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -371,7 +370,7 @@ internal fun RecentUploadsKeptAction(settings: Settings, vm: MainViewModel) {
             value = settings.recentUploadsKept,
             options = UploadHistory.KEEP_OPTIONS,
             label = { stringResource(R.string.uploads_keep_last, NumberFormat.getIntegerInstance().format(it)) },
-            onPick = { if (it < uploads.size) keepFewer = it else vm.setRecentUploadsKept(it) },
+            onPick = { if (it < uploads.size) keepFewer = it else vm.setKept(it) },
             onDismiss = { choosing = false },
         )
     }
@@ -382,7 +381,7 @@ internal fun RecentUploadsKeptAction(settings: Settings, vm: MainViewModel) {
             text = stringResource(R.string.uploads_keep_fewer_text),
             confirmLabel = stringResource(R.string.uploads_keep_fewer_remove),
             destructive = true,
-            onConfirm = { vm.setRecentUploadsKept(count) },
+            onConfirm = { vm.setKept(count) },
             onDismiss = { keepFewer = null },
         )
     }
@@ -393,8 +392,8 @@ internal fun RecentUploadsKeptAction(settings: Settings, vm: MainViewModel) {
  * delete. A tap opens the picture in the browser.
  */
 @Composable
-internal fun RecentUploadsPage(vm: MainViewModel) {
-    val uploads by vm.recentUploads.collectAsStateWithLifecycle()
+internal fun RecentUploadsPage(vm: UploadsViewModel) {
+    val uploads by vm.recent.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -456,7 +455,7 @@ internal fun RecentUploadsPage(vm: MainViewModel) {
             destructive = true,
             onConfirm = {
                 if (deletion.inBrowser) open(deletion.url)
-                vm.deleteUpload(upload)
+                vm.delete(upload)
             },
             onDismiss = { deleting = null },
         ) {

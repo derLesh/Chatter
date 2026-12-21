@@ -30,17 +30,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.debug.DebugSection
-import me.lesh.chatter.ui.MainViewModel
 
 /** What the running app looks like from inside, refreshed while open. Only in debug builds. */
 @Composable
-internal fun DebugStatsPage(vm: MainViewModel) {
+internal fun DebugStatsPage(vm: DeveloperViewModel) {
     var sections by remember { mutableStateOf<List<DebugSection>>(emptyList()) }
     // Bumped to take a new snapshot at once, e.g. right after a garbage collection.
     var refreshes by remember { mutableIntStateOf(0) }
     LaunchedEffect(refreshes) {
         while (true) {
-            sections = vm.debugStats()
+            sections = vm.measure()
             delay(REFRESH_MS)
         }
     }

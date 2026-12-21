@@ -144,7 +144,7 @@ fun AppRoot(vm: MainViewModel) {
     }
     when (auth) {
         AuthState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-        AuthState.LoggedOut -> LoginScreen(vm)
+        AuthState.LoggedOut -> ScreenViewModels { LoginScreen(loginViewModel(), vm.linkedLogin) }
         is AuthState.LoggedIn, AuthState.Guest -> {
             // Blank while unknown, so neither the onboarding nor the chat flashes up for nothing.
             when (vm.onboardingSeen.collectAsStateWithLifecycle().value) {

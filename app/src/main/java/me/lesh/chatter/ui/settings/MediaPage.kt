@@ -30,12 +30,11 @@ import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ImageLinks
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 
 /** Images and GIFs in chat, and where uploaded pictures go. */
 @Composable
-internal fun MediaPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun MediaPage(settings: Settings, vm: SettingsViewModel, uploads: UploadsViewModel, open: (SettingsSubPage) -> Unit) {
     SettingsGroup(R.string.settings_group_show_pictures, note = R.string.settings_media_note) {
         item(R.string.settings_inline_images) {
             SwitchItem(R.string.settings_inline_images, settings.inlineImages, vm::setInlineImages)
@@ -62,7 +61,7 @@ internal fun MediaPage(settings: Settings, vm: SettingsViewModel, main: MainView
             SwitchItem(R.string.settings_show_gifs, settings.showGifs, vm::setShowGifs, R.string.settings_show_gifs_hint)
         }
     }
-    SettingsGroup(R.string.settings_group_send_pictures) { sendingPictures(settings, vm, main, open) }
+    SettingsGroup(R.string.settings_group_send_pictures) { sendingPictures(settings, vm, uploads, open) }
 }
 
 /**

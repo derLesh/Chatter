@@ -96,7 +96,7 @@ import java.io.IOException
  * shows above the login button before anything is saved. A token for another account adds it.
  */
 @Composable
-fun TokenLoginScreen(vm: MainViewModel, onBack: () -> Unit, onLoggedIn: () -> Unit = {}) {
+internal fun TokenLoginScreen(vm: LoginViewModel, onBack: () -> Unit, onLoggedIn: () -> Unit = {}) {
     // Not saveable: a token has no place in the saved state, which Android may write to disk.
     var text by remember { mutableStateOf("") }
     var scanned by remember { mutableStateOf(false) }

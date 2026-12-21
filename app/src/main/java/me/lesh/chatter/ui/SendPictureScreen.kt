@@ -94,7 +94,6 @@ import me.lesh.chatter.ui.pill.PillSurface
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.StatusPill
 import me.lesh.chatter.ui.pill.showPill
-import me.lesh.chatter.ui.settings.uploaderSetup
 import me.lesh.chatter.upload.UploadTarget
 
 /**

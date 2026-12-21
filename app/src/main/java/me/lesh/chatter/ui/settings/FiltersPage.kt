@@ -34,7 +34,6 @@ import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.chat.RuleEngine
 import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.searchChannels
 
@@ -64,9 +63,9 @@ internal fun WordLists(settings: Settings, open: (SettingsSubPage) -> Unit) {
 
 /** Word lists cover simple matches. Rules can also match a sender or a channel. */
 @Composable
-internal fun FiltersPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel, open: (SettingsSubPage) -> Unit) {
-    val blocked by main.blockedUsers.collectAsStateWithLifecycle()
-    val rules by main.rules.collectAsStateWithLifecycle()
+internal fun FiltersPage(settings: Settings, vm: SettingsViewModel, filters: FiltersViewModel, open: (SettingsSubPage) -> Unit) {
+    val blocked by filters.blockedUsers.collectAsStateWithLifecycle()
+    val rules by filters.rules.collectAsStateWithLifecycle()
     WordLists(settings, open)
     RulesAndBlockedUsers(rules.size, blocked.size, open)
     SettingsGroup(R.string.settings_group_mentions) {
@@ -107,7 +106,7 @@ internal fun RulesAndBlockedUsers(ruleCount: Int, blockedCount: Int, open: (Sett
  * The Twitch block list: everyone here is hidden until unblocked. Unblocking asks for confirmation.
  */
 @Composable
-internal fun BlockedUsersPage(vm: MainViewModel) {
+internal fun BlockedUsersPage(vm: FiltersViewModel) {
     val blocked by vm.blockedUsers.collectAsStateWithLifecycle()
     var unblockTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var showBlock by rememberSaveable { mutableStateOf(false) }
@@ -150,7 +149,7 @@ internal fun BlockedUsersPage(vm: MainViewModel) {
     }
     if (showBlock) {
         BlockUserSheet(
-            search = vm::searchChannels,
+            search = vm.searchChannels,
             alreadyBlocked = blocked.mapTo(HashSet()) { it.userLogin.lowercase() },
             imageLoader = vm.imageLoader,
             onBlock = vm.person::blockByLogin,
@@ -164,7 +163,7 @@ internal fun BlockedUsersPage(vm: MainViewModel) {
  * [edit] opens a rule in the editor, or a new one for null.
  */
 @Composable
-internal fun RulesPage(vm: MainViewModel, edit: (ChatRule?) -> Unit) {
+internal fun RulesPage(vm: FiltersViewModel, edit: (ChatRule?) -> Unit) {
     val rules by vm.rules.collectAsStateWithLifecycle()
     val scheme = MaterialTheme.colorScheme
 

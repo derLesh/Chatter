@@ -48,23 +48,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import me.lesh.chatter.R
 import me.lesh.chatter.stats.PersonCount
 import me.lesh.chatter.stats.Stats
-import me.lesh.chatter.ui.inbox.PersonAvatar
-import me.lesh.chatter.ui.theme.isAppInDarkTheme
-import me.lesh.chatter.ui.theme.readableNameColor
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.channels.ChannelAvatar
+import me.lesh.chatter.ui.inbox.PersonAvatar
 import me.lesh.chatter.ui.recap.Ink
 import me.lesh.chatter.ui.recap.Lime
 import me.lesh.chatter.ui.recap.Paper
 import me.lesh.chatter.ui.recap.Violet
+import me.lesh.chatter.ui.theme.isAppInDarkTheme
+import me.lesh.chatter.ui.theme.readableNameColor
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -77,7 +75,7 @@ import kotlin.math.sqrt
 
 /** The user's chat stats, counted on this device and never sent; can be reset at the bottom. */
 @Composable
-internal fun StatsPage(vm: MainViewModel, onChannels: () -> Unit) {
+internal fun StatsPage(vm: StatsViewModel, openRecap: (year: Int) -> Unit, onChannels: () -> Unit) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
@@ -90,7 +88,7 @@ internal fun StatsPage(vm: MainViewModel, onChannels: () -> Unit) {
     val recapYears = remember(stats.years) { stats.recapYears(today) }
 
     recapYears.forEach { year ->
-        EnterInOrder { RecapCard(year) { vm.openRecap(year) } }
+        EnterInOrder { RecapCard(year) { openRecap(year) } }
     }
     EnterInOrder {
         val streak = remember(stats.activeDays) { stats.streak() }
@@ -195,8 +193,9 @@ internal fun StatsPage(vm: MainViewModel, onChannels: () -> Unit) {
                             Text(
                                 stringResource(
                                     R.string.settings_stats_today_week,
-                                    formatNumber(backgroundToday[login] ?: 0), formatNumber(count),
-                                )
+                                    formatNumber(backgroundToday[login] ?: 0),
+                                    formatNumber(count),
+                                ),
                             )
                             if (busy) {
                                 Text(
@@ -236,7 +235,7 @@ internal fun StatsPage(vm: MainViewModel, onChannels: () -> Unit) {
             text = stringResource(R.string.settings_stats_reset_confirm),
             confirmLabel = stringResource(R.string.settings_stats_reset_action),
             destructive = true,
-            onConfirm = vm::resetStats,
+            onConfirm = vm::reset,
             onDismiss = { confirmReset = false },
         )
     }

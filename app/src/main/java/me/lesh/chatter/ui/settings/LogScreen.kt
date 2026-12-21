@@ -27,10 +27,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,15 +42,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -100,7 +98,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -110,11 +107,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.DeviceReport
 import me.lesh.chatter.debug.LogReport
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
@@ -132,10 +129,10 @@ import java.util.Locale
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LogScreen(vm: MainViewModel, onBack: () -> Unit) {
+internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val live = rememberLiveLog()
-    val device = rememberDevice(vm)
+    val device = rememberDevice(account, channels)
 
     val today = remember { LocalDate.now() }
     val startOfToday = remember(today) { today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }
@@ -160,7 +157,7 @@ internal fun LogScreen(vm: MainViewModel, onBack: () -> Unit) {
     var confirmFullReport by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    val sharing = rememberLogSharing(vm, device, snackbar)
+    val sharing = rememberLogSharing(app, device, snackbar)
     val levels = levelNames.mapNotNull { name -> AppLog.Level.entries.firstOrNull { it.name == name } }.toSet()
     // Oldest first, as a report and a file read.
     val dayLog = { entries.asReversed() }
@@ -448,10 +445,8 @@ private fun rememberLiveLog(): List<AppLog.Entry> {
 }
 
 @Composable
-private fun rememberDevice(vm: MainViewModel): List<Pair<String, String>> {
+private fun rememberDevice(account: AuthState, channels: Int): List<Pair<String, String>> {
     val context = LocalContext.current
-    val auth by vm.authState.collectAsStateWithLifecycle()
-    val channels by vm.channels.collectAsStateWithLifecycle()
     // "Running for" would stand still otherwise.
     var minutes by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
@@ -460,7 +455,7 @@ private fun rememberDevice(vm: MainViewModel): List<Pair<String, String>> {
             minutes++
         }
     }
-    return remember(auth, channels.size, minutes) { DeviceReport.lines(context, accountKind(auth), channels.size) }
+    return remember(account, channels, minutes) { DeviceReport.lines(context, accountKind(account), channels) }
 }
 
 /** Report, copy and save the lines given, oldest first, with the private or the full log. */
@@ -471,7 +466,7 @@ private class LogSharing(
 )
 
 @Composable
-private fun rememberLogSharing(vm: MainViewModel, device: List<Pair<String, String>>, snackbar: SnackbarHostState): LogSharing {
+private fun rememberLogSharing(app: DeviceInfo, device: List<Pair<String, String>>, snackbar: SnackbarHostState): LogSharing {
     val context = LocalContext.current
     val resources = LocalResources.current
     val clipboard = LocalClipboard.current
@@ -510,7 +505,7 @@ private fun rememberLogSharing(vm: MainViewModel, device: List<Pair<String, Stri
                         toast(context, R.string.debug_log_report_clipboard)
                     }
                 }
-                context.startActivity(Intent(Intent.ACTION_VIEW, bugReportUrl(vm.device, logs.text).toUri()))
+                context.startActivity(Intent(Intent.ACTION_VIEW, bugReportUrl(app, logs.text).toUri()))
             }
         },
         copy = { entries, full -> copy(LogReport.text(device, entries, full)) },

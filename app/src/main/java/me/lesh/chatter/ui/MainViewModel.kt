@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.lesh.chatter.AppContainer
-import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.ai.ModelFailure
 import me.lesh.chatter.ai.ModelTrouble
@@ -46,11 +45,9 @@ import me.lesh.chatter.chat.SearchHit
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.SlowWait
-import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.irc.awaitConnected
 import me.lesh.chatter.settings.SettingsRepository
-import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.channels.ChannelPageController
 import me.lesh.chatter.ui.chat.PlannedTime
@@ -59,12 +56,12 @@ import me.lesh.chatter.ui.chat.canAnswer
 import me.lesh.chatter.ui.inbox.InboxNavigation
 import me.lesh.chatter.ui.inbox.WhisperDrafts
 import me.lesh.chatter.ui.pill.PillTone
-import me.lesh.chatter.ui.settings.CrashReports
+import me.lesh.chatter.ui.settings.CrashOffer
 import me.lesh.chatter.upload.Picture
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
+import me.lesh.chatter.upload.UploaderSetup
 import me.lesh.chatter.util.Autocomplete
-import me.lesh.chatter.util.shownVersion
 import java.io.IOException
 import java.util.Locale
 
@@ -113,18 +110,11 @@ class MainViewModel(
 ) : ViewModel() {
     val authState = c.auth.state
 
-    /**
-     * Whether the last login ended without the user logging out, so the login screen can say why.
-     */
-    val sessionExpired = c.auth.sessionExpired
-
     /** The user's Twitch id, for the supporter claim; GitHub Sponsors does not know it. */
     val ownTwitchId: String? get() = c.auth.account?.userId
     val ownLogin: String get() = c.auth.account?.login.orEmpty()
     val ownDisplayName: String get() = c.auth.account?.let { it.displayName.ifEmpty { it.login } }.orEmpty()
 
-    /** All logged-in accounts, for the account switcher. */
-    val accounts = c.auth.accounts
     /** Accounts whose login ended on its own; they can be logged in again or removed. */
     val endedLogins = c.auth.ended
     val channels = c.channels.channels
@@ -221,18 +211,15 @@ class MainViewModel(
     /** Name and picture of every Shared Chat partner seen so far, by channel id. */
     val chatPartners = c.chat.sharedChats.partners
     val emoteVersion = c.emotes.version
-    val blockedUsers = c.blocked.blocked
     val blockedLogins = c.blocked.logins
     val nicknames = c.nicknames.nicknames
     val notes = c.notes.notes
     val savedMessages = c.saved.messages
     val snippets = c.saved.snippets
     val hiddenEmotes = c.hiddenEmotes.hidden
-    val hiddenBadges = c.hiddenBadges.hidden
     val hiddenBadgeKinds = c.hiddenBadges.hiddenKinds
     /** Reward titles by reward id, in the user's own channel. */
     val rewardNames = c.chat.rewards.names
-    val rules = c.rules.rules
 
     /** Profile pictures by lower-case login; see [requestPictures]. */
     val userPictures = c.userPictures.urls
@@ -245,12 +232,6 @@ class MainViewModel(
     /** The inbox button's badge: mentions and whispers together. */
     val inboxUnread: StateFlow<Int> = combine(c.inbox.unreadCount, c.whisperInbox.unreadCount) { m, w -> m + w }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
-    /**
-     * Computed only while the stats page is open; otherwise counting stays two additions per
-     * message.
-     */
-    val stats: StateFlow<Stats> = c.stats.live()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), c.stats.stats.value)
     val releases = c.changelog.releases
 
     /** The year whose look back is open over everything else; null while none is. */
@@ -267,7 +248,7 @@ class MainViewModel(
         openRecap.value = null
     }
 
-    /** What was counted in [year] so far, straight from the counter rather than [stats]. */
+    /** What was counted in [year] so far, straight from the counter. */
     fun yearStats(year: Int): YearStats = c.stats.stats.value.year(year)
 
     /**
@@ -280,12 +261,6 @@ class MainViewModel(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun hideRecapCard(year: Int) = saveSetting { setRecapHiddenYear(year) }
-
-    /** Null until read, so a mark that is gone does not flash up. */
-    val openedNewCategories: StateFlow<Set<String>?> = c.settings.openedNewCategories
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    fun markNewCategoryOpened(name: String) = saveSetting { addOpenedNewCategory(name) }
 
     /** Every mention as it arrives, for feedback while the chat screen is open. */
     val mentions = c.chat.allMentions
@@ -808,12 +783,6 @@ class MainViewModel(
     fun roleBadge(channel: String, role: ChatRole): Badge? =
         role.badgeTag?.let { c.badges.resolve(c.chat.rooms.id(channel), it, userId = null).firstOrNull() }
 
-    // ---- Backup ------------------------------------------------------------------------------
-
-    /** In epoch milliseconds, 0 if there was none; null until read. */
-    val lastBackupAt: StateFlow<Long?> = c.settings.lastBackupAt
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
     // ---- Inbox ---------------------------------------------------------------------------------
 
     /** Reads the mentions of the channels on screen, as opening them does. */
@@ -913,10 +882,7 @@ class MainViewModel(
 
     // ---- Bug reports -------------------------------------------------------------------------
 
-    internal val crashReports = CrashReports(viewModelScope, c.crashLog, c.earlierExitsRead)
-
-    /** App and device details for bug reports. */
-    val device: DeviceInfo = DeviceInfo.current(shownVersion, BuildConfig.VERSION_CODE)
+    internal val crashOffer = CrashOffer(viewModelScope, c.crashLog, c.earlierExitsRead)
 
     // ---- Login ---------------------------------------------------------------------------------
 
@@ -943,6 +909,9 @@ class MainViewModel(
 
     fun dismissBackgroundStop() = c.backgroundHealth.dismiss()
 
+    /** The sites pictures can be sent to. */
+    val uploaderSetup: StateFlow<UploaderSetup> = c.uploaders.setup
+
     /** The site [id], or the one from the settings; waits until both are read after a start. */
     internal suspend fun uploaderOrDefault(id: String?): UploadTarget? =
         c.uploaders.stored().targetOrDefault(id, c.settings.stored().uploader)
@@ -963,27 +932,12 @@ class MainViewModel(
         requestedSettingsPage.value = SettingsSubPage.ImageUploader
     }
 
-    suspend fun storageReport() = c.storage.measure()
-
-    suspend fun clearCache() = c.storage.clearCache()
-
-    fun resetStats() {
-        viewModelScope.launch { c.stats.reset() }
-    }
-
     /** The update notes were seen and should not come back. */
     fun markChangelogRead() = c.changelog.markRead()
 
     fun markNotificationIntroSeen() = saveSetting { setNotificationIntroSeen() }
 
     fun finishOnboarding() = saveSetting { setOnboardingSeen(true) }
-
-    /** For the developer page: the onboarding comes up again as on a fresh install. */
-    fun showOnboardingAgain() = saveSetting { setOnboardingSeen(false) }
-
-    suspend fun debugStats() = c.debugStats.snapshot()
-
-    suspend fun collectGarbage() = c.debugStats.collectGarbage()
 
     /** A newer GitHub release, for the GitHub APK; null otherwise. */
     val availableUpdate = c.updates.available

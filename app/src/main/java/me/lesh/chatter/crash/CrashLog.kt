@@ -72,7 +72,7 @@ class Crash(val at: Long, val text: String) {
  * after the log itself has moved on. Nothing is sent anywhere; the user posts it, as the privacy
  * policy says.
  */
-class CrashLog(private val dir: File, private val device: DeviceInfo) {
+class CrashLog(private val dir: File, val device: DeviceInfo) {
     /**
      * Records every uncaught exception, then passes it to the previous handler (Android's), which
      * ends the process.
