@@ -36,9 +36,7 @@ import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
-import me.lesh.chatter.ui.blockByLogin
 import me.lesh.chatter.ui.searchChannels
-import me.lesh.chatter.ui.unblock
 
 @Composable
 internal fun WordLists(settings: Settings, open: (SettingsSubPage) -> Unit) {
@@ -94,7 +92,7 @@ internal fun RulesAndBlockedUsers(ruleCount: Int, blockedCount: Int, open: (Sett
                 supportingContent = {
                     Text(
                         if (blockedCount == 0) stringResource(R.string.settings_blocked_none)
-                        else pluralStringResource(R.plurals.settings_blocked_count, blockedCount, blockedCount)
+                        else pluralStringResource(R.plurals.settings_blocked_count, blockedCount, blockedCount),
                     )
                 },
                 trailingContent = { NavChevron() },
@@ -146,7 +144,7 @@ internal fun BlockedUsersPage(vm: MainViewModel) {
     blocked.firstOrNull { it.userId == unblockTargetId }?.let { user ->
         ConfirmUnblockSheet(
             name = user.displayName.ifEmpty { user.userLogin },
-            onConfirm = { vm.unblock(user) },
+            onConfirm = { vm.person.unblock(user) },
             onDismiss = { unblockTargetId = null },
         )
     }
@@ -155,7 +153,7 @@ internal fun BlockedUsersPage(vm: MainViewModel) {
             search = vm::searchChannels,
             alreadyBlocked = blocked.mapTo(HashSet()) { it.userLogin.lowercase() },
             imageLoader = vm.imageLoader,
-            onBlock = vm::blockByLogin,
+            onBlock = vm.person::blockByLogin,
             onDismiss = { showBlock = false },
         )
     }
@@ -231,7 +229,7 @@ private fun ruleSummary(rule: ChatRule): String {
             RuleTarget.Message -> R.string.rule_target_message
             RuleTarget.Author -> R.string.rule_target_author
             RuleTarget.Any -> R.string.rule_target_any
-        }
+        },
     )
     val action = stringResource(
         when (rule.action) {
@@ -240,7 +238,7 @@ private fun ruleSummary(rule: ChatRule): String {
             RuleAction.Hide -> R.string.rule_action_hide
             RuleAction.Silence -> R.string.rule_action_silence
             RuleAction.Unmention -> R.string.rule_action_unmention
-        }
+        },
     )
     return listOfNotNull(target, action, rule.channel?.let { "#$it" }).joinToString(" · ")
 }

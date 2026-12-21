@@ -106,13 +106,13 @@ fun ChatSheets(
             style = if (settings.userCardAttachments) style else style.withoutAttachments(),
             imageLoader = loader,
             recentMessages = { vm.recentMessagesOf(item) },
-            profile = { vm.profileOf(item) },
+            profile = { item.login?.let { vm.person.profileOf(it) } },
             blocked = item.login?.lowercase() in blockedLogins,
             note = item.login?.let { notes[it.lowercase()] }.orEmpty(),
             copyFirst = settings.copyFirst,
             buttonsFirst = settings.userCardButtonsFirst,
-            onBlock = vm::setBlocked,
-            onBlockLogin = vm::blockByLogin,
+            onBlock = vm.person::setBlocked,
+            onBlockLogin = vm.person::blockByLogin,
             onNickname = { sheets.nicknameTarget = item },
             onNote = { sheets.noteTarget = item.login },
             onBadgeHidden = { badge, hidden -> if (hidden) vm.hideBadge(badge) else vm.showBadge(badge.kind) },
@@ -120,7 +120,7 @@ fun ChatSheets(
             // Both write into the input, which is gone while the user only reads.
             onReply = if (settings.readOnly) null else ({ vm.startReply(item) }),
             onMention = if (settings.readOnly) null else ({ vm.mention(item) }),
-            onWhisper = { userId -> item.login?.let { vm.openWhisper(it, userId, item.displayName) } },
+            onWhisper = { userId -> item.login?.let { vm.inbox.openWhisper(it, userId, item.displayName) } },
             onDelete = { vm.moderation.delete(item) },
             onPin = { vm.moderation.pin(item, it) },
             // A guest has no inbox to find it in.
@@ -165,7 +165,7 @@ fun ChatSheets(
                 login = login,
                 currentNickname = nicknames[login.lowercase()].orEmpty(),
                 twitchName = target.displayName ?: login,
-                onSave = { vm.setNickname(login, it) },
+                onSave = { vm.person.setNickname(login, it) },
                 onDismiss = { sheets.nicknameTarget = null },
             )
         }
@@ -174,7 +174,7 @@ fun ChatSheets(
         NoteSheet(
             login = login,
             currentNote = notes[login.lowercase()].orEmpty(),
-            onSave = { vm.setNote(login, it) },
+            onSave = { vm.person.setNote(login, it) },
             onDismiss = { sheets.noteTarget = null },
         )
     }
@@ -233,30 +233,30 @@ fun ChatSheets(
     }
 }
 
-/** The emote picker with [channel]'s emotes; picks go into the chat's input unless [onPick] and [onPickEmoji] say otherwise. */
+/** The emote picker with [channel]'s emotes, or with a null channel those a whisper can show. */
 @Composable
 internal fun ChannelEmotePicker(
-    vm: MainViewModel,
+    source: PickerEmotes,
     channel: String?,
     modifier: Modifier,
     settled: () -> Boolean,
-    onPick: (Emote) -> Unit = vm.autocomplete::insertEmote,
-    onPickEmoji: (Emoji) -> Unit = vm.autocomplete::insertEmoji,
+    onPick: (Emote) -> Unit,
+    onPickEmoji: (Emoji) -> Unit,
 ) {
-    val emoteVersion by vm.emoteVersion.collectAsStateWithLifecycle()
-    val emotes = remember(channel, emoteVersion) { vm.inputEmotes.forChannel(channel) }
+    val version by source.version.collectAsStateWithLifecycle()
+    val emotes = remember(channel, version) { source.listed.forChannel(channel) }
     // Otherwise the picker would build its tabs twice: without emoji in the first frame, then with.
-    val emoji by produceState(vm.emojiReady ?: emptyList()) { value = vm.emoji() }
-    val owners = remember(emoteVersion) { vm.emoteOwners() }
+    val emoji by produceState(source.emojiReady().orEmpty()) { value = source.emoji() }
+    val owners = remember(version) { source.owners() }
     EmotePicker(
         emotes = emotes,
         owners = owners,
         emoji = emoji,
-        recent = vm.recentEmotes.collectAsStateWithLifecycle().value,
-        imageLoader = vm.imageLoader,
+        recent = source.recent.collectAsStateWithLifecycle().value,
+        imageLoader = source.imageLoader(),
         onPick = onPick,
         onPickEmoji = onPickEmoji,
-        onReload = { vm.reloadEmotes(channel) },
+        onReload = { source.reload(channel) },
         modifier = modifier,
         settled = settled,
     )

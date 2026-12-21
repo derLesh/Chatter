@@ -152,136 +152,135 @@ fun SendPictureScreen(vm: MainViewModel) {
 
     // No Surface around the picture, so the input's icons get their color here as in the chat.
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        HorizontalPager(
-            state = pager,
-            key = { sender.pictures.getOrNull(it)?.picture?.file?.path ?: it },
-            modifier = Modifier.fillMaxSize(),
-        ) { page ->
-            AsyncImage(
-                model = sender.pictures.getOrNull(page)?.picture?.file,
-                contentDescription = null,
-                imageLoader = vm.imageLoader,
-                contentScale = ContentScale.Fit,
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            HorizontalPager(
+                state = pager,
+                key = { sender.pictures.getOrNull(it)?.picture?.file?.path ?: it },
                 modifier = Modifier.fillMaxSize(),
-            )
-        }
-        // Darker at both edges, so the bar and the input read on any picture.
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.5f),
-                    0.18f to Color.Transparent,
-                    0.55f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.75f),
+            ) { page ->
+                AsyncImage(
+                    model = sender.pictures.getOrNull(page)?.picture?.file,
+                    contentDescription = null,
+                    imageLoader = vm.imageLoader,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            // Darker at both edges, so the bar and the input read on any picture.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.5f),
+                        0.18f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.75f),
+                    ),
                 ),
-            ),
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-        ) {
-            IconButton(onClick = { if (sender.isBusy) sender.cancel() else sender.close() }) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.picture_close), tint = Color.White)
-            }
-            Text(
-                pluralStringResource(R.plurals.picture_title, pictures.size, pictures.size),
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
-            // With one picture Close does the same.
-            if (pictures.size > 1) {
-                IconButton(onClick = { sender.remove(sender.shown) }, enabled = !sender.isBusy) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.picture_remove),
-                        tint = Color.White.copy(alpha = if (sender.isBusy) 0.4f else 1f),
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+            ) {
+                IconButton(onClick = { if (sender.isBusy) sender.cancel() else sender.close() }) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.picture_close), tint = Color.White)
+                }
+                Text(
+                    pluralStringResource(R.plurals.picture_title, pictures.size, pictures.size),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                )
+                // With one picture Close does the same.
+                if (pictures.size > 1) {
+                    IconButton(onClick = { sender.remove(sender.shown) }, enabled = !sender.isBusy) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = stringResource(R.string.picture_remove),
+                            tint = Color.White.copy(alpha = if (sender.isBusy) 0.4f else 1f),
+                        )
+                    }
+                }
+                IconButton(onClick = vm::openUploaderSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.picture_uploader_settings), tint = Color.White)
                 }
             }
-            IconButton(onClick = vm::openUploaderSettings) {
-                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.picture_uploader_settings), tint = Color.White)
-            }
-        }
-        MessagePillHost(messages, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                // One column on wide screens too, as wide as a phone.
-                .widthIn(max = 600.dp)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-        ) {
-            when {
-                auth == AuthState.Guest -> Gate(R.string.picture_log_in, R.string.guest_log_in, vm::leaveGuest)
-                channelsLoaded && channels.isEmpty() -> Gate(R.string.picture_no_channel, R.string.picture_open_channel) { addingChannel = true }
-                else -> {
-                    PictureStrip(sender, vm.imageLoader, onAdd = pick, onTakePhoto = takePhoto)
-                    StatusPill(uploadPill(sender.step, sender.uploader?.name.orEmpty(), pictures.size))
-                    if (sender.step == PictureStep.Ready) {
-                        Text(
-                            pluralStringResource(R.plurals.picture_public, pictures.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f),
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-                        val channel = sender.channel
-                        ChoicePill(
-                            enabled = !sender.isBusy,
-                            onClick = { choosingChannel = true },
-                            icon = { ChannelAvatar(info[channel], vm.imageLoader, 24.dp, showLive = false) },
-                            text = channel?.let { info[it]?.displayName ?: it } ?: "",
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        val onlyLink = pictures.singleOrNull()?.uploaded?.link
-                        ChoicePill(
-                            // Once online, a picture stays where it is; a single one shows its link.
-                            enabled = !sender.isBusy && !sender.allOnline,
-                            onClick = { choosingUploader = true },
-                            icon = { UploaderIcon(sender.uploader, 24.dp) },
-                            text = onlyLink?.removePrefix("https://") ?: sender.uploader?.name.orEmpty(),
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    InputBar(
-                        value = sender.text,
-                        onValueChange = vm.autocomplete::onPictureTextChange,
-                        // Offline the picture would be uploaded for a message that cannot go out.
-                        enabled = sender.canSend && connection == ConnectionState.Connected,
-                        replyTo = null,
-                        suggestions = sender.suggestions,
-                        imageLoader = vm.imageLoader,
-                        onSuggestion = vm.autocomplete::applyPictureSuggestion,
-                        onCancelReply = null,
-                        emotePicker = { modifier, settled ->
-                            ChannelEmotePicker(
-                                vm,
-                                sender.channel,
-                                modifier,
-                                settled,
-                                onPick = { vm.autocomplete.insertIntoPicture(it.name) },
-                                onPickEmoji = { vm.autocomplete.insertIntoPicture(it.value) },
+            MessagePillHost(messages, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    // One column on wide screens too, as wide as a phone.
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+            ) {
+                when {
+                    auth == AuthState.Guest -> Gate(R.string.picture_log_in, R.string.guest_log_in, vm::leaveGuest)
+                    channelsLoaded && channels.isEmpty() -> Gate(R.string.picture_no_channel, R.string.picture_open_channel) { addingChannel = true }
+                    else -> {
+                        PictureStrip(sender, vm.imageLoader, onAdd = pick, onTakePhoto = takePhoto)
+                        StatusPill(uploadPill(sender.step, sender.uploader?.name.orEmpty(), pictures.size))
+                        if (sender.step == PictureStep.Ready) {
+                            Text(
+                                pluralStringResource(R.plurals.picture_public, pictures.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.85f),
+                                textAlign = TextAlign.Center,
                             )
-                        },
-                        onSend = sender::send,
-                        recentlySent = { emptyList() },
-                        onReuseSent = {},
-                        attachedLength = sender.attachedLength,
-                        alwaysCountCharacters = settings.alwaysCountCharacters,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                            val channel = sender.channel
+                            ChoicePill(
+                                enabled = !sender.isBusy,
+                                onClick = { choosingChannel = true },
+                                icon = { ChannelAvatar(info[channel], vm.imageLoader, 24.dp, showLive = false) },
+                                text = channel?.let { info[it]?.displayName ?: it } ?: "",
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            val onlyLink = pictures.singleOrNull()?.uploaded?.link
+                            ChoicePill(
+                                // Once online, a picture stays where it is; a single one shows its link.
+                                enabled = !sender.isBusy && !sender.allOnline,
+                                onClick = { choosingUploader = true },
+                                icon = { UploaderIcon(sender.uploader, 24.dp) },
+                                text = onlyLink?.removePrefix("https://") ?: sender.uploader?.name.orEmpty(),
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        InputBar(
+                            value = sender.text,
+                            onValueChange = vm.autocomplete::onPictureTextChange,
+                            // Offline the picture would be uploaded for a message that cannot go out.
+                            enabled = sender.canSend && connection == ConnectionState.Connected,
+                            replyTo = null,
+                            suggestions = sender.suggestions,
+                            imageLoader = vm.imageLoader,
+                            onSuggestion = vm.autocomplete::applyPictureSuggestion,
+                            onCancelReply = null,
+                            emotePicker = { modifier, settled ->
+                                ChannelEmotePicker(
+                                    vm.pickerEmotes,
+                                    sender.channel,
+                                    modifier,
+                                    settled,
+                                    onPick = { vm.autocomplete.insertIntoPicture(it.name) },
+                                    onPickEmoji = { vm.autocomplete.insertIntoPicture(it.value) },
+                                )
+                            },
+                            onSend = sender::send,
+                            recentlySent = { emptyList() },
+                            onReuseSent = {},
+                            attachedLength = sender.attachedLength,
+                            alwaysCountCharacters = settings.alwaysCountCharacters,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
-    }
-
     }
 
     if (choosingChannel) {

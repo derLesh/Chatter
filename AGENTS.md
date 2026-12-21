@@ -135,9 +135,9 @@ bar, other chatters, messages and channel names. The text names no channels eith
   the Compose limitation, the choice between two designs. They describe the code as it is now;
   history belongs in the commit. KDoc goes on types and on functions whose name does not say it all.
 - **`MainViewModel` holds state; its actions live by area** in extension files beside the screens
-  that call them (`ui/AccountActions.kt`, `ui/inbox/InboxActions.kt`,
-  `ui/settings/SettingSetters.kt` …). A new action joins its area's file. State with rules of its
-  own gets a class the view model holds, with a test, like `ChatSearchController`.
+  that call them (`ui/AccountActions.kt`, `ui/settings/SettingSetters.kt` …). A new action joins its
+  area's file. State with rules of its own gets a class the view model holds, with a test, like
+  `ChatSearchController`.
 - **Screens are getting view models of their own** ([#505](https://github.com/derLesh/Chatter/pull/505)
   has the order). A new screen gets one through `screenViewModel` in `ui/ScreenViewModels.kt`, with only
   what it needs in its constructor, not the `AppContainer`.

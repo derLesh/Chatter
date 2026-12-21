@@ -1,0 +1,80 @@
+package me.lesh.chatter.ui
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.flow.StateFlow
+import me.lesh.chatter.emotes.Emoji
+import me.lesh.chatter.emotes.EmojiCatalog
+import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.util.Autocomplete
+
+/**
+ * Ranks the emotes, emoji and names a typed word can become, and puts the picked one into the text.
+ * Every input offers these; the chat's commands come on top in [InputSuggestions].
+ */
+internal class WordSuggestions(
+    private val settings: StateFlow<Settings>,
+    /** With a null channel the emotes a whisper can show; see [InputEmotes.forChannel]. */
+    private val emotesFor: (channel: String?) -> List<Emote>,
+    /** The names to complete in a channel; null is a whisper, which belongs to none. */
+    private val namesIn: suspend (channel: String?) -> List<String>,
+    private val emoji: suspend () -> List<Emoji>,
+    private val rememberEmote: (String) -> Unit,
+) {
+    suspend fun rank(channel: String?, word: Autocomplete.Word): List<Suggestion> {
+        val s = settings.value
+        val shortcode = EmojiCatalog.typedShortcode(word.text)
+        return if (shortcode != null) {
+            if (!s.emoteSuggestions) emptyList()
+            else EmojiCatalog.search(shortcode, emoji()).map { (emoji, code) -> Suggestion.EmojiSuggestion(emoji, code) }
+        } else if (word.text.startsWith("@")) {
+            names(channel, word.text).map { Suggestion.UserSuggestion(it) }
+        } else if (word.text == ":" || word.text == ";") {
+            // The Twitch smileys start here, so one character already offers them.
+            emotes(channel, word.text)
+        } else if (word.text.length >= 2) {
+            // A plain word can be either: emotes first, since they are typed without "@", names
+            // after.
+            emotes(channel, word.text) + names(channel, word.text, limit = 15).map { Suggestion.UserSuggestion(it) }
+        } else emptyList()
+    }
+
+    private fun emotes(channel: String?, typed: String): List<Suggestion> =
+        if (!settings.value.emoteSuggestions) emptyList()
+        else Autocomplete.rankEmotes(typed, emotesFor(channel)).map { Suggestion.EmoteSuggestion(it) }
+
+    /** The names matching [typed], best first; none while the user has them turned off. */
+    suspend fun names(channel: String?, typed: String, limit: Int = 30): List<String> =
+        if (!settings.value.userSuggestions) emptyList() else Autocomplete.rankUsers(typed, namesIn(channel), limit)
+
+    /** [typed] with the word at the cursor replaced by [s]; null if there is no word to replace. */
+    fun apply(typed: TextFieldValue, s: Suggestion): TextFieldValue? {
+        val cursor = typed.selection.start
+        // An argument can be offered between two words, before anything of it is typed.
+        val word = Autocomplete.currentWord(typed.text, cursor)
+            ?: Autocomplete.Word(cursor, cursor, "").takeIf { s is Suggestion.ArgumentSuggestion }
+            ?: return null
+        val value = when (s) {
+            is Suggestion.EmoteSuggestion -> s.emote.name.also { rememberEmote(it) }
+            // An "@" the user typed stays either way.
+            is Suggestion.UserSuggestion ->
+                if (settings.value.mentionWithAt || word.text.startsWith("@")) "@${s.name}" else s.name
+            is Suggestion.CommandSuggestion -> "/${s.command.name}"
+            is Suggestion.BotCommandSuggestion -> s.command.typed
+            is Suggestion.ArgumentSuggestion -> s.value
+            is Suggestion.EmojiSuggestion -> s.emoji.value.also { rememberEmote(it) }
+        }
+        // "format:" is followed by its value, not a space.
+        val space = !(s is Suggestion.ArgumentSuggestion && value.endsWith(":"))
+        val (text, newCursor) = Autocomplete.replace(typed.text, word, value, space)
+        return TextFieldValue(text, TextRange(newCursor))
+    }
+
+    /** [typed] with an emote or emoji from the picker put in at the cursor. */
+    fun insert(typed: TextFieldValue, value: String): TextFieldValue {
+        val (text, cursor) = Autocomplete.insert(typed.text, typed.selection.start, value)
+        rememberEmote(value)
+        return TextFieldValue(text, TextRange(cursor))
+    }
+}

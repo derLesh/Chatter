@@ -1,134 +1,139 @@
 package me.lesh.chatter.ui.inbox
 
+import android.content.ClipData
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.input.ImeAction
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
-import me.lesh.chatter.chat.excerptAround
-import me.lesh.chatter.chat.searchWhispers
-import me.lesh.chatter.chat.WhisperSearchResult
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.unit.Dp
-import coil3.compose.AsyncImage
-import me.lesh.chatter.chat.WhisperConversation
-import me.lesh.chatter.chat.WhisperPartner
-import me.lesh.chatter.chat.conversationWith
-import me.lesh.chatter.chat.isDefaultPicture
-import me.lesh.chatter.ui.FormSheet
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material.icons.outlined.Delete
-import java.util.Date
-import java.time.format.DateTimeFormatter
-import java.time.ZoneId
-import java.time.LocalDate
-import java.time.Instant
-import android.text.format.DateFormat
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.contentColorFor
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelInfo
+import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.InboxMention
 import me.lesh.chatter.chat.InboxWhisper
+import me.lesh.chatter.chat.SavedMessages
+import me.lesh.chatter.chat.WhisperConversation
+import me.lesh.chatter.chat.WhisperSearchResult
 import me.lesh.chatter.chat.chatterName
-import me.lesh.chatter.ui.MainViewModel
-import me.lesh.chatter.ui.pill.MessagePillHost
+import me.lesh.chatter.chat.excerptAround
+import me.lesh.chatter.chat.isDefaultPicture
+import me.lesh.chatter.chat.searchWhispers
+import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.ScreenViewModels
 import me.lesh.chatter.ui.channels.ChannelAvatar
+import me.lesh.chatter.ui.chat.rememberChatStyle
+import me.lesh.chatter.ui.personActions
+import me.lesh.chatter.ui.pill.MessagePillHost
+import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.rememberPredictiveTransition
+import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.theme.isPureBlack
@@ -136,36 +141,20 @@ import me.lesh.chatter.ui.theme.readableNameColor
 import me.lesh.chatter.util.INBOX_TAB_MENTIONS
 import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
-import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.SavedMessages
-import me.lesh.chatter.chat.DrawnWhisper
-import me.lesh.chatter.ui.chat.NicknameSheet
-import me.lesh.chatter.ui.chat.NoteSheet
-import me.lesh.chatter.ui.chat.PersonCardSheet
-import me.lesh.chatter.ui.chat.rememberChatStyle
-import android.content.ClipData
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.toClipEntry
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import me.lesh.chatter.ui.blockByLogin
-import me.lesh.chatter.ui.drawSaved
-import me.lesh.chatter.ui.putSnippet
-import me.lesh.chatter.ui.removeSnippet
-import me.lesh.chatter.ui.setBlocked
-import me.lesh.chatter.ui.setNickname
-import me.lesh.chatter.ui.setNote
-import me.lesh.chatter.ui.unsaveMessage
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Date
 
 /**
  * Mentions, whispers and what the user saved, in three tabs. Unlike the chat buffers this keeps
  * them across restarts.
  */
 @Composable
-fun InboxScreen(
-    vm: MainViewModel,
+internal fun InboxScreen(
+    navigation: InboxNavigation,
+    whisperDrafts: WhisperDrafts,
     onOpenMention: (InboxMention) -> Unit,
     /** Gets the channel and id of a saved message, to open its chat there. */
     onOpenSaved: (channel: String, id: String) -> Unit,
@@ -173,24 +162,45 @@ fun InboxScreen(
     onOpenChannel: (login: String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val mentions by vm.inboxMentions.collectAsStateWithLifecycle()
-    val conversations by vm.whisperConversations.collectAsStateWithLifecycle()
+    val vm = screenViewModel { c ->
+        InboxViewModel(
+            account = { c.auth.account },
+            mentionInbox = c.inbox,
+            whisperInbox = c.whisperInbox,
+            saved = c.saved,
+            userPictures = c.userPictures,
+            settings = c.settings.settings,
+            powerSaveMode = c.powerSaveMode,
+            saveData = c.dataSaving.active,
+            hiddenEmotes = c.hiddenEmotes.hidden,
+            emoteVersion = c.emotes.version,
+            nicknames = c.nicknames.nicknames,
+            notes = c.notes.notes,
+            blockedLogins = c.blocked.logins,
+            channels = c.channels.channels,
+            channelInfo = c.channels.info,
+            images = { c.imageLoader },
+            stillImages = { c.staticImageLoader },
+            draw = c.chat::drawSaved,
+            knownChatters = c.chat::knownChatters,
+            personActions = { tell -> c.personActions(c.scope, tell) },
+            lastingScope = c.scope,
+        )
+    }
+    val mentions by vm.mentions.collectAsStateWithLifecycle()
+    val conversations by vm.conversations.collectAsStateWithLifecycle()
     val mentionUnread by vm.mentionUnread.collectAsStateWithLifecycle()
     val whisperUnread by vm.whisperUnread.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val target by vm.whisperTarget.collectAsStateWithLifecycle()
-    val outbox by vm.outgoingWhispers.collectAsStateWithLifecycle()
-    val pictures by vm.userPictures.collectAsStateWithLifecycle()
+    val target by navigation.whisperTarget.collectAsStateWithLifecycle()
+    val pictures by vm.pictures.collectAsStateWithLifecycle()
     val snippets by vm.snippets.collectAsStateWithLifecycle()
     val savedMessages by vm.savedMessages.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
     val hiddenEmotes by vm.hiddenEmotes.collectAsStateWithLifecycle()
     val emoteVersion by vm.emoteVersion.collectAsStateWithLifecycle()
-    val globalEmoteVersion by vm.globalEmoteVersion.collectAsStateWithLifecycle()
-    val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
-    val notes by vm.notes.collectAsStateWithLifecycle()
     val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
     val saveData by vm.saveData.collectAsStateWithLifecycle()
     // As in the chat: the setting, battery saver and data saving all still the emotes.
@@ -204,6 +214,11 @@ fun InboxScreen(
     val pager = rememberPagerState { 3 }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // Not context.resources, which does not follow a language change.
+    val resources = LocalResources.current
+    LaunchedEffect(vm, resources) {
+        vm.messages.collect { launch { snackbar.showPill(resources.getString(it.text), it.tone) } }
+    }
     var clearing by rememberSaveable { mutableStateOf<Int?>(null) }
     // The id of the snippet being changed, or NEW_SNIPPET; saveable, so a turn of the phone keeps
     // the sheet and its draft.
@@ -231,19 +246,18 @@ fun InboxScreen(
     }
 
     // Requested by a whisper notification, the shortcut or a user card.
-    val requestedTab by vm.requestedInbox.collectAsStateWithLifecycle()
+    val requestedTab by navigation.requestedTab.collectAsStateWithLifecycle()
     LaunchedEffect(requestedTab) {
         val tab = requestedTab ?: return@LaunchedEffect
         pager.scrollToPage(tab)
-        vm.requestedInbox.value = null
+        navigation.requestedTab.value = null
     }
-
 
     val page = target?.let { InboxPage.Chat(it) } ?: InboxPage.Lists
     rememberPredictiveTransition(
         current = page,
         backTo = InboxPage.Lists.takeIf { page is InboxPage.Chat },
-        onBack = vm::closeWhisper,
+        onBack = navigation::closeWhisper,
         label = "inbox",
     ).AnimatedContent(transitionSpec = { slideBetweenScreens(forward = targetState is InboxPage.Chat) }) { shown ->
         when (shown) {
@@ -264,14 +278,14 @@ fun InboxScreen(
                 onWhisperQuery = { whisperQuery = it },
                 onBack = onBack,
                 onOpenMention = { mention ->
-                    vm.markInboxRead(mention)
+                    vm.markRead(mention)
                     onOpenMention(mention)
                 },
-                onOpenConversation = { vm.openWhisper(it.login, it.userId, it.displayName) },
-                onOpenWhisper = { conversation, whisper -> vm.openWhisper(conversation.login, conversation.userId, conversation.displayName, at = whisper.id) },
+                onOpenConversation = { navigation.openWhisper(it.login, it.userId, it.displayName) },
+                onOpenWhisper = { conversation, whisper -> navigation.openWhisper(conversation.login, conversation.userId, conversation.displayName, at = whisper.id) },
                 // Guests cannot whisper, so they get no button to start one.
                 onNewWhisper = { startingWhisper = true }.takeIf { vm.ownLogin.isNotEmpty() },
-                onMarkAllRead = { tab -> if (tab == INBOX_TAB_MENTIONS) vm.markInboxRead() else vm.markWhispersRead() },
+                onMarkAllRead = { tab -> if (tab == INBOX_TAB_MENTIONS) vm.markMentionsRead() else vm.markWhispersRead() },
                 onClear = { tab -> clearing = tab },
                 savedTab = {
                     SavedList(
@@ -299,109 +313,19 @@ fun InboxScreen(
                     )
                 },
             )
-            is InboxPage.Chat -> {
-                val with = shown.target
-                val conversation = remember(conversations, with) { conversations.conversationWith(with.login, with.userId) }
-                val login = conversation?.login ?: with.login
-                val partner = WhisperPartner(login, conversation?.userId ?: with.userId)
-                // The conversation leaving after another one opened must not clear that one.
-                DisposableEffect(partner) {
-                    vm.showingWhisperConversation(partner)
-                    onDispose { vm.leftWhisperConversation(partner) }
-                }
-                // A conversation started by name has no row that asked for the picture yet.
-                LaunchedEffect(login) { vm.requestPictures(listOf(login)) }
-                val jump by vm.requestedWhisper.collectAsStateWithLifecycle()
-                // Read as they arrive while the conversation is open.
-                LaunchedEffect(conversation?.latest?.id) { conversation?.takeIf { it.unread > 0 }?.let(vm::markConversationRead) }
-                val whispers = conversation?.whispers.orEmpty()
-                // One Twitch accepted is the inbox's from then on, under the same id.
-                val unsent = remember(outbox, whispers, partner) {
-                    if (outbox.isEmpty()) emptyList()
-                    else {
-                        val kept = whispers.mapTo(HashSet()) { it.id }
-                        outbox.filter { it.owner == vm.ownUserId && it.isTo(partner) && it.id !in kept }
-                    }
-                }
-                val shown = remember(unsent, whispers) {
-                    if (unsent.isEmpty()) whispers
-                    else (unsent.map { it.asInboxWhisper() } + whispers).sortedByDescending { it.timestamp }
-                }
-                // What is new or changed is drawn, and all again once the emotes a whisper can show
-                // change. A channel's emotes are not among them.
-                var drawn by remember { mutableStateOf(emptyMap<String, DrawnWhisper>()) }
-                var drawnWith by remember { mutableIntStateOf(-1) }
-                LaunchedEffect(shown, globalEmoteVersion) {
-                    drawn = vm.drawWhispers(shown, drawnBefore = if (drawnWith == globalEmoteVersion) drawn else emptyMap())
-                    drawnWith = globalEmoteVersion
-                }
-                val displayName = conversation?.displayName ?: with.displayName
-                val name = nameOf(login, displayName)
-                var cardOpen by rememberSaveable(login) { mutableStateOf(false) }
-                var nicknaming by rememberSaveable(login) { mutableStateOf(false) }
-                var noting by rememberSaveable(login) { mutableStateOf(false) }
-                WhisperChat(
-                    name = name,
-                    ownName = vm.ownDisplayName,
-                    nameColor = readableNameColor(conversation?.color, login, isAppInDarkTheme()),
-                    pictureUrl = pictures[login],
-                    imageLoader = savedLoader,
-                    messages = shown,
-                    unsent = unsent,
-                    drawn = drawn,
+            // Its own view model goes with it, while the inbox stays open.
+            is InboxPage.Chat -> ScreenViewModels {
+                WhisperScreen(
+                    target = shown.target,
+                    drafts = whisperDrafts,
+                    inbox = vm,
+                    navigation = navigation,
                     style = style,
+                    imageLoader = savedLoader,
+                    nameOf = nameOf,
                     snackbar = snackbar,
-                    jumpTo = jump,
-                    onJumped = { vm.requestedWhisper.value = null },
-                    onBack = vm::closeWhisper,
-                    onOpenUser = { cardOpen = true },
-                    onDelete = {
-                        conversation?.let(vm::clearConversation)
-                        vm.closeWhisper()
-                    },
-                    onRetry = vm::retryWhisper,
-                    onDeleteUnsent = vm::deleteUnsentWhisper,
-                ) { background ->
-                    WhisperInput(
-                        vm, login, conversation?.userId ?: with.userId, name, whispers, savedLoader, background, snackbar,
-                    )
-                }
-                if (cardOpen) {
-                    PersonCardSheet(
-                        login = login,
-                        displayName = displayName,
-                        color = conversation?.color,
-                        style = style,
-                        imageLoader = savedLoader,
-                        profile = { vm.profileOf(login) },
-                        blocked = login in blockedLogins,
-                        note = notes[login].orEmpty(),
-                        lastWhisper = whispers.firstOrNull { !it.outgoing }?.text.orEmpty(),
-                        onBlock = vm::setBlocked,
-                        onBlockLogin = vm::blockByLogin,
-                        onNickname = { nicknaming = true },
-                        onNote = { noting = true },
-                        onOpenChannel = { onOpenChannel(login) },
-                        onDismiss = { cardOpen = false },
-                    )
-                }
-                if (nicknaming) {
-                    NicknameSheet(
-                        login = login,
-                        currentNickname = nicknames[login].orEmpty(),
-                        twitchName = displayName,
-                        onSave = { vm.setNickname(login, it) },
-                        onDismiss = { nicknaming = false },
-                    )
-                }
-                if (noting) {
-                    NoteSheet(
-                        login = login,
-                        currentNote = notes[login].orEmpty(),
-                        onSave = { vm.setNote(login, it) },
-                        onDismiss = { noting = false },
-                    )
-                }
+                    onOpenChannel = onOpenChannel,
+                )
             }
         }
     }
@@ -418,21 +342,21 @@ fun InboxScreen(
     if (startingWhisper) {
         NewWhisperSheet(
             conversations = conversations,
-            knownChatters = vm::knownChatters,
-            findUser = vm::findUser,
+            knownChatters = vm.knownChatters,
+            findUser = vm.person::find,
             pictures = pictures,
             requestPictures = vm::requestPictures,
             nameOf = nameOf,
             nicknames = nicknames,
             imageLoader = vm.imageLoader,
-            onStart = { vm.openWhisper(it.login, it.userId, it.displayName) },
+            onStart = { navigation.openWhisper(it.login, it.userId, it.displayName) },
             onDismiss = { startingWhisper = false },
         )
     }
     clearing?.let { tab ->
         ClearInboxSheet(
             tab = tab,
-            onConfirm = { if (tab == INBOX_TAB_MENTIONS) vm.clearInbox() else vm.clearWhispers() },
+            onConfirm = { if (tab == INBOX_TAB_MENTIONS) vm.clearMentions() else vm.clearWhispers() },
             onDismiss = { clearing = null },
         )
     }

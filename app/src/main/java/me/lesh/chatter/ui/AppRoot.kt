@@ -46,11 +46,11 @@ fun AppRoot(vm: MainViewModel) {
 
     // Requested from outside (shortcut, whisper notification). The inbox clears it after scrolling
     // to the tab. A guest has no mentions or whispers, so no inbox either.
-    val requestedInbox by vm.requestedInbox.collectAsStateWithLifecycle()
+    val requestedInbox by vm.inbox.requestedTab.collectAsStateWithLifecycle()
     LaunchedEffect(requestedInbox, auth) {
         if (requestedInbox == null) return@LaunchedEffect
         if (auth !is AuthState.LoggedIn) {
-            vm.requestedInbox.value = null
+            vm.inbox.requestedTab.value = null
             return@LaunchedEffect
         }
         showSettings = false
@@ -96,7 +96,7 @@ fun AppRoot(vm: MainViewModel) {
     LaunchedEffect(devLink) {
         val link = devLink ?: return@LaunchedEffect
         vm.closeRecap()
-        vm.closeWhisper()
+        vm.inbox.closeWhisper()
         showSettings = link is DevLink.Settings
         showInbox = false
         channelPage = (link as? DevLink.ChannelPage)?.channel
@@ -106,8 +106,8 @@ fun AppRoot(vm: MainViewModel) {
         vm.chatSearch.end()
         when (link) {
             is DevLink.Chat -> link.channel?.let { vm.requestedChannel.value = it }
-            is DevLink.Inbox -> vm.requestedInbox.value = link.tab
-            is DevLink.Whisper -> vm.openWhisper(link.login, userId = null, displayName = null)
+            is DevLink.Inbox -> vm.inbox.requestedTab.value = link.tab
+            is DevLink.Whisper -> vm.inbox.openWhisper(link.login, userId = null, displayName = null)
             is DevLink.Search -> vm.chatSearch.open(link.page)
             is DevLink.ChannelPage, is DevLink.ModActivity, is DevLink.Chatters,
             is DevLink.UnbanRequests,
@@ -195,7 +195,7 @@ fun AppRoot(vm: MainViewModel) {
                 vm.openModActivity.value = null
                 vm.openChatters.value = null
                 vm.openUnbanRequests.value = null
-                vm.closeWhisper()
+                vm.inbox.closeWhisper()
             }
             val back: () -> Unit = when (screen) {
                 Screen.Recap -> vm::closeRecap
@@ -247,7 +247,8 @@ fun AppRoot(vm: MainViewModel) {
                         }
                         Screen.Picture -> SendPictureScreen(vm)
                         Screen.Inbox -> InboxScreen(
-                            vm,
+                            vm.inbox,
+                            vm.whisperDrafts,
                             onOpenMention = { mention ->
                                 vm.openMessage(mention.channel, mention.id)
                                 showInbox = false

@@ -479,7 +479,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                     if (whisper != null) {
                                         if (gesture != MessageGesture.Hold && settings.messageTap == TapAction.Nothing) return@ChatList
                                         val (login, name) = if (whisper.outgoing) whisper.toLogin to whisper.toDisplayName else item.login.orEmpty() to item.displayName
-                                        vm.openWhisper(login, whisper.partnerUserId, name)
+                                        vm.inbox.openWhisper(login, whisper.partnerUserId, name)
                                         return@ChatList
                                     }
                                     // Messages that cannot be answered or mentioned (a notice, an
@@ -593,7 +593,9 @@ private fun ChatInput(
         onSuggestion = vm.autocomplete::applySuggestion,
         // In the conversation the reply is the point; it closes with the sheet.
         onCancelReply = if (inThread) null else vm::cancelReply,
-        emotePicker = { modifier, settled -> ChannelEmotePicker(vm, vm.sendChannel, modifier, settled) },
+        emotePicker = { modifier, settled ->
+            ChannelEmotePicker(vm.pickerEmotes, vm.sendChannel, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
+        },
         onSend = vm::send,
         recentlySent = vm::recentlySent,
         onReuseSent = vm::reuseSent,
@@ -624,7 +626,7 @@ private fun ChatInput(
         suggestionsOverChat = true,
         onPickPicture = pictures.pick,
         onTakePhoto = pictures.takePhoto,
-        saved = remember(snippets, savedMessages) { SavedTexts(snippets, savedMessages, onEdit = vm::openSaved) },
+        saved = remember(snippets, savedMessages) { SavedTexts(snippets, savedMessages, onEdit = vm.inbox::openSaved) },
     )
 }
 

@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -19,43 +19,43 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.irc.ConnectionState
+import me.lesh.chatter.ui.ChannelEmotePicker
 import me.lesh.chatter.ui.MainViewModel
-import me.lesh.chatter.ui.replyPictureUrl
-import me.lesh.chatter.ui.sendLater
 import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.chat.ChannelMark
 import me.lesh.chatter.ui.chat.ChatList
-import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.EmoteCardSheet
 import me.lesh.chatter.ui.chat.EmoteTap
-import me.lesh.chatter.ui.ChannelEmotePicker
 import me.lesh.chatter.ui.chat.InputBar
+import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
+import me.lesh.chatter.ui.hideEmote
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
-import kotlinx.coroutines.launch
-import me.lesh.chatter.ui.hideEmote
+import me.lesh.chatter.ui.replyPictureUrl
+import me.lesh.chatter.ui.sendLater
 
 /**
  * A single channel's chat sized for a bubble: a one-line header, the message list and the same
@@ -85,7 +85,13 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
     val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
     val saveData by vm.saveData.collectAsStateWithLifecycle()
     val style = rememberChatStyle(
-        settings, nicknames, rewardNames, powerSave, saveData, hiddenEmotes = hiddenEmotes, hiddenBadges = hiddenBadges,
+        settings,
+        nicknames,
+        rewardNames,
+        powerSave,
+        saveData,
+        hiddenEmotes = hiddenEmotes,
+        hiddenBadges = hiddenBadges,
         gestureLabels = rememberAnswerGestureLabels(canAnswer = !settings.readOnly),
     )
     val loader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
@@ -153,7 +159,9 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     imageLoader = loader,
                     onSuggestion = vm.autocomplete::applySuggestion,
                     onCancelReply = vm::cancelReply,
-                    emotePicker = { modifier, settled -> ChannelEmotePicker(vm, channel, modifier, settled) },
+                    emotePicker = { modifier, settled ->
+                        ChannelEmotePicker(vm.pickerEmotes, channel, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
+                    },
                     onSend = vm::send,
                     recentlySent = vm::recentlySent,
                     onReuseSent = vm::reuseSent,

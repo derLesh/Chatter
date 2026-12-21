@@ -2,7 +2,6 @@ package me.lesh.chatter.ui
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,8 +16,6 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.TwitchCommands
-import me.lesh.chatter.emotes.Emote
-import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.upload.Picture
 import me.lesh.chatter.upload.UploadTarget
@@ -27,32 +24,32 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InputSuggestionsTest {
     private val scope = TestScope()
     private val composer = Composer(scope, NoSending).apply { show("room", listOf("room")) }
     private val picture = PictureSender(scope, NoSending) {}
-    private val whisper = WhisperDraft().apply { show("me", "friend") }
     private val bots = object : BotLists {
         override suspend fun inChannel(bot: Bot, login: String) = error("No bots enabled")
         override suspend fun everywhere(bot: Bot) = error("No bots enabled")
     }
 
-    private fun suggestions(
-        whisperNames: suspend () -> List<String> = { emptyList() },
-        emotesFor: (String?) -> List<Emote> = { emptyList() },
-        chatters: suspend (String) -> List<String>,
-    ) = InputSuggestions(
-        scope, composer, picture, whisper, MutableStateFlow(Settings(mentionWithAt = false)),
+    private fun suggestions(chatters: suspend (String) -> List<String>) = InputSuggestions(
+        scope,
+        composer,
+        picture,
+        words = WordSuggestions(
+            settings = MutableStateFlow(Settings(mentionWithAt = false)),
+            emotesFor = { emptyList() },
+            namesIn = { channel -> chatters(channel!!) },
+            emoji = { emptyList() },
+            rememberEmote = {},
+        ),
         botCommands = BotCommands(bots, BotListFiles(File("unused")), scope, botsOn = { emptySet() }),
         twitchCommands = TwitchCommands { "Description" },
         roleIn = { ChatRole.Broadcaster },
-        chatters = chatters,
-        emotesFor = emotesFor,
-        whisperNames = whisperNames,
-        emoji = { emptyList() },
-        rememberEmote = {},
         worker = StandardTestDispatcher(scope.testScheduler),
     )
 
@@ -96,35 +93,6 @@ class InputSuggestionsTest {
         slow.complete(listOf("Alice"))
         scope.runCurrent()
         assertEquals(listOf(Suggestion.UserSuggestion("Andy")), input.suggestions)
-    }
-
-    @Test fun aWhisperOffersItsOwnEmotesAndNamesButNoCommands() {
-        val everywhere = Emote("Kappa", "25", "", EmoteProvider.Twitch)
-        val inRoom = Emote("KEKW", "k", "", EmoteProvider.SevenTv)
-        val input = suggestions(
-            whisperNames = { listOf("Kate") },
-            emotesFor = { if (it == null) listOf(everywhere) else listOf(everywhere, inRoom) },
-        ) { listOf("Karl") }
-        input.onWhisperTextChange(typed("/ban"))
-        scope.runCurrent()
-        assertTrue(whisper.suggestions.isEmpty())
-
-        input.onWhisperTextChange(typed("hi K"))
-        scope.runCurrent()
-        assertTrue(whisper.suggestions.isEmpty())
-        input.onWhisperTextChange(typed("hi Ka"))
-        scope.runCurrent()
-        assertEquals(listOf(Suggestion.EmoteSuggestion(everywhere), Suggestion.UserSuggestion("Kate")), whisper.suggestions)
-        input.applyWhisperSuggestion(whisper.suggestions.first())
-        assertEquals("hi Kappa ", whisper.text.text)
-        assertEquals("the chat's input stays as it was", "", composer.input.text)
-    }
-
-    @Test fun anEmotePickedGoesIntoTheWhisper() {
-        val input = suggestions { emptyList() }
-        input.onWhisperTextChange(TextFieldValue("hi there", TextRange(2)))
-        input.insertIntoWhisper("Kappa")
-        assertEquals("hi Kappa there", whisper.text.text)
     }
 
     private object NoSending : Outbox, PictureOutbox {
