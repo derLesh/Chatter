@@ -1,8 +1,12 @@
 package me.lesh.chatter.badges
 
-import me.lesh.chatter.debug.AppLog
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.lesh.chatter.chat.AssetChanges
 import me.lesh.chatter.chat.BadgeSource
+import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.ChatterBadge
 import me.lesh.chatter.net.ChatterBadgeApi
 import me.lesh.chatter.net.FfzRoomInfo
@@ -13,10 +17,6 @@ import me.lesh.chatter.net.ThirdPartyBadgeApi
 import me.lesh.chatter.net.TrustedImages
 import me.lesh.chatter.net.TwitchBadgeApi
 import me.lesh.chatter.util.runCatchingCancellable
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.Arrays
 import java.util.concurrent.ConcurrentHashMap
@@ -138,6 +138,9 @@ class BadgeRepository(
 
     /** The mod and VIP pictures channels picked on FFZ, by Twitch channel id; see [ffzRoom]. */
     private val ffzRoomBadges = ConcurrentHashMap<String, FfzRoomBadges>()
+
+    /** Partners whose FFZ room was asked for; while Twitch does not describe one, each of its messages loads it again. */
+    private val partnerRoomsAsked = ConcurrentHashMap.newKeySet<String>()
 
     /** Show [ffzRoomBadges] instead of Twitch's mod and VIP badges. Set from the settings. */
     @Volatile var ffzChannelBadges: Boolean = true
@@ -358,9 +361,17 @@ class BadgeRepository(
      */
     private fun fresh(loadedAt: Long?): Boolean = loadedAt != null && now() - loadedAt in 0 until TWITCH_FRESH_MS
 
-    suspend fun loadChannel(channelId: String) {
-        loadChannel(channelId, expectedLifetime = null)
+    /** [partner]: a Shared Chat channel that is not open, so the emote repository does not load it. */
+    suspend fun loadChannel(channelId: String, partner: Boolean = false) {
+        loadChannel(channelId, expectedLifetime = null, partner)
     }
+
+    /**
+     * FFZ's room is mostly emotes, so it is asked here only while the emote repository does not: for a
+     * partner, which that never loads, once.
+     */
+    private fun asksFfzRoom(channelId: String, partner: Boolean): Boolean =
+        if (partner) partnerRoomsAsked.add(channelId) else !ffzRoomFromEmotes()
 
     /** A channel's FFZ room, from the emote repository or asked here; null if it has none. */
     fun ffzRoom(channelId: String, room: FfzRoomInfo?) {
@@ -370,13 +381,13 @@ class BadgeRepository(
     }
 
     /** False if Twitch was asked and did not answer. */
-    private suspend fun loadChannel(channelId: String, expectedLifetime: Any?): Boolean {
+    private suspend fun loadChannel(channelId: String, expectedLifetime: Any?, partner: Boolean = false): Boolean {
         val lifetime = synchronized(channelLock) {
             if (expectedLifetime != null && channelLifetimes[channelId] !== expectedLifetime) return true
             channelLifetimes.getOrPut(channelId) { Any() }
         }
-        // FFZ's room is mostly emotes, so it is asked here only while the emote repository does not.
-        if (BadgeProvider.Ffz in enabled && ffzChannelBadges && !ffzRoomFromEmotes()) {
+        // The settings come first, so a partner is not marked as asked while its room is not wanted.
+        if (BadgeProvider.Ffz in enabled && ffzChannelBadges && asksFfzRoom(channelId, partner)) {
             runCatchingCancellable { thirdParty.ffzRoom(channelId) }
                 .onSuccess { room -> if (synchronized(channelLock) { channelLifetimes[channelId] === lifetime }) ffzRoom(channelId, room?.room) }
                 .onFailure { AppLog.w(TAG, "FFZ room failed: ${it.message}") }
@@ -455,6 +466,7 @@ class BadgeRepository(
             channels.remove(channelId)
             channelLoadedAt.remove(channelId)
             ffzRoomBadges.remove(channelId)
+            partnerRoomsAsked.remove(channelId)
             changes.forget(channelId)
             failedChannels.remove(channelId)
             answeredChannels.remove(channelId)
@@ -538,8 +550,11 @@ class BadgeRepository(
                         val url = (urls["2"] ?: urls["1"] ?: urls["4"])?.let(TrustedImages::url) ?: return@mapNotNull null
                         val userIds = list.users[badge.id.toString()]?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                         val image = Badge(
-                            url, badge.title.ifEmpty { badge.name }, BadgeProvider.Ffz,
-                            set = badge.name.ifEmpty { badge.id.toString() }, background = cssColor(badge.color),
+                            url,
+                            badge.title.ifEmpty { badge.name },
+                            BadgeProvider.Ffz,
+                            set = badge.name.ifEmpty { badge.id.toString() },
+                            background = cssColor(badge.color),
                         )
                         WornBy(image, userIds.also { it.sort() })
                     }

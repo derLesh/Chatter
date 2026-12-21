@@ -1,0 +1,1 @@
+patch: Show a channel's own FFZ mod and VIP badges in Shared Chat even when that channel is not open

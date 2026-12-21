@@ -1,5 +1,9 @@
 package me.lesh.chatter.badges
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.chat.MessageBody
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.net.ChatterBadge
@@ -19,10 +23,6 @@ import me.lesh.chatter.net.NotLoggedInException
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.ThirdPartyBadgeApi
 import me.lesh.chatter.net.TwitchBadgeApi
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -96,7 +96,10 @@ class BadgeRepositoryTest {
             ffzCalls++
             val users = ffzSupporters ?: throw IOException("FFZ is down")
             val supporter = FfzBadge(
-                id = 3, name = "supporter", title = "FFZ Supporter", color = "#755000",
+                id = 3,
+                name = "supporter",
+                title = "FFZ Supporter",
+                color = "#755000",
                 urls = mapOf("1" to "https://cdn.frankerfacez.com/badge/3/1", "2" to "https://cdn.frankerfacez.com/badge/3/2"),
             )
             val elsewhere = FfzBadge(id = 9, name = "elsewhere", urls = mapOf("2" to "https://example.com/badge.png"))
@@ -201,6 +204,13 @@ class BadgeRepositoryTest {
         val withEmotes = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble, ffzRoomFromEmotes = { true }) { clock }
         withEmotes.loadChannel("1")
         assertEquals(1, others.ffzRoomCalls)
+
+        // The emote repository does not load a partner, so it is asked here, once until it is removed.
+        repeat(2) { withEmotes.loadChannel("2", partner = true) }
+        assertEquals(2, others.ffzRoomCalls)
+        withEmotes.removeChannel("2")
+        withEmotes.loadChannel("2", partner = true)
+        assertEquals(3, others.ffzRoomCalls)
     }
 
     private companion object {
@@ -611,16 +621,25 @@ class BadgeRepositoryTest {
     // ---- 7TV badges and paints between starts ---------------------------------------------------
 
     private val paint = NamePaint(
-        "paint", NamePaint.Kind.Linear,
+        "paint",
+        NamePaint.Kind.Linear,
         stops = listOf(NamePaint.Stop(0f, 0xFFE0B310.toInt()), NamePaint.Stop(1f, 0xFF787878.toInt())),
-        angle = 135f, repeat = true, shadows = listOf(NamePaint.Shadow(0f, 1f, 0.1f, 0xFF000000.toInt())),
+        angle = 135f,
+        repeat = true,
+        shadows = listOf(NamePaint.Shadow(0f, 1f, 0.1f, 0xFF000000.toInt())),
     )
 
     private fun keptFile() = SevenTvCosmeticsFile(folder.root.resolve("cache/names.json.gz"))
 
     /** The repository as a start of the app makes it, with what the last one kept. */
     private fun started() = BadgeRepository(
-        twitch, others, chatter, { "Supporter" }, { "Contributor" }, trouble, cosmeticsFile = keptFile(),
+        twitch,
+        others,
+        chatter,
+        { "Supporter" },
+        { "Contributor" },
+        trouble,
+        cosmeticsFile = keptFile(),
     ) { clock }.also { it.restoreCosmetics() }
 
     private fun BadgeRepository.hearOf(userId: String) {
@@ -674,7 +693,13 @@ class BadgeRepositoryTest {
     fun aMessageBuiltBeforeTheRestoreWaitsForIt() = runTest {
         started().apply { hearOf("42") }.keepCosmetics()
         val next = BadgeRepository(
-            twitch, others, chatter, { "Supporter" }, { "Contributor" }, trouble, cosmeticsFile = keptFile(),
+            twitch,
+            others,
+            chatter,
+            { "Supporter" },
+            { "Contributor" },
+            trouble,
+            cosmeticsFile = keptFile(),
         ) { clock }
         next.loadGlobal()
         assertFalse(next.complete(null))
@@ -785,7 +810,8 @@ class BadgeRepositoryTest {
         val random = Random(7)
         fun id() = String(CharArray(26) { "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[random.nextInt(32)] })
         fun paintOf(id: String) = paint.copy(
-            id = id, angle = random.nextInt(360).toFloat(),
+            id = id,
+            angle = random.nextInt(360).toFloat(),
             stops = List(6) { NamePaint.Stop(random.nextInt(100) / 100f, random.nextInt()) },
             shadows = List(2) { NamePaint.Shadow(random.nextInt(4).toFloat(), random.nextInt(4).toFloat(), random.nextInt(50) / 10f, random.nextInt()) },
         )
@@ -868,7 +894,14 @@ class BadgeRepositoryTest {
     private val twitchFiles by lazy { TwitchBadgeFiles(folder.root.resolve("twitch-badges")) }
 
     private fun nextStart() = BadgeRepository(
-        twitch, others, chatter, { "Supporter" }, { "Contributor" }, trouble, twitchFiles = twitchFiles, online = { online },
+        twitch,
+        others,
+        chatter,
+        { "Supporter" },
+        { "Contributor" },
+        trouble,
+        twitchFiles = twitchFiles,
+        online = { online },
     ) { clock }
 
     private fun BadgeRepository.titles(channelId: String?, tag: String = "subscriber/0") = resolve(channelId, tag, userId = null).map { it.title }

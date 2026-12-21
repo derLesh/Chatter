@@ -1,38 +1,18 @@
 package me.lesh.chatter.chat
 
 import android.content.Context
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.R
-import me.lesh.chatter.auth.Account
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.TwitchScopes
-import me.lesh.chatter.badges.BadgeRepository
-import me.lesh.chatter.channels.BlockedUsersRepository
-import me.lesh.chatter.channels.ChannelRepository
-import me.lesh.chatter.emotes.CheermoteRepository
-import me.lesh.chatter.emotes.EmoteRepository
-import me.lesh.chatter.emotes.label
-import me.lesh.chatter.eventsub.EventSubDelivery
-import me.lesh.chatter.eventsub.EventSubEvent
-import me.lesh.chatter.irc.ConnectionState
-import me.lesh.chatter.irc.IrcMessage
-import me.lesh.chatter.net.HelixApi
-import me.lesh.chatter.net.ThirdPartyApi
-import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.settings.SpecialMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -46,10 +26,30 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
+import me.lesh.chatter.R
+import me.lesh.chatter.auth.Account
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.channels.BlockedUsersRepository
+import me.lesh.chatter.channels.ChannelRepository
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.emotes.CheermoteRepository
+import me.lesh.chatter.emotes.EmoteRepository
+import me.lesh.chatter.emotes.label
+import me.lesh.chatter.eventsub.EventSubDelivery
+import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.irc.ConnectionState
+import me.lesh.chatter.irc.IrcMessage
+import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.ThirdPartyApi
+import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.settings.SpecialMessage
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -210,7 +210,9 @@ class ChatRepository(
 
     /** What the reconnects have to catch up on; see [MissedMessages]. */
     private val missed = MissedMessages(
-        buffers, notices, worker,
+        buffers,
+        notices,
+        worker,
         messageLimit = { settings.value.messageLimit },
         lastLive = incoming::lastLive,
         fetch = thirdParty::recentMessages,
@@ -389,8 +391,10 @@ class ChatRepository(
             var previousBadges = emptyMap<String?, Long>()
             combine(emotes.arrived, badges.arrived) { emotes, badges -> emotes to badges }
                 .collect { (emotes, badges) ->
-                    val changed = (emotes.keys.filter { emotes[it] != previousEmotes[it] } +
-                        badges.keys.filter { badges[it] != previousBadges[it] }).toSet()
+                    val changed = (
+                        emotes.keys.filter { emotes[it] != previousEmotes[it] } +
+                            badges.keys.filter { badges[it] != previousBadges[it] }
+                        ).toSet()
                     previousEmotes = emotes
                     previousBadges = badges
                     if (changed.isNotEmpty()) buffers.rebuildAfterArrival(
@@ -462,9 +466,15 @@ class ChatRepository(
     /** Adds an info line (e.g. 7TV activity), optionally followed by emote and text segments. */
     fun postNotice(channel: String, text: String, segments: List<Segment> = emptyList()) = scope.launch(worker) {
         buffers.add(
-            ChatItem(id = UUID.randomUUID().toString(), channel = channel, kind = MessageKind.Notice,
-                timestamp = System.currentTimeMillis(), systemText = text, text = text,
-                body = MessageBody.of(segments))
+            ChatItem(
+                id = UUID.randomUUID().toString(),
+                channel = channel,
+                kind = MessageKind.Notice,
+                timestamp = System.currentTimeMillis(),
+                systemText = text,
+                text = text,
+                body = MessageBody.of(segments),
+            ),
         )
     }
 
@@ -534,11 +544,13 @@ class ChatRepository(
     suspend fun drawWhispers(whispers: List<InboxWhisper>, drawnBefore: Map<String, DrawnWhisper>): Map<String, DrawnWhisper> =
         withContext(worker) {
             whispers.associate { whisper ->
-                whisper.id to (drawnBefore[whisper.id]?.takeIf { it.isOf(whisper) } ?: run {
-                    // As in drawSaved: up to a thousand rows, and the chat takes its turn between them.
-                    yield()
-                    DrawnWhisper(whisper.text, whisper.emotes, whisper.outgoing, builder.whisperSegments(whisper.text, whisper.emotes, whisper.outgoing))
-                })
+                whisper.id to (
+                    drawnBefore[whisper.id]?.takeIf { it.isOf(whisper) } ?: run {
+                        // As in drawSaved: up to a thousand rows, and the chat takes its turn between them.
+                        yield()
+                        DrawnWhisper(whisper.text, whisper.emotes, whisper.outgoing, builder.whisperSegments(whisper.text, whisper.emotes, whisper.outgoing))
+                    }
+                    )
             }
         }
 
@@ -1002,10 +1014,12 @@ class ChatRepository(
     private suspend fun describePartners(ids: List<String>) {
         if (ids.isEmpty()) return
         withContext(worker) {
-            val known = rooms.knownIds().toSet()
-            ids.filter { id -> id !in known &&
-                (buffers.usesBadgeChannel(id) || sharedChats.sessions.value.values.any { id in it })
-            }.forEach { id -> scope.launch(start = CoroutineStart.UNDISPATCHED) { badges.loadChannel(id) } }
+            // At start a joined channel may not be in [rooms] yet when another one's history names it.
+            val known = rooms.knownIds().toSet() + joinedChannels.mapNotNull(channelRepo::idOf)
+            ids.filter { id ->
+                id !in known &&
+                    (buffers.usesBadgeChannel(id) || sharedChats.sessions.value.values.any { id in it })
+            }.forEach { id -> scope.launch(start = CoroutineStart.UNDISPATCHED) { badges.loadChannel(id, partner = true) } }
         }
         val users = try {
             helix.usersById(ids)
@@ -1098,10 +1112,14 @@ class ChatRepository(
     /** A line of the app's own in the chat; [link] follows the text, and can show as a card. */
     private fun system(channel: String, text: String, link: String? = null) = buffers.add(
         ChatItem(
-            id = UUID.randomUUID().toString(), channel = channel, kind = MessageKind.Notice,
-            timestamp = System.currentTimeMillis(), systemText = text, text = if (link == null) text else "$text $link",
+            id = UUID.randomUUID().toString(),
+            channel = channel,
+            kind = MessageKind.Notice,
+            timestamp = System.currentTimeMillis(),
+            systemText = text,
+            text = if (link == null) text else "$text $link",
             body = if (link == null) MessageBody.EMPTY else MessageBody.of(listOf(Segment.Link(link, link))),
-        )
+        ),
     )
 
     /** Shows that the history is loading. Only for a full load; the gap after a reconnect has its own status. */
