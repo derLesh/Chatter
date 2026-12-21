@@ -1,91 +1,95 @@
 package me.lesh.chatter.ui.chat
 
-import androidx.compose.foundation.clickable
+import android.graphics.drawable.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.material3.TabIndicatorScope
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.lerp
-import kotlin.math.ceil
-import kotlin.math.floor
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.flow.first
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.selected
-import me.lesh.chatter.emotes.EmoteOwner
-import me.lesh.chatter.emotes.TwitchEmoteGroup
-import me.lesh.chatter.emotes.groupTwitchEmotes
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabIndicatorScope
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import coil3.DrawableImage
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.EmojiGroup
 import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.emotes.EmoteOwner
 import me.lesh.chatter.emotes.EmoteProvider
-import kotlinx.coroutines.launch
+import me.lesh.chatter.emotes.TwitchEmoteGroup
+import me.lesh.chatter.emotes.groupTwitchEmotes
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /** What the picker offers: an emote with its image, or an emoji drawn by the system font. */
 private sealed interface PickerItem {
@@ -211,7 +215,8 @@ fun EmotePicker(
             beyondViewportPageCount = pagesKept,
             verticalAlignment = Alignment.Top,
         ) { page ->
-            PickerPage(tabs[page], reloading, reload, imageLoader, onPick, onPickEmoji)
+            val inSight = remember(page) { derivedStateOf { abs(pager.getOffsetDistanceInPages(page)) < 1f } }
+            PickerPage(tabs[page], reloading, reload, imageLoader, inSight, onPick, onPickEmoji)
         }
     }
 }
@@ -288,6 +293,7 @@ private fun PickerPage(
     reloading: Boolean,
     reload: () -> Unit,
     imageLoader: ImageLoader,
+    inSight: State<Boolean>,
     onPick: (Emote) -> Unit,
     onPickEmoji: (Emoji) -> Unit,
 ) {
@@ -303,10 +309,10 @@ private fun PickerPage(
         // Channel names arrive after the emotes. The grid would keep the section it showed and
         // end up far down, so new sections start it at the top again.
         key(tab.sections.map { it.key }) {
-            GridWithSideColumn(tab, imageLoader, onPick, onPickEmoji, reloadButton)
+            GridWithSideColumn(tab, imageLoader, inSight, onPick, onPickEmoji, reloadButton)
         }
     } else {
-        PickerGrid(tab, rememberLazyGridState(), imageLoader, onPick, onPickEmoji, reloadButton)
+        PickerGrid(tab, rememberLazyGridState(), imageLoader, inSight, onPick, onPickEmoji, reloadButton)
     }
 }
 
@@ -329,6 +335,7 @@ private fun PickerGrid(
     tab: PickerTab,
     state: LazyGridState,
     imageLoader: ImageLoader,
+    inSight: State<Boolean>,
     onPick: (Emote) -> Unit,
     onPickEmoji: (Emoji) -> Unit,
     reloadButton: @Composable () -> Unit,
@@ -344,7 +351,7 @@ private fun PickerGrid(
             section.title?.let { title ->
                 item(key = "h:" + section.key, span = { GridItemSpan(maxLineSpan) }) { SectionHeader(title) }
             }
-            pickerItems(section.items, imageLoader, onPick, onPickEmoji)
+            pickerItems(section.items, imageLoader, inSight, onPick, onPickEmoji)
         }
         if (tab.reloadable) item(key = "reload", span = { GridItemSpan(maxLineSpan) }) {
             Box(contentAlignment = Alignment.Center) { reloadButton() }
@@ -360,6 +367,7 @@ private fun PickerGrid(
 private fun GridWithSideColumn(
     tab: PickerTab,
     imageLoader: ImageLoader,
+    inSight: State<Boolean>,
     onPick: (Emote) -> Unit,
     onPickEmoji: (Emoji) -> Unit,
     reloadButton: @Composable () -> Unit,
@@ -380,12 +388,12 @@ private fun GridWithSideColumn(
         grid.interactionSource.interactions.collect { if (it is DragInteraction.Start) tappedSection = null }
     }
     Row(Modifier.fillMaxSize()) {
-        SectionColumn(tab.sections, tappedSection ?: readSection, imageLoader) { i ->
+        SectionColumn(tab.sections, tappedSection ?: readSection, imageLoader, inSight) { i ->
             tappedSection = i
             scope.launch { grid.animateScrollToItem(tab.sectionStarts[i]) }
         }
         VerticalDivider()
-        PickerGrid(tab, grid, imageLoader, onPick, onPickEmoji, reloadButton, Modifier.weight(1f))
+        PickerGrid(tab, grid, imageLoader, inSight, onPick, onPickEmoji, reloadButton, Modifier.weight(1f))
     }
 }
 
@@ -394,6 +402,7 @@ private fun SectionColumn(
     sections: List<PickerSection>,
     current: Int,
     imageLoader: ImageLoader,
+    inSight: State<Boolean>,
     onSelect: (Int) -> Unit,
 ) {
     val state = rememberLazyListState()
@@ -428,7 +437,7 @@ private fun SectionColumn(
                             this.selected = selected
                         },
                 ) {
-                    SectionIcon(section, selected, imageLoader)
+                    SectionIcon(section, selected, imageLoader, inSight)
                 }
             }
         }
@@ -437,7 +446,7 @@ private fun SectionColumn(
 
 /** A channel's avatar, the Twitch logo, an emoji group's emoji, or the first emote where there is none. */
 @Composable
-private fun SectionIcon(section: PickerSection, selected: Boolean, imageLoader: ImageLoader) {
+private fun SectionIcon(section: PickerSection, selected: Boolean, imageLoader: ImageLoader, inSight: State<Boolean>) {
     val title = section.title
     if (title is SectionTitle.EmojiGroupTitle) {
         // The button already says the group's name.
@@ -465,10 +474,11 @@ private fun SectionIcon(section: PickerSection, selected: Boolean, imageLoader: 
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
     } else {
-        AsyncImage(
-            model = (section.items.firstOrNull() as? PickerItem.EmoteItem)?.emote?.url,
+        PickerEmoteImage(
+            url = (section.items.firstOrNull() as? PickerItem.EmoteItem)?.emote?.url,
             contentDescription = null,
             imageLoader = imageLoader,
+            inSight = inSight,
             modifier = Modifier.size(32.dp),
         )
     }
@@ -520,6 +530,7 @@ private fun ReloadButton(reloading: Boolean, onClick: () -> Unit) {
 private fun LazyGridScope.pickerItems(
     items: List<PickerItem>,
     imageLoader: ImageLoader,
+    inSight: State<Boolean>,
     onPick: (Emote) -> Unit,
     onPickEmoji: (Emoji) -> Unit,
 ) {
@@ -537,10 +548,11 @@ private fun LazyGridScope.pickerItems(
                 .padding(6.dp),
         ) {
             when (item) {
-                is PickerItem.EmoteItem -> AsyncImage(
-                    model = item.emote.url,
+                is PickerItem.EmoteItem -> PickerEmoteImage(
+                    url = item.emote.url,
                     contentDescription = item.emote.name,
                     imageLoader = imageLoader,
+                    inSight = inSight,
                     modifier = Modifier.size(40.dp),
                 )
                 is PickerItem.EmojiItem -> Text(
@@ -551,6 +563,37 @@ private fun LazyGridScope.pickerItems(
             }
         }
     }
+}
+
+/** An emote that moves only while its tab is [inSight]. */
+@Composable
+private fun PickerEmoteImage(
+    url: String?,
+    contentDescription: String?,
+    imageLoader: ImageLoader,
+    inSight: State<Boolean>,
+    modifier: Modifier = Modifier,
+) {
+    var animation by remember(url, imageLoader) { mutableStateOf<Animatable?>(null) }
+    AsyncImage(
+        model = url,
+        contentDescription = contentDescription,
+        imageLoader = imageLoader,
+        onSuccess = { animation = (it.result.image as? DrawableImage)?.drawable as? Animatable },
+        modifier = modifier,
+    )
+    animation?.let { PlayWhile(inSight, it) }
+}
+
+/**
+ * The RenderThread animates even what nothing draws, and has the window drawn for every frame. So
+ * the emotes of tabs that are kept but out of sight are stopped. Reads [inSight] in a composable of
+ * its own, so a swipe does not recompose the images.
+ */
+@Composable
+private fun PlayWhile(inSight: State<Boolean>, animation: Animatable) {
+    val play = inSight.value
+    LaunchedEffect(animation, play) { if (play) animation.start() else animation.stop() }
 }
 
 private val EmojiGroup.title: Int
