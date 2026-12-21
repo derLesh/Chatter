@@ -7,7 +7,7 @@
 // classes, so types still resolve. Resources and the manifest are always checked as a whole.
 //
 // Only UnusedResources needs to see every file. It runs on its own next to the rest, on all sources,
-// and only when a resource changed or a use of one was removed: nothing else leaves one unused.
+// and only when a search for the names of new resources, and of those that lost a use, comes up empty.
 //
 // A change can still cause a finding in a file it does not touch. CI runs lintRelease on master for that.
 
@@ -65,17 +65,35 @@ abstract class LintChangedTask : DefaultTask() {
         if (failed.isNotEmpty()) throw GradleException("Lint found problems in the changed files; they are listed above.")
     }
 
+    /**
+     * Whether a resource the pull request added, or removed a use of, no longer shows up anywhere.
+     * Only a text search that decides whether lint has to look, so when in doubt it says yes.
+     */
     private fun mayLeaveResourcesUnused(): Boolean {
         val diff = changedFiles.get().asFile.resolveSibling("changed-lines.diff")
         if (!diff.isFile) return true
-        val removedUse = Regex("""^-.*\bR\.[a-z]""")
-        return changedFiles.get().asFile.readLines().any { "/res/" in it } || diff.useLines { lines -> lines.any(removedUse::containsMatchIn) }
+        val (added, removed) = diff.readLines().filter { it.startsWith('+') || it.startsWith('-') }.partition { it.startsWith('+') }
+        val changedResources = changedFiles.get().asFile.readLines().filter { "/res/" in it && "/res/values" !in it }.map { resourceName(File(it)) }
+        val suspects = changedResources + added.flatMap(::definitions) + removed.flatMap(::uses)
+        if (suspects.isEmpty()) return false
+
+        val resources = folders("resDirectories").flatMap { it.walk().filter(File::isFile) }
+        val texts = (resources.filter { it.extension == "xml" } + folders("javaDirectories").flatMap { it.walk().filter(File::isFile) }).map { it.readText() }
+        val defined = resources.map(::resourceName) + texts.flatMap(::definitions)
+        val used = texts.flatMapTo(HashSet(), ::uses)
+        return suspects.toSet().intersect(defined.toSet()).any { it !in used }
     }
+
+    private fun resourceName(file: File) = file.name.substringBefore('.')
+
+    private fun definitions(text: String): List<String> = DEFINITION.findAll(text).map { it.groupValues[1].replace('.', '_') }.toList()
+
+    private fun uses(text: String): List<String> = USE.findAll(text).map { it.groupValues[1].replace('.', '_') }.toList()
 
     /** Copies the changed files of the release build and returns where each copy came from. */
     private fun stageChangedSources(into: File): Map<String, String> {
         into.mkdirs()
-        val sourceFolders = sourceFolders()
+        val sourceFolders = folders("javaDirectories")
         return changedFiles.get().asFile.readLines()
             .map { rootFolder.get().asFile.resolve(it) }
             .filter { it.isFile && it.extension in setOf("kt", "java") }
@@ -86,8 +104,9 @@ abstract class LintChangedTask : DefaultTask() {
             .toMap()
     }
 
-    private fun sourceFolders(): List<File> = parse(model.get().file("release.xml").asFile).elements("sourceProvider")
-        .flatMap { it.getAttribute("javaDirectories").split(File.pathSeparator) }
+    /** The folders of the release build the model names in [attribute]. */
+    private fun folders(attribute: String): List<File> = parse(model.get().file("release.xml").asFile).elements("sourceProvider")
+        .flatMap { it.getAttribute(attribute).split(File.pathSeparator) }
         .map { moduleFolder.get().asFile.resolve(it) }
 
     /** With [sources], lint sees only that folder and gets the whole app as a library. */
@@ -146,6 +165,8 @@ abstract class LintChangedTask : DefaultTask() {
     private companion object {
         const val APP = "chatter:app-classes:1@jar"
         const val LOG = "lint.log"
+        val DEFINITION = Regex("""\bname="([^"]+)"""")
+        val USE = Regex("""(?:\bR\.[a-z]+\.|@\+?[a-z]+/)([\w.]+)""")
     }
 }
 
