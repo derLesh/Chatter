@@ -31,9 +31,14 @@ runs:
     - name: Configure Gradle for CI
       if: steps.scope.outputs.scope != 'none'
       shell: bash
+      env:
+        SCOPE: ${{ steps.scope.outputs.scope }}
       run: |
         mkdir -p ~/.gradle
         cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
+        # Only the fast compiler of the JVM: with this little to do, the optimizing one costs more than
+        # it brings.
+        if [ "$SCOPE" = changed ]; then sed -i '/^org.gradle.jvmargs=/s/$/ -XX:TieredStopAtLevel=1/' ~/.gradle/gradle.properties; fi
 
     # Dependencies and the wrapper. A changed build file starts from the last entry and only
     # downloads what is new.
