@@ -65,7 +65,6 @@ class WhisperViewModelTest {
                 emojiReady = { null },
                 recent = MutableStateFlow(emptyList()),
                 reload = {},
-                imageLoader = { error("Nothing is drawn") },
             ),
             emoteVersion = MutableStateFlow(0),
             ownUserId = { account },
