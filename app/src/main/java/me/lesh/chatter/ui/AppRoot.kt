@@ -153,7 +153,7 @@ fun AppRoot(vm: MainViewModel) {
                     return
                 }
                 false -> {
-                    ScreenViewModels { OnboardingScreen(onDone = vm::finishOnboarding) }
+                    ScreenViewModels { OnboardingScreen(vm::tell, onDone = vm::finishOnboarding) }
                     return
                 }
                 true -> Unit
@@ -249,6 +249,8 @@ fun AppRoot(vm: MainViewModel) {
                         Screen.Inbox -> InboxScreen(
                             vm.inbox,
                             vm.whisperDrafts,
+                            messages = vm.messages,
+                            tell = vm::tell,
                             onOpenMention = { mention ->
                                 vm.openMessage(mention.channel, mention.id)
                                 showInbox = false

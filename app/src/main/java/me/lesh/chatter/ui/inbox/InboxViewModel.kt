@@ -3,10 +3,7 @@ package me.lesh.chatter.ui.inbox
 import androidx.lifecycle.ViewModel
 import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.chat.ChatItem
@@ -20,7 +17,7 @@ import me.lesh.chatter.chat.WhisperInboxRepository
 import me.lesh.chatter.emotes.HiddenEmotes
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.PersonActions
-import me.lesh.chatter.ui.UiMessage
+import me.lesh.chatter.ui.launchOnMain
 
 /** The inbox's three tabs, and what their conversations share: how whispers look and whom they are with. */
 internal class InboxViewModel(
@@ -47,17 +44,10 @@ internal class InboxViewModel(
     private val draw: suspend (List<SavedMessage>) -> List<ChatItem>,
     /** Everyone seen in the open channels, to start a whisper with. */
     val knownChatters: suspend () -> List<KnownChatter>,
-    personActions: (tell: suspend (UiMessage) -> Unit) -> PersonActions,
+    val person: PersonActions,
     /** Outlives the inbox: opening a mention marks it read and leaves the inbox at once. */
     private val lastingScope: CoroutineScope,
 ) : ViewModel() {
-    private val _messages = Channel<UiMessage>(Channel.BUFFERED)
-
-    /** What did not work, for the inbox's pill. */
-    val messages = _messages.receiveAsFlow()
-
-    val person = personActions(_messages::send)
-
     val imageLoader: ImageLoader get() = images()
     val staticImageLoader: ImageLoader get() = stillImages()
 
@@ -82,34 +72,34 @@ internal class InboxViewModel(
 
     fun markRead(mention: InboxMention) {
         if (mention.read) return
-        lastingScope.launch { mentionInbox.markRead(mention.id) }
+        lastingScope.launchOnMain { mentionInbox.markRead(mention.id) }
     }
 
     fun markMentionsRead() {
-        lastingScope.launch { mentionInbox.markAllRead() }
+        lastingScope.launchOnMain { mentionInbox.markAllRead() }
     }
 
     fun clearMentions() {
-        lastingScope.launch { mentionInbox.clear() }
+        lastingScope.launchOnMain { mentionInbox.clear() }
     }
 
     fun markWhispersRead() {
-        lastingScope.launch { whisperInbox.markAllRead() }
+        lastingScope.launchOnMain { whisperInbox.markAllRead() }
     }
 
     fun clearWhispers() {
-        lastingScope.launch { whisperInbox.clear() }
+        lastingScope.launchOnMain { whisperInbox.clear() }
     }
 
     fun unsaveMessage(id: String) {
-        lastingScope.launch { saved.remove(id) }
+        lastingScope.launchOnMain { saved.remove(id) }
     }
 
     /** Adds [text] as a snippet, or edits the one with [id]; false when there is no room left. */
     suspend fun putSnippet(text: String, id: String?): Boolean = saved.putSnippet(text, id)
 
     fun removeSnippet(id: String) {
-        lastingScope.launch { saved.removeSnippet(id) }
+        lastingScope.launchOnMain { saved.removeSnippet(id) }
     }
 
     suspend fun drawSaved(messages: List<SavedMessage>): List<ChatItem> = draw(messages)

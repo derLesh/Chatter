@@ -32,7 +32,7 @@ class UnbanRequestsViewModelTest {
         channel = "forsen",
         channelInfo = MutableStateFlow(emptyMap()),
         pending = MutableStateFlow(mapOf("forsen" to listOf(request))),
-        allowed = allowed,
+        loginAllows = { allowed },
         load = { loads++; loaded },
         resolve = { request, approve, answer -> twitch.await().also { answered += "${request.id} $approve $answer" } },
         lastingScope = backgroundScope,

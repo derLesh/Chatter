@@ -20,7 +20,7 @@ class ChattersViewModelTest {
     private val asked = mutableListOf<CompletableDeferred<ChatterList?>>()
     private val some = ChatterList(listOf(ChatterList.Entry("viewer", "Viewer")), total = 1)
 
-    private fun page(allowed: Boolean = true) = ChattersViewModel("forsen", MutableStateFlow(emptyMap()), allowed) {
+    private fun page(allowed: Boolean = true) = ChattersViewModel("forsen", MutableStateFlow(emptyMap()), { allowed }) {
         CompletableDeferred<ChatterList?>().also { asked += it }.await()
     }
 
@@ -65,5 +65,17 @@ class ChattersViewModelTest {
         runCurrent()
         assertEquals(0, asked.size)
         assertEquals(LoadedChatters(), page.chatters.value)
+    }
+
+    @Test
+    fun aNewLoginOverTheOpenPageCanLoad() = runTest {
+        var allowed = false
+        val page = ChattersViewModel("forsen", MutableStateFlow(emptyMap()), { allowed }) { some }
+        runCurrent()
+
+        allowed = true
+        page.refresh()
+        runCurrent()
+        assertEquals(LoadedChatters(some), page.chatters.value)
     }
 }

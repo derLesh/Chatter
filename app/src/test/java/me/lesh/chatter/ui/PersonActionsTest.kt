@@ -6,13 +6,18 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.testing.MainDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
 /** What the user keeps on a person, and what they are told when it did not work. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PersonActionsTest {
+    @get:Rule
+    val main = MainDispatcher()
+
     private val viewer = HelixUser("7", "viewer", "Viewer")
     private var twitchAnswers = true
     private var blockTaken = true

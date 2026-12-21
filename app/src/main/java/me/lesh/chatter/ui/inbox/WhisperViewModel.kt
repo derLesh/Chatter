@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import me.lesh.chatter.chat.DrawnWhisper
 import me.lesh.chatter.chat.InboxWhisper
 import me.lesh.chatter.chat.OutgoingWhisper
@@ -21,6 +20,7 @@ import me.lesh.chatter.chat.conversationWith
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.PickerEmotes
 import me.lesh.chatter.ui.WordSuggestions
+import me.lesh.chatter.ui.launchOnMain
 
 /** A conversation as its page shows it. */
 internal data class ShownConversation(
@@ -100,7 +100,7 @@ internal class WhisperViewModel(
                 emotesFor = emotes.listed::forChannel,
                 namesIn = { recentNames() },
                 emoji = emotes.emoji,
-                rememberEmote = { name -> lastingScope.launch { rememberEmote(name) } },
+                rememberEmote = { name -> lastingScope.launchOnMain { rememberEmote(name) } },
             ),
             worker = worker,
             keep = { drafts[account, login] = it },
@@ -136,12 +136,12 @@ internal class WhisperViewModel(
 
     fun markRead() {
         val unread = conversation.value.kept?.takeIf { it.unread > 0 } ?: return
-        lastingScope.launch { markRead(unread) }
+        lastingScope.launchOnMain { markRead(unread) }
     }
 
     fun delete() {
         val kept = conversation.value.kept ?: return
-        lastingScope.launch { clear(kept) }
+        lastingScope.launchOnMain { clear(kept) }
     }
 }
 

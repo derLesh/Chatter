@@ -13,9 +13,12 @@ internal class ModActivityViewModel(
     channelInfo: StateFlow<Map<String, ChannelInfo>>,
     entries: StateFlow<Map<String, List<ModActivityEntry>>>,
     /** Whether the login lets Twitch tell Chatter what mods do; older logins do not. */
-    val reportedByTwitch: Boolean,
+    private val loginAllows: () -> Boolean,
 ) : ViewModel() {
     val channelName = viewModelScope.partOf(channelInfo) { it[channel]?.displayName ?: channel }
+
+    /** Asked each time: logging in again can happen over the open page. */
+    val reportedByTwitch: Boolean get() = loginAllows()
 
     /** Newest first. */
     val entries = viewModelScope.partOf(entries) { it[channel].orEmpty() }

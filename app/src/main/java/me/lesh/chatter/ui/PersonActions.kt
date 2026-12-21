@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import me.lesh.chatter.AppContainer
 import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixBlockedUser
@@ -32,16 +31,16 @@ internal class PersonActions(
      * that loaded.
      */
     fun setBlocked(user: HelixUser, blocked: Boolean) {
-        scope.launch { block(user, blocked) }
+        scope.launchOnMain { block(user, blocked) }
     }
 
     fun unblock(user: HelixBlockedUser) {
-        scope.launch { change(user, blocked = false) }
+        scope.launchOnMain { change(user, blocked = false) }
     }
 
     /** Blocks someone by typed name; Twitch only takes ids, so the login is looked up first. */
     fun blockByLogin(login: String) {
-        scope.launch {
+        scope.launchOnMain {
             val user = profileOf(login.trim().removePrefix("@").lowercase())
             if (user == null) tell(UiMessage(R.string.error_user_unknown)) else block(user, blocked = true)
         }
@@ -56,12 +55,12 @@ internal class PersonActions(
 
     /** Sets a nickname for a chatter in every channel. Blank clears it. */
     fun setNickname(login: String, nickname: String) {
-        scope.launch { if (!keepNickname(login, nickname)) tell(UiMessage(R.string.list_full)) }
+        scope.launchOnMain { if (!keepNickname(login, nickname)) tell(UiMessage(R.string.list_full)) }
     }
 
     /** Keeps a private note on a chatter for every channel. Blank removes it. */
     fun setNote(login: String, note: String) {
-        scope.launch { if (!keepNote(login, note)) tell(UiMessage(R.string.list_full)) }
+        scope.launchOnMain { if (!keepNote(login, note)) tell(UiMessage(R.string.list_full)) }
     }
 }
 

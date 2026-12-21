@@ -60,6 +60,7 @@ import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.ui.IntroPoint
+import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.settings.HighlightColorPicker
 import me.lesh.chatter.ui.settings.KeywordsPage
 import me.lesh.chatter.ui.settings.PostPreview
@@ -91,8 +92,8 @@ private enum class OnboardingStep { Welcome, Chat, Look, Highlights, Links }
  * before the first channel. Every choice is saved at once, so skipping keeps what was set so far.
  */
 @Composable
-internal fun OnboardingScreen(onDone: () -> Unit) {
-    val vm = settingsViewModel()
+internal fun OnboardingScreen(tell: suspend (UiMessage) -> Unit, onDone: () -> Unit) {
+    val vm = settingsViewModel(tell)
     val settings by vm.settings.collectAsStateWithLifecycle()
     val steps = OnboardingStep.entries
     val pager = rememberPagerState { steps.size }

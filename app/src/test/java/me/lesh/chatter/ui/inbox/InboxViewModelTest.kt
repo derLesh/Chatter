@@ -3,12 +3,10 @@ package me.lesh.chatter.ui.inbox
 import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageKind
@@ -22,7 +20,6 @@ import me.lesh.chatter.storage.UnsavedChanges
 import me.lesh.chatter.testing.MainDispatcher
 import me.lesh.chatter.testing.MemoryStore
 import me.lesh.chatter.ui.PersonActions
-import me.lesh.chatter.ui.UiMessage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -77,9 +74,7 @@ class InboxViewModelTest {
         stillImages = { error("Nothing is drawn") },
         draw = { emptyList() },
         knownChatters = { emptyList() },
-        personActions = { tell ->
-            PersonActions(backgroundScope, { emptyList() }, { _, _ -> true }, { _, _ -> false }, { _, _ -> true }, tell)
-        },
+        person = PersonActions(backgroundScope, { emptyList() }, { _, _ -> true }, { _, _ -> true }, { _, _ -> true }, tell = {}),
         lastingScope = backgroundScope,
     )
 
@@ -104,12 +99,5 @@ class InboxViewModelTest {
         vm.requestPictures(listOf("friend"))
         advanceTimeBy(1_000)
         assertEquals(listOf("friend"), picturesAsked)
-    }
-
-    @Test
-    fun theInboxItselfSaysWhenANicknameDidNotFit() = runTest {
-        val vm = inbox(mentions())
-        vm.person.setNickname("friend", "Fr")
-        assertEquals(UiMessage(R.string.list_full), vm.messages.first())
     }
 }

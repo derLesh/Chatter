@@ -66,7 +66,7 @@ fun UnbanRequestsScreen(channel: String, onBack: () -> Unit) {
             channel = channel,
             channelInfo = c.channels.info,
             pending = requests.pending,
-            allowed = requests.allowed,
+            loginAllows = { requests.allowed },
             load = { requests.load(channel) },
             resolve = { request, approve, answer -> requests.resolve(channel, request, approve, answer) },
             lastingScope = c.scope,

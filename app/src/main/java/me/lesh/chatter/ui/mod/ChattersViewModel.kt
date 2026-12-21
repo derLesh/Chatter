@@ -18,7 +18,7 @@ internal class ChattersViewModel(
     channel: String,
     channelInfo: StateFlow<Map<String, ChannelInfo>>,
     /** Whether the login lets Chatter list who is in a chat; older logins do not. */
-    val allowed: Boolean,
+    private val loginAllows: () -> Boolean,
     /** Null when Twitch did not say. */
     private val load: suspend () -> ChatterList?,
 ) : ViewModel() {
@@ -26,6 +26,9 @@ internal class ChattersViewModel(
 
     private val _chatters = MutableStateFlow(LoadedChatters())
     val chatters: StateFlow<LoadedChatters> = _chatters
+
+    /** Asked each time: logging in again can happen over the open page. */
+    val allowed: Boolean get() = loginAllows()
 
     init {
         refresh()

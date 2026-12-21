@@ -74,7 +74,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
@@ -281,8 +280,8 @@ private data class SettingsPlace(
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val settingsVm = settingsViewModel()
-    val tell = settingsVm::tell
+    val tell = vm::tell
+    val settingsVm = settingsViewModel(tell)
     val login = loginViewModel()
     val accounts = accountsViewModel()
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
@@ -374,13 +373,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     OfferUndo(vm, snackbar)
     // The chat shows these while it is on screen; here the settings do, such as for a list that is full.
     LaunchedEffect(resources) {
-        merge(vm.messages, settingsVm.messages).collect { message ->
-            snackbar.showPill(
-                message.fill
-                    ?.let { fill -> PillContent.filled(fill, message.tone) { resources.getString(message.text, it) } }
-                    ?: PillContent(resources.getString(message.text), message.tone),
-            )
-        }
+        vm.messages.collect { snackbar.showPill(pillOf(it, resources)) }
     }
 
     // Nothing to answer, so a pill like other failures rather than a sheet with a question.

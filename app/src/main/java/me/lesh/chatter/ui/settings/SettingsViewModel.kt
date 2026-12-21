@@ -5,11 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.ai.ModelState
 import me.lesh.chatter.crash.DeviceInfo
@@ -36,6 +35,8 @@ internal class SettingsViewModel(
     val checkForUpdate: suspend () -> Unit,
     /** App and device details for bug reports. */
     val device: DeviceInfo,
+    /** Says what was refused, such as a word for a list that is full. */
+    val tell: suspend (UiMessage) -> Unit,
     /** Outlives the settings, which are often left right after changing something. */
     private val lastingScope: CoroutineScope,
 ) : ViewModel() {
@@ -47,13 +48,6 @@ internal class SettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun markNewCategoryOpened(name: String) = save { addOpenedNewCategory(name) }
-
-    private val _messages = Channel<UiMessage>(Channel.BUFFERED)
-
-    /** What was refused, such as a word for a list that is full. */
-    val messages = _messages.receiveAsFlow()
-
-    suspend fun tell(message: UiMessage) = _messages.send(message)
 
     /** Says that a list takes no more when what was just added found no [room] in it. */
     suspend fun tellIfFull(room: Boolean) {
@@ -71,12 +65,13 @@ internal class SettingsViewModel(
 
     /** Checks the model again, and downloads it if the phone can run it but does not have it. */
     fun prepareOnDeviceModel() {
-        lastingScope.launchOnMain { prepareModel() }
+        // Not on the main thread, which starting ML Kit would hold up.
+        lastingScope.launch { prepareModel() }
     }
 }
 
 @Composable
-internal fun settingsViewModel(): SettingsViewModel = screenViewModel { c ->
+internal fun settingsViewModel(tell: suspend (UiMessage) -> Unit): SettingsViewModel = screenViewModel { c ->
     SettingsViewModel(
         repository = c.settings,
         images = { c.imageLoader },
@@ -86,6 +81,7 @@ internal fun settingsViewModel(): SettingsViewModel = screenViewModel { c ->
         prepareModel = c.onDeviceModel::prepare,
         checkForUpdate = c.updates::checkIfDue,
         device = c.crashLog.device,
+        tell = tell,
         lastingScope = c.scope,
     )
 }

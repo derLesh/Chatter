@@ -478,8 +478,11 @@ class MainViewModel(
     /** One-off feedback for the snackbar. */
     val messages = _messages.receiveAsFlow()
 
-    /** Shows [message] in the pill. */
-    private suspend fun tell(message: UiMessage) = _messages.send(message)
+    /**
+     * Shows [message] in the pill of whichever screen is open. The other view models get this too:
+     * what they started may only fail once their own screen is closed.
+     */
+    internal suspend fun tell(message: UiMessage) = _messages.send(message)
 
     /** Says that a list takes no more when what was just added found no [room] in it. */
     private suspend fun tellIfFull(room: Boolean) {

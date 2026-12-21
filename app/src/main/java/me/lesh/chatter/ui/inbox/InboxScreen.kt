@@ -111,6 +111,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
@@ -127,11 +128,13 @@ import me.lesh.chatter.chat.isDefaultPicture
 import me.lesh.chatter.chat.searchWhispers
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.ScreenViewModels
+import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.personActions
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.ui.pillOf
 import me.lesh.chatter.ui.rememberPredictiveTransition
 import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.slideBetweenScreens
@@ -155,6 +158,9 @@ import java.util.Date
 internal fun InboxScreen(
     navigation: InboxNavigation,
     whisperDrafts: WhisperDrafts,
+    /** What the window has to say, shown here while the inbox is open. */
+    messages: Flow<UiMessage>,
+    tell: suspend (UiMessage) -> Unit,
     onOpenMention: (InboxMention) -> Unit,
     /** Gets the channel and id of a saved message, to open its chat there. */
     onOpenSaved: (channel: String, id: String) -> Unit,
@@ -183,7 +189,7 @@ internal fun InboxScreen(
             stillImages = { c.staticImageLoader },
             draw = c.chat::drawSaved,
             knownChatters = c.chat::knownChatters,
-            personActions = { tell -> c.personActions(c.scope, tell) },
+            person = c.personActions(c.scope, tell),
             lastingScope = c.scope,
         )
     }
@@ -216,8 +222,8 @@ internal fun InboxScreen(
     val scope = rememberCoroutineScope()
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
-    LaunchedEffect(vm, resources) {
-        vm.messages.collect { launch { snackbar.showPill(resources.getString(it.text), it.tone) } }
+    LaunchedEffect(messages, resources) {
+        messages.collect { launch { snackbar.showPill(pillOf(it, resources)) } }
     }
     var clearing by rememberSaveable { mutableStateOf<Int?>(null) }
     // The id of the snippet being changed, or NEW_SNIPPET; saveable, so a turn of the phone keeps

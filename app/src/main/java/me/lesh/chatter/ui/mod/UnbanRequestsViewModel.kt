@@ -19,7 +19,7 @@ internal class UnbanRequestsViewModel(
     channelInfo: StateFlow<Map<String, ChannelInfo>>,
     pending: StateFlow<Map<String, List<UnbanRequest>>>,
     /** Whether the login lets Chatter read and answer them; older logins do not. */
-    val allowed: Boolean,
+    private val loginAllows: () -> Boolean,
     /** False when Twitch did not answer. */
     load: suspend () -> Boolean,
     /** False when Twitch refused; the request is back in the list then. */
@@ -36,6 +36,9 @@ internal class UnbanRequestsViewModel(
 
     /** What did not work, for the page's pill. */
     val messages = _messages.receiveAsFlow()
+
+    /** Asked each time: logging in again can happen over the open page. */
+    val allowed: Boolean get() = loginAllows()
 
     init {
         if (allowed) viewModelScope.launch { if (!load()) _messages.send(UiMessage(R.string.unban_requests_failed)) }

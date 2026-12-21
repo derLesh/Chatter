@@ -70,7 +70,7 @@ fun ModActivityScreen(channel: String, onBack: () -> Unit) {
             channel = channel,
             channelInfo = c.channels.info,
             entries = c.chat.modActivity.entries,
-            reportedByTwitch = EventSubPlan.readsModeration(c.auth.account?.scopes),
+            loginAllows = { EventSubPlan.readsModeration(c.auth.account?.scopes) },
         )
     }
     ModActivityPage(

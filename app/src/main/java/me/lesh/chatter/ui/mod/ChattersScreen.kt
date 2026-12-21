@@ -56,7 +56,7 @@ import me.lesh.chatter.ui.screenViewModel
 @Composable
 fun ChattersScreen(channel: String, onMention: (name: String) -> Unit, onBack: () -> Unit) {
     val vm = screenViewModel(key = channel) { c ->
-        ChattersViewModel(channel, c.channels.info, allowed = c.chat.listsChatters) { c.chat.chattersIn(channel) }
+        ChattersViewModel(channel, c.channels.info, loginAllows = { c.chat.listsChatters }) { c.chat.chattersIn(channel) }
     }
     val chatters by vm.chatters.collectAsStateWithLifecycle()
     ChattersPage(

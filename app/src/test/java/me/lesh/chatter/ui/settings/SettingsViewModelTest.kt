@@ -3,7 +3,6 @@ package me.lesh.chatter.ui.settings
 import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -28,6 +27,7 @@ class SettingsViewModelTest {
     val main = MainDispatcher()
 
     private var updateChecks = 0
+    private val told = mutableListOf<UiMessage>()
 
     private fun TestScope.repository() = SettingsRepository(MemoryStore(), backgroundScope)
 
@@ -40,6 +40,7 @@ class SettingsViewModelTest {
         prepareModel = {},
         checkForUpdate = { updateChecks++ },
         device = DeviceInfo("1.0", 1, "17", 37, "Phone"),
+        tell = { told += it },
         lastingScope = backgroundScope,
     )
 
@@ -81,13 +82,14 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun aFullListIsReported() = runTest {
+    fun aFullListIsReportedEvenIfTheUserLeavesRightAway() = runTest {
         val vm = viewModel(repository())
 
         vm.addMuteKeyword((0..5_000).joinToString(",") { "word$it" })
+        ViewModelStore().apply { put("settings", vm) }.clear()
         runCurrent()
 
-        assertEquals(UiMessage(R.string.list_full), vm.messages.first())
+        assertEquals(listOf(UiMessage(R.string.list_full)), told)
     }
 
     @Test
@@ -98,7 +100,7 @@ class SettingsViewModelTest {
         vm.addImageHost("com, pictures.example")
         runCurrent()
 
-        assertEquals(UiMessage(R.string.settings_image_hosts_invalid), vm.messages.first())
+        assertEquals(listOf(UiMessage(R.string.settings_image_hosts_invalid)), told)
         val hosts = repository.stored().imageHosts
         assertTrue("pictures.example" in hosts)
         assertTrue("com" !in hosts)

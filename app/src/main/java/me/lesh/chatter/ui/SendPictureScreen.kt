@@ -335,7 +335,7 @@ fun SendPictureScreen(vm: MainViewModel) {
     }
 }
 
-private fun pillOf(message: UiMessage, resources: Resources): PillContent =
+internal fun pillOf(message: UiMessage, resources: Resources): PillContent =
     message.fill
         ?.let { fill -> PillContent.filled(fill, message.tone) { resources.getString(message.text, it) } }
         ?: PillContent(resources.getString(message.text), message.tone)
