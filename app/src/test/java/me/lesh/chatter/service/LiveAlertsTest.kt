@@ -54,8 +54,3 @@ class LiveAlertsTest {
         assertEquals(emptySet<String>(), LiveAlerts.wentLive(before = null, now = setOf("a", "b")))
     }
 }
-
-class ProbeTest {
-    @org.junit.Test
-    fun fails() = org.junit.Assert.assertEquals(1, 2)
-}

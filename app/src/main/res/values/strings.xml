@@ -2014,5 +2014,4 @@
         <item quantity="one">Google\'s filter left out %d message</item>
         <item quantity="other">Google\'s filter left out %d messages</item>
     </plurals>
-    <string name="zz_probe_unused">x</string>
 </resources>
