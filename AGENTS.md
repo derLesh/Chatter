@@ -138,6 +138,9 @@ bar, other chatters, messages and channel names. The text names no channels eith
   that call them (`ui/AccountActions.kt`, `ui/inbox/InboxActions.kt`,
   `ui/settings/SettingSetters.kt` …). A new action joins its area's file. State with rules of its
   own gets a class the view model holds, with a test, like `ChatSearchController`.
+- **Screens are getting view models of their own** ([#505](https://github.com/derLesh/Chatter/pull/505)
+  has the order). A new screen gets one through `screenViewModel` in `ui/ScreenViewModels.kt`, with only
+  what it needs in its constructor, not the `AppContainer`.
 - **A new setting touches six places,** listed above the `Settings` class in `settings/Settings.kt`.
 - **Log through `AppLog`, names only marked.** Users put this log into public bug reports. A name
   goes in through `AppLog.channel`, `AppLog.user` or `AppLog.hidden`, because `LogPrivacy` cleans
