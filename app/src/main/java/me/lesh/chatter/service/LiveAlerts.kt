@@ -1,13 +1,5 @@
 package me.lesh.chatter.service
 
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.TwitchScopes
-import me.lesh.chatter.channels.ChannelRepository
-import me.lesh.chatter.channels.LiveAlertChoices
-import me.lesh.chatter.net.HelixApi
-import me.lesh.chatter.net.HelixStream
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -17,7 +9,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.channels.ChannelRepository
+import me.lesh.chatter.channels.LiveAlertChoices
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixStream
+import me.lesh.chatter.settings.Settings
 
 /**
  * Asks Twitch what is live, for the tabs while the app is on screen and for live notifications:
@@ -33,14 +32,9 @@ class LiveAlerts(
     private val visible: StateFlow<Boolean>,
     private val notifier: ChatNotifier,
     private val scope: CoroutineScope,
+    private val capabilities: LiveNotificationCapability,
 ) {
-    /**
-     * Channels a live notification was posted for. Tapping one may add the channel to the list;
-     * any other channel asked for from outside is not added, since any app can start Chatter.
-     */
-    private val notified = ConcurrentHashMap.newKeySet<String>()
-
-    fun wasNotified(login: String): Boolean = login in notified
+    fun consumeNotification(login: String, token: String?): Boolean = capabilities.consume(login, token)
 
     /** What the last look found live, or null before the first one for [alertsFor]. */
     private var live: Set<String>? = null
@@ -89,8 +83,8 @@ class LiveAlerts(
         val streams = (followed + listStreams).filter { it.userId != userId }.associateBy { it.userLogin }
         for (login in wentLive(live, streams.keys)) {
             if (!choices.wanted(login, inList = login in list)) continue
-            notified += login
-            notifier.notifyLive(streams.getValue(login))
+            val token = capabilities.issue(login) ?: continue
+            notifier.notifyLive(streams.getValue(login), token)
         }
         live = streams.keys
     }

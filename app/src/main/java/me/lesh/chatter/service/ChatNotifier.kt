@@ -1,6 +1,5 @@
 package me.lesh.chatter.service
 
-import me.lesh.chatter.debug.AppLog
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
@@ -21,6 +20,11 @@ import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelIdentity
 import me.lesh.chatter.channels.ChannelRepository
@@ -30,6 +34,7 @@ import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.WhisperConversation
 import me.lesh.chatter.chat.WhisperPartner
 import me.lesh.chatter.chat.chatterName
+import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.settings.Settings
@@ -38,6 +43,7 @@ import me.lesh.chatter.util.ChannelIcons
 import me.lesh.chatter.util.EXTRA_ACCOUNT
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_INBOX_TAB
+import me.lesh.chatter.util.EXTRA_LIVE_CAPABILITY
 import me.lesh.chatter.util.EXTRA_LIVE_CHANNEL
 import me.lesh.chatter.util.EXTRA_MESSAGE
 import me.lesh.chatter.util.EXTRA_WHISPER
@@ -48,14 +54,9 @@ import me.lesh.chatter.util.appLaunchIntent
 import me.lesh.chatter.util.channelShortcut
 import me.lesh.chatter.util.channelShortcutId
 import me.lesh.chatter.util.isWhisperShortcut
+import me.lesh.chatter.util.runCatchingCancellable
 import me.lesh.chatter.util.whisperShortcut
 import me.lesh.chatter.util.whisperShortcutId
-import me.lesh.chatter.util.runCatchingCancellable
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -126,21 +127,21 @@ class ChatNotifier(
     fun createChannels() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_CONNECTION, context.getString(R.string.notif_channel_connection), NotificationManager.IMPORTANCE_MIN)
-                .apply { setShowBadge(false) }
+                .apply { setShowBadge(false) },
         )
         nm.createNotificationChannelGroup(
-            NotificationChannelGroup(GROUP_MENTIONS, context.getString(R.string.notif_channel_mentions))
+            NotificationChannelGroup(GROUP_MENTIONS, context.getString(R.string.notif_channel_mentions)),
         )
         // Whispers come from anyone, so they share one channel.
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_WHISPERS, context.getString(R.string.notif_channel_whispers), NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(CHANNEL_WHISPERS, context.getString(R.string.notif_channel_whispers), NotificationManager.IMPORTANCE_HIGH),
         )
         // Its own channel, so going live can be silenced without silencing mentions.
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_LIVE, context.getString(R.string.notif_channel_live), NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CHANNEL_LIVE, context.getString(R.string.notif_channel_live), NotificationManager.IMPORTANCE_DEFAULT),
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_PROBLEMS, context.getString(R.string.notif_channel_problems), NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CHANNEL_PROBLEMS, context.getString(R.string.notif_channel_problems), NotificationManager.IMPORTANCE_DEFAULT),
         )
         // The single mentions channel of older versions.
         nm.deleteNotificationChannel(LEGACY_CHANNEL_MENTIONS)
@@ -165,7 +166,7 @@ class ChatNotifier(
             NotificationChannel(mentionChannelId(login), name, NotificationManager.IMPORTANCE_HIGH).apply {
                 group = GROUP_MENTIONS
                 setAllowBubbles(true)
-            }
+            },
         )
     }
 
@@ -206,7 +207,7 @@ class ChatNotifier(
     }
 
     /** [stream] went live: its title and category, and a tap opens its chat. */
-    suspend fun notifyLive(stream: HelixStream) {
+    suspend fun notifyLive(stream: HelixStream, capability: String) {
         AppLog.d(TAG, "Live notification for ${AppLog.channel(stream.userLogin)}")
         if (!manager.areNotificationsEnabled()) return
         val title = context.getString(R.string.notif_live_title, stream.userName.ifEmpty { stream.userLogin })
@@ -220,7 +221,7 @@ class ChatNotifier(
             .setStyle(NotificationCompat.BigTextStyle().bigText(stream.title))
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setAutoCancel(true)
-            .setContentIntent(openLiveIntent(context, stream.userLogin))
+            .setContentIntent(openLiveIntent(context, stream.userLogin, capability))
             .build()
         try {
             manager.notify(LIVE_TAG_PREFIX + stream.userLogin, LIVE_NOTIFICATION_ID, notification)
@@ -280,8 +281,12 @@ class ChatNotifier(
         post(
             listOf(
                 ChatItem(
-                    id = "notification-reply-${System.nanoTime()}", channel = channel, kind = MessageKind.Chat,
-                    timestamp = System.currentTimeMillis(), text = text, isOwn = true,
+                    id = "notification-reply-${System.nanoTime()}",
+                    channel = channel,
+                    kind = MessageKind.Chat,
+                    timestamp = System.currentTimeMillis(),
+                    text = text,
+                    isOwn = true,
                 ),
             ),
             icons.channel(channel),
@@ -300,8 +305,12 @@ class ChatNotifier(
         post(
             listOf(
                 ChatItem(
-                    id = "notification-failed-${System.nanoTime()}", channel = channel, kind = MessageKind.Notice,
-                    timestamp = System.currentTimeMillis(), text = text, displayName = context.getString(R.string.app_name),
+                    id = "notification-failed-${System.nanoTime()}",
+                    channel = channel,
+                    kind = MessageKind.Notice,
+                    timestamp = System.currentTimeMillis(),
+                    text = text,
+                    displayName = context.getString(R.string.app_name),
                 ),
             ),
             icons.channel(channel),
@@ -642,7 +651,9 @@ class ChatNotifier(
             .putExtra(EXTRA_INBOX_TAB, INBOX_TAB_WHISPERS)
             .putExtra(EXTRA_WHISPER_LOGIN, login)
         return PendingIntent.getActivity(
-            context, WHISPER_NOTIFICATION_ID + login.hashCode(), intent,
+            context,
+            WHISPER_NOTIFICATION_ID + login.hashCode(),
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
@@ -655,7 +666,9 @@ class ChatNotifier(
             .putExtra(EXTRA_WHISPER_USER_ID, userId)
             .putExtra(EXTRA_ACCOUNT, owner)
         val pending = PendingIntent.getBroadcast(
-            context, 0, intent,
+            context,
+            0,
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
         val label = context.getString(R.string.notif_reply)
@@ -696,7 +709,9 @@ class ChatNotifier(
             .putExtra(EXTRA_CHANNEL, channel)
             .putExtra(EXTRA_ACCOUNT, account)
         val pending = PendingIntent.getBroadcast(
-            context, 0, intent,
+            context,
+            0,
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
         val label = context.getString(R.string.notif_reply)
@@ -718,7 +733,9 @@ class ChatNotifier(
             .putExtra(EXTRA_CHANNEL, channel)
             .putExtra(EXTRA_MESSAGE, message)
         val pending = PendingIntent.getActivity(
-            context, channel.hashCode(), intent,
+            context,
+            channel.hashCode(),
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
         return NotificationCompat.BubbleMetadata.Builder(pending, icon)
@@ -777,9 +794,12 @@ class ChatNotifier(
             Uri.Builder().scheme("chatter").authority("reply").appendPath(kind).appendPath(target).build()
 
         /** Opens [channel]'s chat, adding it to the list if it is not there; see LiveAlerts. */
-        fun openLiveIntent(context: Context, channel: String): PendingIntent = PendingIntent.getActivity(
-            context, (LIVE_TAG_PREFIX + channel).hashCode(),
-            appLaunchIntent(context, null).putExtra(EXTRA_LIVE_CHANNEL, channel),
+        fun openLiveIntent(context: Context, channel: String, capability: String): PendingIntent = PendingIntent.getActivity(
+            context,
+            (LIVE_TAG_PREFIX + channel).hashCode(),
+            appLaunchIntent(context, null)
+                .putExtra(EXTRA_LIVE_CHANNEL, channel)
+                .putExtra(EXTRA_LIVE_CAPABILITY, capability),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -787,7 +807,9 @@ class ChatNotifier(
         fun openChannelIntent(context: Context, channel: String?, message: String? = null): PendingIntent {
             val intent = appLaunchIntent(context, channel).putExtra(EXTRA_MESSAGE, message)
             return PendingIntent.getActivity(
-                context, channel?.hashCode() ?: 0, intent,
+                context,
+                channel?.hashCode() ?: 0,
+                intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }

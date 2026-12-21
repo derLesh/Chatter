@@ -6,13 +6,13 @@ import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import me.lesh.chatter.MainActivity
-import me.lesh.chatter.R
-import me.lesh.chatter.channels.ChannelIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import me.lesh.chatter.MainActivity
+import me.lesh.chatter.R
+import me.lesh.chatter.channels.ChannelIdentity
 
 /** In a launch intent: open the inbox on this tab instead of a channel. */
 const val EXTRA_INBOX_TAB = "inbox_tab"
@@ -45,6 +45,9 @@ const val EXTRA_MESSAGE = "message"
  * but only one Chatter notified about; see LiveAlerts.
  */
 const val EXTRA_LIVE_CHANNEL = "live_channel"
+
+/** The single-use secret issued with a live notification; see LiveNotificationCapability. */
+const val EXTRA_LIVE_CAPABILITY = "live_capability"
 
 /**
  * The channel the baseline profile and the macrobenchmark read as a guest to get past the login.
@@ -88,8 +91,10 @@ fun isWhisperShortcut(id: String, owner: String? = null): Boolean =
  * only bring the task to front without being delivered.
  */
 fun appLaunchIntent(context: Context, channel: String?): Intent =
-    (context.packageManager.getLaunchIntentForPackage(context.packageName)
-        ?: Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+    (
+        context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
+        )
         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         .putExtra(EXTRA_CHANNEL, channel)
 

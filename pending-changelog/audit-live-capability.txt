@@ -1,0 +1,1 @@
+patch: Let only Chatter's own live notifications add a channel

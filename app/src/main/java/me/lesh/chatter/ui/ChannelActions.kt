@@ -1,7 +1,9 @@
 package me.lesh.chatter.ui
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.channels.ChannelRepository
@@ -70,13 +72,13 @@ suspend fun MainViewModel.followedChannelList(): List<HelixFollowedChannel>? {
 }
 
 /**
- * Opens a channel from a live notification. One that is not in the list is added, but only if
- * Chatter notified about it: any app can start Chatter with this extra.
+ * Opens a channel from a live notification. The notification's single-use secret is checked off
+ * the main thread; an explicit intent from another app cannot add or open a channel this way.
  */
-fun MainViewModel.openLiveChannel(login: String) {
-    when {
-        login in c.channels.channels.value -> requestedChannel.value = login
-        c.liveAlerts.wasNotified(login) -> addChannel(login)
+fun MainViewModel.openLiveChannel(login: String, capability: String?) {
+    viewModelScope.launch {
+        if (!withContext(Dispatchers.IO) { c.liveAlerts.consumeNotification(login, capability) }) return@launch
+        if (login in c.channels.channels.value) requestedChannel.value = login else addChannel(login)
     }
 }
 

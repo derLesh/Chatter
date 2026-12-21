@@ -1,8 +1,8 @@
 package me.lesh.chatter
 
 import android.content.Intent
-import android.net.Uri
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -16,6 +16,8 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import me.lesh.chatter.auth.LinkedToken
+import me.lesh.chatter.settings.EmoteSize
+import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.AppRoot
 import me.lesh.chatter.ui.DevLink
 import me.lesh.chatter.ui.LinkedLoginSheet
@@ -25,11 +27,18 @@ import me.lesh.chatter.ui.chat.LinkGuard
 import me.lesh.chatter.ui.chat.LocalEmoteAdding
 import me.lesh.chatter.ui.chat.LocalPosts
 import me.lesh.chatter.ui.chat.TapWatchHost
-import me.lesh.chatter.settings.EmoteSize
-import me.lesh.chatter.settings.ThemeMode
+import me.lesh.chatter.ui.openLiveChannel
+import me.lesh.chatter.ui.readAsGuest
+import me.lesh.chatter.ui.settings.setAnimatedEmotes
+import me.lesh.chatter.ui.settings.setEmoteSize
+import me.lesh.chatter.ui.settings.setKeepScreenOn
+import me.lesh.chatter.ui.settings.setPureBlack
+import me.lesh.chatter.ui.settings.setSmoothScrolling
+import me.lesh.chatter.ui.settings.setThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_INBOX_TAB
+import me.lesh.chatter.util.EXTRA_LIVE_CAPABILITY
 import me.lesh.chatter.util.EXTRA_LIVE_CHANNEL
 import me.lesh.chatter.util.EXTRA_MESSAGE
 import me.lesh.chatter.util.EXTRA_PROFILING_ANIMATED_EMOTES
@@ -40,14 +49,6 @@ import me.lesh.chatter.util.EXTRA_PROFILING_LARGE_EMOTES
 import me.lesh.chatter.util.EXTRA_PROFILING_PURE_BLACK
 import me.lesh.chatter.util.EXTRA_PROFILING_SMOOTH_SCROLLING
 import me.lesh.chatter.util.EXTRA_WHISPER_LOGIN
-import me.lesh.chatter.ui.settings.setAnimatedEmotes
-import me.lesh.chatter.ui.settings.setEmoteSize
-import me.lesh.chatter.ui.settings.setKeepScreenOn
-import me.lesh.chatter.ui.settings.setPureBlack
-import me.lesh.chatter.ui.settings.setSmoothScrolling
-import me.lesh.chatter.ui.settings.setThemeMode
-import me.lesh.chatter.ui.readAsGuest
-import me.lesh.chatter.ui.openLiveChannel
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels {
@@ -120,7 +121,9 @@ class MainActivity : ComponentActivity() {
             channel != null && message != null -> vm.openMessage(channel, message)
             channel != null -> vm.requestedChannel.value = channel
         }
-        intent.getStringExtra(EXTRA_LIVE_CHANNEL)?.let(vm::openLiveChannel)
+        intent.getStringExtra(EXTRA_LIVE_CHANNEL)?.let { login ->
+            vm.openLiveChannel(login, intent.getStringExtra(EXTRA_LIVE_CAPABILITY))
+        }
         intent.getIntExtra(EXTRA_INBOX_TAB, -1).takeIf { it >= 0 }?.let { vm.requestedInbox.value = it }
         intent.getStringExtra(EXTRA_WHISPER_LOGIN)?.let { vm.openWhisper(it, userId = null, displayName = null) }
         // Any app can start this activity, so only the debug build follows these links.
