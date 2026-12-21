@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -12,12 +13,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelRepository
+import me.lesh.chatter.channels.RemovedPage
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.irc.ConnectionState
@@ -70,6 +74,9 @@ class ChatRepositoryTest {
 
     private val requests = RightHere()
 
+    private val forsenEmotes: (Request) -> Boolean =
+        { it.url.host == "api.betterttv.net" && it.url.pathSegments.last() == FORSEN_ID }
+
     private val http = OkHttpClient.Builder()
         .dispatcher(Dispatcher(requests))
         .addInterceptor { chain ->
@@ -81,10 +88,12 @@ class ChatRepositoryTest {
             }
             if (url.encodedPath == "/helix/users") userRequests += url.queryParameterValues("login").filterNotNull()
             if (url.encodedPath == "/helix/chat/chatters") chatterRequests += url.queryParameter("broadcaster_id").orEmpty()
-            val forsenBttv = url.host == "api.betterttv.net" && url.pathSegments.last() == FORSEN_ID
+            val forsenBttv = forsenEmotes(chain.request())
             val failing = isHistory && historyFails || forsenBttv && forsenBttvFailures-- > 0
             val body = when {
-                isHistory -> """{"messages":[]}"""
+                isHistory -> url.pathSegments.last().let { channel ->
+                    """{"messages":["@id=old-$channel;tmi-sent-ts=1000;user-id=5 :a!a@a PRIVMSG #$channel :old"]}"""
+                }
                 url.encodedPath == "/oauth2/validate" ->
                     """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters"]}"""
                 else -> ""
@@ -102,12 +111,15 @@ class ChatRepositoryTest {
      */
     private class RightHere : AbstractExecutorService() {
         var hold: (Request) -> Boolean = { false }
-        val held = mutableListOf<Request>()
+        val held = mutableListOf<Pair<Request, Runnable>>()
+
+        /** Answers the oldest held request matching [what]. */
+        fun answer(what: (Request) -> Boolean) = held.removeAt(held.indexOfFirst { what(it.first) }).second.run()
 
         // OkHttp hands its executor its own call type, which only tells its request by reflection.
         override fun execute(command: Runnable) {
             val request = runCatching { command.javaClass.getMethod("getRequest").invoke(command) as Request }.getOrNull()
-            if (request != null && hold(request)) held += request else command.run()
+            if (request != null && hold(request)) held += request to command else command.run()
         }
 
         override fun shutdown() = Unit
@@ -118,7 +130,7 @@ class ChatRepositoryTest {
     }
 
     private class FakeConnection : ChatConnection {
-        override val messages = emptyFlow<IrcMessage>()
+        override val messages = MutableSharedFlow<IrcMessage>(extraBufferCapacity = 1)
         override val state = MutableStateFlow(ConnectionState.Disconnected)
         override fun join(channel: String) = Unit
         override fun part(channel: String) = Unit
@@ -154,9 +166,10 @@ class ChatRepositoryTest {
             preferencesOf(
                 stringPreferencesKey("channels") to "forsen,xqc",
                 stringPreferencesKey("channel_info") to """[{"login":"forsen","id":"$FORSEN_ID"},{"login":"xqc","id":"$XQC_ID"}]""",
-            )
+            ),
         ),
-        helix, scope,
+        helix,
+        scope,
     )
     private val settings = MutableStateFlow(Settings())
     private val chat = ChatRepository(
@@ -177,26 +190,55 @@ class ChatRepositoryTest {
     @After
     fun stop() = scope.cancel()
 
-    private fun connect() {
+    /** [wait] lets what is due run; a test holding a request back must not skip past the waits for it. */
+    private fun connect(wait: () -> Unit = { scope.advanceUntilIdle() }) {
         connection.state.value = ConnectionState.Connecting
-        scope.advanceUntilIdle()
+        wait()
         connection.state.value = ConnectionState.Connected
-        scope.advanceUntilIdle()
+        wait()
     }
 
     /** As AppContainer does when somebody starts reading. */
-    private fun logIn() {
+    private fun logIn(wait: () -> Unit = { scope.advanceUntilIdle() }) {
         runBlocking { auth.continueAsGuest() }
         chat.resync()
-        connect()
+        connect(wait)
     }
 
-    private fun logOut() {
+    private fun logOut(wait: () -> Unit = { scope.advanceUntilIdle() }) {
         runBlocking { auth.leaveGuest() }
         connection.state.value = ConnectionState.Disconnected
         chat.reset()
-        scope.advanceUntilIdle()
+        emotes.clear()
+        wait()
     }
+
+    /** Lets what is due within [ms] run. */
+    private fun settle(ms: Long = 200) {
+        scope.advanceTimeBy(ms)
+        scope.runCurrent()
+    }
+
+    /** Removes forsen and takes that back, as the undo offer does. */
+    private fun removeAndUndo() {
+        lateinit var removed: RemovedPage
+        scope.launch { removed = channels.remove("forsen")!! }
+        settle()
+        scope.launch { channels.putBack(removed) }
+        settle()
+    }
+
+    /** Opens forsen's chat, which is published only while collected, and has someone write there. */
+    private fun watchForsenAndWrite() {
+        scope.launch { chat.messages("forsen").collect {} }
+        connection.messages.tryEmit(IrcMessage.parse("@id=live;tmi-sent-ts=2000;user-id=6 :b!b@b PRIVMSG #forsen :live")!!)
+        settle()
+    }
+
+    private fun shownInForsen() = chat.messages("forsen").value.map { it.id }
+
+    private fun isHistory(channel: String): (Request) -> Boolean =
+        { it.url.host == "recent-messages.robotty.de" && it.url.pathSegments.last() == channel }
 
     /** When [channel]'s history pill goes away again after a first load: the history is in by then. */
     private fun historyShownAt(channel: String): () -> Long? {
@@ -227,7 +269,7 @@ class ChatRepositoryTest {
         requests.hold = { it.url.encodedPath == "/helix/chat/chatters" }
         val shownAt = historyShownAt("forsen")
         logInAsMod()
-        assertEquals(listOf(FORSEN_ID, XQC_ID), requests.held.mapNotNull { it.url.queryParameter("broadcaster_id") }.sorted())
+        assertEquals(listOf(FORSEN_ID, XQC_ID), requests.held.mapNotNull { it.first.url.queryParameter("broadcaster_id") }.sorted())
         assertEquals(0L, shownAt())
     }
 
@@ -306,6 +348,69 @@ class ChatRepositoryTest {
         settings.value = Settings(loadHistory = false)
         assertEquals(emptyList<String>(), historyRequestsDuring { logIn() })
         assertEquals(emptySet<String>(), chat.historyLoading.value)
+    }
+
+    @Test
+    fun theOldHistoryOfAChannelPutBackDoesNotCutItsNewLoadShort() {
+        requests.hold = { isHistory("forsen")(it) || forsenEmotes(it) }
+        logIn { settle() }
+        settle(4_000) // the first load now only waits for its history
+        removeAndUndo()
+        watchForsenAndWrite()
+        requests.answer(isHistory("forsen")) // the old load's
+        settle()
+        assertEquals(emptyList<String>(), shownInForsen())
+        assertTrue("forsen" in chat.historyLoading.value)
+        // The new load goes on as usual.
+        requests.answer(isHistory("forsen"))
+        settle(3_000)
+        assertEquals(listOf("old-forsen", "live"), shownInForsen())
+    }
+
+    @Test
+    fun anotherChannelsOldHistoryLeavesAChannelPutBackLoading() {
+        requests.hold = isHistory("xqc")
+        logIn { settle() }
+        requests.hold = { isHistory("forsen")(it) || isHistory("xqc")(it) }
+        removeAndUndo()
+        settle(4_000)
+        requests.answer(isHistory("xqc"))
+        settle()
+        assertTrue("forsen" in chat.historyLoading.value)
+    }
+
+    @Test
+    fun theOldFailedHistoryOfAChannelPutBackIsNotReported() {
+        val failed = mutableListOf<String>()
+        scope.launch { chat.historyFailed.collect { failed += it } }
+        requests.hold = isHistory("forsen")
+        logIn { settle() }
+        settle(4_000)
+        requests.hold = { false }
+        removeAndUndo()
+        watchForsenAndWrite()
+        settle(4_000)
+        assertEquals(listOf("old-forsen", "live"), shownInForsen())
+        historyFails = true
+        requests.answer(isHistory("forsen"))
+        settle()
+        historyFails = false
+        assertEquals(emptyList<String>(), failed)
+        // Nor is it asked for twice on the next connection.
+        assertEquals(listOf("forsen", "xqc"), historyRequestsDuring { connect { settle(1_000) } })
+    }
+
+    @Test
+    fun aLogoutEndsALoadStillWaitingForEmotes() {
+        requests.hold = forsenEmotes
+        logIn { settle() }
+        settle(1_000)
+        logOut { settle() }
+        logIn { settle() }
+        watchForsenAndWrite()
+        settle(1_600) // 3 s after the first load began, not yet after the second
+        assertEquals(emptyList<String>(), shownInForsen())
+        assertTrue("forsen" in chat.historyLoading.value)
     }
 
     private companion object {
