@@ -6,7 +6,8 @@
 // swapped for one that holds only the files in the list. Everything else reaches lint as compiled
 // classes, so types still resolve. Resources and the manifest are always checked as a whole.
 //
-// Only UnusedResources needs to see every file. It runs on its own next to the rest, on all sources.
+// Only UnusedResources needs to see every file. It runs on its own next to the rest, on all sources,
+// and only when a resource changed or a use of one was removed: nothing else leaves one unused.
 //
 // A change can still cause a finding in a file it does not touch. CI runs lintRelease on master for that.
 
@@ -47,18 +48,28 @@ abstract class LintChangedTask : DefaultTask() {
             return
         }
         val changedModel = copyModel(work.resolve("changed"), sources = work.resolve("sources"))
-        val wholeModel = copyModel(work.resolve("whole"), sources = null)
-
-        // Both are started before waiting for the first, so they run side by side.
-        val failed = listOf(
-            startLint(changedModel, "--disable", "UnusedResources") to changedModel,
-            startLint(wholeModel, "--check", "UnusedResources") to wholeModel,
-        ).filter { (process, _) -> process.waitFor() != 0 }
+        // All are started before waiting for the first, so they run side by side.
+        val runs = buildList {
+            // Over before the slower, optimizing compiler would pay off.
+            add(startLint(changedModel, listOf("-XX:TieredStopAtLevel=1"), "--disable", "UnusedResources") to changedModel)
+            if (mayLeaveResourcesUnused()) {
+                val wholeModel = copyModel(work.resolve("whole"), sources = null)
+                add(startLint(wholeModel, emptyList(), "--check", "UnusedResources") to wholeModel)
+            }
+        }
+        val failed = runs.filter { (process, _) -> process.waitFor() != 0 }
         for ((_, model) in failed) {
             val output = model.resolve(LOG).readText()
             logger.error(originals.entries.fold(output) { text, (staged, original) -> text.replace(staged, original) })
         }
         if (failed.isNotEmpty()) throw GradleException("Lint found problems in the changed files; they are listed above.")
+    }
+
+    private fun mayLeaveResourcesUnused(): Boolean {
+        val diff = changedFiles.get().asFile.resolveSibling("changed-lines.diff")
+        if (!diff.isFile) return true
+        val removedUse = Regex("""^-.*\bR\.[a-z]""")
+        return changedFiles.get().asFile.readLines().any { "/res/" in it } || diff.useLines { lines -> lines.any(removedUse::containsMatchIn) }
     }
 
     /** Copies the changed files of the release build and returns where each copy came from. */
@@ -105,13 +116,13 @@ abstract class LintChangedTask : DefaultTask() {
         return into
     }
 
-    private fun startLint(model: File, vararg options: String): Process {
+    private fun startLint(model: File, jvmOptions: List<String>, vararg options: String): Process {
         val java = File(System.getProperty("java.home"), "bin/java").path
         // A file, since Windows allows no command line as long as this class path.
         val classpath = model.resolve("classpath.args")
         classpath.writeText("-cp \"${lintClasspath.asPath.replace('\\', '/')}\"")
         return ProcessBuilder(
-            listOf(java, "-Xmx3g", "-XX:+UseParallelGC", "@${classpath.path}", "com.android.tools.lint.Main") +
+            listOf(java, "-Xmx3g", "-XX:+UseParallelGC") + jvmOptions + listOf("@${classpath.path}", "com.android.tools.lint.Main") +
                 // Relative, since lint would split "C:\…" at the colon.
                 listOf("--lint-model", model.relativeTo(rootFolder.get().asFile).path) +
                 listOf("--sdk-home", sdk.get().asFile.path, "--cache-dir", model.resolve("cache").path) +
