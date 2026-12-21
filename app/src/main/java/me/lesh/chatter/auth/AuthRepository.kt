@@ -15,6 +15,7 @@ import me.lesh.chatter.net.fetch
 import me.lesh.chatter.net.postForm
 import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -320,18 +321,20 @@ class AuthRepository(
      * [requireClient]: a token made for another client ID fails every Helix call, so it is refused.
      */
     internal suspend fun addToken(token: String, requireClient: String? = null): Result<Unit> {
-        val result = runCatchingCancellable {
+        val account = runCatchingCancellable {
             val v = helix.validate(token)
             if (requireClient != null && v.clientId != requireClient) throw ForeignTokenException(v.clientId)
             // expires_in == 0 means the token does not expire on its own.
             val expiresAt = if (v.expiresIn > 0) System.currentTimeMillis() + v.expiresIn * 1000L else Long.MAX_VALUE
-            saveAccount(
-                Account(v.login, v.userId, token, refreshToken = null, expiresAt = expiresAt, scopes = v.scopes.toSet()),
-            )
+            Account(v.login, v.userId, token, refreshToken = null, expiresAt = expiresAt, scopes = v.scopes.toSet())
+        }.getOrElse { return Result.failure(it) }
+        // Once the account is there, the page that logged it in closes and takes its coroutine along.
+        return withContext(NonCancellable) {
+            val saved = runCatchingCancellable { saveAccount(account) }
+            // Afterwards, so a failed picture download cannot fail the login.
+            if (saved.isSuccess) refreshProfiles()
+            saved
         }
-        // Afterwards, so a failed picture download cannot fail the login.
-        if (result.isSuccess) refreshProfiles()
-        return result
     }
 
     // ---- Reading as a guest -------------------------------------------------------------------
