@@ -1,0 +1,114 @@
+# What detekt checks where that differs from its defaults (buildUponDefaultConfig). detekt looks for
+# problems; how code is laid out, named and imported belongs to ktlint, set up in .editorconfig.
+
+complexity:
+  # Composables grow with what is on the screen, and the API classes and repositories are long lists
+  # of small functions. Only other functions that got far too long or tangled are reported.
+  ComplexCondition:
+    active: false
+  CyclomaticComplexMethod:
+    allowedComplexity: 25
+    ignoreSimpleWhenEntries: true
+    ignoreAnnotated: ['Composable']
+  LargeClass:
+    active: false
+  LongMethod:
+    allowedLines: 100
+    ignoreAnnotated: ['Composable']
+  LongParameterList:
+    active: false
+  NestedBlockDepth:
+    active: false
+  TooManyFunctions:
+    active: false
+
+coroutines:
+  GlobalCoroutineUsage:
+    active: true
+  # Wants dispatchers handed in by a dependency injection framework, which Chatter does without.
+  InjectDispatcher:
+    active: false
+  # A plain "catch (e: Exception)" around a suspend call also catches the cancellation.
+  SuspendFunSwallowedCancellation:
+    active: true
+
+exceptions:
+  # Meant that way: whatever one provider throws, the chat goes on. An exception that is dropped is
+  # named "_", or SwallowedException reports it.
+  TooGenericExceptionCaught:
+    active: false
+
+naming:
+  ClassNaming:
+    active: false
+  FunctionNaming:
+    active: false
+  MatchingDeclarationName:
+    active: false
+  ObjectPropertyNaming:
+    active: false
+  PackageNaming:
+    active: false
+  TopLevelPropertyNaming:
+    active: false
+  VariableNaming:
+    active: false
+
+performance:
+  SpreadOperator:
+    active: false
+
+potential-bugs:
+  ExitOutsideMain:
+    active: true
+  # Test helpers answer with functions their callers do not always need.
+  IgnoredReturnValue:
+    excludes: ['**/src/test/**']
+  UnconditionalJumpStatementInLoop:
+    active: true
+  UnnecessaryNotNullCheck:
+    active: true
+
+standard-library:
+  DontDowncastCollectionTypes:
+    active: true
+  ForEachOnRange:
+    active: false
+
+style:
+  # Two rules of AGENTS.md. AppLog and DevLogin are the places that write to logcat themselves.
+  ForbiddenImport:
+    active: true
+    excludes: ['**/debug/AppLog.kt', '**/src/debug/**']
+    forbiddenImports:
+      - value: 'android.util.Log'
+        reason: 'Log through AppLog, which feeds the log people put into bug reports.'
+      - value: 'android.app.AlertDialog'
+        reason: 'Confirmations and questions are bottom sheets built on FormSheet.'
+      - value: 'androidx.compose.material3.AlertDialog'
+        reason: 'Confirmations and questions are bottom sheets built on FormSheet.'
+      - value: 'androidx.compose.material3.BasicAlertDialog'
+        reason: 'Confirmations and questions are bottom sheets built on FormSheet.'
+  LoopWithTooManyJumpStatements:
+    active: false
+  # Sizes, colors and durations in Compose code.
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: false
+  ModifierOrder:
+    active: false
+  NewLineAtEndOfFile:
+    active: false
+  ReturnCount:
+    active: false
+  StringShouldBeRawString:
+    active: false
+  ThrowsCount:
+    active: false
+  UnnecessaryBracesAroundTrailingLambda:
+    active: false
+  UnusedImport:
+    active: false
+  WildcardImport:
+    active: false

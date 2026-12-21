@@ -1,10 +1,10 @@
 import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.HasHostTestsBuilder
 import com.android.build.api.variant.HostTestBuilder
+import org.gradle.process.ExecOperations
 import java.net.URLEncoder
 import java.util.Properties
 import javax.inject.Inject
-import org.gradle.process.ExecOperations
 
 plugins {
     alias(libs.plugins.android.application)
@@ -12,6 +12,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.detekt)
 }
 
 fun clientIdIn(file: File?): String? = file?.takeIf { it.isFile }
@@ -382,6 +383,18 @@ androidComponents {
         if (variant.buildType != "debug") variant.sources.kotlin?.addStaticSourceDirectory("src/withoutDevLogin/java")
     }
 }
+
+// Only the debug build and its unit tests, with types resolved: many of the rules need them, and CI
+// compiles both for the tests anyway. "detekt" and "detektBaseline" alone would do without types.
+detekt {
+    source.setFrom()
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    buildUponDefaultConfig = true
+    parallel = true
+    baseline = rootProject.file("config/detekt/baseline.xml")
+}
+tasks.named("detekt") { dependsOn("detektDebug", "detektDebugUnitTest") }
+tasks.named("detektBaseline") { dependsOn("detektBaselineDebug", "detektBaselineDebugUnitTest") }
 
 ksp {
     // Collects the app's functions into the one index Android reads; without it none are found.

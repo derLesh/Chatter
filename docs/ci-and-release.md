@@ -8,8 +8,9 @@ releasing.
 
 `.github/workflows/ci.yml` runs on every push and pull request, in two stages. `Checks` needs no
 Gradle and is done in seconds: the Gradle wrapper, the commit messages and the workflow scripts.
-Then three jobs run side by side, each with one Gradle call: `checkChangelog` with the unit tests,
-Android lint on the release variant, and a release bundle it throws away. Lint and R8 get a job
+Then three jobs run side by side, each with one Gradle call: `checkChangelog`, `spotlessCheck` and
+`detekt` with the unit tests, Android lint on the release variant, and a release bundle it throws
+away. Lint and R8 get a job
 each because in one Gradle call they share the runner's cores and both take twice as long.
 
 A push that only touches Markdown or `docs/` skips the second stage and still counts as green.
@@ -25,6 +26,27 @@ push. Dependabot and the workflows that commit write subjects in the same form a
 Pull requests are squash-merged, the only merge the repository allows: the title becomes the
 subject, GitHub adds ` (#123)`, and the body stays empty. CI leaves the commits on a pull request
 branch alone and checks the title and the entry instead.
+
+### Formatting and detekt
+
+```sh
+./gradlew spotlessApply    # format the Kotlin and .gradle.kts files that changed since master
+./gradlew spotlessCheck    # fail when one of them is not formatted
+./gradlew detekt           # look for problems in the debug build and the unit tests
+./gradlew detektBaseline   # accept every finding there is now
+```
+
+- **Spotless runs ktlint**, set up in `.editorconfig`. It only looks at files that differ from where
+  the branch left `origin/master`, and formats those as a whole, so the first change to an old file
+  can bring formatting along. Fetch `origin` when it cannot find `origin/master`. After a push to
+  master, CI passes the commit before it as `-PratchetFrom`.
+- **detekt looks for problems**, not for formatting. `config/detekt/detekt.yml` says what differs
+  from its defaults, and the baselines next to it hold what was there before. Fix a new finding or
+  suppress it at the spot with the reason; write the baseline again only when a rule or the version
+  changes.
+- **Some versions belong together.** Spotless 8.12 loads ktlint 1 only. detekt has no stable version
+  for this Gradle and AGP, so an alpha is in use. It does not know the `serializer()` functions the
+  compiler generates and reports them as "compiler errors", which is harmless.
 
 ### Caches
 

@@ -10,7 +10,8 @@ comments, commits, changelog entries, pull requests, docs — is in English.
 ## When a change is done
 
 1. **It has a changelog entry** if its commit is a `feat`, `fix` or `perf` (see below).
-2. **The checks pass:** `./gradlew checkChangelog :app:testDebugUnitTest :app:lintRelease`. CI runs
+2. **The checks pass:** `./gradlew spotlessApply`, which formats the files you changed, then
+   `./gradlew checkChangelog detekt :app:testDebugUnitTest :app:lintRelease`. CI runs
    the same plus a release bundle, and a new lint error fails the branch. Between edits, run only
    what the change touches (`:app:testDebugUnitTest --tests '*DevLinkTest'`) and keep the full set,
    with `lintRelease` as its slowest part, for the end.

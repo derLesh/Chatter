@@ -1,0 +1,105 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>AbstractClassCanBeConcreteClass:BackupJson.kt:OffList$OffList</ID>
+    <ID>CyclomaticComplexMethod:ChatCommand.kt:CommandParser$fun parse: ChatCommand?</ID>
+    <ID>CyclomaticComplexMethod:CommandExecutor.kt:CommandExecutor$private suspend fun run: CommandOutcome</ID>
+    <ID>CyclomaticComplexMethod:MessageBuffers.kt:MessageBuffers$private fun appendToGroup: List&lt;ChatItem&gt;?</ID>
+    <ID>CyclomaticComplexMethod:MessageBuilder.kt:MessageBuilder$internal fun segments: List&lt;Segment&gt;</ID>
+    <ID>CyclomaticComplexMethod:MessageLine.kt:internal fun buildLine: BuiltLine</ID>
+    <ID>CyclomaticComplexMethod:StoredSettings.kt:StoredSettings$fun read: Settings</ID>
+    <ID>DoubleMutabilityForCollection:Changelog.kt:ChangelogParser$var changes = mutableListOf&lt;Pair&lt;Level?, String&gt;&gt;()</ID>
+    <ID>DoubleMutabilityForCollection:Changelog.kt:ChangelogParser$var highlights = mutableListOf&lt;Highlight&gt;()</ID>
+    <ID>DoubleMutabilityForCollection:ChatNotifier.kt:ChatNotifier$/** * The whisper shortcuts the app has published, so a refresh need not ask the system for them; * null until read from the system once, since they outlive the process. */ @Volatile private var whisperShortcuts: MutableSet&lt;String&gt;? = null</ID>
+    <ID>EmptyElseBlock:WhisperInboxRepository.kt:WhisperInboxRepository$if (me != null) account(me)</ID>
+    <ID>ExplicitItLambdaMultipleParameters:Shortcuts.kt:ChannelShortcuts${ index, it -&gt; channelShortcut(context, it.login, it.name, icons.channel(it.login), rank = index) }</ID>
+    <ID>IgnoredReturnValue:MessageBuffers.kt:MessageBuffers$remove(channel)</ID>
+    <ID>IgnoredReturnValue:MessageBuffers.kt:MessageBuffers$remove(key)</ID>
+    <ID>ImplicitDefaultLocale:CommandExecutor.kt:CommandExecutor$"%d:%02d".format(minutes, seconds % 60)</ID>
+    <ID>ImplicitDefaultLocale:CommandExecutor.kt:CommandExecutor$"%d:%02d:%02d".format(hours, minutes, seconds % 60)</ID>
+    <ID>ImplicitDefaultLocale:InputBar.kt:"%d:%02d".format(minutes, secs)</ID>
+    <ID>ImplicitDefaultLocale:InputBar.kt:"%d:%02d:%02d".format(hours, minutes, secs)</ID>
+    <ID>ImplicitDefaultLocale:MessageLine.kt:style.deletedByNote.format(mod)</ID>
+    <ID>ImplicitDefaultLocale:MessageLine.kt:style.deletedByText.format(it)</ID>
+    <ID>ImplicitDefaultLocale:NativeTombstone.kt:NativeTombstone$"\n #%02d pc %016x %s".format(i, frame.varint(FRAME_REL_PC) ?: 0L, frame.string(FRAME_FILE) ?: "?")</ID>
+    <ID>InstanceOfCheckForException:TokenCipher.kt:TokenCipher$e is AEADBadTagException</ID>
+    <ID>InstanceOfCheckForException:TokenCipher.kt:TokenCipher$e is IllegalArgumentException</ID>
+    <ID>InstanceOfCheckForException:TokenCipher.kt:TokenCipher$e is KeyPermanentlyInvalidatedException</ID>
+    <ID>InstanceOfCheckForException:TokenCipher.kt:TokenCipher$e is UnrecoverableKeyException</ID>
+    <ID>LongMethod:AppContainer.kt:AppContainer$fun start</ID>
+    <ID>LongMethod:ChatRepository.kt:ChatRepository$fun start</ID>
+    <ID>LongMethod:CommandExecutor.kt:CommandExecutor$private suspend fun run: CommandOutcome</ID>
+    <ID>MayBeConstant:NameColors.kt:private val WHITE_U = 4f * WHITE_X / (WHITE_X + 15f * WHITE_Y + 3f * WHITE_Z)</ID>
+    <ID>MayBeConstant:NameColors.kt:private val WHITE_V = 9f * WHITE_Y / (WHITE_X + 15f * WHITE_Y + 3f * WHITE_Z)</ID>
+    <ID>MemberNameEqualsClassName:NativeTombstone.kt:NativeTombstone.Message$fun message: Message?</ID>
+    <ID>NoNameShadowing:AppContainer.kt:AppContainer${ now - it &lt; NOT_SAVED_TOLD_EVERY_MS }</ID>
+    <ID>NoNameShadowing:BubbleScreen.kt:modifier</ID>
+    <ID>NoNameShadowing:ChannelSettingsPage.kt:{ "language:$it" }</ID>
+    <ID>NoNameShadowing:ChannelTopBar.kt:unreadMessages</ID>
+    <ID>NoNameShadowing:CombineChannelsSheet.kt:{ "channel:$it" }</ID>
+    <ID>NoNameShadowing:Composer.kt:Composer${ SavedDraft.of(it.value) }</ID>
+    <ID>NoNameShadowing:ImageRedirects.kt:ImageRedirects${ request.url.resolve(it) }</ID>
+    <ID>NoNameShadowing:InboxScreen.kt:shown</ID>
+    <ID>NoNameShadowing:InputBar.kt:hint</ID>
+    <ID>NoNameShadowing:InputBar.kt:{ it.stop() }</ID>
+    <ID>NoNameShadowing:InputSuggestions.kt:InputSuggestions$commands</ID>
+    <ID>NoNameShadowing:LogReport.kt:LogReport$full</ID>
+    <ID>NoNameShadowing:MainScreen.kt:modifier</ID>
+    <ID>NoNameShadowing:MessageBuffers.kt:MessageBuffers$channel</ID>
+    <ID>NoNameShadowing:PostsPage.kt:site</ID>
+    <ID>NoNameShadowing:TrustedImages.kt:TrustedImages${ host == it || host.endsWith(".$it") }</ID>
+    <ID>NoNameShadowing:UploadPages.kt:{ item(key = "address") { InfoRow(R.string.uploader_info_address, it.host.url) } }</ID>
+    <ID>RedundantSuspendModifier:ChatterFunctions.kt:ChatterFunctions$suspend</ID>
+    <ID>SuspendFunSwallowedCancellation:ChannelRepository.kt:ChannelRepository$catch (e: Exception) { AppLog.w(TAG, "streams failed: ${e.message}") return }</ID>
+    <ID>SuspendFunSwallowedCancellation:ChannelRepository.kt:ChannelRepository$catch (e: Exception) { AppLog.w(TAG, "users failed: ${e.message}") return emptyMap() }</ID>
+    <ID>SuspendFunSwallowedCancellation:ChatRepository.kt:ChatRepository$catch (e: Exception) { // Partners still show up one by one as their messages arrive. AppLog.d(TAG, "No Shared Chat session for ${AppLog.channel(channel)}: ${e.message}") return }</ID>
+    <ID>SuspendFunSwallowedCancellation:ChatRepository.kt:ChatRepository$catch (e: Exception) { AppLog.w(TAG, "Shared Chat partners failed: ${e.message}") withContext(worker) { sharedChats.failed(ids) } return }</ID>
+    <ID>SuspendFunSwallowedCancellation:ChatRepository.kt:ChatRepository$catch (e: Exception) { if (e is CancellationException) throw e AppLog.w(TAG, "History for ${AppLog.channel(channel)} failed: ${e.message}") if (channel in joinedChannels) { historyMissing.add(channel) _historyFailed.tryEmit(channel) } return null }</ID>
+    <ID>SuspendFunSwallowedCancellation:EmoteRepository.kt:EmoteRepository$catch (e: Exception) { if (e is CancellationException) throw e AppLog.w(TAG, "Loading $what failed: ${e.message}") null }</ID>
+    <ID>SuspendFunSwallowedCancellation:EmoteRepository.kt:EmoteRepository$catch (e: Exception) { if (e is CancellationException) throw e AppLog.w(TAG, "Loading ${provider.label} failed: ${e.message}") trouble.report(provider.label) null }</ID>
+    <ID>SuspendFunSwallowedCancellation:MissedMessages.kt:MissedMessages$catch (e: Exception) { if (e is CancellationException) throw e AppLog.w(TAG, "Missed messages for ${AppLog.channel(channel)} failed: ${e.message}") null }</ID>
+    <ID>SuspendFunSwallowedCancellation:RecapShare.kt:runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:StorageUsage.kt:StorageUsage$runCatching</ID>
+    <ID>SwallowedException:AuthRepository.kt:AuthRepository$e: Exception</ID>
+    <ID>SwallowedException:ChannelSettings.kt:e: Exception</ID>
+    <ID>SwallowedException:ChatNotifier.kt:ChatNotifier$e: SecurityException</ID>
+    <ID>SwallowedException:ChatService.kt:ChatService$e: SecurityException</ID>
+    <ID>SwallowedException:EmoteCardSheet.kt:e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:EventSubClient.kt:EventSubClient$e: Exception</ID>
+    <ID>SwallowedException:PostRepository.kt:PostRepository$e: IOException</ID>
+    <ID>SwallowedException:PostRepository.kt:PostRepository$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:TwitchPosts.kt:TwitchPostSource$e: Exception</ID>
+    <ID>SwallowedException:YouTubeVideos.kt:YouTubePostSource$e: Exception</ID>
+    <ID>UnnecessaryNotNullOperator:ModerationSheets.kt:seconds!!</ID>
+    <ID>UnnecessarySafeCall:ChannelScreen.kt:about?.title</ID>
+    <ID>UnnecessarySafeCall:ChannelSettings.kt:category?.id</ID>
+    <ID>UnnecessarySafeCall:ChatNotifier.kt:ChatNotifier$shown?.notification</ID>
+    <ID>UnnecessarySafeCall:UserCardSheet.kt:item.login?.let { login -&gt; ButtonAction(R.string.action_open_on_twitch, openIcon) { uriHandler.openUri("https://www.twitch.tv/$login") } }</ID>
+    <ID>UnsafeCallOnNullableType:AppLog.kt:AppLog$line.makeText!!</ID>
+    <ID>UnsafeCallOnNullableType:BotApis.kt:BotCommandLists$it.command!!</ID>
+    <ID>UnsafeCallOnNullableType:ChatCommand.kt:CommandParser$TwitchCommands.named(name)!!</ID>
+    <ID>UnsafeCallOnNullableType:ChatItem.kt:MessageBody$source!!</ID>
+    <ID>UnsafeCallOnNullableType:HiddenEmotes.kt:HiddenEmotes$it.channel!!</ID>
+    <ID>UnsafeCallOnNullableType:SettingsBackup.kt:SettingsBackup.Companion$file.readableAs(serializer().descriptor)!!</ID>
+    <ID>UnsafeCallOnNullableType:TwitchEmoteGroups.kt:it.ownerId!!</ID>
+    <ID>UnsafeCallOnNullableType:WhisperInboxRepository.kt:WhisperInboxRepository$it.owner!!</ID>
+    <ID>UnusedParameter:ChatSheets.kt:snackbar: SnackbarHostState</ID>
+    <ID>UnusedParameter:IrcConnection.kt:IrcConnection.Listener$webSocket: WebSocket</ID>
+    <ID>UnusedParameter:UploadPages.kt:target: UploadTarget?</ID>
+    <ID>UnusedPrivateProperty:ChatRepository.kt:ChatRepository$val</ID>
+    <ID>UnusedPrivateProperty:RecentWearers.kt:RecentWearers$val</ID>
+    <ID>UnusedVariable:ChatSheets.kt:val scope = rememberCoroutineScope()</ID>
+    <ID>UseCheckOrError:CommandExecutor.kt:CommandExecutor$throw IllegalStateException(str(R.string.cmd_error_no_clip))</ID>
+    <ID>UseOrEmpty:BackupPage.kt:BackupCheck.readLimited(it) ?: ""</ID>
+    <ID>UseOrEmpty:CatchUpSheet.kt:item.displayName ?: item.login ?: ""</ID>
+    <ID>UseOrEmpty:ChatSheets.kt:vm.emojiReady ?: emptyList()</ID>
+    <ID>UseOrEmpty:ChatterName.kt:displayName?.ifEmpty { null } ?: login ?: ""</ID>
+    <ID>UseOrEmpty:CommandExecutor.kt:CommandExecutor$e.apiMessage ?: ""</ID>
+    <ID>UseOrEmpty:EmoteRepository.kt:EmoteRepository$animated?.let { it["2"] ?: it["1"] } ?: urls["2"] ?: urls["1"] ?: ""</ID>
+    <ID>UseOrEmpty:IrcConnection.kt:IrcConnection$replyParentId?.let { "@reply-parent-msg-id=${IrcMessage.escapeTagValue(it)} " } ?: ""</ID>
+    <ID>UseOrEmpty:SendPictureScreen.kt:channel?.let { info[it]?.displayName ?: it } ?: ""</ID>
+    <ID>UseOrEmpty:Theme.kt:login ?: ""</ID>
+    <ID>UselessCallOnNotNull:InboxScreen.kt:whisperQuery.orEmpty()</ID>
+  </CurrentIssues>
+</SmellBaseline>

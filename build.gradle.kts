@@ -9,6 +9,8 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.changelog)
+    alias(libs.plugins.spotless)
+    alias(libs.plugins.detekt) apply false
 }
 
 // ---- Releases ----------------------------------------------------------------------------------
@@ -192,5 +194,26 @@ tasks.register("releaseVersion") {
         } else {
             logger.lifecycle("Released $summary from $count entr${if (count == 1) "y" else "ies"}.")
         }
+    }
+}
+
+// ---- Formatting --------------------------------------------------------------------------------
+//
+//   ./gradlew spotlessApply     format what changed since master
+//   ./gradlew spotlessCheck     is it formatted?
+//
+// ktlint does the work, set up in .editorconfig.
+
+spotless {
+    // Files that are as they are on master stay as they are, so open branches do not run into
+    // conflicts with a big reformatting. CI names another commit for a push to master.
+    ratchetFrom(providers.gradleProperty("ratchetFrom").getOrElse("origin/master"))
+    kotlin {
+        target("app/src/**/*.kt", "baselineprofile/src/**/*.kt")
+        ktlint(libs.versions.ktlint.get())
+    }
+    kotlinGradle {
+        target("*.gradle.kts", "*/*.gradle.kts", ".github/gradle/*.gradle.kts")
+        ktlint(libs.versions.ktlint.get())
     }
 }

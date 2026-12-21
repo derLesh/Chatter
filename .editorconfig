@@ -6,3 +6,29 @@ end_of_line = lf
 
 [*.bat]
 end_of_line = crlf
+
+# ktlint, run by Spotless; Android Studio reads the same lines. Set to the way the code is already
+# written, because a file is formatted as a whole the first time somebody changes it.
+[*.{kt,kts}]
+max_line_length = 160
+ktlint_code_style = intellij_idea
+ktlint_function_naming_ignore_when_annotated_with = Composable
+ktlint_standard_no-unused-imports = enabled
+# These would rewrite what is fine here: several annotations, short enum entries or two statements on
+# one line, an if and else without braces, parameters on lines of their own although they would fit
+# on one, and no blank lines between related fields or the branches of a when.
+ktlint_standard_annotation = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled
+ktlint_standard_class-signature = disabled
+ktlint_standard_enum-wrapping = disabled
+ktlint_standard_function-signature = disabled
+ktlint_standard_multiline-if-else = disabled
+ktlint_standard_multiline-loop = disabled
+ktlint_standard_spacing-between-declarations-with-annotations = disabled
+ktlint_standard_spacing-between-declarations-with-comments = disabled
+ktlint_standard_statement-wrapping = disabled
+# spotlessApply cannot fix what these find, so touching an old file would mean repairing it by hand.
+ktlint_standard_filename = disabled
+ktlint_standard_kdoc = disabled
+ktlint_standard_max-line-length = disabled
+ktlint_standard_mixed-condition-operators = disabled

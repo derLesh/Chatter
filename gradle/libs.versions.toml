@@ -36,6 +36,12 @@ zxing = "3.5.4"
 browser = "1.10.0"
 # The engine of the screenshot tests in app/src/screenshotTest; AGP renders them like Studio's previews.
 screenshot = "0.0.1-alpha18"
+spotless = "8.12.0"
+# Spotless 8.12 cannot load ktlint 2, which moved to io.github.ktlint.core.
+ktlint = "1.8.0"
+# The last stable detekt, 1.23, reads Kotlin 2.0 and finds no build types under AGP 9, so no types
+# are resolved. This alpha is built against the Gradle and AGP in use here.
+detekt = "2.0.0-alpha.8"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -76,6 +82,8 @@ androidx-camera-view = { group = "androidx.camera", name = "camera-view", versio
 androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
+# Not on any classpath: names the ktlint Spotless loads, so Dependabot sees it.
+ktlint = { group = "com.pinterest.ktlint", name = "ktlint-cli", version.ref = "ktlint" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -85,3 +93,5 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 changelog = { id = "com.doist.gradle.changelog", version.ref = "changelog" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
