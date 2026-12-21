@@ -11,6 +11,7 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.testing.MemoryStore
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -106,8 +107,12 @@ class ChannelActionsTest {
         assertEquals(listOf("xqc", "lirik"), channels.channels.value)
     }
 
+    /** Twitch would refuse both; an older login lacks the scope. */
     @Test
-    fun aGuestModeratesNothing() = runTest {
-        assertEquals(emptyList<Any>(), actions("xqc").moderatedToAdd())
+    fun moderatedChannelsAreNotAskedForWithoutTheRightLogin() = runTest {
+        val actions = actions("xqc")
+        assertEquals(emptyList<HelixChannelSearch>(), actions.moderatedToAdd())
+        account = Account("me", "1", "token", refreshToken = null, expiresAt = Long.MAX_VALUE, scopes = emptySet())
+        assertEquals(emptyList<HelixChannelSearch>(), actions.moderatedToAdd())
     }
 }
