@@ -286,7 +286,7 @@ private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, 
         .sortedWith(compareBy({ it.first.kind !in hiddenOnOpen }, { it.second.lowercase() }))
     val named = matches.take(MAX_BADGE_ROWS)
     val more = (if (search.isEmpty()) rows.size else matches.size) - named.size
-    SettingsGroup(R.string.settings_badge_kinds) {
+    SettingsGroup(R.string.settings_badge_kinds, scrollToNewTiles = false) {
         if (searchable) item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 if (rows.isEmpty()) {

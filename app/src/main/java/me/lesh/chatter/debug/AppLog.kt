@@ -60,6 +60,7 @@ object AppLog {
 
     private val channelNames = ConcurrentHashMap<String, String>()
     private val channelsNamed = AtomicInteger()
+    private val channelLogins = ConcurrentHashMap<String, String>()
 
     /** A line as it was written, names marked and nothing cleaned yet: its [text], or what makes it. */
     private class Written(val at: Long, val level: Level, val tag: String, val thread: String, val text: String?, val makeText: (() -> String)?)
@@ -126,6 +127,14 @@ object AppLog {
         val name = login.lowercase()
         return hidden("#$name", channelNames.computeIfAbsent(name) { "channel ${channelsNamed.incrementAndGet()}" })
     }
+
+    /** From now on [channelWithId] can name this channel. */
+    fun rememberChannel(id: String, login: String) {
+        channelLogins[id] = login
+    }
+
+    /** [channel] for where only the Twitch id is at hand, like a request; null for one not joined. */
+    fun channelWithId(id: String): String? = channelLogins[id]?.let(::channel)
 
     fun user(login: String): String = hidden(login, "a user")
 

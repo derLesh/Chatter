@@ -2,14 +2,21 @@ package me.lesh.chatter.debug
 
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 
 /**
- * One log line per request: method, where to, the answer, how it came (network, cache, checked
+ * What a request is for, where its link does not say: the log shows [text] and the channel with the
+ * Twitch id [channelId]. [text] is in the private log too, so it names nobody.
+ */
+class LogNote(val text: String, val channelId: String? = null)
+
+/**
+ * One log line per request: method, where to, what for, the answer, how it came (network, cache, checked
  * against the cache), protocol, size, Twitch's rate limit and how long it took. Never a body or a
- * header with a login. The private log names only the host, and the path for APIs whose paths name
- * nothing but the endpoint; the full log has the whole link.
+ * header with a login. The private log names only the host, and the path where that is nothing but
+ * the endpoint; the full log has the whole link.
  *
  * [level] for a successful answer: images go in as [AppLog.Level.Verbose], since a busy chat
  * loads many a minute.
@@ -17,7 +24,7 @@ import java.io.IOException
 class HttpLog(private val tag: String, private val level: AppLog.Level = AppLog.Level.Debug) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val what = "${request.method} ${AppLog.hidden(full(request.url), instead = shown(request.url))}"
+        val what = what(request)
         val started = System.nanoTime()
         val response = try {
             chain.proceed(request)
@@ -42,8 +49,28 @@ class HttpLog(private val tag: String, private val level: AppLog.Level = AppLog.
     }
 
     companion object {
-        /** Twitch's and Chatter's own paths are endpoints; a user or channel is only ever in the query. */
-        private val PATH_IS_ENDPOINT = setOf("api.twitch.tv", "api.lesh.me", "api.github.com")
+        /** Every path here is an endpoint; a user or channel is only ever in the query or the body. */
+        private val PATH_IS_ENDPOINT =
+            setOf("api.twitch.tv", "id.twitch.tv", "api.lesh.me", "api.github.com", "api.7tv.app", "api.chatterino.com")
+
+        private val ENDPOINTS = setOf(
+            "7tv.io/v3/emote-sets/global",
+            "api.betterttv.net/3/cached/emotes/global",
+            "api.frankerfacez.com/v1/set/global",
+            "api.frankerfacez.com/v1/badges/ids",
+        )
+
+        /** Paths that end in a channel's Twitch id. */
+        private val PATH_BEFORE_CHANNEL_ID = mapOf(
+            "7tv.io" to "/v3/users/twitch/",
+            "api.betterttv.net" to "/3/cached/users/twitch/",
+            "api.frankerfacez.com" to "/v1/room/id/",
+        )
+
+        /** Paths that end in a channel's name. */
+        private val PATH_BEFORE_CHANNEL_NAME = mapOf("recent-messages.robotty.de" to "/api/v2/recent-messages/")
+
+        private val CHANNEL_PARAMS = listOf("broadcaster_id", "from_broadcaster_id")
 
         /** Query values that are keys: kappalol.com's deletes the picture uploaded with it. */
         private val SECRET_PARAMS = setOf("key")
@@ -62,9 +89,47 @@ class HttpLog(private val tag: String, private val level: AppLog.Level = AppLog.
             return builder.build().toString()
         }
 
-        /** Internal for tests. */
-        internal fun shown(url: HttpUrl): String =
-            if (url.host in PATH_IS_ENDPOINT) url.host + url.encodedPath else url.host
+        /** "GET api.twitch.tv/helix/chat/pins for channel 3", names marked for [AppLog]. Internal for tests. */
+        internal fun what(request: Request): String {
+            val note = request.tag(LogNote::class.java)
+            val about = note?.channelId?.let(AppLog::channelWithId) ?: channel(request.url) ?: users(request.url)
+            return "${request.method} ${AppLog.hidden(full(request.url), instead = shown(request.url))}" +
+                note?.let { ", ${it.text}" }.orEmpty() + about?.let { " for $it" }.orEmpty()
+        }
+
+        private fun shown(url: HttpUrl): String {
+            val whole = url.host + url.encodedPath
+            val beforeChannel = PATH_BEFORE_CHANNEL_ID[url.host] ?: PATH_BEFORE_CHANNEL_NAME[url.host]
+            return when {
+                url.host in PATH_IS_ENDPOINT || whole in ENDPOINTS -> whole
+                beforeChannel != null && url.encodedPath.startsWith(beforeChannel) -> url.host + beforeChannel.removeSuffix("/")
+                else -> url.host
+            }
+        }
+
+        private fun channel(url: HttpUrl): String? =
+            after(PATH_BEFORE_CHANNEL_NAME, url)?.let(AppLog::channel)
+                ?: (after(PATH_BEFORE_CHANNEL_ID, url) ?: twitchChannelId(url))?.let(AppLog::channelWithId)
+
+        private fun after(prefixes: Map<String, String>, url: HttpUrl): String? =
+            prefixes[url.host]?.takeIf { url.encodedPath.startsWith(it) }?.let { url.encodedPath.removePrefix(it) }
+
+        private fun twitchChannelId(url: HttpUrl): String? =
+            if (url.host == "api.twitch.tv") CHANNEL_PARAMS.firstNotNullOfOrNull(url::queryParameter) else null
+
+        /** "14 users" for a request that asks about several at once. */
+        private fun users(url: HttpUrl): String? {
+            val param = when (if (url.host == "api.twitch.tv") url.encodedPath else null) {
+                "/helix/users" -> if (url.queryParameter("id") != null) "id" else "login"
+                "/helix/streams" -> "user_login"
+                else -> return null
+            }
+            return when (val count = url.queryParameterValues(param).size) {
+                0 -> null
+                1 -> "1 user"
+                else -> "$count users"
+            }
+        }
 
         /** ", cache, h2, 12 kB, 798 left" — whatever the answer says about itself. Internal for tests. */
         internal fun details(response: Response): String {

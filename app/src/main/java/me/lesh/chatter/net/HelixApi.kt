@@ -1,7 +1,5 @@
 package me.lesh.chatter.net
 
-import me.lesh.chatter.BuildConfig
-import me.lesh.chatter.emotes.TwitchCheermoteApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -10,6 +8,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import me.lesh.chatter.BuildConfig
+import me.lesh.chatter.debug.LogNote
+import me.lesh.chatter.emotes.TwitchCheermoteApi
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import java.io.IOException
@@ -73,8 +74,11 @@ class HelixApi(
     private suspend inline fun <reified T> allPages(path: String, vararg params: Pair<String, String?>): List<T> {
         val all = ArrayList<T>()
         var cursor: String? = null
+        var number = 1
         do {
-            val page = http.getJson<HelixPagedList<T>>(url(path, *params, "after" to cursor), headers())
+            val note = if (number > 1) LogNote("page $number") else null
+            val page = http.getJson<HelixPagedList<T>>(url(path, *params, "after" to cursor), headers(), note)
+            number++
             all += page.data
             cursor = page.pagination?.cursor
         } while (!cursor.isNullOrEmpty())
@@ -184,8 +188,11 @@ class HelixApi(
         do {
             val page = http.getJson<HelixChatterPage>(
                 url(
-                    "chat/chatters", "broadcaster_id" to channelId, "moderator_id" to moderatorId,
-                    "first" to "1000", "after" to cursor,
+                    "chat/chatters",
+                    "broadcaster_id" to channelId,
+                    "moderator_id" to moderatorId,
+                    "first" to "1000",
+                    "after" to cursor,
                 ),
                 headers(),
             )
@@ -270,8 +277,11 @@ class HelixApi(
         http.send(
             "PATCH",
             url(
-                "moderation/unban_requests", "broadcaster_id" to channelId, "moderator_id" to modId,
-                "unban_request_id" to requestId, "status" to if (approve) "approved" else "denied",
+                "moderation/unban_requests",
+                "broadcaster_id" to channelId,
+                "moderator_id" to modId,
+                "unban_request_id" to requestId,
+                "status" to if (approve) "approved" else "denied",
                 "resolution_text" to answer?.takeIf { it.isNotBlank() },
             ),
             headers(),
@@ -329,7 +339,10 @@ class HelixApi(
         http.send(
             "PUT",
             url(
-                "chat/pins", "broadcaster_id" to channelId, "moderator_id" to modId, "message_id" to messageId,
+                "chat/pins",
+                "broadcaster_id" to channelId,
+                "moderator_id" to modId,
+                "message_id" to messageId,
                 "duration_seconds" to durationSeconds?.toString(),
             ),
             headers(),
@@ -462,7 +475,8 @@ class HelixApi(
                 put("session_id", sessionId)
             }
         }
-        val answer = http.send("POST", url("eventsub/subscriptions"), headers(), body.toString())
+        val note = LogNote(type, channelId = condition["broadcaster_user_id"])
+        val answer = http.send("POST", url("eventsub/subscriptions"), headers(), body.toString(), note)
         return AppJson.decodeFromString<HelixList<HelixSubscription>>(answer).data.firstOrNull()?.id.orEmpty()
     }
 

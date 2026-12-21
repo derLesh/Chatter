@@ -1,0 +1,1 @@
+patch: Show the picture and account status right after logging in to another account

@@ -1,6 +1,5 @@
 package me.lesh.chatter.net
 
-import me.lesh.chatter.auth.SevenTvLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -16,6 +15,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import me.lesh.chatter.auth.SevenTvLogin
+import me.lesh.chatter.debug.LogNote
 import okhttp3.Cookie
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -163,7 +164,9 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
 
     override suspend fun activeSets(channelIds: Collection<String>): Map<String, SevenTvSetState> {
         val variables = buildJsonObject { channelIds.forEachIndexed { i, id -> put("c$i", id) } }
-        return SevenTvAnswers.activeSets(gql(null, activeSetsQuery(channelIds.size), variables), channelIds.toList())
+        val note = channelIds.singleOrNull()?.let { LogNote("ActiveSets", channelId = it) }
+            ?: LogNote("ActiveSets of ${channelIds.size} channels")
+        return SevenTvAnswers.activeSets(gql(null, activeSetsQuery(channelIds.size), variables, note), channelIds.toList())
     }
 
     override suspend fun wearerId(twitchUserId: String): String? =
@@ -268,14 +271,19 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
         }
     }
 
-    private suspend fun gql(token: String?, query: String, variables: JsonObject): GqlAnswer {
+    private suspend fun gql(
+        token: String?,
+        query: String,
+        variables: JsonObject,
+        note: LogNote = LogNote(nameOf(query), channelId = variables["id"]?.jsonPrimitive?.content),
+    ): GqlAnswer {
         val body = buildJsonObject {
             put("query", query)
             put("variables", variables)
         }
         val text = try {
             val headers = if (token == null) emptyMap() else mapOf("Authorization" to "Bearer $token")
-            http.send("POST", "$V4/gql", headers, body.toString())
+            http.send("POST", "$V4/gql", headers, body.toString(), note)
         } catch (e: HttpException) {
             // 7TV answers a refused login with an error status as well as with a GraphQL error.
             if (e.code == 401) return GqlAnswer(null, listOf(GqlError("Login required", 401)))
@@ -289,6 +297,9 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
         const val V4 = "https://api.7tv.app/v4"
 
         const val PRESENCE_IN_CHANNEL = 1
+
+        /** "Channel" of "query Channel($id: String!) …". */
+        fun nameOf(query: String): String = query.substringAfter(' ').takeWhile { it.isLetter() }
 
         /** One query for all channels, each under the name of its variable. */
         fun activeSetsQuery(channels: Int): String {

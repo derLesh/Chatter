@@ -169,7 +169,7 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
             }
         }
     }
-    SettingsGroup(R.string.live_channels_followed) {
+    SettingsGroup(R.string.live_channels_followed, scrollToNewTiles = false) {
         val others = follows?.filter { it.login !in channels }
         when {
             others == null -> item {

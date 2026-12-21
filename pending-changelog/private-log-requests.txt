@@ -1,0 +1,1 @@
+patch: See in the private log what each request to Twitch and the emote services was for

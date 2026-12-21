@@ -3,6 +3,7 @@ package me.lesh.chatter.chat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import me.lesh.chatter.debug.AppLog
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -59,7 +60,10 @@ class Rooms {
     fun knownIds(): List<String> = ids.values.toList()
 
     /** True the first time the id is set, which is when to load the channel's emotes. */
-    fun setId(channel: String, id: String): Boolean = ids.put(channel, id) == null
+    fun setId(channel: String, id: String): Boolean {
+        AppLog.rememberChannel(id, channel)
+        return ids.put(channel, id) == null
+    }
 
     /** The tags to send with in this channel; the global ones until the channel answered. */
     fun userState(channel: String): Map<String, String> = userStates[channel] ?: globalUserState

@@ -3,6 +3,8 @@ package me.lesh.chatter.auth
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -37,6 +39,12 @@ class AuthRepositoryTest {
                 code to """{"login":"$name","user_id":"id-$name","client_id":"","scopes":[],"expires_in":0}"""
             }
             "/oauth2/token" -> refreshAnswer to """{"access_token":"lesh-renewed","expires_in":14400}"""
+            "/helix/users" -> {
+                val users = request.url.queryParameterValues("login").joinToString(",") {
+                    """{"id":"id-$it","login":"$it","display_name":"$it","profile_image_url":"https://example.org/$it.png"}"""
+                }
+                200 to """{"data":[$users]}"""
+            }
             else -> 200 to """{"data":[]}"""
         }
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
@@ -44,7 +52,8 @@ class AuthRepositoryTest {
     }.build()
 
     private fun repository() = AuthRepository(
-        store, http,
+        store,
+        http,
         encrypt = { "enc:$it" },
         decrypt = { if (it.startsWith("enc:")) Decrypted.Plain(it.removePrefix("enc:")) else Decrypted.Lost },
         clearWebSession = {},
@@ -120,6 +129,17 @@ class AuthRepositoryTest {
         assertEquals("id-lesh", auth.account?.userId)
         assertEquals(emptyList<EndedLogin>(), auth.ended.value)
         assertEquals(emptySet<String>(), auth.removed.value)
+    }
+
+    /** The login page closes as soon as the account is there, and its coroutines end with it. */
+    @Test
+    fun aLoginLoadsTheProfileEvenIfItsPageIsGone() = runBlocking {
+        val auth = repository().also { it.restore() }
+        validate["lesh-1"] = 200
+        val page = launch { auth.addToken("lesh-1") }
+        auth.state.first { it is AuthState.LoggedIn }
+        page.cancelAndJoin()
+        assertEquals("https://example.org/lesh.png", auth.account?.avatarUrl)
     }
 
     /** Chat can refuse a login that still works. */
