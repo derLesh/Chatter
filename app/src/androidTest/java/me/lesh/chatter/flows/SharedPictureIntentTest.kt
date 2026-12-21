@@ -17,7 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A broken parcelable from a sharing app must not crash the open app. */
+/** A broken parcelable from a sharing app must not crash Chatter, open or not. */
 @RunWith(AndroidJUnit4::class)
 class SharedPictureIntentTest {
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
@@ -35,6 +35,15 @@ class SharedPictureIntentTest {
                 scenario.onActivity { activity -> activity.startActivity(malformedShare(action)) }
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
                 scenario.recreate()
+                assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            }
+        }
+    }
+
+    @Test
+    fun brokenSharesDoNotCrashAColdStart() {
+        for (action in listOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) {
+            ActivityScenario.launch<MainActivity>(malformedShare(action)).use { scenario ->
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
             }
         }

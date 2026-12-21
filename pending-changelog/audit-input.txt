@@ -1,1 +1,1 @@
-patch: Keep a broken shared picture from closing Chatter while it is open
+patch: Keep a broken shared picture from closing Chatter

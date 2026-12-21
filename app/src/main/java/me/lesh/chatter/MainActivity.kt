@@ -12,9 +12,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.launch
@@ -45,7 +47,10 @@ import me.lesh.chatter.util.EXTRA_PROFILING_SMOOTH_SCROLLING
 import me.lesh.chatter.util.EXTRA_WHISPER_LOGIN
 
 class MainActivity : ComponentActivity() {
-    private val vm: MainViewModel by viewModels {
+    private val vm: MainViewModel by viewModels(
+        // Without the intent's extras: SavedStateHandle would unpack them all, and a broken share crashes it.
+        extrasProducer = { MutableCreationExtras(defaultViewModelCreationExtras).apply { this[DEFAULT_ARGS_KEY] = Bundle() } },
+    ) {
         viewModelFactory { initializer { MainViewModel((application as ChatterApp).container, createSavedStateHandle()) } }
     }
 
