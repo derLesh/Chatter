@@ -18,8 +18,8 @@ plugins {
 // Changesets, the way the JavaScript tool of the same name works them: every change a user can
 // notice leaves its own file in pending-changelog/ instead of everyone editing one shared list, so
 // two branches never collide over the changelog. A release folds the pending files into one
-// CHANGELOG.md entry and moves the version by the largest level among them. AGENTS.md has the
-// rules; pending-changelog/README.md has the file format.
+// CHANGELOG.md entry and moves the version by the largest level among them.
+// The rules and the file format are in pending-changelog/README.md.
 //
 //   ./gradlew changelogStatus   what is pending, and which version it would release
 //   ./gradlew checkChangelog    are the pending entries well formed?
