@@ -88,7 +88,7 @@ jobs:
           ./gradlew --configure-on-demand :spotlessCheck :checkChangelog -PratchetFrom="$base" --continue
 
       - name: Save the caches
-        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/ci/faster-base'
         uses: ./.github/actions/gradle-save
         with:
           home-key: ${{ steps.gradle.outputs.home-key }}
@@ -122,13 +122,13 @@ jobs:
       # Pull requests start the task below with exactly this command, so it leaves them its
       # configuration cache. Everything is built by now, and the list of changed files is empty.
       - name: Prepare the next pull requests' run
-        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/ci/faster-base'
         run: |
           : > build/changed-files.txt
           ./gradlew detekt :app:testDebugUnitTest --continue -PchangedFiles=build/changed-files.txt
 
       - name: Save the caches
-        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/ci/faster-base'
         uses: ./.github/actions/gradle-save
         with:
           home-key: ${{ steps.gradle.outputs.home-key }}
@@ -173,13 +173,13 @@ jobs:
       # Pull requests start the task below with exactly this command, so it leaves them its
       # configuration cache. Everything is built by now, and the list of changed files is empty.
       - name: Prepare the next pull requests' run
-        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/ci/faster-base'
         run: |
           : > build/changed-files.txt
           ./gradlew :app:lintChanged -PchangedFiles=build/changed-files.txt
 
       - name: Save the caches
-        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/ci/faster-base'
         uses: ./.github/actions/gradle-save
         with:
           home-key: ${{ steps.gradle.outputs.home-key }}
@@ -222,7 +222,7 @@ jobs:
         run: ./gradlew :app:bundleRelease
 
       - name: Save the caches
-        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/ci/faster-base'
         uses: ./.github/actions/gradle-save
         with:
           home-key: ${{ steps.gradle.outputs.home-key }}
@@ -245,7 +245,7 @@ jobs:
   prune-caches:
     name: Prune caches
     needs: [checks, tests, lint, release-build]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.checks.outputs.scope != 'none' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/ci/faster-base' && needs.checks.outputs.scope != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # A cache left over costs space, not correctness, so a failure here does not turn CI red for
@@ -261,7 +261,7 @@ jobs:
         run: |
           for job in checks tests lint release-build; do
             for kind in gradle-home gradle-build; do
-              gh cache list --ref refs/heads/master --key "$kind-$job-" --sort created_at --order desc \
+              gh cache list --ref refs/heads/ci/faster-base --key "$kind-$job-" --sort created_at --order desc \
                 --limit 100 --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
                 while read -r id key; do
                   echo "Deleting $key"
