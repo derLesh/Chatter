@@ -16,17 +16,18 @@ releasing.
 | `Release build` | left out | a release bundle it throws away |
 
 Each job asks `.github/scripts/ci-scope.sh` how much to check; `Scope` asks for the release build,
-which has to know before it starts. A pull request that touches the build,
-the manifest, the R8 rules, a check's settings or `.github/` is checked like master, release build
-included. One that only touches Markdown or `docs/` skips everything that needs Gradle and still
-counts as green, and so does such a push.
+which has to know before it starts. A pull request that touches the build, the manifest, the R8
+rules, a check's settings or `.github/` is checked like master, release build included. One that only
+touches Markdown or `docs/` skips everything that needs Gradle and still counts as green, and so does
+such a push.
 
 **Why pull requests check less.** Lint and detekt go through the source files one by one, mostly on a
 single core, and that took longer than everything else. R8 cannot be shortened at all, but over 300
-runs it only ever failed on new dependencies. What a pull request can miss is a finding in a file it
-did not touch, and a release build that app code alone breaks. The AppFunctions compiler is left out
-too unless a file with AppFunctions changed; master's output is still there. Both turn master red after the merge,
-and neither a nightly nor a release is built from a commit CI did not pass.
+runs it only ever failed on new dependencies. The AppFunctions compiler is left out as well unless a
+file with AppFunctions changed, since master's output is still there. What a pull request can miss is
+a finding in a file it did not touch, and a release build that app code alone breaks. Both turn
+master red after the merge, and neither a nightly nor a release is built from a commit CI did not
+pass.
 
 **Lint on some files** is `:app:lintChanged` in `app/lint-changed.gradle.kts`, since the Android
 Gradle plugin cannot do it. To try it, or detekt on some files:
