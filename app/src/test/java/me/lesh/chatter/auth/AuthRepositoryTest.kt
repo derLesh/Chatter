@@ -52,7 +52,8 @@ class AuthRepositoryTest {
     }.build()
 
     private fun repository() = AuthRepository(
-        store, http,
+        store,
+        http,
         encrypt = { "enc:$it" },
         decrypt = { if (it.startsWith("enc:")) Decrypted.Plain(it.removePrefix("enc:")) else Decrypted.Lost },
         clearWebSession = {},

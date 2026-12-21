@@ -1,6 +1,5 @@
 package me.lesh.chatter.auth
 
-import me.lesh.chatter.debug.AppLog
 import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -8,12 +7,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.BuildConfig
-import me.lesh.chatter.net.HelixApi
-import me.lesh.chatter.net.HttpException
-import me.lesh.chatter.net.fetch
-import me.lesh.chatter.net.postForm
-import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -27,6 +20,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.BuildConfig
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HttpException
+import me.lesh.chatter.net.fetch
+import me.lesh.chatter.net.postForm
+import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
