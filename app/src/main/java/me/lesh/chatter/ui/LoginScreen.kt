@@ -374,4 +374,4 @@ private fun ScrollingChat(modifier: Modifier) {
     }
 }
 
-private val probe = R.string.probe_new_text
+internal fun probeText(): Int = R.string.probe_new_text
