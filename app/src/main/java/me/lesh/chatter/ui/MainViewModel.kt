@@ -530,7 +530,11 @@ class MainViewModel(
         }
         viewModelScope.launch { c.chat.refused.collect(composer::onRefused) }
         viewModelScope.launch {
-            c.scheduled.failures.collect { _messages.send(UiMessage(R.string.error_scheduled_failed, it.channel)) }
+            c.scheduled.failures.collect {
+                // Not on screen, a bubble would only say it when opened again; another window or a notification already did.
+                if (inBubble && !c.chat.windows.isVisible(this@MainViewModel)) return@collect
+                _messages.send(UiMessage(R.string.error_scheduled_failed, it.channel))
+            }
         }
 
         // Android may end the process while Chatter is in the background; the drafts come back

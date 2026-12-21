@@ -29,6 +29,9 @@ class ChatWindows {
     /** Whether the app's own window is in front, not just a bubble. */
     val appVisible: Boolean get() = open.any { it !in openBubbles }
 
+    /** Whether [window] itself is on screen. */
+    fun isVisible(window: Any): Boolean = window in open
+
     /** A window came to the front or left it, showing [channels] while there. */
     fun setVisible(window: Any, visible: Boolean, channels: Set<String>, inBubble: Boolean = false) {
         if (visible) open.add(window) else open.remove(window)

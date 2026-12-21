@@ -78,4 +78,18 @@ class ChatWindowsTest {
         windows.setVisible(app, visible = true, channels = setOf("forsen"))
         assertTrue(windows.appVisible)
     }
+
+    @Test
+    fun aWindowIsVisibleOnlyWhileItIsOnScreen() {
+        windows.setVisible(app, visible = true, channels = setOf("forsen"))
+        assertTrue(windows.isVisible(app))
+        assertFalse(windows.isVisible(bubble))
+
+        windows.setVisible(bubble, visible = true, channels = setOf("moondye7"), inBubble = true)
+        assertTrue(windows.isVisible(bubble))
+
+        windows.setVisible(bubble, visible = false, channels = setOf("moondye7"), inBubble = true)
+        assertFalse(windows.isVisible(bubble))
+        assertTrue(windows.isVisible(app))
+    }
 }

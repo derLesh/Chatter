@@ -1,0 +1,1 @@
+patch: Say in a chat bubble why a message could not be sent
