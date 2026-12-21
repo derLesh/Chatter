@@ -64,9 +64,9 @@ internal fun WordLists(settings: Settings, open: (SettingsSubPage) -> Unit) {
 
 /** Word lists cover simple matches. Rules can also match a sender or a channel. */
 @Composable
-internal fun FiltersPage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
-    val blocked by vm.blockedUsers.collectAsStateWithLifecycle()
-    val rules by vm.rules.collectAsStateWithLifecycle()
+internal fun FiltersPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel, open: (SettingsSubPage) -> Unit) {
+    val blocked by main.blockedUsers.collectAsStateWithLifecycle()
+    val rules by main.rules.collectAsStateWithLifecycle()
     WordLists(settings, open)
     RulesAndBlockedUsers(rules.size, blocked.size, open)
     SettingsGroup(R.string.settings_group_mentions) {

@@ -2,7 +2,6 @@ package me.lesh.chatter.ui.settings
 
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings as AndroidSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,17 +28,18 @@ import me.lesh.chatter.ui.searchChannels
 import me.lesh.chatter.ui.setChannelNotify
 import me.lesh.chatter.ui.setChannelUnreadVisible
 import me.lesh.chatter.ui.twitchName
+import android.provider.Settings as AndroidSettings
 
 @Composable
-internal fun ChannelsPage(vm: MainViewModel, settings: Settings) {
+internal fun ChannelsPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel) {
     val context = LocalContext.current
-    val channels by vm.channels.collectAsStateWithLifecycle()
-    val pages by vm.pages.collectAsStateWithLifecycle()
-    val groups by vm.groups.collectAsStateWithLifecycle()
-    val info by vm.channelInfo.collectAsStateWithLifecycle()
-    val customNames by vm.customNames.collectAsStateWithLifecycle()
-    val muted by vm.mutedChannels.collectAsStateWithLifecycle()
-    val hiddenUnread by vm.hiddenUnread.collectAsStateWithLifecycle()
+    val channels by main.channels.collectAsStateWithLifecycle()
+    val pages by main.pages.collectAsStateWithLifecycle()
+    val groups by main.groups.collectAsStateWithLifecycle()
+    val info by main.channelInfo.collectAsStateWithLifecycle()
+    val customNames by main.customNames.collectAsStateWithLifecycle()
+    val muted by main.mutedChannels.collectAsStateWithLifecycle()
+    val hiddenUnread by main.hiddenUnread.collectAsStateWithLifecycle()
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var showAdd by rememberSaveable { mutableStateOf(false) }
     // Null while no dialog is open; the key of the combined chat being edited, or "" for a new one.
@@ -64,8 +64,10 @@ internal fun ChannelsPage(vm: MainViewModel, settings: Settings) {
         }
         item(R.string.settings_carousel) {
             SwitchItem(
-                R.string.settings_carousel, settings.carouselChannels,
-                vm::setCarouselChannels, R.string.settings_carousel_hint,
+                R.string.settings_carousel,
+                settings.carouselChannels,
+                vm::setCarouselChannels,
+                R.string.settings_carousel_hint,
             )
         }
     }
@@ -75,13 +77,13 @@ internal fun ChannelsPage(vm: MainViewModel, settings: Settings) {
         info = info,
         muted = muted,
         hiddenUnread = hiddenUnread,
-        imageLoader = vm.imageLoader,
-        onMove = vm::moveChannel,
-        onNotify = vm::setChannelNotify,
+        imageLoader = main.imageLoader,
+        onMove = main::moveChannel,
+        onNotify = main::setChannelNotify,
         onNotificationSettings = { login -> openMentionSettings(context, login) },
-        onUnreadVisible = vm::setChannelUnreadVisible,
+        onUnreadVisible = main::setChannelUnreadVisible,
         onRename = { renameTarget = it },
-        onRemove = vm::removeChannel,
+        onRemove = main::removeChannel,
         onAdd = { showAdd = true },
         onCombine = { combineTarget = "" },
         onEditGroup = { combineTarget = it },
@@ -90,17 +92,17 @@ internal fun ChannelsPage(vm: MainViewModel, settings: Settings) {
         RenameChannelSheet(
             login = login,
             currentName = customNames[login].orEmpty(),
-            twitchName = vm.twitchName(login),
-            onRename = { vm.renameChannel(login, it) },
+            twitchName = main.twitchName(login),
+            onRename = { main.renameChannel(login, it) },
             onDismiss = { renameTarget = null },
         )
     }
     if (showAdd) {
         AddChannelSheet(
-            search = vm::searchChannels,
-            loadModerated = vm::moderatedChannelsToAdd,
-            imageLoader = vm.imageLoader,
-            onAdd = vm::addChannel,
+            search = main::searchChannels,
+            loadModerated = main::moderatedChannelsToAdd,
+            imageLoader = main.imageLoader,
+            onAdd = main::addChannel,
             onDismiss = { showAdd = false },
         )
     }
@@ -110,8 +112,8 @@ internal fun ChannelsPage(vm: MainViewModel, settings: Settings) {
             channels = channels,
             info = info,
             group = group,
-            imageLoader = vm.imageLoader,
-            onSave = { name, members -> vm.saveGroup(group?.key, name, members) },
+            imageLoader = main.imageLoader,
+            onSave = { name, members -> main.saveGroup(group?.key, name, members) },
             onDismiss = { combineTarget = null },
         )
     }
@@ -122,6 +124,6 @@ internal fun openMentionSettings(context: Context, login: String) {
     context.startActivity(
         Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
             .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
-            .putExtra(AndroidSettings.EXTRA_CHANNEL_ID, ChatNotifier.mentionChannelId(login))
+            .putExtra(AndroidSettings.EXTRA_CHANNEL_ID, ChatNotifier.mentionChannelId(login)),
     )
 }

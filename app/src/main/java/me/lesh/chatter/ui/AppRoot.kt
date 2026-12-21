@@ -153,7 +153,7 @@ fun AppRoot(vm: MainViewModel) {
                     return
                 }
                 false -> {
-                    OnboardingScreen(vm)
+                    ScreenViewModels { OnboardingScreen(onDone = vm::finishOnboarding) }
                     return
                 }
                 true -> Unit

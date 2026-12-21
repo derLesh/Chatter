@@ -21,11 +21,10 @@ import me.lesh.chatter.ai.ModelState
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.BadgedTitle
 import me.lesh.chatter.ui.BetaBadge
-import me.lesh.chatter.ui.MainViewModel
 
 /** Features that are not finished: each is marked as such and can be switched off again. */
 @Composable
-internal fun BetaPage(settings: Settings, vm: MainViewModel) {
+internal fun BetaPage(settings: Settings, vm: SettingsViewModel) {
     // One group per feature, so a feature's status is not read as part of the next one.
     SettingsGroup {
         item(R.string.settings_catch_up) {
@@ -36,8 +35,10 @@ internal fun BetaPage(settings: Settings, vm: MainViewModel) {
     SettingsGroup {
         item(R.string.settings_colorful_categories) {
             BetaSwitchItem(
-                R.string.settings_colorful_categories, settings.colorfulCategories,
-                vm::setColorfulCategories, R.string.settings_colorful_categories_hint,
+                R.string.settings_colorful_categories,
+                settings.colorfulCategories,
+                vm::setColorfulCategories,
+                R.string.settings_colorful_categories_hint,
             )
         }
     }
@@ -71,7 +72,7 @@ internal fun BetaSwitchItem(res: Int, checked: Boolean, onChange: (Boolean) -> U
 /** Whether Gemini Nano is on the phone, with a way to get it or to ask again. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ModelStateItem(vm: MainViewModel) {
+private fun ModelStateItem(vm: SettingsViewModel) {
     val state by vm.onDeviceModel.collectAsStateWithLifecycle()
     // A system update or a finished download may have changed the answer since the last visit.
     LaunchedEffect(Unit) { vm.prepareOnDeviceModel() }

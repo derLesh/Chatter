@@ -58,3 +58,8 @@ fun MainViewModel.deleteUpload(upload: RecentUpload) {
         if (deleted) c.uploadHistory.remove(upload.id) else tell(UiMessage(R.string.upload_delete_failed))
     }
 }
+
+fun MainViewModel.setRecentUploadsKept(v: Int) = viewModelScope.launch {
+    c.settings.setRecentUploadsKept(v)
+    c.uploadHistory.keepAtMost(v)
+}

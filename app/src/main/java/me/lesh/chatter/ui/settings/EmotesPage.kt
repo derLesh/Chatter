@@ -53,7 +53,7 @@ import me.lesh.chatter.ui.showEmote
 
 /** Emotes and badges in one place: one entry per provider, each opening its own page, and what holds for all of them. */
 @Composable
-internal fun EmotesPage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun EmotesPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel, open: (SettingsSubPage) -> Unit) {
     SettingsGroup(R.string.settings_group_emotes) {
         item(R.string.settings_emotes_enabled) { SwitchItem(R.string.settings_emotes_enabled, settings.emotesEnabled, vm::setEmotesEnabled, R.string.settings_emotes_new_messages_hint) }
         item(R.string.settings_emote_size) {
@@ -68,13 +68,13 @@ internal fun EmotesPage(settings: Settings, vm: MainViewModel, open: (SettingsSu
         }
         item(R.string.settings_zero_width) { SwitchItem(R.string.settings_zero_width, settings.zeroWidthEmotes, vm::setZeroWidthEmotes, R.string.settings_zero_width_hint) }
         item(R.string.settings_hidden_emotes) {
-            val hidden by vm.hiddenEmotes.collectAsStateWithLifecycle()
+            val hidden by main.hiddenEmotes.collectAsStateWithLifecycle()
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_hidden_emotes)) },
                 supportingContent = {
                     Text(
                         if (hidden.isEmpty()) stringResource(R.string.settings_hidden_emotes_none)
-                        else pluralStringResource(R.plurals.settings_hidden_emotes_count, hidden.list.size, hidden.list.size)
+                        else pluralStringResource(R.plurals.settings_hidden_emotes_count, hidden.list.size, hidden.list.size),
                     )
                 },
                 trailingContent = { NavChevron() },
@@ -83,7 +83,7 @@ internal fun EmotesPage(settings: Settings, vm: MainViewModel, open: (SettingsSu
             )
         }
     }
-    val hiddenBadges by vm.hiddenBadges.collectAsStateWithLifecycle()
+    val hiddenBadges by main.hiddenBadges.collectAsStateWithLifecycle()
     SettingsGroup(R.string.settings_providers) {
         Provider.entries.forEach { provider ->
             item(provider.title) {
@@ -136,7 +136,7 @@ private fun providerSummary(provider: Provider, settings: Settings): Int {
 
 /** One provider: whether its emotes and badges show, which of its badges do, and for 7TV what else it brings. */
 @Composable
-internal fun ProviderPage(provider: Provider, settings: Settings, vm: MainViewModel) {
+internal fun ProviderPage(provider: Provider, settings: Settings, vm: SettingsViewModel, main: MainViewModel) {
     SettingsGroup(R.string.settings_group_provider_content) {
         provider.emotes?.let { emotes ->
             item(R.string.settings_provider_emotes) {
@@ -147,8 +147,10 @@ internal fun ProviderPage(provider: Provider, settings: Settings, vm: MainViewMo
             if (emotes != EmoteProvider.Twitch && emotes in settings.emoteProviders) {
                 item(R.string.settings_provider_global_emotes) {
                     SwitchItem(
-                        R.string.settings_provider_global_emotes, emotes !in settings.globalEmotesOff,
-                        { vm.setGlobalEmotes(emotes, it) }, R.string.settings_provider_global_emotes_hint,
+                        R.string.settings_provider_global_emotes,
+                        emotes !in settings.globalEmotesOff,
+                        { vm.setGlobalEmotes(emotes, it) },
+                        R.string.settings_provider_global_emotes_hint,
                     )
                 }
             }
@@ -170,10 +172,10 @@ internal fun ProviderPage(provider: Provider, settings: Settings, vm: MainViewMo
         }
     }
     if (provider == Provider.SevenTv) {
-        SevenTvAccountGroup(vm)
-        SevenTvExtras(settings, vm)
+        SevenTvAccountGroup(main)
+        SevenTvExtras(settings, vm, main)
     }
-    provider.badges?.takeIf { it in settings.badgeProviders }?.let { IndividualBadges(vm, it, searchable = provider == Provider.Twitch) }
+    provider.badges?.takeIf { it in settings.badgeProviders }?.let { IndividualBadges(main, it, searchable = provider == Provider.Twitch) }
 }
 
 /** Signing in to edit emotes does not depend on showing link previews. */
@@ -237,10 +239,10 @@ private fun SevenTvAccountGroup(vm: MainViewModel) {
 
 /** Each only while what it belongs to is on: activity and unlisted emotes to the emotes, others' paints and the user's own style to the badges. */
 @Composable
-private fun SevenTvExtras(settings: Settings, vm: MainViewModel) {
+private fun SevenTvExtras(settings: Settings, vm: SettingsViewModel, main: MainViewModel) {
     val emotes = EmoteProvider.SevenTv in settings.emoteProvidersOn
     val badges = BadgeProvider.SevenTv in settings.badgeProviders
-    val ownStyle by vm.ownSevenTvStyle.collectAsStateWithLifecycle()
+    val ownStyle by main.ownSevenTvStyle.collectAsStateWithLifecycle()
     if (!emotes && !badges) return
     SettingsGroup(R.string.settings_group_seventv_more) {
         if (emotes) {
@@ -252,7 +254,7 @@ private fun SevenTvExtras(settings: Settings, vm: MainViewModel) {
             // A guest writes nothing, so has nothing to show.
             ownStyle?.let { answer ->
                 item(R.string.settings_seventv_own_style) {
-                    SwitchItem(R.string.settings_seventv_own_style, answer.allowed, { vm.chooseOwnSevenTvStyle(answer.userId, it) }, R.string.settings_seventv_own_style_hint)
+                    SwitchItem(R.string.settings_seventv_own_style, answer.allowed, { main.chooseOwnSevenTvStyle(answer.userId, it) }, R.string.settings_seventv_own_style_hint)
                 }
             }
         }
@@ -273,8 +275,10 @@ private fun IndividualBadges(vm: MainViewModel, provider: BadgeProvider, searcha
     val known = remember { vm.knownBadgeKinds() }
     val hiddenOnOpen = remember { hiddenKinds }
     var query by rememberSaveable { mutableStateOf("") }
-    val rows = (hidden.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) } +
-        known.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) })
+    val rows = (
+        hidden.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) } +
+            known.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) }
+        )
         .filter { it.provider == provider && (searchable || it.kind in hiddenOnOpen) }
         .distinctBy { it.kind }
     if (!searchable && rows.isEmpty()) return

@@ -29,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,19 +55,19 @@ import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.UploaderIcon
-import me.lesh.chatter.upload.RecentUpload
-import me.lesh.chatter.upload.UploadHistory
-import me.lesh.chatter.upload.UploadHost
 import me.lesh.chatter.upload.CustomUploader
 import me.lesh.chatter.upload.PresetUploader
+import me.lesh.chatter.upload.RecentUpload
 import me.lesh.chatter.upload.UploadAnswer
+import me.lesh.chatter.upload.UploadHistory
+import me.lesh.chatter.upload.UploadHost
 import me.lesh.chatter.upload.UploadTarget
 import java.text.NumberFormat
 
 /** Upload destination, privacy and recent pictures. */
-internal fun GroupScope.sendingPictures(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun GroupScope.sendingPictures(settings: Settings, vm: SettingsViewModel, main: MainViewModel, open: (SettingsSubPage) -> Unit) {
     item(R.string.settings_uploader) {
-        val setup by vm.uploaderSetup.collectAsStateWithLifecycle()
+        val setup by main.uploaderSetup.collectAsStateWithLifecycle()
         val chosen = setup.target(settings.uploader) ?: setup.targets.firstOrNull()
         ListItem(
             leadingContent = { Leading { UploaderIcon(chosen, 32.dp) } },
@@ -80,9 +79,9 @@ internal fun GroupScope.sendingPictures(settings: Settings, vm: MainViewModel, o
         )
     }
     item(R.string.settings_recent_uploads) {
-        val uploads by vm.recentUploads.collectAsStateWithLifecycle()
+        val uploads by main.recentUploads.collectAsStateWithLifecycle()
         ListItem(
-            leadingContent = if (uploads.isEmpty()) null else ({ Leading { PreviewStack(uploads.take(3), vm) } }),
+            leadingContent = if (uploads.isEmpty()) null else ({ Leading { PreviewStack(uploads.take(3), main) } }),
             headlineContent = { Text(stringResource(R.string.settings_recent_uploads)) },
             supportingContent = {
                 Text(
@@ -132,8 +131,8 @@ private fun Preview(upload: RecentUpload, vm: MainViewModel, sizeDp: Int) {
  * info button for what the site does with a picture and, where it takes one, its key.
  */
 @Composable
-internal fun ImageUploaderPage(settings: Settings, vm: MainViewModel) {
-    val setup by vm.uploaderSetup.collectAsStateWithLifecycle()
+internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel) {
+    val setup by main.uploaderSetup.collectAsStateWithLifecycle()
     val chosen = (setup.target(settings.uploader) ?: setup.targets.firstOrNull())?.id
     var aboutPreset by rememberSaveable { mutableStateOf<PresetUploader?>(null) }
     // The id of the site being edited; "" for a new one.
@@ -181,18 +180,18 @@ internal fun ImageUploaderPage(settings: Settings, vm: MainViewModel) {
     }
 
     aboutPreset?.let { preset ->
-        PresetUploaderSheet(preset, setup.keys[preset.id].orEmpty(), onSave = { vm.setUploaderKey(preset, it) }, onDismiss = { aboutPreset = null })
+        PresetUploaderSheet(preset, setup.keys[preset.id].orEmpty(), onSave = { main.setUploaderKey(preset, it) }, onDismiss = { aboutPreset = null })
     }
     editing?.let { id ->
         val existing = setup.custom.firstOrNull { it.id == id }
         CustomUploaderSheet(
             existing = existing,
             onSave = { host ->
-                val saved = CustomUploader(vm.saveCustomUploader(existing?.id, host), host)
+                val saved = CustomUploader(main.saveCustomUploader(existing?.id, host), host)
                 // A new site is what the user wants to try; an edited one keeps the choice as it was.
                 if (existing == null) UploadTarget.of(saved)?.let(vm::setUploader)
             },
-            onRemove = existing?.let { { vm.removeCustomUploader(it.id) } },
+            onRemove = existing?.let { { main.removeCustomUploader(it.id) } },
             onDismiss = { editing = null },
         )
     }
@@ -291,7 +290,10 @@ private fun CustomUploaderSheet(existing: CustomUploader?, onSave: (UploadHost) 
     val parsedHeader = UploadAnswer.header(header)
     val headerWrong = header.isNotBlank() && parsedHeader == null
     val host = UploadHost(
-        url = url.trim(), field = field.trim(), linkKey = link.trim(), deleteKey = delete.trim(),
+        url = url.trim(),
+        field = field.trim(),
+        linkKey = link.trim(),
+        deleteKey = delete.trim(),
         headers = parsedHeader?.let { mapOf(it) }.orEmpty(),
     )
     FormSheet(
@@ -315,7 +317,9 @@ private fun CustomUploaderSheet(existing: CustomUploader?, onSave: (UploadHost) 
         item(key = "delete") { UploaderField(R.string.uploader_delete, R.string.uploader_delete_hint, delete) { delete = it } }
         item(key = "header") {
             UploaderField(
-                R.string.uploader_header, R.string.uploader_header_hint, header,
+                R.string.uploader_header,
+                R.string.uploader_header_hint,
+                header,
                 error = R.string.uploader_header_invalid.takeIf { headerWrong },
             ) { header = it }
         }

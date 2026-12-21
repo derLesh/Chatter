@@ -63,7 +63,6 @@ import me.lesh.chatter.ui.settings.CrashReports
 import me.lesh.chatter.upload.Picture
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
-import me.lesh.chatter.util.AppIcon
 import me.lesh.chatter.util.Autocomplete
 import me.lesh.chatter.util.shownVersion
 import java.io.IOException
@@ -102,7 +101,7 @@ class ModerationOffer(val undo: ModerationUndo) : UndoOffer
 
 /**
  * What the screens of one window read and do. Its actions are split by area into files of their
- * own, as extension functions: the setting setters in `ui/settings/SettingSetters.kt`, for example.
+ * own, as extension functions: those for the logins in `ui/AccountActions.kt`, for example.
  */
 class MainViewModel(
     /**
@@ -678,11 +677,6 @@ class MainViewModel(
         catchUp = null
     }
 
-    /** Asks AICore again; after a system update or once the model has arrived. */
-    fun prepareOnDeviceModel() {
-        c.scope.launch { c.onDeviceModel.prepare() }
-    }
-
     /** The channels a page reads from. */
     private fun channelsOf(page: String): List<String> =
         if (ChannelGroup.isKey(page)) groups.value[page]?.channels.orEmpty() else listOf(page)
@@ -940,11 +934,6 @@ class MainViewModel(
     fun undo(offer: UndoOffer) = when (offer) {
         is Removal -> undoRemoval(offer)
         is ModerationOffer -> moderation.undo(offer.undo)
-    }
-
-    val appIcon: StateFlow<AppIcon> = c.appIcons.current
-    fun pickAppIcon(icon: AppIcon) {
-        viewModelScope.launch { c.appIcons.pick(icon) }
     }
 
     val liveAlerts = c.channels.liveAlerts

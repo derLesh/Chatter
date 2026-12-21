@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,11 +37,10 @@ import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.twitchEmoteUrl
 import me.lesh.chatter.settings.LineSpacing
+import me.lesh.chatter.settings.NameStyle
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.ThemeMode
-import me.lesh.chatter.settings.NameStyle
 import me.lesh.chatter.settings.TimestampFormat
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.chat.MessageRow
 import me.lesh.chatter.ui.chat.rememberChatStyle
@@ -55,7 +53,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-internal fun AppearancePage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun AppearancePage(settings: Settings, vm: SettingsViewModel, open: (SettingsSubPage) -> Unit) {
     val dark = isAppInDarkTheme()
     SettingsGroup(R.string.settings_group_colors) {
         item(R.string.settings_theme) { ThemeModeItem(settings.themeMode, vm::setThemeMode, R.string.settings_theme) }
@@ -82,14 +80,17 @@ internal fun AppearancePage(settings: Settings, vm: MainViewModel, open: (Settin
         }
         item(R.string.settings_message_dividers) {
             SwitchItem(
-                R.string.settings_message_dividers, settings.messageDividers,
+                R.string.settings_message_dividers,
+                settings.messageDividers,
                 vm::setMessageDividers,
             )
         }
         item(R.string.settings_alternate_background) {
             SwitchItem(
-                R.string.settings_alternate_background, settings.alternateBackground,
-                vm::setAlternateBackground, R.string.settings_alternate_background_hint,
+                R.string.settings_alternate_background,
+                settings.alternateBackground,
+                vm::setAlternateBackground,
+                R.string.settings_alternate_background_hint,
             )
         }
     }
@@ -101,16 +102,20 @@ internal fun AppearancePage(settings: Settings, vm: MainViewModel, open: (Settin
     SettingsGroup(R.string.settings_group_screen) {
         item(R.string.settings_keep_screen_on) {
             SwitchItem(
-                R.string.settings_keep_screen_on, settings.keepScreenOn,
-                vm::setKeepScreenOn, R.string.settings_keep_screen_on_hint,
+                R.string.settings_keep_screen_on,
+                settings.keepScreenOn,
+                vm::setKeepScreenOn,
+                R.string.settings_keep_screen_on_hint,
             )
         }
         // Only relevant while the screen is kept on.
         if (settings.keepScreenOn) {
             item(R.string.settings_keep_screen_on_when_quiet) {
                 SwitchItem(
-                    R.string.settings_keep_screen_on_when_quiet, settings.keepScreenOnWhenQuiet,
-                    vm::setKeepScreenOnWhenQuiet, R.string.settings_keep_screen_on_when_quiet_hint,
+                    R.string.settings_keep_screen_on_when_quiet,
+                    settings.keepScreenOnWhenQuiet,
+                    vm::setKeepScreenOnWhenQuiet,
+                    R.string.settings_keep_screen_on_when_quiet_hint,
                 )
             }
         }
@@ -141,7 +146,7 @@ internal fun ThemeModeItem(selected: ThemeMode, onSelect: (ThemeMode) -> Unit, t
 
 /** Chat text size with a live preview, for the onboarding. Two lines, so dividers and the alternating background show. */
 @Composable
-internal fun TextSizeItem(settings: Settings, vm: MainViewModel) {
+internal fun TextSizeItem(settings: Settings, vm: SettingsViewModel) {
     var size by remember(settings.fontSize) { mutableFloatStateOf(settings.fontSize) }
     val messages = previewMessages().take(2)
     TextSizeSlider(size, { size = it }, vm) {
@@ -154,7 +159,7 @@ internal fun TextSizeItem(settings: Settings, vm: MainViewModel) {
  * it while dragging.
  */
 @Composable
-private fun TextSizeSlider(size: Float, onSize: (Float) -> Unit, vm: MainViewModel, preview: @Composable () -> Unit = {}) {
+private fun TextSizeSlider(size: Float, onSize: (Float) -> Unit, vm: SettingsViewModel, preview: @Composable () -> Unit = {}) {
     SliderItem(
         title = R.string.settings_font_size,
         valueLabel = size.roundToInt().toString(),
@@ -193,7 +198,7 @@ private fun previewMessages(): List<ChatItem> {
 
 /** [messages] drawn the way the chat would draw them with [settings], at text size [fontSize]. */
 @Composable
-private fun ChatPreview(messages: List<ChatItem>, settings: Settings, fontSize: Float, vm: MainViewModel, modifier: Modifier = Modifier) {
+private fun ChatPreview(messages: List<ChatItem>, settings: Settings, fontSize: Float, vm: SettingsViewModel, modifier: Modifier = Modifier) {
     val style = rememberChatStyle(settings, emptyMap()).copy(fontSize = fontSize.roundToInt().toFloat(), haptics = false)
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -233,7 +238,6 @@ internal val LINE_SPACINGS = listOf(
     LineSpacing.Normal to R.string.line_spacing_normal,
     LineSpacing.Roomy to R.string.line_spacing_roomy,
 )
-
 
 internal val THEME_MODES = listOf(
     ThemeMode.System to R.string.theme_system,
@@ -288,7 +292,7 @@ private fun NameStylePicker(selected: NameStyle, onSelect: (NameStyle) -> Unit) 
 
 /** The current launcher icon; the choice is a page of its own. */
 @Composable
-private fun AppIconItem(vm: MainViewModel, onOpen: () -> Unit) {
+private fun AppIconItem(vm: SettingsViewModel, onOpen: () -> Unit) {
     val current by vm.appIcon.collectAsStateWithLifecycle()
     ListItem(
         headlineContent = { Text(stringResource(R.string.settings_app_icon)) },
@@ -316,7 +320,11 @@ private val NAME_COLOR_LABELS = listOf(
 
 // Hard cases on purpose: very dark blue, red and green are what needs adjusting.
 private val NAME_COLOR_SAMPLES = listOf(
-    0xFF0000FF.toInt(), 0xFF8B0000.toInt(), 0xFF006400.toInt(), 0xFFFF69B4.toInt(), 0xFF00FF7F.toInt(),
+    0xFF0000FF.toInt(),
+    0xFF8B0000.toInt(),
+    0xFF006400.toInt(),
+    0xFFFF69B4.toInt(),
+    0xFF00FF7F.toInt(),
 )
 
 /** How name colors are adjusted; each option previews the same names in its palette. */

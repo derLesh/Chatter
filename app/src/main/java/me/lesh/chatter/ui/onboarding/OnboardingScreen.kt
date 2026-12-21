@@ -54,23 +54,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.ui.IntroPoint
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.settings.HighlightColorPicker
 import me.lesh.chatter.ui.settings.KeywordsPage
 import me.lesh.chatter.ui.settings.PostPreview
 import me.lesh.chatter.ui.settings.SettingsGroup
+import me.lesh.chatter.ui.settings.SettingsViewModel
 import me.lesh.chatter.ui.settings.SiteItem
 import me.lesh.chatter.ui.settings.SwitchItem
 import me.lesh.chatter.ui.settings.TextSizeItem
-import me.lesh.chatter.ui.settings.siteIconItems
 import me.lesh.chatter.ui.settings.ThemeModeItem
-import me.lesh.chatter.ui.theme.isAppInDarkTheme
-import kotlinx.coroutines.launch
 import me.lesh.chatter.ui.settings.addMentionKeyword
 import me.lesh.chatter.ui.settings.removeMentionKeyword
 import me.lesh.chatter.ui.settings.setAlternateBackground
@@ -82,6 +80,9 @@ import me.lesh.chatter.ui.settings.setPostSite
 import me.lesh.chatter.ui.settings.setPureBlack
 import me.lesh.chatter.ui.settings.setSpecialMessage
 import me.lesh.chatter.ui.settings.setThemeMode
+import me.lesh.chatter.ui.settings.settingsViewModel
+import me.lesh.chatter.ui.settings.siteIconItems
+import me.lesh.chatter.ui.theme.isAppInDarkTheme
 
 private enum class OnboardingStep { Welcome, Chat, Look, Highlights, Links }
 
@@ -90,7 +91,8 @@ private enum class OnboardingStep { Welcome, Chat, Look, Highlights, Links }
  * before the first channel. Every choice is saved at once, so skipping keeps what was set so far.
  */
 @Composable
-fun OnboardingScreen(vm: MainViewModel) {
+internal fun OnboardingScreen(onDone: () -> Unit) {
+    val vm = settingsViewModel()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val steps = OnboardingStep.entries
     val pager = rememberPagerState { steps.size }
@@ -109,7 +111,7 @@ fun OnboardingScreen(vm: MainViewModel) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             // Hidden rather than removed on the last step, so the pages below keep their place.
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                TextButton(onClick = vm::finishOnboarding, enabled = !onLastStep, modifier = Modifier.alpha(if (onLastStep) 0f else 1f)) {
+                TextButton(onClick = onDone, enabled = !onLastStep, modifier = Modifier.alpha(if (onLastStep) 0f else 1f)) {
                     Text(stringResource(R.string.onboarding_skip))
                 }
             }
@@ -140,7 +142,7 @@ fun OnboardingScreen(vm: MainViewModel) {
                 }
                 StepDots(count = steps.size, current = step)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Button(onClick = { if (onLastStep) vm.finishOnboarding() else toStep(step + 1) }) {
+                    Button(onClick = { if (onLastStep) onDone() else toStep(step + 1) }) {
                         Text(stringResource(if (onLastStep) R.string.onboarding_start else R.string.onboarding_next))
                     }
                 }
@@ -179,7 +181,7 @@ private fun ChatStep() {
 }
 
 @Composable
-private fun LookStep(settings: Settings, vm: MainViewModel) {
+private fun LookStep(settings: Settings, vm: SettingsViewModel) {
     StepHeader(R.string.onboarding_look_title, R.string.onboarding_look_text) { StepIcon(ImageVector.vectorResource(R.drawable.ic_palette)) }
     val dark = isAppInDarkTheme()
     SettingsGroup {
@@ -192,28 +194,33 @@ private fun LookStep(settings: Settings, vm: MainViewModel) {
         item { TextSizeItem(settings, vm) }
         item {
             SwitchItem(
-                R.string.settings_message_dividers, settings.messageDividers,
+                R.string.settings_message_dividers,
+                settings.messageDividers,
                 vm::setMessageDividers,
             )
         }
         item {
             SwitchItem(
-                R.string.settings_alternate_background, settings.alternateBackground,
-                vm::setAlternateBackground, R.string.settings_alternate_background_hint,
+                R.string.settings_alternate_background,
+                settings.alternateBackground,
+                vm::setAlternateBackground,
+                R.string.settings_alternate_background_hint,
             )
         }
     }
 }
 
 @Composable
-private fun HighlightsStep(settings: Settings, vm: MainViewModel) {
+private fun HighlightsStep(settings: Settings, vm: SettingsViewModel) {
     StepHeader(R.string.onboarding_highlights_title, R.string.onboarding_highlights_text) { StepIcon(Icons.Default.Star) }
     SettingsGroup {
         item { HighlightColorPicker(settings.highlightColor, vm::setHighlightColor) }
         item {
             SwitchItem(
-                R.string.special_first_messages, SpecialMessage.FirstMessage in settings.specialMessages,
-                { vm.setSpecialMessage(SpecialMessage.FirstMessage, it) }, R.string.special_first_messages_hint,
+                R.string.special_first_messages,
+                SpecialMessage.FirstMessage in settings.specialMessages,
+                { vm.setSpecialMessage(SpecialMessage.FirstMessage, it) },
+                R.string.special_first_messages_hint,
             )
         }
     }
@@ -228,7 +235,7 @@ private fun HighlightsStep(settings: Settings, vm: MainViewModel) {
 }
 
 @Composable
-private fun LinksStep(settings: Settings, vm: MainViewModel) {
+private fun LinksStep(settings: Settings, vm: SettingsViewModel) {
     StepHeader(R.string.onboarding_links_title, R.string.onboarding_links_text) { StepIcon(ImageVector.vectorResource(R.drawable.ic_image)) }
     SettingsGroup {
         item {

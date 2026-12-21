@@ -1,7 +1,5 @@
 package me.lesh.chatter.ui.settings
 
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.chat.Bot
@@ -19,71 +17,70 @@ import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.settings.TapAction
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.settings.TimestampFormat
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.upload.UploadTarget
 
 // The setters of the settings pages, one per setting. Each writes off the main thread; the pages
-// follow through MainViewModel.settings.
+// follow through SettingsViewModel.settings.
 
-fun MainViewModel.setUnreadInTitleBar(v: Boolean) = saveSetting { setUnreadInTitleBar(v) }
-fun MainViewModel.setChannelTabs(v: Boolean) = saveSetting { setChannelTabs(v) }
-fun MainViewModel.setHaptics(v: Boolean) = saveSetting { setHaptics(v) }
-fun MainViewModel.setKeepScreenOn(v: Boolean) = saveSetting { setKeepScreenOn(v) }
-fun MainViewModel.setKeepScreenOnWhenQuiet(v: Boolean) = saveSetting { setKeepScreenOnWhenQuiet(v) }
-fun MainViewModel.setSeasonalAppIcons(v: Boolean) = saveSetting { setSeasonalAppIcons(v) }
-fun MainViewModel.setBubbles(v: Boolean) = saveSetting { setBubbles(v) }
-fun MainViewModel.setCloseWithApp(v: Boolean) = saveSetting { setCloseWithApp(v) }
-fun MainViewModel.setLiveNotifications(v: Boolean) = saveSetting { setLiveNotifications(v) }
-fun MainViewModel.setSenderAvatars(v: Boolean) = saveSetting { setSenderAvatars(v) }
+internal fun SettingsViewModel.setUnreadInTitleBar(v: Boolean) = save { setUnreadInTitleBar(v) }
+internal fun SettingsViewModel.setChannelTabs(v: Boolean) = save { setChannelTabs(v) }
+internal fun SettingsViewModel.setHaptics(v: Boolean) = save { setHaptics(v) }
+internal fun SettingsViewModel.setKeepScreenOn(v: Boolean) = save { setKeepScreenOn(v) }
+internal fun SettingsViewModel.setKeepScreenOnWhenQuiet(v: Boolean) = save { setKeepScreenOnWhenQuiet(v) }
+internal fun SettingsViewModel.setSeasonalAppIcons(v: Boolean) = save { setSeasonalAppIcons(v) }
+internal fun SettingsViewModel.setBubbles(v: Boolean) = save { setBubbles(v) }
+internal fun SettingsViewModel.setCloseWithApp(v: Boolean) = save { setCloseWithApp(v) }
+internal fun SettingsViewModel.setLiveNotifications(v: Boolean) = save { setLiveNotifications(v) }
+internal fun SettingsViewModel.setSenderAvatars(v: Boolean) = save { setSenderAvatars(v) }
 
-fun MainViewModel.setBadgeProvider(provider: BadgeProvider, enabled: Boolean) {
-    saveSetting { updateBadgeProviders { if (enabled) it + provider else it - provider } }
+internal fun SettingsViewModel.setBadgeProvider(provider: BadgeProvider, enabled: Boolean) {
+    save { updateBadgeProviders { if (enabled) it + provider else it - provider } }
 }
 
-fun MainViewModel.setEmoteProvider(provider: EmoteProvider, enabled: Boolean) {
-    saveSetting { updateEmoteProviders { if (enabled) it + provider else it - provider } }
+internal fun SettingsViewModel.setEmoteProvider(provider: EmoteProvider, enabled: Boolean) {
+    save { updateEmoteProviders { if (enabled) it + provider else it - provider } }
 }
 
-fun MainViewModel.setGlobalEmotes(provider: EmoteProvider, on: Boolean) = saveSetting { setGlobalEmotes(provider, on) }
+internal fun SettingsViewModel.setGlobalEmotes(provider: EmoteProvider, on: Boolean) = save { setGlobalEmotes(provider, on) }
 
-fun MainViewModel.setTimestamps(v: TimestampFormat) = saveSetting { setTimestamps(v) }
-fun MainViewModel.setNameStyle(v: NameStyle) = saveSetting { setNameStyle(v) }
-fun MainViewModel.setMessageTap(v: TapAction) = saveSetting { setMessageTap(v) }
-fun MainViewModel.setNameTap(v: TapAction) = saveSetting { setNameTap(v) }
-fun MainViewModel.setCopyFirst(v: Boolean) = saveSetting { setCopyFirst(v) }
-fun MainViewModel.setUserCardButtonsFirst(v: Boolean) = saveSetting { setUserCardButtonsFirst(v) }
-fun MainViewModel.setCatchUpSummary(v: Boolean) = saveSetting { setCatchUpSummary(v) }
-fun MainViewModel.setAssistantActions(v: Boolean) = saveSetting { setAssistantActions(v) }
-fun MainViewModel.setColorfulCategories(v: Boolean) = saveSetting { setColorfulCategories(v) }
-fun MainViewModel.setSendRepeats(v: Boolean) = saveSetting { setSendRepeats(v) }
-fun MainViewModel.setDeletedMessages(v: DeletedMessages) = saveSetting { setDeletedMessages(v) }
-fun MainViewModel.setEmoteSuggestions(v: Boolean) = saveSetting { setEmoteSuggestions(v) }
-fun MainViewModel.setMentionWithAt(v: Boolean) = saveSetting { setMentionWithAt(v) }
+internal fun SettingsViewModel.setTimestamps(v: TimestampFormat) = save { setTimestamps(v) }
+internal fun SettingsViewModel.setNameStyle(v: NameStyle) = save { setNameStyle(v) }
+internal fun SettingsViewModel.setMessageTap(v: TapAction) = save { setMessageTap(v) }
+internal fun SettingsViewModel.setNameTap(v: TapAction) = save { setNameTap(v) }
+internal fun SettingsViewModel.setCopyFirst(v: Boolean) = save { setCopyFirst(v) }
+internal fun SettingsViewModel.setUserCardButtonsFirst(v: Boolean) = save { setUserCardButtonsFirst(v) }
+internal fun SettingsViewModel.setCatchUpSummary(v: Boolean) = save { setCatchUpSummary(v) }
+internal fun SettingsViewModel.setAssistantActions(v: Boolean) = save { setAssistantActions(v) }
+internal fun SettingsViewModel.setColorfulCategories(v: Boolean) = save { setColorfulCategories(v) }
+internal fun SettingsViewModel.setSendRepeats(v: Boolean) = save { setSendRepeats(v) }
+internal fun SettingsViewModel.setDeletedMessages(v: DeletedMessages) = save { setDeletedMessages(v) }
+internal fun SettingsViewModel.setEmoteSuggestions(v: Boolean) = save { setEmoteSuggestions(v) }
+internal fun SettingsViewModel.setMentionWithAt(v: Boolean) = save { setMentionWithAt(v) }
 
-fun MainViewModel.setBuildStripe(v: Boolean) = saveSetting { setBuildStripe(v) }
-fun MainViewModel.setAlwaysCountCharacters(v: Boolean) = saveSetting { setAlwaysCountCharacters(v) }
-fun MainViewModel.setReadOnly(v: Boolean) = saveSetting { setReadOnly(v) }
-fun MainViewModel.setUserSuggestions(v: Boolean) = saveSetting { setUserSuggestions(v) }
-fun MainViewModel.setBotCommands(bot: Bot, on: Boolean) = saveSetting { setBotCommands(bot, on) }
+internal fun SettingsViewModel.setBuildStripe(v: Boolean) = save { setBuildStripe(v) }
+internal fun SettingsViewModel.setAlwaysCountCharacters(v: Boolean) = save { setAlwaysCountCharacters(v) }
+internal fun SettingsViewModel.setReadOnly(v: Boolean) = save { setReadOnly(v) }
+internal fun SettingsViewModel.setUserSuggestions(v: Boolean) = save { setUserSuggestions(v) }
+internal fun SettingsViewModel.setBotCommands(bot: Bot, on: Boolean) = save { setBotCommands(bot, on) }
 
-fun MainViewModel.setFontSize(v: Float) = saveSetting { setFontSize(v) }
-fun MainViewModel.setLineSpacing(v: LineSpacing) = saveSetting { setLineSpacing(v) }
-fun MainViewModel.setEmoteSize(v: EmoteSize) = saveSetting { setEmoteSize(v) }
-fun MainViewModel.setMessageLimit(v: Int) = saveSetting { setMessageLimit(v) }
+internal fun SettingsViewModel.setFontSize(v: Float) = save { setFontSize(v) }
+internal fun SettingsViewModel.setLineSpacing(v: LineSpacing) = save { setLineSpacing(v) }
+internal fun SettingsViewModel.setEmoteSize(v: EmoteSize) = save { setEmoteSize(v) }
+internal fun SettingsViewModel.setMessageLimit(v: Int) = save { setMessageLimit(v) }
 
 /** Adds highlight words. Commas split, so a pasted list becomes separate words. */
-fun MainViewModel.addMentionKeyword(input: String) = saveSetting { tellIfFull(updateMentionKeywords { withWords(it, input) ?: it }) }
+internal fun SettingsViewModel.addMentionKeyword(input: String) = save { tellIfFull(updateMentionKeywords { withWords(it, input) ?: it }) }
 
-fun MainViewModel.removeMentionKeyword(word: String) {
-    saveSetting { updateMentionKeywords { list -> list.filterNot { it.equals(word, ignoreCase = true) } } }
+internal fun SettingsViewModel.removeMentionKeyword(word: String) {
+    save { updateMentionKeywords { list -> list.filterNot { it.equals(word, ignoreCase = true) } } }
 }
 
-fun MainViewModel.addMuteKeyword(input: String) = saveSetting { tellIfFull(updateMuteKeywords { withWords(it, input) ?: it }) }
+internal fun SettingsViewModel.addMuteKeyword(input: String) = save { tellIfFull(updateMuteKeywords { withWords(it, input) ?: it }) }
 
-fun MainViewModel.removeMuteKeyword(word: String) {
-    saveSetting { updateMuteKeywords { list -> list.filterNot { it.equals(word, ignoreCase = true) } } }
+internal fun SettingsViewModel.removeMuteKeyword(word: String) {
+    save { updateMuteKeywords { list -> list.filterNot { it.equals(word, ignoreCase = true) } } }
 }
 
 /** The list with [input] added, or null if it holds nothing new. */
@@ -94,63 +91,57 @@ private fun withWords(current: List<String>, input: String): List<String>? {
     return if (added.isEmpty()) null else current + added
 }
 
-fun MainViewModel.setThemeMode(v: ThemeMode) = saveSetting { setThemeMode(v) }
-fun MainViewModel.setDynamicColor(v: Boolean) = saveSetting { setDynamicColor(v) }
+internal fun SettingsViewModel.setThemeMode(v: ThemeMode) = save { setThemeMode(v) }
+internal fun SettingsViewModel.setDynamicColor(v: Boolean) = save { setDynamicColor(v) }
 
-fun MainViewModel.setMobileData(v: MobileData) = saveSetting { setMobileData(v) }
-fun MainViewModel.setPureBlack(v: Boolean) = saveSetting { setPureBlack(v) }
-fun MainViewModel.setSpecialMessage(kind: SpecialMessage, on: Boolean) = saveSetting { setSpecialMessage(kind, on) }
-fun MainViewModel.setNameColors(v: NameColorPalette) = saveSetting { setNameColors(v) }
-fun MainViewModel.setAlternateBackground(v: Boolean) = saveSetting { setAlternateBackground(v) }
-fun MainViewModel.setMessageDividers(v: Boolean) = saveSetting { setMessageDividers(v) }
-fun MainViewModel.setHighlightColor(v: Int) = saveSetting { setHighlightColor(v) }
-fun MainViewModel.setSmoothScrolling(v: Boolean) = saveSetting { setSmoothScrolling(v) }
-fun MainViewModel.setInlineImages(v: Boolean) = saveSetting { setInlineImages(v) }
-fun MainViewModel.setLinksInApp(v: Boolean) = saveSetting { setLinksInApp(v) }
-fun MainViewModel.setPostsInTheirApp(v: Boolean) = saveSetting { setPostsInTheirApp(v) }
-fun MainViewModel.setLinksFullScreen(v: Boolean) = saveSetting { setLinksFullScreen(v) }
-fun MainViewModel.setChatAboveLinks(v: Boolean) = saveSetting { setChatAboveLinks(v) }
-fun MainViewModel.setUploader(v: UploadTarget) = saveSetting { setUploader(v.id) }
-fun MainViewModel.setRemovePictureInfo(v: Boolean) = saveSetting { setRemovePictureInfo(v) }
-fun MainViewModel.setRecentUploadsKept(v: Int) = viewModelScope.launch {
-    c.settings.setRecentUploadsKept(v)
-    c.uploadHistory.keepAtMost(v)
-}
+internal fun SettingsViewModel.setMobileData(v: MobileData) = save { setMobileData(v) }
+internal fun SettingsViewModel.setPureBlack(v: Boolean) = save { setPureBlack(v) }
+internal fun SettingsViewModel.setSpecialMessage(kind: SpecialMessage, on: Boolean) = save { setSpecialMessage(kind, on) }
+internal fun SettingsViewModel.setNameColors(v: NameColorPalette) = save { setNameColors(v) }
+internal fun SettingsViewModel.setAlternateBackground(v: Boolean) = save { setAlternateBackground(v) }
+internal fun SettingsViewModel.setMessageDividers(v: Boolean) = save { setMessageDividers(v) }
+internal fun SettingsViewModel.setHighlightColor(v: Int) = save { setHighlightColor(v) }
+internal fun SettingsViewModel.setSmoothScrolling(v: Boolean) = save { setSmoothScrolling(v) }
+internal fun SettingsViewModel.setInlineImages(v: Boolean) = save { setInlineImages(v) }
+internal fun SettingsViewModel.setLinksInApp(v: Boolean) = save { setLinksInApp(v) }
+internal fun SettingsViewModel.setPostsInTheirApp(v: Boolean) = save { setPostsInTheirApp(v) }
+internal fun SettingsViewModel.setLinksFullScreen(v: Boolean) = save { setLinksFullScreen(v) }
+internal fun SettingsViewModel.setChatAboveLinks(v: Boolean) = save { setChatAboveLinks(v) }
+internal fun SettingsViewModel.setUploader(v: UploadTarget) = save { setUploader(v.id) }
+internal fun SettingsViewModel.setRemovePictureInfo(v: Boolean) = save { setRemovePictureInfo(v) }
 
-fun MainViewModel.setShowGifs(v: Boolean) = saveSetting { setShowGifs(v) }
-fun MainViewModel.setPostSite(site: PostSite, on: Boolean) = saveSetting { setPostSite(site, on) }
-fun MainViewModel.setBlurNsfwPosts(v: Boolean) = saveSetting { setBlurNsfwPosts(v) }
-fun MainViewModel.updatePostCard(site: PostSite, change: (PostCardSettings) -> PostCardSettings) = saveSetting { updatePostCard(site, change) }
-fun MainViewModel.setFullLinks(v: Boolean) = saveSetting { setFullLinks(v) }
-fun MainViewModel.setSiteIcons(v: Boolean) = saveSetting { setSiteIcons(v) }
-fun MainViewModel.setSiteIconSource(source: SiteIconSource, on: Boolean) = saveSetting { setSiteIconSource(source, on) }
-fun MainViewModel.moveSiteIconSource(source: SiteIconSource, by: Int) = saveSetting { moveSiteIconSource(source, by) }
-fun MainViewModel.setUserCardAttachments(v: Boolean) = saveSetting { setUserCardAttachments(v) }
-fun MainViewModel.setWhispersInChat(v: Boolean) = saveSetting { setWhispersInChat(v) }
+internal fun SettingsViewModel.setShowGifs(v: Boolean) = save { setShowGifs(v) }
+internal fun SettingsViewModel.setPostSite(site: PostSite, on: Boolean) = save { setPostSite(site, on) }
+internal fun SettingsViewModel.setBlurNsfwPosts(v: Boolean) = save { setBlurNsfwPosts(v) }
+internal fun SettingsViewModel.updatePostCard(site: PostSite, change: (PostCardSettings) -> PostCardSettings) = save { updatePostCard(site, change) }
+internal fun SettingsViewModel.setFullLinks(v: Boolean) = save { setFullLinks(v) }
+internal fun SettingsViewModel.setSiteIcons(v: Boolean) = save { setSiteIcons(v) }
+internal fun SettingsViewModel.setSiteIconSource(source: SiteIconSource, on: Boolean) = save { setSiteIconSource(source, on) }
+internal fun SettingsViewModel.moveSiteIconSource(source: SiteIconSource, by: Int) = save { moveSiteIconSource(source, by) }
+internal fun SettingsViewModel.setUserCardAttachments(v: Boolean) = save { setUserCardAttachments(v) }
+internal fun SettingsViewModel.setWhispersInChat(v: Boolean) = save { setWhispersInChat(v) }
 
 /** Turns whatever was pasted into bare hosts. */
-fun MainViewModel.addImageHost(input: String) {
+internal fun SettingsViewModel.addImageHost(input: String) {
     val added = input.split(',').map { ImageLinks.cleanHost(it) }.filter { it.isNotEmpty() }.distinct()
     val (usable, unusable) = added.partition(ImageLinks::isPlainHost)
     if (unusable.isNotEmpty()) refuseImageHost()
     if (usable.isEmpty()) return
-    saveSetting { tellIfFull(updateImageHosts { current -> current + usable.filter { it !in current } }) }
+    save { tellIfFull(updateImageHosts { current -> current + usable.filter { it !in current } }) }
 }
 
 /** A name without a dot would stand for every site under it, and a backup drops it for that. */
-private fun MainViewModel.refuseImageHost() {
-    viewModelScope.launch { tell(UiMessage(R.string.settings_image_hosts_invalid)) }
-}
+private fun SettingsViewModel.refuseImageHost() = save { tell(UiMessage(R.string.settings_image_hosts_invalid)) }
 
-fun MainViewModel.removeImageHost(host: String) = saveSetting { updateImageHosts { it - host } }
+internal fun SettingsViewModel.removeImageHost(host: String) = save { updateImageHosts { it - host } }
 
 /** Edits [old] in place, keeping the user's order. */
-fun MainViewModel.editImageHost(old: String, input: String) {
+internal fun SettingsViewModel.editImageHost(old: String, input: String) {
     val host = ImageLinks.cleanHost(input)
     if (host.isEmpty() || host == old) return
     if (!ImageLinks.isPlainHost(host)) return refuseImageHost()
-    viewModelScope.launch {
-        c.settings.updateImageHosts { current ->
+    save {
+        updateImageHosts { current ->
             val at = current.indexOf(old)
             when {
                 at < 0 -> current
@@ -163,24 +154,22 @@ fun MainViewModel.editImageHost(old: String, input: String) {
 }
 
 /** Back to the default hosts. */
-fun MainViewModel.resetImageHosts() = saveSetting { updateImageHosts { ImageLinks.DEFAULT_HOSTS } }
+internal fun SettingsViewModel.resetImageHosts() = save { updateImageHosts { ImageLinks.DEFAULT_HOSTS } }
 
-fun MainViewModel.setCarouselChannels(v: Boolean) = saveSetting { setCarouselChannels(v) }
-fun MainViewModel.setEmotesEnabled(v: Boolean) = saveSetting { setEmotesEnabled(v) }
-fun MainViewModel.setZeroWidthEmotes(v: Boolean) = saveSetting { setZeroWidthEmotes(v) }
-fun MainViewModel.setShowUnlisted7tv(v: Boolean) = saveSetting { setShowUnlisted7tv(v) }
-fun MainViewModel.setSevenTvEvents(v: Boolean) = saveSetting { setSevenTvEvents(v) }
-fun MainViewModel.setSevenTvPaints(v: Boolean) = saveSetting { setSevenTvPaints(v) }
-fun MainViewModel.setFfzChannelBadges(v: Boolean) = saveSetting { setFfzChannelBadges(v) }
-fun MainViewModel.setFfzEffects(v: Boolean) = saveSetting { setFfzEffects(v) }
-fun MainViewModel.setLoadHistory(v: Boolean) = saveSetting { setLoadHistory(v) }
-fun MainViewModel.setAnimatedEmotes(v: Boolean) = saveSetting { setAnimatedEmotes(v) }
-fun MainViewModel.setSlowIdleEmotes(v: Boolean) = saveSetting { setSlowIdleEmotes(v) }
+internal fun SettingsViewModel.setCarouselChannels(v: Boolean) = save { setCarouselChannels(v) }
+internal fun SettingsViewModel.setEmotesEnabled(v: Boolean) = save { setEmotesEnabled(v) }
+internal fun SettingsViewModel.setZeroWidthEmotes(v: Boolean) = save { setZeroWidthEmotes(v) }
+internal fun SettingsViewModel.setShowUnlisted7tv(v: Boolean) = save { setShowUnlisted7tv(v) }
+internal fun SettingsViewModel.setSevenTvEvents(v: Boolean) = save { setSevenTvEvents(v) }
+internal fun SettingsViewModel.setSevenTvPaints(v: Boolean) = save { setSevenTvPaints(v) }
+internal fun SettingsViewModel.setFfzChannelBadges(v: Boolean) = save { setFfzChannelBadges(v) }
+internal fun SettingsViewModel.setFfzEffects(v: Boolean) = save { setFfzEffects(v) }
+internal fun SettingsViewModel.setLoadHistory(v: Boolean) = save { setLoadHistory(v) }
+internal fun SettingsViewModel.setAnimatedEmotes(v: Boolean) = save { setAnimatedEmotes(v) }
+internal fun SettingsViewModel.setSlowIdleEmotes(v: Boolean) = save { setSlowIdleEmotes(v) }
 
-fun MainViewModel.setUpdateCheck(v: Boolean) {
-    viewModelScope.launch {
-        c.settings.setUpdateCheck(v)
-        // After a long time off, the stored answer may be stale.
-        if (v) c.updates.checkIfDue()
-    }
+internal fun SettingsViewModel.setUpdateCheck(v: Boolean) = save {
+    setUpdateCheck(v)
+    // After a long time off, the stored answer may be stale.
+    if (v) checkForUpdate()
 }

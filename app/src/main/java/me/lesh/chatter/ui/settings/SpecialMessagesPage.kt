@@ -23,7 +23,6 @@ import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.twitchEmoteUrl
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.chat.MessageRow
 import me.lesh.chatter.ui.chat.rememberChatStyle
 
@@ -47,7 +46,7 @@ private fun hintOf(kind: SpecialMessage): Int = when (kind) {
 
 /** One switch per special message, each above a made-up message drawn the way it would be. */
 @Composable
-internal fun SpecialMessagesPage(settings: Settings, vm: MainViewModel) {
+internal fun SpecialMessagesPage(settings: Settings, vm: SettingsViewModel) {
     val rewardName = stringResource(R.string.special_preview_reward)
     // Always drawn as the chat draws them when on, so the preview shows what the switch gives.
     val style = rememberChatStyle(settings, emptyMap(), rewardNames = mapOf(PREVIEW_REWARD to rewardName))

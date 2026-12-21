@@ -29,7 +29,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBody
@@ -45,7 +44,6 @@ import me.lesh.chatter.settings.PostPictureSize
 import me.lesh.chatter.settings.PostTextLines
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.postCard
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.chat.MessageRow
 import me.lesh.chatter.ui.chat.PostCardContent
@@ -55,6 +53,7 @@ import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.chat.siteIcon
 import me.lesh.chatter.ui.chat.siteName
 import me.lesh.chatter.ui.chat.siteTint
+import kotlin.math.roundToInt
 
 internal val POST_PICTURE_SIZES = listOf(
     PostPictureSize.Small to R.string.post_picture_small,
@@ -91,7 +90,7 @@ internal fun postSitePage(site: PostSite): SettingsSubPage = when (site) {
 
 /** Social media posts: one entry per site, each opening its own page, and what holds for all of them. */
 @Composable
-internal fun PostsPage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun PostsPage(settings: Settings, vm: SettingsViewModel, open: (SettingsSubPage) -> Unit) {
     SettingsGroup(note = R.string.settings_previews_note) {
         PostSite.entries.forEach { site ->
             item(siteName(site)) {
@@ -116,8 +115,10 @@ internal fun PostsPage(settings: Settings, vm: MainViewModel, open: (SettingsSub
     SettingsGroup(R.string.settings_group_post_all) {
         item(R.string.settings_blur_nsfw_posts) {
             SwitchItem(
-                R.string.settings_blur_nsfw_posts, settings.blurNsfwPosts,
-                vm::setBlurNsfwPosts, R.string.settings_blur_nsfw_posts_hint,
+                R.string.settings_blur_nsfw_posts,
+                settings.blurNsfwPosts,
+                vm::setBlurNsfwPosts,
+                R.string.settings_blur_nsfw_posts_hint,
             )
         }
     }
@@ -133,7 +134,7 @@ private fun siteSummary(site: PostSite, settings: Settings): Int = when {
 
 /** One site: whether its links become cards, and what its cards show, with a preview of one. */
 @Composable
-internal fun PostSitePage(site: PostSite, settings: Settings, vm: MainViewModel) {
+internal fun PostSitePage(site: PostSite, settings: Settings, vm: SettingsViewModel) {
     val on = site in settings.postSites
     SettingsGroup { item(siteName(site)) { SiteItem(site, on) { vm.setPostSite(site, it) } } }
     if (!on) return
@@ -144,8 +145,10 @@ internal fun PostSitePage(site: PostSite, settings: Settings, vm: MainViewModel)
     SettingsGroup(R.string.settings_group_post_parts) {
         item(R.string.settings_post_compact) {
             SwitchItem(
-                R.string.settings_post_compact, card.compact,
-                { v -> update { it.copy(compact = v) } }, R.string.settings_post_compact_hint,
+                R.string.settings_post_compact,
+                card.compact,
+                { v -> update { it.copy(compact = v) } },
+                R.string.settings_post_compact_hint,
             )
         }
         val avatar = if (site.videos) R.string.settings_post_channel_picture else R.string.settings_post_avatar
@@ -229,7 +232,7 @@ private fun PictureSizeItem(selected: PostPictureSize, onChange: (PostPictureSiz
  * [text] is what the post says, or the video's title.
  */
 @Composable
-internal fun PostPreview(settings: Settings, vm: MainViewModel, text: Int? = null, site: PostSite? = null) {
+internal fun PostPreview(settings: Settings, vm: SettingsViewModel, text: Int? = null, site: PostSite? = null) {
     val scheme = MaterialTheme.colorScheme
     val style = rememberChatStyle(settings, emptyMap())
     val site = site ?: settings.postSites.firstOrNull() ?: PostSite.X
@@ -260,7 +263,10 @@ internal fun PostPreview(settings: Settings, vm: MainViewModel, text: Int? = nul
                 replies = 0, reposts = 0, likes = 0, views = 13370, postedAt = System.currentTimeMillis(), nsfw = false,
                 label = PostLabel.Clip.takeIf { site == PostSite.Twitch },
                 media = PostMedia(
-                    PREVIEW_PICTURE, video = true, aspectRatio = 16f / 9f, more = 0,
+                    PREVIEW_PICTURE,
+                    video = true,
+                    aspectRatio = 16f / 9f,
+                    more = 0,
                     lengthSeconds = if (site == PostSite.Twitch) PREVIEW_CLIP_SECONDS else PREVIEW_VIDEO_SECONDS,
                 ),
             )

@@ -14,18 +14,19 @@ import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.settings.TapAction
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import kotlin.math.roundToInt
 
 /** Message types, history and what happens when tapping a message or name. */
 @Composable
-internal fun MessagesPage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (SettingsSubPage) -> Unit) {
     SettingsGroup(R.string.settings_group_in_chat) {
         item(R.string.settings_smooth_scrolling) {
             SwitchItem(
-                R.string.settings_smooth_scrolling, settings.smoothScrolling,
-                vm::setSmoothScrolling, R.string.settings_smooth_scrolling_hint,
+                R.string.settings_smooth_scrolling,
+                settings.smoothScrolling,
+                vm::setSmoothScrolling,
+                R.string.settings_smooth_scrolling_hint,
             )
         }
         item(R.string.settings_deleted_messages) {
@@ -81,15 +82,19 @@ internal fun MessagesPage(settings: Settings, vm: MainViewModel, open: (Settings
     SettingsGroup(R.string.settings_group_user_card) {
         item(R.string.settings_user_card_buttons_first) {
             SwitchItem(
-                R.string.settings_user_card_buttons_first, settings.userCardButtonsFirst,
-                vm::setUserCardButtonsFirst, R.string.settings_user_card_buttons_first_hint,
+                R.string.settings_user_card_buttons_first,
+                settings.userCardButtonsFirst,
+                vm::setUserCardButtonsFirst,
+                R.string.settings_user_card_buttons_first_hint,
             )
         }
         item(R.string.settings_copy_first) { SwitchItem(R.string.settings_copy_first, settings.copyFirst, vm::setCopyFirst) }
         item(R.string.settings_user_card_attachments) {
             SwitchItem(
-                R.string.settings_user_card_attachments, settings.userCardAttachments,
-                vm::setUserCardAttachments, R.string.settings_user_card_attachments_hint,
+                R.string.settings_user_card_attachments,
+                settings.userCardAttachments,
+                vm::setUserCardAttachments,
+                R.string.settings_user_card_attachments_hint,
             )
         }
     }

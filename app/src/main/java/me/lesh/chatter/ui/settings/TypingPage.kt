@@ -23,7 +23,6 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.chat.BuildStripe
 import me.lesh.chatter.ui.chat.InputBar
@@ -33,7 +32,7 @@ import me.lesh.chatter.ui.chat.InputBar
  * written, how the input looks, with a preview of it, and how a repeated message is sent.
  */
 @Composable
-internal fun TypingPage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun TypingPage(settings: Settings, vm: SettingsViewModel, open: (SettingsSubPage) -> Unit) {
     SettingsGroup {
         item(R.string.settings_read_only) { SwitchItem(R.string.settings_read_only, settings.readOnly, vm::setReadOnly, R.string.settings_read_only_hint) }
     }
@@ -86,7 +85,7 @@ internal fun TypingPage(settings: Settings, vm: MainViewModel, open: (SettingsSu
  * they change only here.
  */
 @Composable
-private fun InputPreview(settings: Settings, vm: MainViewModel) {
+private fun InputPreview(settings: Settings, vm: SettingsViewModel) {
     var input by remember { mutableStateOf(TextFieldValue("")) }
     val sent = stringArrayResource(R.array.input_preview_sent).toList()
     var modes by remember { mutableStateOf(RoomState()) }

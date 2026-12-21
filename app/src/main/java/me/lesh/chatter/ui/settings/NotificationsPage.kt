@@ -58,12 +58,12 @@ internal fun notificationStatus(vm: MainViewModel): NotificationStatus {
 }
 
 @Composable
-internal fun NotificationsPage(settings: Settings, vm: MainViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun NotificationsPage(settings: Settings, vm: SettingsViewModel, main: MainViewModel, open: (SettingsSubPage) -> Unit) {
     val context = LocalContext.current
-    val status = notificationStatus(vm)
-    val stop by vm.backgroundStop.collectAsStateWithLifecycle()
+    val status = notificationStatus(main)
+    val stop by main.backgroundStop.collectAsStateWithLifecycle()
     if (!status.allowed) NotificationsOffCard()
-    BackgroundCard(stop, status.battery, vm::dismissBackgroundStop)
+    BackgroundCard(stop, status.battery, main::dismissBackgroundStop)
     MentionSettings(settings, open, vm::setSenderAvatars, vm::setBubbles)
     SettingsGroup(R.string.settings_group_live) {
         item(R.string.settings_live_notifications) {
@@ -117,8 +117,10 @@ internal fun MentionSettings(
         }
         item(R.string.settings_sender_avatars) {
             SwitchItem(
-                R.string.settings_sender_avatars, settings.senderAvatars,
-                onSenderAvatars, R.string.settings_sender_avatars_hint,
+                R.string.settings_sender_avatars,
+                settings.senderAvatars,
+                onSenderAvatars,
+                R.string.settings_sender_avatars_hint,
             )
         }
         item(R.string.settings_bubbles) { SwitchItem(R.string.settings_bubbles, settings.bubbles, onBubbles, R.string.settings_bubbles_hint) }

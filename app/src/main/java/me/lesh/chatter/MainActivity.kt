@@ -13,8 +13,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.launch
 import me.lesh.chatter.auth.LinkedToken
 import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.ThemeMode
@@ -29,12 +31,6 @@ import me.lesh.chatter.ui.chat.LocalPosts
 import me.lesh.chatter.ui.chat.TapWatchHost
 import me.lesh.chatter.ui.openLiveChannel
 import me.lesh.chatter.ui.readAsGuest
-import me.lesh.chatter.ui.settings.setAnimatedEmotes
-import me.lesh.chatter.ui.settings.setEmoteSize
-import me.lesh.chatter.ui.settings.setKeepScreenOn
-import me.lesh.chatter.ui.settings.setPureBlack
-import me.lesh.chatter.ui.settings.setSmoothScrolling
-import me.lesh.chatter.ui.settings.setThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_INBOX_TAB
@@ -134,15 +130,18 @@ class MainActivity : ComponentActivity() {
 
     /** How the benchmarks set the app up from outside. */
     private fun applyProfilingExtras(intent: Intent) {
-        intent.booleanExtraOrNull(EXTRA_PROFILING_DARK_THEME)?.let { dark ->
-            vm.setThemeMode(if (dark) ThemeMode.Dark else ThemeMode.Light)
-        }
-        intent.booleanExtraOrNull(EXTRA_PROFILING_PURE_BLACK)?.let(vm::setPureBlack)
-        intent.booleanExtraOrNull(EXTRA_PROFILING_ANIMATED_EMOTES)?.let(vm::setAnimatedEmotes)
-        intent.booleanExtraOrNull(EXTRA_PROFILING_SMOOTH_SCROLLING)?.let(vm::setSmoothScrolling)
-        intent.booleanExtraOrNull(EXTRA_PROFILING_KEEP_SCREEN_ON)?.let(vm::setKeepScreenOn)
-        intent.booleanExtraOrNull(EXTRA_PROFILING_LARGE_EMOTES)?.let { large ->
-            vm.setEmoteSize(if (large) EmoteSize.Large else EmoteSize.Normal)
+        val settings = (application as ChatterApp).container.settings
+        lifecycleScope.launch {
+            intent.booleanExtraOrNull(EXTRA_PROFILING_DARK_THEME)?.let { dark ->
+                settings.setThemeMode(if (dark) ThemeMode.Dark else ThemeMode.Light)
+            }
+            intent.booleanExtraOrNull(EXTRA_PROFILING_PURE_BLACK)?.let { settings.setPureBlack(it) }
+            intent.booleanExtraOrNull(EXTRA_PROFILING_ANIMATED_EMOTES)?.let { settings.setAnimatedEmotes(it) }
+            intent.booleanExtraOrNull(EXTRA_PROFILING_SMOOTH_SCROLLING)?.let { settings.setSmoothScrolling(it) }
+            intent.booleanExtraOrNull(EXTRA_PROFILING_KEEP_SCREEN_ON)?.let { settings.setKeepScreenOn(it) }
+            intent.booleanExtraOrNull(EXTRA_PROFILING_LARGE_EMOTES)?.let { large ->
+                settings.setEmoteSize(if (large) EmoteSize.Large else EmoteSize.Normal)
+            }
         }
         intent.getStringExtra(EXTRA_PROFILING_CHANNEL)?.let(vm::readAsGuest)
     }

@@ -1,39 +1,31 @@
 package me.lesh.chatter.ui
 
-import me.lesh.chatter.ui.recap.RecapFeatureCard
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.togetherWith
-import androidx.compose.runtime.SideEffect
-import me.lesh.chatter.ui.settings.SearchPage
-import me.lesh.chatter.ui.settings.EnterInOrder
-import me.lesh.chatter.ui.settings.LocalPageEntrance
-import me.lesh.chatter.ui.settings.PageEntrance
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.Alignment
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -53,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -60,6 +53,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -79,26 +74,30 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 import me.lesh.chatter.BuildConfig
-import me.lesh.chatter.ui.pill.MessagePillHost
-import me.lesh.chatter.ui.pill.PillContent
-import me.lesh.chatter.ui.pill.PillTone
-import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.MentionMatcher
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.ui.changelog.ChangelogPage
+import me.lesh.chatter.ui.pill.MessagePillHost
+import me.lesh.chatter.ui.pill.PillContent
+import me.lesh.chatter.ui.pill.PillTone
+import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.ui.recap.RecapFeatureCard
 import me.lesh.chatter.ui.settings.AboutPage
-import me.lesh.chatter.ui.settings.AccountPage
 import me.lesh.chatter.ui.settings.AccountAction
+import me.lesh.chatter.ui.settings.AccountPage
 import me.lesh.chatter.ui.settings.AppIconsPage
 import me.lesh.chatter.ui.settings.AppearancePage
 import me.lesh.chatter.ui.settings.BackupPage
-import me.lesh.chatter.ui.settings.BrowserPage
 import me.lesh.chatter.ui.settings.BetaPage
 import me.lesh.chatter.ui.settings.BlockedUsersPage
+import me.lesh.chatter.ui.settings.BotCommandsPage
+import me.lesh.chatter.ui.settings.BrowserPage
 import me.lesh.chatter.ui.settings.CategoryHue
 import me.lesh.chatter.ui.settings.CategoryIcon
 import me.lesh.chatter.ui.settings.ChannelsPage
@@ -107,49 +106,52 @@ import me.lesh.chatter.ui.settings.CreditsPage
 import me.lesh.chatter.ui.settings.DebugStatsPage
 import me.lesh.chatter.ui.settings.DeveloperPage
 import me.lesh.chatter.ui.settings.EmotesPage
-import me.lesh.chatter.ui.settings.HiddenEmotesPage
-import me.lesh.chatter.ui.settings.BotCommandsPage
+import me.lesh.chatter.ui.settings.EnterInOrder
 import me.lesh.chatter.ui.settings.FiltersPage
+import me.lesh.chatter.ui.settings.HiddenEmotesPage
 import me.lesh.chatter.ui.settings.ImageHostsPage
+import me.lesh.chatter.ui.settings.ImageUploaderPage
 import me.lesh.chatter.ui.settings.KeywordsPage
 import me.lesh.chatter.ui.settings.LiveChannelsPage
-import me.lesh.chatter.ui.settings.MentionChannelsPage
-import me.lesh.chatter.ui.settings.LogScreen
+import me.lesh.chatter.ui.settings.LocalPageEntrance
 import me.lesh.chatter.ui.settings.LocalSettingsTarget
-import me.lesh.chatter.ui.settings.ImageUploaderPage
-import me.lesh.chatter.ui.settings.RecentUploadsKeptAction
-import me.lesh.chatter.ui.settings.RecentUploadsPage
+import me.lesh.chatter.ui.settings.LogScreen
 import me.lesh.chatter.ui.settings.MediaPage
+import me.lesh.chatter.ui.settings.MentionChannelsPage
 import me.lesh.chatter.ui.settings.MessagesPage
+import me.lesh.chatter.ui.settings.NavChevron
 import me.lesh.chatter.ui.settings.NotificationsPage
-import me.lesh.chatter.ui.settings.notificationStatus
-import me.lesh.chatter.ui.settings.Provider
-import me.lesh.chatter.ui.settings.ProviderPage
+import me.lesh.chatter.ui.settings.PageEntrance
 import me.lesh.chatter.ui.settings.PostSitePage
 import me.lesh.chatter.ui.settings.PostsPage
-import me.lesh.chatter.ui.settings.SpecialMessagesPage
+import me.lesh.chatter.ui.settings.Provider
+import me.lesh.chatter.ui.settings.ProviderPage
+import me.lesh.chatter.ui.settings.RecentUploadsKeptAction
+import me.lesh.chatter.ui.settings.RecentUploadsPage
 import me.lesh.chatter.ui.settings.RuleEditorPage
 import me.lesh.chatter.ui.settings.RulesPage
+import me.lesh.chatter.ui.settings.SearchPage
 import me.lesh.chatter.ui.settings.SettingsGroup
-import me.lesh.chatter.ui.settings.NavChevron
-import me.lesh.chatter.ui.settings.rememberNewCategories
+import me.lesh.chatter.ui.settings.SpecialMessagesPage
 import me.lesh.chatter.ui.settings.StatsPage
 import me.lesh.chatter.ui.settings.StoragePage
 import me.lesh.chatter.ui.settings.SupportPage
 import me.lesh.chatter.ui.settings.TypingPage
+import me.lesh.chatter.ui.settings.addMentionKeyword
+import me.lesh.chatter.ui.settings.addMuteKeyword
+import me.lesh.chatter.ui.settings.messagesToTryRulesOn
+import me.lesh.chatter.ui.settings.notificationStatus
+import me.lesh.chatter.ui.settings.rememberNewCategories
+import me.lesh.chatter.ui.settings.removeMentionKeyword
+import me.lesh.chatter.ui.settings.removeMuteKeyword
+import me.lesh.chatter.ui.settings.saveRule
+import me.lesh.chatter.ui.settings.settingsViewModel
 import me.lesh.chatter.ui.settings.tileClickable
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.update.UpdateCard
 import me.lesh.chatter.ui.update.UpdatePage
-import kotlinx.coroutines.launch
-import java.time.LocalDate
 import me.lesh.chatter.util.shownVersion
-import me.lesh.chatter.ui.settings.addMentionKeyword
-import me.lesh.chatter.ui.settings.addMuteKeyword
-import me.lesh.chatter.ui.settings.removeMentionKeyword
-import me.lesh.chatter.ui.settings.removeMuteKeyword
-import me.lesh.chatter.ui.settings.messagesToTryRulesOn
-import me.lesh.chatter.ui.settings.saveRule
+import java.time.LocalDate
 
 /** Sections only group the list visually. Every row leads straight to its page. */
 internal enum class SettingsSection(val title: Int? = null) {
@@ -271,6 +273,7 @@ private data class SettingsPlace(
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
+    val settingsVm = settingsViewModel()
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var subPage by rememberSaveable { mutableStateOf<SettingsSubPage?>(null) }
     var rule by rememberSaveable { mutableStateOf<String?>(null) }
@@ -342,7 +345,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             else -> onBack()
         }
     }
-    val settings by vm.settings.collectAsStateWithLifecycle()
+    val settings by settingsVm.settings.collectAsStateWithLifecycle()
     val dark = isAppInDarkTheme()
     val auth by vm.authState.collectAsStateWithLifecycle()
     val update by vm.availableUpdate.collectAsStateWithLifecycle()
@@ -360,7 +363,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     OfferUndo(vm, snackbar)
     // The chat shows these while it is on screen; here the settings do, such as for a list that is full.
     LaunchedEffect(resources) {
-        vm.messages.collect { message ->
+        merge(vm.messages, settingsVm.messages).collect { message ->
             snackbar.showPill(
                 message.fill
                     ?.let { fill -> PillContent.filled(fill, message.tone) { resources.getString(message.text, it) } }
@@ -424,187 +427,189 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val opening = remember { booleanArrayOf(true) }
     SideEffect { opening[0] = false }
     SharedTransitionLayout {
-    rememberPredictiveTransition(place, backTo, onBack = goBack, label = "settings-page").AnimatedContent(
-        transitionSpec = {
-            // The search field grows into the bar while the rest fades.
-            if (targetState.isHomeOrSearch && initialState.isHomeOrSearch) {
-                fadeIn(tween(durationMillis = 220, delayMillis = 60)) togetherWith fadeOut(tween(durationMillis = 120))
-            } else {
-                slideBetweenScreens(forward = targetState.depth > initialState.depth)
-            }
-        },
-    ) { shownPlace ->
-        val (current, currentSub, currentSearching, currentRule) = shownPlace
-        val searchBar = Modifier.sharedBounds(
-            rememberSharedContentState(SEARCH_BAR),
-            animatedVisibilityScope = this,
-            // The old label is gone before the new one shows, so the two never sit on each other.
-            enter = fadeIn(tween(durationMillis = 120, delayMillis = 80)),
-            exit = fadeOut(tween(durationMillis = 60)),
-            resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-            clipInOverlayDuringTransition = OverlayClip(CircleShape),
-        )
-        // Full screen with its own bars, so as much of the log as possible fits.
-        if (currentSub == SettingsSubPage.Log) {
-            LogScreen(vm, onBack = goBack)
-            return@AnimatedContent
-        }
-        if (currentRule != null) {
-            // Looked up once; the editor keeps its own copy from then on.
-            val editing = remember(currentRule) { vm.rules.value.find { it.id == currentRule } }
-            RuleEditorPage(
-                rule = editing,
-                savedRules = vm.rules.collectAsStateWithLifecycle().value,
-                mentions = remember(vm.ownLogin, settings.mentionKeywords) { MentionMatcher(vm.ownLogin, settings.mentionKeywords) },
-                loadedMessages = vm::messagesToTryRulesOn,
-                onSave = {
-                    vm.saveRule(it)
-                    goBack()
-                },
-                onBack = goBack,
-            )
-            return@AnimatedContent
-        }
-        if (current == null && currentSearching) {
-            SearchPage(
-                modifier = searchBar,
-                colorful = settings.colorfulCategories,
-                query = query,
-                onQuery = { query = it },
-                onOpen = { entry ->
-                    page = entry.page
-                    val destination = entry.openAt(settings, dark)
-                    searchSubPage = destination.subPage
-                    subPage = searchSubPage
-                    target = destination.key
-                },
-                onBack = goBack,
-            )
-            return@AnimatedContent
-        }
-        // The about page shows the wordmark instead of a heading.
-        val title = currentSub?.title ?: if (current == SettingsPage.About) null else current?.title ?: R.string.settings
-        val home = current == null && currentSub == null
-        pageStates.SaveableStateProvider(shownPlace.key) {
-        SettingsPageScaffold(
-            title = title,
-            onBack = goBack,
-            homeSearch = if (home) ({
-                SearchField(searchBar) {
-                    query = ""
-                    searching = true
-                }
-            }) else null,
-            actions = {
-                when {
-                    home -> AccountAction(auth, vm.imageLoader) { page = SettingsPage.Account }
-                    currentSub == SettingsSubPage.RecentUploads -> RecentUploadsKeptAction(settings, vm)
+        rememberPredictiveTransition(place, backTo, onBack = goBack, label = "settings-page").AnimatedContent(
+            transitionSpec = {
+                // The search field grows into the bar while the rest fades.
+                if (targetState.isHomeOrSearch && initialState.isHomeOrSearch) {
+                    fadeIn(tween(durationMillis = 220, delayMillis = 60)) togetherWith fadeOut(tween(durationMillis = 120))
+                } else {
+                    slideBetweenScreens(forward = targetState.depth > initialState.depth)
                 }
             },
-            snackbar = snackbar,
-            enterInOrder = opening[0] && home,
-        ) {
-          CompositionLocalProvider(LocalSettingsTarget provides target.takeIf { currentSub == searchSubPage }) {
-            when (currentSub) {
-                SettingsSubPage.BlockedUsers -> BlockedUsersPage(vm)
-                SettingsSubPage.MentionKeywords -> KeywordsPage(
-                    words = settings.mentionKeywords,
-                    emptyText = R.string.keywords_none,
-                    hint = R.string.settings_keywords_hint,
-                    addTitle = R.string.keyword_add_mention,
-                    onAdd = vm::addMentionKeyword,
-                    onRemove = vm::removeMentionKeyword,
+        ) { shownPlace ->
+            val (current, currentSub, currentSearching, currentRule) = shownPlace
+            val searchBar = Modifier.sharedBounds(
+                rememberSharedContentState(SEARCH_BAR),
+                animatedVisibilityScope = this,
+                // The old label is gone before the new one shows, so the two never sit on each other.
+                enter = fadeIn(tween(durationMillis = 120, delayMillis = 80)),
+                exit = fadeOut(tween(durationMillis = 60)),
+                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                clipInOverlayDuringTransition = OverlayClip(CircleShape),
+            )
+            // Full screen with its own bars, so as much of the log as possible fits.
+            if (currentSub == SettingsSubPage.Log) {
+                LogScreen(vm, onBack = goBack)
+                return@AnimatedContent
+            }
+            if (currentRule != null) {
+                // Looked up once; the editor keeps its own copy from then on.
+                val editing = remember(currentRule) { vm.rules.value.find { it.id == currentRule } }
+                RuleEditorPage(
+                    rule = editing,
+                    savedRules = vm.rules.collectAsStateWithLifecycle().value,
+                    mentions = remember(vm.ownLogin, settings.mentionKeywords) { MentionMatcher(vm.ownLogin, settings.mentionKeywords) },
+                    loadedMessages = vm::messagesToTryRulesOn,
+                    onSave = {
+                        vm.saveRule(it)
+                        goBack()
+                    },
+                    onBack = goBack,
                 )
-                SettingsSubPage.MuteKeywords -> KeywordsPage(
-                    words = settings.muteKeywords,
-                    emptyText = R.string.mute_keywords_none,
-                    hint = R.string.settings_mute_keywords_hint,
-                    addTitle = R.string.keyword_add_mute,
-                    onAdd = vm::addMuteKeyword,
-                    onRemove = vm::removeMuteKeyword,
+                return@AnimatedContent
+            }
+            if (current == null && currentSearching) {
+                SearchPage(
+                    modifier = searchBar,
+                    colorful = settings.colorfulCategories,
+                    query = query,
+                    onQuery = { query = it },
+                    onOpen = { entry ->
+                        page = entry.page
+                        val destination = entry.openAt(settings, dark)
+                        searchSubPage = destination.subPage
+                        subPage = searchSubPage
+                        target = destination.key
+                    },
+                    onBack = goBack,
                 )
-                SettingsSubPage.ImageHosts -> ImageHostsPage(settings.imageHosts, vm)
-                SettingsSubPage.ImageUploader -> ImageUploaderPage(settings, vm)
-                SettingsSubPage.RecentUploads -> RecentUploadsPage(vm)
-                SettingsSubPage.HiddenEmotes -> HiddenEmotesPage(vm)
-                SettingsSubPage.ProviderTwitch -> ProviderPage(Provider.Twitch, settings, vm)
-                SettingsSubPage.ProviderSevenTv -> ProviderPage(Provider.SevenTv, settings, vm)
-                SettingsSubPage.ProviderBttv -> ProviderPage(Provider.Bttv, settings, vm)
-                SettingsSubPage.ProviderFfz -> ProviderPage(Provider.Ffz, settings, vm)
-                SettingsSubPage.ProviderChatterino -> ProviderPage(Provider.Chatterino, settings, vm)
-                SettingsSubPage.ProviderChatter -> ProviderPage(Provider.Chatter, settings, vm)
-                SettingsSubPage.PostsX -> PostSitePage(PostSite.X, settings, vm)
-                SettingsSubPage.PostsBluesky -> PostSitePage(PostSite.Bluesky, settings, vm)
-                SettingsSubPage.PostsYouTube -> PostSitePage(PostSite.YouTube, settings, vm)
-                SettingsSubPage.PostsTwitch -> PostSitePage(PostSite.Twitch, settings, vm)
-                SettingsSubPage.PostsSevenTv -> PostSitePage(PostSite.SevenTv, settings, vm)
-                SettingsSubPage.SpecialMessages -> SpecialMessagesPage(settings, vm)
-                SettingsSubPage.BotCommands -> BotCommandsPage(settings, vm)
-                SettingsSubPage.AppIcons -> AppIconsPage(settings, vm)
-                SettingsSubPage.MentionChannels -> MentionChannelsPage(vm)
-                SettingsSubPage.LiveChannels -> LiveChannelsPage(vm)
-                SettingsSubPage.Rules -> RulesPage(vm) { rule = it?.id ?: NEW_RULE }
-                SettingsSubPage.Credits -> CreditsPage()
-                SettingsSubPage.DebugStats -> DebugStatsPage(vm)
-                SettingsSubPage.Crashes -> CrashesPage(vm)
-                // Shown above, outside this scaffold.
-                SettingsSubPage.Log -> Unit
-                SettingsSubPage.Changelog -> {
-                    val releases by vm.releases.collectAsStateWithLifecycle()
-                    ChangelogPage(releases, BuildConfig.VERSION_NAME)
-                }
-                // Gone once the new version is installed.
-                SettingsSubPage.Update -> update?.let { UpdatePage(it) }
-                null -> when (current) {
-                    null -> {
-                        // A pending update or a seasonal recap should still be visible on entry.
-                        recap?.takeIf { !it.hidden }?.let { shown ->
-                            EnterInOrder {
-                                RecapFeatureCard(shown.year, onOpen = { vm.openRecap(shown.year) }, onHide = {
-                                    vm.hideRecapCard(shown.year)
-                                    scope.launch {
-                                        val result = snackbar.showPill(
-                                            PillContent(resources.getString(R.string.recap_hidden), PillTone.Plain),
-                                            actionLabel = resources.getString(R.string.open),
-                                        )
-                                        if (result == SnackbarResult.ActionPerformed) page = SettingsPage.Stats
-                                    }
-                                })
+                return@AnimatedContent
+            }
+            // The about page shows the wordmark instead of a heading.
+            val title = currentSub?.title ?: if (current == SettingsPage.About) null else current?.title ?: R.string.settings
+            val home = current == null && currentSub == null
+            pageStates.SaveableStateProvider(shownPlace.key) {
+                SettingsPageScaffold(
+                    title = title,
+                    onBack = goBack,
+                    homeSearch = if (home) (
+                        {
+                            SearchField(searchBar) {
+                                query = ""
+                                searching = true
                             }
                         }
-                        update?.let { EnterInOrder { UpdateCard(it, shownVersion) { subPage = SettingsSubPage.Update } } }
-                        SettingsHomeList(settings.colorfulCategories, newCategories, notificationStatus(vm).warning) { page = it }
+                        ) else null,
+                    actions = {
+                        when {
+                            home -> AccountAction(auth, vm.imageLoader) { page = SettingsPage.Account }
+                            currentSub == SettingsSubPage.RecentUploads -> RecentUploadsKeptAction(settings, vm)
+                        }
+                    },
+                    snackbar = snackbar,
+                    enterInOrder = opening[0] && home,
+                ) {
+                    CompositionLocalProvider(LocalSettingsTarget provides target.takeIf { currentSub == searchSubPage }) {
+                        when (currentSub) {
+                            SettingsSubPage.BlockedUsers -> BlockedUsersPage(vm)
+                            SettingsSubPage.MentionKeywords -> KeywordsPage(
+                                words = settings.mentionKeywords,
+                                emptyText = R.string.keywords_none,
+                                hint = R.string.settings_keywords_hint,
+                                addTitle = R.string.keyword_add_mention,
+                                onAdd = settingsVm::addMentionKeyword,
+                                onRemove = settingsVm::removeMentionKeyword,
+                            )
+                            SettingsSubPage.MuteKeywords -> KeywordsPage(
+                                words = settings.muteKeywords,
+                                emptyText = R.string.mute_keywords_none,
+                                hint = R.string.settings_mute_keywords_hint,
+                                addTitle = R.string.keyword_add_mute,
+                                onAdd = settingsVm::addMuteKeyword,
+                                onRemove = settingsVm::removeMuteKeyword,
+                            )
+                            SettingsSubPage.ImageHosts -> ImageHostsPage(settings.imageHosts, settingsVm)
+                            SettingsSubPage.ImageUploader -> ImageUploaderPage(settings, settingsVm, vm)
+                            SettingsSubPage.RecentUploads -> RecentUploadsPage(vm)
+                            SettingsSubPage.HiddenEmotes -> HiddenEmotesPage(vm)
+                            SettingsSubPage.ProviderTwitch -> ProviderPage(Provider.Twitch, settings, settingsVm, vm)
+                            SettingsSubPage.ProviderSevenTv -> ProviderPage(Provider.SevenTv, settings, settingsVm, vm)
+                            SettingsSubPage.ProviderBttv -> ProviderPage(Provider.Bttv, settings, settingsVm, vm)
+                            SettingsSubPage.ProviderFfz -> ProviderPage(Provider.Ffz, settings, settingsVm, vm)
+                            SettingsSubPage.ProviderChatterino -> ProviderPage(Provider.Chatterino, settings, settingsVm, vm)
+                            SettingsSubPage.ProviderChatter -> ProviderPage(Provider.Chatter, settings, settingsVm, vm)
+                            SettingsSubPage.PostsX -> PostSitePage(PostSite.X, settings, settingsVm)
+                            SettingsSubPage.PostsBluesky -> PostSitePage(PostSite.Bluesky, settings, settingsVm)
+                            SettingsSubPage.PostsYouTube -> PostSitePage(PostSite.YouTube, settings, settingsVm)
+                            SettingsSubPage.PostsTwitch -> PostSitePage(PostSite.Twitch, settings, settingsVm)
+                            SettingsSubPage.PostsSevenTv -> PostSitePage(PostSite.SevenTv, settings, settingsVm)
+                            SettingsSubPage.SpecialMessages -> SpecialMessagesPage(settings, settingsVm)
+                            SettingsSubPage.BotCommands -> BotCommandsPage(settings, settingsVm)
+                            SettingsSubPage.AppIcons -> AppIconsPage(settings, settingsVm)
+                            SettingsSubPage.MentionChannels -> MentionChannelsPage(vm)
+                            SettingsSubPage.LiveChannels -> LiveChannelsPage(vm)
+                            SettingsSubPage.Rules -> RulesPage(vm) { rule = it?.id ?: NEW_RULE }
+                            SettingsSubPage.Credits -> CreditsPage()
+                            SettingsSubPage.DebugStats -> DebugStatsPage(vm)
+                            SettingsSubPage.Crashes -> CrashesPage(vm)
+                            // Shown above, outside this scaffold.
+                            SettingsSubPage.Log -> Unit
+                            SettingsSubPage.Changelog -> {
+                                val releases by vm.releases.collectAsStateWithLifecycle()
+                                ChangelogPage(releases, BuildConfig.VERSION_NAME)
+                            }
+                            // Gone once the new version is installed.
+                            SettingsSubPage.Update -> update?.let { UpdatePage(it) }
+                            null -> when (current) {
+                                null -> {
+                                    // A pending update or a seasonal recap should still be visible on entry.
+                                    recap?.takeIf { !it.hidden }?.let { shown ->
+                                        EnterInOrder {
+                                            RecapFeatureCard(shown.year, onOpen = { vm.openRecap(shown.year) }, onHide = {
+                                                vm.hideRecapCard(shown.year)
+                                                scope.launch {
+                                                    val result = snackbar.showPill(
+                                                        PillContent(resources.getString(R.string.recap_hidden), PillTone.Plain),
+                                                        actionLabel = resources.getString(R.string.open),
+                                                    )
+                                                    if (result == SnackbarResult.ActionPerformed) page = SettingsPage.Stats
+                                                }
+                                            })
+                                        }
+                                    }
+                                    update?.let { EnterInOrder { UpdateCard(it, shownVersion) { subPage = SettingsSubPage.Update } } }
+                                    SettingsHomeList(settings.colorfulCategories, newCategories, notificationStatus(vm).warning) { page = it }
+                                }
+                                SettingsPage.Appearance -> AppearancePage(settings, settingsVm) { subPage = it }
+                                SettingsPage.Messages -> MessagesPage(settings, settingsVm) { subPage = it }
+                                SettingsPage.Media -> MediaPage(settings, settingsVm, vm) { subPage = it }
+                                SettingsPage.Posts -> PostsPage(settings, settingsVm) { subPage = it }
+                                SettingsPage.Browser -> BrowserPage(settings, settingsVm)
+                                SettingsPage.Typing -> TypingPage(settings, settingsVm) { subPage = it }
+                                SettingsPage.Emotes -> EmotesPage(settings, settingsVm, vm) { subPage = it }
+                                SettingsPage.Filters -> FiltersPage(settings, settingsVm, vm) { subPage = it }
+                                SettingsPage.Notifications -> NotificationsPage(settings, settingsVm, vm) { subPage = it }
+                                SettingsPage.Channels -> ChannelsPage(settings, settingsVm, vm)
+                                SettingsPage.Stats -> StatsPage(vm) { page = SettingsPage.Channels }
+                                SettingsPage.Storage -> StoragePage(settings, settingsVm, vm)
+                                SettingsPage.Backup -> BackupPage(vm)
+                                SettingsPage.Account -> AccountPage(
+                                    vm,
+                                    onAddAccount = { addAccount = TwitchLogin(vm.addAccountUrl(), signedOut = true) },
+                                    onAddAccountWithToken = { addWithToken = true },
+                                    // Same account: Twitch's session can stay, it only asks to grant the rest.
+                                    onReauthorize = { addAccount = TwitchLogin(vm.reauthorizeUrl(), signedOut = false) },
+                                )
+                                SettingsPage.Beta -> BetaPage(settings, settingsVm)
+                                SettingsPage.Support -> SupportPage(vm)
+                                SettingsPage.About -> AboutPage(settings, settingsVm, vm) { subPage = it }
+                                SettingsPage.Developer -> DeveloperPage(vm) { subPage = it }
+                            }
+                        }
                     }
-                    SettingsPage.Appearance -> AppearancePage(settings, vm) { subPage = it }
-                    SettingsPage.Messages -> MessagesPage(settings, vm) { subPage = it }
-                    SettingsPage.Media -> MediaPage(settings, vm) { subPage = it }
-                    SettingsPage.Posts -> PostsPage(settings, vm) { subPage = it }
-                    SettingsPage.Browser -> BrowserPage(settings, vm)
-                    SettingsPage.Typing -> TypingPage(settings, vm) { subPage = it }
-                    SettingsPage.Emotes -> EmotesPage(settings, vm) { subPage = it }
-                    SettingsPage.Filters -> FiltersPage(settings, vm) { subPage = it }
-                    SettingsPage.Notifications -> NotificationsPage(settings, vm) { subPage = it }
-                    SettingsPage.Channels -> ChannelsPage(vm, settings)
-                    SettingsPage.Stats -> StatsPage(vm) { page = SettingsPage.Channels }
-                    SettingsPage.Storage -> StoragePage(settings, vm)
-                    SettingsPage.Backup -> BackupPage(vm)
-                    SettingsPage.Account -> AccountPage(
-                        vm,
-                        onAddAccount = { addAccount = TwitchLogin(vm.addAccountUrl(), signedOut = true) },
-                        onAddAccountWithToken = { addWithToken = true },
-                        // Same account: Twitch's session can stay, it only asks to grant the rest.
-                        onReauthorize = { addAccount = TwitchLogin(vm.reauthorizeUrl(), signedOut = false) },
-                    )
-                    SettingsPage.Beta -> BetaPage(settings, vm)
-                    SettingsPage.Support -> SupportPage(vm)
-                    SettingsPage.About -> AboutPage(settings, vm) { subPage = it }
-                    SettingsPage.Developer -> DeveloperPage(vm) { subPage = it }
                 }
             }
-          }
         }
-        }
-    }
     }
 }
 

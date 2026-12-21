@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.util.AppIcon
 import me.lesh.chatter.util.AppIconGroup
 import java.time.LocalDate
@@ -54,7 +53,7 @@ internal val APP_ICON_TERMS: List<Int> =
 
 /** Every app icon this build offers, by group; a seasonal one outside its days is shown locked. */
 @Composable
-internal fun AppIconsPage(settings: Settings, vm: MainViewModel) {
+internal fun AppIconsPage(settings: Settings, vm: SettingsViewModel) {
     val current by vm.appIcon.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
     val dayFormat = remember {

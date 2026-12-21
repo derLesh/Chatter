@@ -1,0 +1,82 @@
+package me.lesh.chatter.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.ViewModel
+import coil3.ImageLoader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import me.lesh.chatter.R
+import me.lesh.chatter.ai.ModelState
+import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.settings.SettingsRepository
+import me.lesh.chatter.ui.UiMessage
+import me.lesh.chatter.ui.screenViewModel
+import me.lesh.chatter.util.AppIcon
+
+/**
+ * The settings, for every page that only shows and changes them, and for the onboarding. Pages with
+ * more to do have a view model of their own beside it. The setters are in `SettingSetters.kt`.
+ */
+internal class SettingsViewModel(
+    private val repository: SettingsRepository,
+    private val images: () -> ImageLoader,
+    val appIcon: StateFlow<AppIcon>,
+    private val changeAppIcon: suspend (AppIcon) -> Unit,
+    /** Whether Gemini Nano can write catch-up summaries on this phone. */
+    val onDeviceModel: StateFlow<ModelState>,
+    private val prepareModel: suspend () -> Unit,
+    /** Looks for an update, unless that happened lately. */
+    val checkForUpdate: suspend () -> Unit,
+    /** Outlives the settings, which are often left right after changing something. */
+    private val lastingScope: CoroutineScope,
+) : ViewModel() {
+    val settings: StateFlow<Settings> = repository.settings
+    val imageLoader: ImageLoader get() = images()
+
+    private val _messages = Channel<UiMessage>(Channel.BUFFERED)
+
+    /** What was refused, such as a word for a list that is full. */
+    val messages = _messages.receiveAsFlow()
+
+    suspend fun tell(message: UiMessage) = _messages.send(message)
+
+    /** Says that a list takes no more when what was just added found no [room] in it. */
+    suspend fun tellIfFull(room: Boolean) {
+        if (!room) tell(UiMessage(R.string.list_full))
+    }
+
+    /**
+     * Writes a setting; the pages follow through [settings]. Started on the main thread, so that two
+     * quick changes of one setting are written in the order they were made.
+     */
+    fun save(write: suspend SettingsRepository.() -> Unit) {
+        lastingScope.launch(Dispatchers.Main.immediate) { repository.write() }
+    }
+
+    fun pickAppIcon(icon: AppIcon) {
+        lastingScope.launch(Dispatchers.Main.immediate) { changeAppIcon(icon) }
+    }
+
+    /** Checks the model again, and downloads it if the phone can run it but does not have it. */
+    fun prepareOnDeviceModel() {
+        lastingScope.launch { prepareModel() }
+    }
+}
+
+@Composable
+internal fun settingsViewModel(): SettingsViewModel = screenViewModel { c ->
+    SettingsViewModel(
+        repository = c.settings,
+        images = { c.imageLoader },
+        appIcon = c.appIcons.current,
+        changeAppIcon = c.appIcons::pick,
+        onDeviceModel = c.onDeviceModel.state,
+        prepareModel = c.onDeviceModel::prepare,
+        checkForUpdate = c.updates::checkIfDue,
+        lastingScope = c.scope,
+    )
+}
