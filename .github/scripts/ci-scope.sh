@@ -13,6 +13,10 @@ set -euo pipefail
 
 if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base=HEAD^1; else base=${BEFORE:-}; fi
 
+# What cannot break a file it does not touch, apart from what the compiler and the tests notice.
+harmless='(\.md$|^docs/|^pending-changelog/|^\.github/ISSUE_TEMPLATE/'
+harmless+='|^app/src/[A-Za-z]+/(java|kotlin|res|assets|resources|generated/baselineProfiles)/)'
+
 mkdir -p build
 # --no-renames, so a moved file counts under both names.
 if [ -z "$base" ] || ! git diff --name-only --no-renames "$base" HEAD > build/changed-files.txt 2>/dev/null; then
@@ -20,7 +24,7 @@ if [ -z "$base" ] || ! git diff --name-only --no-renames "$base" HEAD > build/ch
 elif ! grep -qvE '(\.md$|^docs/)' build/changed-files.txt; then
   scope=none
 elif [ "$GITHUB_EVENT_NAME" != pull_request ] ||
-  grep -qvE '(\.md$|^docs/|^pending-changelog/|^app/src/[A-Za-z]+/(java|kotlin|res|assets|resources)/)' build/changed-files.txt; then
+  grep -qvE "$harmless" build/changed-files.txt; then
   scope=all
 else
   scope=changed
