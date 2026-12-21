@@ -1,0 +1,65 @@
+# What the CI jobs that run Gradle do first: decide what to check, set up Java and Gradle, and load
+# the caches the job's last run on master saved. docs/ci-and-release.md explains the two caches.
+name: Prepare Gradle
+description: Decides what to check and restores what the job's last run on master left.
+
+outputs:
+  scope:
+    description: none, changed or all; see .github/scripts/ci-scope.sh
+    value: ${{ steps.scope.outputs.scope }}
+  home-key:
+    description: The key to save the Gradle home under, empty when it is already saved.
+    value: ${{ steps.home.outputs.cache-hit != 'true' && steps.home.outputs.cache-primary-key || '' }}
+
+runs:
+  using: composite
+  steps:
+    - name: Decide what to check
+      id: scope
+      shell: bash
+      env:
+        BEFORE: ${{ github.event.before }}
+      run: .github/scripts/ci-scope.sh
+
+    - name: Set up JDK
+      if: steps.scope.outputs.scope != 'none'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: Configure Gradle for CI
+      if: steps.scope.outputs.scope != 'none'
+      shell: bash
+      run: |
+        mkdir -p ~/.gradle
+        cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
+
+    # Dependencies and the wrapper. A changed build file starts from the last entry and only
+    # downloads what is new.
+    - name: Restore the Gradle home
+      id: home
+      if: steps.scope.outputs.scope != 'none'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-home-${{ github.job }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: gradle-home-${{ github.job }}-
+
+    # What master's build left in the project: its outputs, so only what the pull request changed is
+    # compiled, and the configuration cache. That one points into the Gradle home, so it needs
+    # exactly the home it was made with. Only for pull requests: master compiles everything itself,
+    # so whatever goes wrong in an incremental build ends there.
+    - name: Restore the last build
+      if: steps.scope.outputs.scope == 'changed' && steps.home.outputs.cache-hit == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .gradle
+          app/build
+          !app/build/outputs
+          !app/build/reports
+        key: gradle-build-${{ github.job }}-${{ github.sha }}
+        restore-keys: gradle-build-${{ github.job }}-

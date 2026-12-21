@@ -7,7 +7,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # "/" stands for the workflows; the actions of our own pin others too.
+    directories: [/, "/.github/actions/*"]
     # "ci(deps): Bump …", as AGENTS.md asks of every commit.
     commit-message:
       prefix: ci

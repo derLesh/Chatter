@@ -1,0 +1,56 @@
+# The counterpart of gradle-restore, for master only: a pull request's caches could only be read by
+# that pull request, and each one pushed master's out of the repository's 10 GB.
+name: Save the Gradle caches
+description: Saves the Gradle home and the build for the next pull requests.
+
+inputs:
+  home-key:
+    description: The home-key gradle-restore gave.
+    required: true
+  build:
+    description: Whether to save the build too, for the jobs pull requests run.
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    # It still holds files that are about to be saved.
+    - name: Stop Gradle
+      shell: bash
+      run: ./gradlew --stop
+
+    # The home is restored from the last entry, so without this it carries every Gradle version it
+    # ever saw, each with its own copy of all libraries.
+    - name: Drop other Gradle versions
+      if: inputs.home-key != ''
+      shell: bash
+      run: |
+        version=$(sed -nE 's/^distributionUrl=.*gradle-([0-9.]+)-(bin|all)\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)
+        [ -n "$version" ]
+        find ~/.gradle/caches -mindepth 1 -maxdepth 1 -name '[0-9]*.*' ! -name "$version" -exec rm -rf {} +
+        find ~/.gradle/wrapper/dists -mindepth 1 -maxdepth 1 ! -name "gradle-$version-*" -exec rm -rf {} +
+        rm -rf ~/.gradle/caches/build-cache-*
+
+    - name: Report the cache sizes
+      shell: bash
+      run: du -shc ~/.gradle/caches ~/.gradle/wrapper .gradle app/build | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Save the Gradle home
+      if: inputs.home-key != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: ${{ inputs.home-key }}
+
+    - name: Save the build
+      if: inputs.build == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .gradle
+          app/build
+          !app/build/outputs
+          !app/build/reports
+        key: gradle-build-${{ github.job }}-${{ github.sha }}
