@@ -25,7 +25,7 @@ patch: Keep the nickname dialog from losing what was typed on rotation
 | --- | --- | --- |
 | `major:` | a change that takes something away or breaks a habit | 2.0.0 |
 | `minor:` | anything users gain — a feature, a new setting, a new provider | 1.5.0 |
-| `patch:` | fixes, wording, performance, anything invisible in the UI | 1.4.3 |
+| `patch:` | fixes, wording, speed or battery life people notice | 1.4.3 |
 
 A release moves the version by the **largest** level among the pending entries, so one `minor:` in
 a pile of `patch:` entries makes the whole release a minor one.
@@ -33,6 +33,25 @@ a pile of `patch:` entries makes the whole release a minor one.
 Write the entry for the person reading the changelog in the app, not for whoever reviews the diff:
 what they can now do, in one line, no trailing dot, under 120 characters. `./gradlew checkChangelog`
 holds you to that.
+
+## What gets a line
+
+A release with 37 lines of equal weight hides what is new. So the changelog counts what people
+notice, not the commits that got it there:
+
+- **Read the entries here first.** Work on something not yet released changes its entry instead of
+  adding one: a fix to it fixed nothing anyone had, and a new part of it widens the line it belongs
+  to.
+- **One feature, one line.** Whispers that work like a messaging app are one line, not one for
+  search, one for emotes and one for links. A part gets a line of its own only when someone would
+  look for it by itself.
+- **Fixes to the same thing merge.** Four lines about catching up on 7TV changes become "Catch up
+  on 7TV changes after a lost connection, a busy chat or time in the background".
+- **The reader's gain, in the app's words.** Name what they see and where to find it, never how it
+  works: "Keep getting held messages and mod activity after switching between Wi-Fi and mobile
+  data", not "Restart the EventSub session on a network change".
+- **Nothing nobody notices.** Code changes and speed nobody feels get no line; such a commit is a
+  `ref`, not a `fix` or `perf` that needs one.
 
 ## Highlights
 
