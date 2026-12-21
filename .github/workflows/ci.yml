@@ -22,13 +22,31 @@ permissions:
   contents: read
 
 jobs:
+  # Only the release build waits for this: a job can be left out only before it starts. The others
+  # ask the same script themselves instead of waiting for a runner twice.
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      - name: Decide what to check
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: .github/scripts/ci-scope.sh
+
   # What needs no compiled app.
   checks:
     name: Checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    outputs:
-      scope: ${{ steps.gradle.outputs.scope }}
     # A pull request is checked from its base, a push from where master stood before it.
     env:
       BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -201,8 +219,8 @@ jobs:
   # The job id names its cache, which codeql.yml reads.
   release-build:
     name: Release build
-    needs: checks
-    if: ${{ needs.checks.outputs.scope == 'all' }}
+    needs: scope
+    if: ${{ needs.scope.outputs.scope == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -244,8 +262,8 @@ jobs:
   # write access to the caches stays away from the build.
   prune-caches:
     name: Prune caches
-    needs: [checks, tests, lint, release-build]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.checks.outputs.scope != 'none' }}
+    needs: [scope, checks, tests, lint, release-build]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.scope.outputs.scope != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # A cache left over costs space, not correctness, so a failure here does not turn CI red for
