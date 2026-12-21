@@ -1,0 +1,1 @@
+patch: Close an open whisper conversation in the inbox after logging out or switching accounts

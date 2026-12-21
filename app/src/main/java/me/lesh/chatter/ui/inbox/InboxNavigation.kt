@@ -39,6 +39,19 @@ internal class InboxNavigation {
         requestedWhisper.value = null
     }
 
+    private var account: String? = null
+    private var accountKnown = false
+
+    /**
+     * Closes the open conversation once another account, or none, takes over: it was with the one
+     * before. Not on the first account known, which a notification may have opened it for.
+     */
+    fun useAccount(userId: String?) {
+        if (accountKnown && userId != account) closeWhisper()
+        account = userId
+        accountKnown = true
+    }
+
     fun openSaved() {
         requestedTab.value = INBOX_TAB_SAVED
     }

@@ -546,6 +546,7 @@ class MainViewModel(
                 val active = (state as? AuthState.LoggedIn)?.account?.userId
                 val shownBefore = composer.draftShown
                 composer.useAccount(active, accounts.mapTo(HashSet()) { it.userId })
+                inbox.useAccount(active)
                 // As on a page change: what was suggested belongs to the other account's draft.
                 autocomplete.refresh(reset = composer.draftShown != shownBefore)
             }
