@@ -40,12 +40,14 @@ import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.RoomState
+import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.SearchHit
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.SlowWait
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.irc.awaitConnected
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.stats.YearStats
@@ -97,15 +99,11 @@ class Removal(val name: String, val removed: RemovedPage) : UndoOffer
 class ModerationOffer(val undo: ModerationUndo) : UndoOffer
 
 /**
- * What the screens of one window read and do. Its actions are split by area into files of their
- * own, as extension functions: those for the logins in `ui/AccountActions.kt`, for example.
+ * What the chat window reads and does, and the requests that move between its screens. The other
+ * screens have view models of their own; see [ScreenViewModels].
  */
 class MainViewModel(
-    /**
-     * Internal for those extension files only. Screens go through the view model's functions, so
-     * that it stays the one place the UI reaches the rest of the app.
-     */
-    internal val c: AppContainer,
+    private val c: AppContainer,
     savedState: SavedStateHandle,
 ) : ViewModel() {
     val authState = c.auth.state
@@ -113,7 +111,6 @@ class MainViewModel(
     /** The user's Twitch id, for the supporter claim; GitHub Sponsors does not know it. */
     val ownTwitchId: String? get() = c.auth.account?.userId
     val ownLogin: String get() = c.auth.account?.login.orEmpty()
-    val ownDisplayName: String get() = c.auth.account?.let { it.displayName.ifEmpty { it.login } }.orEmpty()
 
     /** Accounts whose login ended on its own; they can be logged in again or removed. */
     val endedLogins = c.auth.ended
@@ -209,7 +206,6 @@ class MainViewModel(
     val sharedChats = c.chat.sharedChats.sessions
     /** Name and picture of every Shared Chat partner seen so far, by channel id. */
     val chatPartners = c.chat.sharedChats.partners
-    val emoteVersion = c.emotes.version
     val blockedLogins = c.blocked.logins
     val nicknames = c.nicknames.nicknames
     val notes = c.notes.notes
@@ -483,15 +479,15 @@ class MainViewModel(
     val messages = _messages.receiveAsFlow()
 
     /** Shows [message] in the pill. */
-    internal suspend fun tell(message: UiMessage) = _messages.send(message)
+    private suspend fun tell(message: UiMessage) = _messages.send(message)
 
     /** Says that a list takes no more when what was just added found no [room] in it. */
-    internal suspend fun tellIfFull(room: Boolean) {
+    private suspend fun tellIfFull(room: Boolean) {
         if (!room) tell(UiMessage(R.string.list_full))
     }
 
     /** Writes a setting off the main thread; the screen follows through [settings]. */
-    internal fun saveSetting(write: suspend SettingsRepository.() -> Unit) {
+    private fun saveSetting(write: suspend SettingsRepository.() -> Unit) {
         viewModelScope.launch { c.settings.write() }
     }
 
@@ -500,7 +496,7 @@ class MainViewModel(
     /** What was just done and may be taken back, each offered once. */
     val undoOffers = _undoOffers.receiveAsFlow()
 
-    internal suspend fun offerUndo(offer: UndoOffer) = _undoOffers.send(offer)
+    private suspend fun offerUndo(offer: UndoOffer) = _undoOffers.send(offer)
 
     /** Channels whose recent messages just failed to load; the pill says so for a moment. */
     private val historyFailed = MutableStateFlow<Set<String>>(emptySet())
@@ -809,6 +805,37 @@ class MainViewModel(
         viewModelScope.launch { c.inbox.markRead(ids) }
     }
 
+    // ---- Hidden and saved from the chat ----------------------------------------------------------
+
+    /** Shows [emote] as its name from now on: in [channel] only, or everywhere for null. */
+    fun hideEmote(emote: Emote, channel: String?) {
+        viewModelScope.launch { tellIfFull(c.hiddenEmotes.hide(emote, channel)) }
+    }
+
+    /** Leaves every badge of [badge]'s kind out, in every channel. */
+    fun hideBadge(badge: Badge) {
+        viewModelScope.launch { tellIfFull(c.hiddenBadges.hide(badge)) }
+    }
+
+    /** Shows the kind of badge [kind] names again; see [Badge.kind]. */
+    fun showBadge(kind: String) {
+        viewModelScope.launch { c.hiddenBadges.show(kind) }
+    }
+
+    /** Keeps [item] under Inbox → Saved and says so in the chat. */
+    fun saveMessage(item: ChatItem) {
+        viewModelScope.launch {
+            tell(
+                if (c.saved.save(SavedMessage.of(item))) UiMessage(R.string.saved_message_done, tone = PillTone.Success)
+                else UiMessage(R.string.saved_messages_full),
+            )
+        }
+    }
+
+    fun unsaveMessage(id: String) {
+        viewModelScope.launch { c.saved.remove(id) }
+    }
+
     // ---- Writing -------------------------------------------------------------------------------
 
     /**
@@ -905,6 +932,30 @@ class MainViewModel(
         logIn = c.auth::addLinkedToken,
         revoke = c.auth::discardLinkedToken,
     )
+
+    /** From guest mode back to the login screen. */
+    fun leaveGuest() {
+        viewModelScope.launch { c.auth.leaveGuest() }
+    }
+
+    /** Profiling builds' way past the login: reads [channel] as a guest. */
+    fun readAsGuest(channel: String) {
+        viewModelScope.launch {
+            // The profile journeys need the chat right away, even on a fresh install.
+            c.settings.setOnboardingSeen(true)
+            if (c.auth.account == null) c.auth.continueAsGuest()
+            channelActions.add(channel)
+        }
+    }
+
+    /** Opens the login for an account whose login ended. */
+    fun logInAgain() {
+        requestedLogin.value = true
+    }
+
+    fun markEndedSeen(userId: String) {
+        viewModelScope.launch { c.auth.markEndedSeen(userId) }
+    }
 
     // ---- The rest ------------------------------------------------------------------------------
 

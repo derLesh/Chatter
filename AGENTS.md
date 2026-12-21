@@ -2,7 +2,8 @@
 
 Chatter is an Android Twitch chat client: Kotlin, Jetpack Compose, one Gradle module (`app`), no
 dependency injection framework — everything long-lived is built and wired in `AppContainer`, and the
-UI reaches it through `MainViewModel`.
+UI reaches it through view models: `MainViewModel` for the chat window, one of its own for each other
+screen that needs one.
 
 Everything in the repository and on GitHub is in English, whatever language the user writes in.
 
@@ -134,13 +135,13 @@ bar, other chatters, messages and channel names. The text names no channels eith
 - **Comments say why, in a line or three,** in short sentences and everyday words: the Twitch quirk,
   the Compose limitation, the choice between two designs. They describe the code as it is now;
   history belongs in the commit. KDoc goes on types and on functions whose name does not say it all.
-- **`MainViewModel` holds state; its actions live by area** in extension files beside the screens
-  that call them (`ui/AccountActions.kt`, `ui/PersonalListActions.kt` …). A new action joins its area's
-  file. State with rules of its own gets a class the view model holds, with a test, like
-  `ChatSearchController`.
-- **Screens are getting view models of their own** ([#505](https://github.com/derLesh/Chatter/pull/505)
-  has the order). A new screen gets one through `screenViewModel` in `ui/ScreenViewModels.kt`, with only
-  what it needs in its constructor, not the `AppContainer`.
+- **A screen gets a view model of its own** through `screenViewModel` in `ui/ScreenViewModels.kt`, with
+  only what it needs in its constructor, not the `AppContainer`. It is gone once its screen closes,
+  so what must still finish then runs in `AppContainer.scope`. Settings pages that only show and
+  change settings share `SettingsViewModel`.
+- **`MainViewModel` is the chat window's:** the input, the pages and what one screen asks another to
+  open. State with rules of its own gets a class it holds, with a test, like `ChatSearchController`.
+  So do actions that other screens offer too, like `ChannelActions`.
 - **A new setting touches six places,** listed above the `Settings` class in `settings/Settings.kt`.
 - **Log through `AppLog`, names only marked.** Users put this log into public bug reports. A name
   goes in through `AppLog.channel`, `AppLog.user` or `AppLog.hidden`, because `LogPrivacy` cleans

@@ -29,7 +29,6 @@ import me.lesh.chatter.ui.chat.LinkGuard
 import me.lesh.chatter.ui.chat.LocalEmoteAdding
 import me.lesh.chatter.ui.chat.LocalPosts
 import me.lesh.chatter.ui.chat.TapWatchHost
-import me.lesh.chatter.ui.readAsGuest
 import me.lesh.chatter.ui.theme.ChatterTheme
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_INBOX_TAB

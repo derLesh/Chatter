@@ -60,7 +60,6 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.leaveGuest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

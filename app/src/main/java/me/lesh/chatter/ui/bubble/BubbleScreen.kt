@@ -51,7 +51,6 @@ import me.lesh.chatter.ui.chat.InputBar
 import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
-import me.lesh.chatter.ui.hideEmote
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.replyPictureUrl
