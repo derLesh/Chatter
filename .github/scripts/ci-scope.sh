@@ -24,6 +24,8 @@ elif [ "$GITHUB_EVENT_NAME" != pull_request ] ||
   scope=all
 else
   scope=changed
+  # lintChanged looks in here for removed uses of resources.
+  git diff -U0 --no-renames "$base" HEAD -- app/src > build/changed-lines.diff
 fi
 
 echo "Scope: $scope"
