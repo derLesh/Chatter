@@ -117,8 +117,10 @@ internal fun MentionSettings(
         }
         item(R.string.settings_sender_avatars) {
             SwitchItem(
-                R.string.settings_sender_avatars, settings.senderAvatars,
-                onSenderAvatars, R.string.settings_sender_avatars_hint,
+                R.string.settings_sender_avatars,
+                settings.senderAvatars,
+                onSenderAvatars,
+                R.string.settings_sender_avatars_hint,
             )
         }
         item(R.string.settings_bubbles) { SwitchItem(R.string.settings_bubbles, settings.bubbles, onBubbles, R.string.settings_bubbles_hint) }
@@ -170,7 +172,7 @@ internal fun LiveChannelsPage(vm: MainViewModel) {
             }
         }
     }
-    SettingsGroup(R.string.live_channels_followed) {
+    SettingsGroup(R.string.live_channels_followed, scrollToNewTiles = false) {
         val others = follows?.filter { it.login !in channels }
         when {
             others == null -> item {

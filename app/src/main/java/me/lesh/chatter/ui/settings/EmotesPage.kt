@@ -74,7 +74,7 @@ internal fun EmotesPage(settings: Settings, vm: MainViewModel, open: (SettingsSu
                 supportingContent = {
                     Text(
                         if (hidden.isEmpty()) stringResource(R.string.settings_hidden_emotes_none)
-                        else pluralStringResource(R.plurals.settings_hidden_emotes_count, hidden.list.size, hidden.list.size)
+                        else pluralStringResource(R.plurals.settings_hidden_emotes_count, hidden.list.size, hidden.list.size),
                     )
                 },
                 trailingContent = { NavChevron() },
@@ -147,8 +147,10 @@ internal fun ProviderPage(provider: Provider, settings: Settings, vm: MainViewMo
             if (emotes != EmoteProvider.Twitch && emotes in settings.emoteProviders) {
                 item(R.string.settings_provider_global_emotes) {
                     SwitchItem(
-                        R.string.settings_provider_global_emotes, emotes !in settings.globalEmotesOff,
-                        { vm.setGlobalEmotes(emotes, it) }, R.string.settings_provider_global_emotes_hint,
+                        R.string.settings_provider_global_emotes,
+                        emotes !in settings.globalEmotesOff,
+                        { vm.setGlobalEmotes(emotes, it) },
+                        R.string.settings_provider_global_emotes_hint,
                     )
                 }
             }
@@ -273,8 +275,10 @@ private fun IndividualBadges(vm: MainViewModel, provider: BadgeProvider, searcha
     val known = remember { vm.knownBadgeKinds() }
     val hiddenOnOpen = remember { hiddenKinds }
     var query by rememberSaveable { mutableStateOf("") }
-    val rows = (hidden.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) } +
-        known.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) })
+    val rows = (
+        hidden.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) } +
+            known.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) }
+        )
         .filter { it.provider == provider && (searchable || it.kind in hiddenOnOpen) }
         .distinctBy { it.kind }
     if (!searchable && rows.isEmpty()) return
@@ -287,7 +291,7 @@ private fun IndividualBadges(vm: MainViewModel, provider: BadgeProvider, searcha
         .sortedWith(compareBy({ it.first.kind !in hiddenOnOpen }, { it.second.lowercase() }))
     val named = matches.take(MAX_BADGE_ROWS)
     val more = (if (search.isEmpty()) rows.size else matches.size) - named.size
-    SettingsGroup(R.string.settings_badge_kinds) {
+    SettingsGroup(R.string.settings_badge_kinds, scrollToNewTiles = false) {
         if (searchable) item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 if (rows.isEmpty()) {

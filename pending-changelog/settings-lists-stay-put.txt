@@ -1,0 +1,2 @@
+patch: Open Live alerts by channel at the top instead of scrolled down to the last channel
+patch: Keep the search field in view while searching for a badge to hide
