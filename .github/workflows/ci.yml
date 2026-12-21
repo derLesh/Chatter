@@ -84,6 +84,8 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
 
+  # Formatting and detekt run here because this job is the shortest and detekt needs the debug build
+  # compiled, which the tests need too.
   tests:
     name: Unit tests
     needs: checks
@@ -91,8 +93,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # With the history, since spotlessCheck looks for where the branch left master.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up JDK
@@ -141,8 +145,17 @@ jobs:
 
       # --no-daemon, so the cleanup runs before the caches are saved: a daemon cleans up only when
       # it stops, and on a runner it never does.
-      - name: Changelog entries and unit tests
-        run: ./gradlew --no-daemon checkChangelog :app:testDebugUnitTest --continue
+      #
+      # spotlessCheck compares with origin/master, which a pull request from a fork has too: what is
+      # checked out is GitHub's merge of it in this repository. After a push, origin/master is the
+      # pushed commit itself, so there it compares with where master stood before.
+      - name: Changelog entries, formatting, detekt and unit tests
+        env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          base=origin/master
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base=$BEFORE; fi
+          ./gradlew --no-daemon checkChangelog spotlessCheck detekt :app:testDebugUnitTest -PratchetFrom="$base" --continue
 
       - name: Report the cache sizes
         run: du -sh ~/.gradle/caches/build-cache-1 ~/.gradle/caches | tee -a "$GITHUB_STEP_SUMMARY"
@@ -166,14 +179,16 @@ jobs:
           path: ~/.gradle/caches/build-cache-1
           key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
-      - name: Upload the test reports
+      - name: Upload the test and detekt reports
         if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports
           retention-days: 7
-          path: app/build/reports/tests/
+          path: |
+            app/build/reports/tests/
+            app/build/reports/detekt/
           if-no-files-found: ignore
 
   # Lint and R8 in one Gradle call share the runner's four cores and each takes twice as long, so

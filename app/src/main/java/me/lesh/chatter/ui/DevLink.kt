@@ -13,7 +13,18 @@ import me.lesh.chatter.util.INBOX_TAB_WHISPERS
  * ```
  *
  * Only the debug build listens (see `src/debug/AndroidManifest.xml`), and a link only moves
- * between screens: it never adds a channel or changes a setting. AGENTS.md lists the links.
+ * between screens: it never adds a channel or changes a setting. The links:
+ *
+ * - `chat`, `chat/<channel>`: the chat, on one of the open channels
+ * - `channel/<channel>`: a channel's page
+ * - `mod-activity/<channel>`: what mods did in a channel you moderate
+ * - `chatters/<channel>`: who is in the chat of a channel you moderate
+ * - `unban-requests/<channel>`: the open unban requests of a channel you moderate
+ * - `search/<channel>`: the search of a channel's chat
+ * - `inbox`, `inbox/whispers`, `inbox/saved`
+ * - `inbox/whispers/<login>`: the whisper conversation with that person
+ * - `settings`, `settings/<page>`, `settings/<page>/<sub-page>`: names from [SettingsPage] and
+ *   [SettingsSubPage], in any case, e.g. `settings/filters/mute-keywords`
  */
 internal sealed interface DevLink {
     /** The chat, switched to [channel] when it is one of the open ones. */

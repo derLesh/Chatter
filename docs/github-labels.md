@@ -9,11 +9,16 @@ a label taken out of the file is deleted by hand.
 
 | Group | How many | Example |
 | --- | --- | --- |
-| Type | one | `bug`, `enhancement` |
+| Issue type | one | Bug, Feature, Task |
 | Status | one | `status: ready` |
 | Priority | at most one, once triaged | `priority: medium` |
 | Effort | at most one, once it is clear what to do | `effort: small` |
 | Topic | any that apply | `moderation`, `battery`, `security` |
+
+Bug, Feature and Task are GitHub issue types, not labels: set one with
+`gh issue create --type Bug` or `gh issue edit 123 --type Feature`. The bug form sets Bug and the
+feature form Feature. Task is for work nobody using the app notices, such as a release or a
+dependency.
 
 There are no labels for parts of the app: the title says which part an issue is about, and a
 label on nearly everything helps nobody filter.
@@ -50,7 +55,7 @@ Use at most one `priority: ...` label. Priority is a maintainer decision.
 ## Other labels
 
 - Add `regression` when a report describes something that worked in an earlier version.
-  It can be combined with `bug`.
+  It goes on an issue of the type Bug.
 - Use `performance` for speed or memory work, and `battery` for power use.
 - Use `accessibility`, `moderation` and `security` when those topics apply.
 - Use `good first issue` for a small task with a clear starting point, and `help wanted` to invite

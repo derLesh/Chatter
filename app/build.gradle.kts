@@ -1,10 +1,10 @@
 import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.HasHostTestsBuilder
 import com.android.build.api.variant.HostTestBuilder
+import org.gradle.process.ExecOperations
 import java.net.URLEncoder
 import java.util.Properties
 import javax.inject.Inject
-import org.gradle.process.ExecOperations
 
 plugins {
     alias(libs.plugins.android.application)
@@ -12,6 +12,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.detekt)
 }
 
 fun clientIdIn(file: File?): String? = file?.takeIf { it.isFile }
@@ -41,14 +42,14 @@ val twitchClientId: String = clientIdIn(rootProject.file("local.properties"))
     ?: env("TWITCH_CLIENT_ID").orEmpty()
 
 // Without the ID the app still joins chats, but Twitch's API refuses it every request, so Twitch
-// emotes and badges stay away and the chat says Twitch cannot be reached. CI builds without it
-// for checks, so only putting such a build on a phone stops.
+// emotes and badges stay away and the chat says Twitch cannot be reached. That is enough for many
+// changes, so a contributor can start without registering an app at Twitch; the release workflow
+// stops without the ID on its own.
 if (twitchClientId.isEmpty()) {
-    val installs = gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("install") }
-    val message = "No Twitch Client ID: put twitch.clientId=... into local.properties or set TWITCH_CLIENT_ID. " +
-        "Without it Twitch's API refuses the app, and Twitch emotes and badges do not load."
-    if (installs) throw GradleException(message)
-    logger.warn("w: $message")
+    logger.warn(
+        "w: No Twitch Client ID, so this build reads chat as a guest only, without login, Twitch emotes and badges. " +
+            "For those, put twitch.clientId=... into local.properties or set TWITCH_CLIENT_ID.",
+    )
 }
 
 /**
@@ -66,7 +67,8 @@ val versionProps = Properties().apply {
 
 /**
  * Whether the app offers to support Chatter. Off until GitHub Sponsors is set up: nothing to link
- * to or claim. The supporter badge does not depend on it; it comes from Chatter's API.
+ * to or claim. The supporter badge does not depend on it; it comes from Chatter's API, so a new
+ * supporter goes into the API's database, not into a release.
  */
 val sponsoring = false
 
@@ -104,8 +106,9 @@ val nightlyVersionCode: Int? = if (nightly) {
 
 /**
  * Whether assistants may be let into Chatter (Settings → Beta features). Off while Gemini only calls
- * the AppFunctions of apps in Google's preview; the functions are built, tested and waiting.
- * Turning it on also brings back the assistant sections of the privacy policy and data safety notes.
+ * the AppFunctions of apps in Google's preview; the functions in `assistant/` are built and waiting,
+ * and are tested with `adb shell cmd app_function`. Turning it on also brings back the assistant
+ * sections of the privacy policy and data safety notes, as commit 81a8da3 had them.
  */
 val assistantAccess = false
 
@@ -244,8 +247,8 @@ android {
             // android.util.Log throws in plain JVM tests unless stubbed.
             isReturnDefaultValues = true
         }
-        // Renders the previews in src/screenshotTest on the computer, no phone needed; AGENTS.md
-        // has the commands.
+        // Renders the previews in src/screenshotTest on the computer, no phone needed;
+        // docs/screenshot-tests.md has the commands.
         screenshotTests.create("screenshotTest") {
             engineVersion = libs.versions.screenshot.get()
             targetVariants.add("debug")
@@ -382,6 +385,18 @@ androidComponents {
         if (variant.buildType != "debug") variant.sources.kotlin?.addStaticSourceDirectory("src/withoutDevLogin/java")
     }
 }
+
+// Only the debug build and its unit tests, with types resolved: many of the rules need them, and CI
+// compiles both for the tests anyway. "detekt" and "detektBaseline" alone would do without types.
+detekt {
+    source.setFrom()
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    buildUponDefaultConfig = true
+    parallel = true
+    baseline = rootProject.file("config/detekt/baseline.xml")
+}
+tasks.named("detekt") { dependsOn("detektDebug", "detektDebugUnitTest") }
+tasks.named("detektBaseline") { dependsOn("detektBaselineDebug", "detektBaselineDebugUnitTest") }
 
 ksp {
     // Collects the app's functions into the one index Android reads; without it none are found.

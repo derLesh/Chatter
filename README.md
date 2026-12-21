@@ -102,10 +102,21 @@ from the newest tested changes. It may have bugs. You can install it next to Cha
 - Save your settings, rules and channels to a file, or move them to a new phone
 - Save mobile data with smaller emotes, no animations and no linked images
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to
+set up the project, what a pull request needs and what applies when you use AI.
+
 ## Security
 
 If you find a security problem, for example a way to get someone's Twitch login, please don't open
 a public issue. Report it privately as described in the [security policy](SECURITY.md).
+
+## Built with AI
+
+Chatter is developed together with AI. Much of the code is written with the help of AI models, while
+the ideas, the decisions and the final say stay with people. Bugs can be reported
+[here](https://github.com/derLesh/Chatter/issues/new/choose).
 
 ## License
 

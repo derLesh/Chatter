@@ -1,6 +1,7 @@
 name: Bug report
 description: Something in Chatter does not work the way it should
-labels: ["bug", "status: needs triage"]
+type: Bug
+labels: ["status: needs triage"]
 body:
   - type: markdown
     attributes:

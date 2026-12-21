@@ -9,6 +9,8 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.changelog)
+    alias(libs.plugins.spotless)
+    alias(libs.plugins.detekt) apply false
 }
 
 // ---- Releases ----------------------------------------------------------------------------------
@@ -16,8 +18,8 @@ plugins {
 // Changesets, the way the JavaScript tool of the same name works them: every change a user can
 // notice leaves its own file in pending-changelog/ instead of everyone editing one shared list, so
 // two branches never collide over the changelog. A release folds the pending files into one
-// CHANGELOG.md entry and moves the version by the largest level among them. AGENTS.md has the
-// rules; pending-changelog/README.md has the file format.
+// CHANGELOG.md entry and moves the version by the largest level among them.
+// The rules and the file format are in pending-changelog/README.md.
 //
 //   ./gradlew changelogStatus   what is pending, and which version it would release
 //   ./gradlew checkChangelog    are the pending entries well formed?
@@ -192,5 +194,26 @@ tasks.register("releaseVersion") {
         } else {
             logger.lifecycle("Released $summary from $count entr${if (count == 1) "y" else "ies"}.")
         }
+    }
+}
+
+// ---- Formatting --------------------------------------------------------------------------------
+//
+//   ./gradlew spotlessApply     format what changed since master
+//   ./gradlew spotlessCheck     is it formatted?
+//
+// ktlint does the work, set up in .editorconfig.
+
+spotless {
+    // Files that are as they are on master stay as they are, so open branches do not run into
+    // conflicts with a big reformatting. CI names another commit for a push to master.
+    ratchetFrom(providers.gradleProperty("ratchetFrom").getOrElse("origin/master"))
+    kotlin {
+        target("app/src/**/*.kt", "baselineprofile/src/**/*.kt")
+        ktlint(libs.versions.ktlint.get())
+    }
+    kotlinGradle {
+        target("*.gradle.kts", "*/*.gradle.kts", ".github/gradle/*.gradle.kts")
+        ktlint(libs.versions.ktlint.get())
     }
 }

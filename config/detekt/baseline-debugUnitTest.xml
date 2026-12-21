@@ -1,0 +1,27 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>DoubleMutabilityForCollection:MissedMessagesTest.kt:MissedMessagesTest$/** Everything written per channel, as the history service has it; null while it is down. */ private var written: MutableMap&lt;String, List&lt;Int&gt;&gt;? = HashMap()</ID>
+    <ID>DoubleMutabilityForCollection:SevenTvEditsTest.kt:SevenTvEditsTest.FakeEditor$var asked: MutableList&lt;String&gt; = mutableListOf()</ID>
+    <ID>InvalidRange:PillTest.kt:PillTest$0 until 0</ID>
+    <ID>NoNameShadowing:AppLogTest.kt:AppLogTest${ it.groupValues[1] }</ID>
+    <ID>NoNameShadowing:AppLogTest.kt:AppLogTest${ it.groupValues[2] }</ID>
+    <ID>SuspendFunSwallowedCancellation:CancellationTest.kt:CancellationTest$catch (_: CancellationException) { }</ID>
+    <ID>SuspendFunSwallowedCancellation:KeepingStoreTest.kt:KeepingStoreTest$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:RetryTransientTest.kt:RetryTransientTest$catch (e: Exception) { assertEquals(expected, e.javaClass) }</ID>
+    <ID>SuspendFunSwallowedCancellation:SendAsAccountTest.kt:SendAsAccountTest$runCatching</ID>
+    <ID>SwallowedException:HttpTest.kt:HttpTest$e: IOException</ID>
+    <ID>SwallowedException:ImageSizeLimitTest.kt:ImageSizeLimitTest$e: IOException</ID>
+    <ID>UnnecessaryNotNullOperator:BlueskyPostsTest.kt:BlueskyPostsTest$post.media!!</ID>
+    <ID>UnnecessaryNotNullOperator:MessageBuilderTest.kt:MessageBuilderTest$deep.reply!!</ID>
+    <ID>UnnecessaryNotNullOperator:XPostsTest.kt:XPostsTest$tweet.media!!</ID>
+    <ID>UnusedParameter:Base64.kt:Base64$flags: Int</ID>
+    <ID>UnusedPrivateFunction:FakeTwitchLogin.kt:FakeKeystore.Registration$private fun readResolve: Any</ID>
+    <ID>UnusedPrivateProperty:CatchUpTest.kt:CatchUpTest.Filter$val</ID>
+    <ID>UnusedPrivateProperty:FakeTwitchLogin.kt:FakeTwitchLogin$val</ID>
+    <ID>UseCheckOrError:KeptListsTest.kt:KeptListsTest.&lt;no name provided&gt;$throw IllegalStateException("unreadable")</ID>
+    <ID>UseCheckOrError:KeptListsTest.kt:KeptListsTest.&lt;no name provided&gt;$throw IllegalStateException("unwritable")</ID>
+    <ID>UseOrEmpty:SevenTvLoginTest.kt:SevenTvLoginTest$store.data.first()[key]?.let { AppJson.decodeFromString(it) } ?: emptyList()</ID>
+  </CurrentIssues>
+</SmellBaseline>

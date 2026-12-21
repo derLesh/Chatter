@@ -1,12 +1,7 @@
 # Synced by workflows/labels.yml. File-based PR rules live in labeler.yml.
 
-# Change types and topics, assigned when opening an issue or by a maintainer.
-- name: bug
-  color: '#d73a4a'
-  description: Something in Chatter does not work as expected
-- name: enhancement
-  color: '#a2eeef'
-  description: A new feature or a better way to use Chatter
+# Topics, assigned when opening an issue or by a maintainer. Bug, Feature and Task are issue types,
+# not labels.
 - name: performance
   color: '#0e8a16'
   description: Faster chat, smoother scrolling or lower memory use

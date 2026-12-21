@@ -1,6 +1,7 @@
 name: Feature request
 description: Suggest something new or a better way to use Chatter
-labels: ["enhancement", "status: needs triage"]
+type: Feature
+labels: ["status: needs triage"]
 body:
   - type: markdown
     attributes:

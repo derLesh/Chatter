@@ -89,6 +89,16 @@ enum class SpecialMessage { GiantEmote, Highlighted, Effect, Reward, WatchStreak
 /**
  * Serialized only into a [SettingsBackup]. A set that starts with everything on goes in as an
  * [OffList] there, so a value added later starts on after restoring an older backup too.
+ *
+ * A new setting touches six places:
+ * 1. this class
+ * 2. its key in [StoredSettings], with a line in `read` and `writeAll`
+ * 3. a setter in [SettingsRepository]
+ * 4. a setter in `ui/settings/SettingSetters.kt`
+ * 5. a row on its page in `ui/settings/`
+ * 6. a line in `SEARCH_INDEX` in `ui/settings/SettingsSearchPage.kt`, so the search finds it
+ *
+ * A new category also gets the day of its release as `SettingsPage.released`, which marks it as new.
  */
 @Serializable
 data class Settings(
