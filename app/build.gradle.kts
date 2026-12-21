@@ -425,6 +425,14 @@ providers.gradleProperty("changedFiles").orNull?.let { path ->
             }
         }
     }
+    // The AppFunctions compiler reads every file to find the few that use them. As long as none of
+    // those changed, what it generated for master is still right.
+    val generated = layout.buildDirectory.dir("generated/ksp")
+    tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }.configureEach {
+        onlyIf("a file with AppFunctions changed") {
+            !generated.get().asFile.exists() || list.readLines().any { changed -> "/assistant/" in changed || root.resolve(changed).let { it.extension == "kt" && it.isFile && "androidx.appfunctions" in it.readText() } }
+        }
+    }
     extra["androidSdk"] = androidComponents.sdkComponents.sdkDirectory
     apply(from = "lint-changed.gradle.kts")
 }
