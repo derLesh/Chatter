@@ -4,8 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -22,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 
 /** One mention, kept after the message has left the buffer. */
 @Serializable
@@ -149,10 +149,8 @@ class MentionInboxRepository(
         }
     }
 
-    /** Writes what changed now, for moments the process may end. */
-    fun saveNow() {
-        scope.launch { save() }
-    }
+    /** Writes what changed now, on this repository's worker even if the caller is cancelled. */
+    suspend fun saveNow() = scope.launch { save() }.join()
 
     /** Never changes an inbox it cannot read; see [decodeStored]. */
     private suspend fun update(transform: (List<InboxMention>) -> List<InboxMention>) {

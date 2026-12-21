@@ -3,13 +3,16 @@ package me.lesh.chatter.chat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.testing.MemoryStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,12 +20,19 @@ import org.junit.Test
 /** The mention inbox is kept in memory and written in batches. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MentionInboxTest {
-    /** Counts the writes that reach it. */
+    /** Counts the writes that reach it, and can hold one until [open] is called. */
     private class CountingStore(private val store: DataStore<Preferences> = MemoryStore()) : DataStore<Preferences> by store {
         var writes = 0
+        val writing = CompletableDeferred<Unit>()
+        val open = CompletableDeferred<Unit>()
+        var held = false
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
             writes++
+            if (held) {
+                writing.complete(Unit)
+                open.await()
+            }
             return store.updateData(transform)
         }
     }
@@ -61,7 +71,6 @@ class MentionInboxTest {
         val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
         inbox.add(mention("m"), read = false, account = "1")
         inbox.saveNow()
-        runCurrent()
         assertEquals(1, store.writes)
 
         advanceTimeBy(120_000)
@@ -91,10 +100,24 @@ class MentionInboxTest {
         val first = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope)
         first.add(mention("m"), read = false, account = "1")
         first.saveNow()
-        runCurrent()
 
         val again = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope)
         runCurrent()
         assertEquals(listOf("m"), again.mentions.value.map { it.id })
+    }
+
+    @Test
+    fun savingNowWaitsForTheWriteAndSurvivesItsCallerBeingCancelled() = runTest {
+        val store = CountingStore().apply { held = true }
+        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
+        inbox.add(mention("m"), read = false, account = "1")
+        val caller = launch { inbox.saveNow() }
+        store.writing.await()
+        assertEquals(0, store.data.first()[mentionsKey]?.let { 1 } ?: 0)
+
+        caller.cancelAndJoin()
+        store.open.complete(Unit)
+        runCurrent()
+        assertTrue(store.data.first()[mentionsKey].orEmpty().contains("\"id\":\"m\""))
     }
 }

@@ -15,7 +15,12 @@ import java.nio.file.StandardCopyOption
  *
  * Not thread-safe; [WhisperInboxRepository] calls it under its lock.
  */
-class WhisperFiles(private val folder: File, private val unsaved: UnsavedChanges) {
+class WhisperFiles(
+    private val folder: File,
+    private val unsaved: UnsavedChanges,
+    /** Test seam for a write in progress; production writes straight through. */
+    private val beforeWrite: suspend () -> Unit = {},
+) {
     /** What [read] found: the files' whispers by [fileOf], and the files that could not be read. */
     class Stored(val whispers: Map<String, List<InboxWhisper>>, val unreadable: Set<String>)
 
@@ -40,7 +45,8 @@ class WhisperFiles(private val folder: File, private val unsaved: UnsavedChanges
      * reported to [unsaved], which calls [retry] later; the caller keeps the whispers meanwhile.
      * Returns whether the file has them now.
      */
-    fun write(owner: String, key: String, whispers: List<InboxWhisper>, retry: suspend () -> Unit): Boolean {
+    suspend fun write(owner: String, key: String, whispers: List<InboxWhisper>, retry: suspend () -> Unit): Boolean {
+        beforeWrite()
         val file = accountFolder(owner).resolve(key + SUFFIX)
         val name = "whispers/$owner/$key"
         val partial = File("${file.path}.part")

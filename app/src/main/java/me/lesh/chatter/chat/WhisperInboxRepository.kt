@@ -4,11 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.eventsub.EventSubEvent
-import me.lesh.chatter.irc.IrcMessage
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +18,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.irc.IrcMessage
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.coroutines.CoroutineContext
@@ -271,10 +271,8 @@ class WhisperInboxRepository(
     /** Bytes on disk, for the storage page. */
     fun size(): Long = files.size()
 
-    /** Writes what changed now, for moments the process may end. */
-    fun saveNow() {
-        scope.launch { locked { writeUnwritten() } }
-    }
+    /** Writes what changed now, on this repository's worker even if the caller is cancelled. */
+    suspend fun saveNow() = scope.launch { locked { writeUnwritten() } }.join()
 
     private suspend fun <T> locked(block: suspend () -> T): T = withContext(io) {
         changing.withLock {
@@ -317,13 +315,13 @@ class WhisperInboxRepository(
     }
 
     /** Only under [changing]. */
-    private fun writeUnwritten() {
+    private suspend fun writeUnwritten() {
         writing = null
         for ((owner, keys) in unwritten.toList()) write(owner, keys.toSet())
     }
 
     /** Writes the files [keys] of [owner] from memory. Returns whether all were written. Only under [changing]. */
-    private fun write(owner: String, keys: Set<String>): Boolean {
+    private suspend fun write(owner: String, keys: Set<String>): Boolean {
         val whispers = loaded[owner]?.whispers.orEmpty()
         var allWritten = true
         for (key in keys.toList()) {
@@ -404,7 +402,7 @@ class WhisperInboxRepository(
      * versions could give two sent whispers one id; the later ones get a new one. Returns whether
      * every file was written.
      */
-    private fun moveIn(whispers: List<InboxWhisper>): Boolean {
+    private suspend fun moveIn(whispers: List<InboxWhisper>): Boolean {
         var allWritten = true
         for ((owner, rows) in whispers.groupBy { it.owner!! }) {
             val before = account(owner)

@@ -4,22 +4,23 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.storage.UnsavedChanges
-import me.lesh.chatter.testing.MemoryStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,9 +48,16 @@ class WhisperInboxTest {
         legacy: DataStore<Preferences> = MemoryStore(),
         perPerson: Int = WhisperInboxRepository.PER_PERSON,
         perAccount: Int = WhisperInboxRepository.PER_ACCOUNT,
+        beforeWrite: suspend () -> Unit = {},
     ) = WhisperInboxRepository(
-        WhisperFiles(disk.root.resolve("whispers"), UnsavedChanges()), legacy, active, accounts, scope,
-        io = EmptyCoroutineContext, perPerson = perPerson, perAccount = perAccount,
+        WhisperFiles(disk.root.resolve("whispers"), UnsavedChanges(), beforeWrite),
+        legacy,
+        active,
+        accounts,
+        scope,
+        io = EmptyCoroutineContext,
+        perPerson = perPerson,
+        perAccount = perAccount,
     )
 
     /** Holds the old list back until [open], like a slow disk at the start. */
@@ -193,8 +201,26 @@ class WhisperInboxTest {
 
         inbox.add(whisper("2", owner = "b", login = "other", userId = "8"))
         inbox.saveNow()
-        runCurrent()
         assertTrue(fileOf("b", "8").exists())
+    }
+
+    @Test
+    fun savingNowWaitsForTheWriteAndSurvivesItsCallerBeingCancelled() = runTest {
+        val writing = CompletableDeferred<Unit>()
+        val open = CompletableDeferred<Unit>()
+        val inbox = inbox(backgroundScope, beforeWrite = {
+            writing.complete(Unit)
+            open.await()
+        })
+        inbox.add(whisper("1", owner = "b"))
+        val caller = launch { inbox.saveNow() }
+        writing.await()
+        assertFalse(fileOf("b", "7").exists())
+
+        caller.cancelAndJoin()
+        open.complete(Unit)
+        runCurrent()
+        assertTrue(fileOf("b", "7").exists())
     }
 
     @Test
