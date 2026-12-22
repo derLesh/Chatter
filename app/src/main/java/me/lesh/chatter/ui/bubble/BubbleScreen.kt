@@ -178,7 +178,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     buildStripe = settings.buildStripe,
                     alwaysCountCharacters = settings.alwaysCountCharacters,
                     sendLater = sendLater(vm),
-                    replyPictureUrl = replyPictureUrl(vm),
+                    replyPictureUrl = replyPictureUrl(vm, vm.replyTo),
                     suggestionsOverChat = true,
                 )
             }

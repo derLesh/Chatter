@@ -72,6 +72,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.ai.ModelState
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.channels.ChannelInfo
+import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRestriction
 import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.chat.RoomState
@@ -623,7 +624,7 @@ private fun ChatInput(
         buildStripe = settings.buildStripe,
         alwaysCountCharacters = settings.alwaysCountCharacters,
         sendLater = sendLater(vm),
-        replyPictureUrl = replyPictureUrl(vm),
+        replyPictureUrl = replyPictureUrl(vm, vm.replyTo),
         onCoveredHeight = onCoveredHeight,
         suggestionsOverChat = true,
         onPickPicture = pictures.pick,
@@ -708,10 +709,10 @@ internal fun takePhoto(vm: MainViewModel): (() -> Unit)? {
     }
 }
 
-/** The profile picture of the person the input answers, asked for once a reply starts. */
+/** The profile picture of the person [replyTo] is from, asked for once a reply starts. */
 @Composable
-internal fun replyPictureUrl(vm: MainViewModel): String? {
-    val login = vm.replyTo?.login?.lowercase() ?: return null
+internal fun replyPictureUrl(vm: MainViewModel, replyTo: ChatItem?): String? {
+    val login = replyTo?.login?.lowercase() ?: return null
     val pictures by vm.userPictures.collectAsStateWithLifecycle()
     LaunchedEffect(login) { vm.requestPictures(listOf(login)) }
     return pictures[login]

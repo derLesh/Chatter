@@ -30,7 +30,7 @@ import java.io.File
 class InputSuggestionsTest {
     private val scope = TestScope()
     private val composer = Composer(scope, NoSending).apply { show("room", listOf("room")) }
-    private val picture = PictureSender(scope, NoSending) {}
+    private val picture = PictureSender(scope, NoSending) { _, _ -> }
     private val bots = object : BotLists {
         override suspend fun inChannel(bot: Bot, login: String) = error("No bots enabled")
         override suspend fun everywhere(bot: Bot) = error("No bots enabled")
@@ -99,7 +99,7 @@ class InputSuggestionsTest {
         override val account = "me"
         override fun slowSeconds(channel: String) = 0
         override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = error("Unexpected send")
-        override suspend fun send(channel: String, text: String, account: String?) = error("Unexpected send")
+        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?) = error("Unexpected send")
         override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit) = error("Unexpected upload")
         override suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget) = Unit
         override suspend fun report(result: SendResult) = Unit

@@ -260,11 +260,12 @@ fun SendPictureScreen(vm: MainViewModel) {
                             onValueChange = vm.autocomplete::onPictureTextChange,
                             // Offline the picture would be uploaded for a message that cannot go out.
                             enabled = sender.canSend && connection == ConnectionState.Connected,
-                            replyTo = null,
+                            replyTo = sender.replyTo,
+                            replyPictureUrl = replyPictureUrl(vm, sender.replyTo),
                             suggestions = sender.suggestions,
                             imageLoader = emoteLoader,
                             onSuggestion = vm.autocomplete::applyPictureSuggestion,
-                            onCancelReply = null,
+                            onCancelReply = if (sender.isBusy) null else vm::cancelPictureReply,
                             emotePicker = { modifier, settled ->
                                 ChannelEmotePicker(
                                     vm.pickerEmotes,

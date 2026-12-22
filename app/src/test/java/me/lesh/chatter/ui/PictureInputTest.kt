@@ -1,12 +1,13 @@
 package me.lesh.chatter.ui
 
 import android.net.Uri
-import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.R
+import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.upload.Picture
 import me.lesh.chatter.upload.PictureFiles
 import me.lesh.chatter.upload.PictureTooLargeException
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PictureInputTest {
@@ -21,16 +23,18 @@ class PictureInputTest {
     private val photo = File("camera.jpg")
     private val discarded = mutableListOf<File>()
     private val opened = mutableListOf<Pair<List<Picture>, String?>>()
+    private val answered = mutableListOf<ChatItem?>()
     private val added = mutableListOf<List<Picture>>()
     private val toldOnScreen = mutableListOf<Int>()
     private var sendScreenOpen = false
     private var room = PictureSender.MAX_PICTURES
     private val messages = mutableListOf<Int>()
     private var tooLarge = false
+    private val question = ChatItem(id = "q1", channel = "first", kind = MessageKind.Chat, timestamp = 0, text = "who is winning?")
     private val files = object : PictureFiles {
         override fun photoTarget() = photo
         override fun discardPhoto(photo: File) { discarded += photo }
-        override suspend fun copy(uri: Uri, removeInfo: Boolean): Picture = error("Unexpected picker")
+        override suspend fun copy(uri: Uri, removeInfo: Boolean): Picture = Picture(photo, "image/jpeg")
         override suspend fun copyPhoto(photo: File, removeInfo: Boolean): Picture {
             assertTrue(removeInfo)
             if (tooLarge) throw PictureTooLargeException()
@@ -39,7 +43,10 @@ class PictureInputTest {
     }
     private val input = PictureInput(
         scope, files,
-        open = { pictures, channel, _ -> opened += pictures to channel },
+        open = { pictures, channel, _, replyTo ->
+            opened += pictures to channel
+            answered += replyTo
+        },
         openSession = { 7.takeIf { sendScreenOpen } },
         add = { pictures, session ->
             assertEquals(7, session)
@@ -49,6 +56,7 @@ class PictureInputTest {
         tellOnScreen = { toldOnScreen += it.text },
         channels = MutableStateFlow(listOf("first", "second")),
         sendChannel = { "gone" },
+        replyTo = { question },
         removeInfo = { true },
         defaultUploader = { null },
         tell = { messages += it.text },
@@ -69,6 +77,14 @@ class PictureInputTest {
         assertTrue(input.opened.value)
         input.acknowledgeOpen()
         assertFalse(input.opened.value)
+    }
+
+    @Test fun onlyAPictureTakenInTheInputAnswersItsReply() {
+        input.openPhoto(photo, taken = true)
+        scope.runCurrent()
+        input.openShared(listOf(Uri.EMPTY))
+        scope.runCurrent()
+        assertEquals(listOf(question, null), answered)
     }
 
     @Test fun failedCopyReportsTheReasonWithoutOpeningTheSendScreen() {

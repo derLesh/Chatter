@@ -16,6 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.R
+import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.SavedReply
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.net.AppJson
@@ -25,8 +27,8 @@ import me.lesh.chatter.upload.Deletion
 import me.lesh.chatter.upload.NoLinkException
 import me.lesh.chatter.upload.Picture
 import me.lesh.chatter.upload.PictureTooLargeException
-import me.lesh.chatter.upload.UploadedPicture
 import me.lesh.chatter.upload.UploadTarget
+import me.lesh.chatter.upload.UploadedPicture
 import java.io.File
 
 /** What the send screen needs from the app: the upload site, the list of uploads and the chat. */
@@ -40,7 +42,7 @@ internal interface PictureOutbox {
     val account: String?
 
     /** Sends as [account] or not at all, even if another account is active by then. */
-    suspend fun send(channel: String, text: String, account: String?): SendResult
+    suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?): SendResult
 
     /** Tells the user why a message did not go out. */
     suspend fun report(result: SendResult)
@@ -77,12 +79,13 @@ internal data class SendingPicture(val picture: Picture, val uploaded: UploadedP
  * not show the pictures in chat. A picture's [UploadedPicture] is kept once it is there, so trying
  * again after a failure never uploads the same picture twice.
  *
- * [onSent] gets the channel once the chat took the message; the screen then closes.
+ * [onSent] gets the channel and the answered message once the chat took the message; the screen
+ * then closes.
  */
 internal class PictureSender(
     private val scope: CoroutineScope,
     private val outbox: PictureOutbox,
-    private val onSent: (String) -> Unit,
+    private val onSent: (channel: String, replyTo: ChatItem?) -> Unit,
 ) {
     var pictures by mutableStateOf<List<SendingPicture>>(emptyList())
         private set
@@ -113,6 +116,9 @@ internal class PictureSender(
     var suggestions by mutableStateOf<List<Suggestion>>(emptyList())
     var channel by mutableStateOf<String?>(null)
         private set
+    /** The message in [channel] the pictures answer. */
+    var replyTo by mutableStateOf<ChatItem?>(null)
+        private set
     /** Where the pictures go; null only while the site of a restored picture is looked up. */
     var uploader by mutableStateOf<UploadTarget?>(null)
         private set
@@ -142,10 +148,11 @@ internal class PictureSender(
         }
 
     /** Starts over with [pictures]; pictures already open are let go. */
-    fun open(pictures: List<Picture>, channel: String?, uploader: UploadTarget?) {
+    fun open(pictures: List<Picture>, channel: String?, uploader: UploadTarget?, replyTo: ChatItem? = null) {
         close()
         this.pictures = keepWhatFits(pictures).map(::SendingPicture)
         this.channel = channel
+        this.replyTo = replyTo?.takeIf { it.channel == channel }
         this.uploader = uploader
     }
 
@@ -198,7 +205,14 @@ internal class PictureSender(
     }
 
     fun selectChannel(login: String) {
-        if (!isBusy) channel = login
+        if (isBusy) return
+        channel = login
+        // Twitch takes an answer only in the channel of the message it answers.
+        if (replyTo?.channel != login) replyTo = null
+    }
+
+    fun cancelReply() {
+        if (!isBusy) replyTo = null
     }
 
     /** Another site for these pictures only; not once all of them are uploaded. */
@@ -212,6 +226,7 @@ internal class PictureSender(
     fun send() {
         if (!canSend) return
         val channel = channel ?: return
+        val replyTo = replyTo
         val target = uploader
         // Bound at the tap: an upload takes a while, and the links must not go out as an account
         // switched to meanwhile, by the user or because a login ran out.
@@ -226,12 +241,12 @@ internal class PictureSender(
                 return@launch
             }
             step = PictureStep.Sending
-            val result = outbox.send(channel, message, account)
+            val result = outbox.send(channel, message, replyTo, account)
             if (result == SendResult.Ok) {
                 // Cleared first, so closing does not cancel this very send.
                 job = null
                 close()
-                onSent(channel)
+                onSent(channel, replyTo)
             } else {
                 step = PictureStep.NotSent
                 outbox.report(result)
@@ -303,6 +318,7 @@ internal class PictureSender(
         text = TextFieldValue("")
         suggestions = emptyList()
         channel = null
+        replyTo = null
         step = PictureStep.Ready
     }
 
@@ -310,7 +326,7 @@ internal class PictureSender(
     fun save(): String? {
         if (!isOpen) return null
         val saved = pictures.map { SavedPicture(it.picture.file.path, it.picture.type, it.uploaded?.link, it.uploaded?.deletion) }
-        return AppJson.encodeToString(SavedPictures(saved, shown, text.text, channel, uploader?.id))
+        return AppJson.encodeToString(SavedPictures(saved, shown, text.text, channel, uploader?.id, replyTo?.let(SavedReply::of)))
     }
 
     /**
@@ -328,6 +344,7 @@ internal class PictureSender(
         shown = restored.shown.coerceIn(pictures.indices)
         text = TextFieldValue(restored.text, TextRange(restored.text.length))
         channel = restored.channel
+        replyTo = restored.reply?.toItem()
         step = if (allOnline) PictureStep.NotSent else PictureStep.Ready
         scope.launch {
             val found = site(restored.uploader)
@@ -354,6 +371,7 @@ internal class SavedPictures(
     val text: String,
     val channel: String?,
     val uploader: String?,
+    val reply: SavedReply? = null,
 )
 
 @Serializable

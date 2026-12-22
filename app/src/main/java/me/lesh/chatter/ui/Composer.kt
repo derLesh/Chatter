@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.Refusal
@@ -16,9 +19,6 @@ import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.SlowWait
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.ui.chat.PlannedTime
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import java.util.UUID
 
 /** What a [Composer] needs from the chat to send. */
@@ -208,6 +208,12 @@ internal class Composer(
         replyTo = null
     }
 
+    /** Stops answering [item], here or in the draft of a page not on screen; what was typed stays. */
+    fun dropReply(item: ChatItem) {
+        if (replyTo?.id == item.id) replyTo = null
+        drafts.filterValues { it.replyTo?.id == item.id }.forEach { (page, draft) -> keepDraft(page, draft.copy(replyTo = null)) }
+    }
+
     fun send() {
         // A message written for later only goes out through planning, even if a tap raced the page
         // that carries the time onto the screen.
@@ -255,10 +261,13 @@ internal class Composer(
             replyTo = remaining.replyTo
             onInputReplaced()
         } else {
-            val remaining = drafts[page]?.afterSending(submitted) ?: return
-            if (remaining.isEmpty) drafts.remove(page) else drafts[page] = remaining
-            draftPages = drafts.keys.toSet()
+            keepDraft(page, drafts[page]?.afterSending(submitted) ?: return)
         }
+    }
+
+    private fun keepDraft(page: String, draft: Draft) {
+        if (draft.isEmpty) drafts.remove(page) else drafts[page] = draft
+        draftPages = drafts.keys.toSet()
     }
 
     /**

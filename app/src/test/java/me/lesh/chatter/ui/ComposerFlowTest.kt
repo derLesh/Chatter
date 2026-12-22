@@ -2,16 +2,16 @@ package me.lesh.chatter.ui
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Refusal
 import me.lesh.chatter.chat.ReplyInfo
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.ui.chat.PlannedTime
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -38,8 +38,14 @@ class ComposerFlowTest {
         val answer = message("a1", XQC, "helper", "@asker nobody", ReplyInfo("q1", "asker", "Asker", "who is winning?"))
 
         private fun message(id: String, channel: String, login: String, text: String, reply: ReplyInfo? = null) = ChatItem(
-            id = id, channel = channel, kind = MessageKind.Chat, timestamp = 0,
-            login = login, displayName = login, text = text, reply = reply,
+            id = id,
+            channel = channel,
+            kind = MessageKind.Chat,
+            timestamp = 0,
+            login = login,
+            displayName = login,
+            text = text,
+            reply = reply,
         )
     }
 
@@ -162,6 +168,24 @@ class ComposerFlowTest {
         assertNull(composer.replyTo)
         assertEquals("who is there", composer.input.text)
         assertNull(send().replyTo)
+    }
+
+    /** The picture screen sent the answer while the chat stood on another page. */
+    @Test
+    fun aReplySentWithAPictureIsDroppedOnAnyPageAndTheTextStays() {
+        showBoth()
+        composer.startReply(Fixture.question)
+        type("still here")
+        showChannel(Fixture.FORSEN)
+        composer.startReply(Fixture.joke)
+        composer.dropReply(Fixture.question)
+        assertEquals("j1", composer.replyTo?.id)
+
+        composer.dropReply(Fixture.joke)
+        assertNull(composer.replyTo)
+        showBoth()
+        assertNull(composer.replyTo)
+        assertEquals("still here", composer.input.text)
     }
 
     @Test

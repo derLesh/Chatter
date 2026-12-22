@@ -355,14 +355,17 @@ class MainViewModel(
 
             override val account: String? get() = c.auth.account?.userId
 
-            override suspend fun send(channel: String, text: String, account: String?) =
-                c.chat.send(channel, text, replyTo = null, account = account)
+            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?) =
+                c.chat.send(channel, text, replyTo, account = account)
 
             override suspend fun report(result: SendResult) = reportSendResult(result)
 
             override fun discard(picture: Picture) = c.imageUploader.discard(picture)
         },
-        onSent = { requestedChannel.value = it },
+        onSent = { channel, replyTo ->
+            replyTo?.let(composer::dropReply)
+            requestedChannel.value = channel
+        },
     )
 
     internal val pictureInput = PictureInput(
@@ -375,6 +378,7 @@ class MainViewModel(
         tellOnScreen = picture::tell,
         channels = channels,
         sendChannel = { composer.sendChannel },
+        replyTo = { composer.replyTo },
         removeInfo = { settings.value.removePictureInfo },
         defaultUploader = { uploaderOrDefault(null) },
         tell = { _messages.send(it) },
@@ -855,6 +859,12 @@ class MainViewModel(
     }
 
     fun cancelReply() = composer.cancelReply()
+
+    /** Cancels the reply on the send screen and in the chat's input, which it came from. */
+    fun cancelPictureReply() {
+        picture.replyTo?.let(composer::dropReply)
+        picture.cancelReply()
+    }
 
     /** Changes with every follow and every reply in a followed thread; read through [isFollowingThread]. */
     val followedThreads = c.chat.threads.followed

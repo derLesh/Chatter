@@ -1,13 +1,13 @@
 package me.lesh.chatter.ui
 
 import android.net.Uri
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
+import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.upload.Picture
@@ -15,12 +15,13 @@ import me.lesh.chatter.upload.PictureFiles
 import me.lesh.chatter.upload.PictureTooLargeException
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.util.runCatchingCancellable
+import java.io.File
 
 /** Hands a private copy from the camera, picker or share sheet to the send screen. */
 internal class PictureInput(
     private val scope: CoroutineScope,
     private val files: PictureFiles,
-    private val open: (List<Picture>, String?, UploadTarget?) -> Unit,
+    private val open: (List<Picture>, channel: String?, UploadTarget?, replyTo: ChatItem?) -> Unit,
     /** The [PictureSender.session] of the pictures open on the send screen; null while it is closed. */
     private val openSession: () -> Int?,
     private val add: (List<Picture>, session: Int) -> Unit,
@@ -29,14 +30,15 @@ internal class PictureInput(
     private val tellOnScreen: (UiMessage) -> Unit,
     private val channels: StateFlow<List<String>>,
     private val sendChannel: () -> String?,
+    private val replyTo: () -> ChatItem?,
     private val removeInfo: () -> Boolean,
     private val defaultUploader: suspend () -> UploadTarget?,
     private val tell: suspend (UiMessage) -> Unit,
 ) {
     /**
      * Opens the send screen with the [uris] shared from another app, which start over even when
-     * pictures are open. The pictures are copied first: the right to read a shared one ends with
-     * the activity that got it.
+     * pictures are open, and without the reply started in the input. The pictures are copied first:
+     * the right to read a shared one ends with the activity that got it.
      */
     fun openShared(uris: List<Uri>) {
         AppLog.d("Upload", "${uris.size} pictures came in")
@@ -102,7 +104,11 @@ internal class PictureInput(
             if (copied.isNotEmpty()) {
                 // A share that started over or a close during the copy changes the session, and
                 // the pictures copied for the old one are let go.
-                if (session != null) add(copied, session) else open(copied, pictureChannel(), defaultUploader())
+                if (session != null) {
+                    add(copied, session)
+                } else {
+                    open(copied, pictureChannel(), defaultUploader(), if (startOver) null else replyTo())
+                }
                 _opened.value = true
             }
             val notice = when {

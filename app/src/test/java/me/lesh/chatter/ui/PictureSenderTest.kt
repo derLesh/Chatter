@@ -8,16 +8,18 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.Decrypted
+import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.upload.CustomUploader
 import me.lesh.chatter.upload.Deletion
 import me.lesh.chatter.upload.Picture
-import me.lesh.chatter.upload.UploadedPicture
 import me.lesh.chatter.upload.PresetUploader
 import me.lesh.chatter.upload.UploadHost
 import me.lesh.chatter.upload.UploadTarget
+import me.lesh.chatter.upload.UploadedPicture
 import me.lesh.chatter.upload.UploaderSetup
 import me.lesh.chatter.upload.UploaderStore
 import org.junit.Assert.assertEquals
@@ -42,6 +44,7 @@ class PictureSenderTest {
         val reported = mutableListOf<SendResult>()
         val discarded = mutableListOf<Picture>()
         val sentAs = mutableListOf<String?>()
+        val answered = mutableListOf<String?>()
         override var account: String? = "me"
 
         override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit): UploadedPicture =
@@ -51,8 +54,9 @@ class PictureSenderTest {
             remembered += uploaded
         }
 
-        override suspend fun send(channel: String, text: String, account: String?): SendResult {
+        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?): SendResult {
             sentAs += account
+            answered += replyTo?.id
             return CompletableDeferred<SendResult>().also { sends.addLast("$channel: $text" to it) }.await()
         }
 
@@ -71,7 +75,20 @@ class PictureSenderTest {
     private val scope = TestScope()
     private val outbox = ControlledOutbox()
     private val sentTo = mutableListOf<String>()
-    private val sender = PictureSender(scope, outbox) { sentTo += it }
+    private val answersSent = mutableListOf<String?>()
+    private val sender = PictureSender(scope, outbox) { channel, replyTo ->
+        sentTo += channel
+        answersSent += replyTo?.id
+    }
+    private val question = ChatItem(
+        id = "q1",
+        channel = "forsen",
+        kind = MessageKind.Chat,
+        timestamp = 0,
+        login = "asker",
+        displayName = "Asker",
+        text = "who is winning?",
+    )
 
     private fun openAndType(text: String = "look at this") {
         sender.open(listOf(picture), "forsen", kappa)
@@ -107,6 +124,47 @@ class PictureSenderTest {
         outbox.uploads.removeFirst().complete(online)
         scope.runCurrent()
         assertEquals("forsen: https://kappalol.com/AbCdE", outbox.sends.removeFirst().first)
+    }
+
+    @Test
+    fun aPictureGoesOutAsTheReplyItWasPickedFor() {
+        sender.open(listOf(picture), "forsen", kappa, question)
+        sender.send()
+        // On its way already, so it stays the answer it was sent as.
+        sender.cancelReply()
+        assertEquals(question, sender.replyTo)
+        scope.runCurrent()
+        outbox.uploads.removeFirst().complete(online)
+        scope.runCurrent()
+        assertEquals(listOf<String?>("q1"), outbox.answered)
+
+        outbox.sends.removeFirst().second.complete(SendResult.Ok)
+        scope.runCurrent()
+        assertEquals(listOf<String?>("q1"), answersSent)
+        assertNull(sender.replyTo)
+    }
+
+    @Test
+    fun aReplyStaysInTheChannelOfItsMessage() {
+        sender.open(listOf(picture), "forsen", kappa, question)
+        sender.selectChannel("forsen")
+        assertEquals(question, sender.replyTo)
+        sender.selectChannel("xqc")
+        assertNull(sender.replyTo)
+
+        sender.open(listOf(picture), "xqc", kappa, question)
+        assertNull(sender.replyTo)
+    }
+
+    @Test
+    fun aCanceledReplySendsThePictureAsAMessageOfItsOwn() {
+        sender.open(listOf(picture), "forsen", kappa, question)
+        sender.cancelReply()
+        sender.send()
+        scope.runCurrent()
+        outbox.uploads.removeFirst().complete(online)
+        scope.runCurrent()
+        assertEquals(listOf<String?>(null), outbox.answered)
     }
 
     @Test
@@ -212,16 +270,17 @@ class PictureSenderTest {
     @Test
     fun anOpenPictureComesBackAfterTheAppWasEnded() {
         val file = File.createTempFile("picture", ".png").apply { deleteOnExit() }
-        sender.open(listOf(Picture(file, "image/png")), "xqc", catbox)
+        sender.open(listOf(Picture(file, "image/png")), "xqc", catbox, question.copy(channel = "xqc"))
         sender.text = TextFieldValue("hi")
         val saved = sender.save()
 
-        val again = PictureSender(scope, ControlledOutbox()) {}
+        val again = PictureSender(scope, ControlledOutbox()) { _, _ -> }
         again.restore(saved!!) { id -> catbox.takeIf { it.id == id } }
         scope.runCurrent()
         assertEquals(file, again.pictures.single().picture.file)
         assertEquals("hi", again.text.text)
         assertEquals("xqc", again.channel)
+        assertEquals("q1", again.replyTo?.id)
         assertEquals(catbox, again.uploader)
         assertNull(again.pictures.single().uploaded)
     }
@@ -269,10 +328,13 @@ class PictureSenderTest {
         val sites = File.createTempFile("uploaders", ".json").apply { deleteOnExit() }
         sites.writeText(AppJson.encodeToString(stored))
         val store = UploaderStore(
-            sites, scope, io = StandardTestDispatcher(scope.testScheduler),
-            encrypt = { it }, decrypt = { Decrypted.Plain(it) },
+            sites,
+            scope,
+            io = StandardTestDispatcher(scope.testScheduler),
+            encrypt = { it },
+            decrypt = { Decrypted.Plain(it) },
         )
-        return PictureSender(scope, outbox) {}.apply {
+        return PictureSender(scope, outbox) { _, _ -> }.apply {
             restore(AppJson.encodeToString(SavedPictures(listOf(SavedPicture(file.path, "image/png", link)), 0, "hi", "xqc", site))) {
                 store.stored().targetOrDefault(it, default)
             }
@@ -415,7 +477,7 @@ class PictureSenderTest {
                 return outbox.upload(picture, target, onProgress)
             }
         }
-        val sender = PictureSender(scope, slow) {}
+        val sender = PictureSender(scope, slow) { _, _ -> }
         sender.open(listOf(picture), "forsen", kappa)
         sender.send()
         scope.runCurrent()
@@ -465,7 +527,7 @@ class PictureSenderTest {
         sender.show(1)
         val saved = sender.save()
 
-        val again = PictureSender(scope, ControlledOutbox()) {}
+        val again = PictureSender(scope, ControlledOutbox()) { _, _ -> }
         again.restore(saved!!) { catbox }
         scope.runCurrent()
         assertEquals(files, again.pictures.map { it.picture.file })
