@@ -1,0 +1,1 @@
+patch: Never block or unblock someone as another account after switching

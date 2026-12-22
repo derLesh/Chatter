@@ -74,7 +74,7 @@ class InboxViewModelTest {
         stillImages = { error("Nothing is drawn") },
         draw = { emptyList() },
         knownChatters = { emptyList() },
-        person = PersonActions(backgroundScope, { emptyList() }, { _, _ -> true }, { _, _ -> true }, { _, _ -> true }, tell = {}),
+        person = PersonActions(backgroundScope, { emptyList() }, { null }, { _, _, _ -> true }, { _, _ -> true }, { _, _ -> true }, tell = {}),
         lastingScope = backgroundScope,
     )
 

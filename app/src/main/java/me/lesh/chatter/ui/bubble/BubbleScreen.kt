@@ -49,6 +49,7 @@ import me.lesh.chatter.ui.chat.EmoteCardSheet
 import me.lesh.chatter.ui.chat.EmoteTap
 import me.lesh.chatter.ui.chat.InputBar
 import me.lesh.chatter.ui.chat.LocalLinkTabShowing
+import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.pill.PillTone
@@ -159,7 +160,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     onSuggestion = vm.autocomplete::applySuggestion,
                     onCancelReply = vm::cancelReply,
                     emotePicker = { modifier, settled ->
-                        ChannelEmotePicker(vm.pickerEmotes, channel, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
+                        ChannelEmotePicker(vm.pickerEmotes, channel, loader, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
                     },
                     onSend = vm::send,
                     recentlySent = vm::recentlySent,
@@ -195,7 +196,14 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     imageLoader = loader,
                     // No user card: a bubble is too small for the sheet, and answering is what one
                     // does there.
-                    onGesture = { item, _ -> vm.startReply(item) },
+                    onGesture = { item, gesture ->
+                        when (gesture) {
+                            MessageGesture.Allow, MessageGesture.Deny ->
+                                vm.resolveHeld(item, allow = gesture == MessageGesture.Allow)
+                            MessageGesture.Tap, MessageGesture.NameTap, MessageGesture.Hold, MessageGesture.Thread ->
+                                vm.startReply(item)
+                        }
+                    },
                     modifier = Modifier.fillMaxSize(),
                     smoothScrolling = settings.smoothScrolling && !powerSave,
                     onEmoteClick = { emoteCard = it },

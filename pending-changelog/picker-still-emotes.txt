@@ -1,0 +1,1 @@
+patch: Keep emotes still in the emote picker too when animations are off or Battery saver or Save data is on

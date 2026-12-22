@@ -1,0 +1,1 @@
+patch: Allow or deny messages AutoMod holds from a chat bubble too

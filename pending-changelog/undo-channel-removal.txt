@@ -1,0 +1,1 @@
+patch: Load recent messages properly when you undo removing a channel that was still loading

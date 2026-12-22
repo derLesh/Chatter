@@ -30,7 +30,8 @@ class FiltersViewModelTest {
         person = PersonActions(
             scope = backgroundScope,
             usersByLogin = { emptyList() },
-            changeBlock = { _, _ -> true },
+            asActiveAccount = { null },
+            changeBlock = { _, _, _ -> true },
             keepNickname = { _, _ -> true },
             keepNote = { _, _ -> true },
             tell = {},

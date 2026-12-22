@@ -1,0 +1,1 @@
+patch: Use less battery while the emote picker is open, by animating only the emotes in sight

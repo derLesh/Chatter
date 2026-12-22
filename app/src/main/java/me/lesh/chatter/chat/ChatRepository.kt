@@ -9,7 +9,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -159,7 +158,11 @@ class ChatRepository(
     private val channelChanges = ChannelChanges { ch -> channelRepo.info.value[ch].let { it?.title.orEmpty() to it?.game.orEmpty() } }
 
     // --- state touched only on `worker` ---
-    private val loadedChannels = HashSet<String>()
+    /**
+     * The first load of each open channel, running or done. Cancelled when the channel goes, so a
+     * load it gets on coming back is not disturbed by what the old one still waits for.
+     */
+    private val firstLoads = HashMap<String, Job>()
     /** Whether the chat was connected since the start or the last [reset]; the next connection is then a reconnect. */
     private var wasConnected = false
     private var joinedChannels: List<String> = emptyList()
@@ -683,7 +686,9 @@ class ChatRepository(
         modLog.clear()
         ownHolds.clear()
         channelChanges.clear()
-        loadedChannels.clear()
+        firstLoads.values.forEach { it.cancel() }
+        firstLoads.clear()
+        _historyLoading.value = emptySet()
         held.clear()
         historyMissing.clear()
         listLoads.clear()
@@ -744,8 +749,9 @@ class ChatRepository(
             modActivity.forget(ch)
             unbanRequests.forget(ch)
             channelChanges.forget(ch)
-            loadedChannels.remove(ch)
+            firstLoads.remove(ch)?.cancel()
             held.remove(ch)
+            _historyLoading.update { it - ch }
             missed.forget(ch)
             historyMissing.remove(ch)
             _unreadMentions.update { it - ch }
@@ -761,14 +767,23 @@ class ChatRepository(
             // Version changes resync 7TV after the room and its subscriptions have been removed.
             emotes.removeChannel(id)
         }
-        val toLoad = added.filter { loadedChannels.add(it) }
-        // Only channels that load: loading is what lets them go again.
-        toLoad.forEach { held[it] = ArrayList() }
+        val toLoad = added.filter { it !in firstLoads }
+        toLoad.forEach { ch ->
+            // Only channels that load: loading is what lets them go again.
+            held[ch] = ArrayList()
+            // Before the load, so the user does not look at an empty screen while the ids and emotes load.
+            announceHistory(ch)
+            // [startLoads] starts it; it is known here already, so a channel removed before that never loads.
+            firstLoads[ch] = scope.launch(start = CoroutineStart.LAZY) { loadChannelData(ch) }
+        }
         added.forEach { ch ->
             irc.join(ch)
             buffers.open(ch)
         }
-        if (toLoad.isNotEmpty()) scope.launch { loadChannels(toLoad) }
+        if (toLoad.isNotEmpty()) {
+            val loads = toLoad.associateWith(firstLoads::getValue)
+            scope.launch { startLoads(loads) }
+        }
     }
 
     /**
@@ -776,25 +791,16 @@ class ChatRepository(
      * only runs once five to the same host are done, so the channel on screen would otherwise wait
      * behind all the others.
      */
-    private suspend fun loadChannels(channels: List<String>) {
-        // First, so the user does not look at an empty screen while the ids and emotes load.
-        channels.forEach { announceHistory(it) }
-        try {
-            // The ids of the last start, read alongside the login: waiting for them is quicker than
-            // asking Twitch, and without a login waiting for each ROOMSTATE.
-            channelRepo.loadCache()
-            val unknown = channels.filter { rooms.id(it) == null && channelRepo.idOf(it) == null }
-            val found = if (unknown.isEmpty()) emptyMap() else channelRepo.refreshUsers(unknown)
-            coroutineScope {
-                channels.groupBy(::priority).toSortedMap().values.forEach { group ->
-                    val loads = group.map { launch { loadChannelData(it, found[it]) } }
-                    // Only a head start: a history service that does not answer would hold up the rest.
-                    withTimeoutOrNull(HEAD_START_MS) { loads.joinAll() }
-                }
-            }
-        } finally {
-            // A channel whose load never reached its history must not keep the pill up.
-            _historyLoading.update { it - channels.toSet() }
+    private suspend fun startLoads(loads: Map<String, Job>) {
+        // The ids of the last start, read alongside the login: waiting for them is quicker than
+        // asking Twitch, and without a login waiting for each ROOMSTATE.
+        channelRepo.loadCache()
+        val unknown = loads.keys.filter { rooms.id(it) == null && channelRepo.idOf(it) == null }
+        if (unknown.isNotEmpty()) channelRepo.refreshUsers(unknown)
+        loads.keys.groupBy(::priority).toSortedMap().values.forEach { group ->
+            val started = group.map(loads::getValue).onEach { it.start() }
+            // Only a head start: a history service that does not answer would hold up the rest.
+            withTimeoutOrNull(HEAD_START_MS) { started.joinAll() }
         }
     }
 
@@ -804,12 +810,12 @@ class ChatRepository(
      * does not refuse, it times out, which once meant twenty seconds of empty channel. Emotes that
      * arrive later are put into the messages afterwards.
      */
-    private suspend fun loadChannelData(channel: String, foundId: String?) {
+    private suspend fun loadChannelData(channel: String) {
         try {
             if (channel !in channelRepo.channels.value) return
             // Without a login Twitch's API tells no ids, so a channel new to the app waits for its
             // ROOMSTATE; without the id its history would come before its emotes.
-            val id = rooms.id(channel) ?: channelRepo.idOf(channel) ?: foundId
+            val id = rooms.id(channel) ?: channelRepo.idOf(channel)
                 ?: withTimeoutOrNull(ROOM_ID_WAIT_MS) { rooms.states.first { channel in it } }?.let { rooms.id(channel) }
             coroutineScope {
                 val history = if (settings.value.loadHistory) async { requestHistory(channel) } else null
@@ -821,8 +827,11 @@ class ChatRepository(
                 history?.await()?.let { withContext(worker) { mergeHistory(channel, it, missedOnly = false) } }
             }
         } finally {
-            withContext(NonCancellable + worker) { release(channel) }
-            _historyLoading.update { it - channel }
+            // Does not run in a cancelled load: the channel is gone, or loading again by now.
+            withContext(worker) {
+                release(channel)
+                _historyLoading.update { it - channel }
+            }
         }
     }
 

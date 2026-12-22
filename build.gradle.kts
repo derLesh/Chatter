@@ -24,6 +24,10 @@ plugins {
 //   ./gradlew changelogStatus   what is pending, and which version it would release
 //   ./gradlew checkChangelog    are the pending entries well formed?
 //   ./gradlew releaseVersion    bump the version, write the changelog, clear pending-changelog/
+//
+// What reads these files is lazy and used only by those tasks. Gradle's configuration cache is
+// thrown away when a file read while configuring changes, and nearly every pull request adds an
+// entry here: CI could never reuse it.
 
 /** How far an entry moves the version. Smallest first, so the largest pending one wins. */
 enum class Level { PATCH, MINOR, MAJOR }
@@ -39,12 +43,14 @@ val changelogMd = layout.projectDirectory.file("CHANGELOG.md").asFile
  * Every pending line with its file. Blank lines are dropped like the plugin drops them, so a
  * trailing empty line is harmless.
  */
-val pendingLines: List<Pair<String, String>> = pendingDirFile.listFiles()
-    .orEmpty()
-    .filter { it.isFile && it.name !in notEntries }
-    .sortedBy { it.name }
-    .flatMap { file -> file.readLines().map { file.name to it } }
-    .filter { (_, line) -> line.isNotBlank() }
+val pendingLines: List<Pair<String, String>> by lazy {
+    pendingDirFile.listFiles()
+        .orEmpty()
+        .filter { it.isFile && it.name !in notEntries }
+        .sortedBy { it.name }
+        .flatMap { file -> file.readLines().map { file.name to it } }
+        .filter { (_, line) -> line.isNotBlank() }
+}
 
 fun levelOf(line: String): Level? = Level.entries.firstOrNull { line.startsWith("${it.name.lowercase()}: ") }
 
@@ -56,43 +62,55 @@ val highlightPrefix = "highlight: "
 
 fun isHighlight(line: String): Boolean = line.startsWith(highlightPrefix)
 
-val pendingHighlights: List<String> = pendingLines
-    .filter { (_, line) -> isHighlight(line) }
-    .map { (_, line) -> line.removePrefix(highlightPrefix) }
+val pendingHighlights: List<String> by lazy {
+    pendingLines
+        .filter { (_, line) -> isHighlight(line) }
+        .map { (_, line) -> line.removePrefix(highlightPrefix) }
+}
 
 /**
  * Pending entries with a valid level. Invalid ones are left to checkChangelog, which explains them;
  * a typo in an entry must not break every build.
  */
-val pendingEntries: List<Pair<Level, String>> = pendingLines.mapNotNull { (_, line) ->
-    levelOf(line)?.let { it to line }
+val pendingEntries: List<Pair<Level, String>> by lazy {
+    pendingLines.mapNotNull { (_, line) -> levelOf(line)?.let { it to line } }
 }
 
 /** Lines checkChangelog will reject, so changelogStatus can point them out. */
-val malformedEntries: List<String> = pendingLines
-    .filter { (_, line) -> levelOf(line) == null && !isHighlight(line) }
-    .map { (file, line) -> "  ?      $line  [$file]" }
+val malformedEntries: List<String> by lazy {
+    pendingLines
+        .filter { (_, line) -> levelOf(line) == null && !isHighlight(line) }
+        .map { (file, line) -> "  ?      $line  [$file]" }
+}
 
-val released = Properties().apply { versionFile.inputStream().use { load(it) } }
-val releasedVersion: String = requireNotNull(released.getProperty("version")) { "version.properties has no version" }
-val releasedCode: Int = requireNotNull(released.getProperty("versionCode")) { "version.properties has no versionCode" }.toInt()
+val released by lazy { Properties().apply { versionFile.inputStream().use { load(it) } } }
+val releasedVersion: String by lazy {
+    requireNotNull(released.getProperty("version")) { "version.properties has no version" }
+}
+val releasedCode: Int by lazy {
+    requireNotNull(released.getProperty("versionCode")) { "version.properties has no versionCode" }.toInt()
+}
 
 /** The version the pending entries lead to, or the current one if nothing is pending. */
-val nextVersion: String = pendingEntries.maxOfOrNull { it.first }?.let { level ->
-    val parts = releasedVersion.split('.').mapNotNull { it.toIntOrNull() }
-    require(parts.size == 3) { "version.properties: \"$releasedVersion\" is not a major.minor.patch version" }
-    val (major, minor, patch) = parts
-    when (level) {
-        Level.MAJOR -> "${major + 1}.0.0"
-        Level.MINOR -> "$major.${minor + 1}.0"
-        Level.PATCH -> "$major.$minor.${patch + 1}"
-    }
-} ?: releasedVersion
+val nextVersion: String by lazy {
+    pendingEntries.maxOfOrNull { it.first }?.let { level ->
+        val parts = releasedVersion.split('.').mapNotNull { it.toIntOrNull() }
+        require(parts.size == 3) { "version.properties: \"$releasedVersion\" is not a major.minor.patch version" }
+        val (major, minor, patch) = parts
+        when (level) {
+            Level.MAJOR -> "${major + 1}.0.0"
+            Level.MINOR -> "$major.${minor + 1}.0"
+            Level.PATCH -> "$major.$minor.${patch + 1}"
+        }
+    } ?: releasedVersion
+}
 
 /** Everything above the first release heading is the header; new releases go right after it. */
-val changelogHeaderLines: Int = changelogMd.readLines()
-    .indexOfFirst { it.startsWith("## ") }
-    .let { if (it < 0) changelogMd.readLines().size else it }
+val changelogHeaderLines: Int by lazy {
+    changelogMd.readLines()
+        .indexOfFirst { it.startsWith("## ") }
+        .let { if (it < 0) changelogMd.readLines().size else it }
+}
 
 changelog {
     pendingChangelogDir.set(layout.projectDirectory.dir("pending-changelog"))
@@ -119,25 +137,19 @@ changelog {
     addRule("must stay under 120 characters to read well on a phone") { line ->
         line.startsWith("highlight: ") || line.length <= 120
     }
-
-    commit {
-        prefix = "## $nextVersion — ${LocalDate.now()}"
-        entryPrefix = "- "
-        // A blank line after the entries, separating them from the previous release.
-        postfix = ""
-        insertAtLine = changelogHeaderLines
-    }
 }
 
 // Task actions must not reference the build script, or the configuration cache cannot store them,
 // so each action copies what it needs into a local first.
-val pendingCount = pendingEntries.size
-val pendingReport = pendingHighlights.map { "  ★      $it" } + pendingEntries.map { (level, line) ->
-    "  ${level.name.lowercase().padEnd(5)}  ${line.substringAfter(": ")}"
+val pendingCount by lazy { pendingEntries.size }
+val pendingReport by lazy {
+    pendingHighlights.map { "  ★      $it" } + pendingEntries.map { (level, line) ->
+        "  ${level.name.lowercase().padEnd(5)}  ${line.substringAfter(": ")}"
+    }
 }
-val nextCode = if (pendingEntries.isEmpty()) releasedCode else releasedCode + 1
-val versionSummary = "$releasedVersion -> $nextVersion (versionCode $releasedCode -> $nextCode)"
-val hasPending = pendingEntries.isNotEmpty()
+val nextCode by lazy { if (pendingEntries.isEmpty()) releasedCode else releasedCode + 1 }
+val versionSummary by lazy { "$releasedVersion -> $nextVersion (versionCode $releasedCode -> $nextCode)" }
+val hasPending by lazy { pendingEntries.isNotEmpty() }
 
 tasks.register("changelogStatus") {
     group = "changelog"
@@ -177,6 +189,14 @@ tasks.register<WriteProperties>("bumpVersion") {
 }
 
 tasks.named("commitChangelog") {
+    // The plugin hands the task this one object, so filling it here is early enough.
+    changelog.commit {
+        prefix = "## $nextVersion — ${LocalDate.now()}"
+        entryPrefix = "- "
+        // A blank line after the entries, separating them from the previous release.
+        postfix = ""
+        insertAtLine = changelogHeaderLines
+    }
     val pending = hasPending
     onlyIf { pending }
 }

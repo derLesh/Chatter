@@ -1,9 +1,9 @@
 # Builds every push and pull request like a release, minus signing. The release workflow and Nightly
-# rely on this being green.
+# rely on this being green on master.
 #
-# Two stages. checks needs no Gradle and fails in seconds: the wrapper, the commit messages, the
-# workflow scripts. Only then do tests, lint and release build start, side by side, each with a
-# single Gradle call.
+# The jobs run side by side, and each decides for itself what to check (.github/scripts/ci-scope.sh).
+# A pull request starts from what master's last run built and looks closely at the files it changes;
+# master compiles and checks everything from scratch. docs/ci-and-release.md says more.
 name: CI
 
 on:
@@ -22,12 +22,31 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Checks
+  # Only the release build waits for this: a job can be left out only before it starts. The others
+  # ask the same script themselves instead of waiting for a runner twice.
+  scope:
+    name: Scope
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      build: ${{ steps.changes.outputs.build }}
+      scope: ${{ steps.scope.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      - name: Decide what to check
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: .github/scripts/ci-scope.sh
+
+  # What needs no compiled app.
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     # A pull request is checked from its base, a push from where master stood before it.
     env:
       BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -72,112 +91,65 @@ jobs:
       - name: Check the workflow scripts
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
 
-      # Only Markdown and docs/ changed: the build stage is skipped, and the run still counts as
-      # green for Nightly.
-      - name: Decide whether to build
-        id: changes
-        run: |
-          if git cat-file -e "$BASE^{commit}" 2>/dev/null && ! git diff --name-only "$BASE...$HEAD" | grep -qvE '(\.md$|^docs/)'; then
-            echo "Only docs changed; nothing to build." >> "$GITHUB_STEP_SUMMARY"
-            echo "build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Prepare Gradle
+        id: gradle
+        uses: ./.github/actions/gradle-restore
 
-  # Formatting and detekt run here because this job is the shortest and detekt needs the debug build
-  # compiled, which the tests need too.
+      # A call of its own: Spotless reads the repository's state while configuring, so together with
+      # the tests it would void their configuration cache with every commit. On demand, only the root
+      # project is configured, not the app.
+      - name: Formatting and changelog entries
+        if: steps.gradle.outputs.scope != 'none'
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base=$(git rev-parse HEAD^1); else base=$BASE; fi
+          git cat-file -e "$base^{commit}" 2>/dev/null || base=origin/master
+          ./gradlew --configure-on-demand :spotlessCheck :checkChangelog -PratchetFrom="$base" --continue
+
+      - name: Save the caches
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        uses: ./.github/actions/gradle-save
+        with:
+          home-key: ${{ steps.gradle.outputs.home-key }}
+          build: 'false'
+
+  # detekt runs here because it needs the debug build compiled, which the tests need too.
   tests:
     name: Unit tests
-    needs: checks
-    if: ${{ needs.checks.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # With the history, since spotlessCheck looks for where the branch left master.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          # A pull request's changes are its merge commit against the first parent; a push is
+          # compared with where master stood before it.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
-      - name: Set up JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
+      - name: Prepare Gradle
+        id: gradle
+        uses: ./.github/actions/gradle-restore
 
-      # Caching is done below: setup-gradle's basic cache has no restore keys, so every change to a
-      # build file started empty, and both jobs raced for one key, so lint's and R8's never got in.
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
+      - name: detekt on the changed files and all unit tests
+        if: steps.gradle.outputs.scope == 'changed'
+        run: ./gradlew detekt :app:testDebugUnitTest --continue -PchangedFiles=build/changed-files.txt
 
-      # Retries for downloads, and a cleanup of the caches at the end of the build, so a saved cache
-      # holds what this build used and not every commit before it. Both files say more.
-      - name: Configure Gradle for CI
+      - name: detekt and unit tests
+        if: steps.gradle.outputs.scope == 'all'
+        run: ./gradlew detekt :app:testDebugUnitTest --continue
+
+      # Pull requests start the task below with exactly this command, so it leaves them its
+      # configuration cache. Everything is built by now, and the list of changed files is empty.
+      - name: Prepare the next pull requests' run
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
         run: |
-          mkdir -p ~/.gradle/init.d
-          cp .github/gradle/ci.init.gradle.kts ~/.gradle/init.d/
-          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
+          : > build/changed-files.txt
+          ./gradlew detekt :app:testDebugUnitTest --continue -PchangedFiles=build/changed-files.txt
 
-      # Dependencies and the wrapper, one entry per job. A changed build file starts from the last
-      # entry and only downloads what is new.
-      - name: Restore the Gradle home
-        id: gradle-home
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Save the caches
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        uses: ./.github/actions/gradle-save
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            !~/.gradle/caches/build-cache-1
-          key: gradle-home-${{ github.job }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-home-${{ github.job }}-
-
-      # The build cache changes with every commit, the Gradle home rarely, so each has its own entry.
-      # A run starts from master's newest one.
-      - name: Restore the build cache
-        id: build-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-${{ github.job }}-${{ github.sha }}
-          restore-keys: gradle-build-cache-${{ github.job }}-
-
-      # --no-daemon, so the cleanup runs before the caches are saved: a daemon cleans up only when
-      # it stops, and on a runner it never does.
-      #
-      # spotlessCheck compares with origin/master, which a pull request from a fork has too: what is
-      # checked out is GitHub's merge of it in this repository. After a push, origin/master is the
-      # pushed commit itself, so there it compares with where master stood before.
-      - name: Changelog entries, formatting, detekt and unit tests
-        env:
-          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
-        run: |
-          base=origin/master
-          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base=$BEFORE; fi
-          ./gradlew --no-daemon checkChangelog spotlessCheck detekt :app:testDebugUnitTest -PratchetFrom="$base" --continue
-
-      - name: Report the cache sizes
-        run: du -sh ~/.gradle/caches/build-cache-1 ~/.gradle/caches | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # Only master saves: a pull request's caches could only be read by that pull request, and
-      # each one pushed master's out of the repository's 10 GB. An unchanged Gradle home is kept.
-      - name: Save the Gradle home
-        if: github.ref == 'refs/heads/master' && steps.gradle-home.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            !~/.gradle/caches/build-cache-1
-          key: ${{ steps.gradle-home.outputs.cache-primary-key }}
-
-      - name: Save the build cache
-        if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: ${{ steps.build-cache.outputs.cache-primary-key }}
+          home-key: ${{ steps.gradle.outputs.home-key }}
 
       - name: Upload the test and detekt reports
         if: failure()
@@ -191,79 +163,44 @@ jobs:
             app/build/reports/detekt/
           if-no-files-found: ignore
 
-  # Lint and R8 in one Gradle call share the runner's four cores and each takes twice as long, so
-  # they run in jobs of their own; compiling twice costs less than that.
+  # On the release variant, since that is what ships.
   lint:
     name: Lint
-    needs: checks
-    if: ${{ needs.checks.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A pull request's changes are its merge commit against the first parent; a push is
+          # compared with where master stood before it.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
-      - name: Set up JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
+      - name: Prepare Gradle
+        id: gradle
+        uses: ./.github/actions/gradle-restore
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
+      - name: Lint on the changed files and all resources
+        if: steps.gradle.outputs.scope == 'changed'
+        run: ./gradlew :app:lintChanged -PchangedFiles=build/changed-files.txt
 
-      # The caching is as in the tests job.
-      - name: Configure Gradle for CI
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cp .github/gradle/ci.init.gradle.kts ~/.gradle/init.d/
-          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
-
-      - name: Restore the Gradle home
-        id: gradle-home
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            !~/.gradle/caches/build-cache-1
-          key: gradle-home-${{ github.job }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-home-${{ github.job }}-
-
-      - name: Restore the build cache
-        id: build-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-${{ github.job }}-${{ github.sha }}
-          restore-keys: gradle-build-cache-${{ github.job }}-
-
-      # On the release variant, since that is what ships.
       - name: Lint
-        run: ./gradlew --no-daemon :app:lintRelease
+        if: steps.gradle.outputs.scope == 'all'
+        run: ./gradlew :app:lintRelease
 
-      - name: Report the cache sizes
-        run: du -sh ~/.gradle/caches/build-cache-1 ~/.gradle/caches | tee -a "$GITHUB_STEP_SUMMARY"
+      # Pull requests start the task below with exactly this command, so it leaves them its
+      # configuration cache. Everything is built by now, and the list of changed files is empty.
+      - name: Prepare the next pull requests' run
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        run: |
+          : > build/changed-files.txt
+          ./gradlew :app:lintChanged -PchangedFiles=build/changed-files.txt
 
-      - name: Save the Gradle home
-        if: github.ref == 'refs/heads/master' && steps.gradle-home.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Save the caches
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        uses: ./.github/actions/gradle-save
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            !~/.gradle/caches/build-cache-1
-          key: ${{ steps.gradle-home.outputs.cache-primary-key }}
-
-      - name: Save the build cache
-        if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: ${{ steps.build-cache.outputs.cache-primary-key }}
+          home-key: ${{ steps.gradle.outputs.home-key }}
 
       - name: Upload the lint report
         if: failure()
@@ -275,80 +212,39 @@ jobs:
           path: app/build/reports/lint-results-*.html
           if-no-files-found: ignore
 
+  # R8, the resource shrinker and bundling only run in release builds, and a release is a bad time to
+  # find out they fail. What makes them fail are dependencies, R8 rules and build files, never yet
+  # the app's code, so a pull request that touches none of those leaves this to master.
+  #
   # The job id names its cache, which codeql.yml reads.
   release-build:
     name: Release build
-    needs: checks
-    if: ${{ needs.checks.outputs.build == 'true' }}
+    needs: scope
+    if: ${{ needs.scope.outputs.scope == 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A pull request's changes are its merge commit against the first parent; a push is
+          # compared with where master stood before it.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
-      - name: Set up JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
+      - name: Prepare Gradle
+        id: gradle
+        uses: ./.github/actions/gradle-restore
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-
-      # The caching is as in the tests job.
-      - name: Configure Gradle for CI
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cp .github/gradle/ci.init.gradle.kts ~/.gradle/init.d/
-          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
-
-      - name: Restore the Gradle home
-        id: gradle-home
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            !~/.gradle/caches/build-cache-1
-          key: gradle-home-${{ github.job }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-home-${{ github.job }}-
-
-      - name: Restore the build cache
-        id: build-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-${{ github.job }}-${{ github.sha }}
-          restore-keys: gradle-build-cache-${{ github.job }}-
-
-      # R8, the resource shrinker and bundling only run in release builds, and a release is a bad
-      # time to find out they fail. Signed with the debug key, and without a Twitch Client ID: this
-      # only proves it builds.
+      # Signed with the debug key, and without a Twitch Client ID: this only proves it builds.
       - name: Release bundle
-        run: ./gradlew --no-daemon :app:bundleRelease
+        run: ./gradlew :app:bundleRelease
 
-      - name: Report the cache sizes
-        run: du -sh ~/.gradle/caches/build-cache-1 ~/.gradle/caches | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Save the Gradle home
-        if: github.ref == 'refs/heads/master' && steps.gradle-home.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Save the caches
+        if: steps.gradle.outputs.scope == 'all' && github.ref == 'refs/heads/master'
+        uses: ./.github/actions/gradle-save
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            !~/.gradle/caches/build-cache-1
-          key: ${{ steps.gradle-home.outputs.cache-primary-key }}
-
-      - name: Save the build cache
-        if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: ${{ steps.build-cache.outputs.cache-primary-key }}
+          home-key: ${{ steps.gradle.outputs.home-key }}
+          build: 'false'
 
       - name: Upload the mapping
         if: failure()
@@ -360,14 +256,14 @@ jobs:
           path: app/build/outputs/mapping/release/
           if-no-files-found: ignore
 
-  # Every master commit saves a build cache of its own, but a run only ever starts from the newest.
+  # Every master commit saves a build of its own, but a run only ever starts from the newest.
   # The older ones only fill the repository's 10 GB, until GitHub pushes out caches still in use.
   # This job keeps the newest of each kind and deletes the rest. Gradle never runs here, so the
   # write access to the caches stays away from the build.
   prune-caches:
     name: Prune caches
-    needs: [checks, tests, lint, release-build]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.checks.outputs.build == 'true' }}
+    needs: [scope, checks, tests, lint, release-build]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.scope.outputs.scope != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # A cache left over costs space, not correctness, so a failure here does not turn CI red for
@@ -381,8 +277,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          for job in tests lint release-build; do
-            for kind in gradle-home gradle-build-cache; do
+          for job in checks tests lint release-build; do
+            for kind in gradle-home gradle-build; do
               gh cache list --ref refs/heads/master --key "$kind-$job-" --sort created_at --order desc \
                 --limit 100 --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
                 while read -r id key; do

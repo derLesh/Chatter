@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui
 
-import coil3.ImageLoader
 import kotlinx.coroutines.flow.StateFlow
 import me.lesh.chatter.AppContainer
 import me.lesh.chatter.emotes.Emoji
@@ -20,7 +19,6 @@ internal class PickerEmotes(
     val recent: StateFlow<List<String>>,
     /** Loads a channel's emotes again and the ones usable everywhere; returns when done. */
     val reload: suspend (channel: String?) -> Unit,
-    val imageLoader: () -> ImageLoader,
 )
 
 internal fun AppContainer.pickerEmotes() = PickerEmotes(
@@ -33,5 +31,4 @@ internal fun AppContainer.pickerEmotes() = PickerEmotes(
     emojiReady = { emoji.ready },
     recent = settings.recentEmotes,
     reload = { channel -> chat.reloadEmotes(listOfNotNull(channel)).join() },
-    imageLoader = { imageLoader },
 )

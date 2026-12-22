@@ -40,11 +40,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - language: actions
-            build-mode: none
-          - language: java-kotlin
-            build-mode: manual
+        # Watching the compiler makes the Kotlin scan the slowest check there is. It runs on master
+        # and once a week; a pull request scans only the workflows, in seconds.
+        include: ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"language":"actions","build-mode":"none"}]'
+          || '[{"language":"actions","build-mode":"none"},{"language":"java-kotlin","build-mode":"manual"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,7 +70,6 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            !~/.gradle/caches/build-cache-1
           key: gradle-home-release-build-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-home-release-build-
 
