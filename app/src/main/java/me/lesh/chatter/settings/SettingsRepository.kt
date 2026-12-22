@@ -9,6 +9,15 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.ImageLinks
@@ -16,15 +25,6 @@ import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.SiteIconSource
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.ui.theme.NameColorPalette
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 class SettingsRepository(
     private val store: DataStore<Preferences>,
@@ -117,6 +117,7 @@ class SettingsRepository(
     suspend fun setAlwaysCountCharacters(v: Boolean) = edit { it[ALWAYS_COUNT_CHARACTERS] = v }
     suspend fun setReadOnly(v: Boolean) = edit { it[READ_ONLY] = v }
     suspend fun setDeletedMessages(v: DeletedMessages) = edit { it[DELETED_MESSAGES] = v.name }
+    suspend fun setShowDeletedWhereMod(v: Boolean) = edit { it[SHOW_DELETED_WHERE_MOD] = v }
     suspend fun setUpdateCheck(v: Boolean) = edit { it[UPDATE_CHECK] = v }
     suspend fun setInlineImages(v: Boolean) = edit { it[INLINE_IMAGES] = v }
     suspend fun setShowGifs(v: Boolean) = edit { it[SHOW_GIFS] = v }

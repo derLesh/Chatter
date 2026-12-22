@@ -29,6 +29,7 @@ import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ThirdPartyApi
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.stats.TalkedTo
 import me.lesh.chatter.stats.UsedEmote
@@ -374,6 +375,24 @@ class ChatRepositoryTest {
     }
 
     private fun ffzVipBadge(channelId: String) = "https://cdn.frankerfacez.com/room-badge/vip/id/$channelId/2"
+
+    @Test
+    fun hiddenDeletedMessagesComeBackOnceTheUserIsAMod() {
+        settings.value = Settings(loadHistory = false, deletedMessages = DeletedMessages.Hidden)
+        logIn()
+        watchForsenAndWrite()
+        receive("@target-msg-id=live;login=b :tmi.twitch.tv CLEARMSG #forsen :live")
+        assertEquals(emptyList<String>(), shownInForsen())
+
+        receive("@badges=moderator/1 :tmi.twitch.tv USERSTATE #forsen")
+        assertEquals(emptyList<String>(), shownInForsen())
+        settings.value = settings.value.copy(showDeletedWhereMod = true)
+        settle()
+        assertEquals(listOf("live"), shownInForsen())
+
+        receive("@badges= :tmi.twitch.tv USERSTATE #forsen")
+        assertEquals(emptyList<String>(), shownInForsen())
+    }
 
     @Test
     fun aPartnerThatIsNotOpenWearsItsOwnFfzBadges() {

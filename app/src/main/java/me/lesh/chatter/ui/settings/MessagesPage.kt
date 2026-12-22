@@ -38,6 +38,17 @@ internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (Sett
                 onPick = vm::setDeletedMessages,
             )
         }
+        // Every other look shows them in all channels already.
+        if (settings.deletedMessages == DeletedMessages.Hidden) {
+            item(R.string.settings_show_deleted_where_mod) {
+                SwitchItem(
+                    R.string.settings_show_deleted_where_mod,
+                    settings.showDeletedWhereMod,
+                    vm::setShowDeletedWhereMod,
+                    R.string.settings_show_deleted_where_mod_hint,
+                )
+            }
+        }
         item(R.string.settings_special_messages) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_special_messages)) },

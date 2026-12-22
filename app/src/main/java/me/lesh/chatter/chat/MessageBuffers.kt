@@ -1,8 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.badges.Badge
-import me.lesh.chatter.badges.NamePaint
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -12,6 +9,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.badges.Badge
+import me.lesh.chatter.badges.NamePaint
+import me.lesh.chatter.settings.Settings
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
@@ -29,6 +29,8 @@ class MessageBuffers(
     private val scope: CoroutineScope,
     private val worker: CoroutineDispatcher,
     private val settings: StateFlow<Settings>,
+    /** Channels the user moderates; see [Rooms.moderated]. */
+    private val moderated: StateFlow<Set<String>> = MutableStateFlow(emptySet()),
 ) {
     private val buffers = HashMap<String, ArrayDeque<ChatItem>>()
     /** The ids in each buffer; the UI uses them as keys, so they must be unique. */
@@ -422,10 +424,13 @@ class MessageBuffers(
     private fun snapshot(channel: String): List<ChatItem> {
         groups[channel]?.let { return snapshotGroup(channel, it) }
         val buffer = buffers[channel] ?: return emptyList()
-        val out = if (settings.value.showDeleted) buffer.toList()
+        val out = if (showsDeleted(channel)) buffer.toList()
         else buffer.filterTo(ArrayList(buffer.size)) { !it.deleted }
         return out
     }
+
+    private fun showsDeleted(channel: String): Boolean =
+        settings.value.showDeleted || (settings.value.showDeletedWhereMod && channel in moderated.value)
 
     /** Any change to [channel] other than appending; see [snapshotGroup]. */
     private fun reshape(channel: String) {
@@ -454,9 +459,9 @@ class MessageBuffers(
     /** The whole combined chat, assembled from its channels. */
     private fun rebuildGroup(key: String, channels: List<String>): List<ChatItem> {
         val lists = channels.mapNotNull { buffers[it] }
-        val showDeleted = settings.value.showDeleted
+        val showingDeleted = channels.filter(::showsDeleted)
         val all = mergeByTime(lists)
-        val merged = all.filter { showDeleted || !it.deleted }
+        val merged = all.filter { !it.deleted || it.channel in showingDeleted }
 
         // A Shared Chat message arrives in every channel of the session under different ids; only
         // the shared id links them. It is shown once, as the copy from the channel it was written
@@ -475,7 +480,7 @@ class MessageBuffers(
         val before = groupStates[key]?.byId.orEmpty()
         val state = GroupState(
             channels = channels,
-            showDeleted = showDeleted,
+            showingDeleted = showingDeleted,
             limit = settings.value.messageLimit,
             appended = channels.associateWith(::appended),
             reshaped = channels.associateWith(::reshaped),
@@ -503,7 +508,7 @@ class MessageBuffers(
      * [state] untouched.
      */
     private fun appendToGroup(state: GroupState, channels: List<String>): List<ChatItem>? {
-        if (state.channels != channels || state.showDeleted != settings.value.showDeleted ||
+        if (state.channels != channels || state.showingDeleted != channels.filter(::showsDeleted) ||
             state.limit != settings.value.messageLimit
         ) return null
         val fresh = ArrayList<List<ChatItem>>(channels.size)
@@ -517,7 +522,7 @@ class MessageBuffers(
         }
         if (fresh.isEmpty()) return state.published
         val all = mergeByTime(fresh)
-        val added = all.filter { state.showDeleted || !it.deleted }
+        val added = all.filter { !it.deleted || it.channel in state.showingDeleted }
 
         // Only messages written after everything so far can be appended; earlier ones belong in the
         // middle. Ties go to the first channel, which may not be the append position, so they
@@ -573,7 +578,8 @@ class MessageBuffers(
      */
     private class GroupState(
         val channels: List<String>,
-        val showDeleted: Boolean,
+        /** Those of [channels] whose deleted messages are shown. */
+        val showingDeleted: List<String>,
         val limit: Int,
         appended: Map<String, Long>,
         val reshaped: Map<String, Long>,

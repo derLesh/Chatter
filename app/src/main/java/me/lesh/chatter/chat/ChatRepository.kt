@@ -114,11 +114,11 @@ class ChatRepository(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
-    /** The messages and how they reach the screen. */
-    private val buffers = MessageBuffers(scope, worker, settings)
-
     /** Channel state and the user's role per channel; see [Rooms]. */
     val rooms = Rooms()
+
+    /** The messages and how they reach the screen. */
+    private val buffers = MessageBuffers(scope, worker, settings, rooms.moderated)
 
     /** Windows on screen and what they show; see [ChatWindows]. */
     val windows = ChatWindows()
@@ -371,7 +371,8 @@ class ChatRepository(
 
         // Deleted messages are filtered when publishing, so showing them again needs a republish.
         scope.launch(worker) {
-            settings.map { it.showDeleted }.distinctUntilChanged().drop(1).collect { buffers.republishAll() }
+            combine(settings, rooms.moderated) { s, moderated -> s.showDeleted to moderated.takeIf { s.showDeletedWhereMod } }
+                .distinctUntilChanged().drop(1).collect { buffers.republishAll() }
         }
 
         scope.launch(worker) {

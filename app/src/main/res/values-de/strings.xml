@@ -676,6 +676,8 @@
     <string name="deleted_messages_grayed_out">Ausgegraut</string>
     <string name="deleted_messages_text_replaced">Nur „Nachricht gelöscht“</string>
     <string name="deleted_messages_hidden">Ausgeblendet</string>
+    <string name="settings_show_deleted_where_mod">Sichtbar, wo du Mod bist</string>
+    <string name="settings_show_deleted_where_mod_hint">Durchgestrichen, auch in deinem eigenen Kanal</string>
     <string name="message_deleted">Nachricht gelöscht</string>
     <string name="message_deleted_by">Nachricht gelöscht von %1$s</string>
     <string name="message_deleted_by_note">(gelöscht von %1$s)</string>
