@@ -1088,6 +1088,7 @@
     <string name="role_broadcaster">Broadcaster</string>
     <string name="role_moderator">Moderator</string>
     <string name="role_vip">VIP</string>
+    <string name="role_staff">Twitch staff</string>
     <string name="shared_chat">Shared Chat</string>
     <string name="shared_chat_with">Shared Chat with %1$s</string>
     <string name="settings_group_text">Text &amp; spacing</string>
@@ -1700,7 +1701,7 @@
         <item quantity="other">%d rules</item>
     </plurals>
     <string name="rules_empty">No rules</string>
-    <string name="rules_empty_hint">Highlights or hides messages with a word or name, or notifies you about them</string>
+    <string name="rules_empty_hint">Highlights or hides messages by word, name or role, or notifies you about them</string>
     <string name="rule_new">New rule</string>
     <string name="rule_edit">Edit rule</string>
     <string name="rule_delete">Delete rule</string>
@@ -1714,6 +1715,7 @@
     <string name="rule_target_message">Message</string>
     <string name="rule_target_author">Name</string>
     <string name="rule_target_any">Both</string>
+    <string name="rule_target_role">Role</string>
     <string name="rule_action">What happens</string>
     <string name="rule_action_highlight">Highlight</string>
     <string name="rule_action_notify">Notify</string>
@@ -1732,6 +1734,7 @@
     <string name="rule_try_hint">Enter a sample message to preview this rule. Nothing is sent.</string>
     <string name="rule_try_in_channel">In %s</string>
     <string name="rule_try_other_channel">In another channel</string>
+    <string name="rule_try_no_role">No role</string>
     <string name="rule_try_matches">This message matches the rule</string>
     <string name="rule_try_no_match">This message doesn\'t match the rule</string>
     <string name="rule_try_other">This message matches, but the rule only applies in %s</string>

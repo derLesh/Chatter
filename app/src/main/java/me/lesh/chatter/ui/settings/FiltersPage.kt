@@ -60,7 +60,7 @@ internal fun WordLists(settings: Settings, open: (SettingsSubPage) -> Unit) {
     }
 }
 
-/** Word lists cover simple matches. Rules can also match a sender or a channel. */
+/** Word lists cover simple matches. Rules can also match a sender, their role or a channel. */
 @Composable
 internal fun FiltersPage(settings: Settings, vm: SettingsViewModel, filters: FiltersViewModel, open: (SettingsSubPage) -> Unit) {
     val blocked by filters.blockedUsers.collectAsStateWithLifecycle()
@@ -180,7 +180,7 @@ internal fun RulesPage(vm: FiltersViewModel, edit: (ChatRule?) -> Unit) {
             val usable = !(rule.regex && RuleEngine.skips(rule.pattern))
             item {
                 ListItem(
-                    headlineContent = { Text(rule.pattern, fontFamily = if (rule.regex) FontFamily.Monospace else null) },
+                    headlineContent = { Text(rule.role?.let { stringResource(it.label) } ?: rule.pattern, fontFamily = if (rule.regex) FontFamily.Monospace else null) },
                     supportingContent = {
                         Column {
                             Text(ruleSummary(rule))
@@ -227,6 +227,7 @@ private fun ruleSummary(rule: ChatRule): String {
             RuleTarget.Message -> R.string.rule_target_message
             RuleTarget.Author -> R.string.rule_target_author
             RuleTarget.Any -> R.string.rule_target_any
+            RuleTarget.Role -> R.string.rule_target_role
         },
     )
     val action = stringResource(

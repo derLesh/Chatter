@@ -20,6 +20,7 @@ them, so people who type them find the setting. How to write around these terms 
 | Follower | Follower | | Someone who follows the channel. |
 | Subscriber | Abonnent | | Someone with a channel subscription. "Sub" fits compact English labels. |
 | Moderator | Moderator | | Someone with moderation rights in a channel. "Mod" and "Mods" work in both languages. |
+| Role | Rolle | | What someone is in a chat, as their badge shows: Broadcaster / Streamer, Moderator, VIP, Subscriber / Abonnent, Founder / Gründer or Twitch staff / Twitch-Mitarbeiter. |
 | Username | Nutzername | | The Twitch name used in an @mention. |
 | Display name | Anzeigename | | The name Twitch shows for an account. |
 | Nickname | Spitzname | | A name you give someone in Chatter. |

@@ -1,5 +1,8 @@
 package me.lesh.chatter.settings
 
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.HiddenBadge
 import me.lesh.chatter.channels.ChannelGroup
@@ -10,9 +13,6 @@ import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -70,7 +70,7 @@ class SettingsBackupTest {
     @Test
     fun aBackupFromBeforeCombinedChatsHasNone() {
         val restored = SettingsBackup.decode(
-            """{"app":"Chatter","version":1,"channels":{"logins":["forsen"]}}"""
+            """{"app":"Chatter","version":1,"channels":{"logins":["forsen"]}}""",
         )
         assertEquals(emptyList<ChannelGroup>(), restored.channels?.groups)
     }
@@ -78,7 +78,7 @@ class SettingsBackupTest {
     @Test
     fun unknownFieldsFromANewerVersionAreIgnored() {
         val restored = SettingsBackup.decode(
-            """{"app":"Chatter","version":99,"whatIsThis":true,"nicknames":{"forsen":"Sen"}}"""
+            """{"app":"Chatter","version":99,"whatIsThis":true,"nicknames":{"forsen":"Sen"}}""",
         )
         assertEquals(mapOf("forsen" to "Sen"), restored.nicknames)
     }
@@ -226,7 +226,7 @@ class SettingsBackupTest {
             """{"app":"Chatter","version":4,
                 "rules":[
                     {"id":"1","pattern":"a","action":"Translate"},
-                    {"id":"2","pattern":"b","target":"Badge","action":"Hide"},
+                    {"id":"2","pattern":"b","target":"Pronouns","action":"Hide"},
                     {"id":"3","pattern":"c","action":"Notify"},
                     {"pattern":"no id"}],
                 "hiddenEmotes":[{"provider":"NewTv","id":"1","name":"x"},{"provider":"Bttv","id":"2","name":"y"}],

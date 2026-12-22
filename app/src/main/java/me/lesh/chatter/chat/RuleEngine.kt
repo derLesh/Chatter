@@ -18,11 +18,11 @@ import com.google.re2j.Pattern as Re2Pattern
  * just like `(a+)+$`.
  */
 class RuleEngine(rules: List<ChatRule> = emptyList()) {
-    private class Compiled(val rule: ChatRule, val matcher: TextMatcher)
+    private class Compiled(val rule: ChatRule, val matcher: ItemMatcher)
 
     private val compiled: List<Compiled> = rules
-        .filter { it.enabled && it.pattern.isNotBlank() }
-        .mapNotNull { rule -> compile(rule)?.let { Compiled(rule, it) } }
+        .filter { it.enabled && it.isComplete }
+        .mapNotNull { rule -> matcherOf(rule)?.let { Compiled(rule, it) } }
 
     private val hasUnmention = compiled.any { it.rule.action == RuleAction.Unmention }
 
@@ -61,18 +61,10 @@ class RuleEngine(rules: List<ChatRule> = emptyList()) {
         .map { it.rule }
 
     private fun acts(c: Compiled, item: ChatItem): Boolean =
-        (c.rule.channel == null || c.rule.channel.equals(item.channel, ignoreCase = true)) && matches(c, item)
+        (c.rule.channel == null || c.rule.channel.equals(item.channel, ignoreCase = true)) && c.matcher.matches(item)
 
-    private fun matches(c: Compiled, item: ChatItem): Boolean {
-        val m = c.matcher
-        // Most display names are the login in other case, which needs no second look.
-        fun author() = m.containsIn(item.login.orEmpty()) ||
-            item.displayName?.takeUnless { it.equals(item.login, ignoreCase = true) }?.let(m::containsIn) == true
-        return when (c.rule.target) {
-            RuleTarget.Message -> m.containsIn(item.text)
-            RuleTarget.Author -> author()
-            RuleTarget.Any -> m.containsIn(item.text) || author()
-        }
+    private fun interface ItemMatcher {
+        fun matches(item: ChatItem): Boolean
     }
 
     /** One compiled pattern, whichever engine runs it. */
@@ -102,6 +94,23 @@ class RuleEngine(rules: List<ChatRule> = emptyList()) {
 
         private fun re2(pattern: String): Re2Pattern? =
             runCatching { Re2Pattern.compile(pattern, Re2Pattern.CASE_INSENSITIVE) }.getOrNull()
+
+        private fun matcherOf(rule: ChatRule): ItemMatcher? {
+            if (rule.target == RuleTarget.Role) {
+                val role = rule.role ?: return null
+                return ItemMatcher { item -> item.badgesTag?.let(role::isIn) == true }
+            }
+            val pattern = compile(rule) ?: return null
+            return when (rule.target) {
+                RuleTarget.Author -> ItemMatcher { pattern.containsInName(it) }
+                RuleTarget.Any -> ItemMatcher { pattern.containsIn(it.text) || pattern.containsInName(it) }
+                else -> ItemMatcher { pattern.containsIn(it.text) }
+            }
+        }
+
+        // Most display names are the login in other case, which needs no second look.
+        private fun TextMatcher.containsInName(item: ChatItem) = containsIn(item.login.orEmpty()) ||
+            item.displayName?.takeUnless { it.equals(item.login, ignoreCase = true) }?.let(::containsIn) == true
 
         private fun compile(rule: ChatRule): TextMatcher? {
             if (!rule.regex) {

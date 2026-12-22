@@ -1071,6 +1071,7 @@
     <string name="role_broadcaster">Streamer</string>
     <string name="role_moderator">Moderator</string>
     <string name="role_vip">VIP</string>
+    <string name="role_staff">Twitch-Mitarbeiter</string>
     <string name="shared_chat">Geteilter Chat</string>
     <string name="shared_chat_with">Geteilter Chat mit %1$s</string>
     <string name="settings_group_text">Text &amp; Abstände</string>
@@ -1680,7 +1681,7 @@
         <item quantity="other">%d Regeln</item>
     </plurals>
     <string name="rules_empty">Keine Regeln</string>
-    <string name="rules_empty_hint">Hebt Nachrichten mit einem Wort oder Namen hervor, blendet sie aus oder benachrichtigt dich</string>
+    <string name="rules_empty_hint">Hebt Nachrichten nach Wort, Name oder Rolle hervor, blendet sie aus oder benachrichtigt dich</string>
     <string name="rule_new">Neue Regel</string>
     <string name="rule_edit">Regel bearbeiten</string>
     <string name="rule_delete">Regel löschen</string>
@@ -1694,6 +1695,7 @@
     <string name="rule_target_message">Nachricht</string>
     <string name="rule_target_author">Name</string>
     <string name="rule_target_any">Beides</string>
+    <string name="rule_target_role">Rolle</string>
     <string name="rule_action">Was passiert</string>
     <string name="rule_action_highlight">Hervorheben</string>
     <string name="rule_action_notify">Benachrichtigen</string>
@@ -1712,6 +1714,7 @@
     <string name="rule_try_hint">Gib eine Beispielnachricht ein, um die Regel zu testen. Es wird nichts gesendet.</string>
     <string name="rule_try_in_channel">In %s</string>
     <string name="rule_try_other_channel">In einem anderen Kanal</string>
+    <string name="rule_try_no_role">Keine Rolle</string>
     <string name="rule_try_matches">Diese Nachricht passt zur Regel</string>
     <string name="rule_try_no_match">Diese Nachricht passt nicht zur Regel</string>
     <string name="rule_try_other">Diese Nachricht passt, aber die Regel gilt nur in %s</string>

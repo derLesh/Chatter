@@ -199,6 +199,12 @@ data class ChatItem(
     val silenced: Silenced? = null,
     /** ARGB background from a matching highlight rule, or [MENTION_HIGHLIGHT]. */
     val highlight: Int? = null,
+    /**
+     * The sender's Twitch badges as the tag has them, "moderator/1,subscriber/12", for rules by role:
+     * those run on every message, before [body] is built. In Shared Chat the ones of the channel it
+     * was written in, like the badges drawn.
+     */
+    val badgesTag: String? = null,
     /** Twitch's `first-msg`: the user's first message in this channel ever. */
     val isFirstMessage: Boolean = false,
     /** Why the sender is flagged, where the user moderates; see [SuspiciousChatters]. */

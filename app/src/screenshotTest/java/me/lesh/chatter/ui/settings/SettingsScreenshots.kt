@@ -18,17 +18,21 @@ import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
-import me.lesh.chatter.ui.SettingsHomeList
-import me.lesh.chatter.ui.SearchField
-import me.lesh.chatter.ui.SettingsPageScaffold
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.changelog.ChangelogParser
+import me.lesh.chatter.chat.AuthorRole
+import me.lesh.chatter.chat.ChatRule
+import me.lesh.chatter.chat.MentionMatcher
+import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.service.BatteryRestrictions
 import me.lesh.chatter.settings.MobileData
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.stats.Traffic
 import me.lesh.chatter.storage.StorageReport
+import me.lesh.chatter.ui.SearchField
+import me.lesh.chatter.ui.SettingsHomeList
+import me.lesh.chatter.ui.SettingsPageScaffold
 import me.lesh.chatter.ui.changelog.ChangelogPage
 import me.lesh.chatter.ui.theme.ChatterTheme
 
@@ -79,6 +83,17 @@ private fun SettingsSubmenu(title: Int, content: @Composable () -> Unit) {
         item { HighlightColorPicker(settings.highlightColor) {} }
     }
 }
+
+@Composable
+private fun RuleEditor(rule: ChatRule) = ChatterTheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
+    RuleEditorPage(rule, savedRules = listOf(rule), MentionMatcher("", emptyList()), loadedMessages = { emptyList() }, onSave = {}, onBack = {})
+}
+
+@PreviewTest @Preview(widthDp = 360, heightDp = 960, locale = "de")
+@Composable fun RuleByRoleGerman() = RuleEditor(ChatRule("1", "", target = RuleTarget.Role, role = AuthorRole.Moderator))
+
+@PreviewTest @Preview(widthDp = 360, heightDp = 960)
+@Composable fun RuleByWord() = RuleEditor(ChatRule("1", "giveaway"))
 
 @PreviewTest @Preview(widthDp = 360, heightDp = 840, locale = "de")
 @Composable fun RestrictedBatteryGerman() = SettingsSubmenu(R.string.settings_notifications) {

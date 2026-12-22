@@ -27,6 +27,7 @@ class RulePreview(val outcome: RuleOutcome, val result: RuleResult) {
          * Tries [edited] on a message [author] wrote in [channel]. [saved] are the user's rules; a
          * new rule goes last, as saving puts it there. The rule is tried as if it were on. With
          * [mentions], a message with the user's name or keywords is a mention, as in the chat.
+         * [authorRole] is what the author is in [channel], null for an ordinary viewer.
          */
         fun of(
             edited: ChatRule,
@@ -35,9 +36,10 @@ class RulePreview(val outcome: RuleOutcome, val result: RuleResult) {
             author: String,
             text: String,
             mentions: MentionMatcher? = null,
+            authorRole: AuthorRole? = null,
         ): RulePreview {
             val rule = edited.copy(pattern = edited.pattern.trim(), enabled = true)
-            val message = sample(channel, author, text).let { it.copy(isMention = mentions?.matches(it.text) == true) }
+            val message = sample(channel, author, text, authorRole).let { it.copy(isMention = mentions?.matches(it.text) == true) }
             val problem = if (rule.regex) RuleEngine.problem(rule.pattern) else null
             val outcome = when {
                 problem != null -> RuleOutcome.Unusable(problem)
@@ -68,7 +70,7 @@ class RulePreview(val outcome: RuleOutcome, val result: RuleResult) {
             return loaded.filter { !it.isOwn && it.canReply && engine.matching(it).isNotEmpty() }
         }
 
-        private fun sample(channel: String, author: String, text: String): ChatItem {
+        private fun sample(channel: String, author: String, text: String, role: AuthorRole?): ChatItem {
             val name = author.trim().removePrefix("@")
             return ChatItem(
                 id = "rule-preview",
@@ -78,6 +80,7 @@ class RulePreview(val outcome: RuleOutcome, val result: RuleResult) {
                 login = name.lowercase(),
                 displayName = name,
                 text = text,
+                badgesTag = role?.let { it.badgeSets.first() + "/1" },
             )
         }
     }
