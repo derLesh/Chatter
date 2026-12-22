@@ -1,1 +1,1 @@
-patch: Keep unban requests with the account that loaded them
+patch: Stop showing the previous account's unban requests after switching accounts

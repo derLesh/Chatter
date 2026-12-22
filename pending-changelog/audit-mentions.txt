@@ -1,1 +1,1 @@
-patch: Keep mentions with the account they were matched for
+patch: Keep a mention in the inbox of the right account when switching accounts
