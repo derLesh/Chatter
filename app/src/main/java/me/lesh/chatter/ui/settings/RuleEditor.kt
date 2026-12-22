@@ -57,22 +57,23 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
+import me.lesh.chatter.chat.AuthorRole
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.MentionMatcher
 import me.lesh.chatter.chat.PatternProblem
 import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.chat.RuleEngine
-import me.lesh.chatter.chat.RuleRepository
 import me.lesh.chatter.chat.RuleOutcome
 import me.lesh.chatter.chat.RulePreview
+import me.lesh.chatter.chat.RuleRepository
 import me.lesh.chatter.chat.RuleResult
 import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.net.AppJson
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Colors a rule can use; the first means "use the mention color". */
 private val RULE_COLORS = listOf(
@@ -106,15 +107,17 @@ internal fun RuleEditorPage(
     var draft by rememberSaveable(stateSaver = RuleSaver) {
         mutableStateOf(rule ?: ChatRule(id = UUID.randomUUID().toString(), pattern = ""))
     }
-    val problem = remember(draft.pattern, draft.regex) {
-        if (draft.regex) RuleEngine.problem(draft.pattern.trim()) else null
+    val toSave = remember(draft) { draft.forSaving() }
+    val problem = remember(toSave.pattern, toSave.regex) {
+        if (toSave.regex) RuleEngine.problem(toSave.pattern) else null
     }
     // One from before there was a limit keeps its length.
     val maxPattern = remember { maxOf(RuleRepository.MAX_PATTERN, draft.pattern.length) }
     // A switched-off rule may keep a pattern still being worked on.
-    val canSave = draft.pattern.isNotBlank() && !(draft.enabled && problem != null)
+    val canSave = toSave.isComplete && !(draft.enabled && problem != null)
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (rule == null) focus.requestFocus() }
+    // A rule by role has no field to focus. A new one is one already when the phone was turned.
+    LaunchedEffect(Unit) { if (rule == null && draft.target != RuleTarget.Role) focus.requestFocus() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -125,7 +128,7 @@ internal fun RuleEditorPage(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                 },
                 actions = {
-                    TextButton(onClick = { onSave(draft.forSaving()) }, enabled = canSave) {
+                    TextButton(onClick = { onSave(toSave) }, enabled = canSave) {
                         Text(stringResource(R.string.save))
                     }
                 },
@@ -141,43 +144,53 @@ internal fun RuleEditorPage(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            OutlinedTextField(
-                value = draft.pattern,
-                onValueChange = { draft = draft.copy(pattern = it.take(maxPattern)) },
-                singleLine = true,
-                label = { Text(stringResource(R.string.rule_pattern)) },
-                isError = problem != null,
-                supportingText = {
-                    Text(
-                        stringResource(
-                            when {
-                                problem == PatternProblem.Broken -> R.string.rule_pattern_broken_hint
-                                problem == PatternProblem.Unsupported -> R.string.rule_pattern_unsupported_hint
-                                draft.regex -> R.string.rule_pattern_regex_hint
-                                else -> R.string.rule_pattern_hint
-                            },
-                        ),
-                    )
-                },
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    imeAction = ImeAction.Done,
-                ),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
-
-            SwitchRow(R.string.rule_regex, R.string.rule_regex_hint, draft.regex) { draft = draft.copy(regex = it) }
-
             Label(R.string.rule_target)
             ChipRow(
                 entries = listOf(
                     RuleTarget.Message to R.string.rule_target_message,
                     RuleTarget.Author to R.string.rule_target_author,
                     RuleTarget.Any to R.string.rule_target_any,
+                    RuleTarget.Role to R.string.rule_target_role,
                 ),
                 selected = draft.target,
                 onSelect = { draft = draft.copy(target = it) },
             )
+
+            if (draft.target == RuleTarget.Role) {
+                Label(R.string.rule_target_role)
+                ChipRow(
+                    entries = AuthorRole.entries.map { it to it.label },
+                    selected = draft.role,
+                    onSelect = { draft = draft.copy(role = it) },
+                )
+            } else {
+                OutlinedTextField(
+                    value = draft.pattern,
+                    onValueChange = { draft = draft.copy(pattern = it.take(maxPattern)) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.rule_pattern)) },
+                    isError = problem != null,
+                    supportingText = {
+                        Text(
+                            stringResource(
+                                when {
+                                    problem == PatternProblem.Broken -> R.string.rule_pattern_broken_hint
+                                    problem == PatternProblem.Unsupported -> R.string.rule_pattern_unsupported_hint
+                                    draft.regex -> R.string.rule_pattern_regex_hint
+                                    else -> R.string.rule_pattern_hint
+                                },
+                            ),
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).focusRequester(focus),
+                )
+
+                SwitchRow(R.string.rule_regex, R.string.rule_regex_hint, draft.regex) { draft = draft.copy(regex = it) }
+            }
 
             // Silence and unmention share a chip; the switch below picks one.
             val silences = draft.action == RuleAction.Silence || draft.action == RuleAction.Unmention
@@ -216,17 +229,32 @@ internal fun RuleEditorPage(
                 ),
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
-            RuleTry(draft, savedRules, mentions, loadedMessages)
+            RuleTry(toSave, savedRules, mentions, loadedMessages)
             Spacer(Modifier.height(16.dp))
         }
     }
 }
 
-/** Trimmed, and without a color the action does not draw, so the rule list shows none. */
+/**
+ * Trimmed, and without what the chosen target and action do not use, such as a pattern in a rule by
+ * role or a color the rule list would show for nothing.
+ */
 private fun ChatRule.forSaving() = copy(
-    pattern = pattern.trim(),
+    pattern = if (target == RuleTarget.Role) "" else pattern.trim(),
+    regex = regex && target != RuleTarget.Role,
+    role = role.takeIf { target == RuleTarget.Role },
     color = color.takeIf { action == RuleAction.Highlight || action == RuleAction.Notify },
 )
+
+internal val AuthorRole.label: Int
+    get() = when (this) {
+        AuthorRole.Broadcaster -> R.string.role_broadcaster
+        AuthorRole.Moderator -> R.string.role_moderator
+        AuthorRole.Vip -> R.string.role_vip
+        AuthorRole.Subscriber -> R.string.badge_kind_subscriber
+        AuthorRole.Founder -> R.string.badge_kind_founder
+        AuthorRole.Staff -> R.string.role_staff
+    }
 
 @Composable
 private fun SwitchRow(title: Int, hint: Int, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
@@ -315,6 +343,7 @@ private fun RuleTry(
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     var author by rememberSaveable { mutableStateOf("") }
+    var authorRole by rememberSaveable { mutableStateOf<AuthorRole?>(null) }
     var inRuleChannel by rememberSaveable { mutableStateOf(true) }
     val ruleChannel = rule.channel
 
@@ -339,6 +368,14 @@ private fun RuleTry(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     )
+    val byRole = rule.target == RuleTarget.Role || savedRules.any { it.enabled && it.target == RuleTarget.Role }
+    if (byRole) {
+        ChipRow(
+            entries = listOf(null to R.string.rule_try_no_role) + AuthorRole.entries.map { it to it.label },
+            selected = authorRole,
+            onSelect = { authorRole = it },
+        )
+    }
     if (ruleChannel != null) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
             FilterChip(
@@ -356,9 +393,10 @@ private fun RuleTry(
 
     // A channel no rule can be limited to stands for "another channel".
     val channel = if (ruleChannel != null && inRuleChannel) ruleChannel else ""
-    if (rule.pattern.isNotBlank() && (text.isNotBlank() || author.isNotBlank())) {
-        val preview = remember(rule, savedRules, mentions, channel, author, text) {
-            RulePreview.of(rule, savedRules, channel, author, text, mentions)
+    val triedRole = authorRole.takeIf { byRole }
+    if (rule.isComplete && (text.isNotBlank() || author.isNotBlank() || triedRole != null)) {
+        val preview = remember(rule, savedRules, mentions, channel, author, text, triedRole) {
+            RulePreview.of(rule, savedRules, channel, author, text, mentions, triedRole)
         }
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -395,7 +433,7 @@ private fun RuleTry(
     val loaded by produceState(emptyList<ChatItem>()) { value = loadedMessages() }
     // Tried off the main thread: a regex over a few hundred messages on every keystroke.
     val found by produceState<List<ChatItem>?>(null, rule, loaded) {
-        value = if (rule.pattern.isBlank() || loaded.isEmpty()) null
+        value = if (!rule.isComplete || loaded.isEmpty()) null
         else withContext(Dispatchers.Default) { RulePreview.matchesIn(rule, loaded) }
     }
     found?.let { matches ->

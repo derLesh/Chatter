@@ -83,8 +83,15 @@ class MessageBuilder(
             "PRIVMSG" -> buildPrivmsg(msg, channel, selfLogin, channelId, mentions, historical)
             "USERNOTICE" -> buildUserNotice(msg, channel, selfLogin, channelId, mentions, historical)
             "NOTICE" -> msg.trailing?.let {
-                ChatItem(id = UUID.randomUUID().toString(), channel = channel, kind = MessageKind.Notice,
-                    timestamp = System.currentTimeMillis(), systemText = it, text = it, historical = historical)
+                ChatItem(
+                    id = UUID.randomUUID().toString(),
+                    channel = channel,
+                    kind = MessageKind.Notice,
+                    timestamp = System.currentTimeMillis(),
+                    systemText = it,
+                    text = it,
+                    historical = historical,
+                )
             }
             else -> null
         }
@@ -190,7 +197,12 @@ class MessageBuilder(
         color = color,
         body = MessageBody.from(
             DeferredBody(
-                channel, text, emotesTag = emotesTag, badgesTag = null, userId = userId, channelId = channelId,
+                channel,
+                text,
+                emotesTag = emotesTag,
+                badgesTag = null,
+                userId = userId,
+                channelId = channelId,
                 ownMessage = guessesTwitchEmotes(emotesTag, whisper.outgoing),
             ),
         ),
@@ -276,16 +288,18 @@ class MessageBuilder(
             emoteRevision != emotes.revision(channelId) || badgeRevision != badges.revision(badgeChannelId)
 
         // A list still on its way would change the message once it arrives.
-        override fun worthKeeping(): Boolean {
-            return !emotes.complete(channelId) || !badges.complete(badgeChannelId) ||
-                (emoteRevision != null && emoteRevision != emotes.revision(channelId)) ||
-                (badgeRevision != null && badgeRevision != badges.revision(badgeChannelId))
-        }
+        override fun worthKeeping(): Boolean = !emotes.complete(channelId) || !badges.complete(badgeChannelId) ||
+            (emoteRevision != null && emoteRevision != emotes.revision(channelId)) ||
+            (badgeRevision != null && badgeRevision != badges.revision(badgeChannelId))
     }
 
     private fun buildPrivmsg(
-        msg: IrcMessage, channel: String, selfLogin: String, channelId: String?,
-        mentions: MentionMatcher, historical: Boolean,
+        msg: IrcMessage,
+        channel: String,
+        selfLogin: String,
+        channelId: String?,
+        mentions: MentionMatcher,
+        historical: Boolean,
     ): ChatItem {
         val login = msg.nick.orEmpty()
         val trailing = msg.trailing.orEmpty()
@@ -306,6 +320,7 @@ class MessageBuilder(
         val isOwn = login.equals(selfLogin, ignoreCase = true)
         val roomId = channelId ?: msg.tag("room-id")
         val partner = partnerRoom(msg, roomId)
+        val badgesTag = badgesOf(msg)
         val bits = msg.tagLong("bits")?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
         return ChatItem(
             id = msg.tag("id") ?: UUID.randomUUID().toString(),
@@ -317,7 +332,7 @@ class MessageBuilder(
             color = parseColor(msg.tag("color")),
             body = MessageBody.from(
                 DeferredBody(
-                    channel, raw, emotesTag = msg.tag("emotes"), badgesTag = badgesOf(msg), gifsTag = msg.tag("gifs"),
+                    channel, raw, emotesTag = msg.tag("emotes"), badgesTag = badgesTag, gifsTag = msg.tag("gifs"),
                     userId = msg.tag("user-id"), channelId = roomId,
                     ownMessage = false, strippedPrefix = stripped, badgeChannelId = partner ?: roomId,
                     reply = reply, cheered = bits > 0,
@@ -325,6 +340,7 @@ class MessageBuilder(
             ),
             text = body,
             isMention = !isOwn && (mentions.matches(body) || reply?.parentLogin.equals(selfLogin, ignoreCase = true)),
+            badgesTag = badgesTag,
             isFirstMessage = msg.tagIs("first-msg", "1"),
             isOwn = isOwn,
             reply = reply,
@@ -343,13 +359,18 @@ class MessageBuilder(
     }
 
     private fun buildUserNotice(
-        msg: IrcMessage, channel: String, selfLogin: String, channelId: String?,
-        mentions: MentionMatcher, historical: Boolean,
+        msg: IrcMessage,
+        channel: String,
+        selfLogin: String,
+        channelId: String?,
+        mentions: MentionMatcher,
+        historical: Boolean,
     ): ChatItem {
         val body = msg.trailing.orEmpty()
         val login = msg.tag("login")
         val roomId = channelId ?: msg.tag("room-id")
         val partner = partnerRoom(msg, roomId)
+        val badgesTag = badgesOf(msg)
         return ChatItem(
             id = msg.tag("id") ?: UUID.randomUUID().toString(),
             channel = channel,
@@ -361,14 +382,20 @@ class MessageBuilder(
             // A notice without a message of its own (a plain sub, a raid) shows no badges.
             body = if (body.isEmpty()) MessageBody.EMPTY else MessageBody.from(
                 DeferredBody(
-                    channel, body, emotesTag = msg.tag("emotes"), badgesTag = badgesOf(msg),
-                    userId = msg.tag("user-id"), channelId = roomId,
-                    ownMessage = false, badgeChannelId = partner ?: roomId,
+                    channel,
+                    body,
+                    emotesTag = msg.tag("emotes"),
+                    badgesTag = badgesTag,
+                    userId = msg.tag("user-id"),
+                    channelId = roomId,
+                    ownMessage = false,
+                    badgeChannelId = partner ?: roomId,
                 ),
             ),
             systemText = msg.tag("system-msg"),
             text = body,
             isMention = body.isNotEmpty() && !login.equals(selfLogin, ignoreCase = true) && mentions.matches(body),
+            badgesTag = badgesTag,
             historical = historical,
             sharedId = msg.tag("source-id"),
             sourceRoomId = partner,

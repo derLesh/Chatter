@@ -244,7 +244,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_keywords, words.copy(subPage = SettingsSubPage.MentionKeywords), R.string.settings_keywords_summary, also = listOf(R.string.search_also_highlight)))
         add(SearchEntry(R.string.settings_mute_keywords, words.copy(subPage = SettingsSubPage.MuteKeywords), R.string.settings_mute_keywords_summary, also = listOf(R.string.search_also_mute_keywords)))
         val filters = SearchPlace(SettingsPage.Filters, R.string.settings_group_filters)
-        add(SearchEntry(R.string.settings_rules, filters.copy(subPage = SettingsSubPage.Rules), R.string.settings_rules_summary, also = listOf(R.string.rule_regex, R.string.rule_action_dont_notify, R.string.search_also_rules)))
+        add(SearchEntry(R.string.settings_rules, filters.copy(subPage = SettingsSubPage.Rules), R.string.settings_rules_summary, also = listOf(R.string.rule_regex, R.string.rule_target_role, R.string.rule_action_dont_notify, R.string.search_also_rules)))
         add(SearchEntry(R.string.settings_blocked_users, filters.copy(subPage = SettingsSubPage.BlockedUsers), also = listOf(R.string.search_also_block)))
         add(SearchEntry(R.string.settings_highlight_color, SearchPlace(SettingsPage.Filters, R.string.settings_group_mentions), R.string.settings_highlight_color_hint, also = listOf(R.string.search_also_highlight_color)))
         val mentions = SearchPlace(SettingsPage.Notifications, R.string.settings_group_mentions)

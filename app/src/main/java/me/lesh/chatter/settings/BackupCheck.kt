@@ -1,5 +1,7 @@
 package me.lesh.chatter.settings
 
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import me.lesh.chatter.badges.HiddenBadge
 import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.channels.ChannelGroup
@@ -14,8 +16,6 @@ import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.emotes.HiddenEmoteRepository
 import me.lesh.chatter.net.TrustedImages
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import java.io.InputStream
 
 /** What a backup is made of, for telling the user which of it was not restored. */
@@ -131,7 +131,7 @@ object BackupCheck {
         // Stored space-separated.
         recentEmotes = backup.recentEmotes?.filter { it.isNotBlank() && ' ' !in it }?.distinct()?.take(MAX_RECENT_EMOTES),
         rules = backup.rules
-            ?.filter { it.pattern.isNotBlank() && it.pattern.length <= RuleRepository.MAX_PATTERN }
+            ?.filter { it.isComplete && it.pattern.length <= RuleRepository.MAX_PATTERN }
             ?.distinctBy { it.id }
             ?.take(RuleRepository.MAX_RULES),
         nicknames = backup.nicknames?.let { byLogin(it, NicknameRepository.MAX_LENGTH, NicknameRepository.MAX_NICKNAMES) },

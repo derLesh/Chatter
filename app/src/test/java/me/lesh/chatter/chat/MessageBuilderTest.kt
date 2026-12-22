@@ -279,6 +279,7 @@ class MessageBuilderTest {
         assertEquals("shared", item.sharedId)
         // Looked up where they were earned, not where the copy arrived.
         assertEquals(listOf<Pair<String?, String?>>("2" to "moderator/1,subscriber/12"), asked)
+        assertEquals("rules by role see the same ones", "moderator/1,subscriber/12", item.badgesTag)
     }
 
     @Test
@@ -498,5 +499,4 @@ class MessageBuilderTest {
         val segments = builder.whisperSegments("look https://example.com/a?b=1 Kappa", emotesTag = null, outgoing = false)
         assertEquals(listOf("https://example.com/a?b=1"), segments.filterIsInstance<Segment.Link>().map { it.url })
     }
-
 }

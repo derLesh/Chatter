@@ -70,10 +70,10 @@ data class ChatSearch(val words: List<String>, val conditions: List<SearchCondit
 
         /** The Twitch badge sets a short name stands for; a lead mod is a mod, a founder a sub. */
         private val BADGE_ALIASES = mapOf(
-            "mod" to listOf("moderator", "lead_moderator"),
-            "moderator" to listOf("moderator", "lead_moderator"),
-            "sub" to listOf("subscriber", "founder"),
-            "subscriber" to listOf("subscriber", "founder"),
+            "mod" to AuthorRole.Moderator.badgeSets,
+            "moderator" to AuthorRole.Moderator.badgeSets,
+            "sub" to AuthorRole.Subscriber.badgeSets,
+            "subscriber" to AuthorRole.Subscriber.badgeSets,
             "streamer" to listOf("broadcaster"),
         )
 

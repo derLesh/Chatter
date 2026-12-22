@@ -1,18 +1,20 @@
 package me.lesh.chatter.settings
 
+import kotlinx.serialization.json.jsonObject
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.HiddenBadge
 import me.lesh.chatter.channels.ChannelRepository
+import me.lesh.chatter.chat.AuthorRole
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
 import me.lesh.chatter.chat.RuleRepository
+import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.Snippet
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
-import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -87,6 +89,13 @@ class BackupCheckTest {
     }
 
     @Test
+    fun aRoleRuleNeedsARoleInsteadOfAPattern() {
+        val byRole = ChatRule("1", "", target = RuleTarget.Role, role = AuthorRole.Moderator)
+        val rules = listOf(byRole, ChatRule("2", "x", target = RuleTarget.Role))
+        assertEquals(listOf(byRole), BackupCheck.clean(SettingsBackup(rules = rules)).rules)
+    }
+
+    @Test
     fun emptyAndOverlongRulesAreDropped() {
         val rules = listOf(ChatRule("1", " "), ChatRule("2", "x".repeat(RuleRepository.MAX_PATTERN + 1)), ChatRule("3", "ok"))
         assertEquals(listOf("3"), BackupCheck.clean(SettingsBackup(rules = rules)).rules!!.map { it.id })
@@ -144,7 +153,10 @@ class BackupCheckTest {
     @Test
     fun snippetsAreTrimmedAndKeptOncePerId() {
         val snippets = listOf(
-            Snippet("1", " hi "), Snippet("2", "hi"), Snippet("3", " "), Snippet("4", "a".repeat(600)),
+            Snippet("1", " hi "),
+            Snippet("2", "hi"),
+            Snippet("3", " "),
+            Snippet("4", "a".repeat(600)),
             // Another text under an id taken already: deleting one would delete both.
             Snippet("1", "other"),
         )

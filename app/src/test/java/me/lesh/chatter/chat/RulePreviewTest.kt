@@ -48,6 +48,15 @@ class RulePreviewTest {
     }
 
     @Test
+    fun aRoleRuleIsTriedOnAnAuthorWithThatRole() {
+        val mods = rule("", target = RuleTarget.Role).copy(role = AuthorRole.Moderator)
+        fun outcome(role: AuthorRole?) = RulePreview.of(mods, emptyList(), "forsen", "someone", "hi", authorRole = role).outcome
+        assertEquals(RuleOutcome.Matches, outcome(AuthorRole.Moderator))
+        assertEquals(RuleOutcome.NoMatch, outcome(AuthorRole.Vip))
+        assertEquals(RuleOutcome.NoMatch, outcome(null))
+    }
+
+    @Test
     fun aSilencedMentionSaysItDoesNotNotify() {
         val notify = rule("giveaway", id = "saved", action = RuleAction.Notify)
         val silence = rule("giveaway", action = RuleAction.Silence)

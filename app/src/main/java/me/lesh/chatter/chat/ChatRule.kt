@@ -2,8 +2,35 @@ package me.lesh.chatter.chat
 
 import kotlinx.serialization.Serializable
 
-/** The part of a message a rule looks at. */
-enum class RuleTarget { Message, Author, Any }
+/** What a rule looks at: the text, the author's name, either of them, or the author's [AuthorRole]. */
+enum class RuleTarget { Message, Author, Any, Role }
+
+/**
+ * Who someone is in a chat, by the Twitch badges they wear. Unlike [ChatRole], one author can have
+ * several: a VIP is often a subscriber too.
+ */
+enum class AuthorRole(vararg badgeSets: String) {
+    Broadcaster("broadcaster"),
+    Moderator("moderator", "lead_moderator"),
+    Vip("vip"),
+
+    /** A founder wears that badge instead of the subscriber one. */
+    Subscriber("subscriber", "founder"),
+    Founder("founder"),
+    Staff("staff"),
+    ;
+
+    /** Twitch's set ids, as in the `badges` tag. */
+    val badgeSets: List<String> = badgeSets.toList()
+
+    // Made once, as every message is checked against them.
+    private val asFirst = this.badgeSets.map { "$it/" }
+    private val asLater = this.badgeSets.map { ",$it/" }
+
+    /** Whether [badgesTag], like "moderator/1,subscriber/12", has one of the badges. */
+    fun isIn(badgesTag: String): Boolean =
+        asFirst.any { badgesTag.startsWith(it) } || asLater.any { it in badgesTag }
+}
 
 /** What a rule does with a matching message. */
 enum class RuleAction {
@@ -49,4 +76,9 @@ data class ChatRule(
     val color: Int? = null,
     /** Channel login the rule is limited to, or null for all channels. */
     val channel: String? = null,
-)
+    /** What [RuleTarget.Role] looks for, in place of a [pattern]. */
+    val role: AuthorRole? = null,
+) {
+    /** Whether it says what to look for; without that it matches nothing. */
+    val isComplete: Boolean get() = if (target == RuleTarget.Role) role != null else pattern.isNotBlank()
+}

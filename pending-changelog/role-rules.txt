@@ -1,0 +1,1 @@
+minor: Highlight, hide or get notified about messages from the streamer, mods, VIPs or subs with a rule by role

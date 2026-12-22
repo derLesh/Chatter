@@ -26,8 +26,14 @@ class RuleEngineTest {
         channel: String = "forsen",
         isOwn: Boolean = false,
     ) = ChatItem(
-        id = "id-$text", channel = channel, kind = MessageKind.Chat, timestamp = 0,
-        login = login, displayName = login.replaceFirstChar { it.uppercase() }, text = text, isOwn = isOwn,
+        id = "id-$text",
+        channel = channel,
+        kind = MessageKind.Chat,
+        timestamp = 0,
+        login = login,
+        displayName = login.replaceFirstChar { it.uppercase() },
+        text = text,
+        isOwn = isOwn,
     )
 
     @Test
@@ -63,6 +69,49 @@ class RuleEngineTest {
         val engine = RuleEngine(listOf(rule("bot", target = RuleTarget.Any, color = RED)))
         assertEquals(RED, engine.apply(message("hi", login = "bot"))?.highlight)
         assertEquals(RED, engine.apply(message("that bot again"))?.highlight)
+    }
+
+    private fun roleRule(role: AuthorRole?, action: RuleAction = RuleAction.Highlight, channel: String? = null) =
+        rule("", action, RuleTarget.Role, color = RED, channel = channel).copy(role = role)
+
+    private fun AuthorRole.matches(badgesTag: String?) =
+        RuleEngine(listOf(roleRule(this))).apply(message("hi").copy(badgesTag = badgesTag))!!.highlight == RED
+
+    @Test
+    fun roleRulesLookAtTheBadges() {
+        assertTrue(AuthorRole.Moderator.matches("moderator/1"))
+        assertTrue("behind another badge", AuthorRole.Vip.matches("subscriber/12,vip/1"))
+        assertTrue(AuthorRole.Broadcaster.matches("broadcaster/1,subscriber/3012"))
+        assertTrue(AuthorRole.Staff.matches("staff/1"))
+        assertFalse(AuthorRole.Broadcaster.matches("moderator/1"))
+        assertFalse(AuthorRole.Vip.matches(""))
+        assertFalse(AuthorRole.Vip.matches(null))
+    }
+
+    @Test
+    fun aRoleIsNotFoundInAnotherBadgesName() {
+        assertFalse(AuthorRole.Subscriber.matches("not-a-subscriber/1"))
+        assertFalse(AuthorRole.Staff.matches("staff-picks/1"))
+    }
+
+    @Test
+    fun aLeadModIsAModAndAFounderASubscriber() {
+        assertTrue(AuthorRole.Moderator.matches("lead_moderator/1"))
+        assertTrue(AuthorRole.Subscriber.matches("founder/0"))
+        assertFalse(AuthorRole.Founder.matches("subscriber/12"))
+    }
+
+    @Test
+    fun roleRulesTakeEveryActionAndAChannel() {
+        val vip = message("hi").copy(badgesTag = "vip/1")
+        assertNull(RuleEngine(listOf(roleRule(AuthorRole.Vip, RuleAction.Hide))).apply(vip))
+        assertTrue(RuleEngine(listOf(roleRule(AuthorRole.Vip, RuleAction.Notify))).apply(vip)!!.isMention)
+        assertNull(RuleEngine(listOf(roleRule(AuthorRole.Vip, channel = "xqc"))).apply(vip)!!.highlight)
+    }
+
+    @Test
+    fun aRoleRuleWithoutARoleIsLeftOut() {
+        assertTrue(RuleEngine(listOf(roleRule(null))).isEmpty)
     }
 
     @Test
