@@ -1,0 +1,1 @@
+patch: Show the whole menu when tapping the three dots in a short conversation, without cutting off its top

@@ -627,6 +627,8 @@ private fun ChatInput(
         replyPictureUrl = replyPictureUrl(vm, vm.replyTo),
         onCoveredHeight = onCoveredHeight,
         suggestionsOverChat = true,
+        // A short conversation's sheet is lower than the menu and would cut off its top.
+        menuOverChat = !inThread,
         onPickPicture = pictures.pick,
         onTakePhoto = pictures.takePhoto,
         saved = remember(snippets, savedMessages) { SavedTexts(snippets, savedMessages, onEdit = vm.inbox::openSaved) },
