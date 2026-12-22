@@ -62,8 +62,8 @@ class UnbanRequests(
         }
         val bans = if (account.userId == channelId) bansOf(channelId, requests) else emptyMap()
         val loaded = requests.map { it.toRequest(bans[it.userId]) }.sortedBy { it.askedAt }
-        if (channel in rooms.moderated.value) _pending.update { it + (channel to loaded) }
-        return true
+        _pending.update { if (isStillFor(account.userId, channel)) it + (channel to loaded) else it }
+        return auth.account?.userId == account.userId
     }
 
     fun onRequested(channel: String, event: EventSubEvent.UnbanRequested) {
@@ -92,6 +92,7 @@ class UnbanRequests(
         } catch (e: Exception) {
             AppLog.w(TAG, "Answering an unban request in ${AppLog.channel(channel)} failed: ${e.message}")
             _pending.update { all ->
+                if (!isStillFor(account.userId, channel)) return@update all
                 val back = (all[channel].orEmpty() + request).distinctBy { it.id }.sortedBy { it.askedAt }
                 all + (channel to back)
             }
@@ -107,6 +108,10 @@ class UnbanRequests(
     fun clear() {
         _pending.value = emptyMap()
     }
+
+    /** False once another account took over or [channel] is no longer moderated, so a late answer changes nothing. */
+    private fun isStillFor(userId: String, channel: String) =
+        auth.account?.userId == userId && channel in rooms.moderated.value
 
     private fun remove(channel: String, requestId: String) = _pending.update { all ->
         val earlier = all[channel] ?: return@update all

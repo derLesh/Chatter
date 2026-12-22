@@ -1,22 +1,35 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixList
 import me.lesh.chatter.net.HelixUnbanRequest
+import me.lesh.chatter.testing.FakeKeystore
 import me.lesh.chatter.testing.MemoryStore
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UnbanRequestsTest {
     private val http = OkHttpClient()
     private val auth = AuthRepository(
-        MemoryStore(), http,
+        MemoryStore(),
+        http,
         encrypt = { it },
         decrypt = { Decrypted.Plain(it) },
         clearWebSession = {},
@@ -57,5 +70,88 @@ class UnbanRequestsTest {
         """
         val request = AppJson.decodeFromString<HelixList<HelixUnbanRequest>>(json).data.single()
         assertEquals(HelixUnbanRequest("r1", "42", "viewer", "Viewer", "I am sorry", "2026-11-03T19:59:00Z"), request)
+    }
+
+    /** A login whose unban responses can be held while another account takes over. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private inner class Switches {
+        val answered = CompletableDeferred<Unit>()
+        val open = CompletableDeferred<Unit>()
+        var path = ""
+        var status = 200
+
+        private val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val token = request.header("Authorization").orEmpty().substringAfter(' ')
+            val body = when (request.url.encodedPath) {
+                "/oauth2/validate" -> {
+                    val id = token.substringAfter("token-")
+                    """{"login":"user$id","user_id":"$id","scopes":["${EventSubPlan.UNBAN_REQUESTS_SCOPE}"]}"""
+                }
+                "/helix/users" -> """{"data":[]}"""
+                "/helix/channels/followed" -> """{"total":0}"""
+                path -> {
+                    answered.complete(Unit)
+                    runBlocking { open.await() }
+                    if (status == 200) {
+                        """{"data":[{"id":"old","user_id":"42","user_login":"viewer","user_name":"Viewer","text":"please","created_at":"2026-11-03T19:59:00Z"}],"pagination":{}}"""
+                    } else ""
+                }
+                else -> """{"data":[]}"""
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("")
+                .code(if (request.url.encodedPath == path) status else 200)
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+
+        val auth = AuthRepository(MemoryStore(), client, encrypt = { it }, decrypt = { Decrypted.Plain(it) }, clearWebSession = {})
+        val rooms = Rooms().apply {
+            onRoomState("channel", mapOf("room-id" to "1337"))
+            onUserState("channel", mapOf("badges" to "moderator/1"))
+        }
+        val requests = UnbanRequests(HelixApi(client) { auth.freshToken() }, auth, rooms).also { auth.helix = HelixApi(client) { auth.freshToken() } }
+
+        init {
+            FakeKeystore.install()
+            runBlocking {
+                auth.addToken("token-old").getOrThrow()
+                auth.addToken("token-new").getOrThrow()
+                auth.switchTo("old")
+            }
+        }
+
+        fun switch() = runBlocking { auth.switchTo("new") }
+    }
+
+    @Test
+    fun aLateLoadCannotRestoreRowsAfterAnAccountSwitch() = runTest {
+        val fixture = Switches().apply { path = "/helix/moderation/unban_requests" }
+        val loading = async { fixture.requests.load("channel") }
+        fixture.answered.await()
+        fixture.requests.onRequested("channel", asked("current", 2_000L))
+        fixture.switch()
+        fixture.requests.clear()
+        fixture.open.complete(Unit)
+
+        assertFalse(loading.await())
+        assertTrue(fixture.requests.pending.value.isEmpty())
+    }
+
+    @Test
+    fun aLateFailureCannotRestoreAnAnsweredRowAfterAnAccountSwitch() = runTest {
+        val fixture = Switches().apply {
+            path = "/helix/moderation/unban_requests"
+            status = 500
+        }
+        fixture.requests.onRequested("channel", asked("old", 1_000L))
+        val row = fixture.requests.pending.value.getValue("channel").single()
+        val resolving = async { fixture.requests.resolve("channel", row, approve = true, answer = null) }
+        fixture.answered.await()
+        fixture.switch()
+        fixture.requests.clear()
+        fixture.open.complete(Unit)
+
+        assertFalse(resolving.await())
+        assertTrue(fixture.requests.pending.value.isEmpty())
     }
 }
