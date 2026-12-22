@@ -1,9 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.badges.Badge
-import me.lesh.chatter.badges.BadgeProvider
-import me.lesh.chatter.settings.DeletedMessages
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,9 +7,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.badges.Badge
+import me.lesh.chatter.badges.BadgeProvider
+import me.lesh.chatter.settings.DeletedMessages
+import me.lesh.chatter.settings.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,7 +27,8 @@ class MessageBuffersTest {
     private val dispatcher = StandardTestDispatcher()
     private val scope = TestScope(dispatcher)
     private val settings = MutableStateFlow(Settings(messageLimit = 3))
-    private val buffers = MessageBuffers(scope, dispatcher, settings)
+    private val moderated = MutableStateFlow(emptySet<String>())
+    private val buffers = MessageBuffers(scope, dispatcher, settings, moderated)
 
     private fun message(channel: String, id: String, text: String = id, login: String = "someone") =
         ChatItem(
@@ -140,8 +141,11 @@ class MessageBuffersTest {
 
         buffers.add(message("forsen", "1"))
         advanceUntilIdle()
-        assertEquals("the id is free again, so the same line can be shown once more",
-            listOf("2", "1"), shown("forsen").map { it.id })
+        assertEquals(
+            "the id is free again, so the same line can be shown once more",
+            listOf("2", "1"),
+            shown("forsen").map { it.id },
+        )
     }
 
     @Test
@@ -219,6 +223,24 @@ class MessageBuffersTest {
         buffers.republishAll()
         advanceUntilIdle()
         assertEquals(listOf("2"), shown("forsen").map { it.id })
+    }
+
+    @Test
+    fun hiddenDeletedMessagesStayWhereTheUserIsAMod() = watching("forsen", "xqc") { shown ->
+        settings.value = Settings(deletedMessages = DeletedMessages.Hidden)
+        moderated.value = setOf("forsen")
+        listOf("forsen", "xqc").forEach { channel ->
+            buffers.add(message(channel, "$channel-1"))
+            buffers.markDeleted(channel) { true }
+        }
+        advanceUntilIdle()
+        assertEquals("off until turned on", emptyList<String>(), shown("forsen").map { it.id })
+
+        settings.value = Settings(deletedMessages = DeletedMessages.Hidden, showDeletedWhereMod = true)
+        buffers.republishAll()
+        advanceUntilIdle()
+        assertEquals(listOf("forsen-1"), shown("forsen").map { it.id })
+        assertEquals(emptyList<String>(), shown("xqc").map { it.id })
     }
 
     @Test
@@ -322,8 +344,11 @@ class MessageBuffersTest {
         buffers.add(at("forsen", "reply", 250))
         buffers.add(at("xqc", "x1", 280))
         advanceUntilIdle()
-        assertEquals("forsen's lines stay in the order they were put in",
-            listOf("x1", "own", "reply"), shown().map { it.id })
+        assertEquals(
+            "forsen's lines stay in the order they were put in",
+            listOf("x1", "own", "reply"),
+            shown().map { it.id },
+        )
     }
 
     @Test
@@ -400,6 +425,29 @@ class MessageBuffersTest {
         buffers.markDeleted("forsen") { true }
         advanceUntilIdle()
         assertEquals(listOf("x1"), shown().map { it.id })
+    }
+
+    @Test
+    fun aCombinedChatShowsDeletedMessagesOnlyOfItsModeratedChannels() = watchingCombined { shown ->
+        settings.value = Settings(deletedMessages = DeletedMessages.Hidden, showDeletedWhereMod = true)
+        moderated.value = setOf("forsen")
+        buffers.add(at("forsen", "f1", 100))
+        buffers.add(at("xqc", "x1", 200))
+        buffers.markDeleted("forsen") { true }
+        buffers.markDeleted("xqc") { true }
+        advanceUntilIdle()
+        assertEquals(listOf("f1"), shown().map { it.id })
+
+        // Appended to what is shown rather than rebuilt, as when the history holds deleted messages.
+        buffers.add(at("xqc", "x2", 300).copy(deleted = true))
+        buffers.add(at("forsen", "f2", 400).copy(deleted = true))
+        advanceUntilIdle()
+        assertEquals(listOf("f1", "f2"), shown().map { it.id })
+
+        moderated.value = emptySet()
+        buffers.republishAll()
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), shown().map { it.id })
     }
 
     @Test
@@ -506,12 +554,14 @@ class MessageBuffersTest {
         buffers.setGroups(mapOf("+all" to listOf("a")))
         var builds = 0
         repeat(2_000) { index ->
-            buffers.add(message("a", "$index").copy(
-                body = MessageBody.lazily(
-                    segments = { builds++; listOf(Segment.Text("$index")) },
-                    badges = { emptyList() },
+            buffers.add(
+                message("a", "$index").copy(
+                    body = MessageBody.lazily(
+                        segments = { builds++; listOf(Segment.Text("$index")) },
+                        badges = { emptyList() },
+                    ),
                 ),
-            ))
+            )
         }
         advanceTimeBy(100)
         runCurrent()
@@ -539,11 +589,15 @@ class MessageBuffersTest {
     fun rebuildingHistoryKeepsDisplayedRowsWhileOlderReplacementsArePrepared() = watching("a") { shown ->
         settings.value = settings.value.copy(messageLimit = 300)
         repeat(300) { index ->
-            buffers.add(message("a", "$index").copy(body = MessageBody.lazily(
-                segments = { listOf(Segment.Text("$index")) },
-                badges = { emptyList() },
-                worthKeeping = { true },
-            )))
+            buffers.add(
+                message("a", "$index").copy(
+                    body = MessageBody.lazily(
+                        segments = { listOf(Segment.Text("$index")) },
+                        badges = { emptyList() },
+                        worthKeeping = { true },
+                    ),
+                ),
+            )
         }
         advanceUntilIdle()
         val previous = shown("a").associateBy { it.id }
@@ -567,5 +621,4 @@ class MessageBuffersTest {
         buffers.close("b")
         assertTrue(!buffers.usesBadgeChannel("source"))
     }
-
 }

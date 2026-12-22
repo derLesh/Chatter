@@ -680,6 +680,8 @@
     <string name="deleted_messages_grayed_out">Grayed out</string>
     <string name="deleted_messages_text_replaced">Only “Message deleted”</string>
     <string name="deleted_messages_hidden">Hidden</string>
+    <string name="settings_show_deleted_where_mod">Visible where you\'re a mod</string>
+    <string name="settings_show_deleted_where_mod_hint">Struck through, also in your own channel</string>
     <string name="message_deleted">Message deleted</string>
     <string name="message_deleted_by">Message deleted by %1$s</string>
     <string name="message_deleted_by_note">(deleted by %1$s)</string>

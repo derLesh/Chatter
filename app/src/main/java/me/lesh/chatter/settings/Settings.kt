@@ -1,5 +1,7 @@
 package me.lesh.chatter.settings
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.ImageLinks
@@ -9,8 +11,6 @@ import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.upload.PresetUploader
 import me.lesh.chatter.upload.UploadHistory
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 
 enum class ThemeMode { System, Light, Dark }
 
@@ -161,6 +161,8 @@ data class Settings(
     /** Characters left shown in the input from the first one typed, not only near Twitch's limit. */
     val alwaysCountCharacters: Boolean = false,
     val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
+    /** Under [DeletedMessages.Hidden], strike them through in channels the user moderates instead. */
+    val showDeletedWhereMod: Boolean = false,
     /** Check GitHub daily for a newer version; only in the GitHub APK. */
     val updateCheck: Boolean = true,
     /** Show linked images instead of their URL. */
@@ -266,7 +268,10 @@ data class Settings(
     /** The emote providers whose lists are loaded: none while emotes are off. */
     val emoteProvidersOn: Set<EmoteProvider> get() = if (emotesEnabled) emoteProviders else emptySet()
 
-    /** Whether the chat has a row for deleted messages, whatever it shows of them. */
+    /**
+     * Whether every chat has a row for deleted messages, whatever it shows of them. If not,
+     * [showDeletedWhereMod] can still bring them back in some.
+     */
     val showDeleted: Boolean get() = deletedMessages != DeletedMessages.Hidden
 
     companion object {

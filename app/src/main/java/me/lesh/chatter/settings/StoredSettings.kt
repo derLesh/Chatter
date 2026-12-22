@@ -63,6 +63,7 @@ internal object StoredSettings {
         // Falls back to the old on/off switch.
         deletedMessages = p[DELETED_MESSAGES]?.let { v -> DeletedMessages.entries.firstOrNull { it.name == v } }
             ?: if (p[SHOW_DELETED] == false) DeletedMessages.Hidden else DeletedMessages.StruckThrough,
+        showDeletedWhereMod = p[SHOW_DELETED_WHERE_MOD] ?: false,
         updateCheck = p[UPDATE_CHECK] ?: true,
         inlineImages = p[INLINE_IMAGES] ?: true,
         imageHosts = hosts(p[IMAGE_HOSTS]),
@@ -146,6 +147,7 @@ internal object StoredSettings {
         p[ALWAYS_COUNT_CHARACTERS] = s.alwaysCountCharacters
         p[READ_ONLY] = s.readOnly
         p[DELETED_MESSAGES] = s.deletedMessages.name
+        p[SHOW_DELETED_WHERE_MOD] = s.showDeletedWhereMod
         p[UPDATE_CHECK] = s.updateCheck
         p[INLINE_IMAGES] = s.inlineImages
         p[IMAGE_HOSTS] = s.imageHosts.joinToString(",")
@@ -290,6 +292,7 @@ internal object StoredSettings {
     val READ_ONLY = booleanPreferencesKey("read_only")
     val SHOW_DELETED = booleanPreferencesKey("show_deleted")
     val DELETED_MESSAGES = stringPreferencesKey("deleted_messages")
+    val SHOW_DELETED_WHERE_MOD = booleanPreferencesKey("show_deleted_where_mod")
     val UPDATE_CHECK = booleanPreferencesKey("update_check")
     val INLINE_IMAGES = booleanPreferencesKey("inline_images")
     val SHOW_GIFS = booleanPreferencesKey("show_gifs")

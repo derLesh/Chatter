@@ -37,6 +37,7 @@ class StoredSettingsTest {
             readOnly = true,
             botCommands = setOf(Bot.entries.first()),
             deletedMessages = DeletedMessages.Hidden,
+            showDeletedWhereMod = true,
             imageHosts = emptyList(),
             postSites = setOf(site),
             postCards = Settings().postCards + (site to PostCardSettings(avatar = false, textLines = PostTextLines.ALL, compact = true)),

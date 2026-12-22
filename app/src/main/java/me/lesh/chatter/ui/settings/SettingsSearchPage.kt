@@ -52,14 +52,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
+import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.PostSite
+import me.lesh.chatter.emotes.EmoteProvider
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.SettingsPage
-import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.SettingsPageIcon
-import me.lesh.chatter.badges.BadgeProvider
-import me.lesh.chatter.emotes.EmoteProvider
+import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.chat.BuildStripe
 import me.lesh.chatter.ui.chat.botName
 import me.lesh.chatter.ui.chat.siteName
@@ -152,6 +153,15 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         val inChat = SearchPlace(SettingsPage.Messages, R.string.settings_group_in_chat)
         add(SearchEntry(R.string.settings_smooth_scrolling, inChat, R.string.settings_smooth_scrolling_hint))
         add(SearchEntry(R.string.settings_deleted_messages, inChat, also = DELETED_MESSAGES.map { it.second }))
+        add(
+            SearchEntry(
+                R.string.settings_show_deleted_where_mod,
+                inChat,
+                R.string.settings_show_deleted_where_mod_hint,
+                also = listOf(R.string.settings_deleted_messages),
+                shownWhen = ShownWhen(R.string.settings_deleted_messages) { s, _ -> s.deletedMessages == DeletedMessages.Hidden },
+            ),
+        )
         add(SearchEntry(R.string.settings_special_messages, inChat.copy(subPage = SettingsSubPage.SpecialMessages), also = SPECIAL_MESSAGE_TITLES.map { it.second }))
         add(SearchEntry(R.string.settings_whispers_in_chat, inChat))
         val history = SearchPlace(SettingsPage.Messages, R.string.settings_group_history)
@@ -171,8 +181,13 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_emote_suggestions, suggestions, R.string.settings_emote_suggestions_hint, shownWhen = unlessReadOnly))
         add(SearchEntry(R.string.settings_user_suggestions, suggestions, shownWhen = unlessReadOnly))
         add(SearchEntry(R.string.settings_bot_commands, suggestions.copy(subPage = SettingsSubPage.BotCommands), R.string.settings_bot_commands_hint, also = Bot.entries.map(::botName), shownWhen = unlessReadOnly))
-        add(SearchEntry(R.string.settings_mention_with_at, suggestions,
-            shownWhen = ShownWhen(R.string.settings_user_suggestions, requires = unlessReadOnly) { s, _ -> s.userSuggestions }))
+        add(
+            SearchEntry(
+                R.string.settings_mention_with_at,
+                suggestions,
+                shownWhen = ShownWhen(R.string.settings_user_suggestions, requires = unlessReadOnly) { s, _ -> s.userSuggestions },
+            ),
+        )
         val input = SearchPlace(SettingsPage.Typing, R.string.settings_group_input)
         add(SearchEntry(R.string.settings_always_count_characters, input, R.string.settings_always_count_characters_hint, shownWhen = unlessReadOnly))
         if (BuildStripe.offered) add(SearchEntry(R.string.settings_build_stripe, input, R.string.settings_build_stripe_hint, shownWhen = unlessReadOnly))
@@ -193,13 +208,30 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_provider_global_emotes, providers, R.string.settings_provider_global_emotes_hint, key = R.string.settings_providers))
         fun onPageOf(provider: Provider) = SearchPlace(SettingsPage.Emotes, provider.title, providerPage(provider))
         val twitch = onPageOf(Provider.Twitch)
-        add(SearchEntry(R.string.settings_badge_kinds, twitch,
-            shownWhen = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.Twitch in s.badgeProviders }))
+        add(
+            SearchEntry(
+                R.string.settings_badge_kinds,
+                twitch,
+                shownWhen = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.Twitch in s.badgeProviders },
+            ),
+        )
         val ffz = onPageOf(Provider.Ffz)
-        add(SearchEntry(R.string.settings_ffz_channel_badges, ffz, R.string.settings_ffz_channel_badges_hint,
-            shownWhen = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.Ffz in s.badgeProviders }))
-        add(SearchEntry(R.string.settings_ffz_effects, ffz, R.string.settings_ffz_effects_hint,
-            shownWhen = ShownWhen(R.string.settings_provider_emotes) { s, _ -> EmoteProvider.Ffz in s.emoteProviders }))
+        add(
+            SearchEntry(
+                R.string.settings_ffz_channel_badges,
+                ffz,
+                R.string.settings_ffz_channel_badges_hint,
+                shownWhen = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.Ffz in s.badgeProviders },
+            ),
+        )
+        add(
+            SearchEntry(
+                R.string.settings_ffz_effects,
+                ffz,
+                R.string.settings_ffz_effects_hint,
+                shownWhen = ShownWhen(R.string.settings_provider_emotes) { s, _ -> EmoteProvider.Ffz in s.emoteProviders },
+            ),
+        )
         val sevenTv = onPageOf(Provider.SevenTv)
         add(SearchEntry(R.string.settings_seventv_login, sevenTv, R.string.settings_seventv_login_hint, also = listOf(R.string.settings_seventv_logout)))
         val badgesOn = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.SevenTv in s.badgeProviders }
@@ -252,11 +284,15 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_full_links, SearchPlace(SettingsPage.Browser, R.string.settings_group_link_text), R.string.settings_full_links_hint))
         val linkText = SearchPlace(SettingsPage.Browser, R.string.settings_group_link_text)
         add(SearchEntry(R.string.settings_site_icons, linkText, R.string.settings_site_icons_hint, also = listOf(R.string.search_also_favicon)))
-        add(SearchEntry(
-            R.string.settings_site_icon_sources, linkText, R.string.settings_site_icon_sources_hint,
-            also = listOf(R.string.search_also_favicon, R.string.settings_site_icons_duckduckgo, R.string.settings_site_icons_google),
-            shownWhen = ShownWhen(R.string.settings_site_icons) { s, _ -> s.siteIcons },
-        ))
+        add(
+            SearchEntry(
+                R.string.settings_site_icon_sources,
+                linkText,
+                R.string.settings_site_icon_sources_hint,
+                also = listOf(R.string.search_also_favicon, R.string.settings_site_icons_duckduckgo, R.string.settings_site_icons_google),
+                shownWhen = ShownWhen(R.string.settings_site_icons) { s, _ -> s.siteIcons },
+            ),
+        )
         add(SearchEntry(R.string.settings_stats_reset, SearchPlace(SettingsPage.Stats), R.string.settings_stats_reset_hint))
         val storage = SearchPlace(SettingsPage.Storage)
         add(SearchEntry(R.string.storage_group, storage, also = listOf(R.string.storage_images, R.string.storage_emote_lists)))
@@ -341,8 +377,11 @@ internal fun SearchPage(modifier: Modifier, colorful: Boolean, query: String, on
     val results = remember(query, resources) {
         if (query.isBlank()) {
             listOf(
-                R.string.settings_theme, R.string.settings_font_size, R.string.settings_mute_keywords,
-                R.string.settings_blocked_users, R.string.storage_clear_cache,
+                R.string.settings_theme,
+                R.string.settings_font_size,
+                R.string.settings_mute_keywords,
+                R.string.settings_blocked_users,
+                R.string.storage_clear_cache,
             ).map { title ->
                 val entry = SEARCH_INDEX.first { it.title == title }
                 SearchResult(entry, SettingsSearch.plainTitle(resources.getString(title)), resources.getString(entry.page.title))
