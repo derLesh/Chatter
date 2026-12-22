@@ -55,6 +55,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** What the mention and mute filters are built from. */
 private data class FilterWords(
     val login: String,
+    val owner: String?,
     val mention: List<String>,
     val mute: List<String>,
     val blocked: Set<String>,
@@ -179,8 +180,10 @@ class ChatRepository(
      */
     private val listLoads = ConcurrentHashMap<String, Job>()
 
-    /** The settings as applied to arriving messages. Rule changes affect new messages only. */
-    @Volatile private var filters = ChatFilters()
+    /** The account and settings as applied to arriving messages; replaced as a whole when they change. */
+    @Volatile private var state = auth.account.let { account ->
+        ChatSnapshot(login = account?.login.orEmpty(), owner = account?.userId)
+    }
 
     /** Handles what Twitch sends; see [IncomingMessages]. */
     private val incoming = IncomingMessages(
@@ -191,8 +194,7 @@ class ChatRepository(
         chatters = chatterRegistry,
         notices = notices,
         stats = stats,
-        filters = { filters },
-        selfLogin = { auth.account?.login.orEmpty() },
+        state = { state },
         accountOf = { login -> auth.accounts.value.firstOrNull { it.login.equals(login, ignoreCase = true) }?.userId },
         onMention = ::onMention,
         onWhisper = ::onWhisper,
@@ -349,10 +351,16 @@ class ChatRepository(
         // message in memory through them again.
         scope.launch(worker) {
             combine(auth.state, settings, blocked.logins) { _, s, blockedLogins ->
-                FilterWords(auth.account?.login.orEmpty(), s.mentionKeywords, s.muteKeywords, blockedLogins)
+                val account = auth.account
+                FilterWords(account?.login.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blockedLogins)
             }.distinctUntilChanged().collect { words ->
                 val muted = MuteFilter(words.mute, words.blocked)
-                filters = filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted)
+                val current = state
+                state = current.copy(
+                    login = words.login,
+                    owner = words.owner,
+                    filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted),
+                )
                 buffers.dropMuted(muted)
             }
         }
@@ -367,17 +375,17 @@ class ChatRepository(
         }
 
         scope.launch(worker) {
-            rules.collect { filters = filters.copy(rules = RuleEngine(it)) }
+            rules.collect { state = state.copy(filters = state.filters.copy(rules = RuleEngine(it))) }
         }
 
         scope.launch(worker) {
             settings.map { SpecialMessage.WatchStreak in it.specialMessages }.distinctUntilChanged()
-                .collect { filters = filters.copy(watchStreaks = it) }
+                .collect { state = state.copy(filters = state.filters.copy(watchStreaks = it)) }
         }
 
         scope.launch(worker) {
             settings.map { it.whispersInChat }.distinctUntilChanged()
-                .collect { filters = filters.copy(whispersInChat = it) }
+                .collect { state = state.copy(filters = state.filters.copy(whispersInChat = it)) }
         }
 
         scope.launch(worker) {
@@ -641,7 +649,7 @@ class ChatRepository(
 
     /** A restricted chatter's message, which only EventSub brings; hidden like any other by the mute list and rules. */
     private fun addWithheld(item: ChatItem) {
-        val current = filters
+        val current = state.filters
         if (current.hides(item)) return
         val shown = current.rules.apply(item) ?: return
         incoming.rememberChatter(shown.channel, shown)
@@ -952,13 +960,12 @@ class ChatRepository(
      */
     private fun mergeHistory(channel: String, lines: List<String>, missedOnly: Boolean): List<ChatItem> {
         if (channel !in joinedChannels) return emptyList()
-        val self = auth.account?.login.orEmpty()
-        val current = filters
-        val (mentions, _, rules) = current
+        val current = state
+        val (mentions, _, rules) = current.filters
         val history = HistoryLines(lines)
         val built = history.items { msg ->
-            builder.build(msg, self, rooms.id(channel), mentions, historical = true)
-                ?.takeIf { !current.hides(it) }
+            builder.build(msg, current.login, rooms.id(channel), mentions, historical = true)
+                ?.takeIf { !current.filters.hides(it) }
                 ?.let { rules.apply(it) }
                 ?.also { incoming.rememberChatter(channel, it) }
         }
@@ -967,9 +974,9 @@ class ChatRepository(
         val items = if (missedOnly) buffers.neverIn(channel, built) else built
         buffers.dropEchoesOf(channel, items.filter { it.isOwn })
         // Asked for a first load too: one that failed before the drop can come in ahead of the gap's.
-        val fresh = incoming.addHistory(channel, items, missed.missedFrom(channel), self)
+        val fresh = incoming.addHistory(channel, items, missed.missedFrom(channel), current)
         // A gap after a reconnect only brings what the live chat missed; the whispers are there.
-        if (!missedOnly) incoming.restoreWhispers(channel, storedWhispers())
+        if (!missedOnly) incoming.restoreWhispers(channel, storedWhispers(), current)
         AppLog.d(TAG, "Loaded ${items.size} recent message(s) for ${AppLog.channel(channel)}")
         items.firstNotNullOfOrNull { it.rewardId }?.let { rewards.seen(it, rooms.id(channel)) }
         scope.launch(worker) { pins.takeFromChat(channel) }

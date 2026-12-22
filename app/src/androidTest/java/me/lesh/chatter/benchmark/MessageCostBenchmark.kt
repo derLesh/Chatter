@@ -1,14 +1,19 @@
 package me.lesh.chatter.benchmark
 
-import me.lesh.chatter.stats.TalkedTo
-import me.lesh.chatter.stats.UsedEmote
 import androidx.benchmark.junit4.BenchmarkRule
 import androidx.benchmark.junit4.measureRepeated
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.chat.ChatFilters
 import me.lesh.chatter.chat.ChatNotices
 import me.lesh.chatter.chat.ChatRule
+import me.lesh.chatter.chat.ChatSnapshot
 import me.lesh.chatter.chat.ChatStats
 import me.lesh.chatter.chat.ChatWindows
 import me.lesh.chatter.chat.ChatterRegistry
@@ -51,12 +56,8 @@ import me.lesh.chatter.net.ThirdPartyEmoteApi
 import me.lesh.chatter.net.TwitchBadgeApi
 import me.lesh.chatter.net.TwitchEmoteApi
 import me.lesh.chatter.settings.Settings
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
+import me.lesh.chatter.stats.TalkedTo
+import me.lesh.chatter.stats.UsedEmote
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -124,8 +125,7 @@ class MessageCostBenchmark {
             chatters = chatters,
             notices = Notices,
             stats = NoStats,
-            filters = { filters },
-            selfLogin = { BusyChannel.SELF },
+            state = { ChatSnapshot(login = BusyChannel.SELF, filters = filters) },
             accountOf = { null },
             onMention = { _, _, _ -> },
             onWhisper = { _, _ -> },
@@ -198,7 +198,8 @@ private object ThirdPartyEmotes : ThirdPartyEmoteApi {
 
     private fun sevenTv(names: List<String>) = names.mapIndexed { i, name ->
         SevenTvActiveEmote(
-            id = "7tv$i$name", name = name,
+            id = "7tv$i$name",
+            name = name,
             data = SevenTvEmoteData(host = SevenTvHost("//cdn.7tv.app/emote/7tv$i", listOf(SevenTvFile("1x.webp", 32, 32)))),
         )
     }
@@ -206,7 +207,11 @@ private object ThirdPartyEmotes : ThirdPartyEmoteApi {
 
 private object TwitchBadges : TwitchBadgeApi {
     override suspend fun globalBadges() = listOf(
-        set("moderator", "1"), set("vip", "1"), set("premium", "1"), set("sub-gifter", "5"), set("broadcaster", "1"),
+        set("moderator", "1"),
+        set("vip", "1"),
+        set("premium", "1"),
+        set("sub-gifter", "5"),
+        set("broadcaster", "1"),
     )
     override suspend fun channelBadges(channelId: String) = listOf(set("subscriber", "0", "3", "6", "12", "24", "36"))
 

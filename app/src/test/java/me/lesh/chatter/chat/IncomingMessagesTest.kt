@@ -1,11 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.eventsub.EventSubEvent
-import me.lesh.chatter.stats.TalkedTo
-import me.lesh.chatter.stats.UsedEmote
-import me.lesh.chatter.emotes.Emote
-import me.lesh.chatter.irc.IrcMessage
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -13,6 +7,12 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.irc.IrcMessage
+import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.stats.TalkedTo
+import me.lesh.chatter.stats.UsedEmote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,6 +63,7 @@ class IncomingMessagesTest {
     private val mentioned = mutableListOf<Pair<ChatItem, Boolean>>()
     private val mentionOwners = mutableListOf<String?>()
     private var self = "lukas"
+    private var afterSnapshot: () -> Unit = {}
     private val whispered = mutableListOf<Pair<InboxWhisper, Boolean>>()
     private val whisperEmotes = mutableListOf<InboxWhisper>()
     private val roomsFound = mutableListOf<String>()
@@ -70,7 +71,7 @@ class IncomingMessagesTest {
     private val wrote = mutableListOf<Pair<String, String>>()
 
     /** The user ids of the accounts on the phone, by login. */
-    private val accounts = mapOf("lukas" to "1", "second" to "2")
+    private val accounts = mutableMapOf("lukas" to "1", "second" to "2")
 
     /** The active account is the one [self] names. */
     private val threads = FollowedThreads(account = { accounts[self] }) { clock }
@@ -86,8 +87,9 @@ class IncomingMessagesTest {
         chatters = chatters,
         notices = notices,
         stats = stats,
-        filters = { filters },
-        selfLogin = { self },
+        state = {
+            ChatSnapshot(self, accounts[self], filters).also { afterSnapshot() }
+        },
         accountOf = { login -> accounts[login.lowercase()] },
         onMention = { item, watched, owner ->
             mentioned += item to watched
@@ -160,7 +162,7 @@ class IncomingMessagesTest {
         buffers.open("forsen")
         filters = filters.copy(muted = MuteFilter(keywords = listOf("spoiler")))
         incoming.handle(
-            line("@id=1;tmi-sent-ts=1700000000000 :someone!someone@someone.tmi.twitch.tv PRIVMSG #forsen :spoiler ahead")
+            line("@id=1;tmi-sent-ts=1700000000000 :someone!someone@someone.tmi.twitch.tv PRIVMSG #forsen :spoiler ahead"),
         )
         // Otherwise the next reconnect would fetch it from the history again.
         assertEquals(1700000000000L, incoming.lastLive("forsen"))
@@ -184,8 +186,13 @@ class IncomingMessagesTest {
     // ---- own messages ---------------------------------------------------------------------------
 
     private fun own(id: String, text: String = id, sentAt: Long = System.currentTimeMillis()) = ChatItem(
-        id = id, channel = "forsen", kind = MessageKind.Chat, timestamp = sentAt,
-        login = "lukas", text = text, isOwn = true,
+        id = id,
+        channel = "forsen",
+        kind = MessageKind.Chat,
+        timestamp = sentAt,
+        login = "lukas",
+        text = text,
+        isOwn = true,
     )
 
     private fun ids() = buffers.messages("forsen").value.map { it.id }
@@ -372,6 +379,29 @@ class IncomingMessagesTest {
     }
 
     @Test
+    fun anAccountSwitchDuringProcessingKeepsTheOriginalMentionOwner() = runTest(dispatcher) {
+        buffers.open("forsen")
+        afterSnapshot = {
+            switchTo("second")
+            afterSnapshot = {}
+        }
+        incoming.handle(privmsg("someone", "hey lukas", id = "a"))
+
+        assertEquals(listOf("a"), mentioned.map { it.first.id })
+        assertEquals(listOf("1"), mentionOwners)
+    }
+
+    @Test
+    fun aMentionForAnAccountRemovedDuringProcessingHasNoOwner() = runTest(dispatcher) {
+        buffers.open("forsen")
+        afterSnapshot = { accounts.remove("lukas") }
+        incoming.handle(privmsg("someone", "hey lukas", id = "a"))
+
+        assertEquals(listOf("a"), mentioned.map { it.first.id })
+        assertEquals(listOf(null), mentionOwners)
+    }
+
+    @Test
     fun aSharedChatMentionInTwoOpenChannelsRingsOnce() = runTest(dispatcher) {
         buffers.open("forsen")
         buffers.open("xqc")
@@ -381,6 +411,36 @@ class IncomingMessagesTest {
 
         assertEquals(listOf("a"), mentioned.map { it.first.id })
         assertEquals(1, stats.mentions)
+    }
+
+    @Test
+    fun theSameSharedChatIdMentionsTwoAccountsIndependently() = runTest(dispatcher) {
+        buffers.open("forsen")
+        buffers.open("xqc")
+        val tags = "source-room-id=1;source-id=s1"
+        incoming.handle(line("@id=a;room-id=1;$tags :someone!someone@someone.tmi.twitch.tv PRIVMSG #forsen :hey lukas"))
+        switchTo("second")
+        incoming.handle(line("@id=b;room-id=2;$tags :someone!someone@someone.tmi.twitch.tv PRIVMSG #xqc :hey second"))
+
+        assertEquals(listOf("a", "b"), mentioned.map { it.first.id })
+        assertEquals(listOf("1", "2"), mentionOwners)
+    }
+
+    @Test
+    fun anAccountSwitchForgetsSharedChatMentions() = runTest(dispatcher) {
+        buffers.open("forsen")
+        val tags = "source-room-id=1;source-id=s1"
+        fun shared(id: String, login: String) = line(
+            "@id=$id;room-id=1;$tags :someone!someone@someone.tmi.twitch.tv PRIVMSG #forsen :hey $login",
+        )
+        incoming.handle(shared("a", "lukas"))
+        switchTo("second")
+        incoming.handle(shared("b", "second"))
+        switchTo("lukas")
+        incoming.handle(shared("c", "lukas"))
+
+        assertEquals(listOf("a", "b", "c"), mentioned.map { it.first.id })
+        assertEquals(listOf("1", "2", "1"), mentionOwners)
     }
 
     @Test
@@ -491,7 +551,7 @@ class IncomingMessagesTest {
         buffers.open("forsen")
         val answered = reply("someone", to = "lukas", thread = "root", id = "a").at(2_000)
         switchTo("second")
-        incoming.addHistory("forsen", listOf(answered), missedFrom = 1_000L, self = "lukas")
+        incoming.addHistory("forsen", listOf(answered), missedFrom = 1_000L, current = ChatSnapshot("lukas", "1", filters))
         incoming.sent(own("local-1").copy(reply = ReplyInfo("x", "someone", "someone", "question", threadId = "mine")))
         incoming.handle(reply("other", to = "someone", thread = "root", id = "b"))
         incoming.handle(reply("other", to = "someone", thread = "mine", id = "c"))
@@ -518,7 +578,7 @@ class IncomingMessagesTest {
     // ---- mentions missed while the connection was down --------------------------------------------
 
     private fun history(vararg items: ChatItem, missedFrom: Long? = 1_000L) =
-        incoming.addHistory(items.first().channel, items.toList(), missedFrom, self)
+        incoming.addHistory(items.first().channel, items.toList(), missedFrom, ChatSnapshot(self, accounts[self], filters))
 
     private fun IrcMessage.at(time: Long) =
         builder.build(this, self, null, filters.mentions, historical = true)!!.copy(timestamp = time)
@@ -937,8 +997,11 @@ class IncomingMessagesTest {
         val sent = buffers.messages("forsen").value.last()
         assertEquals("lukas", sent.login)
         assertTrue(sent.isOwn)
-        assertEquals("the name the chat knows, as the recipient's was not looked up",
-            WhisperLine("someone", "Someone", null, outgoing = true, partnerUserId = "7"), sent.whisper)
+        assertEquals(
+            "the name the chat knows, as the recipient's was not looked up",
+            WhisperLine("someone", "Someone", null, outgoing = true, partnerUserId = "7"),
+            sent.whisper,
+        )
     }
 
     /** Sent just before a switch to another account, which must not appear as its sender. */

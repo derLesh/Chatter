@@ -64,8 +64,7 @@ class OutgoingMessagesTest {
 
     private val incoming = IncomingMessages(
         builder, buffers, rooms, ChatWindows(), chatters, notices, stats,
-        filters = { ChatFilters() },
-        selfLogin = { "lukas" },
+        state = { ChatSnapshot(login = "lukas") },
         accountOf = { null },
         onMention = { _, _, _ -> },
         onWhisper = { _, _ -> },

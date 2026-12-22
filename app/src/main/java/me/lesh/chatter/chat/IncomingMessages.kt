@@ -18,6 +18,16 @@ data class ChatFilters(
     fun hides(item: ChatItem): Boolean = muted.mutes(item) || (item.watchStreak != null && !watchStreaks)
 }
 
+/** The login, owner and filters read together for one message or history operation. */
+data class ChatSnapshot(
+    val login: String = "",
+    val owner: String? = null,
+    val filters: ChatFilters = ChatFilters(),
+) {
+    /** Stable across a token refresh; the login also separates guests and removed accounts. */
+    val account: String get() = owner ?: login
+}
+
 /**
  * Handles what Twitch sends, one message at a time on the chat worker: build it, apply the mute
  * list and rules, put it in its channel, and notify the callbacks. State lives in [MessageBuffers],
@@ -31,8 +41,7 @@ class IncomingMessages(
     private val chatters: ChatterRegistry,
     private val notices: ChatNotices,
     private val stats: ChatStats,
-    private val filters: () -> ChatFilters,
-    private val selfLogin: () -> String,
+    private val state: () -> ChatSnapshot,
     /** The user id of the account on the phone with this login; null for one that is gone. */
     private val accountOf: (login: String) -> String?,
     /**
@@ -79,6 +88,10 @@ class IncomingMessages(
      * the session and would otherwise notify once per open channel.
      */
     private val mentionedShared = LinkedHashSet<String>()
+
+    /** The [ChatSnapshot.account] that [mentionedShared] belongs to. */
+    private var mentionedAccount: String? = null
+
     /**
      * Time of the newest live message per channel, so a reconnect only fetches the gap. In a holder,
      * since a boxed Long per message would be garbage.
@@ -192,7 +205,7 @@ class IncomingMessages(
                     onRefused(channel, refused.id)
                 }
                 penaltyOf(msg)?.let { rooms.penalize(channel, it) }
-                builder.build(msg, "", null, filters().mentions)?.let(buffers::add)
+                builder.build(msg, "", null, state().filters.mentions)?.let(buffers::add)
             }
             "CLEARCHAT" -> if (channel != null) onClearChat(channel, msg)
             "CLEARMSG" -> if (channel != null) {
@@ -219,12 +232,9 @@ class IncomingMessages(
     }
 
     private fun onChatMessage(channel: String, msg: IrcMessage) {
-        val current = filters()
-        val (mentions, _, rules) = current
-        // Read once: the account may change while this runs, and the mention belongs to the one
-        // it was matched for.
-        val self = selfLogin()
-        val built = builder.build(msg, self, rooms.id(channel), mentions) ?: return
+        val current = state()
+        val (mentions, _, rules) = current.filters
+        val built = builder.build(msg, current.login, rooms.id(channel), mentions) ?: return
         // Muted and hidden messages count as seen too, so a reconnect does not fetch them again.
         lastLive.getOrPut(channel) { Newest(0L) }.at = built.timestamp
         msg.tagLong("tmi-sent-ts")?.let(::measureClock)
@@ -237,58 +247,62 @@ class IncomingMessages(
         }
         // A partner's message says nothing about this channel's bans.
         if (built.sourceRoomId == null) built.login?.let { penalized?.lifted(channel, it) }
-        if (current.hides(built)) return
+        if (current.filters.hides(built)) return
         built.rewardId?.let { onReward(it, rooms.id(channel)) }
         val marked = suspicious?.marked(built) ?: built
-        val item = rules.apply(marked)?.let { followThread(it, self) } ?: return
+        val item = rules.apply(marked)?.let { followThread(it, current) } ?: return
         rememberChatter(channel, item)
         buffers.add(item)
         // Live messages only; the history was received long ago.
         if (!item.isOwn) stats.countReceived(channel)
         val watched = windows.isWatching(channel)
         if (!item.isOwn && !watched) buffers.countUnread(channel)
-        if (item.isMention) reportMention(item, watched, self)
+        if (item.isMention) reportMention(item, watched, current)
     }
 
     /**
      * Merges history into [channel] and returns what was not there yet. What was written from
      * [missedFrom] on counts like a live message: it can mention the user or belong to a followed
-     * thread. Null for history that is simply old. [self] is the login the mentions were matched for.
+     * thread. Null for history that is simply old. [current] is the snapshot the items were built with.
      */
-    fun addHistory(channel: String, items: List<ChatItem>, missedFrom: Long?, self: String): List<ChatItem> {
+    fun addHistory(channel: String, items: List<ChatItem>, missedFrom: Long?, current: ChatSnapshot): List<ChatItem> {
         if (missedFrom == null) return buffers.merge(channel, items)
-        val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it, self) else it })
+        val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it, current) else it })
         val watched = windows.isWatching(channel)
-        fresh.forEach { if (it.isMention && !it.deleted && it.timestamp >= missedFrom) reportMention(it, watched, self) }
+        fresh.forEach { if (it.isMention && !it.deleted && it.timestamp >= missedFrom) reportMention(it, watched, current) }
         return fresh
     }
 
-    private fun reportMention(item: ChatItem, watched: Boolean, self: String) {
-        if (!firstSighting(item)) return
+    private fun reportMention(item: ChatItem, watched: Boolean, current: ChatSnapshot) {
+        if (!firstSighting(item, current)) return
         stats.countMention(item.login?.let { TalkedTo(it.lowercase(), item.displayName ?: it) })
-        onMention(item, watched, accountOf(self))
+        // Null once the account was removed while this ran: its inbox is gone.
+        onMention(item, watched, accountOf(current.login))
     }
 
     /**
      * Follows a thread the user takes part in, and makes a reply in a followed thread a mention.
-     * Twitch only marks the user in a reply that answers them directly. [self] is the login [item]
-     * was built for: after an account switch, that one's threads are gone and it follows no more.
+     * Twitch only marks the user in a reply that answers them directly. [current] is the snapshot
+     * [item] was built for: after an account switch, that one's threads are gone and it follows no more.
      */
-    private fun followThread(item: ChatItem, self: String): ChatItem {
+    private fun followThread(item: ChatItem, current: ChatSnapshot): ChatItem {
         val reply = item.reply ?: return item
-        val account = accountOf(self)
-        if (item.isOwn || reply.parentLogin.equals(self, ignoreCase = true)) {
+        if (item.isOwn || reply.parentLogin.equals(current.login, ignoreCase = true)) {
             // An answer the user unmentioned leaves the thread unfollowed, so its next replies stay quiet.
-            if (item.isOwn || item.silenced != Silenced.Mention) threads.wroteIn(reply.threadId, account)
+            if (item.isOwn || item.silenced != Silenced.Mention) threads.wroteIn(reply.threadId, current.owner)
             return item
         }
-        val followed = !item.isMention && item.silenced != Silenced.Mention && threads.replied(reply.threadId, account)
+        val followed = !item.isMention && item.silenced != Silenced.Mention && threads.replied(reply.threadId, current.owner)
         return if (followed) item.copy(isMention = true) else item
     }
 
-    /** False for a Shared Chat message already reported through another channel of the session. */
-    private fun firstSighting(item: ChatItem): Boolean {
+    /** False for a Shared Chat message already reported for this account through another channel. */
+    private fun firstSighting(item: ChatItem, current: ChatSnapshot): Boolean {
         val shared = item.sharedId ?: return true
+        if (current.account != mentionedAccount) {
+            mentionedShared.clear()
+            mentionedAccount = current.account
+        }
         if (!mentionedShared.add(shared)) return false
         if (mentionedShared.size > MENTIONS_REMEMBERED) mentionedShared.remove(mentionedShared.first())
         return true
@@ -300,7 +314,7 @@ class IncomingMessages(
      */
     private fun whisperFromIrc(whisper: InboxWhisper, recipient: String?) {
         val owner = recipient?.let(accountOf) ?: return
-        val self = selfLogin()
+        val self = state().login
         receiveWhisper(WhisperCopies.Route.Irc, whisper, owner, self, toActiveAccount = recipient.equals(self, ignoreCase = true))
     }
 
@@ -308,25 +322,26 @@ class IncomingMessages(
     fun whisperFromEventSub(owner: String, event: EventSubEvent.Whispered) {
         if (event.toUserId != owner) return
         val whisper = InboxWhisper.from(event, color = chatters.colorOf(event.fromLogin))
-        val self = selfLogin()
+        val self = state().login
         receiveWhisper(WhisperCopies.Route.EventSub, whisper, owner, self, toActiveAccount = self.isNotEmpty() && accountOf(self) == owner)
     }
 
     private fun receiveWhisper(route: WhisperCopies.Route, whisper: InboxWhisper, owner: String, self: String, toActiveAccount: Boolean) {
+        val current = state()
         val earlier = whisperCopies.earlierCopy(route, owner, whisper.login, whisper.text, whisper.id)
         if (earlier != null) {
             // EventSub sends no emotes, so IRC's copy coming second still brings them.
             if (whisper.emotes != null) addWhisperEmotes(whisper.copy(id = earlier, owner = owner), self, toActiveAccount)
             return
         }
-        if (filters().muted.mutes(whisper.login, whisper.displayName, whisper.text)) return
-        if (toActiveAccount) showInChats(whisper, self)
+        if (current.filters.muted.mutes(whisper.login, whisper.displayName, whisper.text)) return
+        if (toActiveAccount) showInChats(whisper, self, current.filters)
         onWhisper(whisper.copy(owner = owner), windows.isReading(whisper))
     }
 
     /** Draws the copy kept of [whisper] again with its emotes, and has the inbox keep them. */
     private fun addWhisperEmotes(whisper: InboxWhisper, self: String, toActiveAccount: Boolean) {
-        if (toActiveAccount && filters().whispersInChat) {
+        if (toActiveAccount && state().filters.whispersInChat) {
             val id = WHISPER_ID_PREFIX + whisper.id
             for (channel in buffers.channels()) {
                 buffers.update(channel, id) { shown -> whisperLine(channel, whisper, self, id, shown.timestamp, shown.historical) }
@@ -340,9 +355,10 @@ class IncomingMessages(
      * [showInChats]. Checked here on the worker, where an account switch cannot come in between.
      */
     fun sentWhisper(owner: String, whisper: InboxWhisper) {
-        val self = selfLogin()
+        val current = state()
+        val self = current.login
         if (self.isEmpty() || accountOf(self) != owner) return
-        showInChats(whisper.copy(outgoing = true), self)
+        showInChats(whisper.copy(outgoing = true), self, current.filters)
     }
 
     /**
@@ -350,8 +366,8 @@ class IncomingMessages(
      * user's name. All copies share one id, so a combined chat shows it once. Not counted as
      * unread: a whisper is no news of the channel, and the inbox has it.
      */
-    private fun showInChats(whisper: InboxWhisper, self: String) {
-        if (!filters().whispersInChat) return
+    private fun showInChats(whisper: InboxWhisper, self: String, filters: ChatFilters) {
+        if (!filters.whispersInChat) return
         // The inbox's id, so putting it back after a restart finds it there.
         val id = WHISPER_ID_PREFIX + whisper.id
         for (channel in buffers.channels()) {
@@ -364,12 +380,12 @@ class IncomingMessages(
      * history loaded, as far back as that history goes. The chat is only kept in memory, so after
      * a restart they would be gone while the channel's messages around them come back.
      */
-    fun restoreWhispers(channel: String, stored: List<InboxWhisper>) {
-        if (!filters().whispersInChat) return
-        val self = selfLogin().ifEmpty { return }
+    fun restoreWhispers(channel: String, stored: List<InboxWhisper>, current: ChatSnapshot = state()) {
+        if (!current.filters.whispersInChat) return
+        val self = current.login.ifEmpty { return }
         val oldest = buffers.oldestWritten(channel) ?: return
         // Those shown already have the inbox's id, so merging leaves them out.
-        val muted = filters().muted
+        val muted = current.filters.muted
         val lines = stored.filter { it.timestamp >= oldest }
             .filterNot { !it.outgoing && muted.mutes(it.login, it.displayName, it.text) }
             .map { whisperLine(channel, it, self, WHISPER_ID_PREFIX + it.id, it.timestamp, historical = true) }
@@ -417,7 +433,7 @@ class IncomingMessages(
         // A whisper was not written in the channel, so a timeout there does not take it away.
         buffers.markDeleted(channel) { it.login == target && it.whisper == null }
         val duration = msg.tag("ban-duration")
-        if (target.equals(selfLogin(), ignoreCase = true)) {
+        if (target.equals(state().login, ignoreCase = true)) {
             val seconds = duration?.toLongOrNull()
             rooms.penalize(channel, if (seconds == null) Penalty.Banned else Penalty.TimedOut(now() + seconds * 1000))
         }
@@ -448,9 +464,13 @@ class IncomingMessages(
 
     private fun system(channel: String, text: String) = buffers.add(
         ChatItem(
-            id = UUID.randomUUID().toString(), channel = channel, kind = MessageKind.Notice,
-            timestamp = System.currentTimeMillis(), systemText = text, text = text,
-        )
+            id = UUID.randomUUID().toString(),
+            channel = channel,
+            kind = MessageKind.Notice,
+            timestamp = System.currentTimeMillis(),
+            systemText = text,
+            text = text,
+        ),
     )
 
     private companion object {
