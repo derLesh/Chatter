@@ -1,25 +1,17 @@
 package me.lesh.chatter.ui.settings
 
-import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.key
-import androidx.compose.ui.unit.Dp
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,9 +31,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,10 +50,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import kotlinx.coroutines.delay
 import me.lesh.chatter.R
+import me.lesh.chatter.ui.chat.openLink
 
 // The tiles all settings pages are built from, shared because the pages span several files.
 
@@ -160,7 +159,9 @@ internal fun SettingsGroup(
                             modifier = Modifier.bringIntoViewRequester(requester),
                         ) {
                             Tile(
-                                index, count, groupGlow,
+                                index,
+                                count,
+                                groupGlow,
                                 revealed = entry.key != null && entry.key == target,
                                 content = entry.content,
                             )
@@ -322,7 +323,7 @@ internal fun LinkItem(title: String, summary: String, url: String) {
         supportingContent = { Text(summary) },
         trailingContent = { LeavesAppMark() },
         colors = transparentItem(),
-        modifier = Modifier.tileClickable { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) },
+        modifier = Modifier.tileClickable { context.openLink(url) },
     )
 }
 

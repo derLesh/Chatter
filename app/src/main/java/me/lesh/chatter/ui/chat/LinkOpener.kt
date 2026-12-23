@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
 import androidx.core.net.toUri
@@ -56,7 +55,6 @@ import me.lesh.chatter.ui.theme.barColor
  */
 @Composable
 fun rememberLinkOpener(settings: Settings, tabs: LinkTabs): UriHandler {
-    val platform = LocalUriHandler.current
     val context = LocalContext.current
     // Partial Custom Tabs only open as a sheet when the browser knows the calling app, through
     // a session or a start for a result; the result also says when the tab is gone.
@@ -79,7 +77,7 @@ fun rememberLinkOpener(settings: Settings, tabs: LinkTabs): UriHandler {
     DisposableEffect(tabs) { onDispose { tabs.dropWaiting() } }
     val inApp = settings.linksInApp
     val postsInTheirApp = settings.postsInTheirApp
-    return remember(inApp, postsInTheirApp, platform, context, launcher, tabs) {
+    return remember(inApp, postsInTheirApp, context, launcher, tabs) {
         object : UriHandler {
             override fun openUri(uri: String) {
                 // A newer tap wins, wherever its link goes.
@@ -101,7 +99,7 @@ fun rememberLinkOpener(settings: Settings, tabs: LinkTabs): UriHandler {
                             } catch (_: ActivityNotFoundException) {
                                 AppLog.w(TAG, "No Custom Tab in $browser")
                                 tabs.closed()
-                                openElsewhere(platform, context, link)
+                                context.openLink(link)
                             }
                         }
                         // Only the sheet's place needs a session; the launcher alone gets a sheet.
@@ -114,20 +112,20 @@ fun rememberLinkOpener(settings: Settings, tabs: LinkTabs): UriHandler {
                         return
                     }
                 }
-                openElsewhere(platform, context, link)
+                context.openLink(link)
             }
         }
     }
 }
 
 /**
- * Android's handler throws when no app at all takes the link; a tap on it must not close Chatter.
- * The error names the link, so only its kind is logged.
+ * Opens [link] outside Chatter, in the browser or the app that takes it. Android throws when there
+ * is none; a tap must not close Chatter. The error names the link, so only its kind is logged.
  */
-private fun openElsewhere(platform: UriHandler, context: Context, link: String) {
-    runCatching { platform.openUri(link) }.onFailure {
+internal fun Context.openLink(link: String) {
+    runCatching { startActivity(Intent(Intent.ACTION_VIEW, link.toUri())) }.onFailure {
         AppLog.w(TAG, "No app opens this link (${it.javaClass.simpleName})")
-        Toast.makeText(context, R.string.link_cannot_open, Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.link_cannot_open, Toast.LENGTH_SHORT).show()
     }
 }
 

@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.update
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,9 +26,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.changelog.ReleaseCard
+import me.lesh.chatter.ui.chat.openLink
 import me.lesh.chatter.update.AvailableUpdate
 
 /**
@@ -98,5 +97,5 @@ fun UpdatePage(update: AvailableUpdate) {
  * install permission.
  */
 private fun download(context: Context, update: AvailableUpdate) {
-    context.startActivity(Intent(Intent.ACTION_VIEW, update.url.toUri()))
+    context.openLink(update.url)
 }
