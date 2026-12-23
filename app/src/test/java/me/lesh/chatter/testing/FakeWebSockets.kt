@@ -5,6 +5,7 @@ import okhttp3.Request
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import java.io.IOException
 
 /** Hands out sockets that go nowhere, for a test to play the server. */
 class FakeWebSockets : OkHttpClient() {
@@ -16,6 +17,8 @@ class FakeWebSockets : OkHttpClient() {
             private set
 
         fun receive(text: String) = listener.onMessage(this, text)
+
+        fun fail() = listener.onFailure(this, IOException("Connection reset"), null)
 
         override fun request() = request
         override fun queueSize() = 0L

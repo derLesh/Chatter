@@ -28,6 +28,7 @@ import me.lesh.chatter.settings.CheckedBackup
 import me.lesh.chatter.settings.RestoreState
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.SheetText
+import me.lesh.chatter.util.replaceContent
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,10 +59,8 @@ internal fun BackupPage(vm: BackupViewModel) {
         } else {
             scope.launch {
                 status = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            ?: error("no output stream")
-                    }.fold({ R.string.backup_exported }, { R.string.backup_save_failed })
+                    runCatching { context.contentResolver.replaceContent(uri, bytes) }
+                        .fold({ R.string.backup_exported }, { R.string.backup_save_failed })
                 }
                 if (status == R.string.backup_exported) vm.markSaved()
             }

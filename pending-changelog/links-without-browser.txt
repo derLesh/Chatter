@@ -1,0 +1,1 @@
+patch: Say that no app can open a link in the settings instead of closing Chatter when there is no browser

@@ -1,5 +1,6 @@
 package me.lesh.chatter.flows
 
+import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -10,10 +11,11 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
-import kotlinx.coroutines.runBlocking
+import me.lesh.chatter.util.EXTRA_CHANNEL
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -65,6 +67,24 @@ class ScreenRestoreTest {
             activity.recreate()
             expect(inApp)
             scrollTo(By.text(app.getString(R.string.settings_full_links)))
+        }
+    }
+
+    /** As a tap on a notification or a channel's shortcut does while the settings are open. */
+    @Test
+    fun aChatAskedForFromOutsideClosesTheSettings() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            tap(By.desc(app.getString(R.string.settings)))
+            expect(By.text(app.getString(R.string.settings_appearance)))
+            scenario.onActivity { activity ->
+                activity.startActivity(
+                    Intent(activity, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra(EXTRA_CHANNEL, "forsen"),
+                )
+            }
+            expect(By.desc(app.getString(R.string.settings)))
+            assertTrue(device.wait(Until.gone(By.text(app.getString(R.string.settings_appearance))), TIMEOUT_MS))
         }
     }
 

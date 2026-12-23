@@ -1,0 +1,1 @@
+patch: Reconnect reliably instead of staying on Connecting after opening Chatter during a bad connection

@@ -1,6 +1,7 @@
 package me.lesh.chatter.channels
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.update
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBlockedUser
+import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.util.runCatchingCancellable
 
 /**
@@ -31,11 +33,23 @@ class BlockedUsersRepository(private val helix: HelixApi, scope: CoroutineScope)
      */
     @Volatile private var owner: String? = null
 
+    /**
+     * Loads the list of [userId]. Without it blocked users are shown, so a failure is tried again
+     * with growing waits, until it worked, another account took over or the caller is cancelled. Not
+     * for a login without the permission: asking again changes nothing there.
+     */
     suspend fun load(userId: String) {
         owner = userId
-        runCatchingCancellable { helix.blockedUsers(userId) }
-            .onSuccess { list -> if (owner == userId) _blocked.value = list.sortedBy { it.userLogin } }
-            .onFailure { AppLog.w(TAG, "Block list failed: ${it.message}") }
+        var wait = RETRY_FIRST_MS
+        while (owner == userId) {
+            val failure = runCatchingCancellable { helix.blockedUsers(userId) }
+                .onSuccess { list -> if (owner == userId) _blocked.value = list.sortedBy { it.userLogin } }
+                .exceptionOrNull() ?: return
+            AppLog.w(TAG, "Block list failed: ${failure.message}")
+            if (failure is HttpException && failure.missesScope) return
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(RETRY_MAX_MS)
+        }
     }
 
     /** Blocks or unblocks on Twitch; the local list follows once Twitch confirmed. */
@@ -67,5 +81,7 @@ class BlockedUsersRepository(private val helix: HelixApi, scope: CoroutineScope)
 
     private companion object {
         const val TAG = "BlockedUsers"
+        const val RETRY_FIRST_MS = 5_000L
+        const val RETRY_MAX_MS = 5 * 60_000L
     }
 }

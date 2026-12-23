@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.settings
 
 import android.content.ClipData
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +44,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -54,6 +52,7 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.UploaderIcon
+import me.lesh.chatter.ui.chat.openLink
 import me.lesh.chatter.upload.CustomUploader
 import me.lesh.chatter.upload.PresetUploader
 import me.lesh.chatter.upload.RecentUpload
@@ -399,7 +398,7 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
     val scope = rememberCoroutineScope()
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var shown by rememberSaveable { mutableIntStateOf(ROWS_AT_ONCE) }
-    val open = { url: String -> context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+    val open = { url: String -> context.openLink(url) }
 
     if (uploads.isEmpty()) {
         Text(

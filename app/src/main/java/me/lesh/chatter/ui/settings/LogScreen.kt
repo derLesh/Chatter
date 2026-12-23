@@ -3,7 +3,6 @@ package me.lesh.chatter.ui.settings
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
 import android.provider.MediaStore
 import android.text.format.DateFormat
 import android.widget.Toast
@@ -97,7 +96,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -112,9 +110,11 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.DeviceReport
 import me.lesh.chatter.debug.LogReport
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.chat.openLink
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.util.replaceContent
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -481,9 +481,7 @@ private fun rememberLogSharing(app: DeviceInfo, device: List<Pair<String, String
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no output stream")
-                }.isSuccess
+                runCatching { context.contentResolver.replaceContent(uri, text.toByteArray()) }.isSuccess
             }
             if (saved) snackbar.showPill(resources.getString(R.string.debug_log_saved), PillTone.Success)
             else snackbar.showPill(resources.getString(R.string.debug_log_save_failed), PillTone.Error)
@@ -505,7 +503,7 @@ private fun rememberLogSharing(app: DeviceInfo, device: List<Pair<String, String
                         toast(context, R.string.debug_log_report_clipboard)
                     }
                 }
-                context.startActivity(Intent(Intent.ACTION_VIEW, bugReportUrl(app, logs.text).toUri()))
+                context.openLink(bugReportUrl(app, logs.text))
             }
         },
         copy = { entries, full -> copy(LogReport.text(device, entries, full)) },

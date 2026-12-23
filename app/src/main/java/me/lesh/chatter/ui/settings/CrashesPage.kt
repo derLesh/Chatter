@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
@@ -47,6 +46,7 @@ import me.lesh.chatter.crash.CrashReport
 import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.MainViewModel
+import me.lesh.chatter.ui.chat.openLink
 import java.text.DateFormat
 import java.util.Date
 
@@ -194,7 +194,7 @@ internal fun rememberCrashReport(device: DeviceInfo): (Crash) -> Unit {
             Toast.makeText(context, R.string.crash_report_clipboard, Toast.LENGTH_LONG).show()
         }
         val url = bugReportUrl(device, crash = issue)
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        context.openLink(url)
     }
 }
 

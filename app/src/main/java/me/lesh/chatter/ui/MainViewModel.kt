@@ -366,7 +366,8 @@ class MainViewModel(
         },
         onSent = { channel, replyTo ->
             replyTo?.let(composer::dropReply)
-            requestedChannel.value = channel
+            // A notification tapped while the pictures were on their way asked for its own chat.
+            requestedChannel.compareAndSet(null, channel)
         },
     )
 
@@ -443,6 +444,20 @@ class MainViewModel(
      * just added or combined.
      */
     val requestedChannel = MutableStateFlow<String?>(null)
+
+    /**
+     * True until the settings and the inbox have closed for a chat asked for from outside. Not part
+     * of [requestedChannel]: adding a channel in the settings sets that too and closes nothing.
+     */
+    val uncoveringChat = MutableStateFlow(false)
+
+    /** Closes what covers the chat, for a notification or shortcut that asks for one. */
+    fun uncoverChat() {
+        closeRecap()
+        // Closing would take back a message already on its way; the chat asked for opens after it.
+        if (!picture.isBusy) picture.close()
+        uncoveringChat.value = true
+    }
 
     /**
      * The message a mention notification or the inbox points at. Cleared by its chat once it

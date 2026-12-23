@@ -1,0 +1,1 @@
+patch: Save a backup or log completely when it replaces a larger file, instead of leaving a broken one

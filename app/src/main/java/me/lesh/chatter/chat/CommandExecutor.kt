@@ -1,6 +1,7 @@
 package me.lesh.chatter.chat
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthRepository
@@ -12,7 +13,6 @@ import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixRoleHolder
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.NotLoggedInException
-import kotlinx.coroutines.CancellationException
 
 /**
  * What running a command gave: the line to show in the chat, and whether it [worked]. [link] goes
@@ -82,7 +82,7 @@ class CommandExecutor(
     private fun failure(e: Exception): CommandOutcome = when {
         e is NotLoggedInException -> failed(R.string.notif_reply_other_account)
         e !is HttpException -> failed(R.string.cmd_error_generic, e.message ?: e.toString())
-        e.code == 401 && e.apiMessage?.contains("scope", ignoreCase = true) == true -> failed(R.string.cmd_error_scope)
+        e.missesScope -> failed(R.string.cmd_error_scope)
         e.code == 401 || e.code == 403 -> failed(R.string.cmd_error_permission, e.apiMessage ?: "")
         else -> failed(R.string.cmd_error_generic, e.apiMessage ?: "HTTP ${e.code}")
     }

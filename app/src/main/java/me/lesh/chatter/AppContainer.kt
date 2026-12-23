@@ -149,6 +149,7 @@ import me.lesh.chatter.util.ChannelShortcuts
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
+import kotlin.time.measureTime
 
 // Settings, channels and saved messages move to a new phone under these names; see
 // data_extraction_rules.xml.
@@ -704,32 +705,28 @@ class AppContainer(
         val loggedIn = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) { auth.state.first { it is AuthState.LoggedIn } } != null
         // Only as the account the notification was for.
         if (!loggedIn || auth.account?.userId != account) return false
-        val ready = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) {
-            connect()
-            chat.rooms.ready.first { channel in it }
-        } != null
-        return ready && chat.send(channel, text, replyTo = null, account = account) == SendResult.Ok
+        connect()
+        return chat.sendOnceConnected(channel, text, replyTo = null, account = account, maxWaitMs = NOTIFICATION_SEND_TIMEOUT_MS) == SendResult.Ok
     }
 
     /**
-     * Sends a planned message as the account that planned it. Right away when the channel is joined;
-     * the alarm may have started the process, so otherwise it waits a moment like
-     * [sendFromNotification].
+     * Sends a planned message as the account that planned it. The alarm may have started the
+     * process, so login and connection together get up to [maxWaitMs], like in [sendFromNotification].
      */
     private suspend fun sendScheduled(message: ScheduledMessage, maxWaitMs: Long): SendResult {
-        val replyTo = message.reply?.toItem()
-        if (auth.account?.userId == message.account && message.channel in chat.rooms.ready.value) {
-            return chat.send(message.channel, message.text, replyTo, sendId = message.id, account = message.account)
-        }
-        val ready = withTimeoutOrNull(maxWaitMs) {
-            auth.state.first { it is AuthState.LoggedIn }
-            if (auth.account?.userId != message.account) return@withTimeoutOrNull false
-            connect()
-            chat.rooms.ready.first { message.channel in it }
-            true
-        } == true
-        if (!ready) return SendResult.NotConnected
-        return chat.send(message.channel, message.text, replyTo, sendId = message.id, account = message.account)
+        val loginTook = measureTime {
+            withTimeoutOrNull(maxWaitMs) { auth.state.first { it is AuthState.LoggedIn } }
+        }.inWholeMilliseconds
+        if (auth.account?.userId != message.account) return SendResult.NotConnected
+        connect()
+        return chat.sendOnceConnected(
+            message.channel,
+            message.text,
+            message.reply?.toItem(),
+            sendId = message.id,
+            account = message.account,
+            maxWaitMs = (maxWaitMs - loginTook).coerceAtLeast(0),
+        )
     }
 
     /**

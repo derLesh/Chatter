@@ -59,6 +59,14 @@ fun AppRoot(vm: MainViewModel) {
         vm.closeRecap()
         showInbox = true
     }
+    val uncoveringChat by vm.uncoveringChat.collectAsStateWithLifecycle()
+    LaunchedEffect(uncoveringChat) {
+        if (!uncoveringChat) return@LaunchedEffect
+        showSettings = false
+        showInbox = false
+        vm.inbox.closeWhisper()
+        vm.uncoveringChat.value = false
+    }
     // A notification asking for a channel goes to its chat, which only switches while it is shown.
     val requestedChannel by vm.requestedChannel.collectAsStateWithLifecycle()
     LaunchedEffect(requestedChannel) {

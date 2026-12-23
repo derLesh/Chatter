@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.settings
 
-import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +50,7 @@ import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.SettingsSubPage
+import me.lesh.chatter.ui.chat.openLink
 import me.lesh.chatter.util.shownVersion
 import java.text.DateFormat
 import java.util.Date
@@ -119,7 +119,7 @@ private fun rememberReportIssue(device: DeviceInfo, lastCrash: suspend () -> Cra
     var crash by remember { mutableStateOf<Crash?>(null) }
     // Off, so a report about something else does not send a crash nobody looked at.
     var withCrash by remember { mutableStateOf(false) }
-    val open = { context.startActivity(Intent(Intent.ACTION_VIEW, bugReportUrl(device).toUri())) }
+    val open = { context.openLink(bugReportUrl(device)) }
     crash?.let { last ->
         FormSheet(
             title = stringResource(R.string.settings_report_issue),
@@ -350,7 +350,7 @@ private fun LicenseSheet(dependency: Dependency, onDismiss: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
-                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, dependency.url.toUri())) },
+                onClick = { context.openLink(dependency.url) },
                 modifier = Modifier.padding(top = 12.dp),
             ) { Text(stringResource(R.string.license_open_project)) }
             // Monospace keeps the license's indentation and line breaks.

@@ -1,0 +1,1 @@
+patch: Send replies from notifications and scheduled messages while the chat is reconnecting instead of failing at once
