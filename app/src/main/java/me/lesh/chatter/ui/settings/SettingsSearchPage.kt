@@ -179,6 +179,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_read_only, typing, R.string.settings_read_only_hint))
         val suggestions = SearchPlace(SettingsPage.Typing, R.string.settings_group_suggestions)
         add(SearchEntry(R.string.settings_emote_suggestions, suggestions, R.string.settings_emote_suggestions_hint, shownWhen = unlessReadOnly))
+        add(SearchEntry(R.string.settings_typed_emote_names, suggestions, R.string.settings_typed_emote_names_hint, also = listOf(R.string.search_also_typed_emote_names), shownWhen = unlessReadOnly))
         add(SearchEntry(R.string.settings_user_suggestions, suggestions, shownWhen = unlessReadOnly))
         add(SearchEntry(R.string.settings_bot_commands, suggestions.copy(subPage = SettingsSubPage.BotCommands), R.string.settings_bot_commands_hint, also = Bot.entries.map(::botName), shownWhen = unlessReadOnly))
         add(

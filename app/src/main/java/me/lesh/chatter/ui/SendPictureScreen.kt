@@ -277,7 +277,8 @@ fun SendPictureScreen(vm: MainViewModel) {
                                     onPickEmoji = { vm.autocomplete.insertIntoPicture(it.value) },
                                 )
                             },
-                            onSend = sender::send,
+                            onSend = { vm.autocomplete.finishPictureText(); sender.send() },
+                            drawnEmotes = drawnTypedEmotes(settings, vm.pickerEmotes.version, sender.channel, vm.autocomplete::emoteNamed),
                             recentlySent = { emptyList() },
                             onReuseSent = {},
                             attachedLength = sender.attachedLength,

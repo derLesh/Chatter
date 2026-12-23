@@ -940,6 +940,10 @@
     <string name="settings_read_only_hint">Hides the message field</string>
     <string name="settings_emote_suggestions">Emote suggestions</string>
     <string name="settings_emote_suggestions_hint">Also suggests emoji after a colon, e.g. :smile</string>
+    <string name="settings_typed_emote_names">Emotes as you type</string>
+    <string name="settings_typed_emote_names_hint">Turns kappa into the emote Kappa</string>
+    <string name="typed_emote_names_on">Automatic</string>
+    <string name="typed_emote_names_confirm">With confirmation</string>
     <string name="settings_user_suggestions">Name suggestions</string>
     <string name="settings_bot_commands">Bot commands</string>
     <string name="settings_bot_commands_hint">Suggests commands as you type, e.g. !discord.\nChecks each bot for commands at most once a day.</string>
@@ -1469,6 +1473,7 @@
     <string name="search_also_font_size">Font size</string>
     <string name="search_also_mute_keywords">Mute, ignore</string>
     <string name="search_also_rules">Regex</string>
+    <string name="search_also_typed_emote_names">Autocorrect, convert names, lowercase, uppercase</string>
     <string name="search_also_channel_order">Sort, sorting</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_stats_sent">Sent</string>

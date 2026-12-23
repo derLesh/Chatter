@@ -86,6 +86,9 @@ enum class DeletedMessages { StruckThrough, GrayedOut, TextReplaced, Hidden }
 /** How the chat's pages are sorted. [Own] is as the user arranged them, the last three put some in front. */
 enum class ChannelOrder { Own, Alphabetical, Live, Unread, Mentions }
 
+/** Whether a typed emote name becomes the emote on its own, only after a tap on its suggestion, or stays text. */
+enum class TypedEmoteNames { On, Confirm, Off }
+
 /** Messages Twitch draws in a way of their own, each shown that way only while turned on. */
 enum class SpecialMessage { GiantEmote, Highlighted, Effect, Reward, WatchStreak, FirstMessage }
 
@@ -152,6 +155,7 @@ data class Settings(
     val readOnly: Boolean = false,
     /** Suggest emotes while typing. */
     val emoteSuggestions: Boolean = true,
+    val typedEmoteNames: TypedEmoteNames = TypedEmoteNames.Off,
     /** Suggest recent chatters after an "@". */
     val userSuggestions: Boolean = true,
     /** The bots whose commands are suggested while one is typed, like "!discord". */

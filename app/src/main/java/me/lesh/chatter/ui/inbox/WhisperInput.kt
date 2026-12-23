@@ -25,6 +25,7 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.ChannelEmotePicker
 import me.lesh.chatter.ui.chat.InputBar
 import me.lesh.chatter.ui.chat.SavedTexts
+import me.lesh.chatter.ui.drawnTypedEmotes
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
 
@@ -74,6 +75,7 @@ internal fun WhisperInput(
         onSend = {
             if (!vm.send()) scope.launch { snackbar.showPill(notConnected, PillTone.Error) }
         },
+        drawnEmotes = drawnTypedEmotes(settings, vm.emotes.version, channel = null) { _, typed -> draft.emoteNamed(typed) },
         // Lazily: the newest few are found long before the end of a conversation.
         recentlySent = { currentWhispers.asSequence().filter { it.outgoing }.map { it.text }.distinct().take(RECENTLY_SENT).toList() },
         onReuseSent = draft::reuse,

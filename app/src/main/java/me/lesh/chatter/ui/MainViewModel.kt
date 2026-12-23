@@ -880,7 +880,10 @@ class MainViewModel(
     fun followThread(threadId: String, follow: Boolean) =
         if (follow) c.chat.threads.follow(threadId) else c.chat.threads.unfollow(threadId)
 
-    fun send() = composer.send()
+    fun send() {
+        autocomplete.finishInput()
+        composer.send()
+    }
 
     /** Messages the active account planned to send later, soonest first. */
     val scheduled: StateFlow<List<ScheduledMessage>> = combine(c.scheduled.messages, c.auth.state) { all, state ->
@@ -906,6 +909,7 @@ class MainViewModel(
         if (sendAt <= now) return false
         val channel = sendChannel ?: return true
         val account = c.auth.account?.userId ?: return true
+        autocomplete.finishInput()
         val text = composer.input.text.trim()
         if (text.isEmpty()) return true
         val replyTo = composer.replyTo

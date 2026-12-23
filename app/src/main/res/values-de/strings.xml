@@ -931,6 +931,10 @@
     <string name="settings_read_only_hint">Blendet das Eingabefeld aus</string>
     <string name="settings_emote_suggestions">Emote-Vorschläge</string>
     <string name="settings_emote_suggestions_hint">Schlägt nach einem Doppelpunkt auch Emoji vor, z. B. :smile</string>
+    <string name="settings_typed_emote_names">Emotes beim Tippen</string>
+    <string name="settings_typed_emote_names_hint">Macht aus kappa das Emote Kappa</string>
+    <string name="typed_emote_names_on">Automatisch</string>
+    <string name="typed_emote_names_confirm">Mit Bestätigung</string>
     <string name="settings_user_suggestions">Namensvorschläge</string>
     <string name="settings_bot_commands">Bot-Befehle</string>
     <string name="settings_bot_commands_hint">Schlägt beim Tippen Befehle vor, z. B. !discord.\nRuft die Befehle jedes Bots höchstens einmal am Tag ab.</string>
@@ -1457,6 +1461,7 @@
     <string name="search_also_font_size">Schriftgröße</string>
     <string name="search_also_mute_keywords">Stummschalten, ignorieren</string>
     <string name="search_also_rules">Regex</string>
+    <string name="search_also_typed_emote_names">Autokorrektur, Namen umwandeln, Kleinschreibung, Großschreibung</string>
     <string name="search_also_channel_order">Sortieren, Sortierung</string>
     <string name="settings_theme">Design</string>
     <string name="settings_stats_sent">Gesendet</string>

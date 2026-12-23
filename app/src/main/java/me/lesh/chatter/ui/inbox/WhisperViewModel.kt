@@ -122,6 +122,7 @@ internal class WhisperViewModel(
      */
     fun send(): Boolean {
         val account = ownUserId() ?: return false
+        draft.finish()
         val text = draft.text.text.trim()
         if (text.isEmpty()) return true
         val partner = conversation.value.partner
