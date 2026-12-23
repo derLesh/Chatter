@@ -136,4 +136,16 @@ class ChannelPagesTest {
         val after = ChannelPages(channels = 0, carousel = true).follow(emptyList(), four, 0)
         assertEquals(ORIGIN, after.origin)
     }
+
+    @Test
+    fun aMovedChannelIsFollowedToItsNewPage() {
+        val sorted = listOf("d", "a", "b", "c")
+        assertEquals(3, plain.follow(four, sorted, 2).pageAfter(four, sorted, 2))
+        assertEquals("a removed one leaves its page to the next", 2, plain.pageAfter(four, listOf("a", "b", "d"), 2))
+
+        val page = ORIGIN + 6
+        val after = carousel.follow(four, sorted, page)
+        assertEquals(page, after.pageAfter(four, sorted, page))
+        assertEquals(3, after.channelAt(page))
+    }
 }

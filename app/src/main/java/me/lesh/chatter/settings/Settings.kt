@@ -83,6 +83,9 @@ enum class TapAction { Reply, UserCard, Mention, Nothing }
 /** How a deleted message is shown. [TextReplaced] leaves its author and says that it was deleted. */
 enum class DeletedMessages { StruckThrough, GrayedOut, TextReplaced, Hidden }
 
+/** How the chat's pages are sorted. [Own] is as the user arranged them, the last three put some in front. */
+enum class ChannelOrder { Own, Alphabetical, Live, Unread, Mentions }
+
 /** Messages Twitch draws in a way of their own, each shown that way only while turned on. */
 enum class SpecialMessage { GiantEmote, Highlighted, Effect, Reward, WatchStreak, FirstMessage }
 
@@ -208,6 +211,7 @@ data class Settings(
     val mobileData: MobileData = MobileData.Normal,
     /** Swiping past the last channel wraps around to the first. */
     val carouselChannels: Boolean = false,
+    val channelOrder: ChannelOrder = ChannelOrder.Own,
     /** Badge providers shown in front of names. */
     @SerialName("badgeProvidersOff") @Serializable(OffList.Badges::class)
     val badgeProviders: Set<BadgeProvider> = BadgeProvider.entries.toSet(),

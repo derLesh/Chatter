@@ -79,6 +79,7 @@ import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.service.ChatService
+import me.lesh.chatter.settings.ChannelOrder
 import me.lesh.chatter.settings.TapAction
 import me.lesh.chatter.ui.channels.ChannelPages
 import me.lesh.chatter.ui.channels.ChannelTabBar
@@ -111,8 +112,7 @@ import java.io.IOException
 @Composable
 fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, onOpenChannel: (String) -> Unit) {
     val channels by vm.channels.collectAsStateWithLifecycle()
-    // The pager's pages: channels and combined chats in the user's order.
-    val pageKeys by vm.pages.collectAsStateWithLifecycle()
+    val sortedPages by vm.sortedPages.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val unread by vm.unreadMentions.collectAsStateWithLifecycle()
@@ -173,17 +173,30 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     // One page per channel, or many with the channels repeating so swiping wraps around. Only the
     // settings can change that, and opening them removes this screen from composition, so the pager
     // is always created with the current mode.
-    val anchor = remember { PageAnchor(pageKeys, ChannelPages(pageKeys.size, settings.carouselChannels)) }
+    val anchor = remember { PageAnchor(sortedPages, ChannelPages(sortedPages.size, settings.carouselChannels)) }
     // Opening the settings recreates the pager, so it starts at the channel the user was on.
-    val pagerState = rememberPagerState(initialPage = anchor.pages.pageOf(pageKeys.indexOf(active).coerceAtLeast(0))) { anchor.pages.count }
+    val pagerState = rememberPagerState(initialPage = anchor.pages.pageOf(anchor.keys.indexOf(active).coerceAtLeast(0))) { anchor.pages.count }
+    // The pager's pages: channels and combined chats. A new order waits for the end of a swipe, which
+    // would otherwise go on to another channel than the one coming into view.
+    val waits = sortedPages != anchor.keys && sortedPages.size == anchor.keys.size &&
+        pagerState.isScrollInProgress && sortedPages.toSet() == anchor.keys.toSet()
+    val pageKeys = if (waits) anchor.keys else sortedPages
+    var movedTo: Int? = null
     if (anchor.keys != pageKeys || anchor.pages.carousel != settings.carouselChannels) {
         // Not read-observed: the page is only needed here, and reading it would recompose the
         // whole screen on every swipe.
         val page = Snapshot.withoutReadObservation { pagerState.currentPage }
         anchor.pages = anchor.pages.follow(anchor.keys, pageKeys, page, settings.carouselChannels)
+        movedTo = anchor.pages.pageAfter(anchor.keys, pageKeys, page).takeIf { it != page }
         anchor.keys = pageKeys
     }
     val pages = anchor.pages
+    // The pager finds a moved channel by its key only when it is laid out. The effects below run
+    // earlier and would open, and mark as read, whatever channel took the old page.
+    DisposableEffect(pageKeys) {
+        movedTo?.let(pagerState::requestScrollToPage)
+        onDispose { }
+    }
 
     val sheets = remember { ChatSheetState() }
 
@@ -327,6 +340,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 }
                 Unit
             }
+            // Moving changes the user's own order, which another one would not show.
+            val onMove = vm.channelActions::move.takeIf { settings.channelOrder == ChannelOrder.Own }
             val roomState = activeChannel?.let { roomStates[it] }
             val role = activeChannel?.let { roles[it] }
             // The tabs show the role as the color of the tab's underline, the menu bar as its badge.
@@ -351,7 +366,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onEditGroup = { sheets.combineTarget = it },
                 onRemove = vm.channelActions::remove,
                 onRename = { sheets.renameTarget = it },
-                onMove = vm.channelActions::move,
+                onMove = onMove,
                 onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
                 onInbox = onInbox.takeUnless { guest },
@@ -381,7 +396,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onEditGroup = { sheets.combineTarget = it },
                 onRemove = vm.channelActions::remove,
                 onRename = { sheets.renameTarget = it },
-                onMove = vm.channelActions::move,
+                onMove = onMove,
                 onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
                 onInbox = onInbox.takeUnless { guest },

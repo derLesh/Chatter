@@ -9,9 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
 import me.lesh.chatter.service.ChatNotifier
+import me.lesh.chatter.settings.ChannelOrder
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.ChannelActions
 import me.lesh.chatter.ui.channels.AddChannelSheet
@@ -19,6 +21,14 @@ import me.lesh.chatter.ui.channels.CombineChannelsSheet
 import me.lesh.chatter.ui.channels.ManageChannelsPage
 import me.lesh.chatter.ui.channels.RenameChannelSheet
 import android.provider.Settings as AndroidSettings
+
+internal val CHANNEL_ORDERS = listOf(
+    ChannelOrder.Own to R.string.channel_order_own,
+    ChannelOrder.Alphabetical to R.string.channel_order_alphabetical,
+    ChannelOrder.Live to R.string.channel_order_live,
+    ChannelOrder.Unread to R.string.channel_order_unread,
+    ChannelOrder.Mentions to R.string.channel_order_mentions,
+)
 
 @Composable
 internal fun ChannelsPage(settings: Settings, vm: SettingsViewModel, list: ChannelsViewModel, actions: ChannelActions) {
@@ -60,9 +70,20 @@ internal fun ChannelsPage(settings: Settings, vm: SettingsViewModel, list: Chann
                 R.string.settings_carousel_hint,
             )
         }
+        item(R.string.settings_channel_order) {
+            ChoiceItem(
+                title = R.string.settings_channel_order,
+                value = settings.channelOrder,
+                options = CHANNEL_ORDERS.map { it.first },
+                label = { order -> stringResource(CHANNEL_ORDERS.first { it.first == order }.second) },
+                onPick = vm::setChannelOrder,
+                hint = R.string.settings_channel_order_hint,
+            )
+        }
     }
     ManageChannelsPage(
         pages = pages,
+        order = settings.channelOrder,
         groups = groups,
         info = info,
         muted = muted,

@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.channels
 
-import me.lesh.chatter.ui.recap.SettingsGear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,7 +37,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,7 +55,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import kotlinx.coroutines.flow.StateFlow
 import me.lesh.chatter.R
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.channels.ChannelGroup
@@ -66,13 +65,13 @@ import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.irc.ConnectionState
+import me.lesh.chatter.ui.recap.SettingsGear
 import me.lesh.chatter.ui.theme.LiveRed
 import me.lesh.chatter.ui.theme.barColor
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The bar above the chat: the current page with a menu of all pages, other channels with news, and
- * buttons for the inbox and settings. [pages] are channels and combined chats in the user's order;
+ * buttons for the inbox and settings. [pages] are channels and combined chats;
  * [active] is one of them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,7 +100,8 @@ fun ChannelTopBar(
     onEditGroup: (String) -> Unit,
     onRemove: (String) -> Unit,
     onRename: (String) -> Unit,
-    onMove: (String, Int) -> Unit,
+    /** Null while the channels are sorted by something else than the user's own order. */
+    onMove: ((String, Int) -> Unit)?,
     /** A channel's menu opened; the place to find out early whether its page will have a Settings tab. */
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
@@ -270,7 +270,7 @@ private fun ChannelDropdown(
     onEditGroup: (String) -> Unit,
     onRemove: (String) -> Unit,
     onRename: (String) -> Unit,
-    onMove: (String, Int) -> Unit,
+    onMove: ((String, Int) -> Unit)?,
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
 ) {
@@ -286,7 +286,10 @@ private fun ChannelDropdown(
     ) {
         // Composed only while open, so only then does every new message redraw it.
         val unreadMessages by unreadMessages.collectAsStateWithLifecycle()
-        pages.forEachIndexed { index, page ->
+        // A new order waits until the menu is opened again, so no row moves away from under a finger.
+        val opened = remember { pages }
+        val rows = if (onMove != null) pages else opened.filter { it in pages } + (pages - opened.toSet())
+        rows.forEachIndexed { index, page ->
             val group = groups[page]
             // A combined chat's channels are unknown for a moment after start.
             if (ChannelGroup.isKey(page) && group == null) return@forEachIndexed
@@ -355,12 +358,12 @@ private fun ChannelDropdown(
                                     leadingIcon = { Icon(Icons.Default.Info, null) },
                                     onClick = { menu = false; onOpenChannel(page) },
                                 )
-                                if (index > 0) DropdownMenuItem(
+                                if (onMove != null && index > 0) DropdownMenuItem(
                                     text = { Text(stringResource(R.string.move_up)) },
                                     leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, null) },
                                     onClick = { menu = false; onMove(page, -1) },
                                 )
-                                if (index < pages.lastIndex) DropdownMenuItem(
+                                if (onMove != null && index < rows.lastIndex) DropdownMenuItem(
                                     text = { Text(stringResource(R.string.move_down)) },
                                     leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, null) },
                                     onClick = { menu = false; onMove(page, 1) },

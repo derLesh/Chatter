@@ -28,7 +28,7 @@ internal class ChannelsViewModel(
 ) : ViewModel() {
     val channels: StateFlow<List<String>> = repository.channels
 
-    /** Channels and combined chats in pager order. */
+    /** Channels and combined chats in the user's own order. */
     val pages: StateFlow<List<String>> = repository.pages
 
     /** Combined chats by their key in [pages]. */

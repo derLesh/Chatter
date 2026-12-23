@@ -927,6 +927,15 @@
     <string name="settings_group_history">History</string>
     <string name="settings_carousel">Loop through channels</string>
     <string name="settings_carousel_hint">Goes back to the first channel after the last one</string>
+    <string name="settings_channel_order">Channel order</string>
+    <string name="settings_channel_order_hint">Your own order is kept, so you can go back to it</string>
+    <string name="channel_order_own">Own order</string>
+    <string name="channel_order_alphabetical">Alphabetical</string>
+    <string name="channel_order_live">Live first</string>
+    <string name="channel_order_unread">Unread first</string>
+    <string name="channel_order_mentions">Mentions first</string>
+    <string name="channels_own_order">Your own order</string>
+    <string name="channels_own_order_hint">Decides between channels that are otherwise tied</string>
     <string name="settings_read_only">Read only</string>
     <string name="settings_read_only_hint">Hides the message field</string>
     <string name="settings_emote_suggestions">Emote suggestions</string>
@@ -1460,6 +1469,7 @@
     <string name="search_also_font_size">Font size</string>
     <string name="search_also_mute_keywords">Mute, ignore</string>
     <string name="search_also_rules">Regex</string>
+    <string name="search_also_channel_order">Sort, sorting</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_stats_sent">Sent</string>
     <string name="settings_stats_received">Received</string>

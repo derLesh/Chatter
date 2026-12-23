@@ -86,6 +86,7 @@ internal object StoredSettings {
         whispersInChat = p[WHISPERS_IN_CHAT] ?: true,
         mobileData = p[MOBILE_DATA]?.let { v -> MobileData.entries.firstOrNull { it.name == v } } ?: MobileData.Normal,
         carouselChannels = p[CAROUSEL_CHANNELS] ?: false,
+        channelOrder = p[CHANNEL_ORDER]?.let { v -> ChannelOrder.entries.firstOrNull { it.name == v } } ?: ChannelOrder.Own,
         haptics = p[HAPTICS] ?: true,
         keepScreenOn = p[KEEP_SCREEN_ON] ?: false,
         keepScreenOnWhenQuiet = p[KEEP_SCREEN_ON_WHEN_QUIET] ?: false,
@@ -170,6 +171,7 @@ internal object StoredSettings {
         p[WHISPERS_IN_CHAT] = s.whispersInChat
         p[MOBILE_DATA] = s.mobileData.name
         p[CAROUSEL_CHANNELS] = s.carouselChannels
+        p[CHANNEL_ORDER] = s.channelOrder.name
         p[HAPTICS] = s.haptics
         p[KEEP_SCREEN_ON] = s.keepScreenOn
         p[KEEP_SCREEN_ON_WHEN_QUIET] = s.keepScreenOnWhenQuiet
@@ -314,6 +316,7 @@ internal object StoredSettings {
     val REMOVE_PICTURE_INFO = booleanPreferencesKey("remove_picture_info")
     val RECENT_UPLOADS_KEPT = intPreferencesKey("recent_uploads_kept")
     val CAROUSEL_CHANNELS = booleanPreferencesKey("carousel_channels")
+    val CHANNEL_ORDER = stringPreferencesKey("channel_order")
     val HAPTICS = booleanPreferencesKey("haptics")
     val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
     val KEEP_SCREEN_ON_WHEN_QUIET = booleanPreferencesKey("keep_screen_on_when_quiet")

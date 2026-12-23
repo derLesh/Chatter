@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -112,7 +111,8 @@ fun ChannelTabBar(
     onEditGroup: (String) -> Unit,
     onRemove: (String) -> Unit,
     onRename: (String) -> Unit,
-    onMove: (String, Int) -> Unit,
+    /** Null while the tabs are sorted by something else than the user's own order. */
+    onMove: ((String, Int) -> Unit)?,
     /** A tab's menu opened; the place to find out early whether its page will have a Settings tab. */
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
@@ -190,7 +190,7 @@ private fun ChannelTabs(
     onEditGroup: (String) -> Unit,
     onRemove: (String) -> Unit,
     onRename: (String) -> Unit,
-    onMove: (String, Int) -> Unit,
+    onMove: ((String, Int) -> Unit)?,
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
     modifier: Modifier,
@@ -250,8 +250,8 @@ private fun ChannelTabs(
                         onMenuOpen = { onMenuOpen(page) },
                         onOpenChannel = { onOpenChannel(page) },
                         status = pageStatus(group, info[page], info),
-                        onMoveLeft = { onMove(page, -1) }.takeIf { position > 0 },
-                        onMoveRight = { onMove(page, 1) }.takeIf { position < pages.lastIndex },
+                        onMoveLeft = onMove?.let { move -> { move(page, -1) } }.takeIf { position > 0 },
+                        onMoveRight = onMove?.let { move -> { move(page, 1) } }.takeIf { position < pages.lastIndex },
                         actions = if (group != null) listOf(
                             TabAction(stringResource(R.string.edit), { Icon(Icons.Default.Edit, null) }) { onEditGroup(page) },
                         ) else listOfNotNull(
