@@ -115,6 +115,7 @@ import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.util.replaceContent
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -481,9 +482,7 @@ private fun rememberLogSharing(app: DeviceInfo, device: List<Pair<String, String
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no output stream")
-                }.isSuccess
+                runCatching { context.contentResolver.replaceContent(uri, text.toByteArray()) }.isSuccess
             }
             if (saved) snackbar.showPill(resources.getString(R.string.debug_log_saved), PillTone.Success)
             else snackbar.showPill(resources.getString(R.string.debug_log_save_failed), PillTone.Error)
