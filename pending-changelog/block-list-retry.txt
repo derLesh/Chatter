@@ -1,0 +1,1 @@
+patch: Keep blocked users hidden when the block list could not be loaded right after the start

@@ -35,6 +35,9 @@ class HttpException(val code: Int, val body: String) : IOException("HTTP $code: 
     /** The human-readable `message` field of a Twitch API error, if present. */
     val apiMessage: String?
         get() = runCatching { AppJson.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
+
+    /** Whether Twitch says the login lacks a permission, which only another login brings. */
+    val missesScope: Boolean get() = code == 401 && apiMessage?.contains("scope", ignoreCase = true) == true
 }
 
 /** Runs the request and returns the body as text. Throws [HttpException] on non-2xx. */
