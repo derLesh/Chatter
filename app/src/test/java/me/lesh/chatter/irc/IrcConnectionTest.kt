@@ -82,4 +82,21 @@ class IrcConnectionTest {
         pass(1)
         assertEquals(25, joined())
     }
+
+    /** Opening the app connects without waiting for the next try. Failing too, that must not be the last one. */
+    @Test
+    fun aFailedConnectDuringTheWaitIsTriedAgain() = runTest {
+        val irc = connection()
+        irc.connectAnonymously()
+        repeat(7) {
+            sockets.opened.last().fail()
+            pass(32_000)
+        }
+        sockets.opened.last().fail()
+        irc.connectAnonymously()
+        val opened = sockets.opened.size
+        sockets.opened.last().fail()
+        pass(32_000)
+        assertEquals(opened + 1, sockets.opened.size)
+    }
 }

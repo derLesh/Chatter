@@ -1,8 +1,6 @@
 package me.lesh.chatter.irc
 
 import android.os.SystemClock
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.chat.ChatConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -15,6 +13,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import me.lesh.chatter.chat.ChatConnection
+import me.lesh.chatter.debug.AppLog
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -149,7 +149,6 @@ class IrcConnection(
             // A socket from the old network is likely dead; start over on the new one.
             cameBack -> {
                 attempt = 0
-                reconnectJob?.cancel()
                 closeSocket()
                 openSocket()
             }
@@ -166,7 +165,6 @@ class IrcConnection(
         if (!wanted || !networkUp || socket != null || _state.value == ConnectionState.Connected) return
         AppLog.i(TAG, "Skipping the wait after attempt $attempt, trying now")
         attempt = 0
-        reconnectJob?.cancel()
         openSocket()
     }
 
@@ -225,6 +223,9 @@ class IrcConnection(
 
     private fun openSocket() {
         val (login, token) = credentials ?: return
+        // While a wait for the next attempt runs, scheduleReconnect does nothing, so one left over
+        // would keep this attempt's failure from ever being followed by another.
+        reconnectJob?.cancel()
         _state.value = ConnectionState.Connecting
         AppLog.i(TAG, "Connecting to Twitch chat (attempt ${attempt + 1}, internet ${if (networkValidated) "confirmed" else "not confirmed by Android"})")
         openedAt = clock()
@@ -541,7 +542,9 @@ class IrcConnection(
         private const val PROBE_TOKEN = "chatter"
 
         private fun isAuthFailure(text: String?) = text != null &&
-            (text.contains("authentication failed", ignoreCase = true) ||
-                text.contains("Improperly formatted auth", ignoreCase = true))
+            (
+                text.contains("authentication failed", ignoreCase = true) ||
+                    text.contains("Improperly formatted auth", ignoreCase = true)
+                )
     }
 }
