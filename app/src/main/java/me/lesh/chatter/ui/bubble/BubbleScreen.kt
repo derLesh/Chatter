@@ -55,6 +55,7 @@ import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
+import me.lesh.chatter.ui.drawnTypedEmotes
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.pillOf
@@ -174,6 +175,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                         ChannelEmotePicker(vm.pickerEmotes, channel, loader, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
                     },
                     onSend = vm::send,
+                    drawnEmotes = drawnTypedEmotes(settings, vm.pickerEmotes.version, vm.sendChannel, vm.autocomplete::emoteNamed),
                     recentlySent = vm::recentlySent,
                     onReuseSent = vm::reuseSent,
                     replyStarts = vm.replyStarts,

@@ -18,6 +18,7 @@ import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.settings.TapAction
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.settings.TimestampFormat
+import me.lesh.chatter.settings.TypedEmoteNames
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.upload.UploadTarget
@@ -59,6 +60,7 @@ internal fun SettingsViewModel.setSendRepeats(v: Boolean) = save { setSendRepeat
 internal fun SettingsViewModel.setDeletedMessages(v: DeletedMessages) = save { setDeletedMessages(v) }
 internal fun SettingsViewModel.setShowDeletedWhereMod(v: Boolean) = save { setShowDeletedWhereMod(v) }
 internal fun SettingsViewModel.setEmoteSuggestions(v: Boolean) = save { setEmoteSuggestions(v) }
+internal fun SettingsViewModel.setTypedEmoteNames(v: TypedEmoteNames) = save { setTypedEmoteNames(v) }
 internal fun SettingsViewModel.setMentionWithAt(v: Boolean) = save { setMentionWithAt(v) }
 
 internal fun SettingsViewModel.setBuildStripe(v: Boolean) = save { setBuildStripe(v) }

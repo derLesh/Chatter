@@ -1,66 +1,70 @@
 package me.lesh.chatter.ui.chat
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.DraggableState
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.DropdownMenuPopupPositionProvider
@@ -79,8 +83,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,71 +93,84 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.foundation.MutatePriority
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
-import coil3.ImageLoader
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.chat.ArgumentHint
 import me.lesh.chatter.chat.Bot
-import me.lesh.chatter.chat.UsageForm
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatModes
 import me.lesh.chatter.chat.ChatRestriction
@@ -160,31 +178,15 @@ import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SlowWait
+import me.lesh.chatter.chat.UsageForm
+import me.lesh.chatter.ui.DrawnEmotes
 import me.lesh.chatter.ui.Suggestion
 import me.lesh.chatter.ui.channels.ChannelAvatar
-import me.lesh.chatter.ui.theme.readableNameColor
-import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.inbox.PersonAvatar
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeAnimationTarget
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.unit.Constraints
-import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.first
+import me.lesh.chatter.ui.theme.isAppInDarkTheme
+import me.lesh.chatter.ui.theme.readableNameColor
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Size
 
 /**
  * The message input with emote picker, suggestions and reply strip.
@@ -236,13 +238,15 @@ import androidx.compose.ui.geometry.Size
  * [attachedLength] is what the message gets on top of the typed text, like a picture's link: it
  * counts towards Twitch's limit, and the message may go out without text.
  *
+ * With [drawnEmotes] the names of emotes in the typed text show as the emotes; see [EmotesInText].
+ *
  * Without the chat [connected] the input stays usable and only the send button shows it, by a
  * cloud: a message sent then waits for the connection, with a ring around the button while
  * [sending]. The button pops once the connection is back, so the user sees they can send again.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
-fun InputBar(
+internal fun InputBar(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     enabled: Boolean,
@@ -291,6 +295,7 @@ fun InputBar(
     sending: Boolean = false,
     maxLength: Int = SendLimits.MAX_LENGTH,
     hint: String? = null,
+    drawnEmotes: DrawnEmotes? = null,
     clock: () -> Long = System::currentTimeMillis,
 ) {
     val stripe = buildStripe && BuildStripe.offered
@@ -742,7 +747,10 @@ fun InputBar(
                         }
                         if (offersMenu) {
                             MenuDots(
-                                panels.open != null, menuUsable, toggleMenu, Modifier.onGloballyPositioned { menuAnchor.dots = it },
+                                panels.open != null,
+                                menuUsable,
+                                toggleMenu,
+                                Modifier.onGloballyPositioned { menuAnchor.dots = it },
                                 waiting = if (offersModes && onUnbanRequests != null) unbanRequests else 0,
                             )
                         }
@@ -756,6 +764,7 @@ fun InputBar(
                 value = value,
                 onValueChange = onValueChange,
                 enabled = enabled,
+                emotes = drawnEmotes?.let { rememberEmotesInText(value, it, imageLoader, MaterialTheme.typography.bodyLarge) },
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
                 placeholder = placeholder,
@@ -959,6 +968,8 @@ private fun EmotePanel(
     }
 }
 
+private const val MAX_LINES = 4
+
 /**
  * The input as one rounded field with every button inside it, one touch target high. Built on
  * [BasicTextField], since Material's text field is never lower than 56dp.
@@ -968,6 +979,7 @@ private fun InputField(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     enabled: Boolean,
+    emotes: EmotesInText?,
     keyboardOptions: KeyboardOptions,
     keyboardActions: KeyboardActions,
     placeholder: @Composable () -> Unit,
@@ -990,7 +1002,10 @@ private fun InputField(
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
-        maxLines = 4,
+        // The emotes lie on the text, so it scrolls in a box around both instead of on its own.
+        maxLines = if (emotes == null) MAX_LINES else Int.MAX_VALUE,
+        visualTransformation = emotes?.transformation ?: VisualTransformation.None,
+        onTextLayout = { emotes?.textLayout = it },
         modifier = modifier.fillMaxWidth(),
         decorationBox = { innerTextField ->
             // At the bottom, so the buttons stay by the thumb while a long message grows upwards.
@@ -1014,7 +1029,7 @@ private fun InputField(
                             ProvideTextStyle(MaterialTheme.typography.bodyLarge) { placeholder() }
                         }
                     }
-                    innerTextField()
+                    if (emotes == null) innerTextField() else emotes.Over(MAX_LINES, innerTextField)
                 }
                 if (trailing != null) {
                     Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { trailing() }

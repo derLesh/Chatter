@@ -11,9 +11,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.ui.EmoteNameTyping
 import me.lesh.chatter.ui.Suggestion
 import me.lesh.chatter.ui.WordSuggestions
-import me.lesh.chatter.util.Autocomplete
 
 /**
  * The whispers written and not sent yet, by account and person. The window keeps them, so they are
@@ -45,13 +46,15 @@ internal class WhisperDraft(
         private set
     var suggestions by mutableStateOf<List<Suggestion>>(emptyList())
         private set
+    private val nameTyping = EmoteNameTyping(words)
     private var suggestionJob: Job? = null
 
-    fun onTextChange(value: TextFieldValue) {
+    fun onTextChange(changed: TextFieldValue) {
+        val value = nameTyping.changed(text, changed, channel = null)
         text = value
         keep(value)
         suggestionJob?.cancel()
-        val word = Autocomplete.currentWord(value.text, value.selection.start)
+        val word = words.wordIn(value)
         if (word == null) {
             suggestions = emptyList()
             return
@@ -65,6 +68,13 @@ internal class WhisperDraft(
     fun applySuggestion(s: Suggestion) {
         onTextChange(words.apply(text, s) ?: return)
     }
+
+    /** Before the whisper goes out; see [EmoteNameTyping.finished]. */
+    fun finish() {
+        text = nameTyping.finished(text, channel = null)
+    }
+
+    fun emoteNamed(name: String): Emote? = words.emoteNamed(channel = null, name)
 
     /** Puts an emote or emoji in at the cursor. */
     fun insert(value: String) = onTextChange(words.insert(text, value))

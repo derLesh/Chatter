@@ -55,19 +55,28 @@ internal class InputSuggestions(
 
     private val input get() = composer.input
     private val sendChannel get() = composer.sendChannel
+    private val nameTyping = EmoteNameTyping(words)
+    private val pictureNameTyping = EmoteNameTyping(words)
     private var suggestionJob: Job? = null
     private var pictureSuggestionJob: Job? = null
 
     fun onInputChange(value: TextFieldValue) {
-        composer.input = value
+        composer.input = nameTyping.changed(input, value, sendChannel)
         refresh()
     }
+
+    /** Before the input goes out; see [EmoteNameTyping.finished]. */
+    fun finishInput() {
+        composer.input = nameTyping.finished(input, sendChannel)
+    }
+
+    fun emoteNamed(channel: String?, name: String): Emote? = words.emoteNamed(channel, name)
 
     /** Clear the previous draft's suggestions immediately when changing pages or accounts. */
     fun refresh(reset: Boolean = false) {
         suggestionJob?.cancel()
         val channel = sendChannel
-        val word = Autocomplete.currentWord(input.text, input.selection.start)
+        val word = words.wordIn(input)
         val arguments = BotUsage.typed(input.text, input.selection.start)
         if (channel == null || (word == null && arguments == null)) return clear()
         if (reset) clear()
@@ -112,6 +121,7 @@ internal class InputSuggestions(
     }
 
     private suspend fun rank(channel: String, word: Autocomplete.Word): List<Suggestion> {
+        if (word.finished) return words.rank(channel, word)
         // A sign can also start a Twitch smiley like ">(", so without a command the emotes get it.
         if (word.start == 0 && BotCommands.startsLikeCommand(word.text)) {
             val commands = botCommands.suggest(channel, word.text)
@@ -141,11 +151,12 @@ internal class InputSuggestions(
     fun insertIntoPicture(value: String) = onPictureTextChange(words.insert(picture.text, value))
 
     /** The message going with a picture was typed in. It offers what the chat does but commands: it never is one. */
-    fun onPictureTextChange(value: TextFieldValue) {
+    fun onPictureTextChange(changed: TextFieldValue) {
+        val value = pictureNameTyping.changed(picture.text, changed, picture.channel)
         picture.text = value
         pictureSuggestionJob?.cancel()
         val channel = picture.channel
-        val word = Autocomplete.currentWord(value.text, value.selection.start)
+        val word = words.wordIn(value)
         if (channel == null || word == null) {
             picture.suggestions = emptyList()
             return
@@ -154,6 +165,10 @@ internal class InputSuggestions(
             val ranked = withContext(worker) { words.rank(channel, word) }
             if (picture.text == value && picture.channel == channel) picture.suggestions = ranked
         }
+    }
+
+    fun finishPictureText() {
+        picture.text = pictureNameTyping.finished(picture.text, picture.channel)
     }
 
     fun applyPictureSuggestion(s: Suggestion) {

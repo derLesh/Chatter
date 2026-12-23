@@ -7,6 +7,7 @@ import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.EmojiCatalog
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.settings.TypedEmoteNames
 import me.lesh.chatter.util.Autocomplete
 
 /**
@@ -22,7 +23,36 @@ internal class WordSuggestions(
     private val emoji: suspend () -> List<Emoji>,
     private val rememberEmote: (String) -> Unit,
 ) {
+    val typedNames: TypedEmoteNames get() = settings.value.shownTypedNames
+
+    @Volatile private var byName = EmotesByName(emptyList())
+
+    /** Built again only for another list, which [emotesFor] keeps while nothing changes. */
+    private fun emotesByName(channel: String?): EmotesByName {
+        val emotes = emotesFor(channel)
+        return byName.takeIf { it.emotes === emotes } ?: EmotesByName(emotes).also { byName = it }
+    }
+
+    fun emoteNamed(channel: String?, name: String): Emote? = emotesByName(channel).exactly(name)
+
+    /** The emotes the typed [word] can become, best first. A single letter is no name, as for the suggestions. */
+    fun emotesInAnotherCase(channel: String?, word: String): List<Emote> =
+        if (word.length < 2) emptyList() else emotesByName(channel).inAnotherCase(word)
+
+    /**
+     * The word to complete in [typed]. With [TypedEmoteNames.Confirm] also the one just finished,
+     * unless it was picked: the keyboard adds a space after a word it completed.
+     */
+    fun wordIn(typed: TextFieldValue): Autocomplete.Word? {
+        val cursor = typed.selection.start
+        return Autocomplete.currentWord(typed.text, cursor)
+            ?: Autocomplete.finishedWord(typed.text, cursor)
+                ?.takeIf { typedNames == TypedEmoteNames.Confirm && typed.selection.collapsed && !Autocomplete.isCommand(typed.text) }
+                ?.takeUnless { typed.isPicked(it.start, it.end) }
+    }
+
     suspend fun rank(channel: String?, word: Autocomplete.Word): List<Suggestion> {
+        if (word.finished) return emotesToConfirm(channel, word.text)
         val s = settings.value
         val shortcode = EmojiCatalog.typedShortcode(word.text)
         return if (shortcode != null) {
@@ -40,8 +70,12 @@ internal class WordSuggestions(
         } else emptyList()
     }
 
+    private fun emotesToConfirm(channel: String?, typed: String): List<Suggestion> =
+        if (typedNames != TypedEmoteNames.Confirm || typed.length < 2) emptyList()
+        else emotesByName(channel).inAnyCase(typed).map { Suggestion.EmoteSuggestion(it) }
+
     private fun emotes(channel: String?, typed: String): List<Suggestion> =
-        if (!settings.value.emoteSuggestions) emptyList()
+        if (!settings.value.emoteSuggestions) emotesToConfirm(channel, typed)
         else Autocomplete.rankEmotes(typed, emotesFor(channel)).map { Suggestion.EmoteSuggestion(it) }
 
     /** The names matching [typed], best first; none while the user has them turned off. */
@@ -54,6 +88,7 @@ internal class WordSuggestions(
         // An argument can be offered between two words, before anything of it is typed.
         val word = Autocomplete.currentWord(typed.text, cursor)
             ?: Autocomplete.Word(cursor, cursor, "").takeIf { s is Suggestion.ArgumentSuggestion }
+            ?: wordIn(typed)
             ?: return null
         val value = when (s) {
             is Suggestion.EmoteSuggestion -> s.emote.name.also { rememberEmote(it) }
@@ -68,13 +103,15 @@ internal class WordSuggestions(
         // "format:" is followed by its value, not a space.
         val space = !(s is Suggestion.ArgumentSuggestion && value.endsWith(":"))
         val (text, newCursor) = Autocomplete.replace(typed.text, word, value, space)
-        return TextFieldValue(text, TextRange(newCursor))
+        val applied = TextFieldValue(text, TextRange(newCursor)).keepingPicked(typed)
+        return if (s is Suggestion.EmoteSuggestion) applied.withPicked(value, word.start) else applied
     }
 
     /** [typed] with an emote or emoji from the picker put in at the cursor. */
     fun insert(typed: TextFieldValue, value: String): TextFieldValue {
         val (text, cursor) = Autocomplete.insert(typed.text, typed.selection.start, value)
         rememberEmote(value)
-        return TextFieldValue(text, TextRange(cursor))
+        // The cursor is behind the space after it.
+        return TextFieldValue(text, TextRange(cursor)).keepingPicked(typed).withPicked(value, cursor - 1 - value.length)
     }
 }

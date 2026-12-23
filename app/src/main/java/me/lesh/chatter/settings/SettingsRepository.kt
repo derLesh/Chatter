@@ -107,6 +107,7 @@ class SettingsRepository(
     suspend fun setUnreadInTitleBar(v: Boolean) = edit { it[UNREAD_TITLE_BAR] = v }
     suspend fun setChannelTabs(v: Boolean) = edit { it[CHANNEL_TABS] = v }
     suspend fun setEmoteSuggestions(v: Boolean) = edit { it[EMOTE_SUGGESTIONS] = v }
+    suspend fun setTypedEmoteNames(v: TypedEmoteNames) = edit { it[TYPED_EMOTE_NAMES] = v.name }
     suspend fun setUserSuggestions(v: Boolean) = edit { it[USER_SUGGESTIONS] = v }
     suspend fun setBotCommands(bot: Bot, on: Boolean) = edit { p ->
         val off = botCommandsOff(p[BOT_COMMANDS_OFF])

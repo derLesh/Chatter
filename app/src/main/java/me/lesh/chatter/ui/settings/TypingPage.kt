@@ -23,9 +23,16 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.settings.TypedEmoteNames
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.chat.BuildStripe
 import me.lesh.chatter.ui.chat.InputBar
+
+internal val TYPED_EMOTE_NAMES = listOf(
+    TypedEmoteNames.On to R.string.typed_emote_names_on,
+    TypedEmoteNames.Confirm to R.string.typed_emote_names_confirm,
+    TypedEmoteNames.Off to R.string.settings_off,
+)
 
 /**
  * Writing messages: whether there is an input at all, suggestions as you type and how a mention is
@@ -41,6 +48,16 @@ internal fun TypingPage(settings: Settings, vm: SettingsViewModel, open: (Settin
     if (!settings.readOnly) {
         SettingsGroup(R.string.settings_group_suggestions) {
             item(R.string.settings_emote_suggestions) { SwitchItem(R.string.settings_emote_suggestions, settings.emoteSuggestions, vm::setEmoteSuggestions, R.string.settings_emote_suggestions_hint) }
+            item(R.string.settings_typed_emote_names) {
+                ChoiceItem(
+                    title = R.string.settings_typed_emote_names,
+                    value = settings.typedEmoteNames,
+                    options = TYPED_EMOTE_NAMES.map { it.first },
+                    label = { choice -> stringResource(TYPED_EMOTE_NAMES.first { it.first == choice }.second) },
+                    onPick = vm::setTypedEmoteNames,
+                    hint = R.string.settings_typed_emote_names_hint,
+                )
+            }
             item(R.string.settings_user_suggestions) { SwitchItem(R.string.settings_user_suggestions, settings.userSuggestions, vm::setUserSuggestions) }
             if (settings.userSuggestions) {
                 item(R.string.settings_mention_with_at) { SwitchItem(R.string.settings_mention_with_at, settings.mentionWithAt, vm::setMentionWithAt) }

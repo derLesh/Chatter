@@ -55,6 +55,7 @@ internal object StoredSettings {
         channelTabs = p[CHANNEL_TABS] ?: true,
         readOnly = p[READ_ONLY] ?: false,
         emoteSuggestions = p[EMOTE_SUGGESTIONS] ?: true,
+        typedEmoteNames = p[TYPED_EMOTE_NAMES]?.let { v -> TypedEmoteNames.entries.firstOrNull { it.name == v } } ?: TypedEmoteNames.Off,
         userSuggestions = p[USER_SUGGESTIONS] ?: true,
         botCommands = Bot.entries.toSet() - botCommandsOff(p[BOT_COMMANDS_OFF]),
         mentionWithAt = p[MENTION_WITH_AT] ?: true,
@@ -141,6 +142,7 @@ internal object StoredSettings {
         p[UNREAD_TITLE_BAR] = s.unreadInTitleBar
         p[CHANNEL_TABS] = s.channelTabs
         p[EMOTE_SUGGESTIONS] = s.emoteSuggestions
+        p[TYPED_EMOTE_NAMES] = s.typedEmoteNames.name
         p[USER_SUGGESTIONS] = s.userSuggestions
         p[BOT_COMMANDS_OFF] = (Bot.entries - s.botCommands).joinToString(",") { it.name }
         p[MENTION_WITH_AT] = s.mentionWithAt
@@ -286,6 +288,7 @@ internal object StoredSettings {
     val UNREAD_TITLE_BAR = booleanPreferencesKey("unread_title_bar")
     val CHANNEL_TABS = booleanPreferencesKey("channel_tabs")
     val EMOTE_SUGGESTIONS = booleanPreferencesKey("emote_suggestions")
+    val TYPED_EMOTE_NAMES = stringPreferencesKey("typed_emote_names")
     val USER_SUGGESTIONS = booleanPreferencesKey("user_suggestions")
     val BOT_COMMANDS_OFF = stringPreferencesKey("bot_commands_off")
     val MENTION_WITH_AT = booleanPreferencesKey("mention_with_at")

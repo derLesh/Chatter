@@ -5,8 +5,8 @@ import me.lesh.chatter.emotes.TwitchSmileys
 
 /** Input autocomplete helpers, free of Android for the tests. */
 object Autocomplete {
-    /** The word the cursor is in, from its start to the next space. */
-    data class Word(val start: Int, val end: Int, val text: String)
+    /** The word the cursor is in, from its start to the next space; [finished] if the cursor is past that space. */
+    data class Word(val start: Int, val end: Int, val text: String, val finished: Boolean = false)
 
     fun currentWord(text: String, cursor: Int): Word? {
         if (cursor < 0 || cursor > text.length) return null
@@ -17,6 +17,15 @@ object Autocomplete {
         if (start == end) return null
         return Word(start, end, text.substring(start, end))
     }
+
+    /** The word the cursor has just left with a space. */
+    fun finishedWord(text: String, cursor: Int): Word? {
+        if (cursor < 1 || cursor > text.length || text[cursor - 1] != ' ') return null
+        return currentWord(text, cursor - 1)?.copy(finished = true)
+    }
+
+    /** Whether [text] is a command, whose words are names and numbers; /me is a message. */
+    fun isCommand(text: String): Boolean = text.startsWith("/") && !text.startsWith("/me ", ignoreCase = true)
 
     /**
      * Exact-case prefix, then case-insensitive prefix, then substring; shorter names first within

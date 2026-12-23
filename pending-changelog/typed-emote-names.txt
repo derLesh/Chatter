@@ -1,0 +1,1 @@
+minor: Turn typed emote names into emotes right in the message field, even in lowercase; off by default
