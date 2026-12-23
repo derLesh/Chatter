@@ -146,7 +146,9 @@ class ChatRepositoryTest {
         override val state = MutableStateFlow(ConnectionState.Disconnected)
         override fun join(channel: String) = Unit
         override fun part(channel: String) = Unit
-        override fun sendMessage(login: String, channel: String, text: String, replyParentId: String?) = false
+        val sent = mutableListOf<String>()
+        override fun sendMessage(login: String, channel: String, text: String, replyParentId: String?) =
+            (state.value == ConnectionState.Connected).also { if (it) sent += text }
     }
 
     private val notices = object : ChatNotices {
@@ -276,6 +278,59 @@ class ChatRepositoryTest {
         runBlocking { auth.addToken("token").getOrThrow() }
         chat.resync()
         connect()
+    }
+
+    private fun confirmForsen() {
+        connection.messages.tryEmit(IrcMessage.parse("@room-id=$FORSEN_ID :tmi.twitch.tv ROOMSTATE #forsen")!!)
+        settle()
+    }
+
+    /** Sends as a notification's reply or a planned message does; null while it still waits. */
+    private fun sendOnceConnected(maxWaitMs: Long): () -> SendResult? {
+        var result: SendResult? = null
+        scope.launch { result = chat.sendOnceConnected("forsen", "hi", replyTo = null, account = "9", maxWaitMs = maxWaitMs) }
+        scope.runCurrent()
+        return { result }
+    }
+
+    /** Forsen stays confirmed while the connection is down, which must not pass for being connected. */
+    @Test
+    fun aMessageSentWhileReconnectingWaitsForTheConnection() {
+        logInAsMod()
+        confirmForsen()
+        connection.state.value = ConnectionState.Connecting
+        settle()
+        val result = sendOnceConnected(maxWaitMs = 15_000)
+        settle(3_000)
+        assertEquals(null, result())
+
+        connection.state.value = ConnectionState.Connected
+        settle()
+        assertEquals(SendResult.Ok, result())
+        assertEquals(listOf("hi"), connection.sent)
+    }
+
+    @Test
+    fun aMessageIsGivenUpOnWhenTheConnectionStaysAway() {
+        logInAsMod()
+        confirmForsen()
+        connection.state.value = ConnectionState.Connecting
+        val result = sendOnceConnected(maxWaitMs = 15_000)
+        settle(14_000)
+        assertEquals(null, result())
+        settle(1_000)
+        assertEquals(SendResult.NotConnected, result())
+        assertEquals(emptyList<String>(), connection.sent)
+    }
+
+    /** The last of several planned messages may find the time to wait used up by those before it. */
+    @Test
+    fun aMessageGoesOutWithoutTimeToWaitWhenConnected() {
+        logInAsMod()
+        confirmForsen()
+        val result = sendOnceConnected(maxWaitMs = 0)
+        settle()
+        assertEquals(SendResult.Ok, result())
     }
 
     @Test

@@ -595,6 +595,26 @@ class ChatRepository(
         account: String? = auth.account?.userId,
     ): SendResult = outgoing.send(channel, input, replyTo, sendId, account)
 
+    /**
+     * Like [send], for a message written while nobody looks at the chat: waits up to [maxWaitMs]
+     * for the connection and for Twitch to have confirmed [channel]. Both, as a channel stays ready
+     * while a lost connection comes back.
+     */
+    suspend fun sendOnceConnected(
+        channel: String,
+        input: String,
+        replyTo: ChatItem?,
+        sendId: String = UUID.randomUUID().toString(),
+        account: String?,
+        maxWaitMs: Long,
+    ): SendResult {
+        fun writable(state: ConnectionState, ready: Set<String>) = state == ConnectionState.Connected && channel in ready
+        // Looked at first: with no time left to wait, it still goes out if nothing is in its way.
+        val connected = writable(irc.state.value, rooms.ready.value) ||
+            withTimeoutOrNull(maxWaitMs) { combine(irc.state, rooms.ready, ::writable).first { it } } != null
+        return if (connected) send(channel, input, replyTo, sendId, account) else SendResult.NotConnected
+    }
+
     /** See [OutgoingMessages.runCommand]. */
     fun runCommand(channel: String, command: ChatCommand, account: Account? = auth.account): Deferred<CommandOutcome> =
         outgoing.runCommand(channel, command, account)
