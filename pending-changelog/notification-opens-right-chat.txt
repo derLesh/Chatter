@@ -1,1 +1,1 @@
-patch: Open the right chat when tapping a notification
+patch: Open the right chat when tapping a notification, even while the settings or the inbox are open
