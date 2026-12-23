@@ -52,6 +52,13 @@ data class ChannelPages(val channels: Int, val carousel: Boolean, val origin: In
         return next.copy(origin = page - target)
     }
 
+    /**
+     * The page the pager has to be on once [follow] led from [before] to [keys] with [page] on
+     * screen: without the carousel a channel that moved is on another page.
+     */
+    fun pageAfter(before: List<String>, keys: List<String>, page: Int): Int =
+        if (wrapping) page else keys.indexOf(before.getOrNull(page)).takeIf { it >= 0 } ?: page
+
     companion object {
         /** Half the pages of a wrapping pager; channel 0's page. */
         const val ORIGIN = 100_000

@@ -918,6 +918,15 @@
     <string name="settings_group_history">Verlauf</string>
     <string name="settings_carousel">Endlos durch Kanäle wischen</string>
     <string name="settings_carousel_hint">Nach dem letzten Kanal kommt wieder der erste</string>
+    <string name="settings_channel_order">Reihenfolge der Kanäle</string>
+    <string name="settings_channel_order_hint">Deine eigene Reihenfolge bleibt erhalten, du kannst jederzeit zu ihr zurück</string>
+    <string name="channel_order_own">Eigene Reihenfolge</string>
+    <string name="channel_order_alphabetical">Alphabetisch</string>
+    <string name="channel_order_live">Live zuerst</string>
+    <string name="channel_order_unread">Ungelesene zuerst</string>
+    <string name="channel_order_mentions">Erwähnungen zuerst</string>
+    <string name="channels_own_order">Deine eigene Reihenfolge</string>
+    <string name="channels_own_order_hint">Entscheidet zwischen Kanälen, die sonst gleichauf wären</string>
     <string name="settings_read_only">Nur lesen</string>
     <string name="settings_read_only_hint">Blendet das Eingabefeld aus</string>
     <string name="settings_emote_suggestions">Emote-Vorschläge</string>
@@ -1448,6 +1457,7 @@
     <string name="search_also_font_size">Schriftgröße</string>
     <string name="search_also_mute_keywords">Stummschalten, ignorieren</string>
     <string name="search_also_rules">Regex</string>
+    <string name="search_also_channel_order">Sortieren, Sortierung</string>
     <string name="settings_theme">Design</string>
     <string name="settings_stats_sent">Gesendet</string>
     <string name="settings_stats_received">Empfangen</string>

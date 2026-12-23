@@ -115,8 +115,10 @@ class MainViewModel(
     /** Accounts whose login ended on its own; they can be logged in again or removed. */
     val endedLogins = c.auth.ended
     val channels = c.channels.channels
-    /** Channels and combined chats in pager order. */
+    /** Channels and combined chats in the user's own order. */
     val pages = c.channels.pages
+    /** [pages] as the pager and the title bar show them; see [me.lesh.chatter.channels.ChannelSorting]. */
+    val sortedPages = c.channelSorting.pages
     /** Combined chats by their key in [pages]. */
     val groups = c.channels.groups
     val channelInfo = c.channels.info

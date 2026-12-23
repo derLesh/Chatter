@@ -1,0 +1,1 @@
+minor: Sort channels by name or put live, unread or mentioned ones first, in Settings → Channels; your own order is kept

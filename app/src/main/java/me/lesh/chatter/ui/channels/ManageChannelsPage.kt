@@ -54,6 +54,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.channels.displayName
+import me.lesh.chatter.settings.ChannelOrder
 import kotlin.math.roundToInt
 
 /** Fixed row height, to turn a drag distance into a number of positions. */
@@ -61,11 +62,13 @@ private val ROW_HEIGHT = 64.dp
 
 /**
  * Manages the channel list: reorder by dragging, rename, remove, add. Combined chats are in the
- * same list and can be moved, edited and removed.
+ * same list and can be moved, edited and removed. The list always shows the user's own order,
+ * whatever [order] the chat sorts by.
  */
 @Composable
 fun ManageChannelsPage(
     pages: List<String>,
+    order: ChannelOrder,
     groups: Map<String, ChannelGroup>,
     info: Map<String, ChannelInfo>,
     muted: Set<String>,
@@ -83,6 +86,7 @@ fun ManageChannelsPage(
 ) {
     // Combined chats whose channels are not loaded yet are left out instead of shown empty.
     val channels = pages.filter { !ChannelGroup.isKey(it) || it in groups }
+    val ownOrderBreaksTies = order != ChannelOrder.Own && order != ChannelOrder.Alphabetical
     val density = LocalDensity.current
     val rowHeightPx = with(density) { ROW_HEIGHT.toPx() }
     var dragging by remember { mutableStateOf<String?>(null) }
@@ -115,10 +119,16 @@ fun ManageChannelsPage(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (channels.isNotEmpty()) {
             Text(
-                stringResource(R.string.live_channels_in_list),
+                stringResource(if (order == ChannelOrder.Own) R.string.live_channels_in_list else R.string.channels_own_order),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+                modifier = Modifier.padding(start = 16.dp, bottom = if (ownOrderBreaksTies) 2.dp else 6.dp),
+            )
+            if (ownOrderBreaksTies) Text(
+                stringResource(R.string.channels_own_order_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
             )
         }
         channels.forEachIndexed { index, login ->

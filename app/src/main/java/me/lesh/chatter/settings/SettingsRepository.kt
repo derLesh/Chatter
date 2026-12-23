@@ -162,6 +162,7 @@ class SettingsRepository(
     suspend fun setWhispersInChat(v: Boolean) = edit { it[WHISPERS_IN_CHAT] = v }
     suspend fun setMobileData(v: MobileData) = edit { it[MOBILE_DATA] = v.name }
     suspend fun setCarouselChannels(v: Boolean) = edit { it[CAROUSEL_CHANNELS] = v }
+    suspend fun setChannelOrder(v: ChannelOrder) = edit { it[CHANNEL_ORDER] = v.name }
     suspend fun setHaptics(v: Boolean) = edit { it[HAPTICS] = v }
     suspend fun setKeepScreenOn(v: Boolean) = edit { it[KEEP_SCREEN_ON] = v }
     suspend fun setKeepScreenOnWhenQuiet(v: Boolean) = edit { it[KEEP_SCREEN_ON_WHEN_QUIET] = v }

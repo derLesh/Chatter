@@ -261,6 +261,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_channel_tabs, switching, R.string.settings_channel_tabs_hint))
         add(SearchEntry(R.string.settings_unread_title_bar, switching, R.string.settings_unread_title_bar_hint))
         add(SearchEntry(R.string.settings_carousel, switching, R.string.settings_carousel_hint))
+        add(SearchEntry(R.string.settings_channel_order, switching, also = CHANNEL_ORDERS.map { it.second } + R.string.search_also_channel_order))
         val media = SearchPlace(SettingsPage.Media, R.string.settings_group_show_pictures)
         add(SearchEntry(R.string.settings_inline_images, media, R.string.settings_media_note))
         add(SearchEntry(R.string.settings_image_hosts, media.copy(subPage = SettingsSubPage.ImageHosts)))

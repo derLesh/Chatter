@@ -7,6 +7,7 @@ import me.lesh.chatter.chat.ImageLinks
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.SiteIconSource
 import me.lesh.chatter.emotes.EmoteProvider
+import me.lesh.chatter.settings.ChannelOrder
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.LineSpacing
@@ -158,6 +159,7 @@ internal fun SettingsViewModel.editImageHost(old: String, input: String) {
 internal fun SettingsViewModel.resetImageHosts() = save { updateImageHosts { ImageLinks.DEFAULT_HOSTS } }
 
 internal fun SettingsViewModel.setCarouselChannels(v: Boolean) = save { setCarouselChannels(v) }
+internal fun SettingsViewModel.setChannelOrder(v: ChannelOrder) = save { setChannelOrder(v) }
 internal fun SettingsViewModel.setEmotesEnabled(v: Boolean) = save { setEmotesEnabled(v) }
 internal fun SettingsViewModel.setZeroWidthEmotes(v: Boolean) = save { setZeroWidthEmotes(v) }
 internal fun SettingsViewModel.setShowUnlisted7tv(v: Boolean) = save { setShowUnlisted7tv(v) }
