@@ -250,8 +250,9 @@ class ImageUploader(
         private val EMPTY_BODY = ByteArray(0).toRequestBody()
 
         /**
-         * 100 MB in memory at four bytes each. Photos of 12 and 24 megapixels stay whole; one of 48
-         * or more would take 200 MB and up.
+         * 100 MB in memory at four bytes each, which 10-bit photos take as well. Photos of 12 and 24
+         * megapixels stay whole; one of 48 or more would take 200 MB and up. The decoder's low-RAM
+         * policy is no way to save more: it leaves only 16 bits per pixel, and skies get stripes.
          */
         private const val MAX_DRAWN_PIXELS = 25_000_000L
 

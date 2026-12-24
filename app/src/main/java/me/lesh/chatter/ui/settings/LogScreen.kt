@@ -164,7 +164,7 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
     val sharing = rememberLogSharing(app, device, snackbar)
     val levels = levelNames.mapNotNull { name -> AppLog.Level.entries.firstOrNull { it.name == name } }.toSet()
     // Oldest first, as a report and a file read.
-    val dayLog = { entries.orEmpty().asReversed() }
+    val dayLog = { entries?.asReversed() }
 
     if (searching) {
         NavigationBackHandler(
@@ -173,9 +173,10 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
         )
     }
     val filter = LogFilter(query, levels, tags, withNames)
+    val lines = remember(entries) { entries?.let(::LogLines) }
     // An earlier day can have tens of thousands of lines, too many to search between two frames.
-    val view by produceState<LogView?>(null, entries, filter) {
-        value = entries?.let { withContext(Dispatchers.Default) { LogView(it, it.filter { line -> ensureActive(); filter.matches(line) }) } }
+    val view by produceState<LogView?>(null, lines, filter) {
+        value = lines?.let { withContext(Dispatchers.Default) { it.view(filter, stillWanted = { ensureActive() }) } }
     }
     val all = view?.all.orEmpty()
     val shown = view?.shown.orEmpty()
@@ -204,7 +205,7 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
             title = stringResource(R.string.debug_log_report_full_title),
             text = stringResource(R.string.debug_log_report_full_text),
             confirmLabel = stringResource(R.string.debug_log_report),
-            onConfirm = { sharing.report(dayLog(), true, fileName(day, true)) },
+            onConfirm = { dayLog()?.let { sharing.report(it, true, fileName(day, true)) } },
             onDismiss = { confirmFullReport = false },
         )
     }
@@ -261,16 +262,18 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.debug_log_copy)) },
+                                    enabled = entries != null,
                                     onClick = {
                                         menuOpen = false
-                                        sharing.copy(dayLog(), withNames)
+                                        dayLog()?.let { sharing.copy(it, withNames) }
                                     },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.debug_log_save)) },
+                                    enabled = entries != null,
                                     onClick = {
                                         menuOpen = false
-                                        sharing.save(dayLog(), withNames, fileName(day, withNames))
+                                        dayLog()?.let { sharing.save(it, withNames, fileName(day, withNames)) }
                                     },
                                 )
                                 DropdownMenuItem(
@@ -295,7 +298,7 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
                 }
                 // Takes the day as the eye shows it.
                 ExtendedFloatingActionButton(
-                    onClick = { if (withNames) confirmFullReport = true else sharing.report(dayLog(), false, fileName(day, false)) },
+                    onClick = { dayLog()?.let { if (withNames) confirmFullReport = true else sharing.report(it, false, fileName(day, false)) } },
                     icon = { Icon(ImageVector.vectorResource(R.drawable.ic_bug_report), contentDescription = null) },
                     text = { Text(stringResource(R.string.debug_log_report)) },
                 )
@@ -442,11 +445,22 @@ internal data class LogFilter(val query: String, val levels: Set<AppLog.Level>, 
             (query.isBlank() || entry.message(withNames).contains(query, ignoreCase = true) || entry.tag.contains(query, ignoreCase = true))
 }
 
-/** A day's lines and those of them [shown], newest first, which change together so the counts always fit. */
-private class LogView(val all: List<AppLog.Entry>, val shown: List<AppLog.Entry>) {
-    /** Busiest first: that is where one usually wants to look, or what one wants to hide. */
-    val sources: List<Pair<String, Int>> = all.groupingBy { it.tag }.eachCount().toList().sortedByDescending { it.second }
+/** A day's lines, newest first. Its sources are counted once, not again for every letter typed into the search. */
+internal class LogLines(private val all: List<AppLog.Entry>) {
+    private val sources by lazy { all.groupingBy { it.tag }.eachCount().toList().sortedByDescending { it.second } }
+
+    /** [stillWanted] runs before each line and may throw to stop. */
+    fun view(filter: LogFilter, stillWanted: () -> Unit = {}) =
+        LogView(all, all.filter { stillWanted(); filter.matches(it) }, sources)
 }
+
+/** A day's lines and those of them [shown], which change together so the counts always fit. */
+internal class LogView(
+    val all: List<AppLog.Entry>,
+    val shown: List<AppLog.Entry>,
+    /** With how many lines each wrote. Busiest first: that is where one usually wants to look, or what one wants to hide. */
+    val sources: List<Pair<String, Int>>,
+)
 
 /**
  * The log from [since] on, newest first, read again a few times a second while lines arrive; null

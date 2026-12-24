@@ -34,16 +34,18 @@ internal fun SettingsLazyList(build: LazyGroups.() -> Unit) {
 
 internal class LazyGroups(private val list: LazyListScope) {
     private var isFirst = true
+    private val groupKeys = UniqueKeys()
 
-    /** Groups are told apart by their [title], of which one may be missing. */
+    /** Groups are told apart by their [title], not their place, so one arriving above leaves the others' rows as they are. */
     fun group(title: Int? = null, build: LazyTiles.() -> Unit) {
         val gap = if (isFirst) 0.dp else 24.dp
         isFirst = false
-        list.item(key = "title:$title", contentType = "title") {
+        val group = groupKeys.of("$title")
+        list.item(key = "title:$group", contentType = "title") {
             Column(Modifier.padding(top = gap)) { if (title != null) GroupTitle(title, hint = null) }
         }
         val tiles = LazyTiles().apply(build).tiles
-        val places = tiles.withUniqueKeys { "tile:$title:${it.key}" }
+        val places = tiles.withUniqueKeys { "tile:$group:${it.key}" }
         list.items(places, key = { it.key }, contentType = { it.item.kind }) { place ->
             Box(Modifier.animateItem().padding(top = if (place.index == 0) 0.dp else TILE_GAP)) {
                 Tile(place.index, tiles.size, groupGlow = 0f, revealed = false, place.item.content)
@@ -70,16 +72,22 @@ internal class LazyTiles {
 internal class KeyedPlace<T>(val key: String, val index: Int, val item: T)
 
 /**
- * Each item with its place and key. A key that repeats gets a number, as the list crashes on two of
- * the same: Twitch can send a channel twice when follows change between two pages.
+ * Each item with its place and key. Keys can repeat: Twitch can send a channel twice when follows
+ * change between two pages.
  */
 internal fun <T> List<T>.withUniqueKeys(key: (T) -> String): List<KeyedPlace<T>> {
-    val seen = HashSet<String>(size * 2)
-    return mapIndexed { i, item ->
-        val wanted = key(item)
+    val keys = UniqueKeys()
+    return mapIndexed { i, item -> KeyedPlace(keys.of(key(item)), i, item) }
+}
+
+/** Gives a key that repeats a number, as a lazy list crashes on two of the same. */
+internal class UniqueKeys {
+    private val taken = HashSet<String>()
+
+    fun of(wanted: String): String {
         var free = wanted
         var copy = 1
-        while (!seen.add(free)) free = "$wanted#${++copy}"
-        KeyedPlace(free, i, item)
+        while (!taken.add(free)) free = "$wanted#${++copy}"
+        return free
     }
 }

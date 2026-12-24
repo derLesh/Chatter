@@ -2,6 +2,7 @@ package me.lesh.chatter.ui.settings
 
 import me.lesh.chatter.debug.AppLog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class LogFilterTest {
@@ -35,5 +36,15 @@ class LogFilterTest {
     @Test
     fun levelsAndSourcesNarrowEachOther() {
         assertEquals(listOf(1L), shown(levels = setOf(AppLog.Level.Info, AppLog.Level.Warn), tags = listOf("Irc")))
+    }
+
+    @Test
+    fun typingFiltersTheLinesButCountsTheSourcesOnlyOnce() {
+        val lines = LogLines(entries)
+        val everything = lines.view(LogFilter("", AppLog.Level.entries.toSet(), emptyList(), withNames = false))
+        val found = lines.view(LogFilter("socket", AppLog.Level.entries.toSet(), emptyList(), withNames = false))
+        assertEquals(listOf(3L), found.shown.map { it.number })
+        assertEquals("of the whole day", listOf("Irc" to 2, "Http" to 1), found.sources)
+        assertSame(everything.sources, found.sources)
     }
 }

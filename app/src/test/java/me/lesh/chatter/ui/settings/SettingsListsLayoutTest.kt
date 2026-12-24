@@ -29,4 +29,10 @@ class SettingsListsLayoutTest {
         val after = listOf("a", "c").withUniqueKeys { it }.associate { it.item to it.key }
         assertEquals(before - "b", after)
     }
+
+    @Test
+    fun groupsWithoutATitleOrWithTheSameOneAreToldApart() {
+        val keys = UniqueKeys()
+        assertEquals(listOf("null", "7", "null#2", "7#2"), listOf(null, 7, null, 7).map { keys.of("$it") })
+    }
 }
