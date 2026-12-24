@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -116,12 +117,17 @@ class ImageUploader(
         val given = PictureCleaner.typeOf(original) ?: givenType?.takeIf { it.startsWith("image/") } ?: "image/png"
         val (bytes, type) = if (removeInfo) withoutInfo(original) else original to given
         if (bytes.size > MAX_BYTES) throw PictureTooLargeException()
+        return store(type) { it.write(bytes) }
+    }
+
+    /** A new copy with what [write] puts into it, kept until it is discarded. */
+    internal fun store(type: String, write: (OutputStream) -> Unit): Picture {
         dir.mkdirs()
         val file = File(dir, UUID.randomUUID().toString())
         // Before it exists, so discardUnused in a window starting meanwhile leaves it alone.
         inUse += file
         try {
-            file.writeBytes(bytes)
+            file.outputStream().use(write)
         } catch (e: IOException) {
             inUse -= file
             file.delete()
@@ -241,7 +247,7 @@ class ImageUploader(
         /** 20 MB, what the common sites take. */
         const val MAX_BYTES = 20 * 1024 * 1024
         private const val SEGMENT = 64 * 1024L
-        private const val REDRAWN_QUALITY = 92
+        internal const val REDRAWN_QUALITY = 92
         private val EMPTY_BODY = ByteArray(0).toRequestBody()
     }
 }

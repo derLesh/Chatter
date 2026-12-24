@@ -285,6 +285,17 @@ class PictureSenderTest {
         assertNull(again.pictures.single().uploaded)
     }
 
+    @Test
+    fun changesLostInTheEditorAreToldOnTheWayBack() {
+        val file = File.createTempFile("picture", ".png").apply { deleteOnExit() }
+        sender.open(listOf(Picture(file, "image/png")), "xqc", catbox)
+        val again = PictureSender(scope, ControlledOutbox()) { _, _ -> }
+        again.restore(sender.save()!!) { catbox }
+        assertNull(again.notice)
+        again.restore(sender.save(editUnsaved = true)!!) { catbox }
+        assertEquals(R.string.picture_edit_lost, again.notice?.text)
+    }
+
     /** The file with the sites is read in the background, so right after the start they are not there yet. */
     @Test
     fun aRestoredPictureWaitsForItsOwnSite() {

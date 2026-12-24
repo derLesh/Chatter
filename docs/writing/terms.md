@@ -87,6 +87,7 @@ Keep their words apart.
 | Emote set | Emote-Set | | A collection of emotes. "7TV emote set" / "7TV-Emote-Set" when the provider matters. |
 | Badge | Badge | | A symbol next to a name, often showing a role or subscription. |
 | Image | Bild | photo, Foto | An upload or preview. "Photo" / "Foto" only for photographs. |
+| Pixelate | Verpixeln | blur, unkenntlich machen | Hide part of an image under coarse blocks before sending it. |
 | Highlight (video) | Highlight | | A video saved from part of a stream. The German verb for making a message stand out is "hervorheben". |
 
 ## Accounts and actions

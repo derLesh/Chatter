@@ -1,0 +1,1 @@
+patch: Say on the send screen when an image was left out or couldn't be opened

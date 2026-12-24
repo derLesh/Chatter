@@ -26,6 +26,7 @@ import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.upload.Deletion
 import me.lesh.chatter.upload.NoLinkException
 import me.lesh.chatter.upload.Picture
+import me.lesh.chatter.upload.PictureEdit
 import me.lesh.chatter.upload.PictureTooLargeException
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
@@ -70,7 +71,15 @@ internal sealed interface PictureStep {
 internal enum class UploadFailure { NoConnection, SiteError, TooLarge }
 
 /** One picture on the send screen, with its link once it is online. */
-internal data class SendingPicture(val picture: Picture, val uploaded: UploadedPicture? = null)
+internal data class SendingPicture(
+    val picture: Picture,
+    val uploaded: UploadedPicture? = null,
+    /** What [picture] was drawn from; null while it is as it came in. */
+    val editedFrom: EditedFrom? = null,
+)
+
+/** The picture before it was edited, and the [steps] since, the last one being how it looks now. */
+internal class EditedFrom(val original: Picture, val steps: List<PictureEdit>)
 
 /**
  * The pictures being sent, the message going with them, the channel and the upload site. One tap
@@ -198,10 +207,29 @@ internal class PictureSender(
             close()
             return
         }
-        outbox.discard(pictures[index].picture)
+        discard(pictures[index])
         pictures = pictures.filterIndexed { i, _ -> i != index }
         if (shown > index || shown == pictures.size) shown--
         step = PictureStep.Ready
+    }
+
+    /**
+     * Puts [new], the same picture edited, in the place of [old] and shows it. False when [old] was
+     * closed meanwhile; [new] is then up to the caller.
+     */
+    fun replace(old: SendingPicture, new: SendingPicture): Boolean {
+        val index = pictures.indexOf(old)
+        if (index < 0 || isBusy) return false
+        if (old.picture != new.picture && old.picture != new.editedFrom?.original) outbox.discard(old.picture)
+        pictures = pictures.map { if (it == old) new else it }
+        shown = index
+        step = PictureStep.Ready
+        return true
+    }
+
+    private fun discard(item: SendingPicture) {
+        outbox.discard(item.picture)
+        item.editedFrom?.let { outbox.discard(it.original) }
     }
 
     fun selectChannel(login: String) {
@@ -310,7 +338,7 @@ internal class PictureSender(
     fun close() {
         job?.cancel()
         job = null
-        pictures.forEach { outbox.discard(it.picture) }
+        pictures.forEach(::discard)
         pictures = emptyList()
         shown = 0
         session++
@@ -322,11 +350,16 @@ internal class PictureSender(
         step = PictureStep.Ready
     }
 
-    /** The open pictures as text, for when Android ends the app in the background; null if none. */
-    fun save(): String? {
+    /**
+     * The open pictures as text, for when Android ends the app in the background; null if none. An
+     * edited one comes back as it looks now, without the steps: they can outgrow what Android keeps.
+     * With [editUnsaved] the editor holds changes that are lost then, and [restore] says so: the
+     * picture that comes back may show what they were to hide.
+     */
+    fun save(editUnsaved: Boolean = false): String? {
         if (!isOpen) return null
         val saved = pictures.map { SavedPicture(it.picture.file.path, it.picture.type, it.uploaded?.link, it.uploaded?.deletion) }
-        return AppJson.encodeToString(SavedPictures(saved, shown, text.text, channel, uploader?.id, replyTo?.let(SavedReply::of)))
+        return AppJson.encodeToString(SavedPictures(saved, shown, text.text, channel, uploader?.id, replyTo?.let(SavedReply::of), editUnsaved))
     }
 
     /**
@@ -346,6 +379,7 @@ internal class PictureSender(
         channel = restored.channel
         replyTo = restored.reply?.toItem()
         step = if (allOnline) PictureStep.NotSent else PictureStep.Ready
+        if (restored.editLost) notice = EDIT_LOST
         scope.launch {
             val found = site(restored.uploader)
             // Another site may have been picked meanwhile, or other pictures opened with their own.
@@ -361,6 +395,7 @@ internal class PictureSender(
         const val LINK_ROOM = 40
 
         private val LEFT_OUT = UiMessage(R.string.picture_limit, "$MAX_PICTURES", PillTone.Warning)
+        private val EDIT_LOST = UiMessage(R.string.picture_edit_lost)
     }
 }
 
@@ -372,6 +407,7 @@ internal class SavedPictures(
     val channel: String?,
     val uploader: String?,
     val reply: SavedReply? = null,
+    val editLost: Boolean = false,
 )
 
 @Serializable
