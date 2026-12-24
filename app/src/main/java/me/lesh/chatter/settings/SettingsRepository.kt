@@ -45,6 +45,9 @@ class SettingsRepository(
     /** The settings as stored, where [settings] would still hold the defaults right after the start. */
     suspend fun stored(): Settings = storedSettings.first()
 
+    /** As stored from the first value on, unlike [settings], where the default would change the launcher icon at every start. */
+    val seasonalAppIcons: Flow<Boolean> = storedSettings.map { it.seasonalAppIcons }.distinctUntilChanged()
+
     suspend fun setFontSize(v: Float) = edit { it[FONT_SIZE] = v }
     suspend fun setLineSpacing(v: LineSpacing) = edit { it[LINE_SPACING] = v.name }
     suspend fun setEmoteSize(v: EmoteSize) = edit { it[EMOTE_SIZE] = v.name }

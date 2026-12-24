@@ -555,7 +555,7 @@ class MainViewModel(
         }
         viewModelScope.launch { c.chat.refused.collect(composer::onRefused) }
         viewModelScope.launch {
-            c.scheduled.failures.collect {
+            c.scheduledFailures.collect {
                 // Not on screen, a bubble would only say it when opened again; another window or a notification already did.
                 if (inBubble && !c.chat.windows.isVisible(this@MainViewModel)) return@collect
                 _messages.send(UiMessage(R.string.error_scheduled_failed, it.channel))

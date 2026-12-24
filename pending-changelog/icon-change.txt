@@ -1,0 +1,2 @@
+patch: Keep shortcuts, bubbles and notifications opening Chatter after its app icon changed
+patch: Keep a seasonal app icon you picked yourself when Change automatically is off

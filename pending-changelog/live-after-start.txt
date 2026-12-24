@@ -1,0 +1,1 @@
+patch: Show who is live right after opening Chatter, and only notify about streams that really just started

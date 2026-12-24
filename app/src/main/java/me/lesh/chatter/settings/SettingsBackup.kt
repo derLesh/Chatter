@@ -1,21 +1,5 @@
 package me.lesh.chatter.settings
 
-import me.lesh.chatter.badges.HiddenBadge
-import me.lesh.chatter.badges.HiddenBadgeRepository
-import me.lesh.chatter.channels.ChannelGroup
-import me.lesh.chatter.channels.ChannelRepository
-import me.lesh.chatter.chat.ChatRule
-import me.lesh.chatter.chat.ImageLinks
-import me.lesh.chatter.chat.NicknameRepository
-import me.lesh.chatter.chat.NoteRepository
-import me.lesh.chatter.chat.RuleRepository
-import me.lesh.chatter.chat.SavedMessage
-import me.lesh.chatter.chat.SavedMessages
-import me.lesh.chatter.chat.Snippet
-import me.lesh.chatter.emotes.HiddenEmote
-import me.lesh.chatter.emotes.HiddenEmoteRepository
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +15,22 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import me.lesh.chatter.badges.HiddenBadge
+import me.lesh.chatter.badges.HiddenBadgeRepository
+import me.lesh.chatter.channels.ChannelGroup
+import me.lesh.chatter.channels.ChannelRepository
+import me.lesh.chatter.chat.ChatRule
+import me.lesh.chatter.chat.ImageLinks
+import me.lesh.chatter.chat.NicknameRepository
+import me.lesh.chatter.chat.NoteRepository
+import me.lesh.chatter.chat.RuleRepository
+import me.lesh.chatter.chat.SavedMessage
+import me.lesh.chatter.chat.SavedMessages
+import me.lesh.chatter.chat.Snippet
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.emotes.HiddenEmote
+import me.lesh.chatter.emotes.HiddenEmoteRepository
+import me.lesh.chatter.util.runCatchingCancellable
 
 /**
  * All user settings in one file, Chatter's own format, for moving to a new phone or keeping a copy.
@@ -128,7 +128,14 @@ data class SettingsBackup(
          */
         private val KNOWN_IN_VERSION_3 = mapOf(
             "botCommands" to listOf(
-                "Supibot", "PotatBot", "ChronophylosBot", "Fossabot", "Moobot", "Nightbot", "StreamElements", "Streamlabs",
+                "Supibot",
+                "PotatBot",
+                "ChronophylosBot",
+                "Fossabot",
+                "Moobot",
+                "Nightbot",
+                "StreamElements",
+                "Streamlabs",
             ),
             "badgeProviders" to listOf("Twitch", "SevenTv", "Ffz", "Chatterino", "Chatter"),
             "emoteProviders" to listOf("Twitch", "SevenTv", "Bttv", "Ffz"),
@@ -145,12 +152,12 @@ data class SettingsBackup(
         private val compactJson = Json(json) { prettyPrint = false }
 
         /**
-         * [backup] as a file, readable while it fits [limit] bytes and compact beyond, where the
+         * [backup] as a file in UTF-8, readable while it fits [limit] bytes and compact beyond, where the
          * indentation alone could push a backup at all limits past what [BackupCheck] reads back.
          */
-        fun encode(backup: SettingsBackup, limit: Int = BackupCheck.MAX_FILE_BYTES): String {
-            val readable = json.encodeToString(backup)
-            return if (readable.toByteArray().size <= limit) readable else compactJson.encodeToString(backup)
+        fun encode(backup: SettingsBackup, limit: Int = BackupCheck.MAX_FILE_BYTES): ByteArray {
+            val readable = json.encodeToString(backup).encodeToByteArray()
+            return if (readable.size <= limit) readable else compactJson.encodeToString(backup).encodeToByteArray()
         }
     }
 }
@@ -191,7 +198,8 @@ class BackupManager(
     private val _restoring = MutableStateFlow<RestoreState?>(null)
     val restoring: StateFlow<RestoreState?> = _restoring.asStateFlow()
 
-    fun export(): String = SettingsBackup.encode(
+    /** Everything as a backup file. Up to 16 MB of JSON, so not for the main thread. */
+    fun export(): ByteArray = SettingsBackup.encode(
         SettingsBackup(
             createdAt = System.currentTimeMillis(),
             settings = settings.settings.value,
@@ -213,7 +221,7 @@ class BackupManager(
             hiddenEmotes = hiddenEmotes.hidden.value.list,
             hiddenBadges = hiddenBadges.hidden.value,
             defaultImageHosts = ImageLinks.DEFAULT_HOSTS,
-        )
+        ),
     )
 
     /**

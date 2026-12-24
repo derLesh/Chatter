@@ -1,0 +1,77 @@
+package me.lesh.chatter.ui.chat
+
+import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.MessageKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** When a chat follows new messages, and what it counts while it does not. */
+class ChatFollowTest {
+    private val follow = ChatFollow().apply { followFrom("newest") }
+
+    @Test
+    fun scrollingUpStopsFollowingUntilTheBottomIsReachedAgain() {
+        follow.settledAt(index = 3, offset = 10, key = "older")
+        assertFalse(follow.following)
+        follow.settledAt(index = 1, offset = 0, key = "almost newest")
+        assertFalse(follow.following)
+        follow.settledAt(index = 0, offset = 0, key = "newest")
+        assertTrue(follow.following)
+    }
+
+    @Test
+    fun partwayIntoATallNewestMessageIsNotTheBottom() {
+        follow.settledAt(index = 0, offset = 40, key = "newest")
+        assertFalse(follow.following)
+    }
+
+    @Test
+    fun aScrollAtTheBottomKeepsFollowingWhileMessagesArrive() {
+        follow.settledAt(index = 2, offset = 0, key = "newest")
+        assertTrue(follow.following)
+    }
+
+    @Test
+    fun theMessageLeftAtIsNotTheBottomOnTheWayBack() {
+        follow.leave()
+        follow.settledAt(index = 2, offset = 0, key = "newest")
+        assertFalse(follow.following)
+    }
+
+    @Test
+    fun anEmptyChatIsFollowed() {
+        val empty = ChatFollow().apply { followFrom(null) }
+        empty.settledAt(index = 0, offset = 0, key = null)
+        assertTrue(empty.following)
+        empty.settledAt(index = 1, offset = 0, key = null)
+        assertFalse(empty.following)
+    }
+
+    private fun at(vararg timestamps: Long) =
+        timestamps.map { ChatItem(id = "$it", channel = "forsen", kind = MessageKind.Chat, timestamp = it) }
+
+    @Test
+    fun onlyWhatCameSinceLeavingIsCountedAndOnlyOnce() {
+        val new = NewSinceLeft(at(100, 200))
+        assertEquals(0, new.count(at(100, 200)))
+        assertEquals(2, new.count(at(100, 200, 300, 400)))
+        assertEquals(0, new.count(at(100, 200, 300, 400)))
+        assertEquals(1, new.count(at(100, 200, 300, 400, 500)))
+    }
+
+    @Test
+    fun aFullChatThatDropsTheMessageLeftAtStillCountsRight() {
+        val new = NewSinceLeft(at(100, 200))
+        assertEquals(2, new.count(at(300, 400)))
+        assertEquals(1, new.count(at(400, 500)))
+    }
+
+    @Test
+    fun aClearedChatCountsNothing() {
+        val new = NewSinceLeft(at(100))
+        assertEquals(0, new.count(emptyList()))
+        assertEquals(1, new.count(at(200)))
+    }
+}

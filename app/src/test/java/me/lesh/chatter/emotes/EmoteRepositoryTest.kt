@@ -1,5 +1,9 @@
 package me.lesh.chatter.emotes
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.BttvChannel
 import me.lesh.chatter.net.BttvEmote
 import me.lesh.chatter.net.FfzEmote
@@ -10,19 +14,15 @@ import me.lesh.chatter.net.HelixEmote
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvActiveEmote
-import me.lesh.chatter.net.SevenTvSetApi
-import me.lesh.chatter.net.SevenTvSetState
 import me.lesh.chatter.net.SevenTvEmoteData
 import me.lesh.chatter.net.SevenTvEmoteSet
 import me.lesh.chatter.net.SevenTvHost
+import me.lesh.chatter.net.SevenTvSetApi
+import me.lesh.chatter.net.SevenTvSetState
 import me.lesh.chatter.net.SevenTvUser
 import me.lesh.chatter.net.SevenTvUserRef
 import me.lesh.chatter.net.ThirdPartyEmoteApi
 import me.lesh.chatter.net.TwitchEmoteApi
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -154,12 +154,19 @@ class EmoteRepositoryTest {
 
         var followerAsked = 0
 
+        /** While set, a channel's emotes wait for it. */
+        var channelEmotesGate: CompletableDeferred<Unit>? = null
+
         override suspend fun channelEmotes(channelId: String): List<HelixEmote> {
             followerAsked++
+            channelEmotesGate?.await()
             return follower.map { HelixEmote(id = "follower-$it", name = it, emoteType = "follower") }
         }
 
-        override suspend fun isFollowing(userId: String, channelId: String) = follows
+        var followsFails = false
+
+        override suspend fun isFollowing(userId: String, channelId: String) =
+            if (followsFails) throw IOException("Twitch is down") else follows
     }
 
     // ---- what a name means ------------------------------------------------------------------
@@ -442,8 +449,11 @@ class EmoteRepositoryTest {
         emotes.loadChannel("other", userId = null)
         runCurrent()
 
-        assertEquals("a second channel runs into the same outage and says nothing about it",
-            setOf(EmoteProvider.Ffz.label, EmoteProvider.SevenTv.label), said.toSet())
+        assertEquals(
+            "a second channel runs into the same outage and says nothing about it",
+            setOf(EmoteProvider.Ffz.label, EmoteProvider.SevenTv.label),
+            said.toSet(),
+        )
         watching.cancel()
     }
 
@@ -1052,10 +1062,13 @@ class EmoteRepositoryTest {
         assertEquals(setOf(channel, "other"), emotes.channelsForSevenTvSet("shared-set").toSet())
         emotes.removeChannel(channel)
         assertEquals(listOf("other"), emotes.channelsForSevenTvSet("shared-set"))
-        assertEquals(setOf(
-            SevenTvSubscription.ofObject("emote_set.update", "shared-set"),
-            SevenTvSubscription.ofObject("user.update", "user-other"),
-        ), emotes.sevenTvSubscriptions())
+        assertEquals(
+            setOf(
+                SevenTvSubscription.ofObject("emote_set.update", "shared-set"),
+                SevenTvSubscription.ofObject("user.update", "user-other"),
+            ),
+            emotes.sevenTvSubscriptions(),
+        )
     }
 
     @Test
@@ -1232,5 +1245,80 @@ class EmoteRepositoryTest {
 
         assertTrue(running.twitchNames().isEmpty())
         assertNull(twitchFiles.read("1001"))
+    }
+
+    /** The other account is already loading its own when the first one's data goes. */
+    @Test
+    fun anAccountTakenOffThePhoneLeavesTheLoadOfTheOtherAlone() = runTest {
+        twitch.own = listOf("Kappa")
+        twitch.userEmotesGate = CompletableDeferred()
+        val running = nextStart()
+        val load = launch { running.loadTwitchUserEmotes("1002") }
+        runCurrent()
+
+        running.forgetTwitchUserEmotes(setOf("1001"))
+        twitch.userEmotesGate!!.complete(Unit)
+        load.join()
+
+        assertEquals(setOf("Kappa"), running.twitchNames())
+        assertTrue(twitchFiles.read("1002") != null)
+    }
+
+    // ---- from one account to the next -------------------------------------------------------
+
+    @Test
+    fun theNextAccountHasNoneOfThePreviousOnesEmotes() = runTest {
+        twitch.own = listOf("Kappa")
+        twitch.subs = mapOf("1" to listOf("forsenE"))
+        twitch.follower = listOf("channelSmile")
+        providers.bttv = listOf("catJAM")
+        emotes.loadTwitchUserEmotes("1001")
+        emotes.loadChannel(channel, userId = "1001")
+        assertTrue(emotes.lookupOwnTwitch(channel, "channelSmile") != null)
+
+        emotes.clearAccountEmotes()
+        assertNull(emotes.lookupOwnTwitch(channel, "forsenE"))
+        assertNull(emotes.lookupOwnTwitch(channel, "channelSmile"))
+        assertEquals("the channel's own stay", EmoteProvider.Bttv, emotes.lookup(channel, "catJAM")?.provider)
+
+        emotes.loadFollowerEmotes(channel, userId = "1002")
+        assertTrue("the next one follows too", emotes.lookupOwnTwitch(channel, "channelSmile") != null)
+        twitch.follows = false
+        emotes.loadFollowerEmotes(channel, userId = "1002")
+        assertNull("and no longer does", emotes.lookupOwnTwitch(channel, "channelSmile"))
+    }
+
+    @Test
+    fun followerEmotesOnTheirWayForThePreviousAccountAreDropped() = runTest {
+        emotes.loadChannel(channel, userId = null)
+        twitch.follower = listOf("channelSmile")
+        twitch.channelEmotesGate = CompletableDeferred()
+        val load = launch { emotes.loadFollowerEmotes(channel, userId = "1001") }
+        runCurrent()
+
+        emotes.clearAccountEmotes()
+        twitch.channelEmotesGate!!.complete(Unit)
+        load.join()
+        assertNull(emotes.lookupOwnTwitch(channel, "channelSmile"))
+    }
+
+    @Test
+    fun followerEmotesStayWhenTwitchDoesNotAnswer() = runTest {
+        twitch.follower = listOf("channelSmile")
+        emotes.loadChannel(channel, userId = "1001")
+        twitch.followsFails = true
+        emotes.loadFollowerEmotes(channel, userId = "1001")
+        assertTrue(emotes.lookupOwnTwitch(channel, "channelSmile") != null)
+    }
+
+    /** What shows emotes or subscribes to them looks again only when the version moves. */
+    @Test
+    fun clearingTellsEveryoneWhoShowsEmotes() = runTest {
+        providers.sevenTv = listOf("peepoHappy")
+        emotes.loadChannel(channel, userId = null)
+        val before = emotes.version.value
+        emotes.clear()
+        assertTrue(emotes.version.value > before)
+        assertTrue(emotes.sevenTvSubscriptions().isEmpty())
     }
 }

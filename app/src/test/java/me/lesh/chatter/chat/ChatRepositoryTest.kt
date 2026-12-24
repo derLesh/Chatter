@@ -24,6 +24,8 @@ import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.RemovedPage
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmoteRepository
+import me.lesh.chatter.emotes.SevenTvEventClient
+import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
@@ -34,6 +36,7 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.stats.TalkedTo
 import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.testing.FakeKeystore
+import me.lesh.chatter.testing.FakeWebSockets
 import me.lesh.chatter.testing.MemoryStore
 import okhttp3.Dispatcher
 import okhttp3.MediaType.Companion.toMediaType
@@ -44,6 +47,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -73,6 +77,9 @@ class ChatRepositoryTest {
     /** The channel ids asked for Twitch's chatter list. */
     private val chatterRequests = mutableListOf<String>()
 
+    /** The channel ids asked for their Twitch emotes. */
+    private val followerRequests = mutableListOf<String>()
+
     /** The channel ids asked for their FFZ room. */
     private val ffzRoomRequests = mutableListOf<String>()
 
@@ -95,6 +102,7 @@ class ChatRepositoryTest {
             }
             if (url.encodedPath == "/helix/users") userRequests += url.queryParameterValues("login").filterNotNull()
             if (url.encodedPath == "/helix/chat/chatters") chatterRequests += url.queryParameter("broadcaster_id").orEmpty()
+            if (url.encodedPath == "/helix/chat/emotes") followerRequests += url.queryParameter("broadcaster_id").orEmpty()
             val forsenBttv = forsenEmotes(chain.request())
             val failing = isHistory && historyFails || forsenBttv && forsenBttvFailures-- > 0
             val ffzRoomId = url.pathSegments.last().takeIf { url.host == "api.frankerfacez.com" && "room" in url.pathSegments }
@@ -535,6 +543,35 @@ class ChatRepositoryTest {
         settle(1_600) // 3 s after the first load began, not yet after the second
         assertEquals(emptyList<String>(), shownInForsen())
         assertTrue("forsen" in chat.historyLoading.value)
+    }
+
+    /** The channels' ids stay for the next login, so they alone must not keep the subscriptions. */
+    @Test
+    fun aLogoutEndsTheSevenTvSubscriptions() {
+        val sockets = FakeWebSockets()
+        val client = SevenTvEventClient(sockets, scope.backgroundScope, clock = { scope.currentTime + 1_000 })
+        SevenTvLiveUpdates(context, client, emotes, badges, chat, auth.state, settings, scope.backgroundScope, io = dispatcher).start()
+        chat.windows.setVisible(this, visible = true, channels = setOf("forsen"))
+        logIn { settle() }
+        val connection = sockets.opened.last()
+        connection.receive("""{"op":1,"d":{"heartbeat_interval":45000,"subscription_limit":500}}""")
+        settle()
+        assertTrue(connection.sent.any { FORSEN_ID in it })
+
+        logOut { settle(5_000) }
+        assertTrue("without subscriptions the connection closes", sockets.opened.all { it.closed })
+
+        logIn { settle() }
+        assertFalse("the next login has them again", sockets.opened.last().closed)
+    }
+
+    @Test
+    fun theNextAccountGetsItsOwnFollowerEmotes() {
+        logInAsMod()
+        followerRequests.clear()
+        chat.resync()
+        settle(3_000)
+        assertEquals(listOf(FORSEN_ID, XQC_ID), followerRequests.sorted())
     }
 
     private companion object {

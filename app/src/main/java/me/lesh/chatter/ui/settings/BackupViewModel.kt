@@ -31,7 +31,7 @@ internal class BackupViewModel(
     val restoring: StateFlow<RestoreState?> = backups.restoring
 
     /** The whole configuration as a backup file. */
-    fun export(): String = backups.export()
+    suspend fun export(): ByteArray = withContext(Dispatchers.Default) { backups.export() }
 
     fun markSaved() {
         lastingScope.launchOnMain { settings.setLastBackupAt(System.currentTimeMillis()) }

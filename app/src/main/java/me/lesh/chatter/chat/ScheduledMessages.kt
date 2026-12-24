@@ -2,10 +2,6 @@ package me.lesh.chatter.chat
 
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
-import me.lesh.chatter.storage.KeepingStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +20,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.storage.KeepingStore
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalTime
@@ -174,6 +174,12 @@ class ScheduledMessages(
         return taken
     }
 
+    /** Drops everything the accounts in [userIds] planned; nobody could send it any more. */
+    suspend fun forget(userIds: Set<String>) {
+        synchronized(refusable) { refusable.values.removeAll { it.message.account in userIds } }
+        store.update { all -> all.filterNot { it.account in userIds } }
+    }
+
     /** Sends every message whose time has come. */
     suspend fun sendDue() = sending.withLock {
         val at = now()
@@ -193,7 +199,7 @@ class ScheduledMessages(
         }
         due.sortedBy { it.sendAt }.forEach { message ->
             // Hours late, e.g. after the phone was off, it would no longer fit the chat.
-            if (at - message.sendAt > MISSED_AFTER_MS) return@forEach fail(message)
+            if (at - message.sendAt > MISSED_AFTER_MS) return@forEach failListed(setOf(message.id))
             // Before it goes out: Twitch can refuse it while the list is still being written.
             synchronized(refusable) { refusable[message.id] = Outgoing(message, sentAt = null) }
             val waited = (now() - at).coerceAtLeast(0)
@@ -207,7 +213,7 @@ class ScheduledMessages(
                 store.update { all -> all.filterNot { it.id == message.id && it.sending } }
             } else {
                 synchronized(refusable) { refusable.remove(message.id) }
-                fail(message)
+                failListed(setOf(message.id))
             }
         }
     }
@@ -229,7 +235,7 @@ class ScheduledMessages(
         interrupted.forEach { _failures.tryEmit(it) }
     }
 
-    /** Marks [ids] as failed in one write, where they are still on the list: one taken back stays gone. */
+    /** Marks [ids] as failed in one write, where they are still on the list: one taken back or forgotten stays gone. */
     private suspend fun failListed(ids: Set<String>) {
         if (ids.isEmpty()) return
         var failed = emptyList<ScheduledMessage>()

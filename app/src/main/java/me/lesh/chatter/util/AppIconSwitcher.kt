@@ -1,15 +1,18 @@
 package me.lesh.chatter.util
 
 import android.content.Context
-import me.lesh.chatter.settings.SettingsRepository
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import me.lesh.chatter.settings.SettingsRepository
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.hours
 
@@ -32,23 +35,44 @@ fun iconChangeOn(today: LocalDate, current: AppIcon, own: AppIcon, auto: Boolean
     return if (current.season?.isOn(today) == false) IconChange(own) else null
 }
 
+/** Where Android keeps the launcher icon; each call asks the system several times. */
+interface LauncherIcon {
+    fun current(): AppIcon
+    fun set(icon: AppIcon)
+
+    companion object {
+        fun of(context: Context) = object : LauncherIcon {
+            override fun current() = AppIcon.current(context)
+            override fun set(icon: AppIcon) = AppIcon.set(context, icon)
+        }
+    }
+}
+
 /**
  * Sets the launcher icon: by hand from the picker, and by itself on special days while the user
  * lets it. Checked at start, every hour while the app runs, and when the switch changes.
  */
 class AppIconSwitcher(
-    private val context: Context,
+    private val launcher: LauncherIcon,
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
+    /** Injected for tests. */
+    private val today: () -> LocalDate = LocalDate::now,
+    /** Injected for tests. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val _current = MutableStateFlow(AppIcon.current(context))
-    /** The icon the launcher shows now. */
-    val current: StateFlow<AppIcon> = _current
+    private val _current = MutableStateFlow<AppIcon?>(null)
+    /** The icon the launcher shows now; null until it is read right after the start. */
+    val current: StateFlow<AppIcon?> = _current
+
+    /** Keeps a pick from being undone by a season that was looked at just before. */
+    private val changing = Mutex()
 
     fun start() {
-        scope.launch {
+        scope.launch(io) {
+            changing.withLock { _current.value = launcher.current() }
             var wasAuto: Boolean? = null
-            settings.settings.map { it.seasonalAppIcons }.distinctUntilChanged().collectLatest { auto ->
+            settings.seasonalAppIcons.collectLatest { auto ->
                 if (wasAuto == true && !auto) giveSeasonWay()
                 wasAuto = auto
                 while (true) {
@@ -61,28 +85,30 @@ class AppIconSwitcher(
     }
 
     /** The user's own choice; a non-seasonal one is what a season gives way to again. */
-    suspend fun pick(icon: AppIcon) {
-        if (icon.season == null) settings.setOwnAppIcon(icon.name)
-        set(icon)
+    suspend fun pick(icon: AppIcon) = withContext(io) {
+        changing.withLock {
+            if (icon.season == null) settings.setOwnAppIcon(icon.name)
+            set(icon)
+        }
     }
 
     private fun set(icon: AppIcon) {
-        AppIcon.set(context, icon)
+        launcher.set(icon)
         _current.value = icon
     }
 
-    private suspend fun update(auto: Boolean) {
-        val current = AppIcon.current(context)
+    private suspend fun update(auto: Boolean) = changing.withLock {
+        val current = launcher.current()
         // Picked before there was anything to give way to.
         if (current.season == null && settings.ownAppIcon() == null) settings.setOwnAppIcon(current.name)
-        val change = iconChangeOn(LocalDate.now(), current, own(current), auto, settings.lastAutoAppIcon()) ?: return
+        val change = iconChangeOn(today(), current, own(current), auto, settings.lastAutoAppIcon()) ?: return@withLock
         if (change.icon != current) set(change.icon)
         change.autoWindow?.let { settings.setLastAutoAppIcon(it) }
     }
 
     /** Turning the switch off takes a seasonal icon away again. */
-    private suspend fun giveSeasonWay() {
-        val current = AppIcon.current(context)
+    private suspend fun giveSeasonWay() = changing.withLock {
+        val current = launcher.current()
         if (current.season != null) set(own(current))
     }
 

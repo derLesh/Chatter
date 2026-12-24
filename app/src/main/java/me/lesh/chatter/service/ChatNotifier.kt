@@ -20,11 +20,15 @@ import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelIdentity
 import me.lesh.chatter.channels.ChannelRepository
@@ -86,13 +90,18 @@ class ChatNotifier(
      * which lags behind an account switch.
      */
     private val activeAccount: () -> String?,
+    private val scope: CoroutineScope,
+    /**
+     * Conversations are posted and cleared one after the other here, never on the main thread: each
+     * takes several calls into the system.
+     */
+    private val worker: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
 ) {
     private val manager = NotificationManagerCompat.from(context)
     private val nm = context.getSystemService(NotificationManager::class.java)
-    private val recent = HashMap<String, ArrayDeque<ChatItem>>()
-    /** Twitch avatars of chatters in the notifications, by lowercase login. */
-    private val senderIcons = ConcurrentHashMap<String, IconCompat>()
 
+    // --- state touched only on `worker` ---
+    private val recent = HashMap<String, ArrayDeque<ChatItem>>()
     /**
      * The name and picture each channel's conversation was last set up with; setting it up again
      * is two calls into the system for nothing.
@@ -100,6 +109,11 @@ class ChatNotifier(
     private val conversations = HashMap<String, Pair<String, IconCompat>>()
     /** The newest mention in each channel's notification, by id; a tap scrolls to it. */
     private val jumpTargets = HashMap<String, String>()
+    // --- up to here ---
+
+    /** Twitch avatars of chatters in the notifications, by lowercase login. */
+    private val senderIcons = ConcurrentHashMap<String, IconCompat>()
+
     /** Keeps a whisper notification's update from crossing another's read of the inbox. */
     private val whisperLock = Mutex()
 
@@ -243,12 +257,12 @@ class ChatNotifier(
         val icon = icons.channel(items.first().channel)
         // Fills the cache for these chatters; older lines use what is cached.
         loadSenderIcons(items.mapNotNull { it.login })
-        // The pictures take a moment, and a switch in the meantime would answer as the other account.
-        if (activeAccount() != owner) {
-            AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
-            return
+        withContext(worker) {
+            // The pictures take a moment, and a switch in the meantime would answer as the other
+            // account. Checked here, so [clearConversations] comes either before or after all of it.
+            if (activeAccount() == owner) post(items, icon, account = owner, alert = true)
+            else AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
         }
-        post(items, icon, account = owner, alert = true)
     }
 
     /**
@@ -277,18 +291,15 @@ class ChatNotifier(
     /** Shows a message sent from the notification in that conversation. */
     suspend fun showSent(channel: String, text: String) {
         if (!manager.areNotificationsEnabled()) return
-        post(
-            listOf(
-                ChatItem(
-                    id = "notification-reply-${System.nanoTime()}",
-                    channel = channel,
-                    kind = MessageKind.Chat,
-                    timestamp = System.currentTimeMillis(),
-                    text = text,
-                    isOwn = true,
-                ),
+        postLine(
+            ChatItem(
+                id = "notification-reply-${System.nanoTime()}",
+                channel = channel,
+                kind = MessageKind.Chat,
+                timestamp = System.currentTimeMillis(),
+                text = text,
+                isOwn = true,
             ),
-            icons.channel(channel),
         )
     }
 
@@ -301,27 +312,29 @@ class ChatNotifier(
     private suspend fun showFailed(channel: String, why: Int) {
         if (!manager.areNotificationsEnabled()) return
         val text = context.getString(why)
-        post(
-            listOf(
-                ChatItem(
-                    id = "notification-failed-${System.nanoTime()}",
-                    channel = channel,
-                    kind = MessageKind.Notice,
-                    timestamp = System.currentTimeMillis(),
-                    text = text,
-                    displayName = context.getString(R.string.app_name),
-                ),
+        postLine(
+            ChatItem(
+                id = "notification-failed-${System.nanoTime()}",
+                channel = channel,
+                kind = MessageKind.Notice,
+                timestamp = System.currentTimeMillis(),
+                text = text,
+                displayName = context.getString(R.string.app_name),
             ),
-            icons.channel(channel),
         )
+    }
+
+    private suspend fun postLine(item: ChatItem) {
+        val icon = icons.channel(item.channel)
+        withContext(worker) { post(listOf(item), icon, account = activeAccount(), alert = false) }
     }
 
     /**
      * [items] are lines of one channel. A reply goes out as [account]. Without [alert] an update
-     * makes no sound: Android plays it again for every update that does not say otherwise.
+     * makes no sound: Android plays it again for every update that does not say otherwise. On
+     * [worker] only, like [show].
      */
-    @Synchronized
-    private fun post(items: List<ChatItem>, icon: IconCompat, account: String? = activeAccount(), alert: Boolean = false) {
+    private fun post(items: List<ChatItem>, icon: IconCompat, account: String?, alert: Boolean) {
         val item = items.last()
         val lines = recent.getOrPut(item.channel) { ArrayDeque() }
         lines.addAll(items)
@@ -329,14 +342,16 @@ class ChatNotifier(
         // order stays: the user's answers are timed by the phone, whose clock may be off.
         if (items.any { it.historical }) lines.sortBy { it.timestamp }
         lines.lastOrNull { it.isMention }?.let { jumpTargets[item.channel] = it.id }
-        val jumpTo = jumpTargets[item.channel]
         while (lines.size > 6) lines.removeFirst()
+        show(item.channel, lines, icon, account, alert)
+    }
 
-        val name = channelName(item.channel)
-        val shortcutId = setUpConversation(item.channel, name, icon)
+    private fun show(channel: String, lines: List<ChatItem>, icon: IconCompat, account: String?, alert: Boolean) {
+        val jumpTo = jumpTargets[channel]
+        val shortcutId = setUpConversation(channel, channelName(channel), icon)
         val me = Person.Builder().setName(context.getString(R.string.notif_me)).build()
         val style = NotificationCompat.MessagingStyle(me)
-            .setConversationTitle("#${item.channel}")
+            .setConversationTitle("#$channel")
             .setGroupConversation(true)
         lines.forEach { m ->
             // MessagingStyle reads a null person as the user.
@@ -348,7 +363,7 @@ class ChatNotifier(
             style.addMessage(m.text, m.timestamp, from)
         }
 
-        val notification = NotificationCompat.Builder(context, mentionChannelId(item.channel))
+        val notification = NotificationCompat.Builder(context, mentionChannelId(channel))
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -356,21 +371,24 @@ class ChatNotifier(
             .setAutoCancel(true)
             .setShortcutId(shortcutId)
             .setLocusId(LocusIdCompat(shortcutId))
-            .setContentIntent(openChannelIntent(context, item.channel, jumpTo))
-            .addAction(replyAction(item.channel, account))
+            .setContentIntent(openChannelIntent(context, channel, jumpTo))
+            .addAction(replyAction(channel, account))
             .setOnlyAlertOnce(!alert)
-            .apply { if (settings.value.bubbles) setBubbleMetadata(bubbleMetadata(item.channel, icon, jumpTo)) }
+            .apply { if (settings.value.bubbles) setBubbleMetadata(bubbleMetadata(channel, icon, jumpTo)) }
             .build()
         try {
-            manager.notify(mentionTag(item.channel), MENTION_NOTIFICATION_ID, notification)
+            manager.notify(mentionTag(channel), MENTION_NOTIFICATION_ID, notification)
         } catch (e: SecurityException) {
             // Permission revoked in the meantime.
         }
     }
 
-    /** Removes a channel's notification once the user looks at it. */
-    @Synchronized
+    /** Removes a channel's notification once the user looks at it, a moment after the call. */
     fun clear(channel: String) {
+        scope.launch(worker) { clearNow(channel) }
+    }
+
+    private fun clearNow(channel: String) {
         recent.remove(channel)
         jumpTargets.remove(channel)
         manager.cancel(mentionTag(channel), MENTION_NOTIFICATION_ID)
@@ -441,9 +459,10 @@ class ChatNotifier(
     /**
      * Brings the whisper notifications in line with the inbox, without a sound: an answer written
      * in the app joins its conversation, and one whose whispers were all read goes away. That is
-     * how opening a conversation removes its notification, and only its own.
+     * how opening a conversation removes its notification, and only its own. With [repost] those that
+     * did not change are posted again too.
      */
-    suspend fun refreshWhispers() {
+    suspend fun refreshWhispers(repost: Boolean = false) {
         // Counted from what each update left up: a notification just cancelled can still be listed.
         val shown = HashSet<String>()
         for (notification in shownWhispers()) {
@@ -455,7 +474,7 @@ class ChatNotifier(
                 notification.notification.shortcutId?.let(shown::add)
                 continue
             }
-            postWhisper(owner, WhisperPartner(login, extras.getString(EXTRA_WHISPER_PARTNER_ID)))?.let(shown::add)
+            postWhisper(owner, WhisperPartner(login, extras.getString(EXTRA_WHISPER_PARTNER_ID)), repost = repost)?.let(shown::add)
         }
         // Only from the app's shortcuts: Android keeps them cached for the conversation settings.
         val published = publishedWhisperShortcuts()
@@ -505,14 +524,34 @@ class ChatNotifier(
     /**
      * Removes all mentions and whispers when the active account changes. Otherwise a whisper would
      * keep showing someone else's private message, and its reply would go out as the wrong account.
+     * Whatever is posted after the call checks the account itself.
      */
-    @Synchronized
     fun clearConversations() {
-        recent.keys.toList().forEach { clear(it) }
-        clearWhispers()
+        scope.launch(worker) {
+            recent.keys.toList().forEach(::clearNow)
+            clearWhispers()
+        }
     }
 
-    @Synchronized
+    /**
+     * Shortcuts and notifications open the app through the launcher icon's alias (see
+     * [appLaunchIntent]), so with a new icon those set up before would lead nowhere. What is up is
+     * posted again without a sound, the rest is set up anew with its next message.
+     */
+    suspend fun launcherIconChanged() {
+        withContext(worker) {
+            val setUp = conversations.toMap()
+            conversations.clear()
+            val shown = runCatching { nm.activeNotifications }.getOrDefault(emptyArray()).mapNotNullTo(HashSet()) { it.tag }
+            setUp.forEach { (channel, look) ->
+                val lines = recent[channel]
+                if (lines != null && mentionTag(channel) in shown) show(channel, lines, look.second, activeAccount(), alert = false)
+            }
+        }
+        whisperShortcutLooks.clear()
+        refreshWhispers(repost = true)
+    }
+
     private fun clearWhispers() {
         shownWhispers().forEach { manager.cancel(it.tag, WHISPER_NOTIFICATION_ID) }
     }
@@ -523,10 +562,16 @@ class ChatNotifier(
     /**
      * Shows [owner]'s conversation with [partner] as the inbox holds it. Only [alert] puts up a
      * notification that is not there, so one the user swiped away stays away; an answer's
-     * [failure] stays until the notification goes. Returns the shortcut of the notification left
-     * up, or null if none is.
+     * [failure] stays until the notification goes. Without a change it is left as it is, unless
+     * [repost]. Returns the shortcut of the notification left up, or null if none is.
      */
-    private suspend fun postWhisper(owner: String, partner: WhisperPartner, alert: Boolean = false, failure: WhisperFailure? = null): String? =
+    private suspend fun postWhisper(
+        owner: String,
+        partner: WhisperPartner,
+        alert: Boolean = false,
+        failure: WhisperFailure? = null,
+        repost: Boolean = false,
+    ): String? =
         whisperLock.withLock {
             // One posted without extras has only the login as its tag.
             val shown = shownWhispers().firstOrNull { partner.isShownIn(it.notification.extras) || it.tag == partner.login }
@@ -535,16 +580,16 @@ class ChatNotifier(
             if (before == null && !alert) return@withLock null
             val whispers = whispersWith(owner, partner)
             val lines = whisperNotificationLines(whispers)
-            synchronized(this) {
-                // Checked last, under the lock clearConversations takes: a whisper held up meanwhile
-                // must not show in another account's notifications, or answer as [owner] there.
+            withContext(worker) {
+                // Checked last, where clearConversations runs too: a whisper held up meanwhile must
+                // not show in another account's notifications, or answer as [owner] there.
                 if (owner != activeAccount() || lines.isEmpty()) {
                     if (before != null) manager.cancel(tag, WHISPER_NOTIFICATION_ID)
-                    return@withLock null
+                    return@withContext null
                 }
                 val note = failure ?: before?.let(WhisperFailure::from)
                 val content = lines.joinToString(",") { it.id } + "|" + note?.timestamp
-                if (!alert && before?.getString(EXTRA_WHISPER_CONTENT) == content) return@withLock shown?.notification?.shortcutId
+                if (!alert && !repost && before?.getString(EXTRA_WHISPER_CONTENT) == content) return@withContext shown?.notification?.shortcutId
                 notifyWhisperConversation(owner, partner, tag, whispers, lines, note, content, alert)
             }
         }

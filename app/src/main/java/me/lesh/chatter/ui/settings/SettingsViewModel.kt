@@ -26,7 +26,8 @@ import me.lesh.chatter.util.AppIcon
 internal class SettingsViewModel(
     private val repository: SettingsRepository,
     private val images: () -> ImageLoader,
-    val appIcon: StateFlow<AppIcon>,
+    /** Null for the moment until it is read. */
+    val appIcon: StateFlow<AppIcon?>,
     private val changeAppIcon: suspend (AppIcon) -> Unit,
     /** Whether Gemini Nano can write catch-up summaries on this phone. */
     val onDeviceModel: StateFlow<ModelState>,

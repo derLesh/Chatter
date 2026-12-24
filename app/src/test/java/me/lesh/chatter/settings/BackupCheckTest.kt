@@ -201,7 +201,7 @@ class BackupCheckTest {
             notes = mapOf("forsen" to "a".repeat(NoteRepository.MAX_LENGTH + 1)),
             channels = ChannelBackup(logins = List(ChannelRepository.MAX_PAGES + 1) { "c$it" }),
         )
-        val checked = check(SettingsBackup.encode(backup))
+        val checked = check(SettingsBackup.encode(backup).decodeToString())
         assertEquals(
             mapOf(BackupPart.Rules to 2, BackupPart.Channels to 1, BackupPart.MentionKeywords to 3, BackupPart.ImageHosts to 1),
             checked.leftOut,

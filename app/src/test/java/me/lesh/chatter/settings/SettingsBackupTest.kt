@@ -27,10 +27,10 @@ class SettingsBackupTest {
     @Test
     fun aBackupTooLargeToReadIndentedIsWrittenCompact() {
         val backup = SettingsBackup(createdAt = 1, nicknames = mapOf("forsen" to "The Man"))
-        val readable = SettingsBackup.encode(backup)
+        val readable = SettingsBackup.encode(backup).decodeToString()
         assertTrue(readable.contains('\n'))
 
-        val compact = SettingsBackup.encode(backup, limit = readable.toByteArray().size - 1)
+        val compact = SettingsBackup.encode(backup, limit = readable.toByteArray().size - 1).decodeToString()
         assertTrue('\n' !in compact)
         assertEquals(backup, SettingsBackup.decode(compact))
     }
@@ -55,7 +55,7 @@ class SettingsBackupTest {
             ),
         )
 
-        val restored = SettingsBackup.decode(SettingsBackup.encode(backup))
+        val restored = SettingsBackup.decode(SettingsBackup.encode(backup).decodeToString())
         assertEquals(backup, restored)
     }
 
@@ -93,7 +93,7 @@ class SettingsBackupTest {
     fun aBackupNeitherAgreesToNorCarriesTheOwn7tvStyle() {
         val written = """{"app":"Chatter","version":4,"settings":{"fontSize":18,"ownSevenTvStyleForOthers":true}}"""
         assertEquals("the rest is restored", 18f, settings(written).fontSize)
-        assertFalse(SettingsBackup.encode(SettingsBackup(settings = Settings())).contains("SevenTvStyle"))
+        assertFalse(SettingsBackup.encode(SettingsBackup(settings = Settings())).decodeToString().contains("SevenTvStyle"))
     }
 
     @Test
@@ -141,7 +141,7 @@ class SettingsBackupTest {
             emoteProviders = emptySet(),
             specialMessages = SpecialMessage.entries.toSet() - SpecialMessage.Effect,
         )
-        val text = SettingsBackup.encode(SettingsBackup(settings = some))
+        val text = SettingsBackup.encode(SettingsBackup(settings = some)).decodeToString()
         val written = json.parseToJsonElement(text).jsonObject.getValue("settings").jsonObject
         fun off(name: String) = written.getValue(name).jsonArray.map { it.jsonPrimitive.content }
         assertEquals(listOf("Moobot"), off("botCommandsOff"))
@@ -270,7 +270,7 @@ class SettingsBackupTest {
     @Test
     fun theLookOfDeletedMessagesSurvivesTheRoundTrip() {
         val backup = SettingsBackup(settings = Settings(deletedMessages = DeletedMessages.TextReplaced))
-        assertEquals(backup, SettingsBackup.decode(SettingsBackup.encode(backup)))
+        assertEquals(backup, SettingsBackup.decode(SettingsBackup.encode(backup).decodeToString()))
     }
 
     @Test

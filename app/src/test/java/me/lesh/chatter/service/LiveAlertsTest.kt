@@ -1,11 +1,35 @@
 package me.lesh.chatter.service
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.LiveAlertChoices
+import me.lesh.chatter.net.HelixStream
+import me.lesh.chatter.net.LiveStreamsApi
+import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.testing.FakeTwitchLogin
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LiveAlertsTest {
     @Test
     fun channelsInTheListNotifyUntilTurnedOff() {
@@ -59,5 +83,123 @@ class LiveAlertsTest {
     @Test
     fun whatIsLiveAtTheFirstLookDidNotJustGoLive() {
         assertEquals(emptySet<String>(), LiveAlerts.wentLive(before = null, now = setOf("a", "b")))
+    }
+
+    // ---- from the start on ------------------------------------------------------------------
+
+    private class FakeStreams : LiveStreamsApi {
+        var liveFor: () -> Set<String> = { emptySet() }
+        var live: Set<String>
+            get() = liveFor()
+            set(value) {
+                liveFor = { value }
+            }
+        val asked = mutableListOf<List<String>>()
+
+        override suspend fun liveStreams(logins: List<String>): List<HelixStream> {
+            asked += logins
+            return logins.filter { it in live }.map { HelixStream(userId = "id-$it", userLogin = it) }
+        }
+
+        override suspend fun followedStreams(userId: String) = emptyList<HelixStream>()
+    }
+
+    /** Answers with the channel list only once [read] is completed, as the real store after the start. */
+    private class SlowStore(private val store: DataStore<Preferences>) : DataStore<Preferences> by store {
+        val read = CompletableDeferred<Unit>()
+        override val data = flow {
+            read.await()
+            emitAll(store.data)
+        }
+    }
+
+    private val streams = FakeStreams()
+    private val twitch = FakeTwitchLogin()
+    private val visible = MutableStateFlow(true)
+    private val notified = mutableListOf<String>()
+
+    private fun TestScope.start(store: DataStore<Preferences> = MemoryStore(LIST)) = LiveAlerts(
+        streams,
+        twitch.auth,
+        ChannelRepository(store, twitch.helix, backgroundScope),
+        MutableStateFlow(Settings()),
+        visible,
+        notify = { notified += it.userLogin },
+        backgroundScope,
+        clock = { testScheduler.currentTime + 5_000 },
+    ).start()
+
+    @Test
+    fun whatIsLiveWhileTheListIsStillReadDidNotJustGoLive() = runTest {
+        twitch.logIn("1")
+        streams.live = setOf("forsen", "xqc")
+        val store = SlowStore(MemoryStore(LIST))
+        start(store)
+        advanceTimeBy(1_000)
+        assertEquals("nothing to ask about yet", emptyList<List<String>>(), streams.asked)
+
+        store.read.complete(Unit)
+        advanceTimeBy(10 * 60_000L)
+        assertEquals(listOf("forsen", "xqc"), streams.asked.first())
+        assertEquals(emptyList<String>(), notified)
+
+        streams.live = setOf("xqc")
+        advanceTimeBy(3 * 60_000L)
+        streams.live = setOf("forsen", "xqc")
+        advanceTimeBy(3 * 60_000L)
+        assertEquals("the step to live is still told", listOf("forsen"), notified)
+    }
+
+    @Test
+    fun looksRightAfterTheLoginInsteadOfTwoMinutesLater() = runTest {
+        start()
+        advanceTimeBy(1_000)
+        assertEquals("nobody is logged in", emptyList<List<String>>(), streams.asked)
+
+        var loggedInAt: Long? = null
+        backgroundScope.launch {
+            twitch.auth.state.first { it is AuthState.LoggedIn }
+            loggedInAt = testScheduler.currentTime
+        }
+        var askedAt: Long? = null
+        streams.liveFor = {
+            if (askedAt == null) askedAt = testScheduler.currentTime
+            emptySet()
+        }
+        twitch.logIn("1")
+        runCurrent()
+        assertNotNull(askedAt)
+        assertEquals(loggedInAt, askedAt)
+    }
+
+    @Test
+    fun comingBackToTheAppDoesNotAskAgainBeforeItIsDue() = runTest {
+        twitch.logIn("1")
+        start()
+        advanceTimeBy(30_000)
+        visible.value = false
+        advanceTimeBy(1_000)
+        visible.value = true
+        advanceTimeBy(1_000)
+        assertEquals(1, streams.asked.size)
+        advanceTimeBy(2 * 60_000L)
+        assertEquals(2, streams.asked.size)
+    }
+
+    @Test
+    fun anotherAccountIsNotToldAboutWhatWasLiveAlready() = runTest {
+        twitch.logIn("2")
+        twitch.logIn("1")
+        start()
+        advanceTimeBy(10_000)
+        // The test's clock runs on while the switch writes to the store, so not set before it.
+        streams.liveFor = { if (twitch.auth.account?.userId == "2") setOf("forsen") else emptySet() }
+        twitch.auth.switchTo("2")
+        advanceTimeBy(5 * 60_000L)
+        assertEquals(emptyList<String>(), notified)
+    }
+
+    private companion object {
+        val LIST = preferencesOf(stringPreferencesKey("channels") to "forsen,xqc")
     }
 }

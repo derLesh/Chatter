@@ -36,6 +36,14 @@ interface TwitchBadgeApi {
     suspend fun channelBadges(channelId: String): List<HelixBadgeSet>
 }
 
+/** Who is live, as the live alerts need it. */
+interface LiveStreamsApi {
+    suspend fun liveStreams(logins: List<String>): List<HelixStream>
+
+    /** The live streams of the channels [userId] follows. */
+    suspend fun followedStreams(userId: String): List<HelixStream>
+}
+
 /** EventSub subscriptions, as the EventSub socket needs them. */
 interface EventSubApi {
     /** Subscribes [sessionId] and returns the subscription's id. */
@@ -52,7 +60,7 @@ class HelixApi(
     private val http: OkHttpClient,
     /** A currently valid access token, refreshed if needed. */
     private val token: suspend () -> String?,
-) : TwitchEmoteApi, TwitchBadgeApi, TwitchCheermoteApi, EventSubApi {
+) : TwitchEmoteApi, TwitchBadgeApi, TwitchCheermoteApi, EventSubApi, LiveStreamsApi {
     /**
      * The same API for something done as one account: once [stillLoggedIn] says no, its requests
      * throw [NotLoggedInException] instead of going out with the next account's token. Checked after
@@ -112,15 +120,15 @@ class HelixApi(
         http.getJson<HelixList<HelixSharedChatSession>>(url("shared_chat/session", "broadcaster_id" to broadcasterId), headers())
             .data.firstOrNull()
 
-    suspend fun liveStreams(logins: List<String>): List<HelixStream> = logins.chunked(100).flatMap { batch ->
+    override suspend fun liveStreams(logins: List<String>): List<HelixStream> = logins.chunked(100).flatMap { batch ->
         val u = "https://api.twitch.tv/helix/streams".toHttpUrl().newBuilder()
             .addQueryParameter("first", "100")
             .apply { batch.forEach { addQueryParameter("user_login", it) } }.build().toString()
         http.getJson<HelixList<HelixStream>>(u, headers()).data
     }
 
-    /** The live streams of the channels [userId] follows. Paginated; needs user:read:follows. */
-    suspend fun followedStreams(userId: String): List<HelixStream> =
+    /** Paginated; needs user:read:follows. */
+    override suspend fun followedStreams(userId: String): List<HelixStream> =
         allPages("streams/followed", "user_id" to userId, "first" to "100")
 
     /** Every channel [userId] follows. Paginated; needs user:read:follows. */
