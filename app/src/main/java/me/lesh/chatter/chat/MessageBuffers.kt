@@ -2,8 +2,10 @@ package me.lesh.chatter.chat
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
@@ -23,7 +25,7 @@ import kotlin.math.abs
  * assembled from its channels' buffers (see [setGroups]).
  *
  * Everything runs on [worker], so no locks are needed, except [messages] and [unreadMessages],
- * which the UI reads from any thread.
+ * which the UI reads from any thread, and the reading part of [search], which gets copies.
  */
 class MessageBuffers(
     private val scope: CoroutineScope,
@@ -31,6 +33,8 @@ class MessageBuffers(
     private val settings: StateFlow<Settings>,
     /** Channels the user moderates; see [Rooms.moderated]. */
     private val moderated: StateFlow<Set<String>> = MutableStateFlow(emptySet()),
+    /** Where [search] goes through the messages, away from [worker]. */
+    private val searching: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val buffers = HashMap<String, ArrayDeque<ChatItem>>()
     /** The ids in each buffer; the UI uses them as keys, so they must be unique. */
@@ -388,10 +392,16 @@ class MessageBuffers(
 
     /**
      * What [search] finds on [pages], each page as its chat shows it, newest first; see
-     * [searchChat]. Only the hits are built for drawing, so a search of a long chat stays cheap.
+     * [searchChat]. The worker only copies the lists and builds the hits for drawing, a few at a
+     * time, so messages keep arriving while a long chat is searched.
      */
-    suspend fun search(pages: List<String>, search: ChatSearch, nicknames: Map<String, String>): List<SearchHit> = withContext(worker) {
-        searchChat(pages.map { it to snapshot(it) }, search, nicknames).onEach { it.item.body.prepare() }
+    suspend fun search(pages: List<String>, search: ChatSearch, nicknames: Map<String, String>): List<SearchHit> {
+        val lists = withContext(worker) { pages.map { it to snapshot(it) } }
+        val hits = withContext(searching) { searchChat(lists, search, nicknames, stillWanted = { ensureActive() }) }
+        hits.chunked(PREPARATION_CHUNK_SIZE).forEach { some ->
+            withContext(worker) { some.forEach { it.item.body.prepare() } }
+        }
+        return hits
     }
 
     suspend fun totalMessages(): Int = withContext(worker) { buffers.values.sumOf { it.size } }

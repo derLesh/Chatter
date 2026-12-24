@@ -1,9 +1,6 @@
 package me.lesh.chatter.eventsub
 
 import android.os.SystemClock
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.net.EventSubApi
-import me.lesh.chatter.net.HttpException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -17,6 +14,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.EventSubApi
+import me.lesh.chatter.net.HttpException
+import me.lesh.chatter.net.NetworkSwitch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -54,6 +55,8 @@ class EventSubClient(
 
     // --- guarded by lock ---
     private var owner: String? = null
+    /** Tells a new login of [owner] apart, which may be allowed what the last one was refused. */
+    private var token: String? = null
     private var api: EventSubApi? = null
     private var wanted: List<EventSubSubscription> = emptyList()
     private var socket: WebSocket? = null
@@ -71,10 +74,8 @@ class EventSubClient(
     /** The network [socket] was opened on, or a retry after it failed; null if it was not known then. */
     private var socketNetwork: Long? = null
     private var movingToNetwork: Long? = null
-    /** When the last switch of networks started the session over. */
-    private var lastSwitchAt: Long? = null
-    private var switchJob: Job? = null
-    /** Twitch closed an unused socket; nothing is tried until the subscriptions change. */
+    private val networkSwitch = NetworkSwitch(TAG, lock, scope, clock, ::onOtherNetwork, ::startOver)
+    /** Twitch closed an unused socket; nothing is tried until the subscriptions or the login change. */
     private var idle = false
     private var attempt = 0
     /** Grows with each failed round, so a full budget is not asked about every half minute. */
@@ -115,23 +116,43 @@ class EventSubClient(
 
     /**
      * Ends the session of another account at once, before [update] says what [owner] wants: nothing
-     * of the previous account may reach the chat after a switch or logout.
+     * of the previous account may reach the chat after a switch or logout. With another [token] of
+     * the same account, what Twitch refused is asked for again.
      */
-    fun switchOwner(owner: String?) = synchronized(lock) {
-        if (owner == this.owner) return@synchronized
+    fun switchOwner(owner: String?, token: String? = null) = synchronized(lock) {
+        if (owner == this.owner) {
+            if (token != null && token != this.token) {
+                this.token = token
+                askAgain()
+            }
+            return@synchronized
+        }
         closeSockets()
         refused.clear()
+        idle = false
         wanted = emptyList()
         this.owner = owner
+        this.token = token
         api = owner?.let(apiFor)
+    }
+
+    private fun askAgain() {
+        refused.clear()
+        idle = false
+        retryMs = FIRST_RETRY_MS
+        when {
+            owner == null || wanted.isEmpty() -> Unit
+            socket == null -> if (networkUp && reconnectJob?.isActive != true) {
+                attempt = 0
+                open(URL)
+            }
+            else -> syncRequests?.trySend(Unit)
+        }
     }
 
     /**
      * The default network, by Android's handle, or null when there is none. Losing it stops
      * retries; when it is back, or another one takes over, the session starts over.
-     *
-     * Android can report the new network before the old one is lost, or not report the loss at
-     * all, so a switch from Wi-Fi to mobile data is told apart by the handle alone.
      */
     fun setNetwork(network: Long?) = synchronized(lock) {
         val up = network != null
@@ -142,34 +163,12 @@ class EventSubClient(
         when {
             !up -> closeSockets()
             cameBack -> if (owner != null && wanted.isNotEmpty()) startOver()
-            onOtherNetwork() -> switchNetworks()
+            onOtherNetwork() -> networkSwitch.follow()
         }
     }
 
     /** Whether the socket, or the retry waiting to open one after a failure, belongs to another network. */
     private fun onOtherNetwork() = (socket != null || reconnectJob?.isActive == true) && network != socketNetwork
-
-    /**
-     * Starts the session over on the network that took over. Every new session subscribes again,
-     * one Helix request each, so a network that flaps waits [SWITCH_GAP_MS] between rounds.
-     */
-    private fun switchNetworks() {
-        if (switchJob?.isActive == true) return
-        val waitMs = lastSwitchAt?.let { it + SWITCH_GAP_MS - clock() } ?: 0L
-        if (waitMs <= 0) return startOverOnSwitch()
-        AppLog.i(TAG, "Network switched, starting over in ${(waitMs + 999) / 1000} s")
-        switchJob = scope.launch {
-            delay(waitMs)
-            // isActive again under the lock: closeSockets may have cancelled this job while it waited for it.
-            synchronized(lock) { if (isActive && onOtherNetwork()) startOverOnSwitch() }
-        }
-    }
-
-    private fun startOverOnSwitch() {
-        AppLog.i(TAG, "Network switched, starting over")
-        lastSwitchAt = clock()
-        startOver()
-    }
 
     private fun startOver() {
         closeSockets()
@@ -182,7 +181,7 @@ class EventSubClient(
         if (socket != null) AppLog.i(TAG, "Closing")
         reconnectJob?.cancel()
         watchdogJob?.cancel()
-        switchJob?.cancel()
+        networkSwitch.cancel()
         stopSyncLoop()
         socket?.close(NORMAL_CLOSE, null)
         movingTo?.close(NORMAL_CLOSE, null)
@@ -367,7 +366,8 @@ class EventSubClient(
         when {
             // Already there, e.g. when the answer to an earlier try was lost; its id ends it early.
             e.code == 409 -> Subscribed(existingId(api, subscription, session))
-            e.code == 429 || e.code >= 500 -> Failed
+            // The token was not accepted, which says nothing about the subscription: it may just have been renewed.
+            e.code == 401 && !e.missesScope || e.code == 429 || e.code >= 500 -> Failed
             else -> {
                 AppLog.d(TAG, "${subscription.type} refused: HTTP ${e.code}")
                 Refused
@@ -423,7 +423,7 @@ class EventSubClient(
                 sessionId = frame.sessionId
                 syncRequests?.trySend(Unit)
                 // The network switched while the new socket was opened on the old one.
-                if (onOtherNetwork()) switchNetworks()
+                if (onOtherNetwork()) networkSwitch.follow()
             } else {
                 active.clear()
                 AppLog.i(TAG, "Connected, keepalive every ${frame.keepaliveSeconds ?: KEEPALIVE_SECONDS} s, subscribing to ${wanted.size}")
@@ -478,8 +478,6 @@ class EventSubClient(
         const val MAX_BACKOFF_MS = 60_000L
         const val FIRST_RETRY_MS = 30_000L
         const val MAX_RETRY_MS = 30 * 60_000L
-        /** Also how long Android keeps the previous network after a switch, so a waiting socket still delivers. */
-        const val SWITCH_GAP_MS = 30_000L
 
         /** Twitch's limit per socket. */
         const val MAX_SUBSCRIPTIONS = 300

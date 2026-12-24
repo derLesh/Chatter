@@ -132,6 +132,7 @@ class MessageBuilder(
                 ),
             ),
             text = body,
+            badgesTag = userState["badges"],
             isOwn = true,
             reply = reply,
         )
@@ -630,6 +631,11 @@ class MessageBuilder(
         fun isLink(word: String): Boolean =
             word.startsWith("https://", ignoreCase = true) || word.startsWith("http://", ignoreCase = true) ||
                 (word.contains('.') && DOMAIN.matches(word))
+
+        /** Whether [text] has a link among its words, without building its segments. */
+        fun hasLink(text: String): Boolean =
+            // Most messages have neither, and so no link.
+            ('.' in text || "://" in text) && text.splitToSequence(' ').any(::isLink)
 
         /**
          * Where a link word leads: "example.com" gets "https://", and "Https://" becomes

@@ -23,10 +23,6 @@
     <ID>ImplicitDefaultLocale:MessageLine.kt:style.deletedByNote.format(mod)</ID>
     <ID>ImplicitDefaultLocale:MessageLine.kt:style.deletedByText.format(it)</ID>
     <ID>ImplicitDefaultLocale:NativeTombstone.kt:NativeTombstone$"\n #%02d pc %016x %s".format(i, frame.varint(FRAME_REL_PC) ?: 0L, frame.string(FRAME_FILE) ?: "?")</ID>
-    <ID>InstanceOfCheckForException:TokenCipher.kt:TokenCipher$e is AEADBadTagException</ID>
-    <ID>InstanceOfCheckForException:TokenCipher.kt:TokenCipher$e is IllegalArgumentException</ID>
-    <ID>InstanceOfCheckForException:TokenCipher.kt:TokenCipher$e is KeyPermanentlyInvalidatedException</ID>
-    <ID>InstanceOfCheckForException:TokenCipher.kt:TokenCipher$e is UnrecoverableKeyException</ID>
     <ID>LongMethod:AppContainer.kt:AppContainer$fun start</ID>
     <ID>LongMethod:ChatRepository.kt:ChatRepository$fun start</ID>
     <ID>LongMethod:CommandExecutor.kt:CommandExecutor$private suspend fun run: CommandOutcome</ID>

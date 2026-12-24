@@ -24,12 +24,15 @@ class EventSubClientTest {
         val subscribed = mutableListOf<Pair<String, String>>()
         val attempts = mutableListOf<String>()
         val refuse = mutableSetOf<String>()
+        /** What every request is answered with while set. */
+        var answer: HttpException? = null
         /** Sessions whose requests never get an answer, like on a network that just died. */
         val stalled = mutableSetOf<String>()
 
         override suspend fun subscribe(type: String, version: String, condition: Map<String, String>, sessionId: String): String {
             attempts += type
             if (sessionId in stalled) awaitCancellation()
+            answer?.let { throw it }
             if (type in refuse) throw HttpException(403, "")
             subscribed += type to sessionId
             return "$type@$sessionId"
@@ -112,7 +115,7 @@ class EventSubClientTest {
         runCurrent()
         old.receive(
             """{"metadata":{"message_id":"r","message_type":"session_reconnect"},
-               "payload":{"session":{"id":"s1","reconnect_url":"wss://eventsub.wss.twitch.tv/ws?id=next"}}}"""
+               "payload":{"session":{"id":"s1","reconnect_url":"wss://eventsub.wss.twitch.tv/ws?id=next"}}}""",
         )
         val next = sockets.opened.last()
         assertFalse("the old one stays until the new one is welcomed", old.closed)
@@ -280,7 +283,7 @@ class EventSubClientTest {
         client.setNetwork(WIFI)
         onMobile.receive(
             """{"metadata":{"message_id":"r","message_type":"session_reconnect"},
-               "payload":{"session":{"id":"s2","reconnect_url":"wss://eventsub.wss.twitch.tv/ws?id=next"}}}"""
+               "payload":{"session":{"id":"s2","reconnect_url":"wss://eventsub.wss.twitch.tv/ws?id=next"}}}""",
         )
         val moved = sockets.opened.last()
         moved.receive(welcome("s2"))
@@ -289,7 +292,76 @@ class EventSubClientTest {
         assertEquals(3, sockets.opened.size)
     }
 
+    /** The token ran out and is renewed by the next request that asks for it. */
+    @Test
+    fun aRefusedTokenIsTriedAgain() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate")))
+        val api = apis.getValue("me")
+        api.answer = HttpException(401, """{"message":"Invalid OAuth token"}""")
+        sockets.opened.single().receive(welcome("s1"))
+        runCurrent()
+        assertEquals(1, api.attempts.size)
+        api.answer = null
+        pass(30_000)
+        assertEquals(listOf("channel.moderate" to "s1"), api.subscribed)
+    }
+
+    @Test
+    fun aMissingPermissionIsNotAskedForAgainUntilTheNextLogin() = runTest {
+        val client = client()
+        client.switchOwner("me", "old")
+        client.update("me", listOf(sub("channel.moderate")))
+        val api = apis.getValue("me")
+        api.answer = HttpException(401, """{"message":"Missing scope: channel:moderate"}""")
+        sockets.opened.single().receive(welcome("s1"))
+        pass(4 * 60_000)
+        assertEquals(1, api.attempts.size)
+        api.answer = null
+        client.switchOwner("me", "old")
+        runCurrent()
+        assertEquals("the same login may do no more than before", 1, api.attempts.size)
+        client.switchOwner("me", "new")
+        runCurrent()
+        assertEquals("on the socket it has", listOf("channel.moderate" to "s1"), api.subscribed)
+    }
+
+    @Test
+    fun aNewLoginOpensTheSocketTwitchClosedAsUnused() = runTest {
+        val client = client()
+        client.switchOwner("me", "old")
+        client.update("me", listOf(sub("channel.moderate")))
+        apis.getValue("me").refuse += "channel.moderate"
+        val first = sockets.opened.single()
+        first.receive(welcome("s1"))
+        runCurrent()
+        first.listener.onClosing(first, UNUSED, "connection unused")
+        pass(10 * 60_000)
+        assertEquals("nothing to hear, so nothing is opened", 1, sockets.opened.size)
+        apis.getValue("me").refuse.clear()
+        client.switchOwner("me", "new")
+        assertEquals(2, sockets.opened.size)
+        sockets.opened.last().receive(welcome("s2"))
+        runCurrent()
+        assertEquals(listOf("channel.moderate" to "s2"), apis.getValue("me").subscribed)
+    }
+
+    @Test
+    fun anotherAccountIsNotHeldBackByTheLastOnesUnusedSocket() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate")))
+        apis.getValue("me").refuse += "channel.moderate"
+        val first = sockets.opened.single()
+        first.receive(welcome("s1"))
+        runCurrent()
+        first.listener.onClosing(first, UNUSED, "connection unused")
+        client.update("other", listOf(sub("channel.moderate")))
+        assertEquals(2, sockets.opened.size)
+    }
+
     private companion object {
+        /** Twitch's close code for a socket without subscriptions. */
+        const val UNUSED = 4003
         const val WIFI = 100L
         const val MOBILE = 200L
     }

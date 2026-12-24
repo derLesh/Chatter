@@ -48,9 +48,9 @@ object PictureCleaner {
 
     private fun jpeg(bytes: ByteArray): ByteArray {
         if (bytes.size < 4 || u8(bytes, 0) != 0xFF || u8(bytes, 1) != 0xD8) throw UnreadablePictureException("Not a JPEG")
-        val kept = ByteArrayOutputStream(bytes.size)
-        // Where the rotation goes: right after the start, or after a JFIF segment that must come first.
-        var rotationAt = 0
+        // Remembered instead of copied: with a photo of many megabytes every copy counts.
+        val kept = ArrayList<IntRange>()
+        var startsWithJfif = false
         var orientation = 1
         var pos = 2
         var reachedImage = false
@@ -65,7 +65,7 @@ object PictureCleaner {
             if (marker == END_OF_IMAGE) {
                 // Nothing after it is kept: an Ultra HDR photo carries a second picture with its own
                 // metadata there, and some apps append more.
-                kept.write(bytes, pos, 2)
+                kept += pos until pos + 2
                 break
             }
             if (pos + 4 > bytes.size) throw UnreadablePictureException("Broken JPEG segment")
@@ -76,7 +76,7 @@ object PictureCleaner {
                 // A progressive JPEG has several scans, and comments or APPn segments may sit between
                 // them, so the walk goes on after the scan's data instead of keeping the rest whole.
                 val dataEnd = endOfScanData(bytes, end)
-                kept.write(bytes, pos, dataEnd - pos)
+                kept += pos until dataEnd
                 reachedImage = true
                 pos = dataEnd
                 continue
@@ -92,20 +92,28 @@ object PictureCleaner {
                 else -> true
             }
             if (keep) {
-                if (marker == APP0_JFIF && kept.size() == 0) rotationAt = end - pos
-                kept.write(bytes, pos, end - pos)
+                if (marker == APP0_JFIF && kept.isEmpty()) startsWithJfif = true
+                kept += pos until end
             }
             pos = end
         }
         if (!reachedImage) throw UnreadablePictureException("JPEG without image data")
-        val segments = kept.toByteArray()
-        val out = ByteArrayOutputStream(bytes.size)
-        out.write(bytes, 0, 2)
-        out.write(segments, 0, rotationAt)
         // The only EXIF that stays: without it a photo taken upright would show on its side.
-        if (orientation != 1) out.write(orientationOnly(orientation))
-        out.write(segments, rotationAt, segments.size - rotationAt)
-        return out.toByteArray()
+        val rotation = if (orientation != 1) orientationOnly(orientation) else ByteArray(0)
+        val out = ByteArray(2 + rotation.size + kept.sumOf { it.last - it.first + 1 })
+        bytes.copyInto(out, 0, 0, 2)
+        var at = 2
+        // Right after the start, or after a JFIF segment, which must come first.
+        val rotationAfter = if (startsWithJfif) 1 else 0
+        kept.forEachIndexed { i, part ->
+            if (i == rotationAfter) {
+                rotation.copyInto(out, at)
+                at += rotation.size
+            }
+            bytes.copyInto(out, at, part.first, part.last + 1)
+            at += part.last - part.first + 1
+        }
+        return out
     }
 
     /**

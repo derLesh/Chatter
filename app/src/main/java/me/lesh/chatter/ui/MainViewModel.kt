@@ -35,7 +35,6 @@ import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.ChatSearch
-import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
@@ -623,32 +622,7 @@ class MainViewModel(
         readMarks[page] = ReadMark(id = "", timestamp = gap.oldest - 1)
     }
 
-    /**
-     * What the pill over [page] says; null while its chat just runs. A state from the start, so a
-     * jump to a message knows right away whether the history is still on its way.
-     */
-    fun chatStatus(page: String): StateFlow<ChatStatus?> =
-        combine(c.chat.connectionStatus, c.chat.historyLoading, historyFailed, groups) { connection, loading, failed, groups ->
-            statusOf(page, connection, loading, failed, groups)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(),
-            statusOf(page, c.chat.connectionStatus.value, c.chat.historyLoading.value, historyFailed.value, groups.value),
-        )
-
-    private fun statusOf(
-        page: String,
-        connection: ChatStatus?,
-        loading: Set<String>,
-        failed: Set<String>,
-        groups: Map<String, ChannelGroup>,
-    ): ChatStatus? {
-        val channels = if (ChannelGroup.isKey(page)) groups[page]?.channels.orEmpty() else listOf(page)
-        // The history first: it comes over its own connection, and a jump waits for it.
-        return ChatStatus.LoadingHistory.takeIf { channels.any(loading::contains) }
-            ?: connection
-            ?: ChatStatus.HistoryFailed.takeIf { channels.any(failed::contains) }
-    }
+    val chatStatuses = ChatStatuses(c.chat.connectionStatus, c.chat.historyLoading, historyFailed, groups)
 
     init {
         viewModelScope.launch { c.chat.gapsFilled.collect(::markGap) }

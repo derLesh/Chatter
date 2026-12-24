@@ -621,4 +621,33 @@ class MessageBuffersTest {
         buffers.close("b")
         assertTrue(!buffers.usesBadgeChannel("source"))
     }
+
+    @Test
+    fun aSearchReadsAwayFromTheWorkerAndBuildsOnlyWhatItFinds() = runTest(dispatcher) {
+        val searching = StandardTestDispatcher(testScheduler)
+        val buffers = MessageBuffers(scope, dispatcher, MutableStateFlow(Settings(messageLimit = 500)), moderated, searching)
+        buffers.open("a")
+        val built = mutableSetOf<String>()
+        fun lazy(id: String, text: String) = message("a", id, text).copy(
+            badgesTag = "moderator/1",
+            body = MessageBody.lazily(segments = { built += id; listOf(Segment.Text(text)) }, badges = { emptyList() }),
+        )
+        repeat(300) { buffers.add(lazy("$it", if (it % 100 == 0) "gg x.com" else "hello")) }
+        val hits = buffers.search(listOf("a"), ChatSearch.parse("gg has:link badge:mod"), emptyMap())
+        assertEquals(setOf("0", "100", "200"), hits.map { it.item.id }.toSet())
+        assertTrue(hits.all { it.item.body.isPrepared })
+        assertEquals(setOf("0", "100", "200"), built)
+    }
+
+    @Test
+    fun aCancelledSearchBuildsNothing() = runTest(dispatcher) {
+        val buffers = MessageBuffers(scope, dispatcher, settings, moderated, StandardTestDispatcher(testScheduler))
+        buffers.open("a")
+        var built = 0
+        buffers.add(message("a", "1", "gg").copy(body = MessageBody.lazily(segments = { built++; emptyList() }, badges = { emptyList() })))
+        val search = launch { buffers.search(listOf("a"), ChatSearch.parse("gg"), emptyMap()) }
+        search.cancel()
+        advanceUntilIdle()
+        assertEquals(0, built)
+    }
 }

@@ -1,0 +1,1 @@
+patch: Copy a long log or read an earlier day's without Chatter freezing or closing

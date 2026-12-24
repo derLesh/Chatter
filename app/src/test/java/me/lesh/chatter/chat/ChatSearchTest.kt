@@ -1,13 +1,14 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.badges.Badge
-import me.lesh.chatter.badges.BadgeProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The chat search reads words and Chatterino's filters from one line and finds messages by them. */
+/**
+ * The chat search reads words and Chatterino's filters from one line and finds messages by them,
+ * without building any of them for drawing.
+ */
 class ChatSearchTest {
     private fun message(
         id: String,
@@ -17,7 +18,6 @@ class ChatSearchTest {
         timestamp: Long = id.toLong(),
         channel: String = "xqc",
         badges: List<String> = emptyList(),
-        segments: List<Segment> = listOf(Segment.Text(text)),
         kind: MessageKind = MessageKind.Chat,
         isMention: Boolean = false,
         isFirstMessage: Boolean = false,
@@ -30,7 +30,8 @@ class ChatSearchTest {
         login = login,
         displayName = displayName,
         text = text,
-        body = MessageBody.of(segments, badges.map { Badge(url = "", title = it, provider = BadgeProvider.Twitch, set = it) }),
+        badgesTag = badges.joinToString(",") { "$it/1" }.ifEmpty { null },
+        body = MessageBody.lazily(segments = { error("Built for drawing") }, badges = { error("Built for drawing") }),
         isMention = isMention,
         isFirstMessage = isFirstMessage,
         reply = reply,
@@ -82,7 +83,7 @@ class ChatSearchTest {
 
     @Test
     fun flagsAskForLinksMentionsRepliesAndFirstMessages() {
-        val link = message("1", "look", segments = listOf(Segment.Text("look "), Segment.Link("x.com", "https://x.com")))
+        val link = message("1", "look x.com")
         val mention = message("2", "hi", isMention = true)
         val reply = message("3", "yes", reply = ReplyInfo("0", "mila", "Mila", "no"))
         val first = message("4", "hello", isFirstMessage = true)
@@ -146,12 +147,23 @@ class ChatSearchTest {
     fun chipsAndAPickedChatterNarrowWhatWasTyped() {
         val mod = message("1", "gg", login = "mila", badges = listOf("moderator"))
         val viewer = message("2", "gg", login = "bytebaron")
-        val modLink = message("3", "gg", login = "mila", badges = listOf("vip"), segments = listOf(Segment.Link("x.com", "https://x.com")))
+        val modLink = message("3", "gg x.com", login = "mila", badges = listOf("vip"))
         fun found(search: ChatSearch) = searchChat(listOf("xqc" to listOf(mod, viewer, modLink)), search, emptyMap()).map { it.item.id }
         val typed = ChatSearch.parse("gg")
         assertEquals(listOf("3", "1"), found(typed.narrowed(setOf(QuickFilter.Team), fromLogin = null)))
         assertEquals(listOf("3"), found(typed.narrowed(setOf(QuickFilter.Team, QuickFilter.Links), fromLogin = null)))
         assertEquals(listOf("2"), found(typed.narrowed(emptySet(), fromLogin = "ByteBaron")))
         assertFalse(ChatSearch.parse("").narrowed(setOf(QuickFilter.Mentions), fromLogin = null).isEmpty)
+    }
+
+    @Test
+    fun aSearchNobodyWaitsForAnymoreEndsBeforeTheNextChat() {
+        val lists = List(3) { "c$it" to listOf(message("$it", "gg")) }
+        var chats = 0
+        val ended = runCatching {
+            searchChat(lists, ChatSearch.parse("gg"), emptyMap(), stillWanted = { if (++chats == 2) error("typed on") })
+        }
+        assertEquals("typed on", ended.exceptionOrNull()?.message)
+        assertEquals(2, chats)
     }
 }

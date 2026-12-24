@@ -59,12 +59,16 @@ class ChatterRegistry {
         return perChannel.values.firstNotNullOfOrNull { it[key]?.color }
     }
 
-    /** Names for autocomplete: recent chatters first, then everyone else Twitch lists. */
+    /**
+     * Names for autocomplete: recent chatters first, then everyone else Twitch lists. Each once, as
+     * the suggestions are told apart by name: Twitch lets several accounts use the same display name
+     * in Japanese, Korean or Chinese.
+     */
     fun names(channel: String): List<String> {
         val recent = perChannel[channel]?.values?.map { it.displayName }?.reversed().orEmpty()
-        val rest = presentByName[channel] ?: return recent
         val seen = perChannel[channel]?.keys.orEmpty()
-        return recent + rest.filter { it.key !in seen }.map { it.value }
+        val rest = presentByName[channel]?.filter { it.key !in seen }?.map { it.value }.orEmpty()
+        return (recent + rest).distinctBy { it.lowercase() }
     }
 
     /** Like [names], with each one's login, to start a whisper with them. */

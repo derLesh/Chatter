@@ -1850,13 +1850,15 @@
     <string name="debug_log">Log</string>
     <string name="debug_log_report">Fehler melden</string>
     <string name="debug_log_copy">Kopieren</string>
+    <string name="debug_log_copy_failed">Log konnte nicht kopiert werden</string>
+    <string name="debug_log_copied_newest">Nur die neuesten Einträge wurden kopiert. Speichere das Log, um alles zu bekommen.</string>
     <string name="debug_log_save">Speichern</string>
     <string name="debug_log_clear">Log leeren</string>
     <string name="debug_log_empty">Noch nichts</string>
     <string name="debug_log_saved">Log gespeichert</string>
     <string name="debug_log_save_failed">Log konnte nicht gespeichert werden</string>
     <string name="debug_log_report_attach">Log in Downloads gespeichert. Hänge es im Formular an.</string>
-    <string name="debug_log_report_clipboard">Das vollständige Log liegt in der Zwischenablage. Füge es ins Formular ein.</string>
+    <string name="debug_log_report_clipboard">Das Log liegt in der Zwischenablage. Füge es ins Formular ein.</string>
     <string name="debug_log_clip_label">Chatter-Log</string>
     <string name="debug_log_search">Log durchsuchen</string>
     <string name="debug_log_show_names">Namen und Links zeigen</string>

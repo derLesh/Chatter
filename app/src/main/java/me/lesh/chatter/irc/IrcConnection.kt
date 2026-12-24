@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.chat.ChatConnection
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.NetworkSwitch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -86,6 +87,13 @@ class IrcConnection(
      */
     private var networkUp = true
 
+    /** Android's handle of the default network, null while there is none or it is not known. */
+    private var network: Long? = null
+
+    /** The network [socket] was opened on, or a retry after it failed; null if it was not known then. */
+    private var socketNetwork: Long? = null
+    private val networkSwitch = NetworkSwitch(TAG, lock, scope, clock, ::onOtherNetwork, ::startOver)
+
     /**
      * Whether Android validated internet access. Unvalidated networks (captive portals, a hotspot
      * without signal) are still tried, since some work without passing the check, but with the long
@@ -115,46 +123,63 @@ class IrcConnection(
         if (wanted) AppLog.i(TAG, "Disconnecting")
         wanted = false
         reconnectJob?.cancel()
-        watchdogJob?.cancel()
-        handshakeJob?.cancel()
+        networkSwitch.cancel()
         closeSocket()
         _state.value = ConnectionState.Disconnected
     }
 
     /**
-     * Network changes. Coming back reconnects right away, losing the network stops retries, and a
-     * network that turns out to be validated ends a long backoff.
+     * Network changes, with the default [network] by Android's handle or null when there is none.
+     * Coming back or switching to another network reconnects right away, losing the network stops
+     * retries, and a network that turns out to be validated ends a long backoff. A connected socket
+     * goes too: nothing tells it that its network is gone, so it would sit silent for minutes.
      *
      * Android repeats capability callbacks for every signal change, so only changes of these two
      * values do anything.
      */
-    fun setNetwork(up: Boolean, validated: Boolean): Unit = synchronized(lock) {
-        val cameBack = up && !networkUp
-        val networkUpBefore = networkUp
-        val nowReachable = up && validated && !networkValidated
-        networkUp = up
-        networkValidated = validated
-        if (cameBack) AppLog.i(TAG, "Network is back")
-        if (!up && networkUpBefore) AppLog.i(TAG, "Network lost")
-        if (nowReachable) AppLog.d(TAG, "Network has internet access")
-        if (!wanted || _state.value == ConnectionState.Connected) return
-        when {
-            // Not connected, so any socket is a connection attempt on the network that just went
-            // away.
-            !up -> {
-                reconnectJob?.cancel()
-                closeSocket()
-                _state.value = ConnectionState.WaitingForNetwork
+    fun setNetwork(network: Long?, validated: Boolean) {
+        var lostConnection = false
+        synchronized(lock) {
+            val up = network != null
+            val cameBack = up && !networkUp
+            val wentAway = !up && networkUp
+            val nowReachable = up && validated && !networkValidated
+            networkUp = up
+            networkValidated = validated
+            this.network = network
+            if (socketNetwork == null) socketNetwork = network
+            if (cameBack) AppLog.i(TAG, "Network is back")
+            if (wentAway) AppLog.i(TAG, "Network lost")
+            if (nowReachable) AppLog.d(TAG, "Network has internet access")
+            if (!wanted) return
+            when {
+                !up -> {
+                    if (_state.value == ConnectionState.Connected) {
+                        logLoss("the phone has no network")
+                        lostConnection = true
+                    }
+                    reconnectJob?.cancel()
+                    networkSwitch.cancel()
+                    closeSocket()
+                    _state.value = ConnectionState.WaitingForNetwork
+                }
+                // A socket from the old network is likely dead; start over on the new one.
+                cameBack -> startOver()
+                // Only while waiting between attempts; one in progress is left to finish.
+                nowReachable && socket == null -> retryNow()
+                onOtherNetwork() -> networkSwitch.follow()
             }
-            // A socket from the old network is likely dead; start over on the new one.
-            cameBack -> {
-                attempt = 0
-                closeSocket()
-                openSocket()
-            }
-            // Only while waiting between attempts; one in progress is left to finish.
-            nowReachable && socket == null -> retryNow()
         }
+        if (lostConnection) logSituation()
+    }
+
+    /** Whether the socket, or the retry waiting to open one after a failure, belongs to another network. */
+    private fun onOtherNetwork() = (socket != null || reconnectJob?.isActive == true) && network != socketNetwork
+
+    private fun startOver() {
+        attempt = 0
+        closeSocket()
+        openSocket()
     }
 
     /**
@@ -213,11 +238,11 @@ class IrcConnection(
         AppLog.d(TAG, "A sent message is unconfirmed, checking the connection")
         probeJob = scope.launch {
             delay(PROBE_TIMEOUT_MS)
-            val dead = synchronized(lock) { socket === ws && lastActivity < askedAt }
-            if (dead) {
-                lost("no answer to a PING within ${PROBE_TIMEOUT_MS / 1000} s after a sent message went unconfirmed")
-                scheduleReconnect(immediate = true)
-            }
+            lost(
+                ws,
+                "no answer to a PING within ${PROBE_TIMEOUT_MS / 1000} s after a sent message went unconfirmed",
+                immediate = true,
+            ) { lastActivity < askedAt }
         }
     }
 
@@ -229,12 +254,16 @@ class IrcConnection(
         _state.value = ConnectionState.Connecting
         AppLog.i(TAG, "Connecting to Twitch chat (attempt ${attempt + 1}, internet ${if (networkValidated) "confirmed" else "not confirmed by Android"})")
         openedAt = clock()
+        // Not that of the last socket, whose silence would count against this one.
+        lastActivity = openedAt
         connectedAt = 0L
         linesThisConnection = 0
         lastCommand = null
         val request = Request.Builder().url("wss://irc-ws.chat.twitch.tv:443").build()
-        socket = http.newWebSocket(request, Listener(login, token))
-        startHandshakeTimeout()
+        val ws = http.newWebSocket(request, Listener(login, token))
+        socket = ws
+        socketNetwork = network
+        startHandshakeTimeout(ws)
     }
 
     /**
@@ -244,14 +273,12 @@ class IrcConnection(
      * connected, [startWatchdog] detects silence; before that, a network that dies mid-handshake
      * would leave a socket that neither fails nor answers.
      */
-    private fun startHandshakeTimeout() {
+    private fun startHandshakeTimeout(ws: WebSocket) {
         handshakeJob?.cancel()
         handshakeJob = scope.launch {
             delay(HANDSHAKE_TIMEOUT_MS)
-            if (_state.value != ConnectionState.Connected) {
-                lost("no welcome from Twitch within ${HANDSHAKE_TIMEOUT_MS / 1000} s")
-                scheduleReconnect()
-            }
+            // The welcome may have come while this waited for the lock.
+            lost(ws, "no welcome from Twitch within ${HANDSHAKE_TIMEOUT_MS / 1000} s") { _state.value != ConnectionState.Connected }
         }
     }
 
@@ -276,13 +303,15 @@ class IrcConnection(
 
     private fun closeSocket() {
         handshakeJob?.cancel()
+        watchdogJob?.cancel()
         joinJob?.cancel()
         probeJob?.cancel()
         socket?.cancel()
         socket = null
     }
 
-    private fun scheduleReconnect(immediate: Boolean = false): Unit = synchronized(lock) {
+    /** Called under [lock]. */
+    private fun scheduleReconnect(immediate: Boolean) {
         if (!wanted || reconnectJob?.isActive == true) return
         closeSocket()
         // setNetwork reconnects once the network is back.
@@ -306,16 +335,15 @@ class IrcConnection(
      * unnoticed, e.g. after a silent network switch.
      *
      * Sleeps until the silence could exceed the limit instead of polling, so a connected night
-     * costs a handful of wakeups.
+     * costs a handful of wakeups. Called under [lock].
      */
-    private fun startWatchdog() {
+    private fun startWatchdog(ws: WebSocket) {
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
             while (isActive) {
                 val silence = clock() - lastActivity
                 if (silence >= SILENCE_LIMIT_MS) {
-                    lost("no traffic for ${silence / 1000} s, the connection likely died unnoticed")
-                    scheduleReconnect(immediate = true)
+                    lost(ws, "no traffic for ${silence / 1000} s, the connection likely died unnoticed", immediate = true)
                     break
                 }
                 delay(SILENCE_LIMIT_MS - silence)
@@ -324,10 +352,29 @@ class IrcConnection(
     }
 
     /**
-     * Two lines for a dropped connection: why, how long it held and what came last, and what the
-     * phone was doing. Most drops are the network or Android pausing the app, which this tells apart.
+     * [ws] is over and the next attempt is scheduled. Nothing happens if another socket or a closed
+     * connection already replaced it, or if [stillSo], asked under [lock], says no.
      */
-    private fun lost(why: String, error: Throwable? = null) {
+    private fun lost(
+        ws: WebSocket,
+        why: String,
+        error: Throwable? = null,
+        immediate: Boolean = false,
+        stillSo: () -> Boolean = { true },
+    ) {
+        synchronized(lock) {
+            if (socket !== ws || !stillSo()) return
+            logLoss(why, error)
+            scheduleReconnect(immediate)
+        }
+        logSituation()
+    }
+
+    /** What the phone was doing. Most drops are the network or Android pausing the app, which this tells apart. */
+    private fun logSituation() = AppLog.i(TAG, "Situation: ${situation()}")
+
+    /** Why the connection dropped, how long it held and what came last. */
+    private fun logLoss(why: String, error: Throwable? = null) {
         val now = clock()
         val held = if (connectedAt > 0) {
             "connected for ${duration(now - connectedAt)}, $linesThisConnection lines, " +
@@ -336,13 +383,13 @@ class IrcConnection(
             "never got connected, ${(now - openedAt) / 1000} s after starting"
         }
         AppLog.w(TAG, "Connection lost: $why; $held", error)
-        AppLog.i(TAG, "Situation: ${situation()}")
     }
 
     private inner class Listener(val login: String, val token: String) : WebSocketListener() {
         private fun isCurrent(ws: WebSocket) = synchronized(lock) { socket === ws }
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (!isCurrent(webSocket)) return
             lastActivity = clock()
             val tls = response.handshake?.let { ", ${it.tlsVersion.javaName}" }.orEmpty()
             AppLog.d(TAG, "Socket open after ${lastActivity - openedAt} ms (${response.protocol}$tls), logging in")
@@ -378,8 +425,7 @@ class IrcConnection(
                     "001" -> onWelcome(webSocket)
                     "ROOMSTATE" -> msg.channel?.let { synchronized(lock) { joins.answered(it) } }
                     "RECONNECT" -> {
-                        lost("Twitch asked to reconnect, e.g. for a server restart")
-                        scheduleReconnect(immediate = true)
+                        lost(webSocket, "Twitch asked to reconnect, e.g. for a server restart", immediate = true)
                     }
                     "NOTICE" -> {
                         val channel = msg.channel
@@ -390,10 +436,13 @@ class IrcConnection(
                         if (channel == null && isAuthFailure(msg.trailing)) {
                             AppLog.w(TAG, "Twitch refused the login")
                             synchronized(lock) {
+                                // Another account may have connected since; its login was not refused.
+                                if (socket !== webSocket) return
                                 wanted = false
+                                networkSwitch.cancel()
                                 closeSocket()
+                                _state.value = ConnectionState.AuthFailed
                             }
-                            _state.value = ConnectionState.AuthFailed
                         }
                         // A suspended channel never answers its JOIN; retrying is pointless.
                         if (channel != null && msg.tag("msg-id") == "msg_channel_suspended") {
@@ -404,8 +453,7 @@ class IrcConnection(
                 if (incoming.trySend(msg).isFailure) {
                     // Not reconnected at once: the queue has to empty first. The history after the
                     // reconnect brings what was dropped here.
-                    lost("the chat fell $MAX_QUEUED messages behind")
-                    scheduleReconnect()
+                    lost(webSocket, "the chat fell $MAX_QUEUED messages behind")
                     return
                 }
             }
@@ -413,6 +461,8 @@ class IrcConnection(
 
         private fun onWelcome(webSocket: WebSocket) {
             synchronized(lock) {
+                // Disconnected or replaced by another account's socket since this line arrived.
+                if (socket !== webSocket) return
                 handshakeJob?.cancel()
                 attempt = 0
                 _state.value = ConnectionState.Connected
@@ -420,8 +470,8 @@ class IrcConnection(
                 AppLog.i(TAG, "Connected ${connectedAt - openedAt} ms after starting, joining ${joined.size} channel(s)")
                 joins.restart(joined)
                 sendJoins()
+                startWatchdog(webSocket)
             }
-            startWatchdog()
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -429,16 +479,12 @@ class IrcConnection(
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            if (!isCurrent(webSocket)) return
-            lost("Twitch closed it (code $code${reason.takeIf { it.isNotBlank() }?.let { ", \"$it\"" }.orEmpty()})")
-            scheduleReconnect()
+            lost(webSocket, "Twitch closed it (code $code${reason.takeIf { it.isNotBlank() }?.let { ", \"$it\"" }.orEmpty()})")
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             // A socket closed on purpose fails with "Canceled"; only the current one is news.
-            if (!isCurrent(webSocket)) return
-            lost("it failed${response?.let { " (HTTP ${it.code} ${it.message})" }.orEmpty()}", t)
-            scheduleReconnect()
+            lost(webSocket, "it failed${response?.let { " (HTTP ${it.code} ${it.message})" }.orEmpty()}", t)
         }
     }
 

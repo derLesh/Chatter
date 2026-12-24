@@ -1,0 +1,1 @@
+patch: Keep the chat going after switching between Wi-Fi and mobile data instead of staying silent for minutes

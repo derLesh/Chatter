@@ -499,4 +499,21 @@ class MessageBuilderTest {
         val segments = builder.whisperSegments("look https://example.com/a?b=1 Kappa", emotesTag = null, outgoing = false)
         assertEquals(listOf("https://example.com/a?b=1"), segments.filterIsInstance<Segment.Link>().map { it.url })
     }
+
+    @Test
+    fun ownEchoCarriesItsTwitchBadgesForTheSearch() {
+        val item = builder.buildOwn("chan", "hi", mapOf("badges" to "moderator/1,subscriber/12"), "lukas", "42", "1", null)
+        assertEquals("moderator/1,subscriber/12", item.badgesTag)
+    }
+
+    @Test
+    fun aLinkIsFoundInTheTextWheneverTheMessageShowsOne() {
+        val texts = listOf(
+            "see twitch.tv/forsen", "https://x.com/a", "HTTP://X.COM", "x.com, nice", "(x.com)", "e.g. this", "hi...", "1.5 GB", "nothing", "a://b", "",
+        )
+        for (text in texts) {
+            val shown = build(privmsg(text)).segments.any { it is Segment.Link }
+            assertEquals(text, shown, MessageBuilder.hasLink(text))
+        }
+    }
 }

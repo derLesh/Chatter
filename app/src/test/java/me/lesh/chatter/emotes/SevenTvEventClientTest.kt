@@ -51,7 +51,7 @@ class SevenTvEventClientTest {
                     {"op":0,"d":{"type":"entitlement.$action","body":{"actor":{"display_name":"TestActor"},
                       "object":{"kind":"$kind","ref_id":"$kind-1","user":{"id":"test-7tv-id","display_name":"TestWearer",
                       "connections":[{"platform":"TWITCH","id":"987654321","username":"test_wearer"}]}}}}}
-                    """
+                    """,
                 )
             }
         }
@@ -245,8 +245,8 @@ class SevenTvEventClientTest {
         val client = connectedClient()
         client.start()
         assertFalse(opened.single().ended)
-        client.setNetwork(false)
-        client.setNetwork(true)
+        client.setNetwork(null)
+        client.setNetwork(WIFI)
         opened.last().apply { greets(); confirms(1) }
         assertEquals(2, opened.size)
         assertEquals(2, client.catchUps.value)
@@ -350,8 +350,8 @@ class SevenTvEventClientTest {
         val client = connectedClient()
         advanceTimeBy(12_000)
         assertEquals(1, client.catchUps.value)
-        client.setNetwork(false)
-        client.setNetwork(true)
+        client.setNetwork(null)
+        client.setNetwork(WIFI)
         opened.last().greets()
         advanceTimeBy(9_000)
         client.start()
@@ -370,4 +370,59 @@ class SevenTvEventClientTest {
 
     private fun renamed(name: String) =
         """{"op":0,"d":{"type":"emote_set.update","body":{"id":"SET","updated":[{"key":"emotes","old_value":{"id":"E","name":"before"},"value":{"id":"E","name":"$name"}}]}}}"""
+
+    @Test
+    fun anotherNetworkReplacesTheSocketThatWentSilent() = runTest {
+        val client = client()
+        client.setNetwork(WIFI)
+        client.setSubscriptions(setOf(emoteSet))
+        client.start()
+        val onWifi = opened.single().apply { greets(); confirms(1) }
+        client.setNetwork(WIFI)
+        assertEquals("the same network keeps the socket", 1, opened.size)
+        client.setNetwork(MOBILE)
+        assertTrue(onWifi.ended)
+        assertEquals(2, opened.size)
+        opened.last().greets()
+        assertTrue(opened.last().subscribedTo("SET"))
+        client.stop()
+    }
+
+    @Test
+    fun aFlappingNetworkOpensOneSocketPerHalfMinute() = runTest {
+        val client = client()
+        client.setNetwork(WIFI)
+        client.setSubscriptions(setOf(emoteSet))
+        client.start()
+        opened.single().apply { greets(); confirms(1) }
+        client.setNetwork(MOBILE)
+        opened.last().apply { greets(); confirms(1) }
+        repeat(4) {
+            client.setNetwork(WIFI)
+            client.setNetwork(MOBILE)
+        }
+        client.setNetwork(WIFI)
+        assertEquals(2, opened.size)
+        advanceTimeBy(30_001)
+        assertEquals(3, opened.size)
+        client.stop()
+    }
+
+    @Test
+    fun aStoppedClientStaysClosedOnAnotherNetwork() = runTest {
+        val client = client()
+        client.setNetwork(WIFI)
+        client.setSubscriptions(setOf(emoteSet))
+        client.start()
+        opened.single().greets()
+        client.stop()
+        client.setNetwork(MOBILE)
+        advanceTimeBy(60_000)
+        assertEquals(1, opened.size)
+    }
+
+    private companion object {
+        const val WIFI = 100L
+        const val MOBILE = 200L
+    }
 }

@@ -1,0 +1,1 @@
+patch: Stay logged in when Android can't read the saved login for a moment, such as right after a restart

@@ -62,7 +62,7 @@ import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.ui.IntroPoint
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.settings.HighlightColorPicker
-import me.lesh.chatter.ui.settings.KeywordsPage
+import me.lesh.chatter.ui.settings.KeywordsGroup
 import me.lesh.chatter.ui.settings.PostPreview
 import me.lesh.chatter.ui.settings.SettingsGroup
 import me.lesh.chatter.ui.settings.SettingsViewModel
@@ -225,7 +225,7 @@ private fun HighlightsStep(settings: Settings, vm: SettingsViewModel) {
             )
         }
     }
-    KeywordsPage(
+    KeywordsGroup(
         words = settings.mentionKeywords,
         emptyText = R.string.keywords_none,
         hint = R.string.settings_keywords_hint,

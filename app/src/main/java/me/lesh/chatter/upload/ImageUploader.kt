@@ -159,18 +159,23 @@ class ImageUploader(
     /**
      * [bytes] without their metadata, and the format they are in. The format is read from the
      * picture itself, not from what the sharing app said. JPEG, PNG, WebP and GIF are cleaned as
-     * they are; anything else, HEIC for one, is drawn anew as a JPEG, which keeps none of it.
+     * they are; anything else, HEIC for one, is drawn anew as a JPEG, which keeps none of it. A
+     * picture too large to draw whole gets smaller on the way; see [sampleSizeFor].
      */
     private fun withoutInfo(bytes: ByteArray): Pair<ByteArray, String> {
         val type = PictureCleaner.typeOf(bytes)
         type?.let { PictureCleaner.clean(bytes, it) }?.let { return it to type }
-        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, _, _ ->
+        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSampleSize(sampleSizeFor(info.size.width, info.size.height))
         }
-        val out = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, REDRAWN_QUALITY, out)
-        bitmap.recycle()
-        return out.toByteArray() to "image/jpeg"
+        try {
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, REDRAWN_QUALITY, out)
+            return out.toByteArray() to "image/jpeg"
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     /** Forgets [picture] once it is sent, removed or the screen is closed. */
@@ -249,5 +254,23 @@ class ImageUploader(
         private const val SEGMENT = 64 * 1024L
         internal const val REDRAWN_QUALITY = 92
         private val EMPTY_BODY = ByteArray(0).toRequestBody()
+
+        /**
+         * 100 MB in memory at four bytes each, which 10-bit photos take as well. Photos of 12 and 24
+         * megapixels stay whole; one of 48 or more would take 200 MB and up. The decoder's low-RAM
+         * policy is no way to save more: it leaves only 16 bits per pixel, and skies get stripes.
+         */
+        private const val MAX_DRAWN_PIXELS = 25_000_000L
+
+        /**
+         * By how much both sides are divided so that a picture stays under [MAX_DRAWN_PIXELS]. A whole
+         * number, which the decoder applies while reading; any other size is scaled down from the
+         * whole picture, held in memory after all.
+         */
+        internal fun sampleSizeFor(width: Int, height: Int): Int {
+            var size = 1
+            while ((width / size).toLong() * (height / size) > MAX_DRAWN_PIXELS) size++
+            return size
+        }
     }
 }

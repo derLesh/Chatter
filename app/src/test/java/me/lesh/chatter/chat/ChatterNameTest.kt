@@ -1,6 +1,7 @@
 package me.lesh.chatter.chat
 
 import me.lesh.chatter.settings.NameStyle
+import me.lesh.chatter.util.Autocomplete
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -43,5 +44,18 @@ class ChatterNameTest {
     fun withoutALoginTheDisplayNameIsAllThereIs() {
         assertEquals("다니엘", chatterName("다니엘", null, NameStyle.Login))
         assertEquals("daniel", chatterName(null, "daniel", NameStyle.Both))
+    }
+
+    @Test
+    fun chattersWithTheSameLocalizedNameAreSuggestedOnce() {
+        val chatters = ChatterRegistry().apply {
+            remember("chan", "sakura_one", "さくら", null)
+            remember("chan", "sakura_two", "さくら", null)
+            remember("chan", "mila", "Mila", null)
+            setPresent("chan", mapOf("sakura_three" to "さくら", "lurker" to "Lurker", "lurker_two" to "ルカ", "lurker_three" to "ルカ"))
+        }
+        val names = chatters.names("chan")
+        assertEquals(listOf("Mila", "さくら", "Lurker", "ルカ"), names)
+        assertEquals("the suggestions' keys are unique", listOf("さくら"), Autocomplete.rankUsers("@さ", names))
     }
 }

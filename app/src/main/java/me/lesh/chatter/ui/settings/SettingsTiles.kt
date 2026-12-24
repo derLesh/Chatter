@@ -109,27 +109,10 @@ internal fun SettingsGroup(
     val present = items.mapTo(HashSet()) { it.id }
     EnterInOrder(groupReveal) {
         Column {
-            if (title != null) {
-                Text(
-                    stringResource(title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, bottom = if (hint == null) 8.dp else 2.dp),
-                )
-            }
-            if (hint != null) {
-                Text(
-                    stringResource(hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                // Corners follow the tiles that stay, so the tile above a leaving one rounds off
-                // while it folds away.
-                val staying = shown.filter { it.id in present }
-                shown.forEach { entry ->
+            GroupTitle(title, hint)
+            Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
+                val places = tilePlaces(shown.map { it.id in present })
+                shown.forEachIndexed { at, entry ->
                     key(entry.id) {
                         val visible = remember { MutableTransitionState(settled[0].not()) }
                         visible.targetState = entry.id in present
@@ -148,8 +131,6 @@ internal fun SettingsGroup(
                                 requester.bringIntoView()
                             }
                         }
-                        val index = staying.indexOf(entry).takeIf { it >= 0 } ?: shown.indexOf(entry)
-                        val count = if (entry.id in present) staying.size else shown.size
                         AnimatedVisibility(
                             visibleState = visible,
                             enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec(), expandFrom = Alignment.Top) +
@@ -159,8 +140,8 @@ internal fun SettingsGroup(
                             modifier = Modifier.bringIntoViewRequester(requester),
                         ) {
                             Tile(
-                                index,
-                                count,
+                                places[at].index,
+                                places[at].count,
                                 groupGlow,
                                 revealed = entry.key != null && entry.key == target,
                                 content = entry.content,
@@ -179,6 +160,40 @@ internal fun SettingsGroup(
             }
         }
     }
+}
+
+/** The heading of a group with the line under it, for whichever there is. */
+@Composable
+internal fun GroupTitle(title: Int?, hint: Int?) {
+    if (title != null) {
+        Text(
+            stringResource(title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, bottom = if (hint == null) 8.dp else 2.dp),
+        )
+    }
+    if (hint != null) {
+        Text(
+            stringResource(hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        )
+    }
+}
+
+/** Where a tile sits in its group, which decides its corners. */
+internal data class TilePlace(val index: Int, val count: Int)
+
+/**
+ * The places of a group's tiles, given which of them [stays]. Those count only each other, so the
+ * tile above a leaving one rounds off while it folds away; a leaving one keeps its place among all.
+ */
+internal fun tilePlaces(stays: List<Boolean>): List<TilePlace> {
+    val staying = stays.count { it }
+    var next = 0
+    return stays.mapIndexed { i, stay -> if (stay) TilePlace(next++, staying) else TilePlace(i, stays.size) }
 }
 
 /** One tile of a group; [id] is its [key], or its place when it has none. */
@@ -202,7 +217,7 @@ private fun withLeaving(before: List<TileEntry>, now: List<TileEntry>): List<Til
 }
 
 @Composable
-private fun Tile(index: Int, count: Int, groupGlow: Float, revealed: Boolean, content: @Composable () -> Unit) {
+internal fun Tile(index: Int, count: Int, groupGlow: Float, revealed: Boolean, content: @Composable () -> Unit) {
     val (tileReveal, tileGlow) = reveal(revealed)
     val presses = remember { MutableInteractionSource() }
     val pressed by presses.collectIsPressedAsState()
@@ -229,6 +244,9 @@ private fun Tile(index: Int, count: Int, groupGlow: Float, revealed: Boolean, co
 
 private val OUTER_CORNER = 24.dp
 private val INNER_CORNER = 4.dp
+
+/** Between two tiles of a group. */
+internal val TILE_GAP = 2.dp
 
 /**
  * Scrolls to the element once when [active] and highlights it: returns the modifier and the current

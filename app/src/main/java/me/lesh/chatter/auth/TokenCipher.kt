@@ -3,10 +3,10 @@ package me.lesh.chatter.auth
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
-import android.util.Base64
 import me.lesh.chatter.debug.AppLog
 import java.security.KeyStore
 import java.security.UnrecoverableKeyException
+import java.util.Base64
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -28,48 +28,87 @@ sealed interface Decrypted {
 }
 
 /** Encrypts the logins' tokens and the upload sites' keys with a key that never leaves the Android Keystore. */
-object TokenCipher {
-    private const val TAG = "TokenCipher"
-    private const val ALIAS = "chatter_token_key"
-    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+object TokenCipher : KeyedCipher(CipherKey(find = ::keystoreKey, create = ::newKeystoreKey))
 
-    private fun key(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        gen.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .build()
-        )
-        return gen.generateKey()
-    }
+private const val KEYSTORE = "AndroidKeyStore"
+private const val ALIAS = "chatter_token_key"
 
+private fun keystoreKey(): SecretKey? {
+    val keystore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+    return (keystore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+}
+
+/** Replaces the key under [ALIAS], and with it everything encrypted so far. */
+private fun newKeystoreKey(): SecretKey {
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+    generator.init(
+        KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .build(),
+    )
+    return generator.generateKey()
+}
+
+/**
+ * The key behind [TokenCipher]. Logins and upload keys are encrypted from several threads; the lock
+ * keeps two of them from each creating a key, where the second would make the first's text unreadable.
+ */
+internal class CipherKey(private val find: () -> SecretKey?, private val create: () -> SecretKey) {
+    private val lock = Any()
+
+    fun existing(): SecretKey? = synchronized(lock) { find() }
+
+    fun getOrCreate(): SecretKey = synchronized(lock) { find() ?: create() }
+}
+
+/** [TokenCipher] with any key, for tests. */
+open class KeyedCipher internal constructor(private val key: CipherKey) {
     fun encrypt(plain: String): String {
-        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key.getOrCreate()) }
         val out = cipher.iv + cipher.doFinal(plain.toByteArray())
-        return Base64.encodeToString(out, Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(out)
     }
 
     /**
      * Decrypts [encoded]. A lost key and an unavailable keystore are told apart: the keystore can
      * fail to answer right after boot, and treating that as lost would log the user out and drop
      * the inbox.
+     *
+     * Android reports a failed lookup as a missing key, so a missing one counts as unavailable. It
+     * is never created here: a new key would make every stored login unreadable. If it is really
+     * gone, the next [encrypt] creates one, and from then on the old text is [Decrypted.Lost].
      */
     fun open(encoded: String): Decrypted = try {
-        val bytes = Base64.decode(encoded, Base64.NO_WRAP)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-        Decrypted.Plain(String(cipher.doFinal(bytes, 12, bytes.size - 12)))
+        val bytes = Base64.getDecoder().decode(encoded)
+        val existing = key.existing()
+        if (existing == null) {
+            AppLog.w(TAG, "The keystore has no key to decrypt a token with; will try again")
+            Decrypted.Unavailable
+        } else {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, existing, GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
+            Decrypted.Plain(String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)))
+        }
     } catch (e: Exception) {
+        val lost = isForGood(e)
         // Class name only; the provider's message could contain the input.
-        val lost = e is AEADBadTagException || e is KeyPermanentlyInvalidatedException ||
-            e is UnrecoverableKeyException || e is IllegalArgumentException
         AppLog.w(TAG, "Could not decrypt a token (${e.javaClass.simpleName}); ${if (lost) "it is lost" else "will try again"}")
         if (lost) Decrypted.Lost else Decrypted.Unavailable
     }
 
+    private fun isForGood(failure: Exception) = when (failure) {
+        is AEADBadTagException, is KeyPermanentlyInvalidatedException, is UnrecoverableKeyException, is IllegalArgumentException -> true
+        else -> false
+    }
+
     /** The token, or null if it could not be read for whatever reason. */
     fun decrypt(encoded: String): String? = (open(encoded) as? Decrypted.Plain)?.text
+
+    private companion object {
+        const val TAG = "TokenCipher"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val IV_BYTES = 12
+        const val TAG_BITS = 128
+    }
 }
