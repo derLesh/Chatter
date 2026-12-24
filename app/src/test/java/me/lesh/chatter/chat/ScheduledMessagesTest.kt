@@ -52,7 +52,8 @@ class ScheduledMessagesTest {
     private val alarms = mutableListOf<Long?>()
 
     private fun TestScope.scheduler() = ScheduledMessages(
-        store, backgroundScope,
+        store,
+        backgroundScope,
         deliver = { message, _ ->
             delivered += message.text
             deliveredIds += message.id
@@ -153,12 +154,14 @@ class ScheduledMessagesTest {
     fun severalDueWhileOfflineShareOneWait() = runTest {
         store.state.value = List(5) { ScheduledMessage("$it", "me", "forsen", "message $it", sendAt = 0) }
         val scheduled = ScheduledMessages(
-            store, backgroundScope,
+            store,
+            backgroundScope,
             deliver = { _, maxWaitMs ->
                 delay(maxWaitMs)
                 SendResult.NotConnected
             },
-            alarm = {}, now = { testScheduler.currentTime },
+            alarm = {},
+            now = { testScheduler.currentTime },
         )
         scheduled.sendDue()
         assertEquals(ScheduledMessages.MAX_WAIT_MS, testScheduler.currentTime)
@@ -303,5 +306,47 @@ class ScheduledMessagesTest {
             ZonedDateTime.of(2026, 11, 7, 21, 30, 0, 0, zone).toInstant().toEpochMilli(),
             ScheduledMessages.nextAt(21, 30, now, zone),
         )
+    }
+
+    @Test
+    fun anAccountTakenOffThePhoneTakesItsMessagesAlong() = runTest {
+        val scheduled = scheduler()
+        scheduled.add("me", "forsen", "mine", replyTo = null, sendAt = 5_000)
+        scheduled.add("other", "forsen", "theirs", replyTo = null, sendAt = 9_000)
+        runCurrent()
+        scheduled.forget(setOf("me"))
+        runCurrent()
+        assertEquals(listOf("theirs"), store.state.value.map { it.text })
+        assertEquals(9_000L, alarms.last())
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(listOf("theirs"), delivered)
+    }
+
+    @Test
+    fun oneForgottenWhileItGoesOutDoesNotComeBackFailed() = runTest {
+        answer = SendResult.NotConnected
+        val scheduled = scheduler()
+        val failures = mutableListOf<ScheduledMessage>()
+        backgroundScope.launch { scheduled.failures.collect { failures += it } }
+        whileDelivering = { scheduled.forget(setOf("me")) }
+        scheduled.add("me", "forsen", "hello", replyTo = null, sendAt = 1_000)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(listOf("hello"), delivered)
+        assertEquals(emptyList<ScheduledMessage>(), store.state.value)
+        assertEquals(emptyList<ScheduledMessage>(), failures)
+    }
+
+    @Test
+    fun aRefusalAfterTheAccountIsGoneBringsNothingBack() = runTest {
+        val scheduled = scheduler()
+        scheduled.add("me", "forsen", "hello", replyTo = null, sendAt = 1_000)
+        advanceTimeBy(1_500)
+        runCurrent()
+        scheduled.forget(setOf("me"))
+        scheduled.onRefused(Refusal("forsen", deliveredIds.single()))
+        runCurrent()
+        assertEquals(emptyList<ScheduledMessage>(), store.state.value)
     }
 }

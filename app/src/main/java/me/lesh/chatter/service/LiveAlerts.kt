@@ -4,20 +4,24 @@ import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.LiveAlertChoices
 import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixStream
-import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.net.LiveStreamsApi
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -26,14 +30,16 @@ import java.util.concurrent.ConcurrentHashMap
  * the background, since the moment a stream starts is the moment somebody wants its chat.
  */
 class LiveAlerts(
-    private val helix: HelixApi,
+    private val helix: LiveStreamsApi,
     private val auth: AuthRepository,
     private val channels: ChannelRepository,
-    private val settings: StateFlow<Settings>,
-    private val activeUserId: StateFlow<String?>,
+    /** Whether live notifications are on, from the first value on as the user set it. */
+    private val alertsOn: Flow<Boolean>,
     private val visible: StateFlow<Boolean>,
-    private val notifier: ChatNotifier,
+    private val notify: suspend (HelixStream) -> Unit,
     private val scope: CoroutineScope,
+    /** Milliseconds; not the phone's own clock, which can be set back. */
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     /**
      * Channels a live notification was posted for. Tapping one may add the channel to the list;
@@ -45,28 +51,41 @@ class LiveAlerts(
 
     /** What the last look found live, or null before the first one for [alertsFor]. */
     private var live: Set<String>? = null
+
+    /** The account that is notified, or null while live notifications are off. */
     private var alertsFor: String? = null
-    /** By [SystemClock.elapsedRealtime], as the phone's own clock can be set back; null before the first look. */
+    private var lookedAs: String? = null
+
+    /** By [clock]; null before the first look as [lookedAs]. */
     private var lastLook: Long? = null
 
     fun start() {
-        val wanted = settings.map { it.liveNotifications }.distinctUntilChanged()
-        val alertUser = combine(activeUserId, wanted) { userId, on -> userId.takeIf { on } }
-        val looks = combine(alertUser, visible) { userId, onScreen -> userId to onScreen }.distinctUntilChanged()
+        // Not before the login is read, which would count as a look that found nothing.
+        val account = auth.state.filter { it != AuthState.Loading }.map { (it as? AuthState.LoggedIn)?.account?.userId }
+        val looks = combine(account, alertsOn, visible, ::Triple).distinctUntilChanged()
         scope.launch {
-            looks.collectLatest { (userId, onScreen) ->
+            // An empty list from before it is read would make every live channel go live a moment later.
+            channels.savedChannels.filterNotNull().first()
+            looks.collectLatest { (account, alerts, onScreen) ->
+                val userId = account.takeIf { alerts }
                 // Starting over knows nothing of what was live, so what already is does not count
                 // as going live.
                 if (userId != alertsFor) {
                     alertsFor = userId
                     live = null
+                    if (userId != null) lastLook = null
                 }
-                if (userId == null && !onScreen) return@collectLatest
+                if (account != lookedAs) {
+                    lookedAs = account
+                    lastLook = null
+                }
+                // Twitch tells a guest nothing.
+                if (account == null || (userId == null && !onScreen)) return@collectLatest
                 val interval = if (onScreen) ON_SCREEN_POLL_MS else POLL_MS
                 // Coming to the screen or leaving it does not ask again before it is due.
-                delay(untilNextLook(lastLook, interval, SystemClock.elapsedRealtime()))
+                delay(untilNextLook(lastLook, interval, clock()))
                 while (true) {
-                    lastLook = SystemClock.elapsedRealtime()
+                    lastLook = clock()
                     look(userId, onScreen)
                     delay(interval)
                 }
@@ -75,7 +94,7 @@ class LiveAlerts(
     }
 
     private suspend fun look(userId: String?, onScreen: Boolean) {
-        val list = channels.channels.value
+        val list = channels.savedChannels.value.orEmpty()
         val choices = channels.liveAlerts.value
         // The tabs need the list's streams; in the background only a channel that notifies does.
         val listWanted = onScreen || (userId != null && anyWanted(choices, list))
@@ -92,7 +111,7 @@ class LiveAlerts(
         for (login in wentLive(live, streams.keys)) {
             if (!choices.wanted(login, inList = login in list)) continue
             notified += login
-            notifier.notifyLive(streams.getValue(login))
+            notify(streams.getValue(login))
         }
         live = streams.keys
     }

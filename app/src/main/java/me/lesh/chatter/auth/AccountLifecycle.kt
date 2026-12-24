@@ -30,9 +30,8 @@ internal interface AccountBound {
 
     /**
      * Loads what only [userId] uses, in [loads]. These loads are cancelled when another account, a
-     * guest or the logout follows, so an answer they still wait for is dropped. What they stored
-     * before stays until the next account's loads replace it, and loads started elsewhere, such as
-     * a reload the user asked for, go on.
+     * guest or the logout follows, so an answer they still wait for is dropped. Loads started
+     * elsewhere, such as a reload the user asked for, go on.
      */
     fun loadFor(userId: String, loads: CoroutineScope)
 

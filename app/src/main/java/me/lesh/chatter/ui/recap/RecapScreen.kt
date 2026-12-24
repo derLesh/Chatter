@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -43,6 +44,12 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -182,26 +189,24 @@ fun RecapScreen(vm: MainViewModel, year: Int, onClose: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 ) {
                     pages.indices.forEach { i ->
-                        val filled = when {
-                            i < page -> 1f
-                            i > page -> 0f
-                            !autoAdvance || pageScrolls -> 1f
-                            else -> (shownMs.toFloat() / PAGE_MS).coerceAtMost(1f)
-                        }
-                        Box(
+                        Spacer(
                             Modifier
                                 .weight(1f)
                                 .height(4.dp)
                                 .clip(CircleShape)
-                                .background(content.copy(alpha = 0.3f)),
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(filled)
-                                    .background(content),
-                            )
-                        }
+                                .background(content.copy(alpha = 0.3f))
+                                // Read while drawing: the time changes with every frame, and here it
+                                // would compose the whole screen each time.
+                                .drawBehind {
+                                    val filled = when {
+                                        i < page -> 1f
+                                        i > page -> 0f
+                                        !autoAdvance || pageScrolls -> 1f
+                                        else -> (shownMs.toFloat() / PAGE_MS).coerceAtMost(1f)
+                                    }
+                                    drawFilled(content, filled)
+                                },
+                        )
                     }
                 }
                 IconButton(onClick = onClose) {
@@ -210,6 +215,13 @@ fun RecapScreen(vm: MainViewModel, year: Int, onClose: () -> Unit) {
             }
         }
     }
+}
+
+/** Fills the [share] of the width at the start edge. */
+internal fun DrawScope.drawFilled(color: Color, share: Float, corner: Float = 0f) {
+    val width = size.width * share
+    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+    drawRoundRect(color, Offset(left, 0f), Size(width, size.height), CornerRadius(corner))
 }
 
 /** How long a page stays before the next one; long enough to read the busiest page twice. */

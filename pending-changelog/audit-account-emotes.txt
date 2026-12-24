@@ -1,0 +1,1 @@
+patch: Show only the current account's sub and follower emotes after switching accounts or logging out

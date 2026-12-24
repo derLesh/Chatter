@@ -1,6 +1,8 @@
 package me.lesh.chatter.ui
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.Account
@@ -72,12 +74,16 @@ internal class ChannelActions(
 
     /**
      * Opens a channel from a live notification. One that is not in the list is added, but only if
-     * Chatter notified about it: any app can start Chatter with this extra.
+     * Chatter notified about it: any app can start Chatter with this extra. A tap can start the app,
+     * so the list is waited for.
      */
     fun openLive(login: String) {
-        when {
-            login in channels.channels.value -> open(login)
-            notifiedLive(login) -> add(login)
+        scope.launch {
+            val list = channels.savedChannels.filterNotNull().first()
+            when {
+                login in list -> open(login)
+                notifiedLive(login) -> add(login)
+            }
         }
     }
 

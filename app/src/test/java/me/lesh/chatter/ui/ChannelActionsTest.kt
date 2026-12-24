@@ -1,8 +1,13 @@
 package me.lesh.chatter.ui
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -28,10 +33,13 @@ class ChannelActionsTest {
     private var account: Account? = null
     private lateinit var channels: ChannelRepository
 
+    private fun stored(vararg pages: String) = MemoryStore(preferencesOf(stringPreferencesKey("channels") to pages.joinToString(",")))
+
+    private fun TestScope.actions(vararg pages: String) = actions(stored(*pages))
+
     /** Without a login, so nothing here asks Twitch. */
-    private fun TestScope.actions(vararg pages: String): ChannelActions {
+    private fun TestScope.actions(store: DataStore<Preferences>): ChannelActions {
         val here = TestScope(UnconfinedTestDispatcher(testScheduler)).backgroundScope
-        val store = MemoryStore(preferencesOf(stringPreferencesKey("channels") to pages.joinToString(",")))
         channels = ChannelRepository(store, HelixApi(OkHttpClient()) { null }, here)
         return ChannelActions(
             scope = here,
@@ -105,6 +113,28 @@ class ChannelActionsTest {
         actions.openLive("lirik")
         assertEquals(listOf("xqc", "lirik"), opened)
         assertEquals(listOf("xqc", "lirik"), channels.channels.value)
+    }
+
+    /** Tapping a live notification can start the app. */
+    @Test
+    fun aLiveChannelTappedBeforeTheListIsReadOpensOnceItIs() = runTest {
+        val saved = stored("xqc")
+        val read = CompletableDeferred<Unit>()
+        val actions = actions(
+            object : DataStore<Preferences> by saved {
+                override val data = flow {
+                    read.await()
+                    emitAll(saved.data)
+                }
+            },
+        )
+        actions.openLive("xqc")
+        actions.openLive("somebody")
+        assertEquals(emptyList<String>(), opened)
+
+        read.complete(Unit)
+        assertEquals(listOf("xqc"), opened)
+        assertEquals(listOf("xqc"), channels.channels.value)
     }
 
     /** Twitch would refuse both; an older login lacks the scope. */

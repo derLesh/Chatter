@@ -14,9 +14,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -26,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -56,11 +58,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -86,11 +88,11 @@ import java.time.LocalTime
 import java.time.Month
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.time.format.TextStyle as DateTextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
+import java.time.format.TextStyle as DateTextStyle
 
 /** The pages of a look back, in order; [recapPages] leaves out those the year has nothing for. */
 internal enum class RecapPage(val colors: RecapColors) {
@@ -154,28 +156,28 @@ internal fun RecapPageContent(
     }
     // Centred while it fits, scrolling when it does not, e.g. in landscape or with large text.
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val scroll = rememberScrollState()
-    val needsScrolling = scroll.maxValue > 0
-    LaunchedEffect(needsScrolling) { onNeedsScrolling(needsScrolling) }
-    Column(
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .verticalScroll(scroll)
-            .heightIn(min = maxHeight)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-    ) {
-        when (page) {
-            RecapPage.Intro -> IntroPage(year, colors)
-            RecapPage.Messages -> MessagesPage(stats, colors)
-            RecapPage.Channels -> ChannelsPage(stats, info, imageLoader, colors)
-            RecapPage.Emotes -> EmotesPage(stats, imageLoader, colors)
-            RecapPage.Rhythm -> RhythmPage(stats, colors)
-            RecapPage.Streak -> StreakPage(year, stats, colors)
-            RecapPage.Mentions -> MentionsPage(year, stats, pictures, imageLoader, colors)
-            RecapPage.Type -> TypePage(stats.chatType(), colors)
-            RecapPage.Summary -> Unit
+        val scroll = rememberScrollState()
+        val needsScrolling = scroll.maxValue > 0
+        LaunchedEffect(needsScrolling) { onNeedsScrolling(needsScrolling) }
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .verticalScroll(scroll)
+                .heightIn(min = maxHeight)
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
+            when (page) {
+                RecapPage.Intro -> IntroPage(year, colors)
+                RecapPage.Messages -> MessagesPage(stats, colors)
+                RecapPage.Channels -> ChannelsPage(stats, info, imageLoader, colors)
+                RecapPage.Emotes -> EmotesPage(stats, imageLoader, colors)
+                RecapPage.Rhythm -> RhythmPage(stats, colors)
+                RecapPage.Streak -> StreakPage(year, stats, colors)
+                RecapPage.Mentions -> MentionsPage(year, stats, pictures, imageLoader, colors)
+                RecapPage.Type -> TypePage(stats.chatType(), colors)
+                RecapPage.Summary -> Unit
+            }
         }
-    }
     }
 }
 
@@ -548,14 +550,18 @@ private fun DrawScope.drawTypeMark(type: ChatType, colors: RecapColors) {
             drawCircle(colors.background, r * 0.11f, c + Offset(-r * 0.32f, -r * 0.2f))
             drawCircle(colors.background, r * 0.11f, c + Offset(r * 0.32f, -r * 0.2f))
             drawArc(
-                colors.background, startAngle = 20f, sweepAngle = 140f, useCenter = false,
-                topLeft = c + Offset(-r * 0.5f, -r * 0.35f), size = Size(r, r * 0.9f),
+                colors.background,
+                startAngle = 20f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = c + Offset(-r * 0.5f, -r * 0.35f),
+                size = Size(r, r * 0.9f),
                 style = Stroke(width = r * 0.12f, cap = StrokeCap.Round),
             )
         }
         ChatType.Regular -> {
             // A chat bubble: one place the user keeps coming back to.
-            drawPath(bubble(Offset(c.x - r * 0.85f, c.y - r * 0.7f), Size(r * 1.7f, r * 1.2f), r * 0.3f), colors.accent)
+            drawPath(Path().bubble(Offset(c.x - r * 0.85f, c.y - r * 0.7f), Size(r * 1.7f, r * 1.2f), r * 0.3f), colors.accent)
             repeat(3) { i -> drawCircle(colors.background, r * 0.1f, Offset(c.x - r * 0.42f + i * r * 0.42f, c.y - r * 0.1f)) }
         }
         ChatType.Explorer -> {
@@ -579,8 +585,9 @@ private fun DrawScope.drawTypeMark(type: ChatType, colors: RecapColors) {
     }
 }
 
-/** A speech bubble with its tail at the bottom left, the motif of a chat app. */
-private fun bubble(topLeft: Offset, size: Size, corner: Float): Path = Path().apply {
+/** Becomes a speech bubble with its tail at the bottom left, the motif of a chat app, whatever it was before. */
+private fun Path.bubble(topLeft: Offset, size: Size, corner: Float): Path = apply {
+    rewind()
     addRoundRect(RoundRect(topLeft.x, topLeft.y, topLeft.x + size.width, topLeft.y + size.height, CornerRadius(corner)))
     moveTo(topLeft.x + size.width * 0.18f, topLeft.y + size.height - 1f)
     lineTo(topLeft.x + size.width * 0.12f, topLeft.y + size.height * 1.32f)
@@ -594,13 +601,15 @@ internal fun Decorations(page: RecapPage, colors: RecapColors) {
     val drift = rememberInfiniteTransition(label = "recap-drift")
     val t by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(9_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "t")
     val tint = colors.accent.copy(alpha = 0.22f)
+    // One for every frame of the drift, which goes on for as long as the page is open.
+    val path = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         val m = size.minDimension
         when (page.ordinal % 4) {
             0 -> {
-                drawPath(bubble(Offset(w * 0.38f, h * 0.62f + t * 24f), Size(m * 0.9f, m * 0.62f), m * 0.16f), tint)
+                drawPath(path.bubble(Offset(w * 0.38f, h * 0.62f + t * 24f), Size(m * 0.9f, m * 0.62f), m * 0.16f), tint)
                 drawCircle(tint, m * 0.3f, Offset(w * 0.05f, h * 0.08f - t * 16f))
             }
             1 -> {
@@ -615,7 +624,7 @@ internal fun Decorations(page: RecapPage, colors: RecapColors) {
             }
             else -> {
                 drawCircle(tint, m * 0.45f, Offset(w * 0.0f, h * 0.75f + t * 20f))
-                drawPath(bubble(Offset(w * 0.62f, h * 0.06f - t * 12f), Size(m * 0.5f, m * 0.34f), m * 0.1f), tint)
+                drawPath(path.bubble(Offset(w * 0.62f, h * 0.06f - t * 12f), Size(m * 0.5f, m * 0.34f), m * 0.1f), tint)
             }
         }
     }
@@ -717,9 +726,14 @@ private fun RankRow(rank: Int, share: Float, colors: RecapColors, leading: @Comp
                 delay(RISE_START_MS + rank * RISE_STEP_MS)
                 grown.animateTo(share.coerceIn(0.04f, 1f), tween(900, easing = FastOutSlowInEasing))
             }
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.content.copy(alpha = 0.12f))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(grown.value).clip(CircleShape).background(colors.accent))
-            }
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(colors.content.copy(alpha = 0.12f))
+                    .drawBehind { drawFilled(colors.accent, grown.value, corner = size.height / 2) },
+            )
         }
     }
 }
@@ -739,12 +753,19 @@ private fun Bars(values: List<Long>, highlight: Int, colors: RecapColors, height
         modifier = Modifier.fillMaxWidth().height(height),
     ) {
         values.forEachIndexed { i, v ->
-            Box(
+            val color = if (i == highlight) colors.accent else colors.content.copy(alpha = 0.35f)
+            // Grown while drawing, so the frames of it compose and measure nothing.
+            Spacer(
                 Modifier
                     .weight(1f)
-                    .fillMaxHeight((v.toFloat() / max * grown.value).coerceAtLeast(0.03f))
-                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                    .background(if (i == highlight) colors.accent else colors.content.copy(alpha = 0.35f)),
+                    .fillMaxHeight()
+                    .clipToBounds()
+                    .drawBehind {
+                        val barHeight = size.height * (v.toFloat() / max * grown.value).coerceAtLeast(0.03f)
+                        val corner = 4.dp.toPx()
+                        // The rounding at the bottom falls outside.
+                        drawRoundRect(color, Offset(0f, size.height - barHeight), Size(size.width, barHeight + corner), CornerRadius(corner))
+                    },
             )
         }
     }
@@ -759,9 +780,8 @@ private fun YearGrid(year: Int, stats: YearStats, streak: Streak, colors: RecapC
     val firstDay = WeekFields.of(locale).firstDayOfWeek
     val jan1 = LocalDate.of(year, 1, 1)
     val lead = Math.floorMod(jan1.dayOfWeek.value - firstDay.value, 7)
-    val days = jan1.lengthOfYear()
-    val weeks = (lead + days + 6) / 7
-    val max = (stats.sentPerDay.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    val dayColors = remember(year, stats, streak, colors) { yearColors(year, stats.sentPerDay, streak, colors) }
+    val weeks = (lead + dayColors.size + 6) / 7
     val revealed = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(RISE_START_MS + RISE_STEP_MS * 4)
@@ -771,20 +791,28 @@ private fun YearGrid(year: Int, stats: YearStats, streak: Streak, colors: RecapC
         val cell = size.width / weeks
         val gap = cell * 0.18f
         val shownWeeks = weeks * revealed.value
-        for (d in 0 until days) {
-            val date = jan1.plusDays(d.toLong())
+        for (d in dayColors.indices) {
             val slot = lead + d
             val week = slot / 7
             if (week > shownWeeks) break
             val row = slot % 7
-            val color = dayColor(stats.sentPerDay[date.toString()], max, inStreak = !date.isBefore(streak.from) && !date.isAfter(streak.to), colors)
             drawRoundRect(
-                color,
+                dayColors[d],
                 topLeft = Offset(week * cell + gap / 2, row * cell + gap / 2),
                 size = Size(cell - gap, cell - gap),
                 cornerRadius = CornerRadius(cell * 0.2f),
             )
         }
+    }
+}
+
+/** The color of each day of [year], from January 1. [sentPerDay] is by ISO date. */
+internal fun yearColors(year: Int, sentPerDay: Map<String, Long>, streak: Streak, colors: RecapColors): List<Color> {
+    val max = (sentPerDay.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    val jan1 = LocalDate.of(year, 1, 1)
+    return List(jan1.lengthOfYear()) { d ->
+        val date = jan1.plusDays(d.toLong())
+        dayColor(sentPerDay[date.toString()], max, inStreak = !date.isBefore(streak.from) && !date.isAfter(streak.to), colors)
     }
 }
 

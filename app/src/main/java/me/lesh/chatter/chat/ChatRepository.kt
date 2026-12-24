@@ -730,7 +730,8 @@ class ChatRepository(
 
     /**
      * Joins all channels again. Called after login and on every account switch, so what Twitch said
-     * about the previous account (a timeout, a mod badge, which channels answered) goes first.
+     * about the previous account (a timeout, a mod badge, which channels answered) goes first. Of
+     * the lists of channels loaded before, only the follower emotes depend on the account.
      */
     fun resync(): Job {
         threads.forgetOtherAccount()
@@ -740,8 +741,26 @@ class ChatRepository(
             buffers.dropWhispers()
             rooms.clear()
             joinedChannels = emptyList()
+            val loadedBefore = listLoads.keys.toSet()
             syncChannels(channelRepo.channels.value)
+            loadFollowerEmotes(loadedBefore)
         }
+    }
+
+    /** Those on screen first, as OkHttp asks in the order they come. Worker only. */
+    private fun loadFollowerEmotes(channelIds: Set<String>) {
+        // Before the account is read, and before the wait below, in which it can change.
+        val account = emotes.accountChanges
+        val userId = auth.account?.userId ?: return
+        channelIds.mapNotNull { id -> listLoads[id]?.let { id to it } }
+            .sortedBy { (id, _) -> rooms.channelOf(id)?.let(::priority) ?: Int.MAX_VALUE }
+            .forEach { (id, load) ->
+                scope.launch {
+                    // The emotes of a channel whose lists are still loading have no place yet.
+                    load.join()
+                    emotes.loadFollowerEmotes(id, userId, account)
+                }
+            }
     }
 
     /**

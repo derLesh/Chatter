@@ -33,10 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
-import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -58,8 +58,8 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -96,9 +96,9 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.compose.rememberAsyncImagePainter
+import coil3.network.HttpException
 import coil3.request.ImageRequest
 import coil3.request.transformations
-import coil3.network.HttpException
 import kotlinx.coroutines.delay
 import me.lesh.chatter.R
 import me.lesh.chatter.badges.Badge
@@ -552,7 +552,7 @@ private fun PaintedLine(
     onTextLayout: (TextLayoutResult) -> Unit,
 ) {
     val range = built.nameRange ?: return
-    val image = paint.imageUrl?.let { rememberPaintImage(it, imageLoader) }
+    val image = paint.imageUrl?.let { rememberPaintImage(it, imageLoader, style.dark) }
     val brush = remember(built, paint, image, style) {
         if (paint.kind == NamePaint.Kind.Image && image == null) null else NamePaintBrush(paint, image, style)
     }

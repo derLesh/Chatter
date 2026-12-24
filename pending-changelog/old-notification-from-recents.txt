@@ -1,0 +1,1 @@
+patch: Stop jumping back to a notification's chat when returning to Chatter from the recent apps

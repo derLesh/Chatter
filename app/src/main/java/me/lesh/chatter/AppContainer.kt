@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -146,6 +148,7 @@ import me.lesh.chatter.upload.UploaderStore
 import me.lesh.chatter.util.AppIconSwitcher
 import me.lesh.chatter.util.ChannelIcons
 import me.lesh.chatter.util.ChannelShortcuts
+import me.lesh.chatter.util.LauncherIcon
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -383,6 +386,13 @@ class AppContainer(
         ScheduledSendAlarm(context)::set,
     )
 
+    /** Planned messages that did not go out, except those of accounts no longer on the phone, which nobody can act on. */
+    val scheduledFailures: Flow<ScheduledMessage> = scheduled.failures.filter { message ->
+        // Right after the start one can fail before the accounts are read.
+        auth.state.first { it != AuthState.Loading }
+        message.account in auth.knownUserIds.value
+    }
+
     // One disk cache for both loaders; two caches on one directory would corrupt it.
     private val diskCache by lazy {
         DiskCache.Builder()
@@ -410,7 +420,7 @@ class AppContainer(
     }
 
     private val sevenTvEvents = SevenTvEventClient(socketHttp, scope, situation = ::situation)
-    private val sevenTvLive = SevenTvLiveUpdates(context, sevenTvEvents, emotes, badges, chat, settings.settings, scope)
+    private val sevenTvLive = SevenTvLiveUpdates(context, sevenTvEvents, emotes, badges, chat, auth.state, settings.settings, scope)
 
     val imageLoader: ImageLoader = imageLoader(animated = true)
     private val staticImageLoaderOnce = lazy { imageLoader(animated = false) }
@@ -440,20 +450,24 @@ class AppContainer(
         dataSaving.active,
         nicknames::nicknameOf,
         whisperInbox::whispersWith,
-    ) { auth.account?.userId }
+        { auth.account?.userId },
+        scope,
+    )
+    val appIcons = AppIconSwitcher(LauncherIcon.of(context), settings, scope)
     private val shortcuts = ChannelShortcuts(
         context,
         channels.identities,
         auth.state.map { it is AuthState.LoggedIn }.distinctUntilChanged(),
+        appIcons.current,
         channelIcons,
         scope,
     )
-    val appIcons = AppIconSwitcher(context, settings, scope)
-    val liveAlerts = LiveAlerts(helix, auth, channels, settings.settings, activeUserId, chat.windows.anyVisible, notifier, scope)
+    val liveAlerts = LiveAlerts(helix, auth, channels, settings.liveNotifications, chat.windows.anyVisible, notifier::notifyLive, scope)
 
     /** What each account loads, and what goes with it; see [AccountLifecycle]. */
     private val accountData = object : AccountBound {
         override fun leave() {
+            emotes.clearAccountEmotes()
             blocked.clear()
             notifier.clearConversations()
         }
@@ -484,6 +498,7 @@ class AppContainer(
             inbox.forget(userIds)
             whisperInbox.forget(userIds)
             whisperOutbox.forget(userIds)
+            scheduled.forget(userIds)
             notifier.forgetWhisperShortcuts(userIds)
             sevenTvEditing.forget(userIds)
             settings.forgetOwnSevenTvStyle(userIds)
@@ -579,7 +594,7 @@ class AppContainer(
         scope.launch { chat.windows.anyVisible.collect { if (it) scheduled.wakeUp() } }
         // With Chatter open the input shows it; in the background only a notification can.
         scope.launch {
-            scheduled.failures.collect { if (!chat.windows.anyVisible.value) notifier.showScheduledFailed(it.channel) }
+            scheduledFailures.collect { if (!chat.windows.anyVisible.value) notifier.showScheduledFailed(it.channel) }
         }
         scope.launch {
             withContext(Dispatchers.IO) { badges.restoreCosmetics() }
@@ -588,6 +603,7 @@ class AppContainer(
         eventSubFeeds.start()
         shortcuts.start()
         appIcons.start()
+        scope.launch { appIcons.current.filterNotNull().drop(1).collect { notifier.launcherIconChanged() } }
         liveAlerts.start()
         // One notification channel per Twitch channel, so each can have its own sound.
         scope.launch { channels.identities.collect { notifier.syncChannels(it) } }

@@ -2,6 +2,17 @@ package me.lesh.chatter.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.HiddenBadge
@@ -23,17 +34,6 @@ import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.emotes.HiddenEmoteRepository
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.MemoryStore
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,7 +106,7 @@ class BackupRoundTripTest {
         old.liveAlertsReach(expected)
 
         val new = Phone()
-        new.restore(old.backups.export())
+        new.restore(old.backups.export().decodeToString())
 
         new.liveAlertsReach(expected)
     }
@@ -119,7 +119,7 @@ class BackupRoundTripTest {
         val expected = withTimeout(5_000) { old.hiddenEmotes.hidden.first { !it.isEmpty() } }
 
         val new = Phone()
-        new.restore(old.backups.export())
+        new.restore(old.backups.export().decodeToString())
 
         assertEquals(expected, withTimeout(5_000) { new.hiddenEmotes.hidden.first { !it.isEmpty() } })
     }
@@ -131,7 +131,7 @@ class BackupRoundTripTest {
         withTimeout(5_000) { old.hiddenBadges.hidden.first { it.isNotEmpty() } }
 
         val new = Phone()
-        new.restore(old.backups.export())
+        new.restore(old.backups.export().decodeToString())
 
         assertEquals(setOf("Twitch/predictions"), withTimeout(5_000) { new.hiddenBadges.hiddenKinds.first { it.isNotEmpty() } })
     }
@@ -144,7 +144,7 @@ class BackupRoundTripTest {
         withTimeout(5_000) { old.notes.notes.first { it == expected } }
 
         val new = Phone()
-        new.restore(old.backups.export())
+        new.restore(old.backups.export().decodeToString())
 
         assertEquals(expected, withTimeout(5_000) { new.notes.notes.first { it.isNotEmpty() } })
     }
@@ -159,7 +159,7 @@ class BackupRoundTripTest {
         withTimeout(5_000) { old.saved.messages.first { it.isNotEmpty() } }
 
         val new = Phone()
-        new.restore(old.backups.export())
+        new.restore(old.backups.export().decodeToString())
 
         assertEquals(listOf(message), withTimeout(5_000) { new.saved.messages.first { it.isNotEmpty() } })
         assertEquals(listOf("hello chat"), withTimeout(5_000) { new.saved.snippets.first { it.isNotEmpty() } }.map { it.text })
@@ -175,7 +175,7 @@ class BackupRoundTripTest {
         val expected = withTimeout(5_000) { old.saved.snippets.first { list -> list.size == 2 && list.all { it.text == "hello" } } }
 
         val new = Phone()
-        new.restore(old.backups.export())
+        new.restore(old.backups.export().decodeToString())
 
         assertEquals(expected, withTimeout(5_000) { new.saved.snippets.first { it.isNotEmpty() } })
     }
@@ -234,7 +234,7 @@ class BackupRoundTripTest {
     fun aBackupWithEverythingAtItsLimitComesBackTheSame() = runBlocking {
         val full = atItsLimits()
         val old = Phone()
-        assertEquals(emptySet<BackupPart>(), old.restore(SettingsBackup.encode(full)))
+        assertEquals(emptySet<BackupPart>(), old.restore(SettingsBackup.encode(full).decodeToString()))
         // Each repository reads the store on its own, so the export waits until every one has caught up.
         withTimeout(10_000) {
             old.settings.settings.first { it == full.settings }
@@ -249,7 +249,7 @@ class BackupRoundTripTest {
             old.channels.pages.first { it == full.channels?.logins }
         }
 
-        val text = old.backups.export()
+        val text = old.backups.export().decodeToString()
         val read = BackupCheck.readLimited(text.byteInputStream())
         assertNotNull("too large to be read back", read)
         val checked = Phone().backups.read(read!!)!!
@@ -262,7 +262,7 @@ class BackupRoundTripTest {
     @Test
     fun aFullListTakesNoMoreButCanStillBeChanged() = runBlocking {
         val phone = Phone()
-        phone.restore(SettingsBackup.encode(atItsLimits()))
+        phone.restore(SettingsBackup.encode(atItsLimits()).decodeToString())
 
         assertFalse(phone.rules.save(ChatRule("new", "x")))
         assertTrue(phone.rules.save(ChatRule("r1", "changed")))

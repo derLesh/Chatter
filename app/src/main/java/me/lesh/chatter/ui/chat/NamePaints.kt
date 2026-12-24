@@ -1,12 +1,15 @@
 package me.lesh.chatter.ui.chat
 
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BlendMode
 import android.graphics.ComposeShader
 import android.graphics.Matrix
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
@@ -23,7 +26,6 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -34,11 +36,15 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.size.Precision
 import coil3.toBitmap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.badges.NamePaint
 import me.lesh.chatter.ui.theme.chatColor
 import me.lesh.chatter.ui.theme.maxLumaOnLight
+import me.lesh.chatter.util.SharedLoads
+import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -79,14 +85,52 @@ internal fun TextLayoutResult.boundsOf(range: IntRange): Rect? {
 /** Largest side of a paint's picture, in pixels. */
 private const val PAINT_IMAGE_MAX_SIDE = 512
 
-/** An image paint's picture, as a bitmap a shader can use, and the highest red, green and blue in it. */
-internal class PaintImage(val bitmap: ImageBitmap, val brightest: Color)
+/** An image paint's picture, as a bitmap a shader can use. */
+internal class PaintImage(private val pixels: Bitmap) {
+    val bitmap: ImageBitmap = pixels.asImageBitmap()
 
-/** An image paint's picture; null until it has loaded. */
-@Composable
-internal fun rememberPaintImage(url: String, loader: ImageLoader): PaintImage? {
-    val context = LocalContext.current
-    val image by produceState<PaintImage?>(null, url, loader) {
+    /** A wide-gamut picture takes twice the memory of others its size. */
+    val bytes: Int get() = pixels.allocationByteCount
+
+    /** The highest red, green and blue in it. Looks at every pixel, and only a light theme needs it. */
+    val brightest: Color by lazy {
+        val argb = IntArray(pixels.width * pixels.height)
+        pixels.getPixels(argb, 0, pixels.width, 0, 0, pixels.width, pixels.height)
+        brightestChannels(argb)
+    }
+}
+
+/**
+ * The pictures of image paints, shared by every message their wearers write: decoded and measured
+ * once, and there as soon as the next message is. Main thread only.
+ */
+internal object PaintImages {
+    /** A dozen of the largest; most are far smaller. */
+    private const val KEEP_BYTES = 12 * 1024 * 1024
+
+    private val loads = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** Per loader, like [SharedEmotes]. */
+    private val stores = WeakHashMap<ImageLoader, SharedLoads<PaintImage>>()
+
+    private fun store(loader: ImageLoader) = stores.getOrPut(loader) {
+        SharedLoads(KEEP_BYTES, bytesOf = PaintImage::bytes, loads)
+    }
+
+    fun cached(loader: ImageLoader, url: String): PaintImage? = store(loader).cached(url)
+
+    /** [measured] for a light theme, so that its first drawing does not measure on the main thread. */
+    suspend fun load(context: Context, loader: ImageLoader, url: String, measured: Boolean): PaintImage? {
+        val app = context.applicationContext
+        val image = store(loader).get(url) { decode(app, loader, url) }
+        if (measured && image != null) withContext(Dispatchers.Default) { image.brightest }
+        return image
+    }
+
+    /** Those on screen stay with their messages. */
+    fun clear() = stores.values.forEach { it.clear() }
+
+    private suspend fun decode(context: Context, loader: ImageLoader, url: String): PaintImage? {
         val request = ImageRequest.Builder(context)
             .data(url)
             // Shaders cannot read hardware bitmaps.
@@ -95,13 +139,16 @@ internal fun rememberPaintImage(url: String, loader: ImageLoader): PaintImage? {
             .size(PAINT_IMAGE_MAX_SIDE)
             .precision(Precision.INEXACT)
             .build()
-        val bitmap = (loader.execute(request) as? SuccessResult)?.image?.toBitmap() ?: return@produceState
-        value = withContext(Dispatchers.Default) {
-            val pixels = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            PaintImage(bitmap.asImageBitmap(), brightestChannels(pixels))
-        }
+        return (loader.execute(request) as? SuccessResult)?.image?.toBitmap()?.let(::PaintImage)
     }
+}
+
+/** An image paint's picture; null until it has loaded. */
+@Composable
+internal fun rememberPaintImage(url: String, loader: ImageLoader, dark: Boolean): PaintImage? {
+    val context = LocalContext.current
+    var image by remember(url, loader) { mutableStateOf(PaintImages.cached(loader, url)) }
+    if (image == null) LaunchedEffect(url, loader) { image = PaintImages.load(context, loader, url, measured = !dark) }
     return image
 }
 
@@ -222,10 +269,12 @@ internal class NamePaintBrush(private val paint: NamePaint, private val image: P
         val bitmap = image.bitmap
         val scale = max(bounds.width / bitmap.width, bounds.height / bitmap.height)
         val picture = ImageShader(bitmap, TileMode.Repeated, TileMode.Repeated).apply {
-            setLocalMatrix(Matrix().apply {
-                setScale(scale, scale)
-                postTranslate(bounds.left, bounds.top)
-            })
+            setLocalMatrix(
+                Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(bounds.left, bounds.top)
+                },
+            )
         }
         if (style.dark) return picture
         val dimming = paintImageDimming(image.brightest, maxLumaOnLight(style.textBackground))

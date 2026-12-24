@@ -1,14 +1,7 @@
 package me.lesh.chatter.emotes
 
 import android.content.Context
-import me.lesh.chatter.R
-import me.lesh.chatter.badges.BadgeProvider
-import me.lesh.chatter.badges.BadgeRepository
-import me.lesh.chatter.chat.ChatRepository
-import me.lesh.chatter.chat.Segment
-import me.lesh.chatter.net.SevenTvSetState
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.settings.Settings
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +14,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.R
+import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.badges.BadgeProvider
+import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.chat.ChatRepository
+import me.lesh.chatter.chat.Segment
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.SevenTvSetState
+import me.lesh.chatter.settings.Settings
 
 /**
  * Keeps the 7TV emotes, badges and paints of every joined channel current via the EventAPI and
@@ -37,8 +39,11 @@ class SevenTvLiveUpdates(
     private val emotes: EmoteRepository,
     private val badges: BadgeRepository,
     private val chat: ChatRepository,
+    private val login: StateFlow<AuthState>,
     private val settings: StateFlow<Settings>,
     private val scope: CoroutineScope,
+    /** Injected for tests. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val sevenTvRefreshes = HashMap<String, Job>()
 
@@ -46,17 +51,19 @@ class SevenTvLiveUpdates(
         // Subscribe to the sets and users of the loaded channels, as far as 7TV is switched on.
         val badgesOn = settings.map { BadgeProvider.SevenTv in it.badgeProviders }.distinctUntilChanged()
         val emotesOn = settings.map { EmoteProvider.SevenTv in it.emoteProvidersOn }.distinctUntilChanged()
+        // Watched too: the chat keeps the channels' ids after a logout, for the next login.
+        val reading = login.map { it is AuthState.LoggedIn || it is AuthState.Guest }.distinctUntilChanged()
         scope.launch {
             var remembering: Boolean? = null
-            combine(emotes.version, emotesOn, badgesOn) { _, _, on -> on to subscriptions(on) }
+            combine(emotes.version, reading, emotesOn, badgesOn) { _, reading, _, on -> on to if (reading) subscriptions(on) else emptySet() }
                 .collect { (on, subscriptions) ->
                     // First: 7TV says who wears what once, so nothing of it may come while it is not wanted yet.
-                    if (on != remembering) withContext(Dispatchers.IO) { badges.rememberSevenTv(on) }
+                    if (on != remembering) withContext(io) { badges.rememberSevenTv(on) }
                     remembering = on
                     client.setSubscriptions(subscriptions)
                 }
         }
-        scope.launch(Dispatchers.IO) {
+        scope.launch(io) {
             settings.map { it.sevenTvPaints }.distinctUntilChanged().collect { on ->
                 badges.rememberPaints(on)
                 if (on) client.startOver()
@@ -78,12 +85,12 @@ class SevenTvLiveUpdates(
                     }
                 } else if (connected) {
                     // Not in this block, which a quick return to the app cancels.
-                    scope.launch(Dispatchers.IO) { badges.keepCosmetics() }
+                    scope.launch(io) { badges.keepCosmetics() }
                     delay(BACKGROUND_GRACE_MS)
                     connected = false
                     AppLog.i(TAG, "Closing 7TV events after ${BACKGROUND_GRACE_MS / 60_000} min in the background")
                     client.stop()
-                    scope.launch(Dispatchers.IO) { badges.keepCosmetics() }
+                    scope.launch(io) { badges.keepCosmetics() }
                 }
             }
         }

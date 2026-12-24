@@ -296,10 +296,10 @@ private fun AppIconItem(vm: SettingsViewModel, onOpen: () -> Unit) {
     val current by vm.appIcon.collectAsStateWithLifecycle()
     ListItem(
         headlineContent = { Text(stringResource(R.string.settings_app_icon)) },
-        supportingContent = { Text(stringResource(current.label)) },
+        supportingContent = { Text(current?.let { stringResource(it.label) }.orEmpty()) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppIconPreview(current, size = 40.dp)
+                current?.let { AppIconPreview(it, size = 40.dp) }
                 NavChevron()
             }
         },

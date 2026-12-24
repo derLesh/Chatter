@@ -16,7 +16,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +54,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -63,29 +61,32 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.ai.CatchUp
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatStatus
 import me.lesh.chatter.ui.BetaBadge
+import me.lesh.chatter.ui.channels.formatCount
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.PillSurface
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.StatusPill
-import me.lesh.chatter.ui.channels.formatCount
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
 
 /** The message list for UI Automator. The benchmark module repeats the name. */
 const val CHAT_LIST_TAG = "chat"
@@ -144,26 +145,14 @@ fun ChatList(
     val items by messages.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var follow by remember { mutableStateOf(true) }
-    // Only the user's own drags decide whether to follow new messages; our scroll animations must
-    // not turn it off.
-    var userScrolling by remember { mutableStateOf(false) }
-
-    LaunchedEffect(listState) {
-        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) userScrolling = true }
-    }
-    // What came since the user left the bottom, for the button. Counted as it arrives and by time:
-    // in a busy chat the message they left at is trimmed while they read.
+    val follow = remember { ChatFollow() }
+    // For the button; one effect per time away, not one per batch of messages.
     var newSinceLeft by remember { mutableIntStateOf(0) }
-    var countedUntil by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(follow) {
+    LaunchedEffect(follow.following) {
         newSinceLeft = 0
-        countedUntil = if (follow) null else items.lastOrNull()?.timestamp
-    }
-    LaunchedEffect(items) {
-        val since = countedUntil ?: return@LaunchedEffect
-        newSinceLeft += items.lastIndex - items.indexOfLast { it.timestamp <= since }
-        countedUntil = maxOf(since, items.lastOrNull()?.timestamp ?: since)
+        if (follow.following) return@LaunchedEffect
+        val counter = NewSinceLeft(items)
+        snapshotFlow { items }.collect { newSinceLeft += counter.count(it) }
     }
     val unseen = remember(items, readMark) { readMark?.unseenIn(items) }
     // The chip helps find the line; once the line was on screen or the user scrolled to the bottom,
@@ -176,12 +165,18 @@ fun ChatList(
     LaunchedEffect(lineShown) { if (lineShown) chipDone = true }
 
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (!scrolling && userScrolling) {
-                userScrolling = false
-                // Partway into a tall newest message is not the bottom yet.
-                follow = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-                if (follow) chipDone = true
+        // Only the user's scrolling is ever seen here: ours jumps within one step and is over again.
+        snapshotFlow { listState.isScrollInProgress }.dropWhile { !it }.filterNot { it }.collect { _ ->
+            val index = listState.firstVisibleItemIndex
+            val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+            follow.settledAt(index, listState.firstVisibleItemScrollOffset, row?.key)
+            if (!follow.following) return@collect
+            chipDone = true
+            // What came while the user was scrolling did not take the list along. In a coroutine of
+            // its own, as scrolling again ends it.
+            if (row?.key != items.lastOrNull()?.listKey) launch {
+                listState.scrollToItem(0)
+                follow.followFrom(items.lastOrNull()?.listKey)
             }
         }
     }
@@ -213,9 +208,11 @@ fun ChatList(
     // Always a jump to the newest message, never animated. A new message at index 0 pushes the
     // anchor up a row; animating the viewport while the rows animate into place gives two motions
     // of the same distance at different speeds, which jolts. With smooth scrolling on, the rows do
-    // the moving (see animateItem below).
+    // the moving (see animateItem below). Not while the user scrolls, which it would cut short.
     LaunchedEffect(items) {
-        if (follow && items.isNotEmpty() && !userScrolling) listState.scrollToItem(0)
+        if (!follow.following || items.isEmpty() || listState.isScrollInProgress) return@LaunchedEffect
+        listState.scrollToItem(0)
+        follow.followFrom(items.last().listKey)
     }
 
     var flashing by remember { mutableStateOf<String?>(null) }
@@ -232,18 +229,18 @@ fun ChatList(
         )
         if (found == null) {
             listState.scrollToItem(0)
-            follow = true
+            follow.followFrom(items.lastOrNull()?.listKey)
             currentOnJumped(false)
             return@LaunchedEffect
         }
         val index = found.size - 1 - found.indexOfLast { it.id == target }
-        follow = false
+        follow.leave()
         // reverseLayout puts the target row at the bottom; half a screen back puts it in the middle.
         listState.scrollToItem(index)
         val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
         listState.scrollBy(-((listState.layoutInfo.viewportSize.height - row) / 2).coerceAtLeast(0).toFloat())
         // A message among the newest cannot move up; then the list stays at the bottom and follows.
-        follow = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        follow.settledAt(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, key = null)
         chipDone = true
         currentOnJumped(true)
         // Its own coroutine: clearing jumpTo restarts this effect, which must not cut the flash short.
@@ -280,9 +277,11 @@ fun ChatList(
                 contentType = { items[count - 1 - it].kind },
             ) { index ->
                 val item = items[count - 1 - index]
-                val rowModifier = (if (smoothScrolling) {
-                    Modifier.animateItem(fadeInSpec = ROW_FADE_IN, placementSpec = ROW_PLACEMENT, fadeOutSpec = null)
-                } else Modifier).then(
+                val rowModifier = (
+                    if (smoothScrolling) {
+                        Modifier.animateItem(fadeInSpec = ROW_FADE_IN, placementSpec = ROW_PLACEMENT, fadeOutSpec = null)
+                    } else Modifier
+                    ).then(
                     // Behind the row, whose own background is see-through, so the text stays readable.
                     if (item.id == flashing) Modifier.drawBehind { drawRect(flashColor, alpha = flash.value) } else Modifier,
                 )
@@ -312,7 +311,7 @@ fun ChatList(
                     unseen = unseen,
                     onClick = {
                         scope.launch {
-                            follow = false
+                            follow.leave()
                             // reverseLayout puts the target row at the bottom; scrolled back a
                             // screen, the line is at the top with the new messages below.
                             listState.scrollToItem(lineIndex)
@@ -341,12 +340,12 @@ fun ChatList(
             snackbar?.let { MessagePillHost(it) }
             StatusPill(chatStatusPill(status, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
             NewMessagesButton(
-                visible = !follow,
+                visible = !follow.following,
                 count = newSinceLeft,
                 onClick = {
                     scope.launch {
                         listState.scrollToItem(0)
-                        follow = true
+                        follow.followFrom(items.lastOrNull()?.listKey)
                         chipDone = true
                     }
                 },

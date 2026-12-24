@@ -1,0 +1,1 @@
+patch: Drop the scheduled messages of an account when it is removed from Chatter

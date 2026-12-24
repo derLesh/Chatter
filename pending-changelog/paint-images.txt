@@ -1,0 +1,1 @@
+patch: Show 7TV name paints with images right away while scrolling instead of flickering in

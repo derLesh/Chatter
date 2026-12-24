@@ -228,8 +228,7 @@ object SharedEmotes {
             if (shown != null && shown.stepped && shown.frame != null) {
                 shown.scheduled = true
                 mainHandler.postAtTime(shown.advance, who, `when`)
-            }
-            else mainHandler.postAtTime(what, who, `when`)
+            } else mainHandler.postAtTime(what, who, `when`)
         }
 
         override fun unscheduleDrawable(who: Drawable, what: Runnable) {
@@ -328,17 +327,14 @@ fun SharedEmoteImage(
 ) {
     val context = LocalContext.current
     var drawable by remember(url, loader) { mutableStateOf(SharedEmotes.cached(loader, url)) }
-    LaunchedEffect(url, loader) {
-        if (drawable == null) drawable = SharedEmotes.load(context, loader, url)
-    }
     val loaded = drawable
-    LaunchedEffect(loaded) {
-        if (loaded != null) onLoaded?.invoke(loaded.intrinsicWidth, loaded.intrinsicHeight)
-    }
+    // Only then: nearly every emote of a chat is there already, and each effect is a coroutine.
+    if (loaded == null) LaunchedEffect(url, loader) { drawable = SharedEmotes.load(context, loader, url) }
     // Read while drawing, so an invalidation redraws without recomposing.
     var invalidations by remember { mutableIntStateOf(0) }
     if (loaded != null) {
         DisposableEffect(loaded) {
+            onLoaded?.invoke(loaded.intrinsicWidth, loaded.intrinsicHeight)
             val listener: () -> Unit = { invalidations++ }
             SharedEmotes.show(loader, url, loaded, listener)
             onDispose { SharedEmotes.hide(loader, url, loaded, listener) }

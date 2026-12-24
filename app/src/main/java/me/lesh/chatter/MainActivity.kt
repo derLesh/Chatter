@@ -99,7 +99,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun handleIntent(intent: Intent?) {
         intent ?: return
-        // Recents start the task with its first intent again, which must not offer an old login.
+        // Recents start the task with its first intent again: it must not offer an old login, go back
+        // to an old notification's chat or add the channel of a live notification again.
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (intent.action == Intent.ACTION_VIEW && !fromRecents) {
             LinkedToken.read(intent.dataString)?.let(vm.linkedLogin::offer)
@@ -118,6 +119,18 @@ class MainActivity : ComponentActivity() {
             }
             shared.takeIf { it.isNotEmpty() }?.let(vm.pictureInput::openShared)
         }
+        if (!fromRecents) openRequested(intent)
+        // Any app can start this activity, so only the debug build follows these links.
+        if (BuildConfig.DEBUG && !fromRecents) {
+            intent.dataString?.let(DevLink::parse)?.let { vm.requestedDevLink.value = it }
+        }
+        // Any app can start this activity and must not add channels (a live notification only adds
+        // the channel it was posted for), so only profiling builds listen.
+        if (BuildConfig.PROFILING) applyProfilingExtras(intent)
+    }
+
+    /** Opens the chat, whisper or inbox tab a notification or a shortcut names. */
+    private fun openRequested(intent: Intent) {
         val channel = intent.getStringExtra(EXTRA_CHANNEL)
         val message = intent.getStringExtra(EXTRA_MESSAGE)
         // What a notification asks for would open behind the look back at the year, and a chat behind
@@ -131,13 +144,6 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_LIVE_CHANNEL)?.let(vm.channelActions::openLive)
         intent.getIntExtra(EXTRA_INBOX_TAB, -1).takeIf { it >= 0 }?.let { vm.inbox.requestedTab.value = it }
         intent.getStringExtra(EXTRA_WHISPER_LOGIN)?.let { vm.inbox.openWhisper(it, userId = null, displayName = null) }
-        // Any app can start this activity, so only the debug build follows these links.
-        if (BuildConfig.DEBUG && !fromRecents) {
-            intent.dataString?.let(DevLink::parse)?.let { vm.requestedDevLink.value = it }
-        }
-        // Any app can start this activity and must not add channels (a live notification only adds
-        // the channel it was posted for), so only profiling builds listen.
-        if (BuildConfig.PROFILING) applyProfilingExtras(intent)
     }
 
     /** How the benchmarks set the app up from outside. */

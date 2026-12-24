@@ -1,19 +1,5 @@
 package me.lesh.chatter.emotes
 
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.chat.AssetChanges
-import me.lesh.chatter.chat.EmoteSource
-import me.lesh.chatter.net.BttvEmote
-import me.lesh.chatter.net.FfzEmote
-import me.lesh.chatter.net.FfzRoomInfo
-import me.lesh.chatter.net.ServiceTrouble
-import me.lesh.chatter.net.SevenTvActiveEmote
-import me.lesh.chatter.net.SevenTvSetApi
-import me.lesh.chatter.net.SevenTvSetState
-import me.lesh.chatter.net.ThirdPartyEmoteApi
-import me.lesh.chatter.net.TrustedImages
-import me.lesh.chatter.net.TwitchEmoteApi
-import me.lesh.chatter.net.retryTransient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,6 +12,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import me.lesh.chatter.chat.AssetChanges
+import me.lesh.chatter.chat.EmoteSource
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.BttvEmote
+import me.lesh.chatter.net.FfzEmote
+import me.lesh.chatter.net.FfzRoomInfo
+import me.lesh.chatter.net.ServiceTrouble
+import me.lesh.chatter.net.SevenTvActiveEmote
+import me.lesh.chatter.net.SevenTvSetApi
+import me.lesh.chatter.net.SevenTvSetState
+import me.lesh.chatter.net.ThirdPartyEmoteApi
+import me.lesh.chatter.net.TrustedImages
+import me.lesh.chatter.net.TwitchEmoteApi
+import me.lesh.chatter.net.retryTransient
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -59,11 +59,14 @@ class EmoteRepository(
     /** One load of the account's emotes at a time: each takes twenty requests and more. */
     private val twitchUserLock = Mutex()
 
-    /** Guards the account files and [twitchUserForgotten]. */
+    /** Guards the account files, [twitchUserForgotten] and [twitchUsersForgotten]. */
     private val twitchFileLock = Any()
 
     /** Goes up whenever the account emotes are forgotten, so a load still on its way keeps nothing. */
     @Volatile private var twitchUserForgotten = 0
+
+    /** The same for one account taken off the phone, by user id: the next one's load goes on. */
+    private val twitchUsersForgotten = ConcurrentHashMap<String, Int>()
     private val channels = ConcurrentHashMap<String, ProviderEmotes>()
     private val channelLock = Any()
 
@@ -72,6 +75,13 @@ class EmoteRepository(
     private val channelLifetimes = HashMap<String, Any>()
     /** Twitch follower emotes the user may use, by channel id. */
     private val channelTwitch = ConcurrentHashMap<String, Map<String, Emote>>()
+
+    /**
+     * Goes up whenever another account may take over, so follower emotes still on their way for the
+     * previous one are dropped. Written under [channelLock].
+     */
+    @Volatile var accountChanges = 0
+        private set
 
     /** Names and avatars of the channels the Twitch emotes belong to, by id; see [loadOwners]. */
     @Volatile private var ownerProfiles: Map<String, EmoteOwner> = emptyMap()
@@ -270,7 +280,7 @@ class EmoteRepository(
 
     private suspend fun fetchTwitchUserEmotes(userId: String, unlessFresh: Boolean) = twitchUserLock.withLock {
         if (unlessFresh && twitchUserOf == userId && twitchFresh(twitchUserLoadedAt)) return@withLock
-        val forgotten = twitchUserForgotten
+        val forgotten = timesForgotten(userId)
         val list = safe("Twitch user emotes") { helix.userEmotes(userId) } ?: return@withLock
         val emotes = list.associate {
             val owner = twitchOwnerId(it.ownerId)
@@ -280,7 +290,7 @@ class EmoteRepository(
         // Follower and bits emotes come from channels too, but only sub emotes mean a sub.
         val subscribed = list.filter { it.emoteType == "subscriptions" }.mapNotNullTo(HashSet()) { twitchOwnerId(it.ownerId) }
         synchronized(twitchFileLock) {
-            if (forgotten != twitchUserForgotten) return@withLock
+            if (forgotten != timesForgotten(userId)) return@withLock
             twitchUser = emotes
             subscribedChannels = subscribed
             twitchUserOf = userId
@@ -296,10 +306,10 @@ class EmoteRepository(
     /** Puts the emotes of [userId]'s last load in place, unless they are there. Returns when Twitch listed them. */
     private fun restoreTwitchUser(userId: String): Long? {
         if (twitchUserOf == userId) return twitchUserLoadedAt
-        val forgotten = twitchUserForgotten
+        val forgotten = timesForgotten(userId)
         val kept = twitchFiles?.read(userId) ?: return null
         synchronized(twitchFileLock) {
-            if (forgotten != twitchUserForgotten) return null
+            if (forgotten != timesForgotten(userId)) return null
             twitchUser = kept.emotes.associateBy { it.name }
             subscribedChannels = kept.subscribed
             ownerProfiles = ownerProfiles + kept.owners.associateBy { it.id }
@@ -319,14 +329,23 @@ class EmoteRepository(
             owners = owners.mapNotNull { ownerProfiles[it] },
             loadedAt = twitchUserLoadedAt,
         )
-        synchronized(twitchFileLock) { if (forgotten == twitchUserForgotten) files.write(userId, kept) }
+        synchronized(twitchFileLock) { if (forgotten == timesForgotten(userId)) files.write(userId, kept) }
     }
 
     /** Deletes the kept Twitch emotes of [userIds], or of every account for null. Those in memory stay. */
     fun forgetTwitchUserEmotes(userIds: Set<String>?) = synchronized(twitchFileLock) {
-        twitchUserForgotten++
-        if (userIds == null) twitchFiles?.clear() else userIds.forEach { twitchFiles?.delete(it) }
+        if (userIds == null) {
+            twitchUserForgotten++
+            twitchFiles?.clear()
+        } else {
+            userIds.forEach {
+                twitchUsersForgotten.merge(it, 1, Int::plus)
+                twitchFiles?.delete(it)
+            }
+        }
     }
+
+    private fun timesForgotten(userId: String) = twitchUserForgotten + (twitchUsersForgotten[userId] ?: 0)
 
     /** Whether the account's emotes listed at [loadedAt] are recent enough not to ask again. */
     private fun twitchFresh(loadedAt: Long) = now() - loadedAt in 0 until TWITCH_USER_FRESH_MS
@@ -358,6 +377,7 @@ class EmoteRepository(
         expectedLifetime: Any?,
         sevenTvState: SevenTvSetState? = null,
     ) {
+        val account = accountChanges
         if (expectedLifetime == null) restoreChannel(channelId)
         val asked = wanted.thatAreOn()
         var sevenTvLoad: SevenTvLoad? = null
@@ -369,7 +389,7 @@ class EmoteRepository(
             channelLifetimes.getOrPut(channelId) { Any() }
         }
         try {
-            loadChannelFrom(channelId, userId, asked, lifetime, sevenTvLoad)
+            loadChannelFrom(channelId, userId, account, asked, lifetime, sevenTvLoad)
         } finally {
             synchronized(channelLock) { if (sevenTvLoad != null && sevenTvLoads[channelId] === sevenTvLoad) sevenTvLoads.remove(channelId) }
         }
@@ -378,11 +398,13 @@ class EmoteRepository(
     private suspend fun loadChannelFrom(
         channelId: String,
         userId: String?,
+        /** [accountChanges] when the load began. */
+        account: Int,
         asked: Set<EmoteProvider>,
         lifetime: Any,
         sevenTvLoad: SevenTvLoad?,
     ) = coroutineScope {
-        val follower = async { if (userId != null) loadFollowerEmotes(channelId, userId, lifetime) }
+        val follower = async { if (userId != null) loadFollowerEmotes(channelId, userId, account, lifetime) }
         // Taken over with the emotes, so a load cancelled in between leaves both as they were.
         var sevenTvIds: SevenTvIds? = null
         val answers = ask(asked) { fetchChannel(channelId, it, lifetime, sevenTvLoad?.state) { ids -> sevenTvIds = ids } }
@@ -513,19 +535,34 @@ class EmoteRepository(
         loadChannel(channelId, null, setOf(EmoteProvider.SevenTv), expectedLifetime = lifetime, sevenTvState = state)
     }
 
-    private suspend fun loadFollowerEmotes(channelId: String, userId: String, lifetime: Any) {
-        val emotes = safe("Twitch channel emotes") { helix.channelEmotes(channelId) }
-            ?.filter { it.emoteType == "follower" }
-            ?.takeIf { it.isNotEmpty() } ?: return
-        // The broadcaster can always use their own emotes.
-        val usable = userId == channelId || safe("follow status") { helix.isFollowing(userId, channelId) } == true
-        if (usable) {
-            synchronized(channelLock) {
-                if (channelLifetimes[channelId] !== lifetime) return
-                channelTwitch[channelId] = emotes.associate { it.name to Emote(it.name, it.id, twitchEmoteUrl(it.id), EmoteProvider.Twitch, isChannel = true, ownerId = channelId) }
+    /**
+     * The follower emotes [userId] may use in an open channel, asked for alone after an account
+     * switch. [account] is [accountChanges] from before [userId] was read, so nothing is loaded for
+     * an account that was left since.
+     */
+    suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int) {
+        val lifetime = synchronized(channelLock) { channelLifetimes[channelId] } ?: return
+        if (loadFollowerEmotes(channelId, userId, account, lifetime)) _version.update { it + 1 }
+    }
+
+    /** Returns whether the channel's follower emotes changed. */
+    private suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int, lifetime: Any): Boolean {
+        if (accountChanges != account) return false
+        val emotes = safe("Twitch channel emotes") { helix.channelEmotes(channelId) }?.filter { it.emoteType == "follower" } ?: return false
+        // The broadcaster can always use their own emotes. Without an answer what is there stays.
+        val usable = emotes.isNotEmpty() &&
+            (userId == channelId || safe("follow status") { helix.isFollowing(userId, channelId) } ?: return false)
+        val changed = synchronized(channelLock) {
+            if (channelLifetimes[channelId] !== lifetime || accountChanges != account) return false
+            if (usable) {
+                val now = emotes.associate { it.name to Emote(it.name, it.id, twitchEmoteUrl(it.id), EmoteProvider.Twitch, isChannel = true, ownerId = channelId) }
+                channelTwitch.put(channelId, now) != now
+            } else {
+                channelTwitch.remove(channelId) != null
             }
-            loadOwners(setOf(channelId))
         }
+        if (usable) loadOwners(setOf(channelId))
+        return changed
     }
 
     /** EventAPI subscriptions: set changes and set switches of every channel. */
@@ -617,6 +654,17 @@ class EmoteRepository(
         sevenTvUsers.clear()
         sevenTvStates.clear()
         sevenTvLoads.clear()
+        ownerProfiles = emptyMap()
+        clearAccountEmotes()
+    }
+
+    /**
+     * Takes away the emotes only the account that was reading may use, when another takes over: its
+     * own and those it may use as a follower. The channels' emotes stay, and so does the file of its
+     * own, for when it comes back.
+     */
+    fun clearAccountEmotes() = synchronized(channelLock) {
+        accountChanges++
         channelTwitch.clear()
         synchronized(twitchFileLock) {
             twitchUserForgotten++
@@ -625,8 +673,7 @@ class EmoteRepository(
             twitchUserLoadedAt = 0L
             subscribedChannels = emptySet()
         }
-        ownerProfiles = emptyMap()
-        _globalVersion.update { it + 1 }
+        globalChanged()
     }
 
     private fun globalChanged() {
@@ -743,7 +790,8 @@ class EmoteRepository(
     private fun FfzEmote.toEmote(channel: Boolean): Emote? {
         val raw = animated?.let { it["2"] ?: it["1"] } ?: urls["2"] ?: urls["1"] ?: ""
         return Emote(
-            name = name, id = id.toString(),
+            name = name,
+            id = id.toString(),
             url = TrustedImages.url(raw) ?: return null,
             provider = EmoteProvider.Ffz,
             aspectRatio = if (height > 0) width.toFloat() / height else 1f,
@@ -798,7 +846,14 @@ class EmoteRepository(
         const val TWITCH_USER_REFRESH_DELAY_MS = 20_000L
 
         val BTTV_ZERO_WIDTH = setOf(
-            "SoSnowy", "IceCold", "SantaHat", "TopHat", "ReinDeer", "CandyCane", "cvMask", "cvHazmat",
+            "SoSnowy",
+            "IceCold",
+            "SantaHat",
+            "TopHat",
+            "ReinDeer",
+            "CandyCane",
+            "cvMask",
+            "cvHazmat",
         )
     }
 }

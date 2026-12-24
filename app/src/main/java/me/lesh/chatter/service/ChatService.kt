@@ -9,15 +9,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import me.lesh.chatter.debug.AppLog
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import me.lesh.chatter.ChatterApp
-import me.lesh.chatter.BuildConfig
-import me.lesh.chatter.R
-import me.lesh.chatter.auth.AuthState
-import me.lesh.chatter.irc.ConnectionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -28,6 +22,12 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import me.lesh.chatter.BuildConfig
+import me.lesh.chatter.ChatterApp
+import me.lesh.chatter.R
+import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.irc.ConnectionState
 
 /**
  * Keeps the process and the chat WebSocket alive in the background so mentions arrive in real time.
@@ -37,6 +37,11 @@ class ChatService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     /** False when Android did not let the service start. */
     private var listening = false
+
+    private val notificationLock = Any()
+
+    /** Guarded by [notificationLock]. */
+    private var stopped = false
 
     private val container get() = (application as ChatterApp).container
 
@@ -73,7 +78,9 @@ class ChatService : Service() {
         // With the app in front, a notification would cover what the user is reading; they get a
         // vibration and the unread counts instead.
         val appInFront = container.chat.windows.anyVisible
-        scope.launch {
+        // Off the main thread, like the others below: showing a notification or vibrating takes several
+        // calls into the system.
+        scope.launch(Dispatchers.Default) {
             container.chat.mentionEvents.inBursts(MENTION_BURST_MS).collect { burst ->
                 burst.groupBy { it.item.channel to it.owner }.forEach { (key, mentions) ->
                     val (channel, owner) = key
@@ -82,7 +89,6 @@ class ChatService : Service() {
                 }
             }
         }
-        // Off the main thread: these ask the system for the notifications and shortcuts it shows.
         scope.launch(Dispatchers.Default) {
             container.whisperInbox.arrivals.collect {
                 if (appInFront.value) container.notifier.buzz(ChatNotifier.CHANNEL_WHISPERS)
@@ -101,16 +107,19 @@ class ChatService : Service() {
         // channels, so the login is watched as well. A guest gets no mentions or whispers and needs
         // no service, except in the profiling builds, which measure a night in the background as one.
         // A refused login is no reason to stop: it is renewed, or the next account takes over.
-        scope.launch {
+        // A new launcher icon needs the notification again, which opens the app through the icon.
+        scope.launch(Dispatchers.Default) {
             // Not before the channels are read: after Android restarted the service, the list is
             // empty for a moment, which would read as the user leaving the last channel.
             combine(
                 container.channels.savedChannels.filterNotNull(),
                 container.irc.state,
                 container.auth.state,
-            ) { ch, st, auth -> Triple(ch.size, st, auth) }
+                container.appIcons.current,
+            ) { ch, st, auth, icon -> Triple(ch.size, st, auth) to icon }
                 .distinctUntilChanged()
-                .collect { (count, state, auth) ->
+                .collect { (now, _) ->
+                    val (count, state, auth) = now
                     if (count == 0 || auth is AuthState.LoggedOut || (auth is AuthState.Guest && !BuildConfig.PROFILING)) {
                         // Logout closes the socket itself; running out of channels does not.
                         if (count == 0) container.disconnect()
@@ -165,10 +174,14 @@ class ChatService : Service() {
         // was not, so the next restart of the phone tries again.
         if (listening) container.backgroundHealth.setListening(false)
         scope.cancel()
+        // An update on its way on another thread would leave a notification nothing takes away.
+        synchronized(notificationLock) { stopped = true }
+        NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID)
         super.onDestroy()
     }
 
-    private fun updateNotification(n: Notification) {
+    private fun updateNotification(n: Notification) = synchronized(notificationLock) {
+        if (stopped) return@synchronized
         try {
             NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, n)
         } catch (e: SecurityException) {
@@ -183,7 +196,9 @@ class ChatService : Service() {
             else -> getString(R.string.notif_connecting)
         }
         val disconnect = PendingIntent.getService(
-            this, 1, Intent(this, ChatService::class.java).setAction(ACTION_DISCONNECT),
+            this,
+            1,
+            Intent(this, ChatService::class.java).setAction(ACTION_DISCONNECT),
             PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, ChatNotifier.CHANNEL_CONNECTION)

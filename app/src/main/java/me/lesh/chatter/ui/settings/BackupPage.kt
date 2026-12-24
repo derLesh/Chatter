@@ -48,22 +48,24 @@ internal fun BackupPage(vm: BackupViewModel) {
     // read back is no backup. Lost if Android rebuilds the screen meanwhile; then it is made and
     // measured again.
     var exported by remember { mutableStateOf<ByteArray?>(null) }
+    // A second tap while the file is being made would open a second picker.
+    var exporting by remember { mutableStateOf(false) }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
         val checked = exported
         exported = null
         if (uri == null) return@rememberLauncherForActivityResult
-        val bytes = checked ?: vm.export().toByteArray()
-        if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
-            status = R.string.backup_too_large
-        } else {
-            scope.launch {
-                status = withContext(Dispatchers.IO) {
-                    runCatching { context.contentResolver.replaceContent(uri, bytes) }
-                        .fold({ R.string.backup_exported }, { R.string.backup_save_failed })
-                }
-                if (status == R.string.backup_exported) vm.markSaved()
+        scope.launch {
+            val bytes = checked ?: vm.export()
+            if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
+                status = R.string.backup_too_large
+                return@launch
             }
+            status = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.replaceContent(uri, bytes) }
+                    .fold({ R.string.backup_exported }, { R.string.backup_save_failed })
+            }
+            if (status == R.string.backup_exported) vm.markSaved()
         }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -141,13 +143,22 @@ internal fun BackupPage(vm: BackupViewModel) {
         status = status?.let { stringResource(it) } ?: restoring?.let { restoreText(it) },
         restoring = restoring == RestoreState.Running,
         onSave = {
-            vm.dismissRestoreResult()
-            val bytes = vm.export().toByteArray()
-            if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
-                status = R.string.backup_too_large
-            } else {
-                exported = bytes
-                export.launch(backupFileName())
+            if (!exporting) {
+                exporting = true
+                vm.dismissRestoreResult()
+                scope.launch {
+                    try {
+                        val bytes = vm.export()
+                        if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
+                            status = R.string.backup_too_large
+                        } else {
+                            exported = bytes
+                            export.launch(backupFileName())
+                        }
+                    } finally {
+                        exporting = false
+                    }
+                }
             }
         },
         onOpen = {

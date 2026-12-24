@@ -2,17 +2,21 @@ package me.lesh.chatter.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import me.lesh.chatter.MainActivity
-import me.lesh.chatter.R
-import me.lesh.chatter.channels.ChannelIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import me.lesh.chatter.MainActivity
+import me.lesh.chatter.R
+import me.lesh.chatter.channels.ChannelIdentity
+import me.lesh.chatter.debug.AppLog
 
 /** In a launch intent: open the inbox on this tab instead of a channel. */
 const val EXTRA_INBOX_TAB = "inbox_tab"
@@ -88,8 +92,10 @@ fun isWhisperShortcut(id: String, owner: String? = null): Boolean =
  * only bring the task to front without being delivered.
  */
 fun appLaunchIntent(context: Context, channel: String?): Intent =
-    (context.packageManager.getLaunchIntentForPackage(context.packageName)
-        ?: Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+    (
+        context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
+        )
         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         .putExtra(EXTRA_CHANNEL, channel)
 
@@ -133,17 +139,48 @@ fun whisperShortcut(context: Context, id: String, name: String, login: String, p
         )
         .build()
 
+/**
+ * Makes the shortcuts Android has, also those pinned or kept for a conversation, open the app
+ * through the launcher icon's alias of now. Their names and pictures stay.
+ */
+fun moveShortcutsToLauncherIcon(context: Context) {
+    val alias = appLaunchIntent(context, channel = null).component ?: return
+    val all = ShortcutManager.FLAG_MATCH_DYNAMIC or ShortcutManager.FLAG_MATCH_CACHED or ShortcutManager.FLAG_MATCH_PINNED
+    runCatching {
+        val manager = context.getSystemService(ShortcutManager::class.java)
+        val moved = manager.getShortcuts(all).mapNotNull { shortcut ->
+            val intent = shortcut.intent?.takeIf { it.component != alias } ?: return@mapNotNull null
+            // What an update leaves out stays as it is.
+            ShortcutInfo.Builder(context, shortcut.id).setActivity(alias).setIntent(Intent(intent).setComponent(alias)).build()
+        }
+        if (moved.isNotEmpty()) manager.updateShortcuts(moved)
+    }.onFailure { AppLog.w("Shortcuts", "Could not be moved to the new launcher icon: ${it.message}") }
+}
+
+/**
+ * The channels and whether there is an inbox, for the app icon's shortcuts. Again for every new
+ * launcher icon: the shortcuts open the app through the icon's alias (see [appLaunchIntent]), and
+ * those of the old icon lead nowhere.
+ */
+internal fun shortcutContents(
+    identities: Flow<List<ChannelIdentity>>,
+    hasInbox: Flow<Boolean>,
+    launcherIcon: Flow<AppIcon?>,
+): Flow<Pair<List<ChannelIdentity>, Boolean>> =
+    combine(identities, hasInbox, launcherIcon.filterNotNull()) { channels, inbox, _ -> channels to inbox }
+
 /** Keeps the app icon's shortcuts in sync with the channel list. */
 class ChannelShortcuts(
     private val context: Context,
     private val identities: Flow<List<ChannelIdentity>>,
     /** False for a guest, who has no inbox to open. */
     private val hasInbox: Flow<Boolean>,
+    private val launcherIcon: Flow<AppIcon?>,
     private val icons: ChannelIcons,
     private val scope: CoroutineScope,
 ) {
     fun start() {
-        scope.launch { combine(identities, hasInbox, ::Pair).collect { (channels, inbox) -> publish(channels, inbox) } }
+        scope.launch { shortcutContents(identities, hasInbox, launcherIcon).collect { (channels, inbox) -> publish(channels, inbox) } }
     }
 
     private suspend fun publish(channels: List<ChannelIdentity>, withInbox: Boolean) {

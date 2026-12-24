@@ -12,6 +12,7 @@ import me.lesh.chatter.crash.CrashLog
 import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.AppWatch
+import me.lesh.chatter.ui.chat.PaintImages
 import me.lesh.chatter.util.isFirstStart
 import me.lesh.chatter.util.shownVersion
 
@@ -39,11 +40,12 @@ class ChatterApp : Application(), SingletonImageLoader.Factory {
 
     /**
      * Android may end the process next. Background stats and mentions are saved only every few
-     * minutes and whispers a moment after they change, so save them now.
+     * minutes and whispers a moment after they change, so save them now. Coil empties its own memory.
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_BACKGROUND) {
+            PaintImages.clear()
             AppLog.flushNow()
             container.stats.saveNow()
             container.inbox.saveNow()
