@@ -50,8 +50,10 @@ abstract class LintChangedTask : DefaultTask() {
         val changedModel = copyModel(work.resolve("changed"), sources = work.resolve("sources"))
         // All are started before waiting for the first, so they run side by side.
         val runs = buildList {
-            // Over before the slower, optimizing compiler would pay off.
-            add(startLint(changedModel, listOf("-XX:TieredStopAtLevel=1"), "--disable", "UnusedResources") to changedModel)
+            // Over before the slower, optimizing compiler would pay off. Without it Java keeps only 48 MB for
+            // compiled code. Lint fills that, and then crawls or never finishes.
+            val fastCompiler = listOf("-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=240m")
+            add(startLint(changedModel, fastCompiler, "--disable", "UnusedResources") to changedModel)
             if (mayLeaveResourcesUnused()) {
                 val wholeModel = copyModel(work.resolve("whole"), sources = null)
                 add(startLint(wholeModel, emptyList(), "--check", "UnusedResources") to wholeModel)
