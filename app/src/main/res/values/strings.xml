@@ -1850,13 +1850,15 @@
     <string name="debug_log">Log</string>
     <string name="debug_log_report">Report a bug</string>
     <string name="debug_log_copy">Copy</string>
+    <string name="debug_log_copy_failed">Couldn\'t copy the log</string>
+    <string name="debug_log_copied_newest">Only the newest entries were copied. Save the log to get all of it.</string>
     <string name="debug_log_save">Save</string>
     <string name="debug_log_clear">Clear the log</string>
     <string name="debug_log_empty">Nothing yet</string>
     <string name="debug_log_saved">Log saved</string>
     <string name="debug_log_save_failed">Couldn\'t save the log</string>
     <string name="debug_log_report_attach">Log saved to Downloads. Attach it in the form.</string>
-    <string name="debug_log_report_clipboard">The full log is on your clipboard. Paste it into the form.</string>
+    <string name="debug_log_report_clipboard">The log is on your clipboard. Paste it into the form.</string>
     <string name="debug_log_clip_label">Chatter log</string>
     <string name="debug_log_search">Search the log</string>
     <string name="debug_log_show_names">Show names and links</string>

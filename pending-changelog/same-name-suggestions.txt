@@ -1,0 +1,1 @@
+patch: Keep Chatter from closing when two suggested chatters have the same Japanese, Korean or Chinese name

@@ -819,8 +819,8 @@ class AppContainer(
         fun tellChat(network: Network?) {
             val caps = network?.let { cm.getNetworkCapabilities(it) }
             logNetwork(caps)
-            irc.setNetwork(up = network != null, validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
-            sevenTvEvents.setNetwork(up = network != null)
+            irc.setNetwork(network?.networkHandle, validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+            sevenTvEvents.setNetwork(network?.networkHandle)
             eventSub.setNetwork(network?.networkHandle)
         }
         tellChat(cm.activeNetwork)
@@ -835,8 +835,8 @@ class AppContainer(
             // Validation, metering or hotspot state changed.
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 logNetwork(caps)
-                irc.setNetwork(up = true, validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
-                sevenTvEvents.setNetwork(up = true)
+                irc.setNetwork(network.networkHandle, validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                sevenTvEvents.setNetwork(network.networkHandle)
                 eventSub.setNetwork(network.networkHandle)
                 dataSaving.networkChanged()
             }

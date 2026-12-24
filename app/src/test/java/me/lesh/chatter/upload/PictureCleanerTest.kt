@@ -74,8 +74,14 @@ class PictureCleanerTest {
         val firstScan = bytes(0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0, 0, "COARSE", 0xFF, 0x00, 0xFF, 0xD0, "DATA")
         val huffman = jpegSegment(0xC4, bytes(0x10, ByteArray(16)))
         val photo = bytes(
-            0xFF, 0xD8, quantization, firstScan, jpegSegment(0xFE, bytes("SECRET comment")), huffman,
-            jpegSegment(0xE1, bytes("http://ns.adobe.com/xap/1.0/", 0, "SECRET xmp")), scan,
+            0xFF,
+            0xD8,
+            quantization,
+            firstScan,
+            jpegSegment(0xFE, bytes("SECRET comment")),
+            huffman,
+            jpegSegment(0xE1, bytes("http://ns.adobe.com/xap/1.0/", 0, "SECRET xmp")),
+            scan,
         )
         val clean = PictureCleaner.clean(photo, "image/jpeg")!!
         assertArrayEquals(bytes(0xFF, 0xD8, quantization, firstScan, huffman, scan), clean)
@@ -97,8 +103,14 @@ class PictureCleanerTest {
         val image = pngChunk("IDAT", bytes("IMAGEDATA"))
         val end = pngChunk("IEND", ByteArray(0))
         val png = bytes(
-            pngSignature, header, pngChunk("tEXt", bytes("Comment", 0, "SECRET")), pngChunk("eXIf", bytes("MM SECRET")),
-            pngChunk("tIME", bytes(7, 0xE6, 11, 13, 12, 0, 0)), pngChunk("iTXt", bytes("XML:com.adobe.xmp SECRET")), image, end,
+            pngSignature,
+            header,
+            pngChunk("tEXt", bytes("Comment", 0, "SECRET")),
+            pngChunk("eXIf", bytes("MM SECRET")),
+            pngChunk("tIME", bytes(7, 0xE6, 11, 13, 12, 0, 0)),
+            pngChunk("iTXt", bytes("XML:com.adobe.xmp SECRET")),
+            image,
+            end,
         )
         assertArrayEquals(bytes(pngSignature, header, image, end), PictureCleaner.clean(png, "image/png"))
     }
@@ -125,7 +137,12 @@ class PictureCleanerTest {
         val loop = bytes(0x21, 0xFF, 11, "NETSCAPE2.0", 3, 1, 0, 0, 0)
         val frame = bytes(0x21, 0xF9, 4, 0, 10, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0)
         val gif = bytes(
-            start, loop, bytes(0x21, 0xFE, 6, "SECRET", 0), bytes(0x21, 0xFF, 11, "XMP DataXMP", 6, "SECRET", 0), frame, 0x3B,
+            start,
+            loop,
+            bytes(0x21, 0xFE, 6, "SECRET", 0),
+            bytes(0x21, 0xFF, 11, "XMP DataXMP", 6, "SECRET", 0),
+            frame,
+            0x3B,
         )
         assertArrayEquals(bytes(start, loop, frame, 0x3B), PictureCleaner.clean(gif, "image/gif"))
     }
@@ -150,5 +167,18 @@ class PictureCleanerTest {
     @Test(expected = UnreadablePictureException::class)
     fun aGifWithoutEndIsRefused() {
         PictureCleaner.clean(bytes("GIF89a", 1, 0, 1, 0, 0, 0, 0, 0x21, 0xFE, 6, "SECRET"), "image/gif")
+    }
+
+    /** Byte for byte what the version that copied the segments together made of it. */
+    @Test
+    fun aCleanJpegStaysTheSameToTheByte() {
+        val plain = bytes(0xFF, 0xD8, jfif, quantization, scan)
+        assertArrayEquals(plain, PictureCleaner.clean(plain, "image/jpeg"))
+        val profile = jpegSegment(0xE2, bytes("ICC_PROFILE", 0, "colours"))
+        val rotation = jpegSegment(0xE1, bytes("Exif", 0, 0, "MM", 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0))
+        val withJfif = bytes(0xFF, 0xD8, jfif, jpegSegment(0xE1, exif), profile, quantization, scan)
+        assertArrayEquals(bytes(0xFF, 0xD8, jfif, rotation, profile, quantization, scan), PictureCleaner.clean(withJfif, "image/jpeg"))
+        val withoutJfif = bytes(0xFF, 0xD8, jpegSegment(0xE1, exif), profile, quantization, scan)
+        assertArrayEquals(bytes(0xFF, 0xD8, rotation, profile, quantization, scan), PictureCleaner.clean(withoutJfif, "image/jpeg"))
     }
 }

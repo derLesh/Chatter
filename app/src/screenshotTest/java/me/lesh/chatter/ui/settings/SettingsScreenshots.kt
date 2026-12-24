@@ -48,22 +48,26 @@ private fun Page(dark: Boolean, content: @Composable () -> Unit) {
     }
 }
 
+/** Scrolls itself like on the phone, so it needs a fixed height. */
 @Composable
-private fun MuteKeywords(dark: Boolean, words: List<String>) = Page(dark) {
-    KeywordsPage(
-        words = words,
-        emptyText = R.string.mute_keywords_none,
-        hint = R.string.settings_mute_keywords_hint,
-        addTitle = R.string.keyword_add_mute,
-        onAdd = {},
-        onRemove = {},
-    )
-}
+private fun MuteKeywords(dark: Boolean, words: List<String>) =
+    ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
+        SettingsPageScaffold(title = R.string.settings_mute_keywords, onBack = {}, scrollsItself = true) {
+            KeywordsPage(
+                words = words,
+                emptyText = R.string.mute_keywords_none,
+                hint = R.string.settings_mute_keywords_hint,
+                addTitle = R.string.keyword_add_mute,
+                onAdd = {},
+                onRemove = {},
+            )
+        }
+    }
 
-@PreviewTest @Preview(widthDp = 411)
+@PreviewTest @Preview(widthDp = 411, heightDp = 600)
 @Composable fun MuteKeywordsEmpty() = MuteKeywords(dark = false, words = emptyList())
 
-@PreviewTest @Preview(widthDp = 411)
+@PreviewTest @Preview(widthDp = 411, heightDp = 600)
 @Composable fun MuteKeywordsDark() = MuteKeywords(dark = true, words = listOf("spoiler", "<word>"))
 
 /** Use the real toolbar and group spacing when previewing several sections together. */

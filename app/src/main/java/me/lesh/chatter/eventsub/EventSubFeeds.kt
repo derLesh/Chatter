@@ -1,9 +1,5 @@
 package me.lesh.chatter.eventsub
 
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.AuthState
-import me.lesh.chatter.chat.ChatWindows
-import me.lesh.chatter.chat.Rooms
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +9,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.launch
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.chat.ChatWindows
+import me.lesh.chatter.chat.Rooms
 
 /**
  * Keeps [client] subscribed to what [EventSubPlan] says the active account needs, as channels are
@@ -32,15 +32,19 @@ class EventSubFeeds(
     private val chatOpen: Flow<Boolean>,
     private val scope: CoroutineScope,
 ) {
-    private data class Login(val userId: String, val scopes: Set<String>?)
+    /** With the token, so logging in to the same account again asks for what was refused before. */
+    private data class Login(val userId: String, val scopes: Set<String>?, val token: String) {
+        /** Leaves out the token. */
+        override fun toString() = "Login(userId=$userId)"
+    }
 
     @OptIn(FlowPreview::class)
     fun start() = scope.launch {
         val login = auth.state
-            .map { (it as? AuthState.LoggedIn)?.account?.let { a -> Login(a.userId, a.scopes) } }
+            .map { (it as? AuthState.LoggedIn)?.account?.let { a -> Login(a.userId, a.scopes, a.token) } }
             .distinctUntilChanged()
         // Not held back like the rest below.
-        launch { login.collect { client.switchOwner(it?.userId) } }
+        launch { login.collect { client.switchOwner(it?.userId, it?.token) } }
         // Newest first; channels stay after leaving the screen, so swiping back costs no request.
         val visited = windows.watched.scan(emptyList<String>()) { recent, shown ->
             (shown.toList() + (recent - shown)).take(EventSubPlan.MAX_VISITED)

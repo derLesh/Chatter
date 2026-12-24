@@ -1,0 +1,1 @@
+patch: Keep what you set for a channel's notifications in Android, and its shortcut, when Chatter starts

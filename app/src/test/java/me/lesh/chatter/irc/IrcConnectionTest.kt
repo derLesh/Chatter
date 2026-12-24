@@ -10,6 +10,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 /**
  * Waits and the watchdog, on a phone started a second ago. Its clock is nowhere near the time of
@@ -98,5 +100,168 @@ class IrcConnectionTest {
         sockets.opened.last().fail()
         pass(32_000)
         assertEquals(opened + 1, sockets.opened.size)
+    }
+
+    private fun FakeWebSockets.Socket.welcomes() = receive(":tmi.twitch.tv 001 justinfan :Welcome, GLHF!\r\n")
+
+    @Test
+    fun anotherNetworkReplacesAConnectedSocket() = runTest {
+        val irc = connection()
+        irc.setNetwork(WIFI, validated = true)
+        irc.join("forsen")
+        val onWifi = irc.connected()
+        irc.setNetwork(WIFI, validated = true)
+        assertEquals("the same network keeps the socket", 1, sockets.opened.size)
+        // Android reports mobile data before, or without, losing Wi-Fi.
+        irc.setNetwork(MOBILE, validated = true)
+        assertTrue(onWifi.cancelled)
+        assertEquals(ConnectionState.Connecting, irc.state.value)
+        val onMobile = sockets.opened.last()
+        onMobile.welcomes()
+        assertEquals(ConnectionState.Connected, irc.state.value)
+        assertTrue("JOIN #forsen" in onMobile.sent)
+        // What the old one still reports changes nothing.
+        onWifi.fail()
+        assertEquals(ConnectionState.Connected, irc.state.value)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    @Test
+    fun losingTheNetworkEndsAConnectedSocketUntilItIsBack() = runTest {
+        val irc = connection()
+        irc.setNetwork(WIFI, validated = true)
+        val socket = irc.connected()
+        irc.setNetwork(null, validated = false)
+        assertTrue(socket.cancelled)
+        assertEquals(ConnectionState.WaitingForNetwork, irc.state.value)
+        assertFalse(irc.sendMessage("justinfan12345", "forsen", "hi", null))
+        pass(60 * 60_000)
+        assertEquals("nothing is tried without a network", 1, sockets.opened.size)
+        irc.setNetwork(MOBILE, validated = true)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    @Test
+    fun aFlappingNetworkWaitsHalfAMinuteBetweenConnections() = runTest {
+        val irc = connection()
+        irc.setNetwork(WIFI, validated = true)
+        irc.connected()
+        irc.setNetwork(MOBILE, validated = true)
+        sockets.opened.last().welcomes()
+        pass(5_000)
+        irc.setNetwork(WIFI, validated = true)
+        irc.setNetwork(MOBILE, validated = true)
+        irc.setNetwork(WIFI, validated = true)
+        pass(25_000 - 1)
+        assertEquals(2, sockets.opened.size)
+        pass(1)
+        assertEquals(3, sockets.opened.size)
+    }
+
+    @Test
+    fun aWaitingSwitchEndsWithTheConnection() = runTest {
+        val irc = connection()
+        irc.setNetwork(WIFI, validated = true)
+        irc.connected()
+        irc.setNetwork(MOBILE, validated = true)
+        irc.setNetwork(WIFI, validated = true)
+        irc.disconnect()
+        pass(60_000)
+        assertEquals(2, sockets.opened.size)
+        assertEquals(ConnectionState.Disconnected, irc.state.value)
+    }
+
+    @Test
+    fun aSwitchDuringTheWaitAfterAFailureTriesAtOnce() = runTest {
+        val irc = connection()
+        irc.setNetwork(WIFI, validated = true)
+        irc.connectAnonymously()
+        repeat(5) {
+            sockets.opened.last().fail()
+            pass(33_000)
+        }
+        sockets.opened.last().fail()
+        val before = sockets.opened.size
+        irc.setNetwork(MOBILE, validated = true)
+        assertEquals(before + 1, sockets.opened.size)
+    }
+
+    /** The welcome was read off the socket right before the user closed the connection. */
+    @Test
+    fun aWelcomeAfterDisconnectingConnectsNothing() = runTest {
+        val irc = connection()
+        irc.connectAnonymously()
+        val socket = sockets.opened.single()
+        irc.disconnect()
+        socket.welcomes()
+        assertEquals(ConnectionState.Disconnected, irc.state.value)
+        pass(10 * 60_000)
+        assertEquals("no watchdog was started for it", 1, sockets.opened.size)
+    }
+
+    /**
+     * Frames are read on the socket's thread while an account switch runs on another. In between
+     * the old socket's welcome must not count for the new one, which has not logged in yet.
+     */
+    @Test
+    fun aWelcomeRacingAnAccountSwitchNeverConnectsTheNewSocket() = runTest {
+        repeat(200) { round ->
+            val irc = connection()
+            irc.connect("mila", "a")
+            val old = sockets.opened.last()
+            val start = CountDownLatch(1)
+            val reader = thread {
+                start.await()
+                old.welcomes()
+            }
+            start.countDown()
+            irc.connect("bytebaron", "b")
+            reader.join()
+            assertEquals("round $round", ConnectionState.Connecting, irc.state.value)
+            assertTrue(sockets.opened.last().sent.isEmpty())
+            irc.disconnect()
+        }
+    }
+
+    @Test
+    fun aRefusedLoginOfTheLastAccountLeavesTheNewOneAlone() = runTest {
+        val irc = connection()
+        irc.connect("mila", "a")
+        val old = sockets.opened.single()
+        irc.connect("bytebaron", "b")
+        old.receive(":tmi.twitch.tv NOTICE * :Login authentication failed\r\n")
+        assertEquals(ConnectionState.Connecting, irc.state.value)
+        sockets.opened.last().receive(":tmi.twitch.tv NOTICE * :Login authentication failed\r\n")
+        assertEquals(ConnectionState.AuthFailed, irc.state.value)
+    }
+
+    @Test
+    fun theSilenceOfTheLastSocketDoesNotCountAgainstTheNext() = runTest {
+        val irc = connection()
+        irc.connected()
+        pass(5 * 60_000)
+        irc.disconnect()
+        pass(5 * 60_000)
+        val next = irc.connected()
+        pass(6 * 60_000 - 1)
+        assertFalse(next.cancelled)
+        pass(1)
+        assertTrue(next.cancelled)
+        assertEquals(3, sockets.opened.size)
+    }
+
+    @Test
+    fun aHandshakeThatNeverAnswersIsReplaced() = runTest {
+        val irc = connection()
+        irc.connectAnonymously()
+        val socket = sockets.opened.single()
+        pass(60_000)
+        assertTrue(socket.cancelled)
+        assertTrue(sockets.opened.size > 1)
+    }
+
+    private companion object {
+        const val WIFI = 100L
+        const val MOBILE = 200L
     }
 }

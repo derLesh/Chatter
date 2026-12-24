@@ -119,11 +119,17 @@ fun ChatSearchScreen(vm: MainViewModel, session: ChatSearchSession, onBack: () -
     val typed = remember(session.query) { ChatSearch.parse(session.query) }
     val search = remember(typed, session.quickFilters, session.from) { typed.narrowed(session.quickFilters, session.from?.login) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Not read while drawing, so a plain holder.
+    val searchedFor = remember { object { var query = session.query } }
     val results by produceState<SearchResults?>(null, searched, session.allChannels, search, nicknames) {
         if (search.isEmpty) {
+            searchedFor.query = session.query
             value = null
             return@produceState
         }
+        // The next letter usually follows at once; a chip or a picked chatter searches right away.
+        if (session.query != searchedFor.query) delay(TYPING_PAUSE_MS)
+        searchedFor.query = session.query
         val key = "${session.page}|${session.allChannels}|$search"
         // A snapshot now and then rather than every chat's live list: those would all be kept up to
         // date and drawn ready ten times a second while the search is open.
@@ -362,6 +368,7 @@ private fun Centered(text: String) {
 }
 
 private const val REFRESH_INTERVAL_MS = 2_000L
+private const val TYPING_PAUSE_MS = 200L
 
 private val QUICK_FILTER_LABELS = listOf(
     QuickFilter.Team to R.string.chat_search_chip_team,

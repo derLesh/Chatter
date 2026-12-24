@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -110,21 +111,19 @@ internal fun BlockedUsersPage(vm: FiltersViewModel) {
     var unblockTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var showBlock by rememberSaveable { mutableStateOf(false) }
 
-    SettingsGroup {
-        // On top, so it is in reach without scrolling past everyone already blocked.
-        // Blocking from the chat needs no trip here, so the row says how.
-        item { AddItem(R.string.block_user_title, R.string.settings_report_user_summary) { showBlock = true } }
-        if (blocked.isEmpty()) {
-            item {
+    SettingsLazyList {
+        group {
+            // On top, so it is in reach without scrolling past everyone already blocked.
+            // Blocking from the chat needs no trip here, so the row says how.
+            tile("add") { AddItem(R.string.block_user_title, R.string.settings_report_user_summary) { showBlock = true } }
+            if (blocked.isEmpty()) tile("none") {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_blocked_none)) },
                     supportingContent = { Text(stringResource(R.string.settings_blocked_hint)) },
                     colors = transparentItem(),
                 )
             }
-        }
-        blocked.forEach { user ->
-            item {
+            tiles("user", blocked, key = { it.userId }) { user ->
                 ListItem(
                     headlineContent = { Text(user.displayName.ifEmpty { user.userLogin }) },
                     supportingContent = { Text("@" + user.userLogin) },
@@ -164,59 +163,58 @@ internal fun BlockedUsersPage(vm: FiltersViewModel) {
 @Composable
 internal fun RulesPage(vm: FiltersViewModel, edit: (ChatRule?) -> Unit) {
     val rules by vm.rules.collectAsStateWithLifecycle()
-    val scheme = MaterialTheme.colorScheme
-
-    SettingsGroup {
-        if (rules.isEmpty()) {
-            item {
+    SettingsLazyList {
+        group {
+            if (rules.isEmpty()) tile("none") {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.rules_empty)) },
                     supportingContent = { Text(stringResource(R.string.rules_empty_hint)) },
                     colors = transparentItem(),
                 )
             }
-        }
-        rules.forEach { rule ->
-            val usable = !(rule.regex && RuleEngine.skips(rule.pattern))
-            item {
-                ListItem(
-                    headlineContent = { Text(rule.role?.let { stringResource(it.label) } ?: rule.pattern, fontFamily = if (rule.regex) FontFamily.Monospace else null) },
-                    supportingContent = {
-                        Column {
-                            Text(ruleSummary(rule))
-                            if (!usable) {
-                                Text(stringResource(R.string.rule_unusable), color = scheme.error)
-                            }
-                        }
-                    },
-                    leadingContent = {
-                        Box(
-                            Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(rule.color?.let { Color(it) } ?: scheme.surfaceContainerHighest),
-                        )
-                    },
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Off and greyed out while unusable; tapping the rule opens it to fix.
-                            SettingsSwitch(
-                                checked = rule.enabled && usable,
-                                onCheckedChange = { vm.setRuleEnabled(rule, it) },
-                                enabled = usable,
-                            )
-                            IconButton(onClick = { vm.deleteRule(rule) }) {
-                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.rule_delete))
-                            }
-                        }
-                    },
-                    colors = transparentItem(),
-                    modifier = Modifier.tileClickable { edit(rule) },
-                )
+            tiles("rule", rules, key = { it.id }) { rule ->
+                RuleItem(rule, onEnabled = { vm.setRuleEnabled(rule, it) }, onDelete = { vm.deleteRule(rule) }, onClick = { edit(rule) })
             }
+            tile("add") { AddItem(R.string.rule_new) { edit(null) } }
         }
-        item { AddItem(R.string.rule_new) { edit(null) } }
     }
+}
+
+@Composable
+private fun RuleItem(rule: ChatRule, onEnabled: (Boolean) -> Unit, onDelete: () -> Unit, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    // Compiles the pattern, too much to do again on every draw of the row.
+    val usable = remember(rule.regex, rule.pattern) { !(rule.regex && RuleEngine.skips(rule.pattern)) }
+    ListItem(
+        headlineContent = { Text(rule.role?.let { stringResource(it.label) } ?: rule.pattern, fontFamily = if (rule.regex) FontFamily.Monospace else null) },
+        supportingContent = {
+            Column {
+                Text(ruleSummary(rule))
+                if (!usable) {
+                    Text(stringResource(R.string.rule_unusable), color = scheme.error)
+                }
+            }
+        },
+        leadingContent = {
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(rule.color?.let { Color(it) } ?: scheme.surfaceContainerHighest),
+            )
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Off and greyed out while unusable; tapping the rule opens it to fix.
+                SettingsSwitch(checked = rule.enabled && usable, onCheckedChange = onEnabled, enabled = usable)
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.rule_delete))
+                }
+            }
+        },
+        colors = transparentItem(),
+        modifier = Modifier.tileClickable(onClick = onClick),
+    )
 }
 
 /** "Message - Highlight - #forsen": what a rule does, in one line. */

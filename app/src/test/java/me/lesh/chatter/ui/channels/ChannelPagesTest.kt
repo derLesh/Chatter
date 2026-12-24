@@ -140,12 +140,101 @@ class ChannelPagesTest {
     @Test
     fun aMovedChannelIsFollowedToItsNewPage() {
         val sorted = listOf("d", "a", "b", "c")
-        assertEquals(3, plain.follow(four, sorted, 2).pageAfter(four, sorted, 2))
-        assertEquals("a removed one leaves its page to the next", 2, plain.pageAfter(four, listOf("a", "b", "d"), 2))
+        assertEquals(3, plain.follow(four, sorted, 2).pageAfter(plain, four, sorted, 2))
+        assertEquals("a removed one leaves its page to the next", 2, plain.pageAfter(plain, four, listOf("a", "b", "d"), 2))
 
         val page = ORIGIN + 6
         val after = carousel.follow(four, sorted, page)
-        assertEquals(page, after.pageAfter(four, sorted, page))
+        assertEquals(page, after.pageAfter(carousel, four, sorted, page))
         assertEquals(3, after.channelAt(page))
+    }
+
+    /** The pages and the pager's page after the list went from [before] to [keys] with [page] on screen. */
+    private fun ChannelPages.changed(before: List<String>, keys: List<String>, page: Int, carousel: Boolean = this.carousel): Pair<ChannelPages, Int> {
+        val after = follow(before, keys, page, carousel)
+        return after to after.pageAfter(this, before, keys, page)
+    }
+
+    /** From [page], both neighbours show a channel and every pick lands on the channel picked. */
+    private fun assertWrapsAround(pages: ChannelPages, page: Int) {
+        assertTrue(pages.wrapping)
+        assertEquals("room to the left", true, page - 1000 >= 0)
+        assertEquals("room to the right", true, page + 1000 < pages.count)
+        val here = pages.channelAt(page)!!
+        assertEquals((here + 1).mod(pages.channels), pages.channelAt(page + 1))
+        assertEquals((here - 1).mod(pages.channels), pages.channelAt(page - 1))
+        repeat(pages.channels) { assertEquals(it, pages.channelAt(pages.pageOf(it, from = page))) }
+    }
+
+    @Test
+    fun aSecondChannelTurnsASingleOneIntoACarousel() {
+        val single = ChannelPages(channels = 1, carousel = true)
+        val (pages, page) = single.changed(listOf("a"), listOf("a", "b"), 0)
+        assertEquals("the one on screen stays", 0, pages.channelAt(page))
+        assertWrapsAround(pages, page)
+        assertEquals(page + 1, pages.pageOf(1, from = page))
+    }
+
+    @Test
+    fun aSecondChannelInFrontKeepsTheOneOnScreen() {
+        val single = ChannelPages(channels = 1, carousel = true)
+        val (pages, page) = single.changed(listOf("a"), listOf("b", "a"), 0)
+        assertEquals(1, pages.channelAt(page))
+        assertWrapsAround(pages, page)
+    }
+
+    @Test
+    fun severalChannelsAtOnceTurnASingleOneIntoACarousel() {
+        val single = ChannelPages(channels = 1, carousel = true)
+        val keys = listOf("b", "a", "c")
+        val (pages, page) = single.changed(listOf("a"), keys, 0)
+        assertEquals(1, pages.channelAt(page))
+        assertWrapsAround(pages, page)
+    }
+
+    @Test
+    fun theFirstChannelsStartInTheMiddle() {
+        val none = ChannelPages(channels = 0, carousel = true)
+        val (pages, page) = none.changed(emptyList(), four, 0)
+        assertEquals(0, pages.channelAt(page))
+        assertWrapsAround(pages, page)
+    }
+
+    @Test
+    fun removingTheSecondLastChannelEndsTheCarousel() {
+        val two = ChannelPages(channels = 2, carousel = true)
+        for ((shown, left) in listOf("a" to "a", "b" to "b", "a" to "b", "b" to "a")) {
+            val page = ORIGIN + 6 + listOf("a", "b").indexOf(shown)
+            val (pages, after) = two.changed(listOf("a", "b"), listOf(left), page)
+            assertFalse(pages.wrapping)
+            assertEquals("$shown on screen, $left left", 0, after)
+            assertEquals(0, pages.channelAt(after))
+            assertEquals(0, pages.pageOf(0, from = after))
+        }
+    }
+
+    @Test
+    fun removingTheLastOneAndAddingTwoWrapsAgain() {
+        val (single, page) = ChannelPages(channels = 2, carousel = true).changed(listOf("a", "b"), listOf("b"), ORIGIN + 1)
+        val (pages, after) = single.changed(listOf("b"), listOf("a", "b", "c"), page)
+        assertEquals(1, pages.channelAt(after))
+        assertWrapsAround(pages, after)
+    }
+
+    @Test
+    fun turningTheCarouselOnOrOffKeepsTheChannelOnScreen() {
+        val (on, onPage) = plain.changed(four, four, 2, carousel = true)
+        assertEquals(2, on.channelAt(onPage))
+        assertWrapsAround(on, onPage)
+        val (off, offPage) = on.changed(four, four, onPage + 5, carousel = false)
+        assertEquals("five swipes on from the third is the fourth", 3, offPage)
+        assertEquals(3, off.channelAt(offPage))
+    }
+
+    @Test
+    fun losingEveryChannelGoesBackToTheStart() {
+        val (pages, page) = carousel.changed(four, emptyList(), ORIGIN + 9)
+        assertEquals(0, page)
+        assertNull(pages.channelAt(page))
     }
 }

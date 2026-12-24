@@ -10,11 +10,11 @@ import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.testing.FakeWebSockets
+import okhttp3.Protocol
+import okhttp3.Response
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import okhttp3.Protocol
-import okhttp3.Response
 import java.io.IOException
 
 /**
@@ -128,7 +128,7 @@ class ChatConnectorTest {
         auth.value = account(token = "third")
         runCurrent()
         reopened.listener.onFailure(reopened, IOException("gone"), null)
-        pass(5 * 60_000)
+        pass(3_000)
         assertEquals("PASS oauth:third", sockets.opened.last().password())
     }
 
@@ -145,8 +145,8 @@ class ChatConnectorTest {
         assertEquals(ConnectionState.Connected, irc.state.value)
 
         first.listener.onFailure(first, IOException("gone"), null)
-        pass(5 * 60_000)
-        assertTrue(sockets.opened.size >= 2)
+        pass(3_000)
+        assertEquals(2, sockets.opened.size)
         assertEquals("PASS oauth:renewed", sockets.opened.last().password())
     }
 

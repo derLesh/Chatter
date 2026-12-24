@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -131,6 +132,7 @@ import me.lesh.chatter.ui.settings.RuleEditorPage
 import me.lesh.chatter.ui.settings.RulesPage
 import me.lesh.chatter.ui.settings.SearchPage
 import me.lesh.chatter.ui.settings.SettingsGroup
+import me.lesh.chatter.ui.settings.SettingsLazyList
 import me.lesh.chatter.ui.settings.SpecialMessagesPage
 import me.lesh.chatter.ui.settings.StatsPage
 import me.lesh.chatter.ui.settings.StoragePage
@@ -216,15 +218,15 @@ internal enum class SettingsPage(
 @Composable
 private fun drawableIcon(id: Int) = ImageVector.vectorResource(id)
 
-/** A page opened from within a category. */
-internal enum class SettingsSubPage(val title: Int) {
-    BlockedUsers(R.string.settings_blocked_users),
-    MentionKeywords(R.string.settings_keywords),
-    MuteKeywords(R.string.settings_mute_keywords),
+/** A page opened from within a category. One that [scrollsItself] is a list that can get long; see [SettingsLazyList]. */
+internal enum class SettingsSubPage(val title: Int, val scrollsItself: Boolean = false) {
+    BlockedUsers(R.string.settings_blocked_users, scrollsItself = true),
+    MentionKeywords(R.string.settings_keywords, scrollsItself = true),
+    MuteKeywords(R.string.settings_mute_keywords, scrollsItself = true),
     ImageHosts(R.string.settings_image_hosts),
     ImageUploader(R.string.settings_uploader),
     RecentUploads(R.string.settings_recent_uploads),
-    HiddenEmotes(R.string.settings_hidden_emotes),
+    HiddenEmotes(R.string.settings_hidden_emotes, scrollsItself = true),
     ProviderTwitch(R.string.settings_provider_twitch),
     ProviderSevenTv(R.string.settings_provider_seventv),
     ProviderBttv(R.string.settings_provider_bttv),
@@ -240,8 +242,8 @@ internal enum class SettingsSubPage(val title: Int) {
     BotCommands(R.string.settings_bot_commands),
     AppIcons(R.string.settings_app_icon),
     MentionChannels(R.string.settings_mention_channels),
-    LiveChannels(R.string.settings_live_channels),
-    Rules(R.string.settings_rules),
+    LiveChannels(R.string.settings_live_channels, scrollsItself = true),
+    Rules(R.string.settings_rules, scrollsItself = true),
     Changelog(R.string.settings_changelog),
     Update(R.string.update_page_title),
     Credits(R.string.settings_credits),
@@ -515,6 +517,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     },
                     snackbar = snackbar,
                     enterInOrder = opening[0] && home,
+                    scrollsItself = currentSub?.scrollsItself == true,
                 ) {
                     CompositionLocalProvider(LocalSettingsTarget provides target.takeIf { currentSub == searchSubPage }) {
                         when (currentSub) {
@@ -623,7 +626,10 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 /** Shared between the search field on the home and the bar of the search page. */
 private const val SEARCH_BAR = "settings-search-bar"
 
-/** The home keeps search and account in reach. Detail pages have a collapsing title. */
+/**
+ * The home keeps search and account in reach. Detail pages have a collapsing title. The [content]
+ * of a page that [scrollsItself] is a [SettingsLazyList], which cannot sit in a scrolling column.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsPageScaffold(
@@ -633,6 +639,7 @@ internal fun SettingsPageScaffold(
     actions: @Composable () -> Unit = {},
     snackbar: SnackbarHostState? = null,
     enterInOrder: Boolean = false,
+    scrollsItself: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
@@ -670,6 +677,10 @@ internal fun SettingsPageScaffold(
             }
         },
     ) { padding ->
+        if (scrollsItself) {
+            Box(Modifier.fillMaxSize().padding(padding)) { content() }
+            return@Scaffold
+        }
         Column(
             Modifier
                 .fillMaxSize()

@@ -160,26 +160,27 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
     var follows by remember { mutableStateOf<List<HelixFollowedChannel>?>(null) }
     LaunchedEffect(Unit) { follows = vm.followed() }
 
-    if (channels.isNotEmpty()) SettingsGroup(R.string.live_channels_in_list) {
-        channels.forEach { login ->
-            item {
+    val others = remember(follows, channels) {
+        val inList = channels.toHashSet()
+        follows?.filter { it.login !in inList }
+    }
+    SettingsLazyList {
+        if (channels.isNotEmpty()) group(R.string.live_channels_in_list) {
+            tiles("in-list", channels, key = { it }) { login ->
                 ChannelAlertSwitch(info[login]?.displayName ?: login, choices.wanted(login, inList = true), { vm.setLiveAlert(login, it) }) {
                     ChannelAvatar(info[login], vm.imageLoader, 40.dp)
                 }
             }
         }
-    }
-    SettingsGroup(R.string.live_channels_followed, scrollToNewTiles = false) {
-        val others = follows?.filter { it.login !in channels }
-        when {
-            others == null -> item {
-                ListItem(headlineContent = { Text(stringResource(R.string.live_channels_loading)) }, colors = transparentItem())
-            }
-            others.isEmpty() -> item {
-                ListItem(headlineContent = { Text(stringResource(R.string.live_channels_none)) }, colors = transparentItem())
-            }
-            else -> others.forEach { follow ->
-                item {
+        group(R.string.live_channels_followed) {
+            when {
+                others == null -> tile("loading") {
+                    ListItem(headlineContent = { Text(stringResource(R.string.live_channels_loading)) }, colors = transparentItem())
+                }
+                others.isEmpty() -> tile("none") {
+                    ListItem(headlineContent = { Text(stringResource(R.string.live_channels_none)) }, colors = transparentItem())
+                }
+                else -> tiles("followed", others, key = { it.login }) { follow ->
                     ChannelAlertSwitch(follow.displayName.ifEmpty { follow.login }, choices.wanted(follow.login, inList = false), {
                         vm.setLiveAlert(follow.login, it)
                     })

@@ -186,14 +186,15 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         // Not read-observed: the page is only needed here, and reading it would recompose the
         // whole screen on every swipe.
         val page = Snapshot.withoutReadObservation { pagerState.currentPage }
-        anchor.pages = anchor.pages.follow(anchor.keys, pageKeys, page, settings.carouselChannels)
-        movedTo = anchor.pages.pageAfter(anchor.keys, pageKeys, page).takeIf { it != page }
+        val previous = anchor.pages
+        anchor.pages = previous.follow(anchor.keys, pageKeys, page, settings.carouselChannels)
+        movedTo = anchor.pages.pageAfter(previous, anchor.keys, pageKeys, page).takeIf { it != page }
         anchor.keys = pageKeys
     }
     val pages = anchor.pages
     // The pager finds a moved channel by its key only when it is laid out. The effects below run
     // earlier and would open, and mark as read, whatever channel took the old page.
-    DisposableEffect(pageKeys) {
+    DisposableEffect(pageKeys, pages) {
         movedTo?.let(pagerState::requestScrollToPage)
         onDispose { }
     }
@@ -460,7 +461,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 onSeen = if (channel == active) { mark -> vm.onSeen(channel, mark) } else null,
                                 onMentionsSeen = if (channel == active) vm::onMentionsSeen else null,
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
-                                status = remember(channel) { vm.chatStatus(channel) }.collectAsStateWithLifecycle().value,
+                                status = vm.chatStatuses.shownFor(channel),
                                 unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
                                 // Only the page in front: a wrapping pager may show the channel twice.
                                 jumpTo = jump?.takeIf { it.channel == channel && channel == active }?.id,

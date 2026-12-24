@@ -69,6 +69,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,6 +102,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
@@ -115,6 +117,7 @@ import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.util.replaceContent
+import me.lesh.chatter.util.runCatchingCancellable
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -131,7 +134,6 @@ import java.util.Locale
 @Composable
 internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val live = rememberLiveLog()
     val device = rememberDevice(account, channels)
 
     val today = remember { LocalDate.now() }
@@ -143,7 +145,9 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
     val day = pickedDay?.let(LocalDate::ofEpochDay)
     var earlier by remember(day) { mutableStateOf<List<AppLog.Entry>?>(null) }
     if (day != null) LaunchedEffect(day) { earlier = withContext(Dispatchers.IO) { AppLog.day(day).asReversed() } }
-    val entries = if (day == null) remember(live, startOfToday) { live.filter { it.at >= startOfToday } } else earlier.orEmpty()
+    val live = rememberLiveLog(since = startOfToday, paused = day != null)
+    // Null until read.
+    val entries = if (day == null) live else earlier
 
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -160,7 +164,7 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
     val sharing = rememberLogSharing(app, device, snackbar)
     val levels = levelNames.mapNotNull { name -> AppLog.Level.entries.firstOrNull { it.name == name } }.toSet()
     // Oldest first, as a report and a file read.
-    val dayLog = { entries.asReversed() }
+    val dayLog = { entries.orEmpty().asReversed() }
 
     if (searching) {
         NavigationBackHandler(
@@ -168,13 +172,14 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
             onBackCompleted = { searching = false },
         )
     }
-    val shown = remember(entries, query, levels, tags, withNames) {
-        entries.filter { e ->
-            e.level in levels && (tags.isEmpty() || e.tag in tags) &&
-                (query.isBlank() || e.message(withNames).contains(query, ignoreCase = true) || e.tag.contains(query, ignoreCase = true))
-        }
+    val filter = LogFilter(query, levels, tags, withNames)
+    // An earlier day can have tens of thousands of lines, too many to search between two frames.
+    val view by produceState<LogView?>(null, entries, filter) {
+        value = entries?.let { withContext(Dispatchers.Default) { LogView(it, it.filter { line -> ensureActive(); filter.matches(line) }) } }
     }
-    val filtered = shown.size != entries.size
+    val all = view?.all.orEmpty()
+    val shown = view?.shown.orEmpty()
+    val filtered = shown.size != all.size
     val list = rememberLazyListState()
     val awayFromNewest by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
     LaunchedEffect(day) { list.scrollToItem(0) }
@@ -220,9 +225,9 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
                         Column {
                             Text(stringResource(R.string.debug_log))
                             val count = if (filtered) {
-                                pluralStringResource(R.plurals.debug_log_count_filtered, entries.size, shown.size, entries.size)
+                                pluralStringResource(R.plurals.debug_log_count_filtered, all.size, shown.size, all.size)
                             } else {
-                                pluralStringResource(R.plurals.debug_log_count, entries.size, entries.size)
+                                pluralStringResource(R.plurals.debug_log_count, all.size, all.size)
                             }
                             Text(
                                 count,
@@ -303,7 +308,7 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
             }
             AnimatedVisibility(filtersOpen || searching && filtered, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Filters(
-                    entries = entries,
+                    sources = view?.sources.orEmpty(),
                     levels = levels,
                     onLevels = { new -> levelNames = new.map { it.name } },
                     tags = tags,
@@ -321,10 +326,10 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
                 item(key = "device") {
                     DeviceCard(device, open = deviceOpen, onToggle = { deviceOpen = !deviceOpen })
                 }
-                if (shown.isEmpty() && (day == null || earlier != null)) {
+                if (shown.isEmpty() && view != null) {
                     item(key = "empty") {
                         Text(
-                            stringResource(if (entries.isEmpty()) R.string.debug_log_empty else R.string.debug_log_no_match),
+                            stringResource(if (all.isEmpty()) R.string.debug_log_empty else R.string.debug_log_no_match),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth().background(card, RoundedCornerShape(CORNER)).padding(16.dp),
                         )
@@ -430,14 +435,30 @@ private fun DeviceCard(device: List<Pair<String, String>>, open: Boolean, onTogg
     }
 }
 
-/** The whole log, newest first, read again a few times a second while lines arrive. */
+/** What the search and the filter chips leave of the log; no [tags] means every source. */
+internal data class LogFilter(val query: String, val levels: Set<AppLog.Level>, val tags: List<String>, val withNames: Boolean) {
+    fun matches(entry: AppLog.Entry): Boolean =
+        entry.level in levels && (tags.isEmpty() || entry.tag in tags) &&
+            (query.isBlank() || entry.message(withNames).contains(query, ignoreCase = true) || entry.tag.contains(query, ignoreCase = true))
+}
+
+/** A day's lines and those of them [shown], newest first, which change together so the counts always fit. */
+private class LogView(val all: List<AppLog.Entry>, val shown: List<AppLog.Entry>) {
+    /** Busiest first: that is where one usually wants to look, or what one wants to hide. */
+    val sources: List<Pair<String, Int>> = all.groupingBy { it.tag }.eachCount().toList().sortedByDescending { it.second }
+}
+
+/**
+ * The log from [since] on, newest first, read again a few times a second while lines arrive; null
+ * until first read. Reading waits for the log's own thread, so it does not happen on the main one.
+ */
 @Composable
-private fun rememberLiveLog(): List<AppLog.Entry> {
-    var entries by remember { mutableStateOf(AppLog.entries().asReversed()) }
-    LaunchedEffect(Unit) {
+private fun rememberLiveLog(since: Long, paused: Boolean): List<AppLog.Entry>? {
+    var entries by remember { mutableStateOf<List<AppLog.Entry>?>(null) }
+    if (!paused) LaunchedEffect(since) {
         // A busy chat writes many lines a second; a few redraws a second still read as live.
         AppLog.revision.collect {
-            entries = AppLog.entries().asReversed()
+            entries = withContext(Dispatchers.Default) { AppLog.entries().asReversed().filter { it.at >= since } }
             delay(REFRESH_MS)
         }
     }
@@ -472,16 +493,20 @@ private fun rememberLogSharing(app: DeviceInfo, device: List<Pair<String, String
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val clipLabel = stringResource(R.string.debug_log_clip_label)
-    val copy = { text: String -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, text))) } }
+    /** False if the clipboard would not take it. */
+    suspend fun copy(log: LogReport.NewestLines): Boolean =
+        runCatchingCancellable { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, log.text))) }
+            .onFailure { AppLog.w("Log", "The log could not be copied", it) }
+            .isSuccess
     // What the file picker was opened for; it hands back only where to write.
-    var saving by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf<(() -> String)?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        val text = saving ?: return@rememberLauncherForActivityResult
+        val log = saving ?: return@rememberLauncherForActivityResult
         saving = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.replaceContent(uri, text.toByteArray()) }.isSuccess
+                runCatching { context.contentResolver.replaceContent(uri, log().toByteArray()) }.isSuccess
             }
             if (saved) snackbar.showPill(resources.getString(R.string.debug_log_saved), PillTone.Success)
             else snackbar.showPill(resources.getString(R.string.debug_log_save_failed), PillTone.Error)
@@ -490,25 +515,32 @@ private fun rememberLogSharing(app: DeviceInfo, device: List<Pair<String, String
     return LogSharing(
         report = { entries, full, fileName ->
             scope.launch {
-                var logs = LogReport.forIssue(device, entries, full)
+                var issue = withContext(Dispatchers.Default) { LogReport.forIssue(device, entries, full) }
                 // A link holds only the newest lines, and an issue takes at most 65,536 characters,
                 // so the whole log goes along as a file to attach. The clipboard is the fallback.
-                if (!logs.whole) {
-                    val savedAs = saveToDownloads(context, fileName, LogReport.text(device, entries, full))
+                if (!issue.whole) {
+                    val whole = withContext(Dispatchers.Default) { LogReport.text(device, entries, full) }
+                    val savedAs = saveToDownloads(context, fileName, whole)
                     if (savedAs != null) {
-                        logs = LogReport.forIssue(device, entries, full, savedAs)
+                        issue = withContext(Dispatchers.Default) { LogReport.forIssue(device, entries, full, savedAs) }
                         toast(context, R.string.debug_log_report_attach)
                     } else {
-                        copy(LogReport.text(device, entries, full))
-                        toast(context, R.string.debug_log_report_clipboard)
+                        val copied = copy(withContext(Dispatchers.Default) { LogReport.forClipboard(device, entries, full) })
+                        toast(context, if (copied) R.string.debug_log_report_clipboard else R.string.debug_log_copy_failed)
                     }
                 }
-                context.openLink(bugReportUrl(app, logs.text))
+                context.openLink(bugReportUrl(app, issue.text))
             }
         },
-        copy = { entries, full -> copy(LogReport.text(device, entries, full)) },
+        copy = { entries, full ->
+            scope.launch {
+                val log = withContext(Dispatchers.Default) { LogReport.forClipboard(device, entries, full) }
+                if (!copy(log)) snackbar.showPill(resources.getString(R.string.debug_log_copy_failed), PillTone.Error)
+                else if (!log.whole) snackbar.showPill(resources.getString(R.string.debug_log_copied_newest), PillTone.Info)
+            }
+        },
         save = { entries, full, fileName ->
-            saving = LogReport.text(device, entries, full)
+            saving = { LogReport.text(device, entries, full) }
             save.launch(fileName)
         },
     )
@@ -550,14 +582,13 @@ private fun SearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> U
 /** Levels in one row, the sources that wrote something in a second. */
 @Composable
 private fun Filters(
-    entries: List<AppLog.Entry>,
+    /** With how many lines each wrote. */
+    sources: List<Pair<String, Int>>,
     levels: Set<AppLog.Level>,
     onLevels: (Set<AppLog.Level>) -> Unit,
     tags: List<String>,
     onTags: (List<String>) -> Unit,
 ) {
-    // Busiest first: that is where one usually wants to look, or what one wants to hide.
-    val sources = remember(entries) { entries.groupingBy { it.tag }.eachCount().entries.sortedByDescending { it.value } }
     val row = PaddingValues(horizontal = 12.dp)
     Column(verticalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.padding(bottom = 4.dp)) {
         LazyRow(contentPadding = row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -570,7 +601,7 @@ private fun Filters(
             }
         }
         LazyRow(contentPadding = row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(sources, key = { it.key }) { (tag, count) ->
+            items(sources, key = { it.first }) { (tag, count) ->
                 FilterChip(
                     selected = tag in tags,
                     onClick = { onTags(if (tag in tags) tags - tag else tags + tag) },

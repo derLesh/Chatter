@@ -1,32 +1,35 @@
 package me.lesh.chatter.channels
 
-import me.lesh.chatter.debug.AppLog
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
 import me.lesh.chatter.util.runCatchingCancellable
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.Serializable
 import java.util.UUID
 
 @Serializable
@@ -108,14 +111,16 @@ class ChannelRepository(
 
     /**
      * The channels in order with their name and picture. Shortcuts and notification channels are
-     * built from this, so they only update when something visible changed.
+     * built from this, so they only update when something visible changed. Nothing comes before
+     * [savedChannels] is read: an empty list deletes every channel's shortcut and notification
+     * channel, along with what the user set on them in Android.
      */
-    val identities: StateFlow<List<ChannelIdentity>> = combine(channels, info) { list, info ->
+    val identities: Flow<List<ChannelIdentity>> = combine(savedChannels.filterNotNull(), info) { list, info ->
         list.map { login ->
             val i = info[login]
             ChannelIdentity(login, i?.displayName ?: login, i?.avatarUrl)
         }
-    }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptyList())
+    }.distinctUntilChanged().shareIn(scope, SharingStarted.Eagerly, replay = 1)
 
     /** The channel last read, stored so the chat screen can return to it after process death. */
     val lastChannel: StateFlow<String?> = store.data
@@ -272,7 +277,7 @@ class ChannelRepository(
             val chosen = group.copy(channels = list.filter { it in channels && !ChannelGroup.isKey(it) })
             val groups = decodeGroups(p[GROUPS]) ?: return@edit
             p[GROUPS] = AppJson.encodeToString(
-                if (groups.any { it.id == id }) groups.map { if (it.id == id) chosen else it } else groups + chosen
+                if (groups.any { it.id == id }) groups.map { if (it.id == id) chosen else it } else groups + chosen,
             )
             if (group.key !in list) p[CHANNELS] = (list + group.key).joinToString(",")
         }

@@ -1,14 +1,10 @@
 package me.lesh.chatter.emotes
 
 import android.os.SystemClock
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.badges.NamePaint
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.SevenTvActiveEmote
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -22,12 +18,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import me.lesh.chatter.badges.NamePaint
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.NetworkSwitch
+import me.lesh.chatter.net.SevenTvActiveEmote
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -140,6 +140,13 @@ class SevenTvEventClient(
     /** Retrying without a network cannot succeed; see [setNetwork]. */
     private var networkUp = true
 
+    /** Android's handle of the default network, null while there is none or it is not known. */
+    private var network: Long? = null
+
+    /** The network [socket] was opened on, or a retry after it failed; null if it was not known then. */
+    private var socketNetwork: Long? = null
+    private val networkSwitch = NetworkSwitch(TAG, lock, scope, clock, ::onOtherNetwork, ::openAnew)
+
     private class Pending(val source: WebSocket, val event: SevenTvEvent)
     private val events = Channel<Pending>(512)
 
@@ -166,6 +173,7 @@ class SevenTvEventClient(
 
     fun stop() = synchronized(lock) {
         wanted = false
+        networkSwitch.cancel()
         closeSocket()
     }
 
@@ -186,23 +194,42 @@ class SevenTvEventClient(
     }
 
     /**
-     * Network changes, as the chat connection gets them. Losing it stops retries; when it comes
-     * back the connection starts over, since a socket from the old network is likely dead.
+     * Network changes, as the chat connection gets them: the default [network] by Android's handle,
+     * or null when there is none. Losing it stops retries; when it comes back or another one takes
+     * over the connection starts over, since a socket from the old network is likely dead.
      */
-    fun setNetwork(up: Boolean) = synchronized(lock) {
+    fun setNetwork(network: Long?) = synchronized(lock) {
+        val up = network != null
         val cameBack = up && !networkUp
         networkUp = up
+        this.network = network
+        if (socketNetwork == null) socketNetwork = network
         if (!wanted) return@synchronized
-        if (!up) {
-            reconnectJob?.cancel()
-            val ws = socket
-            discardConnection()
-            ws?.cancel()
-        } else if (cameBack) {
-            attempt = 0
-            reconnectJob?.cancel()
-            if (subscriptions.isNotEmpty()) open()
+        when {
+            !up -> {
+                networkSwitch.cancel()
+                cancelSocket()
+            }
+            cameBack -> openAnew()
+            onOtherNetwork() -> networkSwitch.follow()
         }
+    }
+
+    /** Whether the socket, or the retry waiting to open one after a failure, belongs to another network. */
+    private fun onOtherNetwork() = (socket != null || reconnectJob?.isActive == true) && network != socketNetwork
+
+    private fun openAnew() {
+        attempt = 0
+        cancelSocket()
+        if (wanted && subscriptions.isNotEmpty()) open()
+    }
+
+    /** Ends it at once; its network is gone, so a close would only wait for an answer. */
+    private fun cancelSocket() {
+        reconnectJob?.cancel()
+        val ws = socket
+        discardConnection()
+        ws?.cancel()
     }
 
     /**
@@ -258,6 +285,7 @@ class SevenTvEventClient(
         lastActivity = clock()
         val ws = sockets.newWebSocket(Request.Builder().url("wss://events.7tv.io/v3").build(), Listener())
         socket = ws
+        socketNetwork = network
         startWatchdog(ws)
         waitForConfirmation(ws)
     }
@@ -338,7 +366,8 @@ class SevenTvEventClient(
             }
             val msg = runCatching { AppJson.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
             when ((msg["op"] as? JsonPrimitive)?.intOrNull) {
-                1 -> synchronized(lock) { // hello: (re)send all subscriptions
+                1 -> synchronized(lock) {
+                    // hello: (re)send all subscriptions
                     if (socket !== webSocket) return
                     heartbeatMs = heartbeatInterval(msg)
                     connectedAt = clock()
@@ -498,7 +527,8 @@ class SevenTvEventClient(
                         ?: return null
                     val newSet = setChange["value"]?.let { it as? JsonObject }
                     SevenTvEvent.ActiveSetChanged(
-                        id, actor,
+                        id,
+                        actor,
                         newSetId = newSet?.get("id")?.jsonPrimitive?.contentOrNull,
                         newSetName = newSet?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
                     )

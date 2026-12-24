@@ -1,0 +1,1 @@
+patch: Send very large photos in formats such as HEIC without Chatter closing

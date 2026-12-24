@@ -1,8 +1,8 @@
 package me.lesh.chatter.ui.settings
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,15 +45,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import me.lesh.chatter.R
 import kotlinx.coroutines.launch
+import me.lesh.chatter.R
 
 /**
  * A choice on one row: label, current value, and the options in a sheet. Radio buttons cost a row
@@ -214,40 +213,56 @@ internal fun KeywordsPage(
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
 
+    SettingsLazyList {
+        group {
+            if (words.isEmpty()) tile("none") { NoKeywordsItem(emptyText, hint) }
+            tiles("word", words, key = { it }) { word -> KeywordItem(word) { onRemove(word) } }
+            tile("add") { AddItem(addTitle) { adding = true } }
+        }
+    }
+    if (adding) KeywordSheet(title = addTitle, hint = hint, onAdd = onAdd, onDismiss = { adding = false })
+}
+
+/** [KeywordsPage] as one group among others, for the onboarding, where the list only starts. */
+@Composable
+internal fun KeywordsGroup(
+    words: List<String>,
+    emptyText: Int,
+    hint: Int,
+    addTitle: Int,
+    onAdd: (String) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    var adding by rememberSaveable { mutableStateOf(false) }
+
     SettingsGroup {
-        if (words.isEmpty()) {
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(emptyText)) },
-                    supportingContent = { Text(stringResource(hint)) },
-                    colors = transparentItem(),
-                )
-            }
-        }
-        words.forEach { word ->
-            item {
-                ListItem(
-                    headlineContent = { Text(word) },
-                    trailingContent = {
-                        IconButton(onClick = { onRemove(word) }) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.keyword_remove, word))
-                        }
-                    },
-                    colors = transparentItem(),
-                )
-            }
-        }
+        if (words.isEmpty()) item { NoKeywordsItem(emptyText, hint) }
+        words.forEach { word -> item { KeywordItem(word) { onRemove(word) } } }
         item { AddItem(addTitle) { adding = true } }
     }
+    if (adding) KeywordSheet(title = addTitle, hint = hint, onAdd = onAdd, onDismiss = { adding = false })
+}
 
-    if (adding) {
-        KeywordSheet(
-            title = addTitle,
-            hint = hint,
-            onAdd = onAdd,
-            onDismiss = { adding = false },
-        )
-    }
+@Composable
+private fun NoKeywordsItem(emptyText: Int, hint: Int) {
+    ListItem(
+        headlineContent = { Text(stringResource(emptyText)) },
+        supportingContent = { Text(stringResource(hint)) },
+        colors = transparentItem(),
+    )
+}
+
+@Composable
+private fun KeywordItem(word: String, onRemove: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(word) },
+        trailingContent = {
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.keyword_remove, word))
+            }
+        },
+        colors = transparentItem(),
+    )
 }
 
 /**

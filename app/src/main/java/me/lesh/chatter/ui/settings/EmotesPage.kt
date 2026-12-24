@@ -30,12 +30,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.emotes.EmoteProvider
+import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.emotes.label
 import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.Settings
@@ -352,39 +354,41 @@ private class BadgeKindRow(
 @Composable
 internal fun HiddenEmotesPage(vm: HiddenListsViewModel) {
     val hidden by vm.hiddenEmotes.collectAsStateWithLifecycle()
-    SettingsGroup {
-        if (hidden.isEmpty()) {
-            item {
+    val byName = remember(hidden) { hidden.list.sortedBy { it.name.lowercase() } }
+    SettingsLazyList {
+        group {
+            if (byName.isEmpty()) tile("none") {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_hidden_emotes_none)) },
                     supportingContent = { Text(stringResource(R.string.settings_hidden_emotes_hint)) },
                     colors = transparentItem(),
                 )
             }
-        }
-        hidden.list.sortedBy { it.name.lowercase() }.forEach { emote ->
-            item {
-                ListItem(
-                    headlineContent = { Text(emote.name) },
-                    supportingContent = {
-                        val where = emote.channel?.let { stringResource(R.string.emote_hide_in_channel, it) }
-                            ?: stringResource(R.string.emote_hide_everywhere)
-                        Text("${emote.provider.label} · $where")
-                    },
-                    leadingContent = {
-                        AsyncImage(model = emote.url, contentDescription = null, imageLoader = vm.imageLoader, modifier = Modifier.size(32.dp))
-                    },
-                    trailingContent = {
-                        val label = stringResource(R.string.settings_hidden_emotes_show, emote.name)
-                        OutlinedButton(onClick = { vm.showEmote(emote) }, modifier = Modifier.semantics { contentDescription = label }) {
-                            Text(stringResource(R.string.settings_hidden_emotes_show_short))
-                        }
-                    },
-                    colors = transparentItem(),
-                )
-            }
+            tiles("emote", byName, key = { "${it.key}:${it.channel}" }) { emote -> HiddenEmoteItem(emote, vm.imageLoader) { vm.showEmote(emote) } }
         }
     }
+}
+
+@Composable
+private fun HiddenEmoteItem(emote: HiddenEmote, imageLoader: ImageLoader, onShow: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(emote.name) },
+        supportingContent = {
+            val where = emote.channel?.let { stringResource(R.string.emote_hide_in_channel, it) }
+                ?: stringResource(R.string.emote_hide_everywhere)
+            Text("${emote.provider.label} · $where")
+        },
+        leadingContent = {
+            AsyncImage(model = emote.url, contentDescription = null, imageLoader = imageLoader, modifier = Modifier.size(32.dp))
+        },
+        trailingContent = {
+            val label = stringResource(R.string.settings_hidden_emotes_show, emote.name)
+            OutlinedButton(onClick = onShow, modifier = Modifier.semantics { contentDescription = label }) {
+                Text(stringResource(R.string.settings_hidden_emotes_show_short))
+            }
+        },
+        colors = transparentItem(),
+    )
 }
 
 /**

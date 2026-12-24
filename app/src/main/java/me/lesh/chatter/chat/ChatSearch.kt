@@ -1,7 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.badges.BadgeProvider
-
 /**
  * A search of the messages loaded in a chat, read from what the user typed: words the message must
  * all contain, and filters written as Chatterino has them, `key:value`. A filter may name several
@@ -86,6 +84,10 @@ data class ChatSearch(val words: List<String>, val conditions: List<SearchCondit
 /** A [filter], or with [negated] its opposite. */
 data class SearchCondition(val filter: SearchFilter, val negated: Boolean = false)
 
+/**
+ * Filters read only what every message has, never its [MessageBody]: a search looks at every message
+ * loaded, and building them all for drawing would take seconds.
+ */
 sealed interface SearchFilter {
     fun matches(item: ChatItem, nicknames: Map<String, String>): Boolean
 
@@ -102,7 +104,7 @@ sealed interface SearchFilter {
     /** Twitch badge set ids, as in the `badges` tag. */
     data class WithBadge(val sets: Set<String>) : SearchFilter {
         override fun matches(item: ChatItem, nicknames: Map<String, String>): Boolean =
-            item.badges.any { it.provider == BadgeProvider.Twitch && it.set in sets }
+            item.badgesTag?.splitToSequence(',')?.any { it.substringBefore('/') in sets } == true
     }
 
     data class Flagged(val flags: Set<SearchFlag>) : SearchFilter {
@@ -113,7 +115,7 @@ sealed interface SearchFilter {
 /** What `has:` and `is:` ask of a message; [key] and [value] are how they are written. */
 enum class SearchFlag(val key: String, val value: String) {
     Link("has", "link") {
-        override fun matches(item: ChatItem) = item.segments.any { it is Segment.Link }
+        override fun matches(item: ChatItem) = MessageBuilder.hasLink(item.text)
     },
     Mention("is", "mention") {
         override fun matches(item: ChatItem) = item.isMention
@@ -137,11 +139,19 @@ data class SearchHit(val page: String, val item: ChatItem)
  * Each message is found once: one on several pages, as a channel's own and its combined chat, on
  * the first; a whisper, which every channel holds a copy of, once; and a Shared Chat message, which
  * each channel of the session gets under its own id, as the copy written in the channel itself.
+ *
+ * [stillWanted] runs before each chat and may throw to end a search nobody waits for anymore.
  */
-fun searchChat(lists: List<Pair<String, List<ChatItem>>>, search: ChatSearch, nicknames: Map<String, String>): List<SearchHit> {
+fun searchChat(
+    lists: List<Pair<String, List<ChatItem>>>,
+    search: ChatSearch,
+    nicknames: Map<String, String>,
+    stillWanted: () -> Unit = {},
+): List<SearchHit> {
     if (search.isEmpty) return emptyList()
     val hits = LinkedHashMap<String, SearchHit>()
     for ((page, items) in lists) {
+        stillWanted()
         for (item in items) {
             if (!search.matches(item, nicknames)) continue
             val key = when {

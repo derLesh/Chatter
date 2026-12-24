@@ -92,7 +92,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /** What the picker offers: an emote with its image, or an emoji drawn by the system font. */
-private sealed interface PickerItem {
+internal sealed interface PickerItem {
     val key: String
 
     class EmoteItem(val emote: Emote) : PickerItem {
@@ -105,7 +105,7 @@ private sealed interface PickerItem {
 }
 
 /** What a section is called. [Channel], [Twitch] and [EmojiGroupTitle] also give the side column its picture. */
-private sealed interface SectionTitle {
+internal sealed interface SectionTitle {
     class Text(val res: Int) : SectionTitle
     class Channel(val owner: EmoteOwner) : SectionTitle
     data object Twitch : SectionTitle
@@ -113,13 +113,13 @@ private sealed interface SectionTitle {
 }
 
 /** A run of the grid, under a [title] if it has one. */
-private class PickerSection(val key: String, val title: SectionTitle?, val items: List<PickerItem>)
+internal class PickerSection(val key: String, val title: SectionTitle?, val items: List<PickerItem>)
 
 /**
  * [reloadable]: its emotes come from lists that can be loaded again; emoji do not.
  * [sideColumn]: a column on the left jumps to each section.
  */
-private class PickerTab(
+internal class PickerTab(
     val title: Int,
     val sections: List<PickerSection>,
     val reloadable: Boolean = true,
@@ -159,7 +159,8 @@ fun EmotePicker(
     modifier: Modifier = Modifier,
     settled: () -> Boolean = { true },
 ) {
-    val tabs = remember(emotes, owners, emoji, recent) { pickerTabs(emotes, owners, emoji, recent) }
+    val lists = remember(emotes, owners, emoji) { PickerLists.of(emotes, owners, emoji) }
+    val tabs = remember(lists, recent) { lists.tabs(recent) }
     val pager = rememberPagerState(initialPage = if (recent.isEmpty()) 1 else 0) { tabs.size }
     var reloading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -222,43 +223,22 @@ fun EmotePicker(
 }
 
 /**
- * The tabs last built and what they were built from: the picker opens anew each time, and sorting
- * a channel's emotes again would take frames from its slide.
+ * The picker's tabs. Every pick changes the recent ones, so only their tab is made anew then: the
+ * others stay the same objects, and their pages have nothing to draw again.
  */
-private var builtTabs: Pair<List<Any>, List<PickerTab>>? = null
+internal class PickerLists private constructor(
+    private val emotes: List<Emote>,
+    private val owners: Map<String, EmoteOwner>,
+    private val emoji: List<Emoji>,
+) {
+    private val byName = emotes.associateBy { it.name }
+    private val emojiByValue = emoji.associateBy { it.value }
 
-private fun pickerTabs(
-    emotes: List<Emote>,
-    owners: Map<String, EmoteOwner>,
-    emoji: List<Emoji>,
-    recent: List<String>,
-): List<PickerTab> {
-    val from = listOf(emotes, owners, emoji, recent)
-    builtTabs?.let { (builtFrom, tabs) -> if (builtFrom == from) return tabs }
-    return buildTabs(emotes, owners, emoji, recent).also { builtTabs = from to it }
-}
-
-private fun buildTabs(
-    emotes: List<Emote>,
-    owners: Map<String, EmoteOwner>,
-    emoji: List<Emoji>,
-    recent: List<String>,
-): List<PickerTab> {
-    val byName = emotes.associateBy { it.name }
-    val emojiByValue = emoji.associateBy { it.value }
-    val sorted = compareByDescending<Emote> { it.isChannel }.thenBy { it.name.lowercase() }
-    fun provider(p: EmoteProvider) = emotes.filter { it.provider == p }.sortedWith(sorted).map { PickerItem.EmoteItem(it) }
-    return listOf(
-        PickerTab.plain(
-            R.string.emotes_recent,
-            recent.mapNotNull { name ->
-                byName[name]?.let { PickerItem.EmoteItem(it) } ?: emojiByValue[name]?.let { PickerItem.EmojiItem(it) }
-            },
-        ),
+    private val providers = listOf(
         twitchTab(emotes.filter { it.provider == EmoteProvider.Twitch }, owners),
-        PickerTab.plain(R.string.emotes_7tv, provider(EmoteProvider.SevenTv)),
-        PickerTab.plain(R.string.emotes_bttv, provider(EmoteProvider.Bttv)),
-        PickerTab.plain(R.string.emotes_ffz, provider(EmoteProvider.Ffz)),
+        PickerTab.plain(R.string.emotes_7tv, of(EmoteProvider.SevenTv)),
+        PickerTab.plain(R.string.emotes_bttv, of(EmoteProvider.Bttv)),
+        PickerTab.plain(R.string.emotes_ffz, of(EmoteProvider.Ffz)),
         PickerTab(
             R.string.emoji,
             emoji.groupBy { it.group }.map { (group, list) ->
@@ -268,6 +248,30 @@ private fun buildTabs(
             sideColumn = true,
         ),
     )
+
+    private fun of(provider: EmoteProvider) = emotes.filter { it.provider == provider }.sortedWith(CHANNEL_FIRST).map { PickerItem.EmoteItem(it) }
+
+    /** [recent] are the names or emoji last picked, newest first. */
+    fun tabs(recent: List<String>): List<PickerTab> {
+        val items = recent.mapNotNull { name ->
+            byName[name]?.let { PickerItem.EmoteItem(it) } ?: emojiByValue[name]?.let { PickerItem.EmojiItem(it) }
+        }
+        return listOf(PickerTab.plain(R.string.emotes_recent, items)) + providers
+    }
+
+    companion object {
+        private val CHANNEL_FIRST = compareByDescending<Emote> { it.isChannel }.thenBy { it.name.lowercase() }
+
+        /**
+         * Those built last: the picker opens anew each time, and sorting a channel's emotes again
+         * would take frames from its slide.
+         */
+        private var last: PickerLists? = null
+
+        fun of(emotes: List<Emote>, owners: Map<String, EmoteOwner>, emoji: List<Emoji>): PickerLists =
+            last?.takeIf { it.emotes == emotes && it.owners == owners && it.emoji == emoji }
+                ?: PickerLists(emotes, owners, emoji).also { last = it }
+    }
 }
 
 /**
