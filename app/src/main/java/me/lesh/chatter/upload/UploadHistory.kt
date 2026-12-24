@@ -70,12 +70,12 @@ class UploadHistory(
         }
     }
 
-    /** The small picture shown for [upload]; missing if it could not be made. */
-    fun preview(upload: RecentUpload): File {
-        val preview = newPreview(upload.id)
-        if (preview.exists()) return preview
-        return olderPreview(upload.id).takeIf { it.exists() } ?: preview
-    }
+    /** Ids of the uploads whose preview an older version made, noted at the start so [preview] need not look on the disk. */
+    @Volatile private var withOlderPreview: Set<String> = emptySet()
+
+    /** The small picture shown for [upload]; missing if it could not be made. Called while drawing the list. */
+    fun preview(upload: RecentUpload): File =
+        if (upload.id in withOlderPreview) olderPreview(upload.id) else newPreview(upload.id)
 
     private fun newPreview(id: String) = File(dir, "$id.$PREVIEW_TYPE")
 
@@ -85,6 +85,7 @@ class UploadHistory(
     private fun deletePreview(id: String) {
         newPreview(id).delete()
         olderPreview(id).delete()
+        withOlderPreview -= id
     }
 
     /** Keeps [uploaded], with a preview of [picture], and lets the oldest go past [keep]. */
@@ -156,7 +157,8 @@ class UploadHistory(
         loaded = true
         val read = runCatching { AppJson.decodeFromString<List<RecentUpload>>(file.read()) }.getOrNull()
         // Only for a list that could be read: without one, every preview would look left behind.
-        read?.let(::deletePreviewsWithoutUpload)
+        // Before the uploads are shown, which asks for their previews.
+        read?.let(::sortPreviews)
         val stored = read.orEmpty().map(::movedFromKappaLol)
         val inClear = stored.count { !it.isSealed }
         _uploads.value = stored.map(::sealed)
@@ -168,10 +170,16 @@ class UploadHistory(
         }
     }
 
-    /** Left when the app ended between writing or deleting a preview and saving the list. */
-    private fun deletePreviewsWithoutUpload(uploads: List<RecentUpload>) {
+    /**
+     * Fills [withOlderPreview] and deletes the previews without an upload, left when the app ended
+     * between writing or deleting a preview and saving the list.
+     */
+    private fun sortPreviews(uploads: List<RecentUpload>) {
         val ids = uploads.mapTo(HashSet()) { it.id }
-        dir.listFiles { f -> f.isPreview && f.nameWithoutExtension !in ids }?.forEach { it.delete() }
+        val (kept, leftBehind) = dir.listFiles { f -> f.isPreview }.orEmpty().partition { it.nameWithoutExtension in ids }
+        leftBehind.forEach { it.delete() }
+        val (older, newer) = kept.partition { it.extension == OLDER_PREVIEW_TYPE }
+        withOlderPreview = older.map { it.nameWithoutExtension }.toSet() - newer.map { it.nameWithoutExtension }.toSet()
     }
 
     private fun save(uploads: List<RecentUpload>) {

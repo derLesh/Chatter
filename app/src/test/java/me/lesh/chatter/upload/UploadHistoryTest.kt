@@ -296,6 +296,17 @@ class UploadHistoryTest {
     }
 
     @Test
+    fun thePreviewsAreKnownFromTheStartWithoutLookingOnTheDisk() = runTest {
+        val dir = folder.newFolder()
+        olderList(dir, "1", "2")
+        File(dir, "2.webp").writeText("newer preview")
+        val history = history(dir, this)
+        testScheduler.advanceUntilIdle()
+        dir.listFiles()!!.forEach { it.delete() }
+        assertEquals(listOf("1.jpg", "2.webp"), history.uploads.value.map { history.preview(it).name })
+    }
+
+    @Test
     fun keepingFewerDeletesPreviewsOfAnOlderVersionToo() = runTest {
         val dir = folder.newFolder()
         olderList(dir, "1", "2")
