@@ -4,6 +4,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -21,7 +22,6 @@ import me.lesh.chatter.channels.LiveAlertChoices
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.LiveStreamsApi
-import me.lesh.chatter.settings.Settings
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -33,7 +33,8 @@ class LiveAlerts(
     private val helix: LiveStreamsApi,
     private val auth: AuthRepository,
     private val channels: ChannelRepository,
-    private val settings: StateFlow<Settings>,
+    /** Whether live notifications are on, from the first value on as the user set it. */
+    private val alertsOn: Flow<Boolean>,
     private val visible: StateFlow<Boolean>,
     private val notify: suspend (HelixStream) -> Unit,
     private val scope: CoroutineScope,
@@ -59,10 +60,9 @@ class LiveAlerts(
     private var lastLook: Long? = null
 
     fun start() {
-        val wanted = settings.map { it.liveNotifications }.distinctUntilChanged()
         // Not before the login is read, which would count as a look that found nothing.
         val account = auth.state.filter { it != AuthState.Loading }.map { (it as? AuthState.LoggedIn)?.account?.userId }
-        val looks = combine(account, wanted, visible, ::Triple).distinctUntilChanged()
+        val looks = combine(account, alertsOn, visible, ::Triple).distinctUntilChanged()
         scope.launch {
             // An empty list from before it is read would make every live channel go live a moment later.
             channels.savedChannels.filterNotNull().first()

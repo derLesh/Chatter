@@ -48,6 +48,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -114,8 +116,13 @@ class ChatRepositoryTest {
                 }
                 ffzRoomId != null -> """{"room":{"vip_badge":{"2":"${ffzVipBadge(ffzRoomId)}"}},"sets":{}}"""
                 url.encodedPath == "/helix/chat/badges/global" -> GLOBAL_VIP_BADGE
+                url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(OTHER_TOKEN) ->
+                    """{"login":"other","user_id":"10","scopes":[]}"""
                 url.encodedPath == "/oauth2/validate" ->
                     """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters"]}"""
+                url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
+                url.encodedPath == "/helix/channels/followed" ->
+                    if (url.queryParameter("user_id") == "9") """{"data":[{}]}""" else """{"data":[]}"""
                 else -> ""
             }
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("")
@@ -574,7 +581,31 @@ class ChatRepositoryTest {
         assertEquals(listOf(FORSEN_ID, XQC_ID), followerRequests.sorted())
     }
 
+    /** The first account follows forsen, the other one does not. */
+    @Test
+    fun aSwitchWhileTheEmotesStillLoadKeepsThePreviousAccountsFollowerEmotesAway() {
+        requests.hold = forsenEmotes
+        runBlocking { auth.addToken("token").getOrThrow() }
+        chat.resync()
+        connect { settle() }
+        assertNotNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+        // Waits for the emotes of forsen, which BTTV holds up.
+        chat.resync()
+        settle()
+
+        runBlocking { auth.addToken(OTHER_TOKEN).getOrThrow() }
+        emotes.clearAccountEmotes()
+        requests.answer(forsenEmotes)
+        settle()
+        assertNull("before the other account's turn", emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+        chat.resync()
+        settle()
+        assertNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+    }
+
     private companion object {
+        const val OTHER_TOKEN = "other"
+
         const val FORSEN_ID = "22484632"
         const val XQC_ID = "71092938"
 

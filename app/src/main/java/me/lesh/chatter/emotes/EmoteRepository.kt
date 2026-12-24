@@ -78,9 +78,10 @@ class EmoteRepository(
 
     /**
      * Goes up whenever another account may take over, so follower emotes still on their way for the
-     * previous one are dropped. Guarded by [channelLock].
+     * previous one are dropped. Written under [channelLock].
      */
-    private var followerAccount = 0
+    @Volatile var accountChanges = 0
+        private set
 
     /** Names and avatars of the channels the Twitch emotes belong to, by id; see [loadOwners]. */
     @Volatile private var ownerProfiles: Map<String, EmoteOwner> = emptyMap()
@@ -376,7 +377,7 @@ class EmoteRepository(
         expectedLifetime: Any?,
         sevenTvState: SevenTvSetState? = null,
     ) {
-        val account = synchronized(channelLock) { followerAccount }
+        val account = accountChanges
         if (expectedLifetime == null) restoreChannel(channelId)
         val asked = wanted.thatAreOn()
         var sevenTvLoad: SevenTvLoad? = null
@@ -397,7 +398,7 @@ class EmoteRepository(
     private suspend fun loadChannelFrom(
         channelId: String,
         userId: String?,
-        /** [followerAccount] when the load began. */
+        /** [accountChanges] when the load began. */
         account: Int,
         asked: Set<EmoteProvider>,
         lifetime: Any,
@@ -534,28 +535,34 @@ class EmoteRepository(
         loadChannel(channelId, null, setOf(EmoteProvider.SevenTv), expectedLifetime = lifetime, sevenTvState = state)
     }
 
-    /** The follower emotes [userId] may use in an open channel, asked for alone after an account switch. */
-    suspend fun loadFollowerEmotes(channelId: String, userId: String) {
-        val (lifetime, account) = synchronized(channelLock) { channelLifetimes[channelId] to followerAccount }
-        if (lifetime == null) return
-        loadFollowerEmotes(channelId, userId, account, lifetime)
-        _version.update { it + 1 }
+    /**
+     * The follower emotes [userId] may use in an open channel, asked for alone after an account
+     * switch. [account] is [accountChanges] from before [userId] was read, so nothing is loaded for
+     * an account that was left since.
+     */
+    suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int) {
+        val lifetime = synchronized(channelLock) { channelLifetimes[channelId] } ?: return
+        if (loadFollowerEmotes(channelId, userId, account, lifetime)) _version.update { it + 1 }
     }
 
-    private suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int, lifetime: Any) {
-        val emotes = safe("Twitch channel emotes") { helix.channelEmotes(channelId) }?.filter { it.emoteType == "follower" } ?: return
+    /** Returns whether the channel's follower emotes changed. */
+    private suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int, lifetime: Any): Boolean {
+        if (accountChanges != account) return false
+        val emotes = safe("Twitch channel emotes") { helix.channelEmotes(channelId) }?.filter { it.emoteType == "follower" } ?: return false
         // The broadcaster can always use their own emotes. Without an answer what is there stays.
         val usable = emotes.isNotEmpty() &&
-            (userId == channelId || safe("follow status") { helix.isFollowing(userId, channelId) } ?: return)
-        synchronized(channelLock) {
-            if (channelLifetimes[channelId] !== lifetime || followerAccount != account) return
+            (userId == channelId || safe("follow status") { helix.isFollowing(userId, channelId) } ?: return false)
+        val changed = synchronized(channelLock) {
+            if (channelLifetimes[channelId] !== lifetime || accountChanges != account) return false
             if (usable) {
-                channelTwitch[channelId] = emotes.associate { it.name to Emote(it.name, it.id, twitchEmoteUrl(it.id), EmoteProvider.Twitch, isChannel = true, ownerId = channelId) }
+                val now = emotes.associate { it.name to Emote(it.name, it.id, twitchEmoteUrl(it.id), EmoteProvider.Twitch, isChannel = true, ownerId = channelId) }
+                channelTwitch.put(channelId, now) != now
             } else {
-                channelTwitch.remove(channelId)
+                channelTwitch.remove(channelId) != null
             }
         }
         if (usable) loadOwners(setOf(channelId))
+        return changed
     }
 
     /** EventAPI subscriptions: set changes and set switches of every channel. */
@@ -657,7 +664,7 @@ class EmoteRepository(
      * own, for when it comes back.
      */
     fun clearAccountEmotes() = synchronized(channelLock) {
-        followerAccount++
+        accountChanges++
         channelTwitch.clear()
         synchronized(twitchFileLock) {
             twitchUserForgotten++

@@ -2,6 +2,8 @@ package me.lesh.chatter.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -14,6 +16,7 @@ import kotlinx.coroutines.launch
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelIdentity
+import me.lesh.chatter.debug.AppLog
 
 /** In a launch intent: open the inbox on this tab instead of a channel. */
 const val EXTRA_INBOX_TAB = "inbox_tab"
@@ -135,6 +138,24 @@ fun whisperShortcut(context: Context, id: String, name: String, login: String, p
                 .putExtra(EXTRA_WHISPER_LOGIN, login),
         )
         .build()
+
+/**
+ * Makes the shortcuts Android has, also those pinned or kept for a conversation, open the app
+ * through the launcher icon's alias of now. Their names and pictures stay.
+ */
+fun moveShortcutsToLauncherIcon(context: Context) {
+    val alias = appLaunchIntent(context, channel = null).component ?: return
+    val all = ShortcutManager.FLAG_MATCH_DYNAMIC or ShortcutManager.FLAG_MATCH_CACHED or ShortcutManager.FLAG_MATCH_PINNED
+    runCatching {
+        val manager = context.getSystemService(ShortcutManager::class.java)
+        val moved = manager.getShortcuts(all).mapNotNull { shortcut ->
+            val intent = shortcut.intent?.takeIf { it.component != alias } ?: return@mapNotNull null
+            // What an update leaves out stays as it is.
+            ShortcutInfo.Builder(context, shortcut.id).setActivity(alias).setIntent(Intent(intent).setComponent(alias)).build()
+        }
+        if (moved.isNotEmpty()) manager.updateShortcuts(moved)
+    }.onFailure { AppLog.w("Shortcuts", "Could not be moved to the new launcher icon: ${it.message}") }
+}
 
 /**
  * The channels and whether there is an inbox, for the app icon's shortcuts. Again for every new

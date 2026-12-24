@@ -48,6 +48,9 @@ class SettingsRepository(
     /** As stored from the first value on, unlike [settings], where the default would change the launcher icon at every start. */
     val seasonalAppIcons: Flow<Boolean> = storedSettings.map { it.seasonalAppIcons }.distinctUntilChanged()
 
+    /** As stored from the first value on, like [seasonalAppIcons]: the default would ask Twitch for somebody who turned it off. */
+    val liveNotifications: Flow<Boolean> = storedSettings.map { it.liveNotifications }.distinctUntilChanged()
+
     suspend fun setFontSize(v: Float) = edit { it[FONT_SIZE] = v }
     suspend fun setLineSpacing(v: LineSpacing) = edit { it[LINE_SPACING] = v.name }
     suspend fun setEmoteSize(v: EmoteSize) = edit { it[EMOTE_SIZE] = v.name }

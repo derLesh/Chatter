@@ -749,6 +749,8 @@ class ChatRepository(
 
     /** Those on screen first, as OkHttp asks in the order they come. Worker only. */
     private fun loadFollowerEmotes(channelIds: Set<String>) {
+        // Before the account is read, and before the wait below, in which it can change.
+        val account = emotes.accountChanges
         val userId = auth.account?.userId ?: return
         channelIds.mapNotNull { id -> listLoads[id]?.let { id to it } }
             .sortedBy { (id, _) -> rooms.channelOf(id)?.let(::priority) ?: Int.MAX_VALUE }
@@ -756,7 +758,7 @@ class ChatRepository(
                 scope.launch {
                     // The emotes of a channel whose lists are still loading have no place yet.
                     load.join()
-                    emotes.loadFollowerEmotes(id, userId)
+                    emotes.loadFollowerEmotes(id, userId, account)
                 }
             }
     }

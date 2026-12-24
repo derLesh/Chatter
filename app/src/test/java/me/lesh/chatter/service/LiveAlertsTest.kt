@@ -20,7 +20,7 @@ import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.LiveAlertChoices
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.LiveStreamsApi
-import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
@@ -118,11 +118,14 @@ class LiveAlertsTest {
     private val visible = MutableStateFlow(true)
     private val notified = mutableListOf<String>()
 
-    private fun TestScope.start(store: DataStore<Preferences> = MemoryStore(LIST)) = LiveAlerts(
+    private fun TestScope.start(
+        store: DataStore<Preferences> = MemoryStore(LIST),
+        settingsStore: DataStore<Preferences> = MemoryStore(),
+    ) = LiveAlerts(
         streams,
         twitch.auth,
         ChannelRepository(store, twitch.helix, backgroundScope),
-        MutableStateFlow(Settings()),
+        SettingsRepository(settingsStore, backgroundScope).liveNotifications,
         visible,
         notify = { notified += it.userLogin },
         backgroundScope,
@@ -170,6 +173,26 @@ class LiveAlertsTest {
         runCurrent()
         assertNotNull(askedAt)
         assertEquals(loggedInAt, askedAt)
+    }
+
+    @Test
+    fun nothingIsAskedInTheBackgroundOfSomebodyWhoTurnedLiveNotificationsOff() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        val saved = MemoryStore()
+        SettingsRepository(saved, backgroundScope).setLiveNotifications(false)
+        val slow = SlowStore(saved)
+        start(settingsStore = slow)
+        advanceTimeBy(1_000)
+        assertEquals("not known yet", emptyList<List<String>>(), streams.asked)
+
+        slow.read.complete(Unit)
+        advanceTimeBy(10 * 60_000L)
+        assertEquals(emptyList<List<String>>(), streams.asked)
+
+        visible.value = true
+        runCurrent()
+        assertEquals("the tabs still show who is live", 1, streams.asked.size)
     }
 
     @Test

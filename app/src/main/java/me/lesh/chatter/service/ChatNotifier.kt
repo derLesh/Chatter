@@ -57,6 +57,7 @@ import me.lesh.chatter.util.appLaunchIntent
 import me.lesh.chatter.util.channelShortcut
 import me.lesh.chatter.util.channelShortcutId
 import me.lesh.chatter.util.isWhisperShortcut
+import me.lesh.chatter.util.moveShortcutsToLauncherIcon
 import me.lesh.chatter.util.runCatchingCancellable
 import me.lesh.chatter.util.whisperShortcut
 import me.lesh.chatter.util.whisperShortcutId
@@ -536,10 +537,13 @@ class ChatNotifier(
     /**
      * Shortcuts and notifications open the app through the launcher icon's alias (see
      * [appLaunchIntent]), so with a new icon those set up before would lead nowhere. What is up is
-     * posted again without a sound, the rest is set up anew with its next message.
+     * posted again without a sound; of the rest the shortcuts change, which Android keeps for the
+     * share sheet and the conversation settings.
      */
     suspend fun launcherIconChanged() {
         withContext(worker) {
+            moveShortcutsToLauncherIcon(context)
+            whisperShortcutLooks.clear()
             val setUp = conversations.toMap()
             conversations.clear()
             val shown = runCatching { nm.activeNotifications }.getOrDefault(emptyArray()).mapNotNullTo(HashSet()) { it.tag }
@@ -548,7 +552,6 @@ class ChatNotifier(
                 if (lines != null && mentionTag(channel) in shown) show(channel, lines, look.second, activeAccount(), alert = false)
             }
         }
-        whisperShortcutLooks.clear()
         refreshWhispers(repost = true)
     }
 

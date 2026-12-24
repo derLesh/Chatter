@@ -462,7 +462,7 @@ class AppContainer(
         channelIcons,
         scope,
     )
-    val liveAlerts = LiveAlerts(helix, auth, channels, settings.settings, chat.windows.anyVisible, notifier::notifyLive, scope)
+    val liveAlerts = LiveAlerts(helix, auth, channels, settings.liveNotifications, chat.windows.anyVisible, notifier::notifyLive, scope)
 
     /** What each account loads, and what goes with it; see [AccountLifecycle]. */
     private val accountData = object : AccountBound {

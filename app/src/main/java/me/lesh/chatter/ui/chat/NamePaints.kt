@@ -1,6 +1,7 @@
 package me.lesh.chatter.ui.chat
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BlendMode
 import android.graphics.ComposeShader
 import android.graphics.Matrix
@@ -84,8 +85,20 @@ internal fun TextLayoutResult.boundsOf(range: IntRange): Rect? {
 /** Largest side of a paint's picture, in pixels. */
 private const val PAINT_IMAGE_MAX_SIDE = 512
 
-/** An image paint's picture, as a bitmap a shader can use, and the highest red, green and blue in it. */
-internal class PaintImage(val bitmap: ImageBitmap, val brightest: Color)
+/** An image paint's picture, as a bitmap a shader can use. */
+internal class PaintImage(private val pixels: Bitmap) {
+    val bitmap: ImageBitmap = pixels.asImageBitmap()
+
+    /** A wide-gamut picture takes twice the memory of others its size. */
+    val bytes: Int get() = pixels.allocationByteCount
+
+    /** The highest red, green and blue in it. Looks at every pixel, and only a light theme needs it. */
+    val brightest: Color by lazy {
+        val argb = IntArray(pixels.width * pixels.height)
+        pixels.getPixels(argb, 0, pixels.width, 0, 0, pixels.width, pixels.height)
+        brightestChannels(argb)
+    }
+}
 
 /**
  * The pictures of image paints, shared by every message their wearers write: decoded and measured
@@ -101,14 +114,17 @@ internal object PaintImages {
     private val stores = WeakHashMap<ImageLoader, SharedLoads<PaintImage>>()
 
     private fun store(loader: ImageLoader) = stores.getOrPut(loader) {
-        SharedLoads(KEEP_BYTES, bytesOf = { it.bitmap.width * it.bitmap.height * 4 }, loads)
+        SharedLoads(KEEP_BYTES, bytesOf = PaintImage::bytes, loads)
     }
 
     fun cached(loader: ImageLoader, url: String): PaintImage? = store(loader).cached(url)
 
-    suspend fun load(context: Context, loader: ImageLoader, url: String): PaintImage? {
+    /** [measured] for a light theme, so that its first drawing does not measure on the main thread. */
+    suspend fun load(context: Context, loader: ImageLoader, url: String, measured: Boolean): PaintImage? {
         val app = context.applicationContext
-        return store(loader).get(url) { decode(app, loader, url) }
+        val image = store(loader).get(url) { decode(app, loader, url) }
+        if (measured && image != null) withContext(Dispatchers.Default) { image.brightest }
+        return image
     }
 
     /** Those on screen stay with their messages. */
@@ -123,21 +139,16 @@ internal object PaintImages {
             .size(PAINT_IMAGE_MAX_SIDE)
             .precision(Precision.INEXACT)
             .build()
-        val bitmap = (loader.execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null
-        return withContext(Dispatchers.Default) {
-            val pixels = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            PaintImage(bitmap.asImageBitmap(), brightestChannels(pixels))
-        }
+        return (loader.execute(request) as? SuccessResult)?.image?.toBitmap()?.let(::PaintImage)
     }
 }
 
 /** An image paint's picture; null until it has loaded. */
 @Composable
-internal fun rememberPaintImage(url: String, loader: ImageLoader): PaintImage? {
+internal fun rememberPaintImage(url: String, loader: ImageLoader, dark: Boolean): PaintImage? {
     val context = LocalContext.current
     var image by remember(url, loader) { mutableStateOf(PaintImages.cached(loader, url)) }
-    if (image == null) LaunchedEffect(url, loader) { image = PaintImages.load(context, loader, url) }
+    if (image == null) LaunchedEffect(url, loader) { image = PaintImages.load(context, loader, url, measured = !dark) }
     return image
 }
 

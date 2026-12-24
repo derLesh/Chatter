@@ -1281,10 +1281,10 @@ class EmoteRepositoryTest {
         assertNull(emotes.lookupOwnTwitch(channel, "channelSmile"))
         assertEquals("the channel's own stay", EmoteProvider.Bttv, emotes.lookup(channel, "catJAM")?.provider)
 
-        emotes.loadFollowerEmotes(channel, userId = "1002")
+        emotes.loadFollowerEmotes(channel, userId = "1002", emotes.accountChanges)
         assertTrue("the next one follows too", emotes.lookupOwnTwitch(channel, "channelSmile") != null)
         twitch.follows = false
-        emotes.loadFollowerEmotes(channel, userId = "1002")
+        emotes.loadFollowerEmotes(channel, userId = "1002", emotes.accountChanges)
         assertNull("and no longer does", emotes.lookupOwnTwitch(channel, "channelSmile"))
     }
 
@@ -1293,7 +1293,7 @@ class EmoteRepositoryTest {
         emotes.loadChannel(channel, userId = null)
         twitch.follower = listOf("channelSmile")
         twitch.channelEmotesGate = CompletableDeferred()
-        val load = launch { emotes.loadFollowerEmotes(channel, userId = "1001") }
+        val load = launch { emotes.loadFollowerEmotes(channel, userId = "1001", emotes.accountChanges) }
         runCurrent()
 
         emotes.clearAccountEmotes()
@@ -1303,11 +1303,40 @@ class EmoteRepositoryTest {
     }
 
     @Test
+    fun followerEmotesOfAnAccountLeftBeforeTheirTurnAreNotAskedFor() = runTest {
+        emotes.loadChannel(channel, userId = null)
+        twitch.follower = listOf("channelSmile")
+        val account = emotes.accountChanges
+        emotes.clearAccountEmotes()
+        emotes.loadFollowerEmotes(channel, userId = "1001", account)
+        assertEquals(0, twitch.followerAsked)
+        assertNull(emotes.lookupOwnTwitch(channel, "channelSmile"))
+    }
+
+    /** Each new version has the 7TV subscriptions and the emote picker look at every channel again. */
+    @Test
+    fun onlyChangedFollowerEmotesMakeANewVersion() = runTest {
+        suspend fun changes(): Boolean {
+            val before = emotes.version.value
+            emotes.loadFollowerEmotes(channel, userId = "1001", emotes.accountChanges)
+            return emotes.version.value != before
+        }
+        twitch.users = mapOf(channel to "forsen")
+        emotes.loadChannel(channel, userId = "1001")
+        assertFalse("none before and after", changes())
+        twitch.follower = listOf("channelSmile")
+        assertTrue(changes())
+        assertFalse("the same ones", changes())
+        twitch.follows = false
+        assertTrue("gone", changes())
+    }
+
+    @Test
     fun followerEmotesStayWhenTwitchDoesNotAnswer() = runTest {
         twitch.follower = listOf("channelSmile")
         emotes.loadChannel(channel, userId = "1001")
         twitch.followsFails = true
-        emotes.loadFollowerEmotes(channel, userId = "1001")
+        emotes.loadFollowerEmotes(channel, userId = "1001", emotes.accountChanges)
         assertTrue(emotes.lookupOwnTwitch(channel, "channelSmile") != null)
     }
 
