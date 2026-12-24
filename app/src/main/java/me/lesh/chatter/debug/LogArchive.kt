@@ -61,7 +61,8 @@ internal class LogArchive(private val dir: File, private val zone: ZoneId = Zone
 
     fun dateOf(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
 
-    private fun prune(now: Long) {
+    /** Deletes the days no longer kept. */
+    fun prune(now: Long = System.currentTimeMillis()) {
         files().filter { (date, _) -> !keeps(date, now) }.forEach { (_, file) -> file.delete() }
     }
 

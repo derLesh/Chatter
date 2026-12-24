@@ -1,20 +1,20 @@
 package me.lesh.chatter.storage
 
-import me.lesh.chatter.ui.recap.SHARED_FOLDER
-import me.lesh.chatter.upload.CAMERA_FOLDER
 import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.os.Process
 import android.os.storage.StorageManager
-import me.lesh.chatter.badges.BadgeRepository
-import me.lesh.chatter.chat.BotCommands
-import me.lesh.chatter.chat.SavedMessages
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.upload.ImageUploader
 import coil3.disk.DiskCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.chat.BotCommands
+import me.lesh.chatter.chat.SavedMessages
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.ui.recap.SHARED_FOLDER
+import me.lesh.chatter.upload.CAMERA_FOLDER
+import me.lesh.chatter.upload.ImageUploader
 import okhttp3.Cache
 
 /** What Chatter keeps on the phone, in bytes. Null where Android did not say. */
@@ -50,7 +50,7 @@ data class StorageReport(
 
 /**
  * Measures what Chatter stores and clears what it can download again: the pictures, the emote and
- * badge lists, the bots' commands and the 7TV badges and paints.
+ * badge lists, the bots' commands, the 7TV badges and paints and the login pages.
  */
 class StorageUsage(
     private val context: Context,
@@ -102,6 +102,7 @@ class StorageUsage(
         // Only those an app ended mid-send left behind; a picture still on the send screen stays.
         runCatching { uploader.discardUnused(restored = emptyList()) }
             .onFailure { AppLog.w(TAG, "Could not delete the pictures left from sending", it) }
+        WebViewCache(context.cacheDir, context.dataDir).clear()
     }
 
     private companion object {

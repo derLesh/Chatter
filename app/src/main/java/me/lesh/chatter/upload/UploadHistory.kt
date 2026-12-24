@@ -37,7 +37,7 @@ data class RecentUpload(
 )
 
 /**
- * The last pictures uploaded, as many as [keep] says, each with a preview of 3 to 8 KB, so they can
+ * The last pictures uploaded, as many as [keep] says, each with a preview of a few KB, so they can
  * be copied or deleted again: under 10 MB at the most, 1,000. It stays on this phone: the folder is outside the settings backup and the transfer to a
  * new phone (data_extraction_rules.xml lists only what moves), and a deletion link never goes into
  * the log, since it deletes the picture.
@@ -71,7 +71,21 @@ class UploadHistory(
     }
 
     /** The small picture shown for [upload]; missing if it could not be made. */
-    fun preview(upload: RecentUpload): File = File(dir, "${upload.id}.jpg")
+    fun preview(upload: RecentUpload): File {
+        val preview = newPreview(upload.id)
+        if (preview.exists()) return preview
+        return olderPreview(upload.id).takeIf { it.exists() } ?: preview
+    }
+
+    private fun newPreview(id: String) = File(dir, "$id.$PREVIEW_TYPE")
+
+    /** Where older versions kept it, as a JPEG. */
+    private fun olderPreview(id: String) = File(dir, "$id.$OLDER_PREVIEW_TYPE")
+
+    private fun deletePreview(id: String) {
+        newPreview(id).delete()
+        olderPreview(id).delete()
+    }
 
     /** Keeps [uploaded], with a preview of [picture], and lets the oldest go past [keep]. */
     suspend fun add(picture: Picture, uploaded: UploadedPicture, site: String): RecentUpload = withContext(io) {
@@ -80,7 +94,7 @@ class UploadHistory(
             dir.mkdirs()
             val upload = RecentUpload(UUID.randomUUID().toString(), uploaded.link, site, uploaded.deletion, now())
             // Without a preview the entry still holds the link, which is what matters.
-            runCatching { makePreview(picture, preview(upload)) }
+            runCatching { makePreview(picture, newPreview(upload.id)) }
             saveAtMost(keep(), listOf(upload) + _uploads.value)
             upload
         }
@@ -95,11 +109,11 @@ class UploadHistory(
     }
 
     /** The bytes the list and its previews take; the folder also holds the user's upload sites. */
-    fun size(): Long = dir.listFiles { f -> f.name == LIST_FILE || f.extension == "jpg" }.orEmpty().sumOf { it.length() }
+    fun size(): Long = dir.listFiles { f -> f.name == LIST_FILE || f.isPreview }.orEmpty().sumOf { it.length() }
 
     private fun saveAtMost(count: Int, uploads: List<RecentUpload>) {
         // A preview leaves with its entry; the picture on the site stays.
-        uploads.drop(count).forEach { preview(it).delete() }
+        uploads.drop(count).forEach { deletePreview(it.id) }
         save(uploads.take(count))
     }
 
@@ -107,7 +121,7 @@ class UploadHistory(
     suspend fun remove(id: String) = withContext(io) {
         lock.withLock {
             loadOnce()
-            _uploads.value.firstOrNull { it.id == id }?.let { preview(it).delete() }
+            if (_uploads.value.any { it.id == id }) deletePreview(id)
             save(_uploads.value.filterNot { it.id == id })
         }
     }
@@ -140,8 +154,10 @@ class UploadHistory(
     private fun loadOnce() {
         if (loaded) return
         loaded = true
-        val stored = runCatching { AppJson.decodeFromString<List<RecentUpload>>(file.read()) }.getOrDefault(emptyList())
-            .map(::movedFromKappaLol)
+        val read = runCatching { AppJson.decodeFromString<List<RecentUpload>>(file.read()) }.getOrNull()
+        // Only for a list that could be read: without one, every preview would look left behind.
+        read?.let(::deletePreviewsWithoutUpload)
+        val stored = read.orEmpty().map(::movedFromKappaLol)
         val inClear = stored.count { !it.isSealed }
         _uploads.value = stored.map(::sealed)
         // Older versions kept the keys in the clear. While the keystore does not answer, the file
@@ -150,6 +166,12 @@ class UploadHistory(
             AppLog.i(TAG, "Encrypted the keys of $inClear recent upload(s) stored in the clear")
             write()
         }
+    }
+
+    /** Left when the app ended between writing or deleting a preview and saving the list. */
+    private fun deletePreviewsWithoutUpload(uploads: List<RecentUpload>) {
+        val ids = uploads.mapTo(HashSet()) { it.id }
+        dir.listFiles { f -> f.isPreview && f.nameWithoutExtension !in ids }?.forEach { it.delete() }
     }
 
     private fun save(uploads: List<RecentUpload>) {
@@ -183,6 +205,8 @@ class UploadHistory(
         private const val TAG = "UploadHistory"
         private const val LIST_FILE = "history.json"
         private const val MARK = UploaderSecrets.MARK
+        private const val PREVIEW_TYPE = "webp"
+        private const val OLDER_PREVIEW_TYPE = "jpg"
         private const val PREVIEW_PX = 192
         private const val PREVIEW_QUALITY = 80
         private const val KAPPA_LOL = "https://kappa.lol/"
@@ -199,6 +223,8 @@ class UploadHistory(
 
         private fun String.movedFromKappaLol() = if (startsWith(KAPPA_LOL)) KAPPALOL_COM + removePrefix(KAPPA_LOL) else this
 
+        private val File.isPreview: Boolean get() = extension == PREVIEW_TYPE || extension == OLDER_PREVIEW_TYPE
+
         /** The values that may hold the site's key: the form's and the headers'. */
         private fun Deletion.values(): List<String> = form.values + headers.values
 
@@ -211,7 +237,7 @@ class UploadHistory(
         /** Whether this upload keeps no key in the clear. */
         private val RecentUpload.isSealed: Boolean get() = deletion == null || deletion.values().none { it.inClear }
 
-        /** A JPEG of [picture] no larger than [PREVIEW_PX] on its longer side. */
+        /** A WebP of [picture] no larger than [PREVIEW_PX] on its longer side. */
         fun writePreview(picture: Picture, target: File) {
             val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(picture.file)) { decoder, info, _ ->
                 val longer = maxOf(info.size.width, info.size.height).coerceAtLeast(1)
@@ -219,7 +245,7 @@ class UploadHistory(
                 decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
-            target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, PREVIEW_QUALITY, it) }
+            target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, PREVIEW_QUALITY, it) }
             bitmap.recycle()
         }
     }

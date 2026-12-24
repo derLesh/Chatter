@@ -2,6 +2,7 @@ package me.lesh.chatter.debug
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -39,7 +40,7 @@ class LogFileTest {
         val archive = LogArchive(folder.root.resolve("days"), ZoneOffset.UTC)
         archive.add(listOf(line(noon, "archived"), line(noon + 1, "archived too")), now = noon)
         val file = folder.root.resolve("log.tsv").apply { writeText(line(noon + 2, "in the file") + "\n") }
-        val log = LogFile(file, archive)
+        val log = LogFile(file, archive, now = { noon })
         log.open {}
         val day = log.day(date)
         assertEquals(listOf("archived", "archived too", "in the file"), day.map { it.private })
@@ -71,5 +72,49 @@ class LogFileTest {
         log.append(all.takeLast(5), current)
         log.days()
         assertEquals(all.takeLast(AppLog.KEPT + 5).map { it.private }, file.readLines().map { LogFile.decode(it, number = 0)!!.private })
+    }
+
+    private fun entry(private: String, full: String) = AppLog.Entry(1, 1_700_000_000_000, AppLog.Level.Info, "Chat", "main", private, full)
+
+    @Test
+    fun aTextThatIsTheSameInBothLogsIsStoredOnce() {
+        val line = LogFile.encode(entry("connected", "connected"))
+        assertEquals("1700000000000\tI\tChat\tmain\tconnected", line)
+        val back = LogFile.decode(line, number = 0)!!
+        assertEquals("connected", back.private)
+        assertEquals("connected", back.full)
+    }
+
+    @Test
+    fun emptyTextsComeBackEmptyOnTheirOwnSide() {
+        for ((private, full) in listOf("" to "", "" to "full", "private" to "")) {
+            val back = LogFile.decode(LogFile.encode(entry(private, full)), number = 0)!!
+            assertEquals(private, back.private)
+            assertEquals(full, back.full)
+        }
+    }
+
+    @Test
+    fun aLineOfAnOlderVersionWithTheTextTwiceIsStillRead() {
+        val same = LogFile.decode("1700000000000\tI\tChat\tmain\tconnected\tconnected", number = 0)!!
+        assertEquals("connected", same.private)
+        assertEquals("connected", same.full)
+        val empty = LogFile.decode("1700000000000\tI\tChat\tmain\t\t", number = 0)!!
+        assertEquals("", empty.private)
+        assertEquals("", empty.full)
+    }
+
+    @Test
+    fun theStartDeletesDaysNoLongerKeptEvenWithoutLinesToArchive() {
+        val day = 24 * 60 * 60 * 1000L
+        val then = LocalDate.of(2026, 11, 19).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+        val archive = LogArchive(folder.root.resolve("days"), ZoneOffset.UTC)
+        val line = LogFile.encode(AppLog.Entry(0, then, AppLog.Level.Info, "Chat", "main", "old", "old"))
+        archive.add(listOf(line), now = then)
+
+        LogFile(folder.root.resolve("log.tsv"), archive, now = { then + LogArchive.DAYS_BACK * day }).apply { open {} }.days()
+        assertEquals(listOf(LocalDate.of(2026, 11, 19)), archive.days())
+        LogFile(folder.root.resolve("log.tsv"), archive, now = { then + (LogArchive.DAYS_BACK + 1) * day }).apply { open {} }.days()
+        assertTrue(archive.days().isEmpty())
     }
 }

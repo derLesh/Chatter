@@ -89,6 +89,10 @@ fun LoginWebView(
             // Otherwise the page runs on in the background until the garbage collector finds it.
             onRelease = { webView ->
                 webView.stopLoading()
+                // Several megabytes of scripts from the login page and its captcha, of no use until
+                // the next login. The cookies stay; WebSession clears those.
+                webView.clearHistory()
+                webView.clearCache(true)
                 webView.destroy()
             },
         )

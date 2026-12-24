@@ -1,0 +1,1 @@
+patch: Take up less storage, mostly by clearing what the login pages downloaded once you're logged in

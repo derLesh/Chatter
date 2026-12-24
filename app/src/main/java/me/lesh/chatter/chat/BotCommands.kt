@@ -14,6 +14,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
 import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.storage.GzipText
 import me.lesh.chatter.util.runCatchingCancellable
 import java.io.File
 
@@ -95,21 +96,27 @@ interface BotListStore {
 }
 
 /**
- * One small file per list. They can be downloaded again, so they live in the cache folder, and the
- * oldest go once all of them pass [maxBytes].
+ * One small gzip file per list. They can be downloaded again, so they live in the cache folder, and the
+ * oldest go once all of them pass [maxBytes]. Older versions kept them uncompressed: such a file is
+ * still read, and goes when its list is written again.
  */
 class BotListFiles(private val folder: File, private val maxBytes: Long = MAX_BYTES) : BotListStore {
-    override fun read(key: String): String? = runCatching { file(key).takeIf { it.isFile }?.readText() }.getOrNull()
+    override fun read(key: String): String? =
+        GzipText.read(file(key)) ?: runCatching { uncompressed(key).takeIf { it.isFile }?.readText() }.getOrNull()
 
     override fun write(key: String, json: String) {
+        if (!GzipText.write(file(key), json)) return
         runCatching {
-            file(key).also { it.parentFile?.mkdirs() }.writeText(json)
+            uncompressed(key).delete()
             trim()
         }
     }
 
     override fun deleteChannel(login: String) {
-        folder.listFiles()?.filter { it.isDirectory }?.forEach { File(it, "$login.json").delete() }
+        folder.listFiles()?.filter { it.isDirectory }?.forEach { bot ->
+            File(bot, "$login$SUFFIX").delete()
+            File(bot, "$login$UNCOMPRESSED_SUFFIX").delete()
+        }
     }
 
     override fun size(): Long = files().sumOf { it.length() }
@@ -131,10 +138,15 @@ class BotListFiles(private val folder: File, private val maxBytes: Long = MAX_BY
 
     private fun files() = folder.walk().filter { it.isFile }.toList()
 
-    private fun file(key: String) = File(folder, "$key.json")
+    private fun file(key: String) = File(folder, "$key$SUFFIX")
+
+    private fun uncompressed(key: String) = File(folder, "$key$UNCOMPRESSED_SUFFIX")
 
     private companion object {
-        /** PotatBot's own list alone is half a megabyte; a channel's lists are a few kilobytes. */
+        const val SUFFIX = ".json.gz"
+        const val UNCOMPRESSED_SUFFIX = ".json"
+
+        /** As stored. PotatBot's own list alone is half a megabyte before it is compressed. */
         const val MAX_BYTES = 4L * 1024 * 1024
     }
 }
