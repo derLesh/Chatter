@@ -17,6 +17,30 @@ else
   scope=$(env -u GITHUB_EVENT_NAME -u GITHUB_OUTPUT .github/scripts/ci-scope.sh | sed -n 's/^Scope: //p')
 fi
 
+# One check at a time on a computer. Each takes most of the cores and several GB, so side by side in
+# two worktrees they take longer than one after the other, and Gradle can run out of memory. The lock
+# is a folder because creating one is atomic everywhere; flock is missing from Git Bash and macOS.
+lock=${GRADLE_USER_HOME:-$HOME/.gradle}/chatter-check.lock
+mkdir -p "$(dirname "$lock")"
+told=
+until mkdir "$lock" 2>/dev/null; do
+  holder=$(cat "$lock/pid" 2>/dev/null || true)
+  # Left behind by a check that was killed. The age is for one killed before it wrote its number.
+  if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } || [ -n "$(find "$lock" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then
+    rm -rf "$lock"
+    continue
+  fi
+  if [ -z "$told" ]; then
+    echo "Waiting for the check in $(cat "$lock/folder" 2>/dev/null || echo 'another folder')"
+    told=yes
+  fi
+  sleep 2
+done
+trap 'rm -rf "$lock"' EXIT
+trap 'exit 130' INT TERM
+pwd > "$lock/folder"
+echo $$ > "$lock/pid"
+
 echo "Checking: $scope"
 case "$scope" in
   none) ./gradlew :checkChangelog "$@" ;;

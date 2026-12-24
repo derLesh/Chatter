@@ -44,7 +44,8 @@ touched on it only.
 2. **The checks pass:** `./gradlew spotlessApply`, which formats the files you changed, then
    `.github/scripts/check.sh`. It runs all unit tests, and lint and detekt on what changed since
    master, like CI does on a pull request; a new finding fails both. Before a push straight to master
-   it is `check.sh --all`. Between edits run only what the change touches
+   it is `check.sh --all`. Checks in several worktrees take turns, so one may wait for another first,
+   and needs a longer timeout for that. Between edits run only what the change touches
    (`./gradlew :app:testDebugUnitTest --tests '*DevLinkTest'`).
 3. **You saw it on the phone.** Install it and open the screen it touches with a dev link:
    ```sh
