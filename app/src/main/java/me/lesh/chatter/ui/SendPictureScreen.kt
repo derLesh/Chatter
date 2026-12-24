@@ -2,6 +2,10 @@ package me.lesh.chatter.ui
 
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -81,6 +86,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
@@ -88,6 +95,7 @@ import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.ui.channels.AddChannelSheet
 import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.chat.InputBar
+import me.lesh.chatter.ui.picture.PictureEditorHost
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.PillSurface
@@ -102,9 +110,22 @@ import me.lesh.chatter.upload.UploadTarget
  * over its lower edge. The strip adds more from the picker or the camera, up to what one message
  * holds. What the upload is doing shows in a pill, as the chat shows its connection.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SendPictureScreen(vm: MainViewModel) {
+    // The editor takes the whole screen, as the picture does here: only what lies over it changes.
+    AnimatedContent(
+        targetState = vm.pictureEditing.session,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        contentKey = { it != null },
+        label = "picture editor",
+    ) { editing ->
+        if (editing == null) SendPicture(vm) else PictureEditorHost(vm.pictureEditing, editing, vm.picture)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SendPicture(vm: MainViewModel) {
     val sender = vm.picture
     val pictures = sender.pictures
     if (pictures.isEmpty()) return
@@ -147,9 +168,7 @@ fun SendPictureScreen(vm: MainViewModel) {
         if (leaving) return@LaunchedEffect
         vm.messages.collect { messages.showPill(pillOf(it, resources)) }
     }
-    LaunchedEffect(sender.notice) {
-        sender.takeNotice()?.let { messages.showPill(pillOf(it, resources)) }
-    }
+    ShowNotices(sender, messages)
     // Anew for new pictures shared in, which start on the first one rather than scroll back to it.
     val pager = key(sender.session) { rememberPagerState(initialPage = sender.shown) { sender.pictures.size } }
     LaunchedEffect(pager, sender.shown) { if (pager.currentPage != sender.shown) pager.animateScrollToPage(sender.shown) }
@@ -193,8 +212,18 @@ fun SendPictureScreen(vm: MainViewModel) {
                     pluralStringResource(R.plurals.picture_title, pictures.size, pictures.size),
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
+                val editing = vm.pictureEditing
+                IconButton(onClick = editing::open, enabled = editing.canOpen) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = stringResource(R.string.picture_edit),
+                        tint = Color.White.copy(alpha = if (editing.canOpen) 1f else 0.4f),
+                    )
+                }
                 // With one picture Close does the same.
                 if (pictures.size > 1) {
                     IconButton(onClick = { sender.remove(sender.shown) }, enabled = !sender.isBusy) {
@@ -341,6 +370,19 @@ fun SendPictureScreen(vm: MainViewModel) {
             onAdd = vm.channelActions::add,
             onDismiss = { addingChannel = false },
         )
+    }
+}
+
+/** Shows what [sender] has to tell, something new at once. */
+@Composable
+internal fun ShowNotices(sender: PictureSender, messages: SnackbarHostState) {
+    val resources = LocalResources.current
+    // Collected rather than the effect's key: taking a notice changes it, and would end its own pill.
+    LaunchedEffect(sender, messages, resources) {
+        snapshotFlow { sender.notice }.filterNotNull().collectLatest {
+            sender.takeNotice()
+            messages.showPill(pillOf(it, resources))
+        }
     }
 }
 

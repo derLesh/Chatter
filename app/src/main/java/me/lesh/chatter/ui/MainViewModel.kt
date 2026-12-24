@@ -57,9 +57,11 @@ import me.lesh.chatter.ui.chat.ReadMark
 import me.lesh.chatter.ui.chat.canAnswer
 import me.lesh.chatter.ui.inbox.InboxNavigation
 import me.lesh.chatter.ui.inbox.WhisperDrafts
+import me.lesh.chatter.ui.picture.PictureEditing
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.settings.CrashOffer
 import me.lesh.chatter.upload.Picture
+import me.lesh.chatter.upload.PictureRenderer
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
 import me.lesh.chatter.upload.UploaderSetup
@@ -371,6 +373,9 @@ class MainViewModel(
         },
     )
 
+    /** The editor over the send screen, for one of its pictures. */
+    internal val pictureEditing = PictureEditing(viewModelScope, picture, PictureRenderer(c.imageUploader))
+
     internal val pictureInput = PictureInput(
         scope = viewModelScope,
         files = c.imageUploader,
@@ -563,7 +568,7 @@ class MainViewModel(
         savedState.get<Bundle>(DRAFTS_KEY)?.getString(DRAFTS_KEY)?.let(composer::restore)
         savedState.setSavedStateProvider(DRAFTS_KEY) { Bundle().apply { putString(DRAFTS_KEY, composer.save()) } }
         savedState.get<Bundle>(PICTURE_KEY)?.getString(PICTURE_KEY)?.let { picture.restore(it, ::uploaderOrDefault) }
-        savedState.setSavedStateProvider(PICTURE_KEY) { Bundle().apply { putString(PICTURE_KEY, picture.save()) } }
+        savedState.setSavedStateProvider(PICTURE_KEY) { Bundle().apply { putString(PICTURE_KEY, picture.save(pictureEditing.isUnsaved)) } }
         viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }
         viewModelScope.launch {
             combine(c.auth.state, c.auth.accounts, ::Pair).collect { (state, accounts) ->

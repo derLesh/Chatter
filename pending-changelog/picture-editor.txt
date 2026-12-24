@@ -1,0 +1,1 @@
+minor: Crop, draw on, pixelate or write on an image before sending it, with Edit image on the send screen

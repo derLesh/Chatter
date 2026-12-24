@@ -14,16 +14,17 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
-import kotlinx.coroutines.delay
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.delay
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.ThemeMode
 import java.util.concurrent.ConcurrentHashMap
@@ -277,4 +278,26 @@ private object NameColorCache {
     }
 
     private const val MAX_ENTRIES = 4096
+}
+
+/**
+ * Status and navigation bar icons that do not follow the theme, for a screen with a color of its own;
+ * the theme's again once it closes.
+ */
+@Composable
+internal fun SystemBarIcons(light: Boolean) {
+    val view = LocalView.current
+    val themeLight = !isAppInDarkTheme()
+    val controller = remember(view) { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) } }
+    // A coroutine, as the theme sets its own in one: after a rotation that would otherwise come last.
+    LaunchedEffect(light, themeLight) {
+        controller?.isAppearanceLightStatusBars = light
+        controller?.isAppearanceLightNavigationBars = light
+    }
+    DisposableEffect(themeLight) {
+        onDispose {
+            controller?.isAppearanceLightStatusBars = themeLight
+            controller?.isAppearanceLightNavigationBars = themeLight
+        }
+    }
 }

@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.recap
 
-import android.app.Activity
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -32,15 +31,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,20 +47,18 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.chat.isDefaultPicture
 import me.lesh.chatter.ui.MainViewModel
-import me.lesh.chatter.ui.theme.isAppInDarkTheme
+import me.lesh.chatter.ui.theme.SystemBarIcons
 
 /**
  * The look back at [year], one full-screen page after another like the stories other apps end
@@ -212,23 +208,6 @@ fun RecapScreen(vm: MainViewModel, year: Int, onClose: () -> Unit) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.recap_close), tint = content)
                 }
             }
-        }
-    }
-}
-
-/** Status and navigation bar icons readable on the page; the theme's again once the look back closes. */
-@Composable
-private fun SystemBarIcons(light: Boolean) {
-    val view = LocalView.current
-    val themeLight = !isAppInDarkTheme()
-    DisposableEffect(light, themeLight) {
-        val window = (view.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        controller?.isAppearanceLightStatusBars = light
-        controller?.isAppearanceLightNavigationBars = light
-        onDispose {
-            controller?.isAppearanceLightStatusBars = themeLight
-            controller?.isAppearanceLightNavigationBars = themeLight
         }
     }
 }
