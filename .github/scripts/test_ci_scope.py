@@ -46,6 +46,12 @@ class CiScopeTest(unittest.TestCase):
         out = subprocess.run([bash, SCRIPT], cwd=self.repo, env={**clean, **env}, check=True, capture_output=True, text=True).stdout
         return out.split('Scope: ')[1].strip()
 
+    def builds_release(self, **env):
+        output = os.path.join(self.repo, 'output')
+        self.scope(GITHUB_OUTPUT=output, **env)
+        with open(output) as file:
+            return 'release=true' in file.read().split()
+
     def changed(self):
         with open(os.path.join(self.repo, 'build/changed-files.txt')) as file:
             return file.read().split()
@@ -97,6 +103,18 @@ class CiScopeTest(unittest.TestCase):
         self.write(CODE, 'val a = 2\n')
         self.commit()
         self.assertEqual(self.scope(GITHUB_EVENT_NAME='push', BEFORE=before), 'all')
+
+    def test_push_builds_a_release_only_for_more_than_code(self):
+        before = self.git('rev-parse', 'HEAD').strip()
+        self.write(CODE, 'val a = 2\n')
+        self.commit()
+        self.assertFalse(self.builds_release(GITHUB_EVENT_NAME='push', BEFORE=before))
+        self.write('app/build.gradle.kts', '// changed\n')
+        self.commit()
+        self.assertTrue(self.builds_release(GITHUB_EVENT_NAME='push', BEFORE=before))
+
+    def test_manual_run_builds_a_release(self):
+        self.assertTrue(self.builds_release(GITHUB_EVENT_NAME='workflow_dispatch'))
 
 
 if __name__ == '__main__':

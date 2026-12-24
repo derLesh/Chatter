@@ -7,6 +7,9 @@
 #   all      everything else: master, a manual run, and pull requests that touch the build, the
 #            manifest, the R8 rules or a check's settings, which can break files they do not touch
 #
+# "release" says whether to build a release too: true when the scope is all for what changed, not only
+# for being master.
+#
 # A pull request is checked out as GitHub's merge of it, so its changes are the difference to the
 # first parent. BEFORE is where master stood before a push. Outside GitHub, for check.sh, it is
 # everything since the branch left origin/master, committed or not.
@@ -34,13 +37,17 @@ harmless='(\.md$|^docs/|^pending-changelog/|^\.github/ISSUE_TEMPLATE/'
 harmless+='|^app/src/[A-Za-z]+/(java|kotlin|res|assets|resources|generated/baselineProfiles)/)'
 
 mkdir -p build
+release=false
 # --no-renames, so a moved file counts under both names.
 if [ -z "$base" ] || ! git diff --name-only --no-renames "$base" "$head" > build/changed-files.txt 2>/dev/null; then
   scope=all
+  release=true
 elif ! grep -qvE '(\.md$|^docs/)' build/changed-files.txt; then
   scope=none
-elif [[ "$event" != pull_request && "$event" != local ]] ||
-  grep -qvE "$harmless" build/changed-files.txt; then
+elif grep -qvE "$harmless" build/changed-files.txt; then
+  scope=all
+  release=true
+elif [[ "$event" != pull_request && "$event" != local ]]; then
   scope=all
 else
   scope=changed
@@ -49,4 +56,4 @@ else
 fi
 
 echo "Scope: $scope"
-echo "scope=$scope" >> "${GITHUB_OUTPUT:-/dev/null}"
+printf 'scope=%s\nrelease=%s\n' "$scope" "$release" >> "${GITHUB_OUTPUT:-/dev/null}"
