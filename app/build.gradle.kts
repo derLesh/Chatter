@@ -444,9 +444,10 @@ providers.gradleProperty("changedFiles").orNull?.let { path ->
         }
     }
     // The AppFunctions compiler reads every file to find the few that use them. As long as none of
-    // those changed, what it generated for master is still right.
+    // those changed, what it generated for master is still right. Only on CI: elsewhere the last
+    // build may have been of another branch.
     val generated = layout.buildDirectory.dir("generated/ksp")
-    tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }.configureEach {
+    if (providers.environmentVariable("CI").isPresent) tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }.configureEach {
         onlyIf("a file with AppFunctions changed") {
             !generated.get().asFile.exists() || list.readLines().any { changed -> "/assistant/" in changed || root.resolve(changed).let { it.extension == "kt" && it.isFile && "androidx.appfunctions" in it.readText() } }
         }
