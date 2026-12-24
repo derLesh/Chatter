@@ -20,6 +20,7 @@ internal class LogFile(
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { task ->
         Thread(task, "AppLog file").apply { isDaemon = true }
     },
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private var writer: BufferedWriter? = null
     private var linesInFile = 0
@@ -27,7 +28,9 @@ internal class LogFile(
     /** Reads what an earlier start left, then starts appending. [loaded] gets those entries, oldest first. */
     fun open(loaded: (List<AppLog.Entry>) -> Unit) = worker.execute {
         val all = runCatching { file.readLines() }.getOrDefault(emptyList())
-        runCatching { archive?.add(all.dropLast(AppLog.KEPT)) }
+        runCatching { archive?.add(all.dropLast(AppLog.KEPT), now()) }
+        // add() only prunes when it has lines, which a phone that logs little may not reach for weeks.
+        runCatching { archive?.prune(now()) }
         val old = all.takeLast(AppLog.KEPT)
         // Numbered below zero, so they never share a number with a line written since.
         loaded(old.mapIndexedNotNull { i, line -> decode(line, number = i.toLong() - old.size) })
@@ -84,7 +87,7 @@ internal class LogFile(
             val archive = archive ?: return@submit emptyList()
             val fileDays = runCatching { file.readLines() }.getOrDefault(emptyList())
                 .mapNotNull { line -> line.substringBefore('\t').toLongOrNull()?.let(archive::dateOf) }.toSet()
-            (archive.days() + fileDays).distinct().filter { archive.keeps(it) }.sortedDescending()
+            (archive.days() + fileDays).distinct().filter { archive.keeps(it, now()) }.sortedDescending()
         }.get()
     }.getOrDefault(emptyList())
 
@@ -94,7 +97,7 @@ internal class LogFile(
         runCatching {
             writer?.flush()
             val lines = file.readLines()
-            archive.add(lines.dropLast(keep))
+            archive.add(lines.dropLast(keep), now())
         }
     }
 
@@ -112,15 +115,19 @@ internal class LogFile(
     }
 
     internal companion object {
-        fun encode(e: AppLog.Entry): String =
-            listOf(e.at.toString(), e.level.letter.toString(), e.tag, e.thread, e.private, e.full).joinToString("\t") { escape(it) }
+        /** Time, level, tag, thread and the private text, then the full one only where it differs: for most lines it does not. */
+        fun encode(e: AppLog.Entry): String {
+            val fields = listOf(e.at.toString(), e.level.letter.toString(), e.tag, e.thread, e.private)
+            return (if (e.full == e.private) fields else fields + e.full).joinToString("\t") { escape(it) }
+        }
 
         fun decode(line: String, number: Long): AppLog.Entry? {
             val fields = line.split('\t')
-            if (fields.size != 6) return null
+            // Older versions always wrote six, the full text too where it is the same.
+            if (fields.size !in 5..6) return null
             val (at, letter, tag, thread, private) = fields.map(::unescape)
             val level = AppLog.Level.entries.firstOrNull { it.letter.toString() == letter } ?: return null
-            return AppLog.Entry(number, at.toLongOrNull() ?: return null, level, tag, thread, private, unescape(fields[5]))
+            return AppLog.Entry(number, at.toLongOrNull() ?: return null, level, tag, thread, private, fields.getOrNull(5)?.let(::unescape) ?: private)
         }
 
         private fun escape(text: String) = buildString(text.length) {

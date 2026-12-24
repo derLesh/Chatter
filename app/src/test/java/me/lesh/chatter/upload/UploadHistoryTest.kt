@@ -89,7 +89,7 @@ class UploadHistoryTest {
         val links = history.uploads.value.map { it.link }
         assertEquals((11 downTo 2).map { "https://kappalol.com/$it" }, links)
         // Only the ten kept have a preview left.
-        assertEquals(10, dir.listFiles { f -> f.name.endsWith(".jpg") }!!.size)
+        assertEquals(10, dir.listFiles { f -> f.name.endsWith(".webp") }!!.size)
     }
 
     @Test
@@ -108,7 +108,7 @@ class UploadHistoryTest {
 
         history.keepAtMost(10)
         assertEquals((59 downTo 50).map { "https://kappalol.com/$it" }, history.uploads.value.map { it.link })
-        assertEquals(10, dir.listFiles { f -> f.name.endsWith(".jpg") }!!.size)
+        assertEquals(10, dir.listFiles { f -> f.name.endsWith(".webp") }!!.size)
         val again = history(dir, this)
         testScheduler.advanceUntilIdle()
         assertEquals(10, again.uploads.value.size)
@@ -271,5 +271,71 @@ class UploadHistoryTest {
         history.add(picture, uploaded(2), "kappalol.com")
         assertNothingInTheClear(dir)
         assertEquals(catboxDeletion, history(dir, this).decryptedDeletion(catbox.id))
+    }
+
+    /** The list of an older version, which kept its previews as JPEGs. */
+    private fun olderList(dir: File, vararg ids: String) {
+        file(dir).writeText(AppJson.encodeToString(ids.map { RecentUpload(it, "https://kappalol.com/$it", "kappalol.com", at = 0) }))
+        ids.forEach { File(dir, "$it.jpg").writeText("older preview") }
+    }
+
+    @Test
+    fun aPreviewOfAnOlderVersionIsShownCountedAndDeleted() = runTest {
+        val dir = folder.newFolder()
+        olderList(dir, "1")
+        val history = history(dir, this)
+        val added = history.add(picture, uploaded(2), "kappalol.com")
+        val older = history.uploads.value.last()
+
+        assertEquals("${added.id}.webp", history.preview(added).name)
+        assertEquals("1.jpg", history.preview(older).name)
+        assertEquals(file(dir).length() + "preview".length + "older preview".length, history.size())
+        history.remove("1")
+        assertFalse(File(dir, "1.jpg").exists())
+        assertTrue(history.preview(added).exists())
+    }
+
+    @Test
+    fun thePreviewsAreKnownFromTheStartWithoutLookingOnTheDisk() = runTest {
+        val dir = folder.newFolder()
+        olderList(dir, "1", "2")
+        File(dir, "2.webp").writeText("newer preview")
+        val history = history(dir, this)
+        testScheduler.advanceUntilIdle()
+        dir.listFiles()!!.forEach { it.delete() }
+        assertEquals(listOf("1.jpg", "2.webp"), history.uploads.value.map { history.preview(it).name })
+    }
+
+    @Test
+    fun keepingFewerDeletesPreviewsOfAnOlderVersionToo() = runTest {
+        val dir = folder.newFolder()
+        olderList(dir, "1", "2")
+        history(dir, this).keepAtMost(1)
+        assertTrue(File(dir, "1.jpg").exists())
+        assertFalse(File(dir, "2.jpg").exists())
+    }
+
+    @Test
+    fun previewsWithoutAnUploadAreDeletedAtTheStart() = runTest {
+        val dir = folder.newFolder()
+        olderList(dir, "1")
+        listOf("lost.jpg", "lost.webp", "uploaders.json", "history.json.part").forEach { File(dir, it).writeText("x") }
+
+        history(dir, this)
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf("1.jpg", "history.json", "uploaders.json", "history.json.part"), dir.list()!!.toSet())
+    }
+
+    @Test
+    fun aListThatCannotBeReadDeletesNoPreviews() = runTest {
+        for (list in listOf("[{\"id\":", null)) {
+            val dir = folder.newFolder()
+            list?.let { file(dir).writeText(it) }
+            listOf("1.jpg", "2.webp").forEach { File(dir, it).writeText("x") }
+
+            history(dir, this)
+            testScheduler.advanceUntilIdle()
+            assertTrue("$list", File(dir, "1.jpg").exists() && File(dir, "2.webp").exists())
+        }
     }
 }

@@ -216,6 +216,24 @@ android {
         resources {
             // Metadata for Kotlin reflection and the coroutines debugger, neither of which the app uses.
             excludes += listOf("kotlin/**", "DebugProbesKt.bin")
+            // Library versions for Android Studio's inspectors; no code reads them.
+            excludes += "META-INF/*.version"
+            // Copies of the Apache 2.0 license, which Settings -> About shows. Listed one by one: the
+            // LICENSE.txt of datastore-preferences-external-protobuf is protobuf's own and has to ship.
+            excludes += listOf(
+                "META-INF/androidx/annotation/**/LICENSE.txt",
+                "META-INF/androidx/collection/**/LICENSE.txt",
+                "META-INF/androidx/lifecycle/**/LICENSE.txt",
+                "META-INF/androidx/datastore/datastore-core-okio/LICENSE.txt",
+                "META-INF/androidx/datastore/datastore-preferences-proto/LICENSE.txt",
+            )
+            // Maven versions of Google's libraries. ML Kit looks up its own, so genai-*.properties and
+            // common.properties stay.
+            excludes += listOf("play-services-*.properties", "firebase-*.properties", "transport-*.properties")
+        }
+        jniLibs {
+            // Only DataStore's MultiProcessDataStoreFactory loads it, and Chatter runs in one process.
+            excludes += "**/libdatastore_shared_counter.so"
         }
     }
 
