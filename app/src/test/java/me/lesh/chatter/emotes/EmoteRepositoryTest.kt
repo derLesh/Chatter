@@ -416,7 +416,9 @@ class EmoteRepositoryTest {
         assertFalse("a removed channel's list is gone", EmoteRepository(twitch, providers, trouble, files = files).restoreChannel(channel))
     }
 
-    private val sets = FakeSets()
+    private val firstChange = "1970-01-01T00:00:00.000+00:00"
+    private val secondChange = "1970-01-01T00:01:00.000+00:00"
+    private val sets = FakeSets().apply { updatedAt = firstChange }
 
     /** The app started again, with the lists of the last time and nothing in memory. */
     private fun restarted(files: EmoteListFiles = EmoteListFiles(folder.root)) =
@@ -424,6 +426,7 @@ class EmoteRepositoryTest {
 
     /** A first start with [emotes] in the set; the counts begin after it. */
     private suspend fun startOnceWith(vararg emotes: String) {
+        clock += 60 * 60_000L
         providers.sevenTv = emotes.toList()
         restarted().loadChannel(channel, userId = null)
         providers.sevenTvChannelCalls = 0
@@ -458,7 +461,7 @@ class EmoteRepositoryTest {
     fun aStartLoadsASevenTvSetThatChanged() = runTest {
         startOnceWith("old")
         providers.sevenTv = listOf("new")
-        sets.updatedAt = "2"
+        sets.updatedAt = secondChange
 
         val next = restarted()
         next.loadChannel(channel, userId = null)
@@ -488,7 +491,7 @@ class EmoteRepositoryTest {
     @Test
     fun aNewStateWithTheSameEmotesIsKeptToo() = runTest {
         startOnceWith("peepoHappy")
-        sets.updatedAt = "2"
+        sets.updatedAt = secondChange
         restarted().loadChannel(channel, userId = null)
         restarted().loadChannel(channel, userId = null)
         assertEquals(1, providers.sevenTvChannelCalls)
@@ -519,7 +522,7 @@ class EmoteRepositoryTest {
         assertTrue(next.waitingForProvider.value)
 
         providers.sevenTvChannelCalls = 0
-        sets.updatedAt = "1"
+        sets.updatedAt = firstChange
         assertTrue(next.retryMissing())
         assertFalse(next.waitingForProvider.value)
         assertEquals("the set is still the kept one", 0, providers.sevenTvChannelCalls)
@@ -541,7 +544,7 @@ class EmoteRepositoryTest {
         assertEquals(0, providers.sevenTvChannelCalls)
 
         providers.sevenTv = listOf("old", "pushed", "unseen")
-        sets.updatedAt = "2"
+        sets.updatedAt = secondChange
         val next = restarted()
         next.loadChannel(channel, userId = null)
 
@@ -580,7 +583,7 @@ class EmoteRepositoryTest {
         val next = restarted()
         next.loadChannel(channel, userId = null)
 
-        sets.updatedAt = "1"
+        sets.updatedAt = firstChange
         providers.sevenTv = listOf("new")
         next.reload(listOf(channel), userId = null)
         assertTrue(next.lookup(channel, "new") != null)
@@ -603,6 +606,30 @@ class EmoteRepositoryTest {
         clock -= 60_000L
         restarted().loadChannel(channel, userId = null)
         assertEquals(2, providers.sevenTvChannelCalls)
+    }
+
+    /** 7TV may still have sent the emotes from before the change. */
+    @Test
+    fun aSetLoadedRightAfterAChangeIsLoadedAgainAtTheNextStart() = runTest {
+        startOnceWith("old")
+        sets.updatedAt = "1970-01-01T00:55:00.000+00:00"
+        restarted().loadChannel(channel, userId = null)
+
+        providers.sevenTv = listOf("new")
+        clock += 60 * 60_000L
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        assertTrue(next.lookup(channel, "new") != null)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("and kept from then on", 2, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aTimeOfChangeThatCannotBeReadIsNotReliedOn() = runTest {
+        sets.updatedAt = "yesterday"
+        startOnceWith("peepoHappy")
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
     }
 
     @Test
@@ -646,6 +673,7 @@ class EmoteRepositoryTest {
 
     @Test
     fun aStartAsksAboutManySetsTogether() = runTest {
+        clock += 60 * 60_000L
         val ids = (1..20).map { "$it" }
         providers.sevenTv = listOf("peepoHappy")
         restarted().run { ids.forEach { loadChannel(it, userId = null) } }

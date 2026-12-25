@@ -26,6 +26,7 @@ import me.lesh.chatter.net.ThirdPartyEmoteApi
 import me.lesh.chatter.net.TrustedImages
 import me.lesh.chatter.net.TwitchEmoteApi
 import me.lesh.chatter.net.retryTransient
+import java.time.OffsetDateTime
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -762,7 +763,7 @@ class EmoteRepository(
             val listed = user?.emoteSet?.emotes.orEmpty()
             val emotes = listed.mapNotNull { it.toEmote(true) }
             val stateOfSet = state?.takeIf { it.setId == set }
-            val updatedAt = stateOfSet?.updatedAt
+            val updatedAt = stateOfSet?.updatedAt?.takeIf { settled(it, loadedAt) }
             // An answer with gaps is not relied on for the next starts.
             val whole = emotes.isNotEmpty() && emotes.size == listed.size
             val kept = if (whole && set != null && userId != null && updatedAt != null) KeptSevenTv(set, updatedAt, userId, loadedAt) else null
@@ -770,6 +771,15 @@ class EmoteRepository(
             emotes
         }
         EmoteProvider.Twitch -> null
+    }
+
+    /**
+     * Whether a set changed at [updatedAt] was left alone long enough before [loadedAt]. 7TV may already
+     * tell of a change and still send the emotes from before it, which would then pass as current.
+     */
+    private fun settled(updatedAt: String, loadedAt: Long): Boolean {
+        val changedAt = runCatching { OffsetDateTime.parse(updatedAt).toInstant().toEpochMilli() }.getOrNull() ?: return false
+        return loadedAt - changedAt >= SET_SETTLED_AFTER_MS
     }
 
     /**
@@ -908,6 +918,8 @@ class EmoteRepository(
 
         /** Longer, as the kept emotes show meanwhile and the set would take a slow connection longer still. */
         const val KEPT_SET_STATE_WAIT_MS = 5_000L
+
+        const val SET_SETTLED_AFTER_MS = 10 * 60_000L
 
         /** 7TV may not count a change to an emote itself, such as a new owner, as one to the set. */
         const val FULL_SEVEN_TV_LOAD_EVERY_MS = 7 * 24 * 60 * 60_000L
