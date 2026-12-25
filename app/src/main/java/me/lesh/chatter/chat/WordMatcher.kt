@@ -14,19 +14,16 @@ import java.util.regex.Pattern
  * Matcher is a native ICU object, which costs more than the match itself.
  */
 class WordMatcher private constructor(entries: List<String>) {
+    private val all: Matcher = matcherFor(entries)
+
+    /** Entries that cannot be ruled out by a hash, like ":)" or "straße": looked for in every text. */
+    private val withoutHash: Matcher?
     private val hashes: IntArray
-
-    /** The entries [hashes] stands for: none of them can match a text without one of the hashes. */
-    private val hashed: Matcher?
-
-    /** Entries without a hash, like ":)" or "straße", looked for in every text. */
-    private val others: Matcher?
 
     init {
         val hashOf = entries.associateWith { TextWords(it).longestWord() }
         hashes = hashOf.values.filterNotNull().distinct().sorted().toIntArray()
-        hashed = matcherFor(entries.filter { hashOf[it] != null })
-        others = matcherFor(entries.filter { hashOf[it] == null })
+        withoutHash = entries.filter { hashOf[it] == null }.takeIf { it.isNotEmpty() }?.let(::matcherFor)
     }
 
     private val bits = hashes.fold(0L) { bits, hash -> bits or TextWords.bitOf(hash) }
@@ -34,9 +31,10 @@ class WordMatcher private constructor(entries: List<String>) {
     fun containsIn(text: String): Boolean = containsIn(TextWords(text))
 
     /** For looking for several matchers in one text, which is split into words only once. */
-    internal fun containsIn(words: TextWords): Boolean =
-        (hashed != null && words.mayContain(hashes, bits) && finds(hashed, words.text)) ||
-            (others != null && finds(others, words.text))
+    internal fun containsIn(words: TextWords): Boolean = when {
+        words.mayContain(hashes, bits) -> finds(all, words.text)
+        else -> withoutHash != null && finds(withoutHash, words.text)
+    }
 
     @Synchronized
     private fun finds(matcher: Matcher, text: String): Boolean = matcher.reset(text).find()
@@ -48,8 +46,7 @@ class WordMatcher private constructor(entries: List<String>) {
             return if (entries.isEmpty()) null else WordMatcher(entries)
         }
 
-        private fun matcherFor(entries: List<String>): Matcher? {
-            if (entries.isEmpty()) return null
+        private fun matcherFor(entries: List<String>): Matcher {
             val pattern = entries.joinToString("|", "(?<![\\p{L}\\p{N}_])(?:", ")(?![\\p{L}\\p{N}_])") { Pattern.quote(it) }
             return Pattern.compile(pattern, Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE).matcher("")
         }
