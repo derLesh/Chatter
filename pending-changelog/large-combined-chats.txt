@@ -1,1 +1,1 @@
-patch: Use less battery in busy combined chats of many channels
+patch: Update busy combined chats of many channels faster
