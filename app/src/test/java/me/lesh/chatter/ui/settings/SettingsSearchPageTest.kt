@@ -2,8 +2,8 @@ package me.lesh.chatter.ui.settings
 
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.SettingsPage
+import me.lesh.chatter.ui.SettingsSubPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -28,7 +28,9 @@ class SettingsSearchPageTest {
     private val page = SearchEntry(appearance.title, SearchPlace(appearance), appearance.summary, also = listOf(COLORS), key = null)
     private val named = SearchEntry(NAME_COLORS, SearchPlace(appearance, COLORS))
     private val pureBlack = SearchEntry(
-        PURE_BLACK, SearchPlace(appearance), PURE_BLACK_HINT,
+        PURE_BLACK,
+        SearchPlace(appearance),
+        PURE_BLACK_HINT,
         shownWhen = ShownWhen(THEME) { _, dark -> dark },
     )
     private val textSize = SearchEntry(TEXT_SIZE, SearchPlace(messages))
@@ -144,8 +146,14 @@ class SettingsSearchPageTest {
         fun expect(page: SettingsPage, vararg titles: Int) {
             titles.forEach { title -> assertEquals(page, SEARCH_INDEX.single { it.title == title }.page) }
         }
-        expect(SettingsPage.Filters, R.string.settings_keywords, R.string.settings_mute_keywords,
-            R.string.settings_highlight_color, R.string.settings_rules, R.string.settings_blocked_users)
+        expect(
+            SettingsPage.Filters,
+            R.string.settings_keywords,
+            R.string.settings_mute_keywords,
+            R.string.settings_highlight_color,
+            R.string.settings_rules,
+            R.string.settings_blocked_users,
+        )
         expect(SettingsPage.Appearance, R.string.settings_keep_screen_on, R.string.settings_keep_screen_on_when_quiet)
         expect(SettingsPage.Notifications, R.string.settings_close_with_app, R.string.settings_mention_channels, R.string.settings_live_channels)
         expect(SettingsPage.Browser, R.string.settings_full_links, R.string.settings_links_in_app)
