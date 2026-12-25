@@ -19,12 +19,15 @@ class EmoteListFilesTest {
     private val unmeasured = Emote("LUL", "9", "https://cdn.frankerfacez.com/emote/9/2", EmoteProvider.Ffz, sizeKnown = false, ownerId = "123")
     private val cursed = Emote("ffzCursed", "720729", "https://cdn.frankerfacez.com/emote/720729/2", EmoteProvider.Ffz, modifier = 16385)
 
+    private val set = KeptSevenTv("01SET", "2026-12-03T01:46:04.369+00:00", "01USER", loadedAt = 1_766_000_000_000)
+
     @Test
     fun aListComesBackAsItWasWritten() {
         val files = files()
-        files.write("71092938", ProviderEmotes(ffz = mapOf("LUL" to unmeasured, "ffzCursed" to cursed), bttv = mapOf("AngelThump" to wide), sevenTv = mapOf("RainTime" to overlay)))
+        files.write("71092938", KeptEmotes(ProviderEmotes(ffz = mapOf("LUL" to unmeasured, "ffzCursed" to cursed), bttv = mapOf("AngelThump" to wide), sevenTv = mapOf("RainTime" to overlay)), set))
 
-        val read = files.read("71092938")!!
+        assertEquals(set, files.read("71092938")!!.sevenTv)
+        val read = files.read("71092938")!!.emotes
         assertEquals(wide, read.bttv["AngelThump"])
         assertEquals(unmeasured, read.ffz["LUL"])
         assertEquals(cursed, read.ffz["ffzCursed"])
@@ -41,14 +44,30 @@ class EmoteListFilesTest {
 
     @Test
     fun aListFromBeforeEffectsReadsAsNoEffects() {
-        val read = EmoteListFiles.decode("1\nFfz\tffzX\t720508\tu\t1.0\t1\t\t")!!
+        val read = EmoteListFiles.decode("1\nFfz\tffzX\t720508\tu\t1.0\t1\t\t")!!.emotes
         assertEquals(0, read.ffz.getValue("ffzX").modifier)
+    }
+
+    @Test
+    fun aListFromBeforeTheSetWasKeptHasItsEmotesButNoSet() {
+        val read = EmoteListFiles.decode("1\nSevenTv\tRainTime\t01F\tu\t1.0\t1\t\t\n")!!
+        assertEquals(setOf("RainTime"), read.emotes.sevenTv.keys)
+        assertNull(read.sevenTv)
+    }
+
+    @Test
+    fun aSetThatCannotBeReadBackWholeCountsAsUnknown() {
+        val text = EmoteListFiles.encode(KeptEmotes(ProviderEmotes(sevenTv = mapOf("RainTime" to overlay)), set))
+        assertEquals(set, EmoteListFiles.decode(text)!!.sevenTv)
+        assertNull("an emote is missing", EmoteListFiles.decode(text.lines().take(2).joinToString("\n"))!!.sevenTv)
+        assertNull("the time is broken", EmoteListFiles.decode(text.replace("${set.loadedAt}", "x"))!!.sevenTv)
+        assertNull("the line is cut short", EmoteListFiles.decode(text.replace("\t${set.loadedAt}", ""))!!.sevenTv)
     }
 
     @Test
     fun onlyChannelIdsAndTheGlobalListBecomeFiles() {
         val files = files()
-        files.write("../escape", ProviderEmotes(bttv = mapOf("AngelThump" to wide)))
+        files.write("../escape", KeptEmotes(ProviderEmotes(bttv = mapOf("AngelThump" to wide))))
         assertFalse(folder.root.resolve("escape.tsv.gz").exists())
         assertNull(files.read("../escape"))
     }
@@ -56,7 +75,7 @@ class EmoteListFilesTest {
     @Test
     fun aRemovedChannelLosesItsListButTheGlobalOneStays() {
         val files = files()
-        val list = ProviderEmotes(bttv = mapOf("AngelThump" to wide))
+        val list = KeptEmotes(ProviderEmotes(bttv = mapOf("AngelThump" to wide)))
         files.write(EmoteListFiles.GLOBAL, list)
         files.write("1", list)
 
@@ -70,7 +89,7 @@ class EmoteListFilesTest {
     fun theChannelsWrittenLongestAgoGoFirstButTheGlobalListStays() {
         val files = files()
         val dir = folder.root.resolve("emote-lists")
-        val list = ProviderEmotes(bttv = mapOf("AngelThump" to wide))
+        val list = KeptEmotes(ProviderEmotes(bttv = mapOf("AngelThump" to wide)))
         files.write(EmoteListFiles.GLOBAL, list)
         dir.resolve("global.tsv.gz").setLastModified(1_000L)
         repeat(EmoteListFiles.MAX_CHANNELS) { i ->

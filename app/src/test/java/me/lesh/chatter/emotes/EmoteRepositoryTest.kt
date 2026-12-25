@@ -236,12 +236,17 @@ class EmoteRepositoryTest {
         val asked = mutableListOf<List<String>>()
 
         var onAsked: () -> Unit = {}
+        var setOf: (channelId: String) -> String = { "set-$it" }
+
+        /** While set, the answer waits for it. */
+        var gate: CompletableDeferred<Unit>? = null
 
         override suspend fun activeSets(channelIds: Collection<String>): Map<String, SevenTvSetState> {
             asked += channelIds.toList()
             onAsked()
+            gate?.await()
             val at = updatedAt ?: throw IOException("7TV is down")
-            return channelIds.associateWith { SevenTvSetState("set-$it", at) }
+            return channelIds.associateWith { SevenTvSetState(setOf(it), at) }
         }
     }
 
@@ -411,6 +416,257 @@ class EmoteRepositoryTest {
         assertFalse("a removed channel's list is gone", EmoteRepository(twitch, providers, trouble, files = files).restoreChannel(channel))
     }
 
+    private val sets = FakeSets()
+
+    /** The app started again, with the lists of the last time and nothing in memory. */
+    private fun restarted(files: EmoteListFiles = EmoteListFiles(folder.root)) =
+        EmoteRepository(twitch, providers, trouble, providersOn = { switchedOn }, files = files, sevenTvSetApi = sets) { clock }
+
+    /** A first start with [emotes] in the set; the counts begin after it. */
+    private suspend fun startOnceWith(vararg emotes: String) {
+        providers.sevenTv = emotes.toList()
+        restarted().loadChannel(channel, userId = null)
+        providers.sevenTvChannelCalls = 0
+        sets.asked.clear()
+    }
+
+    private fun pushAdding(name: String) =
+        SevenTvEvent.EmoteSetUpdate("set-$channel", "someone", added = listOf(sevenTvEmote(name)), removed = emptyList(), renamed = emptyList())
+
+    @Test
+    fun aStartKeepsAnUnchangedSevenTvSetAndSubscribesToIt() = runTest {
+        startOnceWith("peepoHappy")
+
+        val next = restarted()
+        providers.bttv = listOf("catJAM")
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertEquals(EmoteProvider.SevenTv, next.lookup(channel, "peepoHappy")?.provider)
+        assertEquals("the others are loaded as before", EmoteProvider.Bttv, next.lookup(channel, "catJAM")?.provider)
+        assertFalse(next.waitingForProvider.value)
+        assertEquals(
+            setOf(SevenTvSubscription.ofObject("emote_set.update", "set-$channel"), SevenTvSubscription.ofObject("user.update", "user-$channel")),
+            next.sevenTvSubscriptions(),
+        )
+        assertEquals(emptySet<String>(), next.outdatedSevenTv()?.keys)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("nor at the start after", 0, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aStartLoadsASevenTvSetThatChanged() = runTest {
+        startOnceWith("old")
+        providers.sevenTv = listOf("new")
+        sets.updatedAt = "2"
+
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        assertNull(next.lookup(channel, "old"))
+        assertTrue(next.lookup(channel, "new") != null)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("once", 1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aStartLoadsTheSetTheChannelSwitchedTo() = runTest {
+        startOnceWith("old")
+        providers.sevenTv = listOf("new")
+        providers.sharedSevenTvSet = true
+        sets.setOf = { "shared-set" }
+
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        assertNull(next.lookup(channel, "old"))
+        assertTrue(next.lookup(channel, "new") != null)
+        assertEquals(listOf(channel), next.channelsForSevenTvSet("shared-set"))
+    }
+
+    /** E.g. an emote added and taken out again while the app was closed. */
+    @Test
+    fun aNewStateWithTheSameEmotesIsKeptToo() = runTest {
+        startOnceWith("peepoHappy")
+        sets.updatedAt = "2"
+        restarted().loadChannel(channel, userId = null)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun withoutAnAnswerAboutTheSetItIsLoadedInFull() = runTest {
+        startOnceWith("old")
+        providers.sevenTv = listOf("new")
+        sets.updatedAt = null
+
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(1, providers.sevenTvChannelCalls)
+        assertTrue(next.lookup(channel, "new") != null)
+    }
+
+    @Test
+    fun whileSevenTvIsDownTheKeptSetStaysAndIsCheckedAgainLater() = runTest {
+        startOnceWith("peepoHappy")
+        sets.updatedAt = null
+        providers.sevenTv = null
+        val next = restarted()
+        providers.bttv = listOf("catJAM")
+        next.loadChannel(channel, userId = null)
+        assertTrue(next.lookup(channel, "peepoHappy") != null)
+        assertTrue(next.waitingForProvider.value)
+
+        providers.sevenTvChannelCalls = 0
+        sets.updatedAt = "1"
+        assertTrue(next.retryMissing())
+        assertFalse(next.waitingForProvider.value)
+        assertEquals("the set is still the kept one", 0, providers.sevenTvChannelCalls)
+        assertEquals(listOf(channel), next.channelsForSevenTvSet("set-$channel"))
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("BTTV's emotes were written without losing it", 0, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aPushedChangeIsLoadedInFullAtTheNextStart() = runTest {
+        startOnceWith("old")
+        val running = restarted()
+        running.loadChannel(channel, userId = null)
+        running.applySevenTvUpdate(channel, pushAdding("pushed"))
+        // Writes the file with the pushed emote in it.
+        clock += 16 * 60_000L
+        providers.bttv = listOf("catJAM")
+        running.refreshChannel(channel)
+        assertEquals(0, providers.sevenTvChannelCalls)
+
+        providers.sevenTv = listOf("old", "pushed", "unseen")
+        sets.updatedAt = "2"
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(1, providers.sevenTvChannelCalls)
+        assertTrue(next.lookup(channel, "unseen") != null)
+    }
+
+    /** Another channel with the same set is subscribed already, so its change can come during the check. */
+    @Test
+    fun aChangePushedDuringTheCheckIsAppliedToTheKeptEmotes() = runTest {
+        startOnceWith("old")
+        val next = restarted()
+        sets.onAsked = { next.noteSevenTvPush(pushAdding("pushed")) }
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertTrue(next.lookup(channel, "old") != null)
+        assertTrue(next.lookup(channel, "pushed") != null)
+    }
+
+    @Test
+    fun onceSevenTvAnsweredARefreshLoadsTheSetWhateverItsState() = runTest {
+        startOnceWith("old")
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        providers.sevenTv = listOf("new")
+        next.refreshSevenTv(channel)
+        assertTrue(next.lookup(channel, "new") != null)
+    }
+
+    @Test
+    fun aReloadByHandLoadsTheSetEvenIfItsFirstCheckFailed() = runTest {
+        startOnceWith("old")
+        sets.updatedAt = null
+        providers.sevenTv = null
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        sets.updatedAt = "1"
+        providers.sevenTv = listOf("new")
+        next.reload(listOf(channel), userId = null)
+        assertTrue(next.lookup(channel, "new") != null)
+    }
+
+    @Test
+    fun anUnchangedSetIsStillLoadedOnceAWeekAndAfterTheClockWentBack() = runTest {
+        clock = 30 * 24 * 60 * 60_000L
+        startOnceWith("peepoHappy")
+        clock += 6 * 24 * 60 * 60_000L
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(0, providers.sevenTvChannelCalls)
+
+        clock += 24 * 60 * 60_000L
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("counted from the last full load", 1, providers.sevenTvChannelCalls)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+
+        clock -= 60_000L
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(2, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aSetWithoutEmotesIsAskedForAtEveryStart() = runTest {
+        startOnceWith()
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aChannelRemovedDuringTheCheckStaysGone() = runTest {
+        startOnceWith("peepoHappy")
+        val files = EmoteListFiles(folder.root)
+        val next = restarted(files)
+        sets.onAsked = { next.removeChannel(channel) }
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(0, next.loadedCount())
+        assertTrue(next.sevenTvSubscriptions().isEmpty())
+        assertNull(files.read(channel))
+    }
+
+    /** A logout clears everything while the check runs; the next login checks for itself. */
+    @Test
+    fun aCheckFromBeforeALogoutChangesNothing() = runTest {
+        startOnceWith("peepoHappy")
+        val next = restarted()
+        sets.onAsked = {
+            sets.onAsked = {}
+            next.clear()
+        }
+        next.loadChannel(channel, userId = null)
+        assertEquals(0, next.loadedCount())
+        assertTrue(next.sevenTvSubscriptions().isEmpty())
+
+        next.loadChannel(channel, userId = null)
+        assertTrue(next.lookup(channel, "peepoHappy") != null)
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertEquals(listOf(channel), next.channelsForSevenTvSet("set-$channel"))
+    }
+
+    @Test
+    fun aStartAsksAboutManySetsTogether() = runTest {
+        val ids = (1..20).map { "$it" }
+        providers.sevenTv = listOf("peepoHappy")
+        restarted().run { ids.forEach { loadChannel(it, userId = null) } }
+        providers.sevenTvChannelCalls = 0
+        sets.asked.clear()
+
+        val gate = CompletableDeferred<Unit>()
+        sets.gate = gate
+        val next = restarted()
+        val loads = ids.map { id -> launch { next.loadChannel(id, userId = null) } }
+        runCurrent()
+        // The one whose request runs is left; the others still get their answer.
+        loads.first().cancel()
+        gate.complete(Unit)
+        loads.forEach { it.join() }
+
+        assertEquals("the first alone, then the rest", listOf(1, 19), sets.asked.map { it.size })
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertEquals(19, next.sevenTvSubscriptions().count { it.type == "emote_set.update" })
+    }
+
     // ---- a provider that does not answer ------------------------------------------------------
 
     @Test
@@ -565,6 +821,19 @@ class EmoteRepositoryTest {
         clock += 16 * 60_000L
         emotes.refreshChannel(channel)
         assertTrue(providers.calls > afterFirst)
+    }
+
+    /** Opening the app refreshes every channel while its first load still runs. */
+    @Test
+    fun aChannelStillLoadingForTheFirstTimeIsNotAskedTwice() = runTest {
+        providers.bttvGate = CompletableDeferred()
+        val first = launch { emotes.loadChannel(channel, userId = null) }
+        runCurrent()
+        launch { emotes.refreshChannel(channel) }
+        runCurrent()
+        providers.bttvGate!!.complete(Unit)
+        first.join()
+        assertEquals("each provider once", 3, providers.calls)
     }
 
     @Test
