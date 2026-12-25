@@ -1,0 +1,1 @@
+patch: Use less battery in busy combined chats of many channels
