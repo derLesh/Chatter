@@ -32,6 +32,8 @@ data class Emote(
     val author: String? = null,
     /** FFZ's effect flags for an emote that changes the emote before it instead of showing itself; see [FfzEffects]. */
     val modifier: Int = 0,
+    /** 7TV and BTTV say whether an emote moves; false too while unknown, and always for the other providers. */
+    val animated: Boolean = false,
 ) {
     /** Largest size, for the emote card. */
     val largeUrl: String
@@ -53,6 +55,25 @@ data class Emote(
             EmoteProvider.Bttv -> url.replace("/2x.webp", "/1x.webp")
             EmoteProvider.Ffz -> url.replace(Regex("/[24]$"), "/1")
         }
+
+    /**
+     * The provider's still file of [address], which is [url], [smallUrl] or [largeUrl], or null if there
+     * is none or the emote is not known to move. Only for loading: links keep the ordinary address.
+     */
+    fun stillOf(address: String): String? = when (provider) {
+        EmoteProvider.Twitch -> when {
+            isCheermote -> address.replace("/animated/", "/static/").replace(".gif", ".png")
+            // Those with a plain number are from before Twitch had animated emotes.
+            id.startsWith("emotesv2_") -> address.replace("/default/", "/static/")
+            else -> null
+        }
+        // Both answer 404 for an emote that does not move.
+        EmoteProvider.SevenTv -> if (animated) address.replace("x.webp", "x_static.webp") else null
+        EmoteProvider.Bttv -> if (animated) address.replace(Regex("/(?=[123]x\\.webp$)"), "/static/") else null
+        EmoteProvider.Ffz -> address.replace("/animated/", "/")
+    }.takeIf { it != address }
+
+    private val isCheermote get() = "/animated/" in url
 
     /** The emote's page on the provider's website; Twitch has none. */
     val pageUrl: String?

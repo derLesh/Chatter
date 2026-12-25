@@ -109,6 +109,7 @@ import me.lesh.chatter.emotes.SevenTvEditing
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.emotes.SevenTvPresence
+import me.lesh.chatter.emotes.StillFiles
 import me.lesh.chatter.emotes.TwitchEmoteFiles
 import me.lesh.chatter.eventsub.EventSubClient
 import me.lesh.chatter.eventsub.EventSubFeeds
@@ -425,7 +426,8 @@ class AppContainer(
     val imageLoader: ImageLoader = imageLoader(animated = true)
     private val staticImageLoaderOnce = lazy { imageLoader(animated = false) }
     /**
-     * For animated emotes turned off: decodes the first frame only. Lazy, since it has its own
+     * For animated emotes turned off: loads their still files (see [StillFiles]) and decodes the first
+     * frame only. Lazy, since it has its own
      * memory cache and is rarely needed.
      */
     val staticImageLoader: ImageLoader by staticImageLoaderOnce
@@ -889,17 +891,20 @@ class AppContainer(
         const val MAX_IMAGE_SIDE = 2048
     }
 
-    private fun imageLoader(animated: Boolean) = ImageLoader.Builder(context)
-        // coil-gif registers its animated decoder through the ServiceLoader, which would put it
-        // into the static loader too.
-        .serviceLoaderEnabled(false)
-        .components {
-            add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
-            if (animated) add(AnimatedImageDecoder.Factory())
-        }
-        .maxBitmapSize(Size(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
-        .memoryCache { MemoryCache.Builder().maxSizePercent(context, if (animated) 0.15 else 0.05).build() }
-        .diskCache { diskCache }
-        .crossfade(false)
-        .build()
+    private fun imageLoader(animated: Boolean): ImageLoader {
+        val memory by lazy { MemoryCache.Builder().maxSizePercent(context, if (animated) 0.15 else 0.05).build() }
+        return ImageLoader.Builder(context)
+            // coil-gif registers its animated decoder through the ServiceLoader, which would put it
+            // into the static loader too.
+            .serviceLoaderEnabled(false)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
+                if (animated) add(AnimatedImageDecoder.Factory()) else add(StillFiles({ memory }, { diskCache }))
+            }
+            .maxBitmapSize(Size(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+            .memoryCache { memory }
+            .diskCache { diskCache }
+            .crossfade(false)
+            .build()
+    }
 }

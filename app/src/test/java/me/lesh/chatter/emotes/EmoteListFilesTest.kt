@@ -14,7 +14,7 @@ class EmoteListFilesTest {
 
     private fun files() = EmoteListFiles(folder.root.resolve("emote-lists"))
 
-    private val wide = Emote("AngelThump", "566ca1a365dbbdab32ec055b", "https://cdn.betterttv.net/emote/566ca1a365dbbdab32ec055b/2x.webp", EmoteProvider.Bttv, aspectRatio = 3f)
+    private val wide = Emote("AngelThump", "566ca1a365dbbdab32ec055b", "https://cdn.betterttv.net/emote/566ca1a365dbbdab32ec055b/2x.webp", EmoteProvider.Bttv, aspectRatio = 3f, animated = true)
     private val overlay = Emote("RainTime", "01F", "https://cdn.7tv.app/emote/01F/2x.webp", EmoteProvider.SevenTv, zeroWidth = true, isChannel = true, unlisted = true, author = "some\tone")
     private val unmeasured = Emote("LUL", "9", "https://cdn.frankerfacez.com/emote/9/2", EmoteProvider.Ffz, sizeKnown = false, ownerId = "123")
     private val cursed = Emote("ffzCursed", "720729", "https://cdn.frankerfacez.com/emote/720729/2", EmoteProvider.Ffz, modifier = 16385)
@@ -43,6 +43,12 @@ class EmoteListFilesTest {
     fun aListFromBeforeEffectsReadsAsNoEffects() {
         val read = EmoteListFiles.decode("1\nFfz\tffzX\t720508\tu\t1.0\t1\t\t")!!
         assertEquals(0, read.ffz.getValue("ffzX").modifier)
+    }
+
+    @Test
+    fun aListFromBeforeStillFilesReadsAsNotKnownToMove() {
+        val read = EmoteListFiles.decode("1\nSevenTv\tcatJAM\tabc\tu\t1.0\t5\t\t")!!
+        assertEquals(Emote("catJAM", "abc", "u", EmoteProvider.SevenTv, isChannel = true), read.sevenTv["catJAM"])
     }
 
     @Test
