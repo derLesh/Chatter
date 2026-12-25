@@ -128,8 +128,10 @@ class SevenTvAnswersTest {
     @Test
     fun theLoginStartsAtTwitchWithTheVerifierCookie() {
         val headers = headersOf(
-            "Location", AUTHORIZE,
-            "Set-Cookie", "seventv-verifier=VERIFIER; HttpOnly; SameSite=Strict; Secure; Path=/; Domain=api.7tv.app; Max-Age=300",
+            "Location",
+            AUTHORIZE,
+            "Set-Cookie",
+            "seventv-verifier=VERIFIER; HttpOnly; SameSite=Strict; Secure; Path=/; Domain=api.7tv.app; Max-Age=300",
         )
         val start = SevenTvAnswers.loginStart(LOGIN_URL, headers)!!
         assertEquals(AUTHORIZE, start.authorizeUrl)
