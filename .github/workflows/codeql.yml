@@ -9,14 +9,17 @@ name: CodeQL
 on:
   push:
     branches: [master]
-    paths-ignore: &unscanned
+    paths-ignore:
       - '**/*.md'
       - 'docs/**'
       - 'pending-changelog/**'
       - 'version.properties'
   pull_request:
     branches: [master]
-    paths-ignore: *unscanned
+    # The Kotlin scan is left to master, so only a change to the workflows has something to scan.
+    paths:
+      - '.github/workflows/**'
+      - '.github/actions/**'
   # New queries arrive with new CodeQL versions, also when the code has not moved.
   schedule:
     - cron: '41 3 * * 1'
