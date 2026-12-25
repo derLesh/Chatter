@@ -233,6 +233,7 @@ class EmoteRepositoryTest {
     /** What 7TV says about the sets, changed by the tests; null while it does not answer. */
     private class FakeSets : SevenTvSetApi {
         var updatedAt: String? = "1"
+        var emoteCount: Int? = 1
         val asked = mutableListOf<List<String>>()
 
         var onAsked: () -> Unit = {}
@@ -246,7 +247,7 @@ class EmoteRepositoryTest {
             onAsked()
             gate?.await()
             val at = updatedAt ?: throw IOException("7TV is down")
-            return channelIds.associateWith { SevenTvSetState(setOf(it), at) }
+            return channelIds.associateWith { SevenTvSetState(setOf(it), at, emoteCount) }
         }
     }
 
@@ -606,6 +607,32 @@ class EmoteRepositoryTest {
         clock -= 60_000L
         restarted().loadChannel(channel, userId = null)
         assertEquals(2, providers.sevenTvChannelCalls)
+    }
+
+    /** 7TV does not count that as a change to the set. */
+    @Test
+    fun anEmoteDeletedFromSevenTvIsGoneAtTheNextStart() = runTest {
+        sets.emoteCount = 2
+        startOnceWith("peepoHappy", "deleted")
+        providers.sevenTv = listOf("peepoHappy")
+        sets.emoteCount = 1
+
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        assertNull(next.lookup(channel, "deleted"))
+        assertTrue(next.lookup(channel, "peepoHappy") != null)
+
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("once", 1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun anEmoteDeletedWhileTheAppRunsMakesTheSetOutdated() = runTest {
+        startOnceWith("peepoHappy")
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        sets.emoteCount = 0
+        assertEquals(setOf(channel), next.outdatedSevenTv()?.keys)
     }
 
     /** 7TV may still have sent the emotes from before the change. */

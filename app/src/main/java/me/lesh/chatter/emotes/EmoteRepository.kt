@@ -788,9 +788,10 @@ class EmoteRepository(
      * whoever asks again does so for a reason.
      */
     private fun unchangedSinceLastStart(channelId: String, state: SevenTvSetState?): Pair<KeptSevenTv, List<Emote>>? = synchronized(channelLock) {
-        val kept = sevenTvKept[channelId]?.takeIf { it.describes(state) && now() - it.loadedAt in 0 until FULL_SEVEN_TV_LOAD_EVERY_MS }
-        val emotes = channels[channelId]?.sevenTv
-        if (kept == null || emotes == null || sevenTvStates.containsKey(channelId)) null else kept to emotes.values.toList()
+        val emotes = channels[channelId]?.sevenTv?.values?.toList()
+        val kept = sevenTvKept[channelId]?.takeIf { it.describes(state) && emotes?.size == state?.emoteCount }
+        val recent = kept != null && now() - kept.loadedAt in 0 until FULL_SEVEN_TV_LOAD_EVERY_MS
+        if (kept == null || emotes == null || !recent || sevenTvStates.containsKey(channelId)) null else kept to emotes
     }
 
     /**
@@ -905,7 +906,7 @@ class EmoteRepository(
     private companion object {
         const val TAG = "EmoteRepository"
 
-        /** 7TV refuses a query at about 80 channels. */
+        /** 7TV refuses a query from 58 channels on. */
         const val SETS_PER_QUERY = 50
 
         /** The providers asked for emotes. Twitch is not one of them. */
@@ -921,7 +922,7 @@ class EmoteRepository(
 
         const val SET_SETTLED_AFTER_MS = 10 * 60_000L
 
-        /** 7TV may not count a change to an emote itself, such as a new owner, as one to the set. */
+        /** A change to an emote itself, such as a new owner or picture, does not show in the state of a set. */
         const val FULL_SEVEN_TV_LOAD_EVERY_MS = 7 * 24 * 60 * 60_000L
 
         /** How long a load of a channel's FFZ and BTTV emotes counts as current. */
