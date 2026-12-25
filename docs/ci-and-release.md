@@ -30,12 +30,9 @@ master red after the merge, and neither a nightly nor a release is built from a 
 pass.
 
 **Lint on some files** is `:app:lintChanged` in `app/lint-changed.gradle.kts`, since the Android
-Gradle plugin cannot do it. To try it, or detekt on some files:
-
-```sh
-git diff --name-only origin/master > build/changed-files.txt
-./gradlew detekt :app:lintChanged -PchangedFiles=build/changed-files.txt
-```
+Gradle plugin cannot do it. `.github/scripts/check.sh` runs it on the computer, with detekt on the same
+files and all unit tests. It asks `ci-scope.sh` too, so it checks what CI will check, except for the
+release build. `check.sh --all` checks everything, as on master.
 
 Lint is part of the gate, so a new lint error fails the branch. Release builds skip lint's own
 cut-down check (`checkReleaseBuilds`), since CI runs the full one and a release only builds a commit
