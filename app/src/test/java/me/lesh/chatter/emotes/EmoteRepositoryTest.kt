@@ -609,6 +609,22 @@ class EmoteRepositoryTest {
         assertEquals(2, providers.sevenTvChannelCalls)
     }
 
+    @Test
+    fun aSetWithANameTwiceIsKeptToo() = runTest {
+        sets.emoteCount = 2
+        startOnceWith("twice@1", "twice@2")
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(0, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aListThatDoesNotFitTheStateOfItsSetIsLoadedAgain() = runTest {
+        sets.emoteCount = 2
+        startOnceWith("old")
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
     /** 7TV does not count that as a change to the set. */
     @Test
     fun anEmoteDeletedFromSevenTvIsGoneAtTheNextStart() = runTest {

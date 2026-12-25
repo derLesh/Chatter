@@ -753,7 +753,7 @@ class EmoteRepository(
                 return@answer null
             }
             unchangedSinceLastStart(channelId, state)?.let { (kept, emotes) ->
-                onSevenTvIds(SevenTvIds(kept.setId, kept.userId, state, kept))
+                onSevenTvIds(SevenTvIds(kept.set.setId, kept.userId, state, kept))
                 return@answer emotes
             }
             val loadedAt = now()
@@ -763,10 +763,9 @@ class EmoteRepository(
             val listed = user?.emoteSet?.emotes.orEmpty()
             val emotes = listed.mapNotNull { it.toEmote(true) }
             val stateOfSet = state?.takeIf { it.setId == set }
-            val updatedAt = stateOfSet?.updatedAt?.takeIf { settled(it, loadedAt) }
-            // An answer with gaps is not relied on for the next starts.
-            val whole = emotes.isNotEmpty() && emotes.size == listed.size
-            val kept = if (whole && set != null && userId != null && updatedAt != null) KeptSevenTv(set, updatedAt, userId, loadedAt) else null
+            // An answer with gaps, or from before a change, is not relied on for the next starts.
+            val whole = emotes.isNotEmpty() && emotes.size == listed.size && emotes.size == stateOfSet?.emoteCount
+            val kept = if (whole && stateOfSet != null && userId != null && settled(stateOfSet, loadedAt)) KeptSevenTv(stateOfSet, userId, loadedAt) else null
             onSevenTvIds(SevenTvIds(set, userId, stateOfSet, kept))
             emotes
         }
@@ -774,11 +773,11 @@ class EmoteRepository(
     }
 
     /**
-     * Whether a set changed at [updatedAt] was left alone long enough before [loadedAt]. 7TV may already
-     * tell of a change and still send the emotes from before it, which would then pass as current.
+     * Whether a set was left alone long enough before [loadedAt]. 7TV may already tell of a change and
+     * still send the emotes from before it, which would then pass as current.
      */
-    private fun settled(updatedAt: String, loadedAt: Long): Boolean {
-        val changedAt = runCatching { OffsetDateTime.parse(updatedAt).toInstant().toEpochMilli() }.getOrNull() ?: return false
+    private fun settled(set: SevenTvSetState, loadedAt: Long): Boolean {
+        val changedAt = runCatching { OffsetDateTime.parse(set.updatedAt).toInstant().toEpochMilli() }.getOrNull() ?: return false
         return loadedAt - changedAt >= SET_SETTLED_AFTER_MS
     }
 
@@ -789,7 +788,7 @@ class EmoteRepository(
      */
     private fun unchangedSinceLastStart(channelId: String, state: SevenTvSetState?): Pair<KeptSevenTv, List<Emote>>? = synchronized(channelLock) {
         val emotes = channels[channelId]?.sevenTv?.values?.toList()
-        val kept = sevenTvKept[channelId]?.takeIf { it.describes(state) && emotes?.size == state?.emoteCount }
+        val kept = sevenTvKept[channelId]?.takeIf { it.set == state }
         val recent = kept != null && now() - kept.loadedAt in 0 until FULL_SEVEN_TV_LOAD_EVERY_MS
         if (kept == null || emotes == null || !recent || sevenTvStates.containsKey(channelId)) null else kept to emotes
     }

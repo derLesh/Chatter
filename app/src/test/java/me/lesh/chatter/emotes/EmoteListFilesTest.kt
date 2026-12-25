@@ -1,5 +1,6 @@
 package me.lesh.chatter.emotes
 
+import me.lesh.chatter.net.SevenTvSetState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,7 +20,7 @@ class EmoteListFilesTest {
     private val unmeasured = Emote("LUL", "9", "https://cdn.frankerfacez.com/emote/9/2", EmoteProvider.Ffz, sizeKnown = false, ownerId = "123")
     private val cursed = Emote("ffzCursed", "720729", "https://cdn.frankerfacez.com/emote/720729/2", EmoteProvider.Ffz, modifier = 16385)
 
-    private val set = KeptSevenTv("01SET", "2026-12-03T01:46:04.369+00:00", "01USER", loadedAt = 1_766_000_000_000)
+    private val set = KeptSevenTv(SevenTvSetState("01SET", "2026-12-03T01:46:04.369+00:00", emoteCount = 968), "01USER", loadedAt = 1_766_000_000_000)
 
     @Test
     fun aListComesBackAsItWasWritten() {

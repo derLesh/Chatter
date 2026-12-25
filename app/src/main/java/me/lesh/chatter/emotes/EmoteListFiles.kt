@@ -12,9 +12,7 @@ internal class KeptEmotes(val emotes: ProviderEmotes, val sevenTv: KeptSevenTv? 
  * The 7TV set a channel's kept 7TV emotes are from, as 7TV described it right before they were loaded
  * in full at [loadedAt], epoch ms. A pushed change leaves it as it was, so the next start sees the set differ.
  */
-internal data class KeptSevenTv(val setId: String, val updatedAt: String, val userId: String, val loadedAt: Long) {
-    fun describes(state: SevenTvSetState?) = state?.setId == setId && state.updatedAt == updatedAt
-}
+internal data class KeptSevenTv(val set: SevenTvSetState, val userId: String, val loadedAt: Long)
 
 /**
  * The emote lists of the last start, so messages get their emotes right away instead of turning
@@ -77,13 +75,23 @@ class EmoteListFiles(private val folder: File) : KeptLists {
 
         /**
          * One emote per line, tab-separated: provider, name, id, url, aspect ratio, flags, owner, author.
-         * Before them the 7TV set, if known: its mark, id, time of change, 7TV user, time of loading, number of emotes.
+         * Before them the 7TV set, if known: its mark, id, time of change, number of emotes at 7TV, 7TV user,
+         * time of loading, number of emotes kept, fewer where a name is in the set twice.
          */
         internal fun encode(kept: KeptEmotes): String = buildString {
             val emotes = kept.emotes
             append(FORMAT).append('\n')
             kept.sevenTv?.let {
-                appendFields(SEVEN_TV_SET, it.setId, it.updatedAt, it.userId, it.loadedAt.toString(), emotes.sevenTv.size.toString())
+                val set = it.set
+                appendFields(
+                    SEVEN_TV_SET,
+                    set.setId.orEmpty(),
+                    set.updatedAt.orEmpty(),
+                    set.emoteCount.toString(),
+                    it.userId,
+                    it.loadedAt.toString(),
+                    emotes.sevenTv.size.toString(),
+                )
             }
             for (map in listOf(emotes.ffz, emotes.bttv, emotes.sevenTv)) for (e in map.values) {
                 val flags = (if (e.sizeKnown) SIZE_KNOWN else 0) or (if (e.zeroWidth) ZERO_WIDTH else 0) or
@@ -104,7 +112,7 @@ class EmoteListFiles(private val folder: File) : KeptLists {
             var sevenTvSet: List<String>? = null
             for (line in lines) {
                 val f = line.split('\t')
-                if (f.size == 6 && f[0] == SEVEN_TV_SET) sevenTvSet = f
+                if (f.size == 7 && f[0] == SEVEN_TV_SET) sevenTvSet = f
                 if (f.size != 8) continue
                 val provider = EmoteProvider.entries.firstOrNull { it.name == f[0] } ?: continue
                 val flags = f[5].toIntOrNull() ?: continue
@@ -134,8 +142,9 @@ class EmoteListFiles(private val folder: File) : KeptLists {
 
         /** Null if not all of the set's emotes could be read back, so it is loaded again. */
         private fun readSevenTv(f: List<String>, emotesRead: Int): KeptSevenTv? {
-            val loadedAt = f[4].toLongOrNull() ?: return null
-            return if (f[5].toIntOrNull() == emotesRead) KeptSevenTv(f[1], f[2], f[3], loadedAt) else null
+            val emoteCount = f[3].toIntOrNull() ?: return null
+            val loadedAt = f[5].toLongOrNull() ?: return null
+            return if (f[6].toIntOrNull() == emotesRead) KeptSevenTv(SevenTvSetState(f[1], f[2], emoteCount), f[4], loadedAt) else null
         }
     }
 }
