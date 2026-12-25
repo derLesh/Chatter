@@ -54,6 +54,9 @@ touched on it only.
 4. **An emulator you started is shut down:** `adb -s <serial> emu kill`. Each one holds 2–3 GB of
    memory until then.
 
+**Search with `git grep`,** which leaves out `app/build` and its 2.5 GB. A plain `grep -r` or `find`
+from the root reads all of it.
+
 ## Changelog entries
 
 A change users notice leaves one file in `pending-changelog/`, in the same commit. For example,
