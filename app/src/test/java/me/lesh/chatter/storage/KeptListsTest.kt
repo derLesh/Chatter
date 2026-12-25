@@ -1,6 +1,7 @@
 package me.lesh.chatter.storage
 
 import me.lesh.chatter.badges.TwitchBadgeFiles
+import me.lesh.chatter.emotes.CheermoteFiles
 import me.lesh.chatter.emotes.EmoteListFiles
 import me.lesh.chatter.emotes.TwitchEmoteFiles
 import org.junit.Assert.assertEquals
@@ -29,12 +30,14 @@ class KeptListsTest {
         emoteLists.resolve("global.tsv.gz").withBytes(100)
         twitchEmotes.resolve("1001.tsv.gz").withBytes(20)
         twitchBadges.resolve("global.tsv.gz").withBytes(3)
-        val all = AllKeptLists(listOf(EmoteListFiles(emoteLists), TwitchEmoteFiles(twitchEmotes), TwitchBadgeFiles(twitchBadges)))
+        val cheermotes = folder.root.resolve("cheermotes")
+        cheermotes.resolve("1001.tsv.gz").withBytes(4_000)
+        val all = AllKeptLists(listOf(EmoteListFiles(emoteLists), TwitchEmoteFiles(twitchEmotes), TwitchBadgeFiles(twitchBadges), CheermoteFiles(cheermotes)))
 
-        assertEquals(123L, all.size())
+        assertEquals(4_123L, all.size())
         all.clear()
         assertEquals(0L, all.size())
-        assertFalse(twitchEmotes.exists() || twitchBadges.exists() || emoteLists.exists())
+        assertFalse(twitchEmotes.exists() || twitchBadges.exists() || emoteLists.exists() || cheermotes.exists())
     }
 
     @Test
