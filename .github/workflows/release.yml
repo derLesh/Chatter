@@ -2,7 +2,8 @@
 # as with "./gradlew releaseVersion".
 #
 # preflight checks the setup in seconds without building: secrets, keystore, branch, a green CI
-# run, something to release. build folds the changelog and builds APK and bundle without any key.
+# run, something to release. build and bundle fold the changelog and build the APK and the Play
+# bundle side by side, without any key.
 # sign signs them, with no Gradle in reach of the key. publish only then pushes the release commit
 # and tag and publishes, so a failed build or signing leaves the repository untouched. play uploads
 # the bundle last, as a job of its own, so a refused upload is retried without releasing twice.
@@ -177,8 +178,8 @@ jobs:
           fi
           echo "Releasing $pending pending entr$([ "$pending" -eq 1 ] && echo y || echo ies)."
 
-  # Builds without any key: the APK, the Play bundle, their mappings, the notes and the release
-  # commit, handed to the next jobs as an artifact.
+  # Builds without any key: the APK, its mapping, the notes and the release commit, handed to the
+  # next jobs as an artifact. The bundle needs an R8 run of its own, so another job makes it meanwhile.
   build:
     name: Build
     needs: preflight
@@ -233,27 +234,22 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
 
-      # Two invocations, because only the sideloaded APK may carry the GitHub Sponsors link (see
-      # SPONSOR_LINK in build.gradle.kts). The bundle is built second without the flag.
-      - name: Build the APK and the Play bundle
+      # Only the sideloaded APK may carry the GitHub Sponsors link (see SPONSOR_LINK in
+      # build.gradle.kts), so the bundle job goes without the flag.
+      - name: Build the APK
         env:
           TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
-        run: |
-          ./gradlew :app:assembleRelease -Pdistribution=github -Punsigned
-          # The bundle's R8 run writes a mapping of its own over this one.
-          cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/apk-mapping.txt"
-          ./gradlew :app:bundleRelease -Punsigned
+        run: ./gradlew :app:assembleRelease -Pdistribution=github -Punsigned
 
-      # The mappings turn the stack trace of a crash in that build back into readable names.
+      # The mapping turns the stack trace of a crash in that build back into readable names.
       - name: Collect the build
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir build-out
           mv app/build/outputs/apk/release/app-release-unsigned.apk build-out/unsigned.apk
-          mv app/build/outputs/bundle/release/app-release.aab build-out/unsigned.aab
-          mv "$RUNNER_TEMP/apk-mapping.txt" "build-out/chatter-$VERSION-mapping.txt"
-          mv app/build/outputs/mapping/release/mapping.txt "build-out/chatter-$VERSION-bundle-mapping.txt"
+          mv app/build/outputs/mapping/release/mapping.txt "build-out/chatter-$VERSION-mapping.txt"
+          sha256sum version.properties CHANGELOG.md > build-out/version.sha256
 
       # notes.md holds the entries this release folded in, as CHANGELOG.md has them, for Play.
       # github-notes.md groups them by level for the GitHub release and links the full diff.
@@ -317,11 +313,62 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # The Play bundle, without any key like build. It folds the changelog itself instead of waiting for
+  # build to do it; sign checks that both arrived at the same version and changelog.
+  bundle:
+    name: Build the bundle
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history like build, so both see the same repository.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # Without any cache, as in build.
+        with:
+          cache-disabled: true
+          cache-provider: basic
+
+      - name: Fold the pending entries into the changelog
+        run: ./gradlew releaseVersion
+
+      - name: Build the Play bundle
+        env:
+          TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
+        run: ./gradlew :app:bundleRelease -Punsigned
+
+      - name: Collect the bundle
+        run: |
+          mkdir bundle-out
+          mv app/build/outputs/bundle/release/app-release.aab bundle-out/unsigned.aab
+          version=$(sed -n 's/^version=//p' version.properties)
+          mv app/build/outputs/mapping/release/mapping.txt "bundle-out/chatter-$version-bundle-mapping.txt"
+          sha256sum version.properties CHANGELOG.md > bundle-out/version.sha256
+
+      - name: Hand the bundle to the next jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: bundle-out/
+          retention-days: 7
+          if-no-files-found: error
+
   # The only job with the signing key, and it runs no Gradle: apksigner and jarsigner from the
   # runner's Android SDK sign what build made.
   sign:
     name: Sign
-    needs: build
+    needs: [build, bundle]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # As in preflight.
@@ -331,6 +378,20 @@ jobs:
         with:
           name: build
           path: build-out
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+          path: bundle-out
+
+      # The changelog carries the date, so the two can differ around midnight. Start the release again
+      # then; nothing has been pushed yet.
+      - name: Check that the APK and the bundle are the same version
+        run: |
+          if ! diff build-out/version.sha256 bundle-out/version.sha256; then
+            echo "::error::The APK and the bundle were built with different versions or changelogs."
+            exit 1
+          fi
 
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -372,7 +433,7 @@ jobs:
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out "$apk" "$RUNNER_TEMP/aligned.apk"
           jarsigner -keystore "$keystore" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD \
-            -sigalg SHA256withRSA -digestalg SHA-256 -signedjar "$aab" build-out/unsigned.aab "$KEY_ALIAS" > /dev/null
+            -sigalg SHA256withRSA -digestalg SHA-256 -signedjar "$aab" bundle-out/unsigned.aab "$KEY_ALIAS" > /dev/null
           certificate=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^.*certificate SHA-256 digest: //p' | head -1)
           # Exits 0 for an unsigned file too; -strict would fail on what every Android key is: self-signed.
           jarsigner -verify "$aab" | grep -q 'jar verified'
@@ -506,6 +567,11 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: bundle
+          path: bundle-out
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           name: chatter-${{ needs.build.outputs.version }}
 
       # Play shows these under "What's new" and cuts after 500 characters, so entries are trimmed to
@@ -527,7 +593,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: me.lesh.chatter
           releaseFiles: chatter-${{ needs.build.outputs.version }}.aab
-          mappingFile: build-out/chatter-${{ needs.build.outputs.version }}-bundle-mapping.txt
+          mappingFile: bundle-out/chatter-${{ needs.build.outputs.version }}-bundle-mapping.txt
           track: ${{ inputs.play_track }}
           status: completed
           whatsNewDirectory: ${{ runner.temp }}/whatsnew
