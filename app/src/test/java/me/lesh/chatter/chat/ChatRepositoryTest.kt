@@ -74,6 +74,9 @@ class ChatRepositoryTest {
     /** How many more times BTTV fails with a 503 for forsen's emotes; its retries wait in between. */
     private var forsenBttvFailures = 0
 
+    /** The one emote BTTV has for forsen. */
+    private var forsenEmote = "kept"
+
     private var historyFails = false
 
     /** The channel ids asked for Twitch's chatter list. */
@@ -88,10 +91,20 @@ class ChatRepositoryTest {
     /** Whether forsen's history holds a Shared Chat message written in xqc. */
     private var xqcInHistory = false
 
+    /** Whether forsen's history holds a message with a cheer. */
+    private var cheerInHistory = false
+
     private val requests = RightHere()
 
     private val forsenEmotes: (Request) -> Boolean =
         { it.url.host == "api.betterttv.net" && it.url.pathSegments.last() == FORSEN_ID }
+
+    /** A request to Twitch's API for something of forsen's. */
+    private fun forsenAt(path: String): (Request) -> Boolean =
+        { it.url.encodedPath == path && it.url.queryParameter("broadcaster_id") == FORSEN_ID }
+
+    private val forsenBadges = forsenAt("/helix/chat/badges")
+    private val forsenCheermotes = forsenAt("/helix/bits/cheermotes")
 
     private val http = OkHttpClient.Builder()
         .dispatcher(Dispatcher(requests))
@@ -111,11 +124,15 @@ class ChatRepositoryTest {
             if (ffzRoomId != null) ffzRoomRequests += ffzRoomId
             val body = when {
                 isHistory && xqcInHistory && url.pathSegments.last() == "forsen" -> """{"messages":["${sharedMessage("h1", XQC_ID)}"]}"""
+                isHistory && cheerInHistory && url.pathSegments.last() == "forsen" ->
+                    """{"messages":["@id=cheer;bits=100;tmi-sent-ts=1000;user-id=5 :a!a@a PRIVMSG #forsen :Cheer100"]}"""
                 isHistory -> url.pathSegments.last().let { channel ->
                     """{"messages":["@id=old-$channel;tmi-sent-ts=1000;user-id=5 :a!a@a PRIVMSG #$channel :old"]}"""
                 }
                 ffzRoomId != null -> """{"room":{"vip_badge":{"2":"${ffzVipBadge(ffzRoomId)}"}},"sets":{}}"""
+                forsenBttv -> """{"channelEmotes":[{"id":"1","code":"$forsenEmote"}]}"""
                 url.encodedPath == "/helix/chat/badges/global" -> GLOBAL_VIP_BADGE
+                url.encodedPath == "/helix/bits/cheermotes" -> CHEERMOTES
                 url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(OTHER_TOKEN) ->
                     """{"login":"other","user_id":"10","scopes":[]}"""
                 url.encodedPath == "/oauth2/validate" ->
@@ -190,6 +207,7 @@ class ChatRepositoryTest {
     private val emotes: EmoteRepository = EmoteRepository(helix, thirdParty, onFfzRoom = { id, room -> badges.ffzRoom(id, room) })
     private val badges: BadgeRepository =
         BadgeRepository(helix, thirdParty, ChatterApi(http), supporterTitle = { "" }, contributorTitle = { "" }, ffzRoomFromEmotes = { true })
+    private val cheermotes = CheermoteRepository(helix)
     private val blocked = BlockedUsersRepository(helix, scope)
     private val channels = ChannelRepository(
         MemoryStore(
@@ -204,7 +222,7 @@ class ChatRepositoryTest {
     )
     private val settings = MutableStateFlow(Settings())
     private val chat = ChatRepository(
-        context, connection, MessageBuilder(emotes, badges), emotes, badges, CheermoteRepository(helix),
+        context, connection, MessageBuilder(emotes, badges, cheers = cheermotes), emotes, badges, cheermotes,
         channels,
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
         { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
@@ -417,6 +435,115 @@ class ChatRepositoryTest {
     }
 
     @Test
+    fun withoutKeptEmotesTheHistoryWaitsForEveryList() {
+        requests.hold = forsenCheermotes
+        val shownAt = historyShownAt("forsen")
+        logIn()
+        assertEquals(3_000L, shownAt())
+    }
+
+    /** As after a start that found the emotes of the last one on the phone. */
+    private fun keepForsenEmotes() {
+        scope.launch { emotes.loadChannel(FORSEN_ID, userId = null) }
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun withKeptEmotesTheHistoryWaitsForNeitherEmotesNorCheermotes() {
+        keepForsenEmotes()
+        forsenEmote = "old"
+        requests.hold = { forsenEmotes(it) || forsenCheermotes(it) }
+        val shownAt = historyShownAt("forsen")
+        val start = scope.currentTime
+        logIn { settle() }
+        assertEquals(start, shownAt())
+        watchForsenAndWrite()
+        fun historyLine() = chat.messages("forsen").value.first { it.id == "old-forsen" }.segments.single()
+        assertEquals(Segment.Text("old"), historyLine())
+        requests.answer(forsenEmotes)
+        settle()
+        assertTrue("an emote added since the last start still gets in", historyLine() is Segment.EmoteSeg)
+    }
+
+    @Test
+    fun withKeptEmotesTheHistoryWaitsForSlowBadges() {
+        keepForsenEmotes()
+        requests.hold = forsenBadges
+        val shownAt = historyShownAt("forsen")
+        val start = scope.currentTime
+        logIn { settle(100) }
+        assertNull(shownAt())
+        requests.answer(forsenBadges)
+        settle()
+        assertEquals(start + 200, shownAt())
+    }
+
+    @Test
+    fun withKeptEmotesTheHistoryWaitsForSlowBadgesNoLongerThanHalfASecond() {
+        keepForsenEmotes()
+        requests.hold = forsenBadges
+        val shownAt = historyShownAt("forsen")
+        val start = scope.currentTime
+        logIn { settle(1_000) }
+        assertEquals(start + 500, shownAt())
+    }
+
+    /** Cheermotes that arrive later change no message already shown. */
+    @Test
+    fun aHistoryWithACheerWaitsForSlowCheermotes() {
+        keepForsenEmotes()
+        cheerInHistory = true
+        requests.hold = forsenCheermotes
+        val shownAt = historyShownAt("forsen")
+        logIn { settle(100) }
+        assertNull(shownAt())
+        requests.answer(forsenCheermotes)
+        watchForsenAndWrite()
+        assertTrue(chat.messages("forsen").value.first { it.id == "cheer" }.segments.single() is Segment.Cheer)
+    }
+
+    @Test
+    fun aHistoryWithACheerWaitsForSlowCheermotesNoLongerThanHalfASecond() {
+        keepForsenEmotes()
+        cheerInHistory = true
+        requests.hold = forsenCheermotes
+        val shownAt = historyShownAt("forsen")
+        val start = scope.currentTime
+        logIn { settle(1_000) }
+        assertEquals(start + 500, shownAt())
+    }
+
+    @Test
+    fun aRoomFoundBeforeTheChannelLoadsSharesItsBadgeLoad() {
+        keepForsenEmotes()
+        requests.hold = forsenBadges
+        confirmForsen()
+        val shownAt = historyShownAt("forsen")
+        logIn { settle(100) }
+        assertNull(shownAt())
+        assertEquals(1, requests.held.size)
+        requests.answer(forsenBadges)
+        settle()
+        assertNotNull(shownAt())
+    }
+
+    @Test
+    fun aChannelPutBackWhileItsBadgesWereWaitedForLoadsAnew() {
+        keepForsenEmotes()
+        requests.hold = forsenBadges
+        logIn { settle(50) }
+        removeAndUndo()
+        watchForsenAndWrite() // the first load would have stopped waiting by now
+        assertEquals(emptyList<String>(), shownInForsen())
+        requests.answer(forsenBadges)
+        settle()
+        assertEquals("the cancelled load's answer counts for nothing", emptyList<String>(), shownInForsen())
+        requests.answer(forsenBadges)
+        settle()
+        assertEquals(listOf("old-forsen", "live"), shownInForsen())
+    }
+
+    @Test
     fun aFailedHistoryIsReportedOnceTheEmotesWereWaitedFor() {
         historyFails = true
         val failed = mutableListOf<String>()
@@ -611,6 +738,10 @@ class ChatRepositoryTest {
 
         /** A Shared Chat partner that is not open. */
         const val PARTNER_ID = "555"
+
+        const val CHEERMOTES =
+            """{"data":[{"prefix":"Cheer","tiers":[{"min_bits":1,"color":"#979797","images":{"dark":{"animated":""" +
+                """{"2":"https://d3aqoihi2n8ty8.cloudfront.net/actions/cheer/dark/animated/1/2.gif"}}}}]}]}"""
 
         const val GLOBAL_VIP_BADGE =
             """{"data":[{"set_id":"vip","versions":[{"id":"1","title":"VIP",""" +
