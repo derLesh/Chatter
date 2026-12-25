@@ -36,7 +36,7 @@ class SettingsSearchPageTest {
     // A title match should beat a hint even when the hint comes first.
     private val index = listOf(pureBlack, textSize, named, page)
 
-    private fun search(query: String) = searchSettings(query, { strings.getValue(it) }, index)
+    private fun search(query: String) = searchSettings(query, SearchTexts(strings::getValue), index)
 
     @Test
     fun titleMatchesComeBeforePagesAndHintsThatMentionTheQuery() {
@@ -51,7 +51,7 @@ class SettingsSearchPageTest {
     @Test
     fun exactTitlesBeatLongerTitlesEvenWhenTypedWithSpacesOrDifferentCase() {
         val colors = SearchEntry(COLORS, SearchPlace(appearance))
-        val results = searchSettings(" COLORS ", { strings.getValue(it) }, index + colors)
+        val results = searchSettings(" COLORS ", SearchTexts(strings::getValue), index + colors)
         assertEquals(listOf(colors, named, pureBlack, page), results.map { it.entry })
     }
 
@@ -74,6 +74,19 @@ class SettingsSearchPageTest {
     @Test
     fun aBlankQueryFindsNothing() {
         assertEquals(emptyList<SearchResult>(), search(" "))
+    }
+
+    @Test
+    fun typingOnReadsNoTextAgain() {
+        val read = ArrayList<Int>()
+        val texts = SearchTexts {
+            read += it
+            strings.getValue(it)
+        }
+        searchSettings("c", texts, index)
+        read.clear()
+        assertEquals(search("colors"), searchSettings("colors", texts, index))
+        assertEquals(emptyList<Int>(), read)
     }
 
     @Test
@@ -112,7 +125,7 @@ class SettingsSearchPageTest {
             R.string.storage_clear_cache to "Clear cache",
         )
         val entry = SearchEntry(R.string.storage_clear_cache, SearchPlace(page))
-        val match = searchSettings("data cache", names::getValue, listOf(entry)).single()
+        val match = searchSettings("data cache", SearchTexts(names::getValue), listOf(entry)).single()
         assertEquals("Your data › Storage & data", match.subtitle)
     }
 
@@ -161,8 +174,8 @@ class SettingsSearchPageTest {
             R.string.settings_provider_twitch, R.string.post_site_twitch -> "Twitch"
             else -> "Other"
         }
-        assertEquals(SettingsSubPage.ProviderSevenTv, searchSettings("7TV", ::title).first().entry.place.subPage)
-        assertEquals(SettingsSubPage.ProviderTwitch, searchSettings("Twitch", ::title).first().entry.place.subPage)
+        assertEquals(SettingsSubPage.ProviderSevenTv, searchSettings("7TV", SearchTexts(::title)).first().entry.place.subPage)
+        assertEquals(SettingsSubPage.ProviderTwitch, searchSettings("Twitch", SearchTexts(::title)).first().entry.place.subPage)
     }
 
     @Test
