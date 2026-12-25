@@ -2,6 +2,7 @@ import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.HasHostTestsBuilder
 import com.android.build.api.variant.HostTestBuilder
 import dev.detekt.gradle.Detekt
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.process.ExecOperations
 import java.net.URLEncoder
 import java.util.Properties
@@ -265,6 +266,14 @@ android {
             // The repositories log when a provider does not answer, which the tests exercise.
             // android.util.Log throws in plain JVM tests unless stubbed.
             isReturnDefaultValues = true
+            all {
+                // With -q Gradle only counts the failures, and the report behind its link has to be
+                // opened to learn which test it was and why.
+                it.testLogging.quiet {
+                    events("failed")
+                    exceptionFormat = TestExceptionFormat.FULL
+                }
+            }
         }
         // Renders the previews in src/screenshotTest on the computer, no phone needed;
         // docs/screenshot-tests.md has the commands.
