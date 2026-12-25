@@ -47,19 +47,26 @@ abstract class LintChangedTask : DefaultTask() {
             logger.lifecycle("Lint: no source or resource of the app changed.")
             return
         }
-        val changedModel = copyModel(work.resolve("changed"), sources = work.resolve("sources"))
-        // All are started before waiting for the first, so they run side by side.
+        val shardCount = (project.findProperty("lintShards") as String?)?.toInt() ?: 1
+        val everything = project.hasProperty("lintEverything")
+        val extra = (project.findProperty("lintExtra") as String?)?.split(' ').orEmpty()
+        val heap = (project.findProperty("lintHeap") as String?) ?: "3g"
+        val folders = if (shardCount == 1) listOf(work.resolve("sources")) else split(work.resolve("sources"), shardCount)
+        val started = System.nanoTime()
         val runs = buildList {
-            // Over before the slower, optimizing compiler would pay off. Without it Java keeps only 48 MB for
-            // compiled code. Lint fills that, and then crawls or never finishes.
-            val fastCompiler = listOf("-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=240m")
-            add(startLint(changedModel, fastCompiler, "--disable", "UnusedResources") to changedModel)
-            if (mayLeaveResourcesUnused()) {
+            val fast = if (everything) emptyList() else listOf("-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=240m")
+            folders.forEachIndexed { i, folder ->
+                val m = copyModel(work.resolve("changed$i"), sources = folder)
+                add(startLint(m, fast + "-Xmx$heap", *(listOf("--disable", "UnusedResources") + extra).toTypedArray()) to m)
+            }
+            if (everything || mayLeaveResourcesUnused()) {
                 val wholeModel = copyModel(work.resolve("whole"), sources = null)
-                add(startLint(wholeModel, emptyList(), "--check", "UnusedResources") to wholeModel)
+                add(startLint(wholeModel, listOf("-Xmx$heap"), "--check", "UnusedResources") to wholeModel)
             }
         }
+        runs.forEach { (p, m) -> p.onExit().thenRun { println("EXPERIMENT ${m.name} exit ${p.exitValue()} after ${(System.nanoTime() - started) / 1_000_000_000}s, log ${m.resolve(LOG).length()} bytes") } }
         val failed = runs.filter { (process, _) -> process.waitFor() != 0 }
+        Thread.sleep(300)
         for ((_, model) in failed) {
             val output = model.resolve(LOG).readText()
             logger.error(originals.entries.fold(output) { text, (staged, original) -> text.replace(staged, original) })
@@ -106,6 +113,17 @@ abstract class LintChangedTask : DefaultTask() {
             .toMap()
     }
 
+    private fun split(all: File, count: Int): List<File> {
+        val sizes = LongArray(count)
+        val into = List(count) { all.resolveSibling("sources$it") }
+        all.walk().filter(File::isFile).sortedByDescending { it.length() }.toList().forEach { f ->
+            val i = sizes.indices.minBy { sizes[it] }
+            sizes[i] += f.length()
+            f.copyTo(into[i].resolve(f.relativeTo(all)))
+        }
+        return into
+    }
+
     /** The folders of the release build the model names in [attribute]. */
     private fun folders(attribute: String): List<File> = parse(model.get().file("release.xml").asFile).elements("sourceProvider")
         .flatMap { it.getAttribute(attribute).split(File.pathSeparator) }
@@ -143,7 +161,7 @@ abstract class LintChangedTask : DefaultTask() {
         val classpath = model.resolve("classpath.args")
         classpath.writeText("-cp \"${lintClasspath.asPath.replace('\\', '/')}\"")
         return ProcessBuilder(
-            listOf(java, "-Xmx3g", "-XX:+UseParallelGC") + jvmOptions + listOf("@${classpath.path}", "com.android.tools.lint.Main") +
+            listOf(java, "-XX:+UseParallelGC") + jvmOptions + listOf("@${classpath.path}", "com.android.tools.lint.Main") +
                 // Relative, since lint would split "C:\…" at the colon.
                 listOf("--lint-model", model.relativeTo(rootFolder.get().asFile).path) +
                 listOf("--sdk-home", sdk.get().asFile.path, "--cache-dir", model.resolve("cache").path) +

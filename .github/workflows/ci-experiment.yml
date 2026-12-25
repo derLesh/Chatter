@@ -1,0 +1,98 @@
+# Benchmarks for CI changes. Only on the branch ci/experiments, never merged.
+name: CI experiment
+on:
+  push:
+    branches: [ci/experiments]
+permissions:
+  contents: read
+jobs:
+  lint:
+    name: "lint ${{ matrix.v.n }} #${{ matrix.rep }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2]
+        v:
+          - { n: baseline, c: ":app:lintRelease" }
+          - { n: shards2, c: ":app:lintChanged -PchangedFiles=build/all.txt -PlintEverything -PlintShards=2 -PlintHeap=3g" }
+          - { n: shards3, c: ":app:lintChanged -PchangedFiles=build/all.txt -PlintEverything -PlintShards=3 -PlintHeap=2500m" }
+          - { n: shards4, c: ":app:lintChanged -PchangedFiles=build/all.txt -PlintEverything -PlintShards=4 -PlintHeap=2g" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-home-lint-none
+          restore-keys: gradle-home-lint-
+      - run: |
+          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
+          mkdir -p build; git ls-files app/src > build/all.txt; nproc; free -g
+      - name: Compile
+        run: ./gradlew :app:compileReleaseJavaWithJavac :app:generateReleaseLintReportModel
+      - name: Lint
+        run: time ./gradlew ${{ matrix.v.c }} --no-configuration-cache
+  compile:
+    name: "compile ${{ matrix.v.n }} #${{ matrix.rep }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2]
+        v:
+          - { n: baseline, c: "" }
+          - { n: in-process, c: "-Pkotlin.compiler.execution.strategy=in-process" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-home-release-build-none
+          restore-keys: gradle-home-release-build-
+      - run: cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
+      - name: Bundle
+        run: time ./gradlew :app:bundleRelease ${{ matrix.v.c }}
+  checksums:
+    name: "checksums ${{ matrix.v.n }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        v:
+          - { n: full, c: "build :app:bundleRelease :app:assembleMicrobenchmarkAndroidTest :baselineprofile:assemble :app:updateDebugScreenshotTestDefaultTestSuite" }
+          - { n: help, c: "help" }
+          - { n: release, c: ":app:assembleRelease :app:bundleRelease" }
+          - { n: profiling, c: ":app:assembleBenchmarkRelease :app:assembleNonMinifiedRelease :baselineprofile:build" }
+          - { n: microbenchmark, c: ":app:assembleMicrobenchmark :app:assembleMicrobenchmarkAndroidTest" }
+          - { n: checks, c: ":app:lint detekt :app:testDebugUnitTest spotlessCheck checkChangelog" }
+          - { n: screenshots, c: ":app:assembleDebug :app:updateDebugScreenshotTestDefaultTestSuite" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '21' }
+      - name: Forget every checksum
+        run: |
+          python3 - <<'P'
+          import re
+          p='gradle/verification-metadata.xml'; s=open(p).read()
+          open(p,'w').write(re.sub(r'<components>.*</components>','<components>\n   </components>',s,flags=re.S))
+          P
+      - name: Write the checksums
+        continue-on-error: true
+        run: time ./gradlew --continue --write-verification-metadata sha256 ${{ matrix.v.c }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "meta-${{ matrix.v.n }}", path: gradle/verification-metadata.xml, retention-days: 2 }
