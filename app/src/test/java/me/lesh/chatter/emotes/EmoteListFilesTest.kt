@@ -46,12 +46,6 @@ class EmoteListFilesTest {
     }
 
     @Test
-    fun aListFromBeforeStillFilesReadsAsNotKnownToMove() {
-        val read = EmoteListFiles.decode("1\nSevenTv\tcatJAM\tabc\tu\t1.0\t5\t\t")!!
-        assertEquals(Emote("catJAM", "abc", "u", EmoteProvider.SevenTv, isChannel = true), read.sevenTv["catJAM"])
-    }
-
-    @Test
     fun onlyChannelIdsAndTheGlobalListBecomeFiles() {
         val files = files()
         files.write("../escape", ProviderEmotes(bttv = mapOf("AngelThump" to wide)))
@@ -90,5 +84,11 @@ class EmoteListFilesTest {
         assertTrue(files.read("1") != null)
         assertTrue(files.read("999") != null)
         assertTrue(files.read(EmoteListFiles.GLOBAL) != null)
+    }
+
+    @Test
+    fun aListFromBeforeStillFilesReadsAsNotKnownToMove() {
+        val read = EmoteListFiles.decode("1\nSevenTv\tcatJAM\tabc\tu\t1.0\t5\t\t")!!
+        assertEquals(Emote("catJAM", "abc", "u", EmoteProvider.SevenTv, isChannel = true), read.sevenTv["catJAM"])
     }
 }

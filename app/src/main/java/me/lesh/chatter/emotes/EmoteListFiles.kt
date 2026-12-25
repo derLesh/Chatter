@@ -63,9 +63,8 @@ class EmoteListFiles(private val folder: File) : KeptLists {
         internal fun encode(emotes: ProviderEmotes): String = buildString {
             append(FORMAT).append('\n')
             for (map in listOf(emotes.ffz, emotes.bttv, emotes.sevenTv)) for (e in map.values) {
-                val flags = (if (e.sizeKnown) SIZE_KNOWN else 0) or (if (e.zeroWidth) ZERO_WIDTH else 0) or
-                    (if (e.isChannel) CHANNEL else 0) or (if (e.unlisted) UNLISTED else 0) or
-                    (if (e.animated) ANIMATED else 0) or (e.modifier shl MODIFIER_SHIFT)
+                val flags = (if (e.animated) ANIMATED else 0) or (if (e.sizeKnown) SIZE_KNOWN else 0) or (if (e.zeroWidth) ZERO_WIDTH else 0) or
+                    (if (e.isChannel) CHANNEL else 0) or (if (e.unlisted) UNLISTED else 0) or (e.modifier shl MODIFIER_SHIFT)
                 listOf(e.provider.name, e.name, e.id, e.url, e.aspectRatio.toString(), flags.toString(), e.ownerId.orEmpty(), e.author.orEmpty())
                     .joinTo(this, "\t") { it.replace('\t', ' ').replace('\n', ' ') }
                 append('\n')
