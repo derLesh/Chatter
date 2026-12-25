@@ -77,7 +77,7 @@ class CheermoteFiles(private val folder: File) : KeptLists {
         private fun cheermote(line: String): Cheermote? {
             val fields = line.split('\t')
             if (fields[0].isEmpty() || fields.size == 1 || (fields.size - 1) % TIER_FIELDS != 0) return null
-            val tiers = fields.drop(1).chunked(TIER_FIELDS) { (minBits, color, dark, light) ->
+            val tiers = fields.drop(1).chunked(TIER_FIELDS).map { (minBits, color, dark, light) ->
                 // Only from Twitch's and the other trusted hosts, like a cheermote just loaded.
                 CheermoteTier(
                     minBits.toIntOrNull() ?: return null,
