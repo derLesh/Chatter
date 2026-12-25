@@ -285,4 +285,20 @@ class RuleEngineTest {
     private companion object {
         const val RED = 0xFFFF0000.toInt()
     }
+
+    @Test
+    fun manyRulesTogetherMatchLikeEachAlone() {
+        val words = listOf("drop", "free drop", "nightbot", "Nächt", "ss", "ß", ":)", "😀", "bot_")
+        val rules = words.flatMap { word -> listOf(RuleTarget.Message, RuleTarget.Author, RuleTarget.Any).map { rule(word, target = it) } }
+        val together = RuleEngine(rules)
+        val messages = listOf("a FREE DROP", "drop_ :)", "nächt 😀", "ẞ", "nothing", "x".repeat(495) + " drop", "x".repeat(498) + " drop", "")
+            .flatMap { text -> listOf("nightbot", "someone", "bot_").map { message(text, login = it) } } +
+            message("hi").copy(displayName = "日本 drop") + message("hi").copy(login = null, displayName = null)
+        messages.forEach { item ->
+            val alone = rules.filter { !RuleEngine(listOf(it)).matching(item).isEmpty() }
+            assertEquals(item.text, alone, together.matching(item))
+        }
+        assertEquals(listOf("drop"), RuleEngine(listOf(rule("drop"))).matching(messages[15]).map { it.pattern })
+        assertTrue(RuleEngine(listOf(rule("drop"))).matching(messages[18]).isEmpty())
+    }
 }
