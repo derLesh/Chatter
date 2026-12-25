@@ -426,9 +426,8 @@ class AppContainer(
     val imageLoader: ImageLoader = imageLoader(animated = true)
     private val staticImageLoaderOnce = lazy { imageLoader(animated = false) }
     /**
-     * For animated emotes turned off: loads their still files (see [StillFiles]) and decodes the first
-     * frame only. Lazy, since it has its own
-     * memory cache and is rarely needed.
+     * For animated emotes turned off: loads their still files, see [StillFiles], and decodes the
+     * first frame only. Lazy, since it has its own memory cache and is rarely needed.
      */
     val staticImageLoader: ImageLoader by staticImageLoaderOnce
 
