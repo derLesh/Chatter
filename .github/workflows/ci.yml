@@ -1,5 +1,5 @@
-# Builds every push and pull request like a release, minus signing. The release workflow and Nightly
-# rely on this being green on master.
+# Checks every push and pull request. The release workflow and Nightly rely on this being green on
+# master.
 #
 # The jobs run side by side, and each decides for itself what to check (.github/scripts/ci-scope.sh).
 # A pull request starts from what master's last run built and looks closely at the files it changes;
@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
+      release: ${{ steps.scope.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,13 +215,14 @@ jobs:
 
   # R8, the resource shrinker and bundling only run in release builds, and a release is a bad time to
   # find out they fail. What makes them fail are dependencies, R8 rules and build files, never yet
-  # the app's code, so a pull request that touches none of those leaves this to master.
+  # the app's code, so a pull request or push that touches none of those leaves this out. The nightly
+  # still builds a release of master every night, and a release builds before it pushes anything.
   #
   # The job id names its cache, which codeql.yml reads.
   release-build:
     name: Release build
     needs: scope
-    if: ${{ needs.scope.outputs.scope == 'all' }}
+    if: ${{ needs.scope.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

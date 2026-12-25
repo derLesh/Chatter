@@ -13,7 +13,7 @@ releasing.
 | `Checks` | the Gradle wrapper, the workflow scripts, formatting, changelog entries | the same and the commit messages |
 | `Unit tests` | all unit tests, detekt on the changed files | all unit tests, detekt on everything |
 | `Lint` | the changed files, all resources; unused resources when the change can cause one | `lintRelease` on everything |
-| `Release build` | left out | a release bundle it throws away |
+| `Release build` | left out | a release bundle it throws away, left out when only code changed |
 
 Each job asks `.github/scripts/ci-scope.sh` how much to check; `Scope` asks for the release build,
 which has to know before it starts. A pull request that touches the build, the manifest, the R8
@@ -23,11 +23,14 @@ such a push.
 
 **Why pull requests check less.** Lint and detekt go through the source files one by one, mostly on a
 single core, and that took longer than everything else. R8 cannot be shortened at all, but over 300
-runs it only ever failed on new dependencies. The AppFunctions compiler is left out as well unless a
-file with AppFunctions changed, since master's output is still there. What a pull request can miss is
-a finding in a file it did not touch, and a release build that app code alone breaks. Both turn
-master red after the merge, and neither a nightly nor a release is built from a commit CI did not
-pass.
+runs it only ever failed on new dependencies. So a push to master that only changes code leaves it
+out as well: the nightly builds a release of master every night, and the release workflow builds
+before it pushes anything. On pull requests the AppFunctions compiler is left out too unless a file
+with AppFunctions changed, since master's output is still there.
+
+What a pull request can miss is a finding in a file it did not touch. It turns master red after the
+merge, and neither a nightly nor a release is built from a commit CI did not pass. A release build
+that app code alone breaks shows up in the next nightly or release run, which then publishes nothing.
 
 **Lint on some files** is `:app:lintChanged` in `app/lint-changed.gradle.kts`, since the Android
 Gradle plugin cannot do it. `.github/scripts/check.sh` runs it on the computer, with detekt on the same
