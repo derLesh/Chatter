@@ -1,8 +1,7 @@
 package me.lesh.chatter.ui.settings
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -335,34 +334,44 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
 
 internal data class SearchResult(val entry: SearchEntry, val title: String, val subtitle: String)
 
+/** The texts of the settings in one language. Normalizing them all is slow, so each is done once, not for every letter typed. */
+internal class SearchTexts(private val string: (Int) -> String) {
+    private val plain = HashMap<Int, String>()
+    private val normalized = HashMap<Int, String>()
+
+    fun plain(res: Int): String = plain.getOrPut(res) { SettingsSearch.plainTitle(string(res)) }
+
+    fun normalized(res: Int): String = normalized.getOrPut(res) { SettingsSearch.normalize(plain(res)) }
+}
+
 /**
  * An exact title goes straight to the top, even when a page summary mentions the same word.
  * Within each tier keep the order of [index], where categories precede their settings.
  */
-internal fun searchSettings(query: String, string: (Int) -> String, index: List<SearchEntry> = SEARCH_INDEX): List<SearchResult> {
-    if (query.isBlank()) return emptyList()
-    fun text(res: Int) = SettingsSearch.plainTitle(string(res))
+internal fun searchSettings(query: String, texts: SearchTexts, index: List<SearchEntry> = SEARCH_INDEX): List<SearchResult> {
+    val words = SettingsSearch.words(query)
+    fun matches(res: List<Int>) = SettingsSearch.matches(words, res.map(texts::normalized))
     val matching = index.filter { e ->
-        SettingsSearch.matches(query, (listOfNotNull(e.title, e.hint, e.page.section?.title, e.page.title, e.place.group) + e.also).map(::text))
+        matches(listOfNotNull(e.title, e.hint, e.page.section?.title, e.page.title, e.place.group) + e.also)
     }
     val normalized = SettingsSearch.normalize(query.trim())
-    val (exact, others) = matching.partition { SettingsSearch.normalize(text(it.title)) == normalized }
-    val (named, mentioned) = others.partition { SettingsSearch.matches(query, listOf(text(it.title))) }
+    val (exact, others) = matching.partition { texts.normalized(it.title) == normalized }
+    val (named, mentioned) = others.partition { matches(listOf(it.title)) }
     // The subtitle says why a result matched: a page's summary, a setting's page and group, and
     // for a setting found by another word, that word too.
     fun why(e: SearchEntry): String {
         if (e.key == null) {
-            val word = e.also.map(::text).firstOrNull { SettingsSearch.matches(query, listOf(it)) }
-            val summary = listOfNotNull(text(e.page.summary), word).joinToString(" · ")
-            return listOfNotNull(e.page.section?.title?.let(::text), summary).joinToString(" › ")
+            val word = e.also.firstOrNull { matches(listOf(it)) }
+            val summary = listOfNotNull(e.page.summary, word).joinToString(" · ", transform = texts::plain)
+            return listOfNotNull(e.page.section?.title?.let(texts::plain), summary).joinToString(" › ")
         }
-        val place = listOfNotNull(e.page.section?.title, e.page.title, e.place.group)
-            .distinct().joinToString(" › ") { text(it) }
-        if (SettingsSearch.matches(query, listOf(text(e.title), place))) return place
-        val reason = (listOfNotNull(e.hint) + e.also).map(::text).firstOrNull { SettingsSearch.matches(query, listOf(it)) }
-        return if (reason == null) place else "$place · $reason"
+        val path = listOfNotNull(e.page.section?.title, e.page.title, e.place.group).distinct()
+        val place = path.joinToString(" › ", transform = texts::plain)
+        if (matches(path + e.title)) return place
+        val reason = (listOfNotNull(e.hint) + e.also).firstOrNull { matches(listOf(it)) }
+        return if (reason == null) place else "$place · ${texts.plain(reason)}"
     }
-    return (exact + named + mentioned).map { SearchResult(it, text(it.title), why(it)) }
+    return (exact + named + mentioned).map { SearchResult(it, texts.plain(it.title), why(it)) }
 }
 
 /**
@@ -376,6 +385,7 @@ internal fun SearchPage(modifier: Modifier, colorful: Boolean, query: String, on
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    val texts = remember(resources) { SearchTexts(resources::getString) }
     val results = remember(query, resources) {
         if (query.isBlank()) {
             listOf(
@@ -386,9 +396,9 @@ internal fun SearchPage(modifier: Modifier, colorful: Boolean, query: String, on
                 R.string.storage_clear_cache,
             ).map { title ->
                 val entry = SEARCH_INDEX.first { it.title == title }
-                SearchResult(entry, SettingsSearch.plainTitle(resources.getString(title)), resources.getString(entry.page.title))
+                SearchResult(entry, texts.plain(title), texts.plain(entry.page.title))
             }
-        } else searchSettings(query, resources::getString)
+        } else searchSettings(query, texts)
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -431,34 +441,27 @@ internal fun SearchPage(modifier: Modifier, colorful: Boolean, query: String, on
             }
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(key(query) { rememberScrollState() })
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            if (query.isNotBlank() && results.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            if (results.isEmpty()) {
                 Text(
                     stringResource(R.string.settings_search_none),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp, vertical = 40.dp),
                 )
+            } else {
+                // A new list for each query: it starts at the top, and no row slides to a new place while typing.
+                key(query) { SearchResults(results, colorful, query, onOpen) }
             }
-            key(query) {
-                if (results.isNotEmpty()) SearchResults(results, colorful, query, onOpen)
-            }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
 @Composable
 private fun SearchResults(results: List<SearchResult>, colorful: Boolean, query: String, onOpen: (SearchEntry) -> Unit) {
-    SettingsGroup(title = R.string.settings_suggestions.takeIf { query.isBlank() }) {
-        results.forEach { (entry, title, subtitle) ->
-            item {
+    SettingsLazyList {
+        group(title = R.string.settings_suggestions.takeIf { query.isBlank() }) {
+            tiles("result", results, key = { "${it.entry.title}" }) { (entry, title, subtitle) ->
                 ListItem(
                     headlineContent = { Text(highlighted(title, query)) },
                     supportingContent = { Text(highlighted(subtitle, query), maxLines = 2, overflow = TextOverflow.Ellipsis) },
