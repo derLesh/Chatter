@@ -178,7 +178,7 @@ class ChatRepository(
      * The emote and badge load of each channel id, started by whichever comes first: the channel's
      * own load or its first ROOMSTATE.
      */
-    private val listLoads = ConcurrentHashMap<String, Job>()
+    private val listLoads = ConcurrentHashMap<String, ListLoad>()
 
     /** The account and settings as applied to arriving messages; replaced as a whole when they change. */
     @Volatile private var state = auth.account.let { account ->
@@ -867,7 +867,7 @@ class ChatRepository(
                 ?: withTimeoutOrNull(ROOM_ID_WAIT_MS) { rooms.states.first { channel in it } }?.let { rooms.id(channel) }
             coroutineScope {
                 val history = if (settings.value.loadHistory) async { requestHistory(channel) } else null
-                if (id != null && !awaitChannelLists(channel, id)) {
+                if (id != null && !awaitChannelLists(channel, id, history)) {
                     history?.cancel()
                     return@coroutineScope
                 }
@@ -887,7 +887,7 @@ class ChatRepository(
      * Starts loading [channel]'s emotes and badges and waits a moment for them, so the history does
      * not make the chat jump when they arrive. False when the channel was left meanwhile.
      */
-    private suspend fun awaitChannelLists(channel: String, id: String): Boolean {
+    private suspend fun awaitChannelLists(channel: String, id: String, history: Deferred<List<String>?>?): Boolean {
         channelRepo.rememberId(channel, id)
         // The emotes of the last start: messages can show right away.
         val kept = withContext(io) { emotes.restoreChannel(id) }
@@ -900,8 +900,16 @@ class ChatRepository(
         // Only for name suggestions, and Twitch refuses it where the user is no mod: neither the
         // history nor the next group of channels waits for it.
         scope.launch { fetchChatters(channel, id) }
-        // With kept emotes only the badges are waited for, and only briefly.
-        withTimeoutOrNull(if (kept) BADGES_BEFORE_HISTORY_MS else EMOTES_BEFORE_HISTORY_MS) { listLoad.join() }
+        if (!kept) {
+            withTimeoutOrNull(EMOTES_BEFORE_HISTORY_MS) { listLoad.join() }
+            return true
+        }
+        // New emotes are put into the messages later, cheermotes are not: a history with cheers
+        // waits for them too.
+        withTimeoutOrNull(BADGES_BEFORE_HISTORY_MS) {
+            listLoad.badges.join()
+            if (history?.await().orEmpty().any { BITS_TAG in it }) listLoad.cheermotes.join()
+        }
         return true
     }
 
@@ -910,12 +918,18 @@ class ChatRepository(
         held.remove(channel)?.forEach(incoming::handle)
     }
 
-    private fun loadEmotesAndBadges(channelId: String): Job = listLoads.computeIfAbsent(channelId) {
-        scope.launch {
-            launch { emotes.loadChannel(channelId, auth.account?.userId) }
-            launch { badges.loadChannel(channelId) }
-            launch { cheermotes.loadChannel(channelId) }
-        }
+    private fun loadEmotesAndBadges(channelId: String): ListLoad = listLoads.computeIfAbsent(channelId) {
+        ListLoad(
+            emotes = scope.launch { emotes.loadChannel(channelId, auth.account?.userId) },
+            badges = scope.launch { badges.loadChannel(channelId) },
+            cheermotes = scope.launch { cheermotes.loadChannel(channelId) },
+        )
+    }
+
+    private class ListLoad(private val emotes: Job, val badges: Job, val cheermotes: Job) {
+        suspend fun join() = joinAll(emotes, badges, cheermotes)
+
+        fun cancel() = listOf(emotes, badges, cheermotes).forEach { it.cancel() }
     }
 
     /**
@@ -1197,6 +1211,9 @@ class ChatRepository(
 
         /** How long a channel new to the app waits for its id when Twitch's API cannot tell it. */
         const val ROOM_ID_WAIT_MS = 2_000L
+
+        /** In the tags of a message with a cheer. */
+        const val BITS_TAG = "bits="
 
         /** How long the history waits for the badges when the emotes of the last start are there. */
         const val BADGES_BEFORE_HISTORY_MS = 500L
