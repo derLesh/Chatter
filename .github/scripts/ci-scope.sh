@@ -42,6 +42,8 @@ elif ! grep -qvE '(\.md$|^docs/)' build/changed-files.txt; then
 elif [[ "$event" != pull_request && "$event" != local ]] ||
   grep -qvE "$harmless" build/changed-files.txt; then
   scope=all
+  # So that a forgotten file, such as a log in the root, does not cost a full check unnoticed.
+  if [ "$event" = local ]; then echo "Everything, because of: $(grep -vE "$harmless" build/changed-files.txt | head -3 | tr '\n' ' ')" >&2; fi
 else
   scope=changed
   # lintChanged looks in here for removed uses of resources.
