@@ -2,9 +2,9 @@ package me.lesh.chatter.emotes
 
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.chat.CheerSource
 import me.lesh.chatter.chat.MessageBuilder
+import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.HelixCheermote
 import me.lesh.chatter.net.NotLoggedInException
 import me.lesh.chatter.net.ServiceTrouble
