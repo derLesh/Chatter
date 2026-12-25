@@ -22,10 +22,11 @@ case "$event" in
   local)
     base=$(git merge-base origin/master HEAD)
     # A tree of the working folder, new files included, made in a copy of the index so that what is
-    # staged stays as it is.
+    # staged stays as it is. With its old date (-p): Git compares that with the files' dates to notice
+    # an edit made in the same moment.
     index=$(mktemp)
     trap 'rm -f "$index"' EXIT
-    cp "$(git rev-parse --git-path index)" "$index"
+    cp -p "$(git rev-parse --git-path index)" "$index"
     GIT_INDEX_FILE=$index git add -A
     head=$(GIT_INDEX_FILE=$index git write-tree)
     ;;
