@@ -170,5 +170,7 @@ bar, other chatters, messages and channel names. The text names no channels eith
 - **measuring battery** — [docs/power.md](docs/power.md).
 - **opening, labelling or starting an issue** — [docs/github-labels.md](docs/github-labels.md).
   Set `status: in progress` on an issue when starting it, so nobody else takes it too.
+- **starting an emulator** — `.github/scripts/emulator.sh start` has one ready in seconds instead of
+  minutes; [docs/phone-tests.md](docs/phone-tests.md#an-emulator-in-seconds).
 - **Twitch's login page refuses the debug build**, as on an emulator — `./gradlew devLogin` logs it
   in with a token.

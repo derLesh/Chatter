@@ -3,6 +3,28 @@
 What runs on the connected phone and not in CI: the message benchmark, the screen tests, the
 picture editor's files and the baseline profile. [power.md](power.md) covers what Chatter costs in battery.
 
+## An emulator in seconds
+
+Without a phone at hand, `emulator.sh` starts an emulator of Chatter's own, without a window, and
+prints its serial. On Windows, run it in Git Bash:
+
+```sh
+.github/scripts/emulator.sh start   # or finds the running one
+.github/scripts/emulator.sh save    # keep what is on it now, such as a login
+.github/scripts/emulator.sh stop    # what was not saved is gone
+```
+
+Only the first start boots Android, which takes minutes. It saves the result, and every later start
+continues from there. That state takes 2 to 4 GB.
+
+**Keep the emulator and the Android SDK on an SSD** (`ANDROID_AVD_HOME`, `ANDROID_HOME`). Android reads
+its system image while it runs, so from a busy hard disk even a saved state can take minutes or not
+start at all.
+
+An emulator started by hand mostly boots from the beginning, since a saved state only loads with the
+same graphics and hardware settings. It also draws on the processor when it has no window, unless it
+gets `-gpu host`.
+
 ## What a message costs
 
 `MessageCostBenchmark` in `app/src/androidTest` measures what one message costs on its way in —
