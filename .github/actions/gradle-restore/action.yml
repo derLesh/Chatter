@@ -37,8 +37,9 @@ runs:
         mkdir -p ~/.gradle
         cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
         # Only the fast compiler of the JVM: with this little to do, the optimizing one costs more than
-        # it brings.
-        if [ "$SCOPE" = changed ]; then sed -i '/^org.gradle.jvmargs=/s/$/ -XX:TieredStopAtLevel=1/' ~/.gradle/gradle.properties; fi
+        # it brings. That mode reserves only 48 MB for compiled code, which now and then ran out in
+        # detekt, so it gets the usual 240.
+        if [ "$SCOPE" = changed ]; then sed -i '/^org.gradle.jvmargs=/s/$/ -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=240m/' ~/.gradle/gradle.properties; fi
 
     # Dependencies and the wrapper. A changed build file starts from the last entry and only
     # downloads what is new.
