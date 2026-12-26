@@ -328,14 +328,14 @@ class ChatRepository(
             }
         }
         scope.launch(worker) { events.collect(::onEvent) }
-        // The open unban requests and the chatters of each channel once it is moderated and its id
-        // known, which ROOMSTATE brings after USERSTATE. EventSub keeps the requests current; the
-        // chatters are for name suggestions, and Twitch refuses them everywhere else.
+        // The open unban requests of each channel once it is moderated and its id known, which
+        // ROOMSTATE brings after USERSTATE; EventSub keeps them current.
         scope.launch {
             var known = emptySet<String>()
             combine(rooms.moderated, rooms.ready) { moderated, ready -> moderated intersect ready }.collect { moderated ->
                 (moderated - known).forEach { channel ->
                     launch { unbanRequests.load(channel) }
+                    // For name suggestions. Twitch refuses the chatters to everyone but mods.
                     launch { chattersIn(channel) }
                 }
                 known = moderated
@@ -628,7 +628,20 @@ class ChatRepository(
         // Looked at first: with no time left to wait, it still goes out if nothing is in its way.
         val connected = writable(irc.state.value, rooms.ready.value) ||
             withTimeoutOrNull(maxWaitMs) { combine(irc.state, rooms.ready, ::writable).first { it } } != null
-        return if (connected) send(channel, input, replyTo, sendId, account) else SendResult.NotConnected
+        if (!connected) return SendResult.NotConnected
+        confirmFollowFor(channel, input)
+        return send(channel, input, replyTo, sendId, account)
+    }
+
+    /**
+     * Whether the user still follows [channel] is asked when they open it, which they did not here.
+     * Only for a message with a Twitch emote, as nothing else depends on it.
+     */
+    private suspend fun confirmFollowFor(channel: String, text: String) {
+        val id = rooms.id(channel) ?: return
+        val follow = emotes.unconfirmedFollows.value.find { it.channelId == id } ?: return
+        if (text.split(' ').none { emotes.lookupOwnTwitch(id, it) != null }) return
+        withTimeoutOrNull(FOLLOW_BEFORE_SENDING_MS) { emotes.confirmFollow(follow) }
     }
 
     /** See [OutgoingMessages.runCommand]. */
@@ -1236,5 +1249,8 @@ class ChatRepository(
 
         /** How long the history waits for the channel's emotes. */
         const val EMOTES_BEFORE_HISTORY_MS = 3_000L
+
+        /** The most a message sent from outside the chat waits for the answer about the follow. */
+        const val FOLLOW_BEFORE_SENDING_MS = 2_000L
     }
 }

@@ -85,6 +85,9 @@ class ChatRepositoryTest {
     /** The channel ids asked for their Twitch emotes. */
     private val followerRequests = mutableListOf<String>()
 
+    /** Empty for a refusal. */
+    private var chattersAnswer = ""
+
     /** Who was asked about following which channel, as "user channel". */
     private val followRequests = mutableListOf<String>()
 
@@ -144,7 +147,7 @@ class ChatRepositoryTest {
                 url.encodedPath == "/oauth2/validate" ->
                     """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters"]}"""
                 url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
-                url.encodedPath == "/helix/chat/chatters" -> """{"data":[{"user_id":"7","user_login":"lurker","user_name":"Lurker"}],"total":1}"""
+                url.encodedPath == "/helix/chat/chatters" -> chattersAnswer
                 url.encodedPath == "/helix/channels/followed" ->
                     if (url.queryParameter("user_id") == "9") """{"data":[{}]}""" else """{"data":[]}"""
                 else -> ""
@@ -316,8 +319,17 @@ class ChatRepositoryTest {
     /** As AppContainer does when a moderator logs in, whose login may list chatters. */
     private fun logInAsMod() {
         runBlocking { auth.addToken("token").getOrThrow() }
+        scope.launch { moderateBothChannelsOnceConnected() }
         chat.resync()
         connect()
+    }
+
+    private suspend fun moderateBothChannelsOnceConnected() {
+        connection.state.first { it == ConnectionState.Connected }
+        mapOf("forsen" to FORSEN_ID, "xqc" to XQC_ID).forEach { (channel, id) ->
+            connection.messages.emit(IrcMessage.parse("@badges=moderator/1 :tmi.twitch.tv USERSTATE #$channel")!!)
+            connection.messages.emit(IrcMessage.parse("@room-id=$id :tmi.twitch.tv ROOMSTATE #$channel")!!)
+        }
     }
 
     private fun confirmForsen() {
@@ -326,9 +338,9 @@ class ChatRepositoryTest {
     }
 
     /** Sends as a notification's reply or a planned message does; null while it still waits. */
-    private fun sendOnceConnected(maxWaitMs: Long): () -> SendResult? {
+    private fun sendOnceConnected(maxWaitMs: Long, text: String = "hi"): () -> SendResult? {
         var result: SendResult? = null
-        scope.launch { result = chat.sendOnceConnected("forsen", "hi", replyTo = null, account = "9", maxWaitMs = maxWaitMs) }
+        scope.launch { result = chat.sendOnceConnected("forsen", text, replyTo = null, account = "9", maxWaitMs = maxWaitMs) }
         scope.runCurrent()
         return { result }
     }
@@ -373,67 +385,19 @@ class ChatRepositoryTest {
         assertEquals(SendResult.Ok, result())
     }
 
-    /** What Twitch says about the user in [channel], on joining and with every message they send. */
-    private fun userState(channel: String, badges: String) {
-        connection.messages.tryEmit(IrcMessage.parse("@badges=$badges :tmi.twitch.tv USERSTATE #$channel")!!)
-        settle()
-    }
-
-    private fun roomState(channel: String, id: String) {
-        connection.messages.tryEmit(IrcMessage.parse("@room-id=$id :tmi.twitch.tv ROOMSTATE #$channel")!!)
-        settle()
-    }
-
-    private fun namesIn(channel: String): List<String> {
-        var names = emptyList<String>()
-        scope.launch { names = chat.chatters(channel) }
-        settle()
-        return names
+    @Test
+    fun aChatterListThatDoesNotAnswerHoldsUpNoHistory() {
+        requests.hold = { it.url.encodedPath == "/helix/chat/chatters" }
+        val shownAt = historyShownAt("forsen")
+        logInAsMod()
+        assertEquals(listOf(FORSEN_ID, XQC_ID), requests.held.mapNotNull { it.first.url.queryParameter("broadcaster_id") }.sorted())
+        assertEquals(0L, shownAt())
     }
 
     @Test
-    fun chattersAreAskedForOnlyWhereTheUserModerates() {
-        logInAsMod()
-        userState("forsen", "moderator/1")
-        assertEquals("before the channel answered", emptyList<String>(), chatterRequests)
-        roomState("forsen", FORSEN_ID)
-        userState("xqc", "vip/1")
-        roomState("xqc", XQC_ID)
-        assertEquals(listOf(FORSEN_ID), chatterRequests)
-        assertTrue("Lurker" in namesIn("forsen"))
-        assertFalse("Lurker" in namesIn("xqc"))
-
-        userState("forsen", "moderator/1")
-        assertEquals("once is enough", listOf(FORSEN_ID), chatterRequests)
-    }
-
-    @Test
-    fun theBroadcastersOwnChattersAreAskedFor() {
-        logInAsMod()
-        userState("xqc", "broadcaster/1,subscriber/0")
-        roomState("xqc", XQC_ID)
-        assertTrue("Lurker" in namesIn("xqc"))
-    }
-
-    @Test
-    fun aUserMadeModWhileReadingGetsTheChatters() {
-        logInAsMod()
-        userState("forsen", "")
-        roomState("forsen", FORSEN_ID)
-        assertFalse("Lurker" in namesIn("forsen"))
-
-        userState("forsen", "moderator/1")
-        assertTrue("Lurker" in namesIn("forsen"))
-    }
-
-    /** The page opens in a channel known to be moderated, but does not depend on it. */
-    @Test
-    fun thePageOfChattersAsksByItself() {
-        logInAsMod()
-        var list: ChatterList? = null
-        scope.launch { list = chat.chattersIn("forsen") }
-        settle()
-        assertEquals(listOf("lurker"), list?.entries?.map { it.login })
+    fun aRefusedChatterListStillLoadsTheHistory() {
+        assertEquals(listOf("forsen", "xqc"), historyRequestsDuring { logInAsMod() })
+        assertEquals(listOf(FORSEN_ID, XQC_ID), chatterRequests.sorted())
     }
 
     @Test
@@ -754,6 +718,76 @@ class ChatRepositoryTest {
         assertFalse("the next login has them again", sockets.opened.last().closed)
     }
 
+    private fun logInWithAToken() {
+        chattersAnswer = """{"data":[{"user_id":"7","user_login":"lurker","user_name":"Lurker"}],"total":1}"""
+        runBlocking { auth.addToken("token").getOrThrow() }
+        chat.resync()
+        connect()
+    }
+
+    /** What Twitch says about the user in [channel], on joining and with every message they send. */
+    private fun userState(channel: String, badges: String) {
+        connection.messages.tryEmit(IrcMessage.parse("@badges=$badges :tmi.twitch.tv USERSTATE #$channel")!!)
+        settle()
+    }
+
+    private fun roomState(channel: String, id: String) {
+        connection.messages.tryEmit(IrcMessage.parse("@room-id=$id :tmi.twitch.tv ROOMSTATE #$channel")!!)
+        settle()
+    }
+
+    private fun namesIn(channel: String): List<String> {
+        var names = emptyList<String>()
+        scope.launch { names = chat.chatters(channel) }
+        settle()
+        return names
+    }
+
+    @Test
+    fun chattersAreAskedForOnlyWhereTheUserModerates() {
+        logInWithAToken()
+        userState("forsen", "moderator/1")
+        assertEquals("before the channel answered", emptyList<String>(), chatterRequests)
+        roomState("forsen", FORSEN_ID)
+        userState("xqc", "vip/1")
+        roomState("xqc", XQC_ID)
+        assertEquals(listOf(FORSEN_ID), chatterRequests)
+        assertTrue("Lurker" in namesIn("forsen"))
+        assertFalse("Lurker" in namesIn("xqc"))
+
+        userState("forsen", "moderator/1")
+        assertEquals("once is enough", listOf(FORSEN_ID), chatterRequests)
+    }
+
+    @Test
+    fun theBroadcastersOwnChattersAreAskedFor() {
+        logInWithAToken()
+        userState("xqc", "broadcaster/1,subscriber/0")
+        roomState("xqc", XQC_ID)
+        assertTrue("Lurker" in namesIn("xqc"))
+    }
+
+    @Test
+    fun aUserMadeModWhileReadingGetsTheChatters() {
+        logInWithAToken()
+        userState("forsen", "")
+        roomState("forsen", FORSEN_ID)
+        assertFalse("Lurker" in namesIn("forsen"))
+
+        userState("forsen", "moderator/1")
+        assertTrue("Lurker" in namesIn("forsen"))
+    }
+
+    /** The page opens in a channel known to be moderated, but does not depend on it. */
+    @Test
+    fun thePageOfChattersAsksByItself() {
+        logInWithAToken()
+        var list: ChatterList? = null
+        scope.launch { list = chat.chattersIn("forsen") }
+        settle()
+        assertEquals(listOf("lurker"), list?.entries?.map { it.login })
+    }
+
     @Test
     fun theNextAccountGetsItsOwnFollowerEmotes() {
         logInAsMod()
@@ -789,6 +823,29 @@ class ChatRepositoryTest {
         chat.windows.setChannels(this, setOf("forsen"))
         settle()
         assertEquals("each once", listOf("9 $FORSEN_ID", "9 $XQC_ID"), followRequests)
+    }
+
+    @Test
+    fun aReplyFromOutsideTheChatAsksAboutTheFollowOnlyForAnEmote() {
+        logInAsMod()
+        switchTo(OTHER_TOKEN)
+        switchTo("token")
+        connect()
+        confirmForsen()
+        followRequests.clear()
+        sendOnceConnected(maxWaitMs = 0)
+        settle(3_000)
+        assertEquals(emptyList<String>(), followRequests)
+
+        requests.hold = { it.url.encodedPath == "/helix/channels/followed" }
+        val result = sendOnceConnected(maxWaitMs = 0, text = "hi smile")
+        settle(1_000)
+        assertEquals("waits for the answer", listOf("hi"), connection.sent)
+        assertEquals(1, requests.held.size)
+        // Up to another second passes as the message before was only just sent.
+        settle(2_000)
+        assertEquals("but not for long", SendResult.Ok, result())
+        assertEquals(listOf("hi", "hi smile"), connection.sent)
     }
 
     /** A combined chat opens many at once; an answer to one must not ask about the others again. */
