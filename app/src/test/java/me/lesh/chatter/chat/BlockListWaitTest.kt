@@ -51,6 +51,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
@@ -172,7 +173,16 @@ class BlockListWaitTest {
         val badges = BadgeRepository(helix, thirdParty, ChatterApi(http), supporterTitle = { "" }, contributorTitle = { "" })
         ChatRepository(
             context, irc, MessageBuilder(emotes, badges), emotes, badges, CheermoteRepository(helix),
-            ChannelRepository(MemoryStore(preferencesOf(stringPreferencesKey("channels") to CHANNELS.joinToString(","))), helix, scope),
+            ChannelRepository(
+                MemoryStore(
+                    preferencesOf(
+                        stringPreferencesKey("channels") to CHANNELS.joinToString(","),
+                        stringPreferencesKey("last_channel") to CHANNELS.first(),
+                    ),
+                ),
+                helix,
+                scope,
+            ),
             thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
             { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
             MutableStateFlow(emptyList()), MutableStateFlow(Settings()), emptyFlow(), scope, onWrote = { _, _ -> },
@@ -293,6 +303,12 @@ class BlockListWaitTest {
         assertEquals(change, messages, arrivedAt.size)
     }
 
+    /** The channel on screen has its history [at] that moment. The others may be asked for later, but wait no second time. */
+    private fun assertHistoriesIn(at: Long) {
+        assertEquals("on screen", at, historyAt[CHANNELS.first()])
+        CHANNELS.forEach { assertTrue("$it: ${historyAt[it]}", historyAt[it] in at..at + 1_000) }
+    }
+
     private val seenByLesh = setOf<String>("blockedbyother", "friend")
     private val seenByOther = setOf<String>("blockedbylesh", "friend")
 
@@ -300,7 +316,7 @@ class BlockListWaitTest {
     fun aStartWithAStoredLoginWaitsForTheReadOnly() {
         startApp(LESH)
         assertWaits("start", READ_MS, seenByLesh)
-        assertEquals("the history too", CHANNELS.associateWith { READ_MS }, historyAt)
+        assertHistoriesIn(READ_MS)
     }
 
     @Test
@@ -444,13 +460,14 @@ class BlockListWaitTest {
 
         pass(1)
         assertEquals("all of them at once", List(2 * CHANNELS.size * EVERYONE) { 2_000L }, arrivedAt)
-        assertEquals("every history with them", CHANNELS.associateWith { 2_000L }, historyAt)
         assertEquals("Twitch is asked for its list all the same", 1, blockListRequests)
 
         arrivedAt.clear()
         everyoneWrites()
         scope.runCurrent()
         assertEquals("no second wait", List(CHANNELS.size * EVERYONE) { 2_000L }, arrivedAt)
+        pass(1_000)
+        assertHistoriesIn(2_000)
     }
 
     /** Cannot happen as the app is wired. The chat's own limit is there so that a mistake costs seconds, not the chat. */
@@ -459,7 +476,7 @@ class BlockListWaitTest {
         nobodyLoads = true
         startApp(LESH)
         assertWaits("start", 3_000, seenByLesh + "blockedbylesh")
-        assertEquals("every history with them", CHANNELS.associateWith { 3_000L }, historyAt)
+        assertHistoriesIn(3_000)
     }
 
     private companion object {

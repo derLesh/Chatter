@@ -7,8 +7,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -216,6 +219,7 @@ class ChatRepositoryTest {
     private val folder = TemporaryFolder().apply { create() }
     private val blockLists = BlockListFiles(folder.root)
     private val blocked = BlockedUsersRepository(helix, scope, blockLists, io = dispatcher)
+    private var blockListLoads = true
     private val channels = ChannelRepository(
         MemoryStore(
             preferencesOf(
@@ -241,6 +245,12 @@ class ChatRepositoryTest {
     fun start() {
         FakeKeystore.install()
         chat.start()
+        // The chat waits for the list of whoever logs in, which AppContainer has loaded at every login.
+        scope.launch {
+            auth.state.map { auth.account?.userId }.distinctUntilChanged().collectLatest {
+                if (it != null && blockListLoads) blocked.load(it)
+            }
+        }
     }
 
     @After
@@ -320,7 +330,6 @@ class ChatRepositoryTest {
     private fun logInAsMod(wait: () -> Unit = { scope.advanceUntilIdle() }) {
         runBlocking { auth.addToken("token").getOrThrow() }
         chat.resync()
-        scope.launch { blocked.load(auth.account!!.userId) }
         connect(wait)
     }
 
@@ -780,6 +789,7 @@ class ChatRepositoryTest {
     @Test
     fun messagesAndHistoryWaitForTheKeptBlockList() {
         blockLists.write("9", listOf(HelixBlockedUser("6", "b", "B"), HelixBlockedUser("5", "a", "A")))
+        blockListLoads = false
         runBlocking { auth.addToken("token").getOrThrow() }
         chat.resync()
         connect { settle() }
