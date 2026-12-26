@@ -442,6 +442,97 @@ class ChatRepositoryTest {
         assertEquals(3_000L, shownAt())
     }
 
+    /** Lines the user writes meanwhile get theirs from there, and no later answer draws them again. */
+    @Test
+    fun withoutKeptEmotesTheHistoryWaitsForTheFollowerEmotes() {
+        requests.hold = { it.url.encodedPath == "/helix/channels/followed" }
+        val shownAt = historyShownAt("forsen")
+        runBlocking { auth.addToken("token").getOrThrow() }
+        chat.resync()
+        connect { settle(100) }
+        assertNull(shownAt())
+        requests.answer { true }
+        settle()
+        assertNotNull(shownAt())
+        assertNotNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+    }
+
+    /** Only the emote picker shows the channel's name and picture with them. */
+    @Test
+    fun theHistoryDoesNotWaitForWhoTheFollowerEmotesBelongTo() {
+        requests.hold = { it.url.encodedPath == "/helix/users" && it.url.queryParameter("id") == FORSEN_ID }
+        val shownAt = historyShownAt("forsen")
+        logInAsMod()
+        assertEquals(1, requests.held.size)
+        assertEquals(0L, shownAt())
+        assertNotNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+    }
+
+    private val usersByLogin: (Request) -> Boolean =
+        { it.url.encodedPath == "/helix/users" && it.url.queryParameter("login") != null }
+
+    private fun add(channel: String, id: String?) {
+        scope.launch { channels.add(channel, id) }
+    }
+
+    @Test
+    fun aChannelAddedWithItsIdDoesNotWaitForTwitchToTellIt() {
+        logIn()
+        requests.hold = usersByLogin
+        val shownAt = historyShownAt("lirik")
+        val start = scope.currentTime
+        add("lirik", LIRIK_ID)
+        settle()
+        assertEquals(start, shownAt())
+        assertEquals("only for its name and picture", 1, requests.held.size)
+        assertTrue(LIRIK_ID in ffzRoomRequests)
+    }
+
+    @Test
+    fun aChannelAddedByNameIsStillLookedUp() {
+        logIn()
+        requests.hold = usersByLogin
+        val shownAt = historyShownAt("lirik")
+        add("lirik", id = null)
+        settle()
+        assertNull(shownAt())
+        assertTrue(requests.held.isNotEmpty())
+        assertTrue("lirik" !in historyRequests)
+    }
+
+    @Test
+    fun aChannelRemovedWhileItLoadsLeavesNothingBehind() {
+        logIn()
+        requests.hold = { LIRIK_ID in it.url.toString() }
+        add("lirik", LIRIK_ID)
+        settle()
+        scope.launch { channels.remove("lirik") }
+        settle()
+        requests.hold = { false }
+        while (requests.held.isNotEmpty()) requests.answer { true }
+        scope.advanceUntilIdle()
+        assertTrue("lirik" !in chat.historyLoading.value)
+        assertEquals(emptyList<Any>(), chat.messages("lirik").value)
+        assertNull(emotes.lookupOwnTwitch(LIRIK_ID, "smile"))
+        assertTrue(emotes.available(LIRIK_ID).none { it.isChannel })
+    }
+
+    @Test
+    fun severalChannelsAddedAtOnceEachLoadUnderTheirOwnId() {
+        logInAsMod()
+        chatterRequests.clear()
+        ffzRoomRequests.clear()
+        historyRequests.clear()
+        add("lirik", LIRIK_ID)
+        add("shroud", "37402112")
+        add("summit1g", "26490481")
+        scope.advanceUntilIdle()
+        assertEquals(listOf("lirik", "shroud", "summit1g"), historyRequests.sorted())
+        assertEquals(listOf(LIRIK_ID, "26490481", "37402112"), ffzRoomRequests.sorted())
+        assertEquals(listOf(LIRIK_ID, "26490481", "37402112"), chatterRequests.sorted())
+        assertEquals(emptySet<String>(), chat.historyLoading.value)
+    }
+
     /** As after a start that found the emotes of the last one on the phone. */
     private fun keepForsenEmotes() {
         scope.launch { emotes.loadChannel(FORSEN_ID, userId = null) }
@@ -735,6 +826,9 @@ class ChatRepositoryTest {
 
         const val FORSEN_ID = "22484632"
         const val XQC_ID = "71092938"
+
+        /** A channel added during a test. */
+        const val LIRIK_ID = "23161357"
 
         /** A Shared Chat partner that is not open. */
         const val PARTNER_ID = "555"

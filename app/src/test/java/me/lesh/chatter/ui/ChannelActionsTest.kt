@@ -61,6 +61,15 @@ class ChannelActionsTest {
     }
 
     @Test
+    fun onlyAChannelPickedFromTheSearchBringsItsId() = runTest {
+        val actions = actions("xqc")
+        actions.add("forsen", "22484632")
+        actions.add("lirik")
+        assertEquals("22484632", channels.idOf("forsen"))
+        assertEquals(null, channels.idOf("lirik"))
+    }
+
+    @Test
     fun saysWhyAChannelWasNotAdded() = runTest {
         actions("xqc").add("not a channel")
         assertEquals(listOf(R.string.error_invalid_channel), told)

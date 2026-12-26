@@ -208,17 +208,25 @@ class ChannelRepository(
         data object NoRoom : Added
     }
 
-    suspend fun add(input: String): Added {
+    /**
+     * [id] is the Twitch user id if the caller got it from Twitch together with this login, so the
+     * chat need not wait until it is looked up.
+     */
+    suspend fun add(input: String, id: String? = null): Added {
         val login = normalize(input) ?: return Added.NotAChannel
         var room = true
         store.edit { p ->
             val list = split(p[CHANNELS])
             if (login in list) return@edit
             room = list.size < MAX_PAGES
-            if (room) p[CHANNELS] = (list + login).joinToString(",")
+            if (!room) return@edit
+            // Before the channel shows up in [channels], where its chat starts loading at once.
+            if (id != null) setId(login, id)
+            p[CHANNELS] = (list + login).joinToString(",")
         }
         if (!room) return Added.NoRoom
-        refreshUsers(listOf(login))
+        val answered = refreshUsers(listOf(login)).isNotEmpty()
+        if (!answered && id != null) saveCache()
         return Added.Channel(login)
     }
 
@@ -379,9 +387,12 @@ class ChannelRepository(
      */
     suspend fun rememberId(login: String, id: String) {
         if (_info.value[login]?.id == id) return
-        _info.update { current -> current + (login to (current[login] ?: ChannelInfo(login)).copy(id = id)) }
+        setId(login, id)
         saveCache()
     }
+
+    private fun setId(login: String, id: String) =
+        _info.update { current -> current + (login to (current[login] ?: ChannelInfo(login)).copy(id = id)) }
 
     /** Asks Twitch at once, e.g. for a channel just added; [me.lesh.chatter.service.LiveAlerts] keeps
      * it current. */
