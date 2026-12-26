@@ -31,7 +31,7 @@ mlkitGenaiPrompt = "1.0.0"
 # The QR scanner of the token login: CameraX shows the camera, ZXing reads the code, both on the
 # phone and without Google Play services.
 camerax = "1.7.0"
-zxing = "3.5.4"
+zxing = "3.6.0"
 # Custom Tabs: links open in the user's own browser over the app.
 browser = "1.10.0"
 # The engine of the screenshot tests in app/src/screenshotTest; AGP renders them like Studio's previews.
