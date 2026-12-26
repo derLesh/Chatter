@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""That checks started side by side run one after the other, with a stand-in for Gradle.
+
+    python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+"""
+
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+
+GRADLE = """#!/usr/bin/env bash
+echo start >> "$LOG"
+sleep 1
+echo end >> "$LOG"
+exit "${RESULT:-0}"
+"""
+
+
+class CheckTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp().replace(os.sep, '/')
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        os.makedirs(f'{self.dir}/repo/.github/scripts')
+        shutil.copy(os.path.join(SCRIPTS, 'check.sh'), f'{self.dir}/repo/.github/scripts/')
+        with open(f'{self.dir}/repo/gradlew', 'w', newline='\n') as out:
+            out.write(GRADLE)
+        os.chmod(f'{self.dir}/repo/gradlew', 0o755)
+        self.lock = f'{self.dir}/home/chatter-check.lock'
+
+    def start(self, **env):
+        env = {**os.environ, 'GRADLE_USER_HOME': f'{self.dir}/home', 'LOG': f'{self.dir}/log', **env}
+        return subprocess.Popen(
+            [shutil.which('bash'), f'{self.dir}/repo/.github/scripts/check.sh', '--all'],
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
+
+    def log(self):
+        with open(f'{self.dir}/log') as file:
+            return file.read().split()
+
+    def test_checks_take_turns(self):
+        checks = [self.start() for _ in range(3)]
+        outputs = [check.communicate(timeout=60)[0] for check in checks]
+        self.assertEqual([check.returncode for check in checks], [0, 0, 0], outputs)
+        self.assertEqual(self.log(), ['start', 'end'] * 3)
+        self.assertFalse(os.path.exists(self.lock))
+
+    def test_a_failed_check_fails_and_lets_the_next_one_run(self):
+        check = self.start(RESULT='1')
+        check.communicate(timeout=60)
+        self.assertEqual(check.returncode, 1)
+        self.assertFalse(os.path.exists(self.lock))
+
+    def test_a_killed_check_does_not_block(self):
+        os.makedirs(self.lock)
+        with open(f'{self.lock}/pid', 'w') as file:
+            file.write('999999999')
+        check = self.start()
+        check.communicate(timeout=60)
+        self.assertEqual(check.returncode, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
