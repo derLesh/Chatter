@@ -919,8 +919,13 @@ class ChatRepository(
     }
 
     private fun loadEmotesAndBadges(channelId: String): ListLoad = listLoads.computeIfAbsent(channelId) {
+        val emoteLoad = scope.launch { emotes.loadChannel(channelId, auth.account?.userId) }
+        scope.launch {
+            emoteLoad.join()
+            emotes.loadFollowerEmoteOwner(channelId)
+        }
         ListLoad(
-            emotes = scope.launch { emotes.loadChannel(channelId, auth.account?.userId) },
+            emotes = emoteLoad,
             badges = scope.launch { badges.loadChannel(channelId) },
             cheermotes = scope.launch { cheermotes.loadChannel(channelId) },
         )
