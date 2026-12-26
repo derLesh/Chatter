@@ -92,8 +92,8 @@ class MessageBuffers(
     /** The list a channel, or a combined chat by its key, is drawn from. */
     fun messages(channel: String): StateFlow<List<ChatItem>> = flows.computeIfAbsent(channel) { ch ->
         MutableStateFlow<List<ChatItem>>(emptyList()).also { flow ->
-            // When the UI starts collecting again, push the current buffer. Not at once: a tab opened
-            // by a swipe would draw its old and its new list while it is still moving.
+            // When the UI starts collecting again, push the current buffer. Not at once: building the
+            // rows at the start of a swipe drops frames on a slow device.
             watchers[ch] = scope.launch(worker) { flow.subscriptionCount.filter { it > 0 }.collect { markDirty(ch) } }
         }
     }
