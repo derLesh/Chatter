@@ -159,6 +159,14 @@ class PictureShrinkingTest {
         assertSimilar(before, after)
     }
 
+    /** The way Android reads some AVIF and 16-bit PNG files. */
+    @Test fun aPictureReadWithMoreBitsPerColorKeepsItsColors() {
+        val deep = Bitmap.createBitmap(3000, 2000, Bitmap.Config.RGBA_F16).apply { eraseColor(Color.rgb(200, 120, 60)) }
+        val original = deep.stored(Bitmap.CompressFormat.PNG).file.readBytes()
+        assertEquals(Bitmap.Config.RGBA_F16, read(original).config)
+        assertSimilar(Color.rgb(200, 120, 60), read(shrink(original)!!.bytes).getPixel(100, 100))
+    }
+
     @Test fun anUltraHdrPhotoKeepsItsColorsWithoutTheBrightnessMap() {
         assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
         val photo = Bitmap.createBitmap(3000, 2000, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(200, 120, 60)) }

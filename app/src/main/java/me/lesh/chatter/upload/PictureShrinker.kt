@@ -1,6 +1,7 @@
 package me.lesh.chatter.upload
 
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
@@ -61,17 +62,23 @@ internal object PictureShrinker {
             // In memory the pixels can be read for see-through parts and written into a file.
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val size = shrunkSize(info.size.width, info.size.height)
-            // The decoder skips pixels while reading, so a photo of 200 megapixels is never in memory whole.
+            // The decoder skips pixels while reading a JPEG, so one of 200 megapixels is not held whole.
             decoder.setTargetSize(size.first, size.second)
         }
-        // More than eight bits per color are HDR, which would come out pale in a JPEG.
-        if (animated || bitmap.config != Bitmap.Config.ARGB_8888) {
-            bitmap.recycle()
-            return null
-        }
+        val plain = if (animated) null else bitmap.inEightBits()
+        if (plain !== bitmap) bitmap.recycle()
+        if (plain == null) return null
         // An Ultra HDR photo looks right without its brightness map, only less bright.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) bitmap.gainmap = null
-        return bitmap
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) plain.gainmap = null
+        return plain
+    }
+
+    /** With eight bits per color, as in a JPEG; null for HDR, which would come out pale in one. */
+    private fun Bitmap.inEightBits(): Bitmap? = when {
+        config == Bitmap.Config.ARGB_8888 -> this
+        // Some formats, AVIF for one, are read with more bits even when they hold a plain picture.
+        colorSpace in PLAIN_COLORS -> copy(Bitmap.Config.ARGB_8888, false)
+        else -> null
     }
 
     private fun write(bitmap: Bitmap, maxBytes: Int): Shrunk? = try {
@@ -110,5 +117,6 @@ internal object PictureShrinker {
         return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
     }
 
+    private val PLAIN_COLORS = listOf(ColorSpace.Named.SRGB, ColorSpace.Named.EXTENDED_SRGB, ColorSpace.Named.DISPLAY_P3).map(ColorSpace::get)
     private const val TAG = "Upload"
 }
