@@ -1,0 +1,1 @@
+patch: See new messages glide into view again when smooth scrolling is on, instead of jumping

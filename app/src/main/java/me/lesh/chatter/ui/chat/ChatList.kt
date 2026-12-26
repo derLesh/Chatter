@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -41,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -209,10 +211,27 @@ fun ChatList(
     // anchor up a row; animating the viewport while the rows animate into place gives two motions
     // of the same distance at different speeds, which jolts. With smooth scrolling on, the rows do
     // the moving (see animateItem below). Not while the user scrolls, which it would cut short.
-    LaunchedEffect(items) {
-        if (!follow.following || items.isEmpty() || listState.isScrollInProgress) return@LaunchedEffect
-        listState.scrollToItem(0)
-        follow.followFrom(items.last().listKey)
+    if (smoothScrolling) {
+        val pace = remember { ArrivalPace() }
+        // Before the new rows are laid out: afterwards the anchor has moved up with its message, and
+        // Compose takes going back to index 0 for a scroll and drops the rows' animations.
+        DisposableEffect(items) {
+            if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress) {
+                if (pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) {
+                    listState.requestScrollToItem(0)
+                } else {
+                    scope.launch { listState.scrollToItem(0) }
+                }
+                follow.followFrom(items.last().listKey)
+            }
+            onDispose {}
+        }
+    } else {
+        LaunchedEffect(items) {
+            if (!follow.following || items.isEmpty() || listState.isScrollInProgress) return@LaunchedEffect
+            listState.scrollToItem(0)
+            follow.followFrom(items.last().listKey)
+        }
     }
 
     var flashing by remember { mutableStateOf<String?>(null) }

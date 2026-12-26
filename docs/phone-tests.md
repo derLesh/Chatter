@@ -17,6 +17,16 @@ It runs against the `microbenchmark` build type: the debug build, not debuggable
 runs unoptimized and would measure nothing a user runs), with an application id of its own,
 because a connected test uninstalls what it tested afterwards.
 
+## Smooth scrolling
+
+`SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they
+move into place with smooth scrolling on, and jump with it off or when many come at once. Run it
+after a change to how `ChatList` follows new messages and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.SmoothScrollingTest
+```
+
 ## What a log line costs
 
 `LogCostBenchmark`, in the same package, measures what one line in the app's log costs: on the
