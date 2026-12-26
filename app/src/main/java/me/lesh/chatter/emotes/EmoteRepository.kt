@@ -280,17 +280,19 @@ class EmoteRepository(
         // Whoever asks for this wants the 7TV sets themselves, not to hear that they did not change.
         synchronized(channelLock) { channelIds.forEach(sevenTvKept::remove) }
         val account = accountChanges
+        val follower = channelIds.map { id ->
+            async { if (userId != null) askFollowerEmotes(id, userId, account, askEmotes = true, askFollow = true) }
+        }
         val twitch = async { if (userId != null) reloadTwitchUserEmotes(userId) }
         val global = async { loadGlobal(THIRD_PARTY) }
         val channels = channelIds.map { id ->
             async {
-                val follower = async { if (userId != null) askFollowerEmotes(id, userId, account, askEmotes = true, askFollow = true) }
-                loadChannel(id, userId = null)
-                follower.await()
+                loadChannel(id, userId)
                 channelMissing[id].orEmpty().thatAreOn()
             }
         }
         twitch.await()
+        follower.awaitAll()
         (global.await() + channels.awaitAll().flatten())
     }
 
@@ -669,18 +671,20 @@ class EmoteRepository(
             if (listed != null) known = known.copy(emotes = emotes, loadedAt = now())
             if (follows != null) known = known.copy(follows = known.follows + (userId to FollowStatus(follows, now())))
             followerKept[channelId] = known
-
-            val status = known.follows[userId]
-            val unconfirmed = UnconfirmedFollow(channelId, userId, account)
-            val fromEarlier = needsFollow && follows == null && status != null && status.askedAt <= accountSince
-            _unconfirmedFollows.update { if (fromEarlier) it + unconfirmed else it - unconfirmed }
-
-            usable = known.emotes.isNotEmpty() && (userId == channelId || status?.follows == true)
-            if (usable) channelTwitch.put(channelId, known.emotes) != known.emotes else channelTwitch.remove(channelId) != null
+            usable = known.usableBy(userId, channelId)
+            showFollower(UnconfirmedFollow(channelId, userId, account), known, usable, confirmed = follows != null || !needsFollow)
         }
         if (listed != null || follows != null) keepFollower(channelId, lifetime)
         if (usable) loadOwners(setOf(channelId))
         return changed
+    }
+
+    /** Returns whether the channel's follower emotes changed. Only under [channelLock]. */
+    private fun showFollower(follow: UnconfirmedFollow, known: KeptFollowerEmotes, usable: Boolean, confirmed: Boolean): Boolean {
+        val fromEarlier = !confirmed && known.follows[follow.userId].let { it != null && it.askedAt <= accountSince }
+        _unconfirmedFollows.update { if (fromEarlier) it + follow else it - follow }
+        return if (usable) channelTwitch.put(follow.channelId, known.emotes) != known.emotes
+        else channelTwitch.remove(follow.channelId) != null
     }
 
     /** What the last start knew about the channel, now in [followerKept]; null without a file. */

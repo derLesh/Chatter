@@ -15,7 +15,11 @@ internal data class KeptFollowerEmotes(
     val loadedAt: Long,
     /** By Twitch user id, for the accounts on the phone. */
     val follows: Map<String, FollowStatus>,
-)
+) {
+    /** The broadcaster of [channelId] can always use their own. */
+    fun usableBy(userId: String, channelId: String): Boolean =
+        emotes.isNotEmpty() && (userId == channelId || follows[userId]?.follows == true)
+}
 
 /**
  * The follower emotes of each channel and which of the accounts on the phone follow it, as Twitch
