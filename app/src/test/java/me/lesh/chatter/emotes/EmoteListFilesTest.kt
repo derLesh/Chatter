@@ -107,8 +107,9 @@ class EmoteListFilesTest {
     }
 
     @Test
-    fun aListFromBeforeStillFilesReadsAsNotKnownToMove() {
-        val read = EmoteListFiles.decode("1\nSevenTv\tcatJAM\tabc\tu\t1.0\t5\t\t")!!
-        assertEquals(Emote("catJAM", "abc", "u", EmoteProvider.SevenTv, isChannel = true), read.sevenTv["catJAM"])
+    fun aListFromBeforeStillFilesKeepsItsEmotesAndHasTheSetLoadedAgain() {
+        val read = EmoteListFiles.decode("1\n7tv-set\ts1\tt1\t1\tu1\t1000\t1\nSevenTv\tcatJAM\tabc\tu\t1.0\t5\t\t")!!
+        assertEquals(Emote("catJAM", "abc", "u", EmoteProvider.SevenTv, isChannel = true), read.emotes.sevenTv["catJAM"])
+        assertNull(read.sevenTv)
     }
 }

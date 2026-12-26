@@ -55,14 +55,15 @@ class EmoteListFiles(private val folder: File) : KeptLists {
 
         private const val SUFFIX = ".tsv.gz"
 
-        /**
-         * Goes up when the format changes, and when more of a 7TV emote is kept, as an unchanged set is
-         * not loaded again; a file in another format is ignored.
-         */
+        /** Goes up when the format changes; a file in another format is ignored. */
         private const val FORMAT = "1"
 
-        /** Starts the line of [KeptSevenTv], which versions without it skip for its number of fields. */
-        private const val SEVEN_TV_SET = "7tv-set"
+        /**
+         * Starts the line of [KeptSevenTv], which versions without it skip for its number of fields. Its
+         * number goes up when more of a 7TV emote is kept: a set under an older mark is loaded again, which
+         * an unchanged one otherwise is not.
+         */
+        private const val SEVEN_TV_SET = "7tv-set-2"
 
         private val SCOPE = Regex("global|[0-9]{1,20}")
 
