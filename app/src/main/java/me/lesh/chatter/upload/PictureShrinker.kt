@@ -76,7 +76,7 @@ internal object PictureShrinker {
     /** With eight bits per color, as in a JPEG; null for HDR, which would come out pale in one. */
     private fun Bitmap.inEightBits(): Bitmap? = when {
         config == Bitmap.Config.ARGB_8888 -> this
-        // Some formats, AVIF for one, are read with more bits even when they hold a plain picture.
+        // A 16-bit PNG is read with more bits, but holds a plain picture.
         colorSpace in PLAIN_COLORS -> copy(Bitmap.Config.ARGB_8888, false)
         else -> null
     }
