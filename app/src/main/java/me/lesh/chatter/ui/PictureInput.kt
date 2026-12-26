@@ -84,8 +84,8 @@ internal class PictureInput(
 
     /**
      * Copies what fits into the message, one after another; each of [copies] gets whether to remove
-     * the picture info and whether to shrink a picture that is too large, and [leftOut] runs when some do not fit. What could not be copied is named
-     * once, and the rest opens anyway.
+     * the picture info and whether to shrink a picture that is too large. [leftOut] runs when some
+     * do not fit. What could not be copied is named once, and the rest opens anyway.
      */
     private fun openCopied(copies: List<suspend (removeInfo: Boolean, shrink: Boolean) -> Picture>, startOver: Boolean, leftOut: () -> Unit = {}) {
         scope.launch {
