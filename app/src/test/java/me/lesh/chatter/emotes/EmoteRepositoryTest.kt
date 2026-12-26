@@ -1933,8 +1933,7 @@ class EmoteRepositoryTest {
         twitch.users = mapOf("2" to "xQc")
         val forsen = EmoteOwner(channel, "forsen", "https://example.com/forsen.png")
         val running = EmoteRepository(twitch, providers, trouble, openChannel = { id -> forsen.takeIf { it.id == id } }) { clock }
-        running.loadChannel(channel, userId = "1001")
-        running.loadChannel("2", userId = "1001")
+        running.reload(listOf(channel, "2"), userId = "1001")
         assertEquals(forsen, running.twitchOwners[channel])
         assertEquals("xQc", running.twitchOwners["2"]?.name)
         assertEquals(listOf(listOf("2")), twitch.usersAsked)
