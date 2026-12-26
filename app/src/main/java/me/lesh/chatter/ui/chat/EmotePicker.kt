@@ -479,7 +479,7 @@ private fun SectionIcon(section: PickerSection, selected: Boolean, imageLoader: 
         )
     } else {
         PickerEmoteImage(
-            url = (section.items.firstOrNull() as? PickerItem.EmoteItem)?.emote?.url,
+            emote = (section.items.firstOrNull() as? PickerItem.EmoteItem)?.emote,
             contentDescription = null,
             imageLoader = imageLoader,
             inSight = inSight,
@@ -553,7 +553,7 @@ private fun LazyGridScope.pickerItems(
         ) {
             when (item) {
                 is PickerItem.EmoteItem -> PickerEmoteImage(
-                    url = item.emote.url,
+                    emote = item.emote,
                     contentDescription = item.emote.name,
                     imageLoader = imageLoader,
                     inSight = inSight,
@@ -572,15 +572,15 @@ private fun LazyGridScope.pickerItems(
 /** An emote that moves only while its tab is [inSight]. */
 @Composable
 private fun PickerEmoteImage(
-    url: String?,
+    emote: Emote?,
     contentDescription: String?,
     imageLoader: ImageLoader,
     inSight: State<Boolean>,
     modifier: Modifier = Modifier,
 ) {
-    var animation by remember(url, imageLoader) { mutableStateOf<Animatable?>(null) }
+    var animation by remember(emote?.url, imageLoader) { mutableStateOf<Animatable?>(null) }
     AsyncImage(
-        model = url,
+        model = emote?.let { emoteRequest(it) },
         contentDescription = contentDescription,
         imageLoader = imageLoader,
         onSuccess = { animation = (it.result.image as? DrawableImage)?.drawable as? Animatable },

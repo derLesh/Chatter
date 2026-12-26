@@ -1302,7 +1302,7 @@ private fun SuggestionRow(
                 when (s) {
                     is Suggestion.EmoteSuggestion -> {
                         AsyncImage(
-                            model = s.emote.url,
+                            model = emoteRequest(s.emote),
                             contentDescription = null,
                             imageLoader = imageLoader,
                             onSuccess = EmoteSizes.onLoaded(s.emote),

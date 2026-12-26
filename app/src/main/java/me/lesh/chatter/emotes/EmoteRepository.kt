@@ -867,6 +867,7 @@ class EmoteRepository(
         zeroWidth = !channel && code in BTTV_ZERO_WIDTH,
         isChannel = channel,
         author = user?.displayName?.ifEmpty { null },
+        animated = animated,
     )
 
     /** Null if the picture is not on FFZ's own hosts; see [TrustedImages]. */
@@ -899,6 +900,7 @@ class EmoteRepository(
             isChannel = channel,
             unlisted = !data.listed,
             author = data.owner?.displayName?.ifEmpty { null },
+            animated = data.animated,
         )
     }
 

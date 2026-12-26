@@ -43,6 +43,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.emotes.emote
+import me.lesh.chatter.emotes.emoteFile
 import java.util.IdentityHashMap
 import java.util.WeakHashMap
 
@@ -250,14 +253,14 @@ object SharedEmotes {
      */
     private val loads = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    suspend fun load(context: Context, loader: ImageLoader, url: String): Drawable? {
+    suspend fun load(context: Context, loader: ImageLoader, url: String, still: String?): Drawable? {
         cached(loader, url)?.let { return it }
         val store = store(loader)
         val load = store.loading.getOrPut(url) {
             val app = context.applicationContext
             loads.async {
                 try {
-                    decode(app, loader, url)?.also { store.recent.put(url, it) }
+                    decode(app, loader, url, still)?.also { store.recent.put(url, it) }
                 } finally {
                     store.loading.remove(url)
                 }
@@ -266,9 +269,9 @@ object SharedEmotes {
         return load.await()
     }
 
-    private suspend fun decode(context: Context, loader: ImageLoader, url: String): Drawable? {
+    private suspend fun decode(context: Context, loader: ImageLoader, url: String, still: String?): Drawable? {
         val request = ImageRequest.Builder(context)
-            .data(url)
+            .emoteFile(url, still)
             .size(MAX_WIDTH, MAX_HEIGHT)
             // Only ever scaled down; exact would blow every emote up to the limit.
             .precision(Precision.INEXACT)
@@ -313,13 +316,21 @@ object SharedEmotes {
     }
 }
 
+/** [emote] for an AsyncImage; [address] picks another size than [Emote.url]. */
+@Composable
+internal fun emoteRequest(emote: Emote, address: String = emote.url): ImageRequest {
+    val context = LocalContext.current
+    return remember(context, emote, address) { ImageRequest.Builder(context).emote(emote, address).build() }
+}
+
 /**
  * An emote from [SharedEmotes], fitted and centered in [modifier]'s size. [onLoaded] receives the
- * image size once loaded.
+ * image size once loaded. A loader for still emotes takes [still] over [url]; see [Emote.stillOf].
  */
 @Composable
 fun SharedEmoteImage(
     url: String,
+    still: String?,
     contentDescription: String?,
     loader: ImageLoader,
     modifier: Modifier = Modifier,
@@ -329,7 +340,7 @@ fun SharedEmoteImage(
     var drawable by remember(url, loader) { mutableStateOf(SharedEmotes.cached(loader, url)) }
     val loaded = drawable
     // Only then: nearly every emote of a chat is there already, and each effect is a coroutine.
-    if (loaded == null) LaunchedEffect(url, loader) { drawable = SharedEmotes.load(context, loader, url) }
+    if (loaded == null) LaunchedEffect(url, loader) { drawable = SharedEmotes.load(context, loader, url, still) }
     // Read while drawing, so an invalidation redraws without recomposing.
     var invalidations by remember { mutableIntStateOf(0) }
     if (loaded != null) {

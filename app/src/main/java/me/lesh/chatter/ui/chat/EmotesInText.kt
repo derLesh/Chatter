@@ -97,7 +97,7 @@ internal class EmotesInText(
         val emote = shown.emote
         val measured = EmoteSizes.onLoaded(emote)
         AsyncImage(
-            model = emote.url,
+            model = emoteRequest(emote),
             contentDescription = null,
             imageLoader = imageLoader,
             onSuccess = {

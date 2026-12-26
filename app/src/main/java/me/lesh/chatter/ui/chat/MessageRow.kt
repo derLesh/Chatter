@@ -813,6 +813,7 @@ private fun inlineFor(
     ) {
         SharedEmoteImage(
             url = data.picture.url,
+            still = data.picture.stillOf(data.picture.url),
             contentDescription = data.picture.name,
             loader = loader,
             onLoaded = EmoteSizes.onSize(data.picture),
@@ -834,13 +835,15 @@ private fun inlineFor(
                     .then(if (onEmoteClick != null) Modifier.clickable { onEmoteClick(data.seg) } else Modifier),
             ) {
                 (listOf(base) + data.seg.overlays).forEach { e ->
+                    val url = when {
+                        smallEmotes -> e.smallUrl
+                        // The usual size would be blurry this large.
+                        data.giant || largeEmotes -> e.largeUrl
+                        else -> e.url
+                    }
                     SharedEmoteImage(
-                        url = when {
-                            smallEmotes -> e.smallUrl
-                            // The usual size would be blurry this large.
-                            data.giant || largeEmotes -> e.largeUrl
-                            else -> e.url
-                        },
+                        url = url,
+                        still = e.stillOf(url),
                         contentDescription = e.name,
                         loader = loader,
                         onLoaded = EmoteSizes.onSize(e),
