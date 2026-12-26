@@ -42,9 +42,10 @@ touched on it only.
 1. **It has a changelog entry** if its commit is a `feat`, `fix` or `perf` (see
    [Changelog entries](#changelog-entries)).
 2. **The checks pass:** `./gradlew spotlessApply`, which formats the files you changed, then
-   `./gradlew checkChangelog detekt :app:testDebugUnitTest :app:lintRelease`. CI fails on a new
-   detekt finding or lint error too. `lintRelease` is the slowest part: between edits run only what
-   the change touches (`:app:testDebugUnitTest --tests '*DevLinkTest'`), and the full set at the end.
+   `.github/scripts/check.sh`. It runs all unit tests, and lint and detekt on what changed since
+   master, like CI does on a pull request; a new finding fails both. Before a push straight to master
+   it is `check.sh --all`. Between edits run only what the change touches
+   (`./gradlew :app:testDebugUnitTest --tests '*DevLinkTest'`).
 3. **You saw it on the phone.** Install it and open the screen it touches with a dev link:
    ```sh
    ./gradlew :app:installDebug && adb shell am start -n me.lesh.chatter.dev/me.lesh.chatter.MainActivity -d chatter-dev://settings/storage
@@ -52,6 +53,9 @@ touched on it only.
    `ui/DevLink.kt` lists the links, one for nearly every screen.
 4. **An emulator you started is shut down:** `adb -s <serial> emu kill`. Each one holds 2–3 GB of
    memory until then.
+
+**Search with `git grep`,** which leaves out `app/build` and its 2.5 GB. A plain `grep -r` or `find`
+from the root reads all of it.
 
 ## Changelog entries
 
