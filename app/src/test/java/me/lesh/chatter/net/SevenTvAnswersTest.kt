@@ -40,13 +40,13 @@ class SevenTvAnswersTest {
     fun theActiveSetsAreReadInTheOrderAskedFor() {
         val states = SevenTvAnswers.activeSets(
             SevenTvAnswers.gql(
-                """{"data":{"users":{"c0":{"style":{"activeEmoteSet":{"id":"SET","updatedAt":"2026-12-03T01:46:04.369+00:00"}}},
+                """{"data":{"users":{"c0":{"style":{"activeEmoteSet":{"id":"SET","updatedAt":"2026-12-03T01:46:04.369+00:00","emotes":{"totalCount":968}}}},
                     "c1":null,"c2":{"style":{"activeEmoteSet":null}}}}}""",
             ),
             listOf("1", "2", "3"),
         )
         assertEquals(
-            mapOf("1" to SevenTvSetState("SET", "2026-12-03T01:46:04.369+00:00"), "2" to SevenTvSetState(null, null), "3" to SevenTvSetState(null, null)),
+            mapOf("1" to SevenTvSetState("SET", "2026-12-03T01:46:04.369+00:00", 968), "2" to SevenTvSetState(null, null, null), "3" to SevenTvSetState(null, null, null)),
             states,
         )
         val refused = SevenTvAnswers.gql("""{"data":null,"errors":[{"message":"Query is too complex."}]}""")
@@ -128,8 +128,10 @@ class SevenTvAnswersTest {
     @Test
     fun theLoginStartsAtTwitchWithTheVerifierCookie() {
         val headers = headersOf(
-            "Location", AUTHORIZE,
-            "Set-Cookie", "seventv-verifier=VERIFIER; HttpOnly; SameSite=Strict; Secure; Path=/; Domain=api.7tv.app; Max-Age=300",
+            "Location",
+            AUTHORIZE,
+            "Set-Cookie",
+            "seventv-verifier=VERIFIER; HttpOnly; SameSite=Strict; Secure; Path=/; Domain=api.7tv.app; Max-Age=300",
         )
         val start = SevenTvAnswers.loginStart(LOGIN_URL, headers)!!
         assertEquals(AUTHORIZE, start.authorizeUrl)

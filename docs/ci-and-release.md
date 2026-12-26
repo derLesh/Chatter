@@ -30,12 +30,9 @@ master red after the merge, and neither a nightly nor a release is built from a 
 pass.
 
 **Lint on some files** is `:app:lintChanged` in `app/lint-changed.gradle.kts`, since the Android
-Gradle plugin cannot do it. To try it, or detekt on some files:
-
-```sh
-git diff --name-only origin/master > build/changed-files.txt
-./gradlew detekt :app:lintChanged -PchangedFiles=build/changed-files.txt
-```
+Gradle plugin cannot do it. `.github/scripts/check.sh` runs it on the computer, with detekt on the same
+files and all unit tests. It asks `ci-scope.sh` too, so it checks what CI will check, except for the
+release build. `check.sh --all` checks everything, as on master.
 
 Lint is part of the gate, so a new lint error fails the branch. Release builds skip lint's own
 cut-down check (`checkReleaseBuilds`), since CI runs the full one and a release only builds a commit
@@ -115,8 +112,8 @@ unless an Actions policy allows it, and a blocked run only says `startup_failure
 `.github/workflows/codeql.yml` replaces GitHub's default setup, which built every variant and wrote
 2.4 GB of cache per commit. It compiles only debug and release, and reads CI's dependency cache
 without writing one. The Kotlin code is scanned on master and once a week, since it takes as long as
-all of CI once did; a pull request scans only the workflows. Default setup must stay off (Settings → Code security), or GitHub refuses the
-results.
+all of CI once did; a pull request scans only the workflows, and only when it changes one. Default
+setup must stay off (Settings → Code security), or GitHub refuses the results.
 
 ## Pinned actions
 

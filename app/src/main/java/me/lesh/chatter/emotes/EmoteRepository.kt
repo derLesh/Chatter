@@ -26,6 +26,7 @@ import me.lesh.chatter.net.ThirdPartyEmoteApi
 import me.lesh.chatter.net.TrustedImages
 import me.lesh.chatter.net.TwitchEmoteApi
 import me.lesh.chatter.net.retryTransient
+import java.time.OffsetDateTime
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -102,6 +103,18 @@ class EmoteRepository(
 
     /** The state of each channel's 7TV set when its emotes were loaded, where 7TV told; see [outdatedSevenTv]. */
     private val sevenTvStates = ConcurrentHashMap<String, SevenTvSetState>()
+
+    /**
+     * The set each channel's 7TV emotes were last loaded from in full, for its file: the one read from
+     * there until 7TV answers, see [unchangedSinceLastStart]. Changed under [channelLock].
+     */
+    private val sevenTvKept = ConcurrentHashMap<String, KeptSevenTv>()
+
+    /** Channels of a start waiting for the state of their 7TV set; see [stateOfKeptSet]. Guarded by [channelLock]. */
+    private val setStateAsks = ArrayList<SetStateAsk>()
+
+    /** One request for them at a time; those that come meanwhile share the next. */
+    private val setStateLock = Mutex()
 
     /**
      * Per channel the newest load that asked 7TV and has not finished. Loads overlap, e.g. a full one
@@ -207,7 +220,7 @@ class EmoteRepository(
         val loaded = global.merge(ask(asked) { fetchGlobal(it) })
         val changed = global.byName != loaded.emotes.byName
         global = loaded.emotes
-        if (changed) files?.write(EmoteListFiles.GLOBAL, loaded.emotes)
+        if (changed) files?.write(EmoteListFiles.GLOBAL, KeptEmotes(loaded.emotes))
         AppLog.d(TAG, "Global emotes: ${loaded.emotes.counts()}${failedText(loaded.failed)}")
         if (changed) changes.changed()
         globalMissing = globalMissing - asked + loaded.failed
@@ -219,7 +232,7 @@ class EmoteRepository(
     /** Until the providers answer, the global emotes of the last start. */
     private fun restoreGlobal() {
         val kept = files?.read(EmoteListFiles.GLOBAL) ?: return
-        global = kept
+        global = kept.emotes
         changes.changed()
         globalChanged()
     }
@@ -233,7 +246,8 @@ class EmoteRepository(
         val kept = files?.read(channelId) ?: return false
         synchronized(channelLock) {
             channelLifetimes.getOrPut(channelId) { Any() }
-            if (channels.putIfAbsent(channelId, kept) == null) {
+            if (channels.putIfAbsent(channelId, kept.emotes) == null) {
+                kept.sevenTv?.let { sevenTvKept[channelId] = it }
                 changes.changed(channelId)
                 _version.update { it + 1 }
             }
@@ -246,6 +260,8 @@ class EmoteRepository(
      * [channelIds] and the Twitch emotes of [userId]. Returns the providers that did not answer.
      */
     suspend fun reload(channelIds: Collection<String>, userId: String?): Set<EmoteProvider> = coroutineScope {
+        // Whoever asks for this wants the 7TV sets themselves, not to hear that they did not change.
+        synchronized(channelLock) { channelIds.forEach(sevenTvKept::remove) }
         val twitch = async { if (userId != null) reloadTwitchUserEmotes(userId) }
         val global = async { loadGlobal(THIRD_PARTY) }
         val channels = channelIds.map { id ->
@@ -443,7 +459,9 @@ class EmoteRepository(
                 owed = before ?: THIRD_PARTY
                 owed - takenFrom + failed
             }.orEmpty()
-            if (!outdated) sevenTvIds?.let { (set, user, state) ->
+            val keptBefore = sevenTvKept[channelId]
+            if (!outdated) sevenTvIds?.let { (set, user, state, kept) ->
+                if (kept != null) sevenTvKept[channelId] = kept else sevenTvKept.remove(channelId)
                 if (state != null) sevenTvStates[channelId] = state else sevenTvStates.remove(channelId)
                 if (set != null) sevenTvSets[channelId] = set else sevenTvSets.remove(channelId)
                 if (user != null) sevenTvUsers[channelId] = user else sevenTvUsers.remove(channelId)
@@ -453,12 +471,15 @@ class EmoteRepository(
             answered.add(channelId)
             updateWaiting()
             _version.update { it + 1 }
-            changed
+            // The set's new state too, with the same emotes: the next start compares it.
+            changed || sevenTvKept[channelId] != keptBefore
         }
         // Outside the lock: a pushed 7TV change must not wait for the disk.
         if (toKeep && files != null) synchronized(fileLock) {
             // Not from a load of before the channel was removed and joined again.
-            val current = synchronized(channelLock) { channels[channelId]?.takeIf { channelLifetimes[channelId] === lifetime } }
+            val current = synchronized(channelLock) {
+                channels[channelId]?.takeIf { channelLifetimes[channelId] === lifetime }?.let { KeptEmotes(it, sevenTvKept[channelId]) }
+            }
             current?.let { files.write(channelId, it) }
         }
     }
@@ -493,9 +514,10 @@ class EmoteRepository(
      * Updates a channel's FFZ and BTTV emotes after the app was away, unless they were loaded
      * recently: they rarely change, so asking for every channel on each return would be a lot of
      * requests for nothing. 7TV has [outdatedSevenTv]. A failed load is retried at once, 7TV's too.
+     * While the first load still runs there is nothing to update.
      */
     suspend fun refreshChannel(channelId: String) {
-        val lifetime = synchronized(channelLock) { channelLifetimes[channelId] } ?: return
+        val lifetime = synchronized(channelLock) { channelLifetimes[channelId].takeIf { channelId in answered } } ?: return
         val last = lastFullLoad[channelId]
         val owed = channelMissing[channelId].orEmpty().thatAreOn()
         if (owed.isEmpty() && last != null && now() - last < RELOAD_AFTER_MS) return
@@ -638,6 +660,7 @@ class EmoteRepository(
         sevenTvSets.remove(channelId)
         sevenTvUsers.remove(channelId)
         sevenTvStates.remove(channelId)
+        sevenTvKept.remove(channelId)
         sevenTvLoads.remove(channelId)
         updateWaiting()
         _version.update { it + 1 }
@@ -653,6 +676,7 @@ class EmoteRepository(
         sevenTvSets.clear()
         sevenTvUsers.clear()
         sevenTvStates.clear()
+        sevenTvKept.clear()
         sevenTvLoads.clear()
         ownerProfiles = emptyMap()
         clearAccountEmotes()
@@ -720,18 +744,77 @@ class EmoteRepository(
         }
         EmoteProvider.SevenTv -> answer(provider) {
             // Before the emotes, not alongside: read after them, it could hide a change they lack.
-            val state = knownState ?: withTimeoutOrNull(SET_STATE_WAIT_MS) {
-                querySevenTvSets(mapOf(channelId to lifetime))?.get(channelId)
+            val state = knownState ?: if (sevenTvKept.containsKey(channelId)) {
+                withTimeoutOrNull(KEPT_SET_STATE_WAIT_MS) { stateOfKeptSet(channelId, lifetime) }
+            } else {
+                withTimeoutOrNull(SET_STATE_WAIT_MS) { querySevenTvSets(mapOf(channelId to lifetime))?.get(channelId) }
             }
             if (provider !in providersOn() || synchronized(channelLock) { channelLifetimes[channelId] !== lifetime }) {
                 return@answer null
             }
+            unchangedSinceLastStart(channelId, state)?.let { (kept, emotes) ->
+                onSevenTvIds(SevenTvIds(kept.set.setId, kept.userId, state, kept))
+                return@answer emotes
+            }
+            val loadedAt = now()
             val user = thirdParty.sevenTvChannel(channelId)
             val set = user?.emoteSet?.id?.takeIf { it.isNotEmpty() }
-            onSevenTvIds(SevenTvIds(set, user?.user?.id?.takeIf { it.isNotEmpty() }, state?.takeIf { it.setId == set }))
-            user?.emoteSet?.emotes.orEmpty().mapNotNull { it.toEmote(true) }
+            val userId = user?.user?.id?.takeIf { it.isNotEmpty() }
+            val listed = user?.emoteSet?.emotes.orEmpty()
+            val emotes = listed.mapNotNull { it.toEmote(true) }
+            val stateOfSet = state?.takeIf { it.setId == set }
+            // An answer with gaps, or from before a change, is not relied on for the next starts.
+            val whole = emotes.isNotEmpty() && emotes.size == listed.size && emotes.size == stateOfSet?.emoteCount
+            val kept = if (whole && stateOfSet != null && userId != null && settled(stateOfSet, loadedAt)) KeptSevenTv(stateOfSet, userId, loadedAt) else null
+            onSevenTvIds(SevenTvIds(set, userId, stateOfSet, kept))
+            emotes
         }
         EmoteProvider.Twitch -> null
+    }
+
+    /**
+     * Whether a set was left alone long enough before [loadedAt]. 7TV may already tell of a change and
+     * still send the emotes from before it, which would then pass as current.
+     */
+    private fun settled(set: SevenTvSetState, loadedAt: Long): Boolean {
+        val changedAt = runCatching { OffsetDateTime.parse(set.updatedAt).toInstant().toEpochMilli() }.getOrNull() ?: return false
+        return loadedAt - changedAt >= SET_SETTLED_AFTER_MS
+    }
+
+    /**
+     * The emotes the last start left in the channel's file and their set, if 7TV says with [state] that it
+     * is still that one. Only until 7TV has answered once: from then on pushes change the emotes, and
+     * whoever asks again does so for a reason.
+     */
+    private fun unchangedSinceLastStart(channelId: String, state: SevenTvSetState?): Pair<KeptSevenTv, List<Emote>>? = synchronized(channelLock) {
+        val emotes = channels[channelId]?.sevenTv?.values?.toList()
+        val kept = sevenTvKept[channelId]?.takeIf { it.set == state }
+        val recent = kept != null && now() - kept.loadedAt in 0 until FULL_SEVEN_TV_LOAD_EVERY_MS
+        if (kept == null || emotes == null || !recent || sevenTvStates.containsKey(channelId)) null else kept to emotes
+    }
+
+    /**
+     * The state of the set of a channel with kept 7TV emotes. A start asks for many at once; all that
+     * come while a request runs go into the next one together.
+     */
+    private suspend fun stateOfKeptSet(channelId: String, lifetime: Any): SevenTvSetState? {
+        val ask = SetStateAsk(channelId, lifetime)
+        synchronized(channelLock) { setStateAsks += ask }
+        try {
+            return setStateLock.withLock {
+                if (!ask.answered) {
+                    val asks = synchronized(channelLock) { setStateAsks.filter { !it.answered } }
+                    val states = querySevenTvSets(asks.associate { it.channelId to it.lifetime })
+                    asks.forEach {
+                        it.state = states?.get(it.channelId)
+                        it.answered = true
+                    }
+                }
+                ask.state
+            }
+        } finally {
+            synchronized(channelLock) { setStateAsks -= ask }
+        }
     }
 
     /** A previous batch or a retry delay can outlive a channel or the provider setting. */
@@ -824,7 +907,7 @@ class EmoteRepository(
     private companion object {
         const val TAG = "EmoteRepository"
 
-        /** 7TV refuses a query at about 80 channels. */
+        /** 7TV refuses a query from 58 channels on. */
         const val SETS_PER_QUERY = 50
 
         /** The providers asked for emotes. Twitch is not one of them. */
@@ -834,6 +917,14 @@ class EmoteRepository(
         val WITHOUT_PUSHES = THIRD_PARTY - EmoteProvider.SevenTv
 
         const val SET_STATE_WAIT_MS = 2_000L
+
+        /** Longer, as the kept emotes show meanwhile and the set would take a slow connection longer still. */
+        const val KEPT_SET_STATE_WAIT_MS = 5_000L
+
+        const val SET_SETTLED_AFTER_MS = 10 * 60_000L
+
+        /** A change to an emote itself, such as a new owner or picture, does not show in the state of a set. */
+        const val FULL_SEVEN_TV_LOAD_EVERY_MS = 7 * 24 * 60 * 60_000L
 
         /** How long a load of a channel's FFZ and BTTV emotes counts as current. */
         const val RELOAD_AFTER_MS = 15 * 60_000L
@@ -871,8 +962,18 @@ private class SevenTvLoad(val state: SevenTvSetState?) {
     val pushes = ArrayList<SevenTvEvent.EmoteSetUpdate>()
 }
 
-/** A channel's active 7TV emote set and its 7TV account, as the EventAPI is subscribed to them; [state] for [EmoteRepository.outdatedSevenTv]. */
-private data class SevenTvIds(val set: String?, val user: String?, val state: SevenTvSetState?)
+/**
+ * A channel's active 7TV emote set and its 7TV account, as the EventAPI is subscribed to them; [state] for
+ * [EmoteRepository.outdatedSevenTv], [kept] for the channel's file.
+ */
+private data class SevenTvIds(val set: String?, val user: String?, val state: SevenTvSetState?, val kept: KeptSevenTv?)
+
+/** Its fields change only under [EmoteRepository]'s lock for these requests. */
+private class SetStateAsk(val channelId: String, val lifetime: Any) {
+    var state: SevenTvSetState? = null
+
+    @Volatile var answered = false
+}
 
 private fun ProviderEmotes.counts() = "7TV ${sevenTv.size}, BTTV ${bttv.size}, FFZ ${ffz.size}"
 
