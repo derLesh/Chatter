@@ -249,7 +249,8 @@ class ChatRepositoryTest {
     private fun connect(wait: () -> Unit = { scope.advanceUntilIdle() }) {
         connection.confirmedJoins.value = emptySet()
         connection.state.value = ConnectionState.Connecting
-        wait()
+        // Not longer: without a connection the history is asked for after a while anyway.
+        settle(100)
         connection.state.value = ConnectionState.Connected
         connection.confirmedJoins.value = setOf("forsen", "xqc")
         wait()
@@ -385,15 +386,15 @@ class ChatRepositoryTest {
 
     @Test
     fun aRefusedChatterListStillLoadsTheHistory() {
-        assertEquals(ON_LOGIN, historyRequestsDuring { logInAsMod() })
+        assertEquals(ON_CONNECT, historyRequestsDuring { logInAsMod() })
         assertEquals(listOf(FORSEN_ID, XQC_ID), chatterRequests.sorted())
     }
 
     @Test
     fun loggingOutAndInAgainLoadsTheHistoryOnce() {
-        assertEquals(ON_LOGIN, historyRequestsDuring { logIn() })
+        assertEquals(ON_CONNECT, historyRequestsDuring { logIn() })
         logOut()
-        assertEquals(ON_LOGIN, historyRequestsDuring { logIn() })
+        assertEquals(ON_CONNECT, historyRequestsDuring { logIn() })
     }
 
     @Test
@@ -412,7 +413,7 @@ class ChatRepositoryTest {
         connection.state.value = ConnectionState.Connecting
         scope.advanceUntilIdle()
         assertEquals(ChatStatus.Reconnecting, chat.connectionStatus.value)
-        assertEquals(listOf("forsen", "xqc"), historyRequestsDuring { connect() })
+        assertEquals(ON_CONNECT, historyRequestsDuring { connect() })
     }
 
     /** AppContainer reads the cache and the login side by side; the login can be done first. */
@@ -671,7 +672,7 @@ class ChatRepositoryTest {
         historyFails = false
         assertEquals(emptyList<String>(), failed)
         // Nor is it asked for twice on the next connection.
-        assertEquals(listOf("forsen", "xqc"), historyRequestsDuring { connect { settle(1_000) } })
+        assertEquals(ON_CONNECT, historyRequestsDuring { connect { settle(1_000) } })
     }
 
     @Test
@@ -740,7 +741,7 @@ class ChatRepositoryTest {
 
     private companion object {
         /** Forsen is on screen: asked for at once, and for what was written until its JOIN. */
-        val ON_LOGIN = listOf("forsen", "forsen", "xqc")
+        val ON_CONNECT = listOf("forsen", "forsen", "xqc")
 
         const val OTHER_TOKEN = "other"
 
