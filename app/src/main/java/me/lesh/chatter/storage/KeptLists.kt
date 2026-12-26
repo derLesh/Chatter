@@ -29,7 +29,7 @@ internal object GzipText {
     /** Null without a file, and for one that cannot be read. */
     fun read(file: File): String? = runCatching {
         if (!file.isFile) return null
-        GZIPInputStream(file.inputStream()).bufferedReader().use { it.readText() }
+        file.inputStream().use { GZIPInputStream(it).bufferedReader().readText() }
     }.getOrNull()
 
     /**

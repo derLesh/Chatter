@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -35,6 +36,7 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.channels.BlockList
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.debug.AppLog
@@ -58,7 +60,7 @@ private data class FilterWords(
     val owner: String?,
     val mention: List<String>,
     val mute: List<String>,
-    val blocked: Set<String>,
+    val blocked: BlockList,
 )
 
 /** Twitch refused the message sent in [channel] as [ChatRepository.send]'s `sendId`. */
@@ -184,6 +186,12 @@ class ChatRepository(
     @Volatile private var state = auth.account.let { account ->
         ChatSnapshot(login = account?.login.orEmpty(), owner = account?.userId)
     }
+
+    /** What the filters in [state] are made of. Worker only. */
+    private var filterWords: FilterWords? = null
+
+    /** The account [awaitBlockList] is done for; null from a switch until the next message. Worker only. */
+    private var blockListAwaitedFor: String? = null
 
     /** Handles what Twitch sends; see [IncomingMessages]. */
     private val incoming = IncomingMessages(
@@ -314,6 +322,7 @@ class ChatRepository(
     fun start() {
         scope.launch(worker) {
             irc.messages.collect {
+                awaitBlockList()
                 val channel = it.channel
                 if (channel != null && channel !in joinedChannels) return@collect
                 incoming.arrived(it)
@@ -326,7 +335,13 @@ class ChatRepository(
                 }
             }
         }
-        scope.launch(worker) { events.collect(::onEvent) }
+        scope.launch(worker) {
+            events.collect {
+                // Whispers go through the mute list too.
+                awaitBlockList()
+                onEvent(it)
+            }
+        }
         // The open unban requests of each channel once it is moderated and its id known, which
         // ROOMSTATE brings after USERSTATE; EventSub keeps them current.
         scope.launch {
@@ -347,22 +362,8 @@ class ChatRepository(
             }
         }
 
-        // Only what the filters are made of: another setting or a token refresh must not send every
-        // message in memory through them again.
         scope.launch(worker) {
-            combine(auth.state, settings, blocked.logins) { _, s, blockedLogins ->
-                val account = auth.account
-                FilterWords(account?.login.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blockedLogins)
-            }.distinctUntilChanged().collect { words ->
-                val muted = MuteFilter(words.mute, words.blocked)
-                val current = state
-                state = current.copy(
-                    login = words.login,
-                    owner = words.owner,
-                    filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted),
-                )
-                buffers.dropMuted(muted)
-            }
+            merge(auth.state, settings, blocked.list).collect { updateFilters() }
         }
 
         scope.launch(worker) {
@@ -448,6 +449,36 @@ class ChatRepository(
                 }
             }
         }
+    }
+
+    /** Brings the filters in [state] up to date with the account, the settings and the block list. Worker only. */
+    private fun updateFilters() {
+        val account = auth.account
+        val s = settings.value
+        val words = FilterWords(account?.login.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blocked.list.value)
+        // Another setting or a token refresh must not send every message in memory through them again.
+        if (words == filterWords) return
+        filterWords = words
+        val muted = MuteFilter(words.mute, words.blocked.logins)
+        val current = state
+        state = current.copy(
+            login = words.login,
+            owner = words.owner,
+            filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted),
+        )
+        buffers.dropMuted(muted)
+    }
+
+    /**
+     * Called before a message is built: has the block list kept on the phone in [state], or a
+     * blocked person would show and notify until it is read. Worker only.
+     */
+    private suspend fun awaitBlockList() {
+        val userId = auth.account?.userId ?: return
+        if (userId == blockListAwaitedFor) return
+        blocked.awaitKept(userId)
+        updateFilters()
+        blockListAwaitedFor = userId
     }
 
     /** The messages of a channel, or of a combined chat by its key. */
@@ -736,6 +767,7 @@ class ChatRepository(
     fun resync(): Job {
         threads.forgetOtherAccount()
         return scope.launch(worker) {
+            blockListAwaitedFor = null
             countUnreadFor(auth.account?.userId)
             // The previous account's whispers are not the new one's to see or answer.
             buffers.dropWhispers()
@@ -1004,6 +1036,7 @@ class ChatRepository(
             return null
         }
         historyMissing.remove(channel)
+        withContext(worker) { awaitBlockList() }
         return lines
     }
 

@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.channels.BlockListFiles
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.RemovedPage
@@ -30,6 +31,7 @@ import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
@@ -53,6 +55,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
 
@@ -137,6 +140,7 @@ class ChatRepositoryTest {
                     """{"login":"other","user_id":"10","scopes":[]}"""
                 url.encodedPath == "/oauth2/validate" ->
                     """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters"]}"""
+                url.encodedPath == "/helix/users/blocks" -> """{"data":[{"user_id":"6","user_login":"b","display_name":"B"}]}"""
                 url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
                 url.encodedPath == "/helix/channels/followed" ->
                     if (url.queryParameter("user_id") == "9") """{"data":[{}]}""" else """{"data":[]}"""
@@ -208,7 +212,10 @@ class ChatRepositoryTest {
     private val badges: BadgeRepository =
         BadgeRepository(helix, thirdParty, ChatterApi(http), supporterTitle = { "" }, contributorTitle = { "" }, ffzRoomFromEmotes = { true })
     private val cheermotes = CheermoteRepository(helix)
-    private val blocked = BlockedUsersRepository(helix, scope)
+    // No rule: the chat below needs it before a rule would run.
+    private val folder = TemporaryFolder().apply { create() }
+    private val blockLists = BlockListFiles(folder.root)
+    private val blocked = BlockedUsersRepository(helix, scope, blockLists, io = dispatcher)
     private val channels = ChannelRepository(
         MemoryStore(
             preferencesOf(
@@ -237,7 +244,10 @@ class ChatRepositoryTest {
     }
 
     @After
-    fun stop() = scope.cancel()
+    fun stop() {
+        scope.cancel()
+        folder.delete()
+    }
 
     /** [wait] lets what is due run; a test holding a request back must not skip past the waits for it. */
     private fun connect(wait: () -> Unit = { scope.advanceUntilIdle() }) {
@@ -307,10 +317,11 @@ class ChatRepositoryTest {
     }
 
     /** As AppContainer does when a moderator logs in, whose login may list chatters. */
-    private fun logInAsMod() {
+    private fun logInAsMod(wait: () -> Unit = { scope.advanceUntilIdle() }) {
         runBlocking { auth.addToken("token").getOrThrow() }
         chat.resync()
-        connect()
+        scope.launch { blocked.load(auth.account!!.userId) }
+        connect(wait)
     }
 
     private fun confirmForsen() {
@@ -728,6 +739,61 @@ class ChatRepositoryTest {
         chat.resync()
         settle()
         assertNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+    }
+
+    /**
+     * Has `b`, whom the user blocks, mention them while Twitch has not sent the block list yet.
+     * Returns the mentions that notify.
+     */
+    private fun mentionsByABlockedPersonBeforeTheListIsIn(): List<String> {
+        requests.hold = { it.url.encodedPath == "/helix/users/blocks" }
+        val notified = mutableListOf<String>()
+        scope.launch { chat.mentionEvents.collect { notified += it.item.id } }
+        logInAsMod { settle() }
+        connection.messages.tryEmit(IrcMessage.parse("@id=ping;tmi-sent-ts=2000;user-id=6 :b!b@b PRIVMSG #forsen :hi @mod")!!)
+        settle()
+        assertEquals("Twitch still has to answer", 1, requests.held.size)
+        return notified
+    }
+
+    /** What happened on every start before the list was kept, and still does on the first one. */
+    @Test
+    fun aBlockedPersonsMentionNotifiesWhileNoBlockListIsKnown() {
+        assertEquals(listOf("ping"), mentionsByABlockedPersonBeforeTheListIsIn())
+        requests.answer { true }
+        scope.launch { chat.messages("forsen").collect {} }
+        settle()
+        assertEquals("only the chat is cleaned up afterwards", listOf("old-forsen"), shownInForsen())
+    }
+
+    @Test
+    fun aBlockedPersonsMentionDoesNotNotifyWithAKeptBlockList() {
+        blockLists.write("9", listOf(HelixBlockedUser("6", "b", "B")))
+        assertEquals(emptyList<String>(), mentionsByABlockedPersonBeforeTheListIsIn())
+        assertEquals(emptyMap<String, Int>(), chat.unreadMentions.value)
+        scope.launch { chat.messages("forsen").collect {} }
+        settle()
+        assertEquals(listOf("old-forsen"), shownInForsen())
+    }
+
+    /** Reading the file can in theory take longer than Twitch: what comes before then waits. */
+    @Test
+    fun messagesAndHistoryWaitForTheKeptBlockList() {
+        blockLists.write("9", listOf(HelixBlockedUser("6", "b", "B"), HelixBlockedUser("5", "a", "A")))
+        runBlocking { auth.addToken("token").getOrThrow() }
+        chat.resync()
+        connect { settle() }
+        scope.launch { chat.messages("forsen").collect {} }
+        connection.messages.tryEmit(IrcMessage.parse("@id=blocked;tmi-sent-ts=2000;user-id=6 :b!b@b PRIVMSG #forsen :hi")!!)
+        settle()
+        connection.messages.tryEmit(IrcMessage.parse("@id=fine;tmi-sent-ts=3000;user-id=7 :c!c@c PRIVMSG #forsen :hi")!!)
+        settle()
+        assertEquals(emptyList<String>(), shownInForsen())
+
+        requests.hold = { it.url.encodedPath == "/helix/users/blocks" }
+        scope.launch { blocked.load("9") }
+        settle()
+        assertEquals(listOf("fine"), shownInForsen())
     }
 
     private companion object {
