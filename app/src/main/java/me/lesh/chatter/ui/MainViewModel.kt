@@ -373,7 +373,7 @@ class MainViewModel(
     )
 
     /** The editor over the send screen, for one of its pictures. */
-    internal val pictureEditing = PictureEditing(viewModelScope, picture, PictureRenderer(c.imageUploader))
+    internal val pictureEditing = PictureEditing(viewModelScope, picture, PictureRenderer(c.imageUploader, c.pictureMemory))
 
     internal val pictureInput = PictureInput(
         scope = viewModelScope,

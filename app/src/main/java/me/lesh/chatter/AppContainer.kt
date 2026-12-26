@@ -123,6 +123,8 @@ import me.lesh.chatter.net.FxTwitterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ImageRedirects
 import me.lesh.chatter.net.ImageSizeLimit
+import me.lesh.chatter.net.PictureMemory
+import me.lesh.chatter.net.PictureMemoryLimit
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.ThirdPartyApi
@@ -253,10 +255,20 @@ class AppContainer(
         cameraDir = context.cacheDir.resolve(CAMERA_FOLDER),
         ownFiles = "${context.packageName}.files",
     )
-    val uploadHistory = UploadHistory(context.filesDir.resolve("uploads"), scope, unsaved, keep = {
+    val pictureMemory = PictureMemory(
+        phoneMemory = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem,
+    )
+    val uploadHistory = UploadHistory(
+        context.filesDir.resolve("uploads"),
+        scope,
+        unsaved,
         // As stored: right after the start the settings still hold the default, which would cut a longer list.
-        settings.stored().recentUploadsKept
-    })
+        keep = { settings.stored().recentUploadsKept },
+        makePreview = { picture, file ->
+            pictureMemory.check(picture.file)
+            UploadHistory.writePreview(picture, file)
+        },
+    )
     val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope, unsaved)
     val botCommands = BotCommands(
         BotApi(http),
@@ -894,6 +906,7 @@ class AppContainer(
         // into the static loader too.
         .serviceLoaderEnabled(false)
         .components {
+            add(PictureMemoryLimit(pictureMemory))
             add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
             if (animated) add(AnimatedImageDecoder.Factory())
         }
