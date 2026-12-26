@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -57,6 +58,9 @@ class IrcConnection(
 
     private val _state = MutableStateFlow(ConnectionState.Disconnected)
     override val state: StateFlow<ConnectionState> = _state
+
+    private val _confirmedJoins = MutableStateFlow<Set<String>>(emptySet())
+    override val confirmedJoins: StateFlow<Set<String>> = _confirmedJoins
 
     // Never waited on, so the socket thread never blocks; ChatRepository is the only consumer.
     // Bounded, so a chat worker that cannot keep up costs a reconnect instead of all the memory.
@@ -205,6 +209,7 @@ class IrcConnection(
         if (!isChannel(channel)) return
         AppLog.d(TAG, "Leave ${AppLog.channel(channel)}")
         joins.remove(channel)
+        _confirmedJoins.update { it - channel }
         if (joined.remove(channel) && _state.value == ConnectionState.Connected) socket?.send("PART #$channel")
     }
 
@@ -308,6 +313,7 @@ class IrcConnection(
         probeJob?.cancel()
         socket?.cancel()
         socket = null
+        _confirmedJoins.value = emptySet()
     }
 
     /** Called under [lock]. */
@@ -423,7 +429,7 @@ class IrcConnection(
                 if (msg.command != "PRIVMSG") AppLog.v(TAG) { describe(msg) }
                 when (msg.command) {
                     "001" -> onWelcome(webSocket)
-                    "ROOMSTATE" -> msg.channel?.let { synchronized(lock) { joins.answered(it) } }
+                    "ROOMSTATE" -> msg.channel?.let { onJoined(webSocket, it) }
                     "RECONNECT" -> {
                         lost(webSocket, "Twitch asked to reconnect, e.g. for a server restart", immediate = true)
                     }
@@ -457,6 +463,12 @@ class IrcConnection(
                     return
                 }
             }
+        }
+
+        private fun onJoined(webSocket: WebSocket, channel: String): Unit = synchronized(lock) {
+            joins.answered(channel)
+            // Also comes for a channel left meanwhile, or with a changed chat mode.
+            if (socket === webSocket && channel in joined && channel !in _confirmedJoins.value) _confirmedJoins.value += channel
         }
 
         private fun onWelcome(webSocket: WebSocket) {

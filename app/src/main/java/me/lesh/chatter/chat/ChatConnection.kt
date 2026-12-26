@@ -1,11 +1,11 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.stats.TalkedTo
-import me.lesh.chatter.irc.ConnectionState
-import me.lesh.chatter.irc.IrcMessage
-import me.lesh.chatter.stats.UsedEmote
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import me.lesh.chatter.irc.ConnectionState
+import me.lesh.chatter.irc.IrcMessage
+import me.lesh.chatter.stats.TalkedTo
+import me.lesh.chatter.stats.UsedEmote
 
 /**
  * The chat connection as the chat uses it: incoming messages, sending and state. Opening and
@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.StateFlow
 interface ChatConnection {
     val messages: Flow<IrcMessage>
     val state: StateFlow<ConnectionState>
+
+    /** The channels Twitch confirmed the JOIN of on the current connection; from then on nothing is missed. */
+    val confirmedJoins: StateFlow<Set<String>>
 
     fun join(channel: String)
     fun part(channel: String)
