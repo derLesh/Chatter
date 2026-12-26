@@ -1,0 +1,1 @@
+patch: Use less data and memory when Chatter starts, by keeping each channel's cheermotes on the phone

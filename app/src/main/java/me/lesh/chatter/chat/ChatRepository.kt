@@ -491,12 +491,13 @@ class ChatRepository(
     }
 
     /**
-     * Loads the emotes of [channels] again from every provider switched on, and Twitch's badges with
-     * them, and says in each chat whether all emote providers answered.
+     * Loads the emotes of [channels] again from every provider switched on, and Twitch's badges and
+     * cheermotes with them, and says in each chat whether all emote providers answered.
      */
     fun reloadEmotes(channels: List<String>) = scope.launch {
         val ids = channels.mapNotNull { rooms.id(it) }
         launch { badges.reloadTwitch(ids) }
+        launch { cheermotes.reload(ids) }
         val failed = emotes.reload(ids, auth.account?.userId)
         val text = if (failed.isEmpty()) context.getString(R.string.emotes_reloaded)
         else context.getString(R.string.emotes_reloaded_without, failed.joinToString { it.label })
@@ -812,6 +813,7 @@ class ChatRepository(
                 load?.cancel()
                 badges.removeChannel(id)
             }
+            cheermotes.removeChannel(id)
             // Version changes resync 7TV after the room and its subscriptions have been removed.
             emotes.removeChannel(id)
         }
