@@ -21,8 +21,11 @@ import kotlin.concurrent.thread
 class IrcConnectionTest {
     private val sockets = FakeWebSockets()
 
+    /** How long the phone slept. The clock counts it, waits do not. */
+    private var asleep = 0L
+
     private fun TestScope.connection() =
-        IrcConnection(sockets, backgroundScope, clock = { testScheduler.currentTime + 1_000 })
+        IrcConnection(sockets, backgroundScope, clock = { testScheduler.currentTime + 1_000 + asleep })
 
     private fun IrcConnection.connected(): FakeWebSockets.Socket {
         connectAnonymously()
@@ -69,6 +72,92 @@ class IrcConnectionTest {
         assertFalse(socket.cancelled)
         pass(1)
         assertTrue(socket.cancelled)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    private val FakeWebSockets.Socket.pings get() = sent.count { it.startsWith("PING ") }
+
+    /** Without the check, the watchdog replaces it only once its own six minutes have passed. */
+    @Test
+    fun openingTheAppFindsAConnectionThatDiedWhileThePhoneSlept() = runTest {
+        val irc = connection()
+        val socket = irc.connected()
+        pass(10_000)
+        asleep += 2 * 60 * 60_000
+        irc.retryNow()
+        irc.checkAliveIfQuiet()
+        assertEquals(1, socket.pings)
+        pass(9_999)
+        assertFalse(socket.cancelled)
+        pass(1)
+        assertTrue(socket.cancelled)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    @Test
+    fun aSlowAnswerAfterOpeningTheAppKeepsTheConnection() = runTest {
+        val irc = connection()
+        val socket = irc.connected()
+        pass(10_000)
+        asleep += 60 * 60_000
+        irc.checkAliveIfQuiet()
+        pass(8_000)
+        socket.receive(":tmi.twitch.tv PONG tmi.twitch.tv :chatter\r\n")
+        pass(60_000)
+        assertFalse(socket.cancelled)
+        assertEquals(1, sockets.opened.size)
+    }
+
+    @Test
+    fun openingTheAppAsksOnlyAQuietConnectionAndOnlyOnce() = runTest {
+        val irc = connection()
+        val socket = irc.connected()
+        pass(29_999)
+        irc.checkAliveIfQuiet()
+        assertEquals("something came a moment ago", 0, socket.pings)
+        pass(1)
+        irc.checkAliveIfQuiet()
+        irc.checkAliveIfQuiet()
+        irc.checkAlive()
+        assertEquals("one check at a time", 1, socket.pings)
+    }
+
+    @Test
+    fun openingTheAppAsksNothingWithoutAConnection() = runTest {
+        val irc = connection()
+        irc.setNetwork(WIFI, validated = true)
+        val first = irc.connected()
+        pass(60_000)
+        first.fail()
+        irc.checkAliveIfQuiet()
+        pass(3_000)
+        val connecting = sockets.opened.last()
+        asleep += 60_000
+        irc.checkAliveIfQuiet()
+        irc.setNetwork(null, validated = false)
+        irc.checkAliveIfQuiet()
+        pass(60_000)
+        assertEquals(0, first.pings + connecting.pings)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    /** Android reports the new network right after the phone woke up, while the check still waits. */
+    @Test
+    fun aNetworkSwitchDuringTheCheckReplacesTheConnectionOnce() = runTest {
+        val irc = connection()
+        irc.setNetwork(WIFI, validated = true)
+        val onWifi = irc.connected()
+        pass(10_000)
+        asleep += 60 * 60_000
+        irc.checkAliveIfQuiet()
+        irc.setNetwork(MOBILE, validated = true)
+        assertTrue(onWifi.cancelled)
+        val onMobile = sockets.opened.last()
+        onMobile.welcomes()
+        irc.checkAliveIfQuiet()
+        pass(20_000)
+        assertFalse(onMobile.cancelled)
+        assertEquals("the new one needs no check", 0, onMobile.pings)
         assertEquals(2, sockets.opened.size)
     }
 
