@@ -6,7 +6,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -198,6 +201,10 @@ open class JoinGapSetup protected constructor() {
     fun start() {
         FakeKeystore.install()
         chat.start()
+        // As the app does at every login.
+        scope.launch {
+            auth.state.map { auth.account?.userId }.distinctUntilChanged().collectLatest { if (it != null) blocked.load(it) }
+        }
         chat.windows.setVisible(this, visible = true, channels = setOf("c1"))
         scope.launch { chat.inboxMentions.collect { mentions += it.item.id } }
         scope.launch { chat.mentionEvents.collect { notified += it.item.id } }
