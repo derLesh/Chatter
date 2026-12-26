@@ -98,6 +98,7 @@ class IrcConnectionTest {
     fun aSlowAnswerAfterOpeningTheAppKeepsTheConnection() = runTest {
         val irc = connection()
         val socket = irc.connected()
+        pass(10_000)
         asleep += 60 * 60_000
         irc.checkAliveIfQuiet()
         pass(8_000)
@@ -146,6 +147,7 @@ class IrcConnectionTest {
         val irc = connection()
         irc.setNetwork(WIFI, validated = true)
         val onWifi = irc.connected()
+        pass(10_000)
         asleep += 60 * 60_000
         irc.checkAliveIfQuiet()
         irc.setNetwork(MOBILE, validated = true)
