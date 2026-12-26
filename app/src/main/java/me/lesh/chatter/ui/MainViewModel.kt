@@ -346,7 +346,7 @@ class MainViewModel(
         scope = viewModelScope,
         outbox = object : PictureOutbox {
             override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit) = try {
-                c.imageUploader.upload(picture, target, onProgress)
+                c.imageUploader.upload(picture, target, settings.value.shrinkPictures, onProgress)
             } catch (e: IOException) {
                 AppLog.w("Upload", "The upload failed", e)
                 throw e
@@ -387,6 +387,7 @@ class MainViewModel(
         sendChannel = { composer.sendChannel },
         replyTo = { composer.replyTo },
         removeInfo = { settings.value.removePictureInfo },
+        shrink = { settings.value.shrinkPictures },
         defaultUploader = { uploaderOrDefault(null) },
         tell = { _messages.send(it) },
     )

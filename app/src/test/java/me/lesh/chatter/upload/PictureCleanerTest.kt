@@ -181,4 +181,25 @@ class PictureCleanerTest {
         val withoutJfif = bytes(0xFF, 0xD8, jpegSegment(0xE1, exif), profile, quantization, scan)
         assertArrayEquals(bytes(0xFF, 0xD8, rotation, profile, quantization, scan), PictureCleaner.clean(withoutJfif, "image/jpeg"))
     }
+
+    private val pngStart = bytes(0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, "IHDR", ByteArray(13), "CRC.")
+    private val pngData = bytes(0, 0, 0, 2, "IDAT", 1, 2, "CRC.")
+    private val pngFrames = bytes(0, 0, 0, 8, "acTL", ByteArray(8), "CRC.")
+
+    private fun isAnimated(vararg parts: Any) = PictureCleaner.isAnimatedPng(bytes(*parts).inputStream())
+
+    @Test
+    fun aPngWithSeveralFramesIsToldFromAStillOne() {
+        val text = bytes(0, 0, 0, 10, "tEXtacTLacTL", 0, 0, "CRC.")
+        assertTrue(isAnimated(pngStart, text, pngFrames, pngData))
+        assertFalse(isAnimated(pngStart, text, pngData, pngFrames))
+        assertFalse(isAnimated("GIF89a, which is no PNG"))
+    }
+
+    @Test
+    fun aBrokenPngIsNotAnimated() {
+        assertFalse(isAnimated(""))
+        assertFalse(isAnimated(pngStart))
+        assertFalse(isAnimated(pngStart, bytes(0xFF, 0xFF, 0xFF, 0xFF, "tEXt"), pngFrames))
+    }
 }

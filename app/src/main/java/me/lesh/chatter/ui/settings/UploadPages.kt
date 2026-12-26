@@ -95,6 +95,9 @@ internal fun GroupScope.sendingPictures(settings: Settings, vm: SettingsViewMode
     item(R.string.settings_remove_picture_info) {
         SwitchItem(R.string.settings_remove_picture_info, settings.removePictureInfo, vm::setRemovePictureInfo, R.string.settings_remove_picture_info_hint)
     }
+    item(R.string.settings_shrink_pictures) {
+        SwitchItem(R.string.settings_shrink_pictures, settings.shrinkPictures, vm::setShrinkPictures, R.string.settings_shrink_pictures_hint)
+    }
 }
 
 /** One width for both rows' pictures, so their titles line up. */
