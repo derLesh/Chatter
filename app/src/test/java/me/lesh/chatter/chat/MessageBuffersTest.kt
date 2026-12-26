@@ -3,9 +3,11 @@ package me.lesh.chatter.chat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -546,6 +548,108 @@ class MessageBuffersTest {
         buffers.rebuildAfterArrival(null)
         advanceUntilIdle()
         assertEquals(mapOf("a" to 3, "b" to 3, "c" to 2), builds)
+    }
+
+    private fun own(channel: String, id: String) = message(channel, id).copy(isOwn = true)
+
+    /** Every list [page] shows from now on. The test body runs on the worker's scheduler, so none is missed. */
+    private fun TestScope.publicationsOf(page: String): List<List<String>> {
+        val seen = mutableListOf<List<String>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            buffers.messages(page).drop(1).collect { items -> seen += items.map { it.id } }
+        }
+        return seen
+    }
+
+    @Test
+    fun anOwnMessageShowsAtOnceAndAnotherChattersWaits() = watching("a") { shown ->
+        buffers.add(message("a", "other"))
+        runCurrent()
+        assertEquals(emptyList<ChatItem>(), shown("a"))
+        buffers.add(own("a", "local-1"))
+        runCurrent()
+        assertEquals(listOf("other", "local-1"), shown("a").map { it.id })
+    }
+
+    @Test
+    fun ownMessagesSentQuicklyAndTheirConfirmationsStayBundled() = watching("a") { _ ->
+        val lists = publicationsOf("a")
+        buffers.add(own("a", "local-1"))
+        runCurrent()
+        advanceTimeBy(20)
+        buffers.add(own("a", "local-2"))
+        buffers.rename("a", "local-1", "1")
+        advanceTimeBy(20)
+        buffers.add(own("a", "local-3"))
+        buffers.rename("a", "local-2", "2")
+        advanceUntilIdle()
+        assertEquals(listOf(listOf("local-1"), listOf("1", "2", "local-3")), lists)
+    }
+
+    @Test
+    fun anOwnMessageLeavesTheRhythmOfTheOthersAlone() = watching("a", "b") { shown ->
+        buffers.add(message("a", "1"))
+        buffers.add(message("b", "1"))
+        advanceTimeBy(60)
+        buffers.add(own("a", "local-1"))
+        runCurrent()
+        assertEquals(emptyList<ChatItem>(), shown("b"))
+        buffers.add(message("a", "2"))
+        advanceTimeBy(41)
+        assertEquals(listOf("1", "local-1", "2"), shown("a").map { it.id })
+        assertEquals(listOf("1"), shown("b").map { it.id })
+    }
+
+    @Test
+    fun aChatOpenedOrGivenItsFirstHistoryShowsAtOnce() = runTest(dispatcher) {
+        buffers.open("a")
+        buffers.open("b")
+        buffers.add(message("a", "1"))
+        advanceUntilIdle()
+        val watchers = listOf("a", "b").map { channel -> launch { buffers.messages(channel).collect {} } }
+        runCurrent()
+        assertEquals(listOf("1"), buffers.messages("a").value.map { it.id })
+
+        advanceUntilIdle()
+        buffers.merge("b", listOf(message("b", "2"), message("b", "3")))
+        runCurrent()
+        assertEquals(listOf("2", "3"), buffers.messages("b").value.map { it.id })
+
+        buffers.merge("b", listOf(message("b", "4")))
+        runCurrent()
+        assertEquals(2, buffers.messages("b").value.size)
+        advanceUntilIdle()
+        assertEquals(3, buffers.messages("b").value.size)
+        watchers.forEach { it.cancel() }
+    }
+
+    @Test
+    fun quicklyOpenedChatsPublishOneListEach() = runTest(dispatcher) {
+        val channels = (1..10).map { "c$it" }
+        channels.forEach { buffers.open(it); buffers.add(message(it, "1")) }
+        val lists = channels.map { publicationsOf(it) }
+        advanceUntilIdle()
+        assertEquals(List(10) { 1 }, lists.map { it.size })
+    }
+
+    @Test
+    fun aCombinedChatShowsOwnMessagesAndItsFirstHistoryAtOnce() = watchingCombined { shown ->
+        buffers.merge("forsen", listOf(at("forsen", "1", 10)))
+        runCurrent()
+        assertEquals(listOf("1"), shown().map { it.id })
+        advanceUntilIdle()
+        buffers.add(at("xqc", "local-1", 20).copy(isOwn = true))
+        runCurrent()
+        assertEquals(listOf("1", "local-1"), shown().map { it.id })
+    }
+
+    @Test
+    fun aChannelLeftBeforeItsOwnMessageShowedPublishesNothing() = watching("a") { _ ->
+        val lists = publicationsOf("a")
+        buffers.add(own("a", "local-1"))
+        buffers.close("a")
+        advanceUntilIdle()
+        assertEquals(emptyList<List<String>>(), lists)
     }
 
     @Test

@@ -40,6 +40,8 @@ class MessageBuffers(
     /** The ids in each buffer; the UI uses them as keys, so they must be unique. */
     private val ids = HashMap<String, HashSet<String>>()
     private val dirty = HashSet<String>()
+    /** The pages [publishAtOnce] took since the last bundled publish; a second time they wait for it. */
+    private val publishedAtOnce = HashSet<String>()
     private var publishJob: Job? = null
     private var rebuildJob: Job? = null
     private val rebuildChannels = HashSet<String>()
@@ -91,7 +93,7 @@ class MessageBuffers(
     fun messages(channel: String): StateFlow<List<ChatItem>> = flows.computeIfAbsent(channel) { ch ->
         MutableStateFlow<List<ChatItem>>(emptyList()).also { flow ->
             // When the UI starts collecting again, push the current buffer right away.
-            watchers[ch] = scope.launch(worker) { flow.subscriptionCount.filter { it > 0 }.collect { markDirty(ch) } }
+            watchers[ch] = scope.launch(worker) { flow.subscriptionCount.filter { it > 0 }.collect { markDirty(ch); publishAtOnce(ch) } }
         }
     }
 
@@ -156,6 +158,7 @@ class MessageBuffers(
         trim(item.channel, buffer)
         counts(item.channel).appended++
         markDirty(item.channel)
+        if (item.isOwn) pagesShowing(item.channel).forEach(::publishAtOnce)
     }
 
     /**
@@ -205,6 +208,7 @@ class MessageBuffers(
         merged.forEachIndexed { i, m -> buffer.addLast(if (m.alternate == (i % 2 == 1)) m else m.copy(alternate = i % 2 == 1)) }
         trim(channel, buffer)
         reshape(channel)
+        pagesShowing(channel).filter { flows[it]?.value.isNullOrEmpty() }.forEach(::publishAtOnce)
         return fresh
     }
 
@@ -682,6 +686,9 @@ class MessageBuffers(
         _channelsWithNews.value = counts.keys
     }
 
+    /** The channel itself and the combined chats it is part of. */
+    private fun pagesShowing(channel: String): List<String> = listOf(channel) + groupsOf[channel].orEmpty()
+
     private fun markDirty(channel: String) {
         dirty.add(channel)
         groupsOf[channel]?.let { dirty.addAll(it) }
@@ -691,21 +698,34 @@ class MessageBuffers(
         if (flows.values.none { it.subscriptionCount.value > 0 }) return
         publishJob = scope.launch(worker) {
             delay(PUBLISH_INTERVAL_MS)
-            val iterator = dirty.iterator()
-            while (iterator.hasNext()) {
-                val channel = iterator.next()
-                val flow = flows[channel]
-                // Nobody is collecting: stay dirty and publish on subscription.
-                if (flow == null || flow.subscriptionCount.value == 0) continue
-                publishSnapshot(channel, flow, snapshot(channel))
-                iterator.remove()
-            }
+            publishedAtOnce.clear()
+            dirty.removeAll(::publishIfWatched)
             if (unreadDirty) {
                 unreadDirty = false
                 publishUnread()
             }
         }
     }
+
+    /**
+     * Shows [page] without the wait of [markDirty], for what the user is waiting for: their own
+     * message, a chat they open, its first history. Once per [PUBLISH_INTERVAL_MS], so a burst stays
+     * bundled. It runs after the worker's current task, so that task's other changes go out with it.
+     */
+    private fun publishAtOnce(page: String) {
+        if (flows[page].isWatched() && publishedAtOnce.add(page)) {
+            scope.launch(worker) { if (page in dirty && publishIfWatched(page)) dirty.remove(page) }
+        }
+    }
+
+    /** False when nobody collects [page]: it stays dirty and is published on subscription. */
+    private fun publishIfWatched(page: String): Boolean {
+        val flow = flows[page]?.takeIf { it.isWatched() } ?: return false
+        publishSnapshot(page, flow, snapshot(page))
+        return true
+    }
+
+    private fun MutableStateFlow<*>?.isWatched() = this != null && subscriptionCount.value > 0
 
     private companion object {
         const val INITIAL_PREPARATION_COUNT = 100
