@@ -420,13 +420,16 @@ private const val FLASH_OUT_MS = 1_200
 /** The highlight color at this alpha, stronger than a mention's own background. */
 private const val FLASH_ALPHA = 0.5f
 
-/** Shared by every row instead of built per row and frame. */
-private val ROW_FADE_IN = tween<Float>(120)
+/**
+ * Shared by every row instead of built per row and frame. It starts late because the row above is
+ * still leaving the new one's place, and ends with [ROW_PLACEMENT].
+ */
+private val ROW_FADE_IN = tween<Float>(durationMillis = 60, delayMillis = 60)
 
-/** Quick and without overshoot: a soft spring never settles while a busy chat pushes rows up. */
+/** Done in 120 ms and without overshoot: a soft spring never settles while a busy chat pushes rows up. */
 private val ROW_PLACEMENT = spring(
     dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMedium,
+    stiffness = 3_000f,
     visibilityThreshold = IntOffset.VisibilityThreshold,
 )
 
