@@ -140,6 +140,8 @@ import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
 import me.lesh.chatter.storage.UnsavedChanges
 import me.lesh.chatter.ui.chat.KeyboardHeight
+import me.lesh.chatter.ui.chat.PaintImages
+import me.lesh.chatter.ui.chat.SharedEmotes
 import me.lesh.chatter.update.UpdateRepository
 import me.lesh.chatter.upload.CAMERA_FOLDER
 import me.lesh.chatter.upload.ImageUploader
@@ -705,9 +707,21 @@ class AppContainer(
                     }
                 }
         }
+        scope.launch { chat.windows.onceHiddenFor(PICTURES_KEPT_HIDDEN_MS, ::forgetPictures) }
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
+    }
+
+    /**
+     * Frees decoded pictures, which would otherwise be held all night: Android sends no trim signal
+     * while the chat service runs. What the chat still shows stays with its messages.
+     */
+    private suspend fun forgetPictures() = withContext(Dispatchers.Main) {
+        SharedEmotes.clear()
+        PaintImages.clear()
+        listOfNotNull(imageLoader, staticImageLoaderOnce.takeIf { it.isInitialized() }?.value)
+            .forEach { it.memoryCache?.trimToSize(PICTURE_BYTES_KEPT_HIDDEN) }
     }
 
     /** Opens the chat connection for an account or a guest, also after the user closed it. Safe to call repeatedly. */
@@ -860,6 +874,12 @@ class AppContainer(
     }
 
     private companion object {
+        /** Long enough for a look at another app and back. */
+        const val PICTURES_KEPT_HIDDEN_MS = 60_000L
+
+        /** Holds the badges, which nearly every message shows, but not many linked pictures. */
+        const val PICTURE_BYTES_KEPT_HIDDEN = 4L * 1024 * 1024
+
         /** First retry delay for an unreachable provider, and the ceiling it doubles up to. */
         const val EMOTE_RETRY_FIRST_MS = 30_000L
         const val EMOTE_RETRY_MAX_MS = 5 * 60_000L
