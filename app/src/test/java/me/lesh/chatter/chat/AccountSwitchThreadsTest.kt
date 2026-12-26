@@ -89,6 +89,7 @@ class AccountSwitchThreadsTest {
     }
 
     private class FakeConnection : ChatConnection {
+        override val confirmedJoins = MutableStateFlow(emptySet<String>())
         override val messages = MutableSharedFlow<IrcMessage>(extraBufferCapacity = 16)
         override val state = MutableStateFlow(ConnectionState.Disconnected)
         override fun join(channel: String) = Unit
@@ -114,7 +115,8 @@ class AccountSwitchThreadsTest {
     private val connection = FakeConnection()
     private val context = ContextWrapper(null)
     private val auth = AuthRepository(
-        MemoryStore(), http,
+        MemoryStore(),
+        http,
         encrypt = { "enc:$it" },
         decrypt = { Decrypted.Plain(it.removePrefix("enc:")) },
         clearWebSession = {},
@@ -146,6 +148,7 @@ class AccountSwitchThreadsTest {
         }
         accountChanged()
         connection.state.value = ConnectionState.Connected
+        connection.confirmedJoins.value = setOf("forsen")
         scope.advanceUntilIdle()
     }
 
@@ -226,10 +229,12 @@ class AccountSwitchThreadsTest {
         reply("someone", to = "lesh", id = "a")
         runBlocking { logIn("lesh-2") }
         scope.advanceUntilIdle()
+        connection.confirmedJoins.value = emptySet()
         connection.state.value = ConnectionState.Connecting
         scope.advanceUntilIdle()
         historyRequests.clear()
         connection.state.value = ConnectionState.Connected
+        connection.confirmedJoins.value = setOf("forsen")
         scope.advanceUntilIdle()
 
         reply("other", to = "someone", id = "b")

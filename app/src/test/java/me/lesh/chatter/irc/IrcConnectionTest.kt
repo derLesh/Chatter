@@ -85,6 +85,20 @@ class IrcConnectionTest {
         assertEquals(25, joined())
     }
 
+    @Test
+    fun aJoinCountsAsConfirmedForThisConnectionOnly() = runTest {
+        val irc = connection()
+        listOf("a", "b").forEach(irc::join)
+        val first = irc.connected()
+        assertEquals(emptySet<String>(), irc.confirmedJoins.value)
+        listOf("a", "b", "left").forEach { first.receive("@room-id=1 :tmi.twitch.tv ROOMSTATE #$it\r\n") }
+        assertEquals(setOf("a", "b"), irc.confirmedJoins.value)
+        irc.part("b")
+        assertEquals(setOf("a"), irc.confirmedJoins.value)
+        first.fail()
+        assertEquals(emptySet<String>(), irc.confirmedJoins.value)
+    }
+
     /** Opening the app connects without waiting for the next try. Failing too, that must not be the last one. */
     @Test
     fun aFailedConnectDuringTheWaitIsTriedAgain() = runTest {
