@@ -190,8 +190,8 @@ class ChatRepository(
     /** What the filters in [state] are made of. Worker only. */
     private var filterWords: FilterWords? = null
 
-    /** The account [awaitBlockList] is done for; null from a switch until the next message. Worker only. */
-    private var blockListAwaitedFor: String? = null
+    /** The account [awaitBlockList] gave up on, so only one wait is lost if nobody loads its list. Worker only. */
+    private val noBlockListFor = MutableStateFlow<String?>(null)
 
     /** Handles what Twitch sends; see [IncomingMessages]. */
     private val incoming = IncomingMessages(
@@ -471,14 +471,18 @@ class ChatRepository(
 
     /**
      * Called before a message is built: has the block list kept on the phone in [state], or a
-     * blocked person would show and notify until it is read. Worker only.
+     * blocked person would show and notify until it is read. [BlockedUsersRepository.load] says how
+     * long that can take; a logout ends the wait too. Worker only.
      */
     private suspend fun awaitBlockList() {
         val userId = auth.account?.userId ?: return
-        if (userId == blockListAwaitedFor) return
-        blocked.awaitKept(userId)
+        if (filterWords?.let { it.owner == userId && it.blocked.owner == userId } == true || userId == noBlockListFor.value) return
+        withTimeoutOrNull(BLOCK_LIST_WAIT_MS) {
+            combine(auth.state, blocked.list, noBlockListFor) { _, list, without ->
+                auth.account?.userId.let { it == null || it == list.owner || it == without }
+            }.first { it }
+        } ?: run { noBlockListFor.value = userId }
         updateFilters()
-        blockListAwaitedFor = userId
     }
 
     /** The messages of a channel, or of a combined chat by its key. */
@@ -767,7 +771,6 @@ class ChatRepository(
     fun resync(): Job {
         threads.forgetOtherAccount()
         return scope.launch(worker) {
-            blockListAwaitedFor = null
             countUnreadFor(auth.account?.userId)
             // The previous account's whispers are not the new one's to see or answer.
             buffers.dropWhispers()
@@ -1244,6 +1247,9 @@ class ChatRepository(
 
         /** How long a channel new to the app waits for its id when Twitch's API cannot tell it. */
         const val ROOM_ID_WAIT_MS = 2_000L
+
+        /** Longer than a list takes to load from the phone at worst. */
+        const val BLOCK_LIST_WAIT_MS = 3_000L
 
         /** In the tags of a message with a cheer. */
         const val BITS_TAG = "bits="

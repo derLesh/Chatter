@@ -3,11 +3,11 @@ package me.lesh.chatter.channels
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
@@ -18,7 +18,10 @@ import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.util.runCatchingCancellable
 
-/** Whom the account [owner] blocks, by login. [owner] is null until an account's list was looked up on the phone. */
+/**
+ * Whom the account [owner] blocks. [owner] is null until the list kept of an account was read, which
+ * [BlockedUsersRepository.load] ends within a time limit, also without a file.
+ */
 data class BlockList(val owner: String? = null, val users: List<HelixBlockedUser> = emptyList()) {
     /** In lowercase, for filtering messages. */
     val logins: Set<String> by lazy { users.mapTo(HashSet()) { it.userLogin.lowercase() } }
@@ -31,7 +34,7 @@ data class BlockList(val owner: String? = null, val users: List<HelixBlockedUser
  */
 class BlockedUsersRepository(
     private val helix: HelixApi,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     /** Null where nothing is kept between starts. */
     private val files: BlockListFiles? = null,
     /** False once an account is on its way off the phone: a late write would bring its file back. */
@@ -98,15 +101,6 @@ class BlockedUsersRepository(
         }
     }
 
-    /**
-     * Waits until the list kept of [userId] is in [list]. That takes milliseconds; the limit is only
-     * there so that a chat never waits for good.
-     */
-    suspend fun awaitKept(userId: String) {
-        if (files == null) return
-        withTimeoutOrNull(KEPT_WAIT_MS) { _list.first { it.owner == userId } }
-    }
-
     /** Blocks or unblocks on Twitch; the local list follows once Twitch confirmed. */
     suspend fun setBlocked(user: HelixBlockedUser, blocked: Boolean, api: HelixApi = helix): Boolean =
         runCatchingCancellable { change(user, blocked, api) }
@@ -166,11 +160,17 @@ class BlockedUsersRepository(
         return true
     }
 
+    /**
+     * Takes milliseconds. The chat waits for it, so a read that hangs is given up on. It cannot be
+     * cancelled, only left behind, which is why it runs in [scope] and without the lock.
+     */
     private suspend fun readKept(userId: String): List<HelixBlockedUser>? {
         val files = files ?: return null
-        return withContext(io) {
-            synchronized(files) { files.read(userId)?.also { onDisk = BlockList(userId, it) } }
-        }
+        val read = scope.async(io) { files.read(userId).orEmpty() }
+        val kept = withTimeoutOrNull(READ_LIMIT_MS) { read.await() }
+        if (kept == null) AppLog.w(TAG, "The kept block list could not be read in time")
+        else if (kept.isNotEmpty()) synchronized(files) { onDisk = BlockList(userId, kept) }
+        return kept
     }
 
     /** Writes the list as it is by then, so of two writes the later one always has the newer list. */
@@ -189,6 +189,6 @@ class BlockedUsersRepository(
         const val TAG = "BlockedUsers"
         const val RETRY_FIRST_MS = 5_000L
         const val RETRY_MAX_MS = 5 * 60_000L
-        const val KEPT_WAIT_MS = 2_000L
+        const val READ_LIMIT_MS = 2_000L
     }
 }

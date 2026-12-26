@@ -11,7 +11,7 @@ import java.io.File
  * One gzip file per Twitch user id: 300 users take about 5 kB, 5,000 about 80 kB. Not in the cache
  * folder, as clearing the cache must not bring blocked people back.
  *
- * Not thread-safe; [BlockedUsersRepository] calls it under a lock.
+ * A read never sees half a file; [BlockedUsersRepository] has one change at a time made to it.
  */
 class BlockListFiles(private val folder: File) {
     /** Null without a file, and for one that cannot be read. */
