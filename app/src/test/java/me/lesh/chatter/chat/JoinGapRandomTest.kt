@@ -65,7 +65,7 @@ class JoinGapRandomTest(private val seed: Int) : JoinGapSetup() {
             14 -> did("RECONNECT") { if (confirmed.isNotEmpty()) sockets.opened.last().receive(":tmi.twitch.tv RECONNECT\r\n") }
             15 -> did("confirming") { confirming = random.nextInt(3) > 0; confirming }
             16 -> did("slow service") { slow = random.nextBoolean(); requests.hold = { slow && it.url.host == SERVICE }; slow }
-            17 -> did("service") { if (refusing) serviceStatus = listOf(200, 200, 429, 500, 403).random(random); serviceStatus }
+            17 -> did("service") { serviceStatus = if (refusing) listOf(200, 200, 429, 500, 403).random(random) else 200; serviceStatus }
             18 -> open.takeIf { it.size > 15 }?.let { did("remove") { it.random(random).also(::remove) } }
             19 -> closed.keys.randomOrNull(random)?.let { did("put back") { putBack(it) } }
         }
