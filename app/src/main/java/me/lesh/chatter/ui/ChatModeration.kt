@@ -47,19 +47,19 @@ internal class ChatModeration(
     /** [reason] is shown to the chatter; null gives none. */
     fun timeOut(item: ChatItem, seconds: Int, reason: String?) {
         val login = item.login ?: return
-        runWithUndo(item, ChatCommand.Timeout(login, seconds, reason))
+        runWithUndo(item, ChatCommand.Timeout(login, seconds, reason, item.userId))
     }
 
     /** [reason] is shown to the chatter; null gives none. */
     fun ban(item: ChatItem, reason: String?) {
         val login = item.login ?: return
-        runWithUndo(item, ChatCommand.Ban(login, reason))
+        runWithUndo(item, ChatCommand.Ban(login, reason, item.userId))
     }
 
     /** Ends the timeout or ban of [item]'s author. */
     fun liftPenalty(item: ChatItem) {
         val login = item.login ?: return
-        run(item.channel, ChatCommand.Unban(login), account())
+        run(item.channel, ChatCommand.Unban(login, item.userId), account())
     }
 
     /** Runs [command] on the author of [item] and, once Twitch took it, offers to take it back. */

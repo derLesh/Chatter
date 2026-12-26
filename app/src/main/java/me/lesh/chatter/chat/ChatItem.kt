@@ -240,6 +240,11 @@ data class ChatItem(
     val sentAs: String? = null,
     /** Set on a whisper shown in the chat; it belongs to no channel. See [WhisperLine]. */
     val whisper: WhisperLine? = null,
+    /**
+     * Twitch's id of [login], only from the very line that named it, so a ban can go by it. Null
+     * where the line had none, as for the user's own echo or an answered message.
+     */
+    val userId: String? = null,
 ) {
     val canReply: Boolean get() = (kind == MessageKind.Chat || kind == MessageKind.Action) && autoMod == null && whisper == null
 
