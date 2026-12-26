@@ -14,6 +14,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.lesh.chatter.net.PictureMemory
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -30,7 +31,7 @@ class PictureRendererTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val dir = File(context.cacheDir, "renderer-test").apply { deleteRecursively() }
     private val files = ImageUploader(OkHttpClient(), context.contentResolver, dir, File(dir, "camera"), "none")
-    private val renderer = PictureRenderer(files)
+    private val renderer = PictureRenderer(files, PictureMemory(phoneMemory = 0))
 
     @After fun cleanUp() {
         dir.deleteRecursively()

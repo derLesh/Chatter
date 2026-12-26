@@ -23,6 +23,7 @@ import androidx.core.graphics.scale
 import androidx.core.graphics.withTranslation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.net.PictureMemory
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -55,7 +56,7 @@ internal interface OpenPicture {
     fun marks(): MarkPainter
 }
 
-internal class PictureRenderer(private val files: ImageUploader) : PictureDrawing {
+internal class PictureRenderer(private val files: ImageUploader, private val memory: PictureMemory) : PictureDrawing {
     override suspend fun open(picture: Picture): OpenPicture = withContext(Dispatchers.IO) {
         DecodedPicture(decode(picture.file, OPEN_SIDE))
     }
@@ -123,6 +124,7 @@ internal class PictureRenderer(private val files: ImageUploader) : PictureDrawin
 
     /** Upright, as Android turns a photo by its EXIF, and with its longer side at most [side]. */
     private fun decode(file: File, side: Int): Bitmap {
+        memory.check(file)
         var animated = false
         val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
             animated = info.isAnimated
