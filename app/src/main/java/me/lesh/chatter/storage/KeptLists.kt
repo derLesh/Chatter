@@ -29,7 +29,6 @@ internal object GzipText {
     /** Null without a file, and for one that cannot be read. */
     fun read(file: File): String? = runCatching {
         if (!file.isFile) return null
-        // Closed on its own: a file that is no gzip fails before there is a reader to close.
         file.inputStream().use { GZIPInputStream(it).bufferedReader().readText() }
     }.getOrNull()
 

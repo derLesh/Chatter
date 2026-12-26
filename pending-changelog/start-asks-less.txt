@@ -1,1 +1,1 @@
-patch: Open a user card at once right after Chatter starts, even on a slow connection with many channels
+patch: Open a user card sooner right after Chatter starts, on slow connections with many channels
