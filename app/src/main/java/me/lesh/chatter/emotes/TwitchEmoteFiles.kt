@@ -23,6 +23,9 @@ internal class KeptTwitchEmotes(
  * an account taken off the phone takes its file along.
  */
 class TwitchEmoteFiles(private val folder: File) : KeptLists {
+    /** The emotes that come with a follow instead, per channel; counted and cleared with these. */
+    val followers = FollowerEmoteFiles(folder.resolve("follower"))
+
     internal fun read(userId: String): KeptTwitchEmotes? {
         val file = file(userId) ?: return null
         return decode(GzipText.read(file) ?: return null)
@@ -37,7 +40,7 @@ class TwitchEmoteFiles(private val folder: File) : KeptLists {
         file(userId)?.delete()
     }
 
-    override fun size(): Long = folder.listFiles()?.sumOf { it.length() } ?: 0L
+    override fun size(): Long = followers.size() + (folder.listFiles { f -> f.isFile }?.sumOf { it.length() } ?: 0L)
 
     override fun clear() {
         folder.deleteRecursively()
@@ -55,7 +58,7 @@ class TwitchEmoteFiles(private val folder: File) : KeptLists {
         private val USER_ID = Regex("[0-9]{1,20}")
 
         /** Twitch's emote ids, numbers or "emotesv2_" and hex; they go into the picture's address. */
-        private val EMOTE_ID = Regex("[0-9A-Za-z_-]{1,80}")
+        internal val EMOTE_ID = Regex("[0-9A-Za-z_-]{1,80}")
 
         /** Where Twitch keeps profile pictures; only the rest of the address is kept. */
         private const val AVATAR_PREFIX = "https://static-cdn.jtvnw.net/jtv_user_pictures/"

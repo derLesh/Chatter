@@ -47,6 +47,8 @@ class EmoteRepository(
     private val sevenTvSetApi: SevenTvSetApi? = null,
     /** Gets each channel's FFZ room as it arrives, for the mod and VIP pictures in it. */
     private val onFfzRoom: (channelId: String, room: FfzRoomInfo?) -> Unit = { _, _ -> },
+    /** Name and avatar of an open channel by its Twitch id, once they are known; saves asking Twitch. */
+    private val openChannel: (channelId: String) -> EmoteOwner? = { null },
     /** Injected for tests. */
     private val now: () -> Long = System::currentTimeMillis,
 ) : EmoteSource {
@@ -71,11 +73,22 @@ class EmoteRepository(
     private val channels = ConcurrentHashMap<String, ProviderEmotes>()
     private val channelLock = Any()
 
-    /** One channel list is written at a time; taken before [channelLock], never within it. */
+    /** One channel file is read or written at a time; taken before [channelLock], never within it. */
     private val fileLock = Any()
     private val channelLifetimes = HashMap<String, Any>()
     /** Twitch follower emotes the user may use, by channel id. */
     private val channelTwitch = ConcurrentHashMap<String, Map<String, Emote>>()
+
+    /** The follower emotes of each open channel and who follows it, for its file. Changed under [channelLock]. */
+    private val followerKept = ConcurrentHashMap<String, KeptFollowerEmotes>()
+
+    private val _unconfirmedFollows = MutableStateFlow<Set<UnconfirmedFollow>>(emptySet())
+    /**
+     * Channels with follower emotes where only an earlier start tells whether the account follows. To
+     * be asked again with [confirmFollow] once the user can write there: Twitch sends a follower
+     * emote as plain text after an unfollow.
+     */
+    val unconfirmedFollows: StateFlow<Set<UnconfirmedFollow>> = _unconfirmedFollows
 
     /**
      * Goes up whenever another account may take over, so follower emotes still on their way for the
@@ -84,8 +97,12 @@ class EmoteRepository(
     @Volatile var accountChanges = 0
         private set
 
+    /** When [accountChanges] last went up, or the app started, epoch ms. A follow known from before is asked about again. */
+    @Volatile private var accountSince = now()
+
     /** Names and avatars of the channels the Twitch emotes belong to, by id; see [loadOwners]. */
     @Volatile private var ownerProfiles: Map<String, EmoteOwner> = emptyMap()
+    private val ownerLock = Any()
 
     /** Channels the user has sub emotes of, by id. */
     @Volatile private var subscribedChannels: Set<String> = emptySet()
@@ -262,11 +279,14 @@ class EmoteRepository(
     suspend fun reload(channelIds: Collection<String>, userId: String?): Set<EmoteProvider> = coroutineScope {
         // Whoever asks for this wants the 7TV sets themselves, not to hear that they did not change.
         synchronized(channelLock) { channelIds.forEach(sevenTvKept::remove) }
+        val account = accountChanges
         val twitch = async { if (userId != null) reloadTwitchUserEmotes(userId) }
         val global = async { loadGlobal(THIRD_PARTY) }
         val channels = channelIds.map { id ->
             async {
-                loadChannel(id, userId)
+                val follower = async { if (userId != null) askFollowerEmotes(id, userId, account, askEmotes = true, askFollow = true) }
+                loadChannel(id, userId = null)
+                follower.await()
                 channelMissing[id].orEmpty().thatAreOn()
             }
         }
@@ -328,7 +348,7 @@ class EmoteRepository(
             if (forgotten != timesForgotten(userId)) return null
             twitchUser = kept.emotes.associateBy { it.name }
             subscribedChannels = kept.subscribed
-            ownerProfiles = ownerProfiles + kept.owners.associateBy { it.id }
+            addOwners(kept.owners)
             twitchUserOf = userId
             twitchUserLoadedAt = kept.loadedAt
         }
@@ -348,16 +368,28 @@ class EmoteRepository(
         synchronized(twitchFileLock) { if (forgotten == timesForgotten(userId)) files.write(userId, kept) }
     }
 
-    /** Deletes the kept Twitch emotes of [userIds], or of every account for null. Those in memory stay. */
-    fun forgetTwitchUserEmotes(userIds: Set<String>?) = synchronized(twitchFileLock) {
-        if (userIds == null) {
-            twitchUserForgotten++
-            twitchFiles?.clear()
-        } else {
-            userIds.forEach {
-                twitchUsersForgotten.merge(it, 1, Int::plus)
-                twitchFiles?.delete(it)
+    /**
+     * Deletes the kept Twitch emotes of [userIds], or of every account for null, and which channels
+     * they follow. The emotes in memory stay.
+     */
+    fun forgetTwitchUserEmotes(userIds: Set<String>?) {
+        synchronized(twitchFileLock) {
+            if (userIds == null) {
+                twitchUserForgotten++
+                twitchFiles?.clear()
+            } else {
+                userIds.forEach {
+                    twitchUsersForgotten.merge(it, 1, Int::plus)
+                    twitchFiles?.delete(it)
+                }
             }
+        }
+        // After the counts above, so a follow still being asked for is not put back.
+        synchronized(fileLock) {
+            synchronized(channelLock) {
+                followerKept.replaceAll { _, kept -> kept.copy(follows = if (userIds == null) emptyMap() else kept.follows - userIds) }
+            }
+            if (userIds == null) twitchFiles?.followers?.clear() else twitchFiles?.followers?.forgetAccounts(userIds)
         }
     }
 
@@ -366,13 +398,21 @@ class EmoteRepository(
     /** Whether the account's emotes listed at [loadedAt] are recent enough not to ask again. */
     private fun twitchFresh(loadedAt: Long) = now() - loadedAt in 0 until TWITCH_USER_FRESH_MS
 
-    /** Asks Twitch for the channels in [ids] not known yet, for the picker's channel groups. */
+    /** Finds out names and avatars of the channels in [ids] not known yet, for the picker's channel groups. */
     private suspend fun loadOwners(ids: Set<String>) {
         val missing = ids - ownerProfiles.keys
         if (missing.isEmpty()) return
-        val users = safe("emote channels") { helix.usersById(missing.toList()) } ?: return
-        ownerProfiles = ownerProfiles + users.associate { it.id to EmoteOwner(it.id, it.displayName.ifEmpty { it.login }, it.profileImageUrl.ifEmpty { null }) }
+        val open = missing.mapNotNull(openChannel)
+        addOwners(open)
+        val unknown = missing - open.mapTo(HashSet()) { it.id }
+        val users = if (unknown.isEmpty()) emptyList() else safe("emote channels") { helix.usersById(unknown.toList()) }.orEmpty()
+        addOwners(users.map { EmoteOwner(it.id, it.displayName.ifEmpty { it.login }, it.profileImageUrl.ifEmpty { null }) })
         _version.update { it + 1 }
+    }
+
+    /** Channels load side by side, and none may drop what another just added. */
+    private fun addOwners(owners: List<EmoteOwner>) = synchronized(ownerLock) {
+        ownerProfiles = ownerProfiles + owners.associateBy { it.id }
     }
 
     /**
@@ -420,7 +460,7 @@ class EmoteRepository(
         lifetime: Any,
         sevenTvLoad: SevenTvLoad?,
     ) = coroutineScope {
-        val follower = async { if (userId != null) loadFollowerEmotes(channelId, userId, account, lifetime) }
+        val follower = async { if (userId != null) loadFollowerEmotes(channelId, userId, account, lifetime, askEmotes = false, askFollow = false) }
         // Taken over with the emotes, so a load cancelled in between leaves both as they were.
         var sevenTvIds: SevenTvIds? = null
         val answers = ask(asked) { fetchChannel(channelId, it, lifetime, sevenTvLoad?.state) { ids -> sevenTvIds = ids } }
@@ -558,33 +598,107 @@ class EmoteRepository(
     }
 
     /**
-     * The follower emotes [userId] may use in an open channel, asked for alone after an account
+     * The follower emotes [userId] may use in an open channel, loaded alone after an account
      * switch. [account] is [accountChanges] from before [userId] was read, so nothing is loaded for
      * an account that was left since.
      */
-    suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int) {
-        val lifetime = synchronized(channelLock) { channelLifetimes[channelId] } ?: return
-        if (loadFollowerEmotes(channelId, userId, account, lifetime)) _version.update { it + 1 }
+    suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int) =
+        askFollowerEmotes(channelId, userId, account, askEmotes = false, askFollow = false)
+
+    /** Asks Twitch again about a follow only known from an earlier start. */
+    suspend fun confirmFollow(follow: UnconfirmedFollow) =
+        askFollowerEmotes(follow.channelId, follow.userId, follow.account, askEmotes = false, askFollow = true)
+
+    /**
+     * Asks Twitch again for the follower emotes kept for too long, and whether [userId] still
+     * follows: once the channels had their turn after a start, and one after the other, so that what
+     * the user does meanwhile never waits for it.
+     */
+    suspend fun refreshFollowerEmotes(userId: String) {
+        val account = accountChanges
+        delay(TWITCH_USER_REFRESH_DELAY_MS)
+        // Over a copy: loading writes into this map.
+        followerKept.toMap().forEach { (channelId, kept) ->
+            val emotesOld = !followerFresh(kept.loadedAt)
+            val followOld = kept.follows[userId]?.let { !followerFresh(it.askedAt) } == true
+            if (emotesOld || followOld) askFollowerEmotes(channelId, userId, account, emotesOld, followOld)
+        }
     }
 
-    /** Returns whether the channel's follower emotes changed. */
-    private suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int, lifetime: Any): Boolean {
+    private fun followerFresh(askedAt: Long) = now() - askedAt in 0 until FOLLOWER_FRESH_MS
+
+    private suspend fun askFollowerEmotes(channelId: String, userId: String, account: Int, askEmotes: Boolean, askFollow: Boolean) {
+        val lifetime = synchronized(channelLock) { channelLifetimes[channelId] } ?: return
+        if (loadFollowerEmotes(channelId, userId, account, lifetime, askEmotes, askFollow)) _version.update { it + 1 }
+    }
+
+    /**
+     * Twitch is asked for what is not known, and for what [askEmotes] and [askFollow] want again.
+     * Returns whether the emotes [userId] may use changed.
+     */
+    private suspend fun loadFollowerEmotes(
+        channelId: String,
+        userId: String,
+        account: Int,
+        lifetime: Any,
+        askEmotes: Boolean,
+        askFollow: Boolean,
+    ): Boolean {
         if (accountChanges != account) return false
-        val emotes = safe("Twitch channel emotes") { helix.channelEmotes(channelId) }?.filter { it.emoteType == "follower" } ?: return false
-        // The broadcaster can always use their own emotes. Without an answer what is there stays.
-        val usable = emotes.isNotEmpty() &&
-            (userId == channelId || safe("follow status") { helix.isFollowing(userId, channelId) } ?: return false)
-        val changed = synchronized(channelLock) {
-            if (channelLifetimes[channelId] !== lifetime || accountChanges != account) return false
-            if (usable) {
-                val now = emotes.associate { it.name to Emote(it.name, it.id, twitchEmoteUrl(it.id), EmoteProvider.Twitch, isChannel = true, ownerId = channelId) }
-                channelTwitch.put(channelId, now) != now
-            } else {
-                channelTwitch.remove(channelId) != null
-            }
+        val forgotten = timesForgotten(userId)
+        val kept = followerKept[channelId] ?: restoreFollower(channelId, lifetime)
+        val listed = if (kept == null || askEmotes) {
+            // Without an answer what is there stays.
+            safe("Twitch channel emotes") { helix.channelEmotes(channelId) }?.filter { it.emoteType == "follower" } ?: return false
+        } else {
+            null
         }
+        val emotes = listed?.associate { it.name to followerEmote(it.name, it.id, channelId) } ?: kept?.emotes.orEmpty()
+        // The broadcaster can always use their own emotes.
+        val needsFollow = emotes.isNotEmpty() && userId != channelId
+        val follows = if (needsFollow && (askFollow || kept?.follows?.get(userId) == null)) {
+            safe("follow status") { helix.isFollowing(userId, channelId) } ?: return false
+        } else {
+            null
+        }
+        var usable = false
+        val changed = synchronized(channelLock) {
+            if (channelLifetimes[channelId] !== lifetime || accountChanges != account || forgotten != timesForgotten(userId)) return false
+            // Another load of the channel may have finished meanwhile.
+            var known = followerKept[channelId] ?: KeptFollowerEmotes(emotes, now(), emptyMap())
+            if (listed != null) known = known.copy(emotes = emotes, loadedAt = now())
+            if (follows != null) known = known.copy(follows = known.follows + (userId to FollowStatus(follows, now())))
+            followerKept[channelId] = known
+
+            val status = known.follows[userId]
+            val unconfirmed = UnconfirmedFollow(channelId, userId, account)
+            val fromEarlier = needsFollow && follows == null && status != null && status.askedAt <= accountSince
+            _unconfirmedFollows.update { if (fromEarlier) it + unconfirmed else it - unconfirmed }
+
+            usable = known.emotes.isNotEmpty() && (userId == channelId || status?.follows == true)
+            if (usable) channelTwitch.put(channelId, known.emotes) != known.emotes else channelTwitch.remove(channelId) != null
+        }
+        if (listed != null || follows != null) keepFollower(channelId, lifetime)
         if (usable) loadOwners(setOf(channelId))
         return changed
+    }
+
+    /** What the last start knew about the channel, now in [followerKept]; null without a file. */
+    private fun restoreFollower(channelId: String, lifetime: Any): KeptFollowerEmotes? = synchronized(fileLock) {
+        val kept = twitchFiles?.followers?.read(channelId) ?: return null
+        synchronized(channelLock) {
+            if (channelLifetimes[channelId] !== lifetime) return null
+            followerKept.putIfAbsent(channelId, kept) ?: kept
+        }
+    }
+
+    private fun keepFollower(channelId: String, lifetime: Any) {
+        val files = twitchFiles?.followers ?: return
+        synchronized(fileLock) {
+            // Not from a load of before the channel was removed and joined again.
+            val current = synchronized(channelLock) { followerKept[channelId].takeIf { channelLifetimes[channelId] === lifetime } }
+            current?.let { files.write(channelId, it) }
+        }
     }
 
     /** EventAPI subscriptions: set changes and set switches of every channel. */
@@ -645,6 +759,7 @@ class EmoteRepository(
     /** Explicit removal also invalidates requests still on their way back. Its file goes once nobody writes it. */
     fun removeChannel(channelId: String) = synchronized(fileLock) {
         files?.delete(channelId)
+        twitchFiles?.followers?.delete(channelId)
         synchronized(channelLock) { forgetChannel(channelId) }
     }
 
@@ -653,6 +768,8 @@ class EmoteRepository(
         channelLifetimes.remove(channelId)
         channels.remove(channelId)
         channelTwitch.remove(channelId)
+        followerKept.remove(channelId)
+        _unconfirmedFollows.update { all -> all.filterTo(HashSet()) { it.channelId != channelId } }
         channelMissing.remove(channelId)
         changes.forget(channelId)
         answered.remove(channelId)
@@ -678,7 +795,8 @@ class EmoteRepository(
         sevenTvStates.clear()
         sevenTvKept.clear()
         sevenTvLoads.clear()
-        ownerProfiles = emptyMap()
+        followerKept.clear()
+        synchronized(ownerLock) { ownerProfiles = emptyMap() }
         clearAccountEmotes()
     }
 
@@ -689,7 +807,9 @@ class EmoteRepository(
      */
     fun clearAccountEmotes() = synchronized(channelLock) {
         accountChanges++
+        accountSince = now()
         channelTwitch.clear()
+        _unconfirmedFollows.value = emptySet()
         synchronized(twitchFileLock) {
             twitchUserForgotten++
             twitchUser = emptyMap()
@@ -936,6 +1056,12 @@ class EmoteRepository(
         /** Older ones are asked for this long after the start, once the channels have loaded. */
         const val TWITCH_USER_REFRESH_DELAY_MS = 20_000L
 
+        /**
+         * How long a channel's follower emotes and a follow count as current, like Twitch's badges. A
+         * follow is asked about sooner where the user can write; see [unconfirmedFollows].
+         */
+        const val FOLLOWER_FRESH_MS = 12 * 60 * 60_000L
+
         val BTTV_ZERO_WIDTH = setOf(
             "SoSnowy",
             "IceCold",
@@ -948,6 +1074,9 @@ class EmoteRepository(
         )
     }
 }
+
+/** A channel [userId] follows or not as an earlier start was told; [account] is [EmoteRepository.accountChanges] of then. */
+data class UnconfirmedFollow(val channelId: String, val userId: String, val account: Int)
 
 /**
  * A pushed 7TV change as applied to one channel: the emotes it added, and whether the channel's set

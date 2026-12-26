@@ -40,6 +40,7 @@ import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmoteRepository
+import me.lesh.chatter.emotes.UnconfirmedFollow
 import me.lesh.chatter.emotes.label
 import me.lesh.chatter.eventsub.EventSubDelivery
 import me.lesh.chatter.eventsub.EventSubEvent
@@ -327,13 +328,28 @@ class ChatRepository(
             }
         }
         scope.launch(worker) { events.collect(::onEvent) }
-        // The open unban requests of each channel once it is moderated and its id known, which
-        // ROOMSTATE brings after USERSTATE; EventSub keeps them current.
+        // The open unban requests and the chatters of each channel once it is moderated and its id
+        // known, which ROOMSTATE brings after USERSTATE. EventSub keeps the requests current; the
+        // chatters are for name suggestions, and Twitch refuses them everywhere else.
         scope.launch {
             var known = emptySet<String>()
             combine(rooms.moderated, rooms.ready) { moderated, ready -> moderated intersect ready }.collect { moderated ->
-                (moderated - known).forEach { channel -> launch { unbanRequests.load(channel) } }
+                (moderated - known).forEach { channel ->
+                    launch { unbanRequests.load(channel) }
+                    launch { chattersIn(channel) }
+                }
                 known = moderated
+            }
+        }
+        // What the user can write in: whether they still follow, where only an earlier start tells.
+        scope.launch {
+            var known = emptySet<UnconfirmedFollow>()
+            combine(windows.watched, emotes.unconfirmedFollows) { watched, follows ->
+                val open = watched.mapNotNullTo(HashSet()) { rooms.id(it) }
+                follows.filterTo(HashSet()) { it.channelId in open }
+            }.collect { follows ->
+                (follows - known).forEach { launch { emotes.confirmFollow(it) } }
+                known = follows
             }
         }
         // A mod no more: the held messages are not the user's to decide.
@@ -897,9 +913,6 @@ class ChatRepository(
             rooms.setId(channel, id)
             loadEmotesAndBadges(id)
         } ?: return false
-        // Only for name suggestions, and Twitch refuses it where the user is no mod: neither the
-        // history nor the next group of channels waits for it.
-        scope.launch { fetchChatters(channel, id) }
         if (!kept) {
             withTimeoutOrNull(EMOTES_BEFORE_HISTORY_MS) { listLoad.join() }
             return true

@@ -25,6 +25,7 @@ import me.lesh.chatter.net.ThirdPartyEmoteApi
 import me.lesh.chatter.net.TwitchEmoteApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -160,13 +161,27 @@ class EmoteRepositoryTest {
         override suspend fun channelEmotes(channelId: String): List<HelixEmote> {
             followerAsked++
             channelEmotesGate?.await()
+            if (channelEmotesFail) throw IOException("Twitch is down")
             return follower.map { HelixEmote(id = "follower-$it", name = it, emoteType = "follower") }
         }
 
+        var channelEmotesFail = false
         var followsFails = false
 
-        override suspend fun isFollowing(userId: String, channelId: String) =
-            if (followsFails) throw IOException("Twitch is down") else follows
+        /** Accounts that do not follow, while [follows] is on. */
+        var strangers: Set<String> = emptySet()
+
+        /** User id to channel id. */
+        val followsAsked = mutableListOf<Pair<String, String>>()
+
+        /** While set, whether somebody follows waits for it. */
+        var followsGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun isFollowing(userId: String, channelId: String): Boolean {
+            followsAsked += userId to channelId
+            followsGate?.await()
+            return if (followsFails) throw IOException("Twitch is down") else follows && userId !in strangers
+        }
     }
 
     // ---- what a name means ------------------------------------------------------------------
@@ -966,7 +981,7 @@ class EmoteRepositoryTest {
         assertNull(emotes.lookupOwnTwitch(channel, "channelSmile"))
 
         twitch.follows = true
-        emotes.loadChannel(channel, userId = "me")
+        emotes.reload(listOf(channel), userId = "me")
         assertEquals(EmoteProvider.Twitch, emotes.lookupOwnTwitch(channel, "channelSmile")?.provider)
     }
 
@@ -1477,6 +1492,8 @@ class EmoteRepositoryTest {
 
     private val twitchFiles by lazy { TwitchEmoteFiles(folder.root.resolve("twitch-emotes")) }
 
+    private val followerFiles get() = twitchFiles.followers
+
     private fun nextStart() = EmoteRepository(twitch, providers, trouble, twitchFiles = twitchFiles) { clock }
 
     private fun EmoteRepository.twitchNames() = available(null).filter { it.provider == EmoteProvider.Twitch }.map { it.name }.toSet()
@@ -1624,7 +1641,7 @@ class EmoteRepositoryTest {
         emotes.loadFollowerEmotes(channel, userId = "1002", emotes.accountChanges)
         assertTrue("the next one follows too", emotes.lookupOwnTwitch(channel, "channelSmile") != null)
         twitch.follows = false
-        emotes.loadFollowerEmotes(channel, userId = "1002", emotes.accountChanges)
+        emotes.reload(listOf(channel), userId = "1002")
         assertNull("and no longer does", emotes.lookupOwnTwitch(channel, "channelSmile"))
     }
 
@@ -1658,7 +1675,8 @@ class EmoteRepositoryTest {
     fun onlyChangedFollowerEmotesMakeANewVersion() = runTest {
         suspend fun changes(): Boolean {
             val before = emotes.version.value
-            emotes.loadFollowerEmotes(channel, userId = "1001", emotes.accountChanges)
+            clock += 13 * hour
+            emotes.refreshFollowerEmotes("1001")
             return emotes.version.value != before
         }
         twitch.users = mapOf(channel to "forsen")
@@ -1676,8 +1694,250 @@ class EmoteRepositoryTest {
         twitch.follower = listOf("channelSmile")
         emotes.loadChannel(channel, userId = "1001")
         twitch.followsFails = true
-        emotes.loadFollowerEmotes(channel, userId = "1001", emotes.accountChanges)
+        emotes.reload(listOf(channel), userId = "1001")
         assertTrue(emotes.lookupOwnTwitch(channel, "channelSmile") != null)
+        twitch.channelEmotesFail = true
+        emotes.reload(listOf(channel), userId = "1001")
+        assertTrue(emotes.lookupOwnTwitch(channel, "channelSmile") != null)
+    }
+
+    // ---- the follower emotes of the last start ----------------------------------------------
+
+    private val hour = 60 * 60_000L
+
+    private fun EmoteRepository.hasFollowerEmote(channelId: String = channel) = lookupOwnTwitch(channelId, "channelSmile") != null
+
+    @Test
+    fun theNextStartHasTheFollowerEmotesWithoutAskingTwitch() = runTest {
+        twitch.follower = listOf("channelSmile")
+        nextStart().loadChannel(channel, userId = "1001")
+        assertEquals(1 to 1, twitch.followerAsked to twitch.followsAsked.size)
+
+        clock += 11 * hour
+        val later = nextStart()
+        later.loadChannel(channel, userId = "1001")
+        later.refreshFollowerEmotes("1001")
+        assertTrue(later.hasFollowerEmote())
+        assertEquals(channel, later.lookupOwnTwitch(channel, "channelSmile")?.ownerId)
+        assertEquals(1 to 1, twitch.followerAsked to twitch.followsAsked.size)
+    }
+
+    @Test
+    fun aChannelWithoutFollowerEmotesIsNotAskedForAgainEither() = runTest {
+        nextStart().loadChannel(channel, userId = "1001")
+        clock += hour
+        val later = nextStart()
+        later.loadChannel(channel, userId = "1001")
+        assertEquals(1 to 0, twitch.followerAsked to twitch.followsAsked.size)
+        assertTrue(later.unconfirmedFollows.value.isEmpty())
+    }
+
+    @Test
+    fun oldFollowerEmotesShowAtOnceAndAreAskedForOnceTheChannelsHadTheirTurn() = runTest {
+        twitch.follower = listOf("channelSmile")
+        nextStart().loadChannel(channel, userId = "1001")
+        clock += 12 * hour
+        twitch.follower = listOf("channelSmile", "channelNew")
+        val later = nextStart()
+
+        val refresh = launch { later.refreshFollowerEmotes("1001") }
+        later.loadChannel(channel, userId = "1001")
+        assertTrue(later.hasFollowerEmote())
+        assertEquals("not right at the start", 1 to 1, twitch.followerAsked to twitch.followsAsked.size)
+
+        refresh.join()
+        assertEquals(2 to 2, twitch.followerAsked to twitch.followsAsked.size)
+        assertNotNull(later.lookupOwnTwitch(channel, "channelNew"))
+        val afterThat = nextStart()
+        afterThat.loadChannel(channel, userId = "1001")
+        assertNotNull("kept for the start after", afterThat.lookupOwnTwitch(channel, "channelNew"))
+        assertEquals(2 to 2, twitch.followerAsked to twitch.followsAsked.size)
+    }
+
+    @Test
+    fun keptFollowerEmotesStayWhileTwitchIsDown() = runTest {
+        twitch.follower = listOf("channelSmile")
+        nextStart().loadChannel(channel, userId = "1001")
+        clock += 48 * hour
+        twitch.channelEmotesFail = true
+        twitch.followsFails = true
+        val later = nextStart()
+        later.loadChannel(channel, userId = "1001")
+        later.refreshFollowerEmotes("1001")
+        later.confirmFollow(later.unconfirmedFollows.value.single())
+        assertTrue(later.hasFollowerEmote())
+
+        twitch.channelEmotesFail = false
+        twitch.followsFails = false
+        later.refreshFollowerEmotes("1001")
+        assertEquals("still old, so asked again", clock, followerFiles.read(channel)!!.loadedAt)
+    }
+
+    @Test
+    fun anUnfollowTakesTheEmotesAwayWhereTheUserCanWrite() = runTest {
+        twitch.follower = listOf("channelSmile")
+        nextStart().loadChannel(channel, userId = "1001")
+        clock += hour
+        twitch.follows = false
+        val later = nextStart()
+        later.loadChannel(channel, userId = "1001")
+
+        later.confirmFollow(later.unconfirmedFollows.value.single())
+        assertFalse(later.hasFollowerEmote())
+        assertTrue("asked once per start", later.unconfirmedFollows.value.isEmpty())
+        assertFalse("kept as well", nextStart().apply { loadChannel(channel, userId = "1001") }.hasFollowerEmote())
+    }
+
+    @Test
+    fun aNewFollowBringsTheEmotesWhereTheUserCanWrite() = runTest {
+        twitch.follower = listOf("channelSmile")
+        twitch.follows = false
+        nextStart().loadChannel(channel, userId = "1001")
+        clock += hour
+        twitch.follows = true
+        val later = nextStart()
+        later.loadChannel(channel, userId = "1001")
+        assertFalse(later.hasFollowerEmote())
+
+        val before = later.version.value
+        later.confirmFollow(later.unconfirmedFollows.value.single())
+        assertTrue(later.hasFollowerEmote())
+        assertTrue("the picker hears of it", later.version.value > before)
+    }
+
+    @Test
+    fun aFollowAskedAboutInThisRunNeedsNoConfirmation() = runTest {
+        twitch.follower = listOf("channelSmile")
+        val running = nextStart()
+        running.loadChannel(channel, userId = "1001")
+        assertTrue(running.unconfirmedFollows.value.isEmpty())
+    }
+
+    @Test
+    fun theBroadcasterIsNeverAskedAbout() = runTest {
+        twitch.follower = listOf("channelSmile")
+        nextStart().loadChannel(channel, userId = channel)
+        clock += 13 * hour
+        val later = nextStart()
+        later.loadChannel(channel, userId = channel)
+        later.refreshFollowerEmotes(channel)
+        assertTrue(later.hasFollowerEmote())
+        assertTrue(later.unconfirmedFollows.value.isEmpty())
+        assertTrue(twitch.followsAsked.isEmpty())
+    }
+
+    @Test
+    fun aReloadByHandAsksTwitchForTheFollowerEmotes() = runTest {
+        twitch.follower = listOf("channelSmile")
+        nextStart().loadChannel(channel, userId = "1001")
+        twitch.follower = listOf("channelNew")
+        val later = nextStart()
+        later.loadChannel(channel, userId = "1001")
+
+        later.reload(listOf(channel), userId = "1001")
+        assertEquals(2 to 2, twitch.followerAsked to twitch.followsAsked.size)
+        assertFalse(later.hasFollowerEmote())
+        assertNotNull(later.lookupOwnTwitch(channel, "channelNew"))
+    }
+
+    @Test
+    fun aFollowIsNeverTakenForAnotherAccounts() = runTest {
+        twitch.follower = listOf("channelSmile")
+        twitch.strangers = setOf("1002")
+        val running = nextStart()
+        running.loadChannel(channel, userId = "1001")
+        running.clearAccountEmotes()
+        assertFalse(running.hasFollowerEmote())
+        running.loadFollowerEmotes(channel, userId = "1002", running.accountChanges)
+        assertFalse(running.hasFollowerEmote())
+        assertEquals("the emotes are the same for both", 1, twitch.followerAsked)
+        assertEquals(listOf("1001" to channel, "1002" to channel), twitch.followsAsked)
+
+        val asSecond = nextStart().apply { loadChannel(channel, userId = "1002") }
+        assertFalse(asSecond.hasFollowerEmote())
+        val asFirst = nextStart().apply { loadChannel(channel, userId = "1001") }
+        assertTrue(asFirst.hasFollowerEmote())
+        val asGuest = nextStart().apply { loadChannel(channel, userId = null) }
+        assertFalse(asGuest.hasFollowerEmote())
+        assertEquals(2, twitch.followsAsked.size)
+    }
+
+    @Test
+    fun backOnAnAccountItsFollowIsAskedAboutAgain() = runTest {
+        twitch.follower = listOf("channelSmile")
+        val running = nextStart()
+        running.loadChannel(channel, userId = "1001")
+        clock += 60_000L
+        running.clearAccountEmotes()
+        running.loadFollowerEmotes(channel, userId = "1001", running.accountChanges)
+        assertTrue(running.hasFollowerEmote())
+        assertEquals(setOf(UnconfirmedFollow(channel, "1001", running.accountChanges)), running.unconfirmedFollows.value)
+        running.clearAccountEmotes()
+        assertTrue(running.unconfirmedFollows.value.isEmpty())
+    }
+
+    @Test
+    fun aRemovedChannelTakesItsFollowerEmotesAlong() = runTest {
+        twitch.follower = listOf("channelSmile")
+        val running = nextStart()
+        running.loadChannel(channel, userId = "1001")
+        twitch.followsGate = CompletableDeferred()
+        val reload = launch { running.reload(listOf(channel), userId = "1001") }
+        runCurrent()
+
+        running.removeChannel(channel)
+        twitch.followsGate!!.complete(Unit)
+        reload.join()
+        assertNull("not put back by the load on its way", followerFiles.read(channel))
+        assertFalse(running.hasFollowerEmote())
+    }
+
+    @Test
+    fun anAccountTakenOffThePhoneTakesItsFollowsAlong() = runTest {
+        twitch.follower = listOf("channelSmile")
+        val running = nextStart()
+        running.loadChannel(channel, userId = "1001")
+        running.clearAccountEmotes()
+        running.loadFollowerEmotes(channel, userId = "1002", running.accountChanges)
+        twitch.followsGate = CompletableDeferred()
+        // The other channel's answer comes after the account is gone.
+        val load = launch { running.loadChannel("2", userId = "1002") }
+        runCurrent()
+
+        running.forgetTwitchUserEmotes(setOf("1002"))
+        twitch.followsGate!!.complete(Unit)
+        load.join()
+        assertEquals(setOf("1001"), followerFiles.read(channel)!!.follows.keys)
+        assertNull(followerFiles.read("2"))
+
+        running.forgetTwitchUserEmotes(userIds = null)
+        assertNull(followerFiles.read(channel))
+        assertEquals(0L, twitchFiles.size())
+    }
+
+    @Test
+    fun aBrokenFileIsAskedForAgain() = runTest {
+        twitch.follower = listOf("channelSmile")
+        nextStart().loadChannel(channel, userId = "1001")
+        folder.root.resolve("twitch-emotes/follower/$channel.tsv.gz").writeText("no gzip")
+        val later = nextStart()
+        later.loadChannel(channel, userId = "1001")
+        assertTrue(later.hasFollowerEmote())
+        assertEquals(2 to 2, twitch.followerAsked to twitch.followsAsked.size)
+        assertNotNull(followerFiles.read(channel))
+    }
+
+    @Test
+    fun anOpenChannelsNameIsNotAskedOfTwitch() = runTest {
+        twitch.follower = listOf("channelSmile")
+        twitch.users = mapOf("2" to "xQc")
+        val forsen = EmoteOwner(channel, "forsen", "https://example.com/forsen.png")
+        val running = EmoteRepository(twitch, providers, trouble, openChannel = { id -> forsen.takeIf { it.id == id } }) { clock }
+        running.loadChannel(channel, userId = "1001")
+        running.loadChannel("2", userId = "1001")
+        assertEquals(forsen, running.twitchOwners[channel])
+        assertEquals("xQc", running.twitchOwners["2"]?.name)
+        assertEquals(listOf(listOf("2")), twitch.usersAsked)
     }
 
     /** What shows emotes or subscribes to them looks again only when the version moves. */

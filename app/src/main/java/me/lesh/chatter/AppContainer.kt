@@ -289,6 +289,7 @@ class AppContainer(
         twitchFiles = twitchEmoteFiles,
         sevenTvSetApi = sevenTvApi,
         onFfzRoom = { channelId, room -> badges.ffzRoom(channelId, room) },
+        openChannel = { channels.ownerOf(it) },
     )
     val emoji = EmojiRepository(context)
     val badges = BadgeRepository(
@@ -481,6 +482,7 @@ class AppContainer(
 
         override fun loadFor(userId: String, loads: CoroutineScope) {
             loads.launch { emotes.loadTwitchUserEmotes(userId) }
+            loads.launch { emotes.refreshFollowerEmotes(userId) }
             loads.launch { blocked.load(userId) }
         }
 

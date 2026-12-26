@@ -85,6 +85,9 @@ class ChatRepositoryTest {
     /** The channel ids asked for their Twitch emotes. */
     private val followerRequests = mutableListOf<String>()
 
+    /** Who was asked about following which channel, as "user channel". */
+    private val followRequests = mutableListOf<String>()
+
     /** The channel ids asked for their FFZ room. */
     private val ffzRoomRequests = mutableListOf<String>()
 
@@ -118,6 +121,9 @@ class ChatRepositoryTest {
             if (url.encodedPath == "/helix/users") userRequests += url.queryParameterValues("login").filterNotNull()
             if (url.encodedPath == "/helix/chat/chatters") chatterRequests += url.queryParameter("broadcaster_id").orEmpty()
             if (url.encodedPath == "/helix/chat/emotes") followerRequests += url.queryParameter("broadcaster_id").orEmpty()
+            if (url.encodedPath == "/helix/channels/followed") {
+                followRequests += "${url.queryParameter("user_id")} ${url.queryParameter("broadcaster_id")}"
+            }
             val forsenBttv = forsenEmotes(chain.request())
             val failing = isHistory && historyFails || forsenBttv && forsenBttvFailures-- > 0
             val ffzRoomId = url.pathSegments.last().takeIf { url.host == "api.frankerfacez.com" && "room" in url.pathSegments }
@@ -138,6 +144,7 @@ class ChatRepositoryTest {
                 url.encodedPath == "/oauth2/validate" ->
                     """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters"]}"""
                 url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
+                url.encodedPath == "/helix/chat/chatters" -> """{"data":[{"user_id":"7","user_login":"lurker","user_name":"Lurker"}],"total":1}"""
                 url.encodedPath == "/helix/channels/followed" ->
                     if (url.queryParameter("user_id") == "9") """{"data":[{}]}""" else """{"data":[]}"""
                 else -> ""
@@ -366,19 +373,67 @@ class ChatRepositoryTest {
         assertEquals(SendResult.Ok, result())
     }
 
-    @Test
-    fun aChatterListThatDoesNotAnswerHoldsUpNoHistory() {
-        requests.hold = { it.url.encodedPath == "/helix/chat/chatters" }
-        val shownAt = historyShownAt("forsen")
-        logInAsMod()
-        assertEquals(listOf(FORSEN_ID, XQC_ID), requests.held.mapNotNull { it.first.url.queryParameter("broadcaster_id") }.sorted())
-        assertEquals(0L, shownAt())
+    /** What Twitch says about the user in [channel], on joining and with every message they send. */
+    private fun userState(channel: String, badges: String) {
+        connection.messages.tryEmit(IrcMessage.parse("@badges=$badges :tmi.twitch.tv USERSTATE #$channel")!!)
+        settle()
+    }
+
+    private fun roomState(channel: String, id: String) {
+        connection.messages.tryEmit(IrcMessage.parse("@room-id=$id :tmi.twitch.tv ROOMSTATE #$channel")!!)
+        settle()
+    }
+
+    private fun namesIn(channel: String): List<String> {
+        var names = emptyList<String>()
+        scope.launch { names = chat.chatters(channel) }
+        settle()
+        return names
     }
 
     @Test
-    fun aRefusedChatterListStillLoadsTheHistory() {
-        assertEquals(listOf("forsen", "xqc"), historyRequestsDuring { logInAsMod() })
-        assertEquals(listOf(FORSEN_ID, XQC_ID), chatterRequests.sorted())
+    fun chattersAreAskedForOnlyWhereTheUserModerates() {
+        logInAsMod()
+        userState("forsen", "moderator/1")
+        assertEquals("before the channel answered", emptyList<String>(), chatterRequests)
+        roomState("forsen", FORSEN_ID)
+        userState("xqc", "vip/1")
+        roomState("xqc", XQC_ID)
+        assertEquals(listOf(FORSEN_ID), chatterRequests)
+        assertTrue("Lurker" in namesIn("forsen"))
+        assertFalse("Lurker" in namesIn("xqc"))
+
+        userState("forsen", "moderator/1")
+        assertEquals("once is enough", listOf(FORSEN_ID), chatterRequests)
+    }
+
+    @Test
+    fun theBroadcastersOwnChattersAreAskedFor() {
+        logInAsMod()
+        userState("xqc", "broadcaster/1,subscriber/0")
+        roomState("xqc", XQC_ID)
+        assertTrue("Lurker" in namesIn("xqc"))
+    }
+
+    @Test
+    fun aUserMadeModWhileReadingGetsTheChatters() {
+        logInAsMod()
+        userState("forsen", "")
+        roomState("forsen", FORSEN_ID)
+        assertFalse("Lurker" in namesIn("forsen"))
+
+        userState("forsen", "moderator/1")
+        assertTrue("Lurker" in namesIn("forsen"))
+    }
+
+    /** The page opens in a channel known to be moderated, but does not depend on it. */
+    @Test
+    fun thePageOfChattersAsksByItself() {
+        logInAsMod()
+        var list: ChatterList? = null
+        scope.launch { list = chat.chattersIn("forsen") }
+        settle()
+        assertEquals(listOf("lurker"), list?.entries?.map { it.login })
     }
 
     @Test
@@ -702,10 +757,57 @@ class ChatRepositoryTest {
     @Test
     fun theNextAccountGetsItsOwnFollowerEmotes() {
         logInAsMod()
-        followerRequests.clear()
+        assertNotNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+        switchTo(OTHER_TOKEN)
+        assertNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+        assertEquals(listOf("10 $FORSEN_ID", "10 $XQC_ID", "9 $FORSEN_ID", "9 $XQC_ID"), followRequests.sorted())
+        assertEquals("the emotes are the same", listOf(FORSEN_ID, XQC_ID), followerRequests.sorted())
+    }
+
+    /** As AppContainer does on an account switch. */
+    private fun switchTo(token: String) {
+        runBlocking { auth.addToken(token).getOrThrow() }
+        emotes.clearAccountEmotes()
         chat.resync()
         settle(3_000)
-        assertEquals(listOf(FORSEN_ID, XQC_ID), followerRequests.sorted())
+    }
+
+    @Test
+    fun aFollowKnownFromBeforeIsAskedAboutOnceTheChannelIsOpen() {
+        logInAsMod()
+        switchTo(OTHER_TOKEN)
+        followRequests.clear()
+        switchTo("token")
+        assertNotNull("shown meanwhile", emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+        assertEquals(emptyList<String>(), followRequests)
+
+        chat.windows.setVisible(this, visible = true, channels = setOf("forsen"))
+        settle()
+        assertEquals(listOf("9 $FORSEN_ID"), followRequests)
+        chat.windows.setChannels(this, setOf("xqc"))
+        settle()
+        chat.windows.setChannels(this, setOf("forsen"))
+        settle()
+        assertEquals("each once", listOf("9 $FORSEN_ID", "9 $XQC_ID"), followRequests)
+    }
+
+    /** A combined chat opens many at once; an answer to one must not ask about the others again. */
+    @Test
+    fun followsOfACombinedChatAreAskedAboutOnceEachEvenIfTwitchFails() {
+        logInAsMod()
+        switchTo(OTHER_TOKEN)
+        switchTo("token")
+        followRequests.clear()
+        val xqcsFollow: (Request) -> Boolean = { it.url.encodedPath == "/helix/channels/followed" && it.url.queryParameter("broadcaster_id") == XQC_ID }
+        requests.hold = xqcsFollow
+        chat.windows.setVisible(this, visible = true, channels = setOf("forsen", "xqc"))
+        settle()
+        assertEquals(listOf("9 $FORSEN_ID"), followRequests)
+        assertEquals(1, requests.held.size)
+        requests.answer(xqcsFollow)
+        settle()
+        assertEquals(listOf("9 $FORSEN_ID", "9 $XQC_ID"), followRequests)
+        assertEquals(emptySet<Any>(), emotes.unconfirmedFollows.value)
     }
 
     /** The first account follows forsen, the other one does not. */
