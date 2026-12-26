@@ -1,7 +1,7 @@
 # Tests on the phone
 
-What runs on the connected phone and not in CI: the message benchmark, the screen tests, smooth
-scrolling, the picture editor's files and the baseline profile. [power.md](power.md) covers what Chatter costs in battery.
+What runs on the connected phone and not in CI: the message benchmark, the screen tests, the
+picture editor's files and the baseline profile. [power.md](power.md) covers what Chatter costs in battery.
 
 ## What a message costs
 
@@ -16,6 +16,16 @@ lines by `BusyChannel`. Run it before and after a change to `irc/` or `chat/`:
 It runs against the `microbenchmark` build type: the debug build, not debuggable (a debuggable app
 runs unoptimized and would measure nothing a user runs), with an application id of its own,
 because a connected test uninstalls what it tested afterwards.
+
+## Smooth scrolling
+
+`SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they
+move into place with smooth scrolling on, and jump with it off or when many come at once. Run it
+after a change to how `ChatList` follows new messages and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.SmoothScrollingTest
+```
 
 ## What a log line costs
 
@@ -44,16 +54,6 @@ They read as a guest without channels, so they need no login and no message arri
 the `microbenchmark` build with the benchmark, so both commands name their package. What is
 written, sent and restored is tested on the JVM instead, through `Composer` and a sender the test
 controls (`ComposerFlowTest`); a new composer flow goes there.
-
-## Smooth scrolling
-
-`SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they
-move into place with smooth scrolling on, and jump with it off or when many come at once. Run it
-after a change to how `ChatList` follows new messages and after a Compose update:
-
-```sh
-./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.SmoothScrollingTest
-```
 
 ## The picture editor's files
 
