@@ -3,13 +3,14 @@ package me.lesh.chatter.irc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlin.random.Random
 
 class IrcMessageTest {
     @Test
     fun parsesPrivmsgWithTags() {
         val msg = IrcMessage.parse(
             "@badges=moderator/1,subscriber/12;color=#FF0000;display-name=Lukas;emotes=25:0-4;id=abc " +
-                ":lukas!lukas@lukas.tmi.twitch.tv PRIVMSG #forsen :Kappa hello there"
+                ":lukas!lukas@lukas.tmi.twitch.tv PRIVMSG #forsen :Kappa hello there",
         )!!
         assertEquals("PRIVMSG", msg.command)
         assertEquals("forsen", msg.channel)
@@ -131,4 +132,52 @@ class IrcMessageTest {
         assertEquals(mapOf("id" to "3", "last" to ""), messages[2].tags)
     }
 
+    @Test
+    fun theFirstOfARepeatedTagCounts() {
+        val msg = IrcMessage.parse("@id=1;color=;id=2;color=#FF0000 :n PRIVMSG #c :t")!!
+        assertEquals("1", msg.tag("id"))
+        assertNull(msg.tag("color"))
+    }
+
+    @Test
+    fun aSemicolonAtTheEndOpensNoOtherTag() {
+        val closed = IrcMessage.parse("@id=1; :n PRIVMSG #c :t")!!
+        assertEquals("1", closed.tag("id"))
+        assertEquals(false, closed.tagIs("", ""))
+        val doubled = IrcMessage.parse("@id=1;; :n PRIVMSG #c :t")!!
+        assertEquals(true, doubled.tagIs("", ""))
+    }
+
+    /** Lines with everything odd at once, against a lookup that splits them the plain way. */
+    @Test
+    fun everyTagReadsAsInASplitLine() {
+        val random = Random(1)
+        val names = listOf("id", "badge", "badges", "badge-info", "user-id", "tmi-sent-ts", "")
+        val values = listOf("", "1", "1700000000123", "1234567890123456789", "a\\sb", "x\\:\\\\y\\", "a=b", "=", "vip/1,sub/2")
+        repeat(20_000) {
+            val section = List(random.nextInt(1, 10)) {
+                val name = names.random(random)
+                if (random.nextInt(5) == 0) name else "$name=${values.random(random)}"
+            }.joinToString(";").ifEmpty { "id" }
+            val before = "@id=9;color=before :n PRIVMSG #c :t\r\n"
+            val line = "@$section :n PRIVMSG #c :id=8;color=after"
+            val msg = IrcMessage.parse(before + line, before.length)!!
+            for (name in names + "color") {
+                val raw = section.removeSuffix(";").split(';').firstOrNull { tag -> tag.substringBefore('=') == name }
+                    ?.substringAfter('=', "")
+                val about = "\"$name\" in $line"
+                assertEquals(about, raw?.let(::unescaped)?.ifEmpty { null }, msg.tag(name))
+                assertEquals(about, raw?.takeIf { digits -> digits.length <= 18 }?.toLongOrNull(), msg.tagLong(name))
+                for (value in values) assertEquals(about, raw == value, msg.tagIs(name, value))
+            }
+        }
+    }
+
+    private fun unescaped(value: String): String = value.replace(Regex("""\\(.?)""")) {
+        when (val c = it.groupValues[1]) {
+            "s" -> " "
+            ":" -> ";"
+            else -> c
+        }
+    }
 }

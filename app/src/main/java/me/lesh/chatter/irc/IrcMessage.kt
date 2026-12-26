@@ -6,7 +6,8 @@ package me.lesh.chatter.irc
  *
  * Tags stay in the original string and are looked up on demand: a message carries about twenty and
  * the app reads half, and building a map for each message in every channel all night was mostly
- * garbage. [tags] builds the map for the few callers that want all of them.
+ * garbage. Only where each tag ends is noted while parsing, so a lookup goes from name to name
+ * without reading the values. [tags] builds the map for the few callers that want all of them.
  *
  * [line] may be a whole socket frame; [parse] gets the bounds of this line in it.
  */
@@ -15,6 +16,8 @@ class IrcMessage private constructor(
     /** Tag section in [line] without the "@" and trailing space; empty if there are none. */
     private val tagsStart: Int,
     private val tagsEnd: Int,
+    /** Where each tag ends in [line], in order: at its ";", the last one at [tagsEnd]. */
+    private val tagEnds: IntArray,
     /** Prefix in [line] without the ":"; -1 if there is none. */
     private val prefixStart: Int,
     private val prefixEnd: Int,
@@ -82,10 +85,9 @@ class IrcMessage private constructor(
     /** Where the value of the tag [name] starts in [line], or -1 if there is no such tag. */
     private fun valueStart(name: String): Int {
         var pos = tagsStart
-        while (pos < tagsEnd) {
-            val sep = valueEnd(pos)
+        for (sep in tagEnds) {
             val keyEnd = pos + name.length
-            if (keyEnd <= sep && line.regionMatches(pos, name, 0, name.length) && (keyEnd == sep || line[keyEnd] == '=')) {
+            if (keyEnd <= sep && (keyEnd == sep || line[keyEnd] == '=') && line.regionMatches(pos, name, 0, name.length)) {
                 return if (keyEnd == sep) sep else keyEnd + 1
             }
             pos = sep + 1
@@ -101,6 +103,7 @@ class IrcMessage private constructor(
     companion object {
         /** More digits than a Long holds; Twitch's numbers are timestamps and counts. */
         private const val MAX_DIGITS = 18
+        private val NO_TAGS = IntArray(0)
 
         /**
          * Parses the line between [start] and [end] of [text] (without CR/LF). Null for empty or
@@ -149,7 +152,19 @@ class IrcMessage private constructor(
                 params.add(text.substring(pos, paramEnd))
                 pos = paramEnd
             }
-            return IrcMessage(text, tagsStart, tagsEnd, prefixStart, prefixEnd, command, params)
+            return IrcMessage(text, tagsStart, tagsEnd, tagEnds(text, tagsStart, tagsEnd), prefixStart, prefixEnd, command, params)
+        }
+
+        private fun tagEnds(line: String, start: Int, end: Int): IntArray {
+            if (start >= end) return NO_TAGS
+            // A ";" at the very end closes the last tag and does not open another.
+            var count = 1
+            for (i in start until end - 1) if (line[i] == ';') count++
+            val ends = IntArray(count)
+            var next = 0
+            for (i in start until end) if (line[i] == ';') ends[next++] = i
+            if (next < count) ends[next] = end
+            return ends
         }
 
         private fun String.indexOfWithin(char: Char, start: Int, end: Int): Int {
