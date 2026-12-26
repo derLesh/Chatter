@@ -32,6 +32,7 @@ internal class PictureInput(
     private val sendChannel: () -> String?,
     private val replyTo: () -> ChatItem?,
     private val removeInfo: () -> Boolean,
+    private val shrink: () -> Boolean,
     private val defaultUploader: suspend () -> UploadTarget?,
     private val tell: suspend (UiMessage) -> Unit,
 ) {
@@ -42,14 +43,14 @@ internal class PictureInput(
      */
     fun openShared(uris: List<Uri>) {
         AppLog.d("Upload", "${uris.size} pictures came in")
-        openCopied(uris.map { uri -> { removeInfo -> files.copy(uri, removeInfo) } }, startOver = true)
+        openCopied(uris.map { uri -> { removeInfo, shrink -> files.copy(uri, removeInfo, shrink) } }, startOver = true)
     }
 
     /** Opens the send screen with the [uris] picked in the input, or adds them to the pictures open there. */
     fun openPicked(uris: List<Uri>) {
         if (uris.isEmpty()) return
         AppLog.d("Upload", "${uris.size} pictures were picked")
-        openCopied(uris.map { uri -> { removeInfo -> files.copy(uri, removeInfo) } }, startOver = false)
+        openCopied(uris.map { uri -> { removeInfo, shrink -> files.copy(uri, removeInfo, shrink) } }, startOver = false)
     }
 
     /** A new empty file for the camera app to write a photo taken in the input into; see [openPhoto]. */
@@ -65,7 +66,7 @@ internal class PictureInput(
             return
         }
         AppLog.d("Upload", "A photo was taken")
-        openCopied(listOf { removeInfo -> files.copyPhoto(photo, removeInfo) }, startOver = false) { files.discardPhoto(photo) }
+        openCopied(listOf { removeInfo, shrink -> files.copyPhoto(photo, removeInfo, shrink) }, startOver = false) { files.discardPhoto(photo) }
     }
 
     /**
@@ -83,17 +84,18 @@ internal class PictureInput(
 
     /**
      * Copies what fits into the message, one after another; each of [copies] gets whether to remove
-     * the picture info, and [leftOut] runs when some do not fit. What could not be copied is named
+     * the picture info and whether to shrink a picture that is too large, and [leftOut] runs when some do not fit. What could not be copied is named
      * once, and the rest opens anyway.
      */
-    private fun openCopied(copies: List<suspend (Boolean) -> Picture>, startOver: Boolean, leftOut: () -> Unit = {}) {
+    private fun openCopied(copies: List<suspend (removeInfo: Boolean, shrink: Boolean) -> Picture>, startOver: Boolean, leftOut: () -> Unit = {}) {
         scope.launch {
             val session = if (startOver) null else openSession()
             val fits = if (session != null) room() else PictureSender.MAX_PICTURES
             val removeInfo = removeInfo()
+            val shrink = shrink()
             var failure: Throwable? = null
             val copied = copies.take(fits).mapNotNull { copy ->
-                runCatchingCancellable { copy(removeInfo) }
+                runCatchingCancellable { copy(removeInfo, shrink) }
                     .onFailure {
                         AppLog.w("Upload", "A picture could not be copied in", it)
                         failure = failure ?: it

@@ -70,6 +70,7 @@ internal object StoredSettings {
         imageHosts = hosts(p[IMAGE_HOSTS]),
         uploader = p[UPLOADER]?.let(PresetUploader::currentId) ?: PresetUploader.Nuuls.id,
         removePictureInfo = p[REMOVE_PICTURE_INFO] ?: true,
+        shrinkPictures = p[SHRINK_PICTURES] ?: false,
         recentUploadsKept = p[RECENT_UPLOADS_KEPT]?.takeIf { it in UploadHistory.KEEP_OPTIONS } ?: UploadHistory.DEFAULT_KEEP,
         showGifs = p[SHOW_GIFS] ?: true,
         postSites = postSites(p[POST_SITES]),
@@ -156,6 +157,7 @@ internal object StoredSettings {
         p[IMAGE_HOSTS] = s.imageHosts.joinToString(",")
         p[UPLOADER] = s.uploader
         p[REMOVE_PICTURE_INFO] = s.removePictureInfo
+        p[SHRINK_PICTURES] = s.shrinkPictures
         p[RECENT_UPLOADS_KEPT] = s.recentUploadsKept
         p[SHOW_GIFS] = s.showGifs
         p[POST_SITES] = s.postSites.joinToString(",") { it.name }
@@ -317,6 +319,7 @@ internal object StoredSettings {
     val IMAGE_HOSTS = stringPreferencesKey("image_hosts")
     val UPLOADER = stringPreferencesKey("uploader")
     val REMOVE_PICTURE_INFO = booleanPreferencesKey("remove_picture_info")
+    val SHRINK_PICTURES = booleanPreferencesKey("shrink_pictures")
     val RECENT_UPLOADS_KEPT = intPreferencesKey("recent_uploads_kept")
     val CAROUSEL_CHANNELS = booleanPreferencesKey("carousel_channels")
     val CHANNEL_ORDER = stringPreferencesKey("channel_order")

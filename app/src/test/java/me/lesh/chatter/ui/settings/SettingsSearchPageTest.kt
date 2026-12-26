@@ -162,6 +162,8 @@ class SettingsSearchPageTest {
         assertEquals(SearchPlace(SettingsPage.Storage, R.string.settings_group_mobile_data), mobileData.place)
         val exif = SEARCH_INDEX.single { it.title == R.string.settings_remove_picture_info }
         assertEquals(SearchPlace(SettingsPage.Media, R.string.settings_group_send_pictures), exif.place)
+        val shrink = SEARCH_INDEX.single { it.title == R.string.settings_shrink_pictures }
+        assertEquals(exif.place, shrink.place)
     }
 
     @Test
