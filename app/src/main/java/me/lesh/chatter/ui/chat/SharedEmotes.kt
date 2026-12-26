@@ -266,6 +266,9 @@ object SharedEmotes {
         return load.await()
     }
 
+    /** Those on screen stay with their messages, and a load going on is kept when it is done. */
+    fun clear() = stores.values.forEach { it.recent.evictAll() }
+
     private suspend fun decode(context: Context, loader: ImageLoader, url: String): Drawable? {
         val request = ImageRequest.Builder(context)
             .data(url)

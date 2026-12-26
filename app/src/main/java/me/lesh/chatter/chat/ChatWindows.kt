@@ -1,7 +1,9 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -19,6 +21,15 @@ class ChatWindows {
     private val _anyVisible = MutableStateFlow(false)
     /** Whether any window of the app is in front. */
     val anyVisible: StateFlow<Boolean> = _anyVisible
+
+    /** Runs [action] once each time no window has been in front for [forMs]; one coming back sooner calls it off. */
+    suspend fun onceHiddenFor(forMs: Long, action: suspend () -> Unit) {
+        anyVisible.collectLatest { visible ->
+            if (visible) return@collectLatest
+            delay(forMs)
+            action()
+        }
+    }
 
     /**
      * Whether a bubble is in front. Unlike [anyVisible] it ignores the app's own window, which may
