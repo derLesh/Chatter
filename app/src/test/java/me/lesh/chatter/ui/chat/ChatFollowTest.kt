@@ -74,4 +74,30 @@ class ChatFollowTest {
         assertEquals(0, new.count(emptyList()))
         assertEquals(1, new.count(at(200)))
     }
+
+    @Test
+    fun onlyMessagesBelowTheOneShownHaveArrived() {
+        follow.followFrom("200")
+        assertEquals(0, follow.arrivedIn(at(100, 200)))
+        assertEquals(2, follow.arrivedIn(at(100, 200, 300, 400)))
+        assertEquals("filled in above", 0, follow.arrivedIn(at(100, 150, 200)))
+        assertEquals("the one shown is gone", 2, follow.arrivedIn(at(300, 400)))
+    }
+
+    @Test
+    fun aFewMessagesASecondAreCalm() {
+        val pace = ArrivalPace()
+        for (now in 0L..3_000L step 200) assertTrue("at $now", pace.isCalmAfter(arrived = 1, now = now))
+        assertTrue("several at once", pace.isCalmAfter(arrived = 3, now = 3_300))
+    }
+
+    @Test
+    fun aRushIsNotCalmUntilItIsOver() {
+        val pace = ArrivalPace()
+        assertFalse(pace.isCalmAfter(arrived = 500, now = 0))
+        assertFalse(pace.isCalmAfter(arrived = 1, now = 900))
+        assertTrue(pace.isCalmAfter(arrived = 1, now = 1_000))
+        val calm = (0L..2_000L step 100).map { pace.isCalmAfter(arrived = 5, now = 10_000 + it) }
+        assertFalse("50 a second", calm.drop(3).any { it })
+    }
 }

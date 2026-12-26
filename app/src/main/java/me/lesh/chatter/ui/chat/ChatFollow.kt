@@ -22,6 +22,9 @@ internal class ChatFollow {
         newestShown = key
     }
 
+    /** How many of [items] are newer than the message the list was last put at. */
+    fun arrivedIn(items: List<ChatItem>): Int = items.lastIndex - items.indexOfLast { it.listKey == newestShown }
+
     /** The user goes to an older message. */
     fun leave() {
         following = false
@@ -50,5 +53,25 @@ internal class NewSinceLeft(items: List<ChatItem>) {
         val new = items.lastIndex - items.indexOfLast { it.timestamp <= countedUntil }
         countedUntil = maxOf(countedUntil, items.lastOrNull()?.timestamp ?: countedUntil)
         return new
+    }
+}
+
+/**
+ * Whether messages come slowly enough for their rows to move into place. In a faster chat the rows
+ * would still be on their way when the next ones come, and be drawn over them.
+ */
+internal class ArrivalPace {
+    /** When each message of the last second came, up to one more than is calm. */
+    private val lastSecond = ArrayDeque<Long>()
+
+    /** Whether the chat is still calm once [arrived] more messages came at [now], in milliseconds. */
+    fun isCalmAfter(arrived: Int, now: Long): Boolean {
+        while (lastSecond.isNotEmpty() && now - lastSecond.first() >= 1_000) lastSecond.removeFirst()
+        repeat(arrived.coerceAtMost(CALM_PER_SECOND + 1)) { lastSecond.addLast(now) }
+        return lastSecond.size <= CALM_PER_SECOND
+    }
+
+    private companion object {
+        const val CALM_PER_SECOND = 10
     }
 }
