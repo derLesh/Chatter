@@ -601,35 +601,28 @@ class MessageBuffersTest {
     }
 
     @Test
-    fun aChatOpenedOrGivenItsFirstHistoryShowsAtOnce() = runTest(dispatcher) {
-        buffers.open("a")
-        buffers.open("b")
-        buffers.add(message("a", "1"))
-        advanceUntilIdle()
-        val watchers = listOf("a", "b").map { channel -> launch { buffers.messages(channel).collect {} } }
+    fun theFirstHistoryOfTheOpenChatShowsAtOnceAndLaterOnesWait() = watching("a") { shown ->
+        buffers.merge("a", listOf(message("a", "1"), message("a", "2")))
         runCurrent()
-        assertEquals(listOf("1"), buffers.messages("a").value.map { it.id })
-
+        assertEquals(listOf("1", "2"), shown("a").map { it.id })
         advanceUntilIdle()
-        buffers.merge("b", listOf(message("b", "2"), message("b", "3")))
+        buffers.merge("a", listOf(message("a", "3")))
         runCurrent()
-        assertEquals(listOf("2", "3"), buffers.messages("b").value.map { it.id })
-
-        buffers.merge("b", listOf(message("b", "4")))
-        runCurrent()
-        assertEquals(2, buffers.messages("b").value.size)
+        assertEquals(listOf("1", "2"), shown("a").map { it.id })
         advanceUntilIdle()
-        assertEquals(3, buffers.messages("b").value.size)
-        watchers.forEach { it.cancel() }
+        assertEquals(listOf("1", "2", "3"), shown("a").map { it.id })
     }
 
     @Test
-    fun quicklyOpenedChatsPublishOneListEach() = runTest(dispatcher) {
-        val channels = (1..10).map { "c$it" }
-        channels.forEach { buffers.open(it); buffers.add(message(it, "1")) }
-        val lists = channels.map { publicationsOf(it) }
+    fun aChatOpenedAgainWaitsSoItsListDoesNotChangeEarlyInASwipe() = runTest(dispatcher) {
+        buffers.open("a")
+        buffers.add(message("a", "1"))
+        val watcher = launch { buffers.messages("a").collect {} }
+        runCurrent()
+        assertEquals(emptyList<ChatItem>(), buffers.messages("a").value)
         advanceUntilIdle()
-        assertEquals(List(10) { 1 }, lists.map { it.size })
+        assertEquals(listOf("1"), buffers.messages("a").value.map { it.id })
+        watcher.cancel()
     }
 
     @Test

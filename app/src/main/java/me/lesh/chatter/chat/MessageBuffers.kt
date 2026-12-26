@@ -92,8 +92,9 @@ class MessageBuffers(
     /** The list a channel, or a combined chat by its key, is drawn from. */
     fun messages(channel: String): StateFlow<List<ChatItem>> = flows.computeIfAbsent(channel) { ch ->
         MutableStateFlow<List<ChatItem>>(emptyList()).also { flow ->
-            // When the UI starts collecting again, push the current buffer right away.
-            watchers[ch] = scope.launch(worker) { flow.subscriptionCount.filter { it > 0 }.collect { markDirty(ch); publishAtOnce(ch) } }
+            // When the UI starts collecting again, push the current buffer. Not at once: a tab opened
+            // by a swipe would draw its old and its new list while it is still moving.
+            watchers[ch] = scope.launch(worker) { flow.subscriptionCount.filter { it > 0 }.collect { markDirty(ch) } }
         }
     }
 
@@ -709,8 +710,9 @@ class MessageBuffers(
 
     /**
      * Shows [page] without the wait of [markDirty], for what the user is waiting for: their own
-     * message, a chat they open, its first history. Once per [PUBLISH_INTERVAL_MS], so a burst stays
-     * bundled. It runs after the worker's current task, so that task's other changes go out with it.
+     * message and the first history of the open chat. Once per [PUBLISH_INTERVAL_MS], so a burst
+     * stays bundled. It runs after the worker's current task, so that task's other changes go out
+     * with it.
      */
     private fun publishAtOnce(page: String) {
         if (flows[page].isWatched() && publishedAtOnce.add(page)) {

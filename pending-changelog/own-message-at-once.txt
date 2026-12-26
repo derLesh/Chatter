@@ -1,1 +1,1 @@
-patch: Show your own message, a chat you open and its first messages without a short wait
+patch: Show your own message and the first messages of the open chat without a short wait
