@@ -37,10 +37,12 @@
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Chatter">
 
+        <!-- relinquishTaskIdentity: the open app moves over to the alias of a new icon, see AppIcon.kt. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:relinquishTaskIdentity="true"
             android:windowSoftInputMode="adjustResize">
             <!-- The login the Chatter website hands over, chatter://login?token=…; see LinkedToken.kt. -->
             <intent-filter>

@@ -46,10 +46,15 @@ class AppIconSwitcherTest {
 
     private fun TestScope.settings(store: DataStore<Preferences> = stored) = SettingsRepository(store, backgroundScope)
 
-    private fun TestScope.switcher(launcher: LauncherIcon, settings: SettingsRepository = settings()) = AppIconSwitcher(
+    private fun TestScope.switcher(
+        launcher: LauncherIcon,
+        settings: SettingsRepository = settings(),
+        awaitWindow: suspend () -> Unit = {},
+    ) = AppIconSwitcher(
         launcher,
         settings,
         backgroundScope,
+        awaitWindow,
         today = { LocalDate.of(2026, 12, 24) },
         io = UnconfinedTestDispatcher(testScheduler),
     )
@@ -83,6 +88,20 @@ class AppIconSwitcherTest {
         slow.read.complete(Unit)
         runCurrent()
         assertEquals(emptyList<AppIcon>(), launcher.set)
+    }
+
+    @Test
+    fun aSeasonWaitsForTheWindowOfAnAppBeingOpened() = runTest {
+        val launcher = FakeLauncher(AppIcon.Teal)
+        val window = CompletableDeferred<Unit>()
+        val switcher = switcher(launcher, awaitWindow = window::await)
+        switcher.start()
+        runCurrent()
+        assertEquals(emptyList<AppIcon>(), launcher.set)
+        assertEquals("the icon shows before that", AppIcon.Teal, switcher.current.value)
+        window.complete(Unit)
+        runCurrent()
+        assertEquals(AppIcon.Christmas, switcher.current.value)
     }
 
     @Test

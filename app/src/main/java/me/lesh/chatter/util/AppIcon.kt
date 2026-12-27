@@ -2,6 +2,7 @@ package me.lesh.chatter.util
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
@@ -44,7 +45,8 @@ enum class AppIcon(
     Christmas(".LauncherChristmas", R.string.app_icon_christmas, R.drawable.ic_launcher_background_christmas, AppIconGroup.Seasons, season = IconSeason.Christmas),
     NewYear(".LauncherNewYear", R.string.app_icon_new_year, R.drawable.ic_launcher_background_newyear, AppIconGroup.Seasons, season = IconSeason.NewYear),
     Nightly(".LauncherNightly", R.string.app_icon_nightly, R.drawable.ic_launcher_background_night, AppIconGroup.Build),
-    DevBuild(".LauncherDevBuild", R.string.app_icon_dev_build, R.drawable.ic_launcher_background_blueprint, AppIconGroup.Build);
+    DevBuild(".LauncherDevBuild", R.string.app_icon_dev_build, R.drawable.ic_launcher_background_blueprint, AppIconGroup.Build),
+    ;
 
     /** Whether the picker lists it: the build icons only in their own build. */
     val listed: Boolean
@@ -69,6 +71,18 @@ enum class AppIcon(
             else -> false
         }
 
+    /**
+     * Moves the open app over to this alias, or Android would close it with the old one. Being
+     * `singleTask`, it only gets the intent; `relinquishTaskIdentity` in the manifest lets the
+     * intent rename the task.
+     */
+    private fun takeOverTask(context: Context) = context.startActivity(
+        Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(component(context))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
     companion object {
         /** `namespace` in build.gradle.kts. */
         private const val LAUNCHER_NAMESPACE = "me.lesh.chatter"
@@ -86,10 +100,11 @@ enum class AppIcon(
             return entries.firstOrNull { it.isEnabled(pm, context) } ?: default
         }
 
-        fun set(context: Context, icon: AppIcon) {
+        fun set(context: Context, icon: AppIcon, appVisible: Boolean) {
             val pm = context.packageManager
             // Enable the new one first, so there is always a launcher entry.
             pm.setComponentEnabledSetting(icon.component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+            if (appVisible) icon.takeOverTask(context)
             entries.filter { it != icon && it.isEnabled(pm, context) }.forEach {
                 pm.setComponentEnabledSetting(it.component(context), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
             }

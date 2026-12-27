@@ -41,9 +41,10 @@ interface LauncherIcon {
     fun set(icon: AppIcon)
 
     companion object {
-        fun of(context: Context) = object : LauncherIcon {
+        /** [appVisible] is whether the app's own window is in front, which then stays open. */
+        fun of(context: Context, appVisible: () -> Boolean) = object : LauncherIcon {
             override fun current() = AppIcon.current(context)
-            override fun set(icon: AppIcon) = AppIcon.set(context, icon)
+            override fun set(icon: AppIcon) = AppIcon.set(context, icon, appVisible())
         }
     }
 }
@@ -56,6 +57,8 @@ class AppIconSwitcher(
     private val launcher: LauncherIcon,
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
+    /** Returns once the window of an app being opened is there, or none is to be expected. */
+    private val awaitWindow: suspend () -> Unit,
     /** Injected for tests. */
     private val today: () -> LocalDate = LocalDate::now,
     /** Injected for tests. */
@@ -71,6 +74,8 @@ class AppIconSwitcher(
     fun start() {
         scope.launch(io) {
             changing.withLock { _current.value = launcher.current() }
+            // An icon changed before that would close the app that was just opened.
+            awaitWindow()
             var wasAuto: Boolean? = null
             settings.seasonalAppIcons.collectLatest { auto ->
                 if (wasAuto == true && !auto) giveSeasonWay()

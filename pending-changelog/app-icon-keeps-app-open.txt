@@ -1,0 +1,1 @@
+patch: Keep Chatter open when its icon changes
