@@ -1,0 +1,1 @@
+patch: Say before a logout that the whispers, mentions and scheduled messages of the account are deleted

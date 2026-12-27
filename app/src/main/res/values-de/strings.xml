@@ -1036,10 +1036,10 @@
     <string name="account_ended_text">Diese Anmeldung wurde beendet. Melde dich erneut an, um die Erwähnungen und Flüsternachrichten dieses Kontos zu sehen.</string>
     <string name="account_remove">Entfernen</string>
     <string name="account_remove_title">%1$s entfernen?</string>
-    <string name="account_remove_text">Das löscht die Erwähnungen, Flüsternachrichten und die 7TV-Anmeldung des Kontos von deinem Gerät.</string>
+    <string name="account_remove_text">Das löscht Erwähnungen, Flüsternachrichten, geplante Nachrichten und die 7TV-Anmeldung des Kontos von deinem Gerät.</string>
     <string name="account_logout_title">%1$s abmelden?</string>
-    <string name="account_logout_text">Entfernt dieses Konto aus Chatter und entzieht Chatter den Zugriff darauf bei Twitch. Du nutzt danach dein anderes Konto.</string>
-    <string name="account_logout_last_text">Entfernt dieses Konto aus Chatter und entzieht Chatter den Zugriff darauf bei Twitch. Melde dich erneut an, um Nachrichten zu senden.</string>
+    <string name="account_logout_text">Das löscht Erwähnungen, Flüsternachrichten, geplante Nachrichten und die 7TV-Anmeldung des Kontos von deinem Gerät und entzieht Chatter den Zugriff bei Twitch. Du nutzt danach dein anderes Konto.</string>
+    <string name="account_logout_last_text">Das löscht Erwähnungen, Flüsternachrichten, geplante Nachrichten und die 7TV-Anmeldung des Kontos von deinem Gerät und entzieht Chatter den Zugriff bei Twitch.</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_credits">Credits &amp; Lizenzen</string>
     <string name="settings_credits_summary">Dienste und Open-Source-Software</string>
@@ -1841,7 +1841,7 @@
     <string name="onboarding_highlights_title">Erwähnungen hervorheben</string>
     <string name="onboarding_highlights_text">Wähle eine Farbe für Nachrichten, die dich erwähnen. Füge Wörter hinzu, um weitere Nachrichten hervorzuheben.</string>
     <string name="onboarding_links_title">Mehr als ein Link</string>
-    <string name="onboarding_links_text">Zeige verlinkte Bilder, Posts von X und Bluesky oder YouTube-Videos als Vorschau im Chat. Chatter lädt die Vorschauen von den verlinkten Seiten.</string>
+    <string name="onboarding_links_text">Zeige verlinkte Bilder, Posts von X und Bluesky oder YouTube-Videos als Vorschau im Chat. Chatter lädt X-Posts über FxTwitter und alles andere von den verlinkten Seiten.</string>
     <string name="onboarding_post_preview">Chatter kann Posts von X und Bluesky, YouTube-Videos und Twitch-Clips direkt im Chat zeigen. Ein Tipp auf die Karte öffnet sie.</string>
     <string name="settings_developer">Entwickler</string>
     <string name="settings_developer_summary">Nur in Debug-Builds</string>

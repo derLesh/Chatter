@@ -4,13 +4,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 
 /** The user's [ChatRule]s, in the order they are applied. */
 class RuleRepository(private val store: DataStore<Preferences>, scope: CoroutineScope) {
@@ -59,6 +59,8 @@ class RuleRepository(private val store: DataStore<Preferences>, scope: Coroutine
 
         private val RULES = stringPreferencesKey("chat_rules")
 
-        private fun decode(raw: String?): List<ChatRule>? = decodeStored(raw, emptyList(), "rules")
+        private fun decode(raw: String?): List<ChatRule>? = decodeStored<List<ChatRule>>(raw, emptyList(), "rules")
+            // Rules stored up to 0.20.0 and in backups can have the # in front, which matched no channel.
+            ?.map { it.copy(channel = ChatRule.channelLogin(it.channel)) }
     }
 }

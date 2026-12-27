@@ -486,7 +486,7 @@ class MainViewModel(
         scope = viewModelScope,
         channels = c.channels,
         account = { c.auth.account },
-        notifiedLive = c.liveAlerts::wasNotified,
+        mayHaveNotifiedLive = c.liveAlerts::mayHaveNotified,
         open = { requestedChannel.value = it },
         endSearch = chatSearch::endFor,
         offerUndo = ::offerUndo,

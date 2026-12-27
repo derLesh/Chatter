@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.MemoryStore
+import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -28,6 +29,10 @@ class AuthRepositoryTest {
     /** Twitch's answer per token; null when it cannot be reached. Unknown tokens are refused. */
     private val validate = mutableMapOf<String, Int?>()
     private var refreshAnswer = 400
+    private val revoked = mutableListOf<String>()
+
+    /** While false, the keystore answers for nothing, as it can right after the phone started. */
+    private var keystoreAnswers = true
 
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
@@ -37,6 +42,11 @@ class AuthRepositoryTest {
                 val code = if (token in validate) validate[token] ?: throw IOException("offline") else 401
                 val name = token.substringBefore('-')
                 code to """{"login":"$name","user_id":"id-$name","client_id":"","scopes":[],"expires_in":0}"""
+            }
+            "/oauth2/revoke" -> {
+                val form = request.body as FormBody
+                revoked += (0 until form.size).first { form.name(it) == "token" }.let(form::value)
+                200 to ""
             }
             "/oauth2/token" -> refreshAnswer to """{"access_token":"lesh-renewed","expires_in":14400}"""
             "/helix/users" -> {
@@ -55,7 +65,13 @@ class AuthRepositoryTest {
         store,
         http,
         encrypt = { "enc:$it" },
-        decrypt = { if (it.startsWith("enc:")) Decrypted.Plain(it.removePrefix("enc:")) else Decrypted.Lost },
+        decrypt = {
+            when {
+                !keystoreAnswers -> Decrypted.Unavailable
+                it.startsWith("enc:") -> Decrypted.Plain(it.removePrefix("enc:"))
+                else -> Decrypted.Lost
+            }
+        },
         clearWebSession = {},
     ).also { auth -> auth.helix = HelixApi(http) { auth.freshToken() } }
 
@@ -228,6 +244,35 @@ class AuthRepositoryTest {
         store.edit { it[ACCOUNTS] = AccountStore.encode(listOf(StoredAccount("lesh", "id-lesh", "written with a lost key"))) }
         assertEquals(listOf("id-lesh"), restarted().ended.value.map { it.userId })
         assertEquals("stored, not found anew", listOf("id-lesh"), restarted().ended.value.map { it.userId })
+    }
+
+    /** Logged in to [token]'s account again while its stored login could not be read. */
+    private suspend fun loggedInOverUnreadable(token: String): AuthRepository {
+        keystoreAnswers = false
+        val auth = restarted()
+        assertEquals("set aside, not lost", listOf("id-lesh"), auth.knownUserIds.value)
+        validate[token] = 200
+        assertTrue(auth.addToken(token).isSuccess)
+        keystoreAnswers = true
+        return auth
+    }
+
+    @Test
+    fun anAccountLoggedOutAfterTheKeystoreFailedStaysLoggedOut() = runBlocking {
+        loggedIn("lesh-1")
+        loggedInOverUnreadable("lesh-2").logout()
+
+        assertEquals(AuthState.LoggedOut, restarted().state.value)
+        assertEquals(setOf("lesh-1", "lesh-2"), revoked.toSet())
+    }
+
+    @Test
+    fun theSameTokenPastedOverItsUnreadableEntryIsNotRevoked() = runBlocking {
+        loggedIn("lesh-1")
+        loggedInOverUnreadable("lesh-1")
+
+        assertEquals("id-lesh", restarted().account?.userId)
+        assertEquals(emptyList<String>(), revoked)
     }
 
     private companion object {

@@ -141,6 +141,9 @@ class ChannelRepository(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, LiveAlertChoices())
 
+    /** Read from the store, since [liveAlerts] can still be empty when a tap starts the app. */
+    suspend fun liveAlertTurnedOn(login: String): Boolean = login in split(store.data.first()[LIVE_ON])
+
     suspend fun setLiveAlert(login: String, enabled: Boolean) {
         store.edit { p ->
             val inList = login in split(p[CHANNELS])

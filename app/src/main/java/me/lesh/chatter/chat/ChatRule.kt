@@ -81,4 +81,10 @@ data class ChatRule(
 ) {
     /** Whether it says what to look for; without that it matches nothing. */
     val isComplete: Boolean get() = if (target == RuleTarget.Role) role != null else pattern.isNotBlank()
+
+    companion object {
+        /** The login in a typed or stored [ChatRule.channel]: people write it as #channel too. */
+        fun channelLogin(typed: String?): String? =
+            typed?.trim()?.removePrefix("#")?.removePrefix("@")?.lowercase()?.ifBlank { null }
+    }
 }

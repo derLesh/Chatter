@@ -1053,10 +1053,10 @@
     <string name="account_ended_text">This login has ended. Log in again to see its mentions and whispers.</string>
     <string name="account_remove">Remove</string>
     <string name="account_remove_title">Remove %1$s?</string>
-    <string name="account_remove_text">This deletes the account\'s mentions, whispers and 7TV login from your phone.</string>
+    <string name="account_remove_text">This deletes the account\'s mentions, whispers, scheduled messages and 7TV login from your phone.</string>
     <string name="account_logout_title">Log %1$s out?</string>
-    <string name="account_logout_text">Removes this account from Chatter and revokes Chatter\'s access to it on Twitch. You\'ll continue with your other account.</string>
-    <string name="account_logout_last_text">Removes this account from Chatter and revokes Chatter\'s access to it on Twitch. Log in again to send messages.</string>
+    <string name="account_logout_text">This deletes the account\'s mentions, whispers, scheduled messages and 7TV login from your phone and revokes Chatter\'s access on Twitch. You\'ll continue with your other account.</string>
+    <string name="account_logout_last_text">This deletes the account\'s mentions, whispers, scheduled messages and 7TV login from your phone and revokes Chatter\'s access on Twitch.</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_credits">Credits &amp; licenses</string>
     <string name="settings_credits_summary">Services and open source software</string>
@@ -1862,7 +1862,7 @@
     <string name="onboarding_highlights_title">Highlight mentions</string>
     <string name="onboarding_highlights_text">Choose a color for messages that mention you. Add words to highlight other messages too.</string>
     <string name="onboarding_links_title">More than a link</string>
-    <string name="onboarding_links_text">Preview linked images, X and Bluesky posts, or YouTube videos in chat. Chatter loads previews from the linked sites.</string>
+    <string name="onboarding_links_text">Preview linked images, X and Bluesky posts, or YouTube videos in chat. Chatter loads X posts through FxTwitter and everything else from the linked sites.</string>
     <string name="onboarding_post_preview">Chatter can show posts from X and Bluesky, YouTube videos and Twitch clips right in the chat. A tap on the card opens them.</string>
     <string name="settings_developer">Developer</string>
     <string name="settings_developer_summary">Only in debug builds</string>
