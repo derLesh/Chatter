@@ -46,7 +46,6 @@ internal class SettingsViewModel(
     val settings: StateFlow<Settings> = repository.settings
     val imageLoader: ImageLoader get() = images()
 
-    /** Smooth scrolling is on, but stuttered here. */
     val smoothScrollingPaused: StateFlow<Boolean> get() = glideWatch.paused
 
     /** Null until read, so a mark that is gone does not flash up. */
