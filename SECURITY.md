@@ -8,7 +8,7 @@ is read by everybody before it can be fixed.
 
 - **The app** — the latest release, from GitHub or Google Play, and the `master` branch. Anything
   that reads or leaks a login, sends messages or whispers as somebody else, runs code or opens
-  links nobody tapped, or reaches a service the [privacy policy](https://derlesh.github.io/Chatter/privacy-policy.html)
+  links nobody tapped, or reaches a service the [privacy policy](https://chatter.lesh.me/privacy)
   does not list.
 - **The workflows** in `.github/workflows` and the scripts they run: anything that lets somebody
   outside the repository change a release, reach a secret, or write to the supporter list for
