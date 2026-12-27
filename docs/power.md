@@ -16,6 +16,8 @@ Chatter 0.8.0 (177ba52), the `benchmarkRelease` build, reading as a guest.
   black saves nothing because Chatter's dark theme is already nearly black.
 - **The chat is not drawn 120 times a second.** The display switches between 10 and 120 Hz on its
   own, and Chatter hands it 30–55 frames a second with smooth scrolling on or off.
+- **Smooth scrolling was not really measured.** In that version new messages jumped with it on too,
+  and it was on by default. Measure it again before relying on these numbers.
 - **A night in the background** with a busy channel costs about **90 mW** more than the same phone
   without Chatter, 0.7 Wh over eight hours. Nearly all of it is Wi-Fi: the channel sends some 20
   packets a second, so the radio never gets to rest. The CPU rails do not move; the app's own CPU
