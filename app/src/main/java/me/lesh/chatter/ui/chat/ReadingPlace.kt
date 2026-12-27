@@ -68,8 +68,8 @@ internal fun HoldReadingPlace(
     val held = remember { HeldPlace(start) }
     val currentItems by rememberUpdatedState(items)
     val currentOnLeave by rememberUpdatedState(onLeave)
-    fun placeNow(items: List<ChatItem>) =
-        if (follow.following) null else listState.placeIn(items, newSinceLeft.since) ?: held.place
+    fun placeNow(rows: List<ChatItem>) =
+        if (follow.following) null else listState.placeIn(rows, newSinceLeft.since) ?: held.place
     DisposableEffect(Unit) {
         onDispose { currentOnLeave(placeNow(currentItems)) }
     }
