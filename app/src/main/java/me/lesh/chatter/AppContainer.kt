@@ -160,7 +160,6 @@ import me.lesh.chatter.util.LauncherIcon
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 
 // Settings, channels and saved messages move to a new phone under these names; see
@@ -478,12 +477,7 @@ class AppContainer(
         { auth.account?.userId },
         scope,
     )
-    val appIcons = AppIconSwitcher(
-        LauncherIcon.of(context) { chat.windows.appVisible },
-        settings,
-        scope,
-        awaitWindow = { withTimeoutOrNull(10.seconds) { chat.windows.anyVisible.first { it } } },
-    )
+    val appIcons = AppIconSwitcher(LauncherIcon.of(context), settings, chat.windows.appVisible, scope)
     private val shortcuts = ChannelShortcuts(
         context,
         channels.identities,
@@ -691,7 +685,7 @@ class AppContainer(
                         notifier.notifyNotListening(R.string.notif_not_listening_login)
                     }
                     // In the app LoginEndedSheet says it.
-                    !chat.windows.appVisible -> notifier.notifyLoginEnded(ended.name, active.name)
+                    !chat.windows.appVisible.value -> notifier.notifyLoginEnded(ended.name, active.name)
                 }
             }
         }

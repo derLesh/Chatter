@@ -285,13 +285,15 @@ class SettingsRepository(
 
     /**
      * The app icon picked by hand (an [me.lesh.chatter.util.AppIcon] name) and the season window
-     * whose icon was set by itself last. Not part of [Settings]: the launcher holds the icon itself,
-     * and a backup must not change it.
+     * whose icon was set by itself last. The pending one is chosen, but waits for the app to be left.
+     * Not part of [Settings]: the launcher holds the icon itself, and a backup must not change it.
      */
     suspend fun ownAppIcon(): String? = store.data.first()[OWN_APP_ICON]
     suspend fun setOwnAppIcon(name: String) = edit { it[OWN_APP_ICON] = name }
     suspend fun lastAutoAppIcon(): String? = store.data.first()[LAST_AUTO_APP_ICON]
     suspend fun setLastAutoAppIcon(window: String) = edit { it[LAST_AUTO_APP_ICON] = window }
+    suspend fun pendingAppIcon(): String? = store.data.first()[PENDING_APP_ICON]
+    suspend fun setPendingAppIcon(name: String?) = edit { if (name == null) it.remove(PENDING_APP_ICON) else it[PENDING_APP_ICON] = name }
 
     /** Writes every setting, for restoring a backup. */
     suspend fun replaceAll(s: Settings) = edit { writeAll(it, s) }
@@ -332,6 +334,7 @@ class SettingsRepository(
         private val AVAILABLE_UPDATE = stringPreferencesKey("available_update")
         private val OWN_APP_ICON = stringPreferencesKey("own_app_icon")
         private val LAST_AUTO_APP_ICON = stringPreferencesKey("last_auto_app_icon")
+        private val PENDING_APP_ICON = stringPreferencesKey("pending_app_icon")
         private val UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
         private const val MAX_RECENT = 40
     }

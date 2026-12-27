@@ -2,7 +2,6 @@ package me.lesh.chatter.util
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
@@ -17,7 +16,7 @@ enum class AppIconGroup(val title: Int) {
 
 /**
  * The launcher icon. Each icon is an activity-alias in the manifest and exactly one is enabled; the
- * package manager is the only place the choice is stored. [background] is the adaptive icon's
+ * package manager is the only place that knows which. [background] is the adaptive icon's
  * background, which the picker draws under the glyph; [blackGlyph] for the light ones.
  */
 enum class AppIcon(
@@ -71,17 +70,8 @@ enum class AppIcon(
             else -> false
         }
 
-    /**
-     * Moves the open app over to this alias, or Android would close it with the old one. Being
-     * `singleTask`, it only gets the intent; `relinquishTaskIdentity` in the manifest lets the
-     * intent rename the task.
-     */
-    private fun takeOverTask(context: Context) = context.startActivity(
-        Intent(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .setComponent(component(context))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
+    private fun enabledSetting(context: Context, state: Int) =
+        PackageManager.ComponentEnabledSetting(component(context), state, PackageManager.DONT_KILL_APP)
 
     companion object {
         /** `namespace` in build.gradle.kts. */
@@ -100,14 +90,22 @@ enum class AppIcon(
             return entries.firstOrNull { it.isEnabled(pm, context) } ?: default
         }
 
-        fun set(context: Context, icon: AppIcon, appVisible: Boolean) {
+        /**
+         * Android closes an app opened through an alias that gets disabled, about a second later.
+         * Hence only once the app was left, see [AppIconSwitcher].
+         */
+        fun set(context: Context, icon: AppIcon) {
             val pm = context.packageManager
-            // Enable the new one first, so there is always a launcher entry.
-            pm.setComponentEnabledSetting(icon.component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
-            if (appVisible) icon.takeOverTask(context)
-            entries.filter { it != icon && it.isEnabled(pm, context) }.forEach {
-                pm.setComponentEnabledSetting(it.component(context), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
-            }
+            val replaced = entries.filter { it != icon && it.isEnabled(pm, context) }
+            // In one call, so that the launcher never sees two entries or none.
+            pm.setComponentEnabledSettings(
+                replaced.map { it.enabledSetting(context, PackageManager.COMPONENT_ENABLED_STATE_DISABLED) } +
+                    icon.enabledSetting(context, PackageManager.COMPONENT_ENABLED_STATE_ENABLED),
+            )
         }
+
+        /** Whether [component] is the alias of an icon that is no longer the launcher's. */
+        fun isReplaced(context: Context, component: ComponentName?): Boolean =
+            entries.any { it.component(context) == component && !it.isEnabled(context.packageManager, context) }
     }
 }
