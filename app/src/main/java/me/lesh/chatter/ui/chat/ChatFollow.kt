@@ -18,7 +18,7 @@ internal class ChatFollow(private val held: () -> Boolean = { false }) {
     val following get() = !leftNewest && !held()
 
     /** The key of the message the list was last put at while following. */
-    private var newestShown: Any? = null
+    private var newestShown: String? = null
 
     /** The list was put at its newest message, [key], and stays with the newest from now on. */
     fun followFrom(key: String?) {
@@ -39,7 +39,7 @@ internal class ChatFollow(private val held: () -> Boolean = { false }) {
      */
     fun settledAt(index: Int, offset: Int, key: Any?) {
         leftNewest = offset != 0 || (index != 0 && (leftNewest || key == null || key != newestShown))
-        if (!leftNewest && key != null) newestShown = key
+        if (!leftNewest && key is String) newestShown = key
     }
 }
 
