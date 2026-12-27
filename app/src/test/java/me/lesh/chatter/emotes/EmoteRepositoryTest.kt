@@ -97,6 +97,12 @@ class EmoteRepositoryTest {
             FfzEmote(id = i.toLong(), name = name, urls = mapOf("2" to "https://cdn.frankerfacez.com/emote/$i/2"))
         }
 
+        /** Names listed as 7TV lists a deleted emote, without a picture. */
+        var deleted = emptySet<String>()
+
+        /** Names listed without anything about the emote. */
+        var unknown = emptySet<String>()
+
         /** "name" or "name@id", for an emote renamed away from its first name; a trailing "~" makes it zero-width. */
         private fun List<String>.toSevenTv() = map {
             val entry = it.removeSuffix("~")
@@ -106,7 +112,7 @@ class EmoteRepositoryTest {
                 id = id,
                 name = name,
                 flags = if (it.endsWith("~")) 1 else 0,
-                data = SevenTvEmoteData(host = SevenTvHost("//cdn.7tv.app/emote/$id")),
+                data = if (name in unknown) null else SevenTvEmoteData(host = SevenTvHost(if (name in deleted) "" else "//cdn.7tv.app/emote/$id")),
             )
         }
     }
@@ -669,6 +675,27 @@ class EmoteRepositoryTest {
     fun aListThatDoesNotFitTheStateOfItsSetIsLoadedAgain() = runTest {
         sets.emoteCount = 2
         startOnceWith("old")
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aSetThatStillListsADeletedEmoteIsKeptToo() = runTest {
+        providers.deleted = setOf("gone")
+        sets.emoteCount = 2
+        startOnceWith("peepoHappy", "gone")
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertNull(next.lookup(channel, "gone"))
+        assertTrue(next.lookup(channel, "peepoHappy") != null)
+    }
+
+    @Test
+    fun aListWithAnEmoteItTellsNothingAboutIsLoadedAgain() = runTest {
+        providers.unknown = setOf("later")
+        sets.emoteCount = 2
+        startOnceWith("peepoHappy", "later")
         restarted().loadChannel(channel, userId = null)
         assertEquals(1, providers.sevenTvChannelCalls)
     }

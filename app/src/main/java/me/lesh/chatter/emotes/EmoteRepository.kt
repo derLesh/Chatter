@@ -778,8 +778,9 @@ class EmoteRepository(
             val listed = user?.emoteSet?.emotes.orEmpty()
             val emotes = listed.mapNotNull { it.toEmote(true) }
             val stateOfLoaded = state?.takeIf { it.setId == set }
-            // An answer with gaps, or from before a change, is not relied on for the next starts.
-            val whole = emotes.isNotEmpty() && emotes.size == listed.size && emotes.size == stateOfLoaded?.emoteCount
+            // An answer with gaps, or from before a change, is not relied on for the next starts. An emote
+            // deleted from 7TV is no gap: it can stay listed and counted for years, without a picture.
+            val whole = emotes.isNotEmpty() && listed.all { it.data != null } && listed.size == stateOfLoaded?.emoteCount
             val kept = if (whole && stateOfLoaded != null && userId != null && settled(stateOfLoaded, loadedAt)) KeptSevenTv(stateOfLoaded, userId, loadedAt) else null
             onSevenTvIds(SevenTvIds(set, userId, stateOfLoaded, kept))
             emotes
