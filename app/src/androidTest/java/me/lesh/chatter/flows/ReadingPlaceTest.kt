@@ -24,6 +24,7 @@ import androidx.test.uiautomator.Until
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -34,6 +35,7 @@ import me.lesh.chatter.ui.chat.CHAT_LIST_TAG
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_MESSAGE
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -107,10 +109,10 @@ class ReadingPlaceTest {
     fun turningThePhoneKeepsThePlace() = first.assertPlaceKept { turnThePhoneAndBack() }
 
     @Test
-    fun manyMessagesAtOnceKeepThePlace() = first.assertPlaceKept { first.arrive(MANY) }
+    fun manyMessagesAtOnceKeepThePlace() = first.assertPlaceKept { onlyArrive(MANY) }
 
     @Test
-    fun manyMessagesWhileAwayKeepThePlace() = first.assertPlaceKept { leaveTheAppWhile { first.arrive(MANY) } }
+    fun manyMessagesWhileAwayKeepThePlace() = first.assertPlaceKept { leaveTheAppWhile { onlyArrive(MANY) } }
 
     @Test
     fun everyTabKeepsItsOwnPlace() = first.assertPlaceKept {
@@ -184,15 +186,24 @@ class ReadingPlaceTest {
     @Test
     fun theButtonCountsOnAndLeadsBack() {
         first.scrollUp()
+        onlyArrive(0)
         val left = countOnTheButton()
         swipeToNextTab()
         first.arrive(MANY)
         swipeToPreviousTab()
-        val after = countOnTheButton()
-        assertTrue("$left new messages, and $after after $MANY more", after in left + MANY..left + MANY + MOST_MEANWHILE)
+        assertEquals(left + MANY, countOnTheButton())
         val button = textsOnScreen().first { (text, _) -> newMessages.matches(text) }.second
         device.click(button.center.x.toInt(), button.center.y.toInt())
         first.assertFollowing()
+    }
+
+    /**
+     * [count] messages in the first chat and no others from now on: on a slow emulator the steady ones
+     * would push the place out of what a chat keeps.
+     */
+    private fun onlyArrive(count: Int) {
+        writing.coroutineContext.cancelChildren()
+        first.arrive(count)
     }
 
     /** The button's text on a phone set to English. */
@@ -228,7 +239,7 @@ class ReadingPlaceTest {
         fun scrollUp() {
             val x = device.displayWidth / 2
             repeat(3) { device.swipe(x, device.displayHeight * 3 / 10, x, device.displayHeight * 7 / 10, 12) }
-            SystemClock.sleep(SETTLED_MS)
+            assertTrue("Never stood still", waitFor { rows().also { SystemClock.sleep(STILL_MS) } == rows() })
             assertNull("Did not scroll up", newestOnScreen())
         }
 
@@ -365,9 +376,8 @@ class ReadingPlaceTest {
         /** Unless told otherwise, a chat keeps 500 messages. */
         const val MORE_THAN_KEPT = 600
 
-        /** What may arrive on top while the tabs change, on a slow emulator. */
-        const val MOST_MEANWHILE = 150
         const val SETTLED_MS = 1_500L
+        const val STILL_MS = 300L
         const val TIMEOUT_MS = 10_000L
         const val CLOSED_MS = 12_000L
     }
