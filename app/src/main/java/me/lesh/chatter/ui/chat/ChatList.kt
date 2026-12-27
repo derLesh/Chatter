@@ -1,13 +1,11 @@
 package me.lesh.chatter.ui.chat
 
 import android.os.SystemClock
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -107,6 +105,8 @@ const val CHAT_LIST_TAG = "chat"
  * the newest message on screen, and [onMentionsSeen], which receives the visible mentions by id.
  * [onCatchUp] offers a summary of a long stretch of new messages and receives them, oldest first.
  *
+ * [glideWatch] is told how well the chat glides with [smoothScrolling]; pausing it is up to the caller.
+ *
  * [status] shows a pill above the input while the connection comes back or the history loads;
  * between those it names the outside services in [unreachable].
  *
@@ -126,6 +126,7 @@ fun ChatList(
     onGesture: (ChatItem, MessageGesture) -> Unit,
     modifier: Modifier = Modifier,
     smoothScrolling: Boolean = false,
+    glideWatch: GlideWatch? = null,
     onEmoteClick: ((EmoteTap) -> Unit)? = null,
     onBadgeHold: ((Badge) -> Unit)? = null,
     channels: Map<String, ChannelMark>? = null,
@@ -207,21 +208,19 @@ fun ChatList(
             .distinctUntilChanged()
             .collect { currentOnMentionsSeen?.invoke(it) }
     }
-    // Always a jump to the newest message, never animated. A new message at index 0 pushes the
-    // anchor up a row; animating the viewport while the rows animate into place gives two motions
-    // of the same distance at different speeds, which jolts. With smooth scrolling on, the rows do
-    // the moving (see animateItem below). Not while the user scrolls, which it would cut short.
-    if (smoothScrolling) {
+    // Always a jump to the newest message; with smooth scrolling on, [ChatGlide] draws the way there.
+    // Not while the user scrolls, which it would cut short.
+    val window = LocalActivity.current?.window
+    val glide = if (!smoothScrolling) null else remember(glideWatch, window) {
+        ChatGlide(listState, scope, if (window != null && glideWatch != null) GlideFrames(window, glideWatch) else null)
+    }
+    if (glide != null) {
         val pace = remember { ArrivalPace() }
-        // Before the new rows are laid out: afterwards the anchor has moved up with its message, and
-        // Compose takes going back to index 0 for a scroll and drops the rows' animations.
+        // Before the new rows are laid out, so that no frame shows them anywhere else.
         DisposableEffect(items) {
             if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress) {
-                if (pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) {
-                    listState.requestScrollToItem(0)
-                } else {
-                    scope.launch { listState.scrollToItem(0) }
-                }
+                if (pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) glide.startFrom(follow.newestShown)
+                listState.requestScrollToItem(0)
                 follow.followFrom(items.last().listKey)
             }
             onDispose {}
@@ -283,7 +282,7 @@ fun ChatList(
             contentPadding = contentPadding,
             // UI Automator only sees a Compose test tag when exposed as a resource id; the baseline
             // profile and the macrobenchmark use it to find the list.
-            modifier = Modifier
+            modifier = (glide?.modifier ?: Modifier)
                 .fillMaxSize()
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_LIST_TAG),
@@ -296,14 +295,8 @@ fun ChatList(
                 contentType = { items[count - 1 - it].kind },
             ) { index ->
                 val item = items[count - 1 - index]
-                val rowModifier = (
-                    if (smoothScrolling) {
-                        Modifier.animateItem(fadeInSpec = ROW_FADE_IN, placementSpec = ROW_PLACEMENT, fadeOutSpec = null)
-                    } else Modifier
-                    ).then(
-                    // Behind the row, whose own background is see-through, so the text stays readable.
-                    if (item.id == flashing) Modifier.drawBehind { drawRect(flashColor, alpha = flash.value) } else Modifier,
-                )
+                // Behind the row, whose own background is see-through, so the text stays readable.
+                val rowModifier = if (item.id == flashing) Modifier.drawBehind { drawRect(flashColor, alpha = flash.value) } else Modifier
                 // Where it was written; for a partner's message not the channel it arrived in. A
                 // whisper was written in none.
                 val mark = if (item.whisper != null) null else item.sourceRoomId?.let(partners::get) ?: channels?.get(item.channel)
@@ -419,19 +412,6 @@ private const val FLASH_IN_MS = 150
 private const val FLASH_OUT_MS = 1_200
 /** The highlight color at this alpha, stronger than a mention's own background. */
 private const val FLASH_ALPHA = 0.5f
-
-/**
- * Shared by every row instead of built per row and frame. It starts late because the row above is
- * still leaving the new one's place, and ends with [ROW_PLACEMENT].
- */
-private val ROW_FADE_IN = tween<Float>(durationMillis = 60, delayMillis = 60)
-
-/** Done in 120 ms and without overshoot: a soft spring never settles while a busy chat pushes rows up. */
-private val ROW_PLACEMENT = spring(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = 3_000f,
-    visibilityThreshold = IntOffset.VisibilityThreshold,
-)
 
 /** The line above the first message that arrived while the user was away. */
 @Composable

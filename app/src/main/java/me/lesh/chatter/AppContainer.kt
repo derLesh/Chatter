@@ -143,6 +143,7 @@ import me.lesh.chatter.storage.AllKeptLists
 import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
 import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.ui.chat.GlideWatch
 import me.lesh.chatter.ui.chat.KeyboardHeight
 import me.lesh.chatter.ui.chat.PaintImages
 import me.lesh.chatter.ui.chat.SharedEmotes
@@ -543,6 +544,9 @@ class AppContainer(
     private val _powerSaveMode = MutableStateFlow(false)
     /** True while Android's battery saver is on. */
     val powerSaveMode: StateFlow<Boolean> = _powerSaveMode
+
+    /** One for all chats, as they all draw on the same phone. */
+    val glideWatch = GlideWatch()
 
     fun start() {
         // After the log file is read, which its worker does first: a hang keeps the log before it.

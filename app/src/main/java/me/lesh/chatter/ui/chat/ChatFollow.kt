@@ -14,7 +14,8 @@ internal class ChatFollow {
         private set
 
     /** The key of the message the list was last put at while following. */
-    private var newestShown: String? = null
+    var newestShown: String? = null
+        private set
 
     /** The list was put at its newest message, [key], and stays with the newest from now on. */
     fun followFrom(key: String?) {
@@ -57,8 +58,8 @@ internal class NewSinceLeft(items: List<ChatItem>) {
 }
 
 /**
- * Whether messages come slowly enough for their rows to move into place. In a faster chat the rows
- * would still be on their way when the next ones come, and be drawn over them.
+ * Whether messages come slowly enough for the chat to glide. In a faster one nobody can follow it,
+ * and it would never come to rest.
  */
 internal class ArrivalPace {
     /** When each message of the last second came, up to one more than is calm. */

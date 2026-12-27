@@ -3,6 +3,7 @@ package me.lesh.chatter.ui.chat
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -69,6 +70,14 @@ class SmoothScrollingTest {
         assertEquals("Moved: $drawn", emptyList<Float>(), between(drawn))
     }
 
+    @Test
+    fun aFingerStopsTheRowsUntilItLifts() = inChat(smooth = true) { chat ->
+        assumeTrue("Animations are off on this phone", ValueAnimator.areAnimatorsEnabled())
+        val drawn = chat.drawnWhile(touchOnTheWay = true) { arrive(1) }
+        assertTrue("Did not stop: $drawn", between(drawn).isNotEmpty() && between(drawn).last() == chat.underFinger)
+        assertEquals("Moved back: $drawn", drawn.sortedDescending(), drawn)
+    }
+
     private fun arrive(count: Int) {
         val next = messages.value.size
         messages.value += List(count) { message(next + it) }
@@ -111,11 +120,25 @@ class SmoothScrollingTest {
     }
 
     private inner class Chat(private val content: View) {
+        /** Where the row was after the finger had rested on it for a while. */
+        var underFinger: Float? = null
+
         /** The top of the row that is the newest now, in every frame drawn during and after [change]. */
-        fun drawnWhile(change: () -> Unit): List<Float> {
+        fun drawnWhile(touchOnTheWay: Boolean = false, change: () -> Unit): List<Float> {
             val row = messages.value.last().text
             val drawn = mutableListOf<Float>()
-            val onDraw = ViewTreeObserver.OnDrawListener { topOf(row)?.let(drawn::add) }
+            var touched = !touchOnTheWay
+            val onDraw = ViewTreeObserver.OnDrawListener {
+                topOf(row)?.let(drawn::add)
+                if (!touched && between(drawn + 0f).isNotEmpty()) {
+                    touched = true
+                    content.post { touch(MotionEvent.ACTION_DOWN) }
+                    content.postDelayed({
+                        underFinger = topOf(row)
+                        touch(MotionEvent.ACTION_CANCEL)
+                    }, RESTED_MS)
+                }
+            }
             instrumentation.runOnMainSync {
                 topOf(row)?.let(drawn::add)
                 content.viewTreeObserver.addOnDrawListener(onDraw)
@@ -124,6 +147,13 @@ class SmoothScrollingTest {
             SystemClock.sleep(SETTLED_MS)
             instrumentation.runOnMainSync { content.viewTreeObserver.removeOnDrawListener(onDraw) }
             return drawn
+        }
+
+        private fun touch(action: Int) {
+            val now = SystemClock.uptimeMillis()
+            val event = MotionEvent.obtain(now, now, action, content.width / 2f, content.height / 2f, 0)
+            content.dispatchTouchEvent(event)
+            event.recycle()
         }
 
         private fun topOf(text: String): Float? = content.composeRoot()?.semanticsOwner
@@ -155,6 +185,7 @@ class SmoothScrollingTest {
     private companion object {
         const val FILLED = 60
         const val SETTLED_MS = 1_500L
+        const val RESTED_MS = 300L
         const val CLOSED_MS = 12_000L
     }
 }
