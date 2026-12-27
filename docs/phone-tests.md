@@ -45,6 +45,16 @@ the `microbenchmark` build with the benchmark, so both commands name their packa
 written, sent and restored is tested on the JVM instead, through `Composer` and a sender the test
 controls (`ComposerFlowTest`); a new composer flow goes there.
 
+## Touches in a moving chat
+
+`MovingChatTouchTest` puts fingers on a chat while messages arrive: a hold, a tap and a tap on a
+link reach the message under the finger, and the chat follows again once the finger lifts. Run it
+after a change to how `ChatList` follows new messages or takes touches, and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
+```
+
 ## Edited and shrunk pictures
 
 `PictureRendererTest` reads back the files the editor writes for an upload: that what was pixelated

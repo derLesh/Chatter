@@ -34,6 +34,24 @@ class ChatFollowTest {
     }
 
     @Test
+    fun aSecondFlingAtTheBottomKeepsFollowing() {
+        follow.leave()
+        follow.settledAt(index = 0, offset = 0, key = "newest by now")
+        follow.settledAt(index = 3, offset = 0, key = "newest by now")
+        assertTrue(follow.following)
+    }
+
+    @Test
+    fun aFingerOnTheChatStopsFollowingWithoutLeavingTheBottom() {
+        var held = true
+        val follow = ChatFollow(held = { held })
+        assertFalse(follow.following)
+        assertFalse(follow.leftNewest)
+        held = false
+        assertTrue(follow.following)
+    }
+
+    @Test
     fun theMessageLeftAtIsNotTheBottomOnTheWayBack() {
         follow.leave()
         follow.settledAt(index = 2, offset = 0, key = "newest")

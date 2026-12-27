@@ -8,23 +8,27 @@ import me.lesh.chatter.chat.ChatItem
 /**
  * Whether a chat follows new messages. Decided anew whenever the user's scrolling ends, however they
  * scrolled: with a finger, a mouse wheel, a trackpad, the keyboard or TalkBack.
+ *
+ * [held]: a finger is on the chat, which follows no message until it lifts.
  */
-internal class ChatFollow {
-    var following by mutableStateOf(true)
+internal class ChatFollow(private val held: () -> Boolean = { false }) {
+    var leftNewest by mutableStateOf(false)
         private set
 
+    val following get() = !leftNewest && !held()
+
     /** The key of the message the list was last put at while following. */
-    private var newestShown: String? = null
+    private var newestShown: Any? = null
 
     /** The list was put at its newest message, [key], and stays with the newest from now on. */
     fun followFrom(key: String?) {
-        following = true
+        leftNewest = false
         newestShown = key
     }
 
     /** The user goes to an older message. */
     fun leave() {
-        following = false
+        leftNewest = true
     }
 
     /**
@@ -34,7 +38,8 @@ internal class ChatFollow {
      * a wheel turned at the end of a busy chat would stop it otherwise.
      */
     fun settledAt(index: Int, offset: Int, key: Any?) {
-        following = offset == 0 && (index == 0 || (following && key != null && key == newestShown))
+        leftNewest = offset != 0 || (index != 0 && (leftNewest || key == null || key != newestShown))
+        if (!leftNewest && key != null) newestShown = key
     }
 }
 

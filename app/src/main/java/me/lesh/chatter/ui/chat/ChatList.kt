@@ -142,15 +142,18 @@ fun ChatList(
     snackbar: SnackbarHostState? = null,
 ) {
     // Deleted messages are already filtered by the repository.
-    val items by messages.collectAsStateWithLifecycle()
+    val latest = messages.collectAsStateWithLifecycle()
+    val chat = remember(messages) { HeldChat(latest) }
+    val items by chat
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val follow = remember { ChatFollow() }
+    val currentChat by rememberUpdatedState(chat)
+    val follow = remember { ChatFollow(held = { currentChat.isHeld }) }
     // For the button; one effect per time away, not one per batch of messages.
     var newSinceLeft by remember { mutableIntStateOf(0) }
-    LaunchedEffect(follow.following) {
+    LaunchedEffect(follow.leftNewest) {
         newSinceLeft = 0
-        if (follow.following) return@LaunchedEffect
+        if (!follow.leftNewest) return@LaunchedEffect
         val counter = NewSinceLeft(items)
         snapshotFlow { items }.collect { newSinceLeft += counter.count(it) }
     }
@@ -214,6 +217,8 @@ fun ChatList(
         listState.scrollToItem(0)
         follow.followFrom(items.last().listKey)
     }
+    // Has to stay below the jump: effects run in the order they are written.
+    LaunchedEffect(items) { chat.settled(items) }
 
     var flashing by remember { mutableStateOf<String?>(null) }
     val flash = remember { Animatable(0f) }
@@ -267,7 +272,8 @@ fun ChatList(
             modifier = Modifier
                 .fillMaxSize()
                 .semantics { testTagsAsResourceId = true }
-                .testTag(CHAT_LIST_TAG),
+                .testTag(CHAT_LIST_TAG)
+                .holdsStill(chat) { listState.isScrollInProgress },
         ) {
             // reverseLayout: index i is the i-th newest message.
             val count = items.size
@@ -340,7 +346,7 @@ fun ChatList(
             snackbar?.let { MessagePillHost(it) }
             StatusPill(chatStatusPill(status, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
             NewMessagesButton(
-                visible = !follow.following,
+                visible = follow.leftNewest,
                 count = newSinceLeft,
                 onClick = {
                     scope.launch {
