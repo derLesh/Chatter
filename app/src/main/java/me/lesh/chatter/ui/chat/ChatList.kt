@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -170,21 +171,42 @@ fun ChatList(
     }
     LaunchedEffect(lineShown) { if (lineShown) chipDone = true }
 
+    /** Decides anew whether the chat follows, by where the list is now. */
+    fun followsFromHere(): Boolean {
+        follow.settledAt(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.bottomKey)
+        return follow.following
+    }
+    LaunchedEffect(listState) {
+        // The chat follows again once the user's scrolling touches the bottom, even if new messages
+        // push that row up before the scrolling ends.
+        snapshotFlow { if (listState.isScrollInProgress && !listState.canScrollBackward) listState.bottomKey else null }
+            .filterNotNull()
+            .collect(follow::followFrom)
+    }
     LaunchedEffect(listState) {
         // Only the user's scrolling is ever seen here: ours jumps within one step and is over again.
         snapshotFlow { listState.isScrollInProgress }.dropWhile { !it }.filterNot { it }.collect { _ ->
-            val index = listState.firstVisibleItemIndex
-            val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-            follow.settledAt(index, listState.firstVisibleItemScrollOffset, row?.key)
-            if (!follow.following) return@collect
+            if (!followsFromHere()) return@collect
             chipDone = true
             // What came while the user was scrolling did not take the list along. In a coroutine of
             // its own, as scrolling again ends it.
-            if (row?.key != items.lastOrNull()?.listKey) launch {
+            if (listState.bottomKey != items.lastOrNull()?.listKey) launch {
                 listState.scrollToItem(0)
                 follow.followFrom(items.lastOrNull()?.listKey)
             }
         }
+    }
+    // Compose finds the lowest row on screen again only if fewer than about 100 new ones came below
+    // it, and a finger on the chat can keep more waiting. Before the new ones are laid out.
+    DisposableEffect(items) {
+        if (listState.canScrollBackward) {
+            val bottomKey = listState.bottomKey
+            val index = items.lastIndex - items.indexOfLast { it.listKey == bottomKey }
+            if (index in listState.firstVisibleItemIndex + FOUND_BY_COMPOSE..items.lastIndex) {
+                listState.requestScrollToItem(index, listState.firstVisibleItemScrollOffset)
+            }
+        }
+        onDispose {}
     }
     val currentOnSeen by rememberUpdatedState(onSeen)
     if (onSeen != null) LaunchedEffect(listState) {
@@ -217,20 +239,23 @@ fun ChatList(
     val glide = if (!smoothScrolling) null else remember(glideWatch, window) {
         ChatGlide(listState, scope, if (window != null && glideWatch != null) GlideFrames(window, glideWatch) else null)
     }
+    // followsFromHere: the scrolling may have ended just now, unnoticed so far, and a jump would undo it.
     if (glide != null) {
         val pace = remember { ArrivalPace() }
         // Before the new rows are laid out, so that no frame shows them anywhere else.
         DisposableEffect(items) {
-            if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress) {
+            if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress && followsFromHere()) {
                 if (pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) glide.startFrom(follow.newestShown)
                 listState.requestScrollToItem(0)
                 follow.followFrom(items.last().listKey)
             }
+            // Already here, as nothing jumps after the rows are laid out.
+            chat.settled(items)
             onDispose {}
         }
     } else {
         LaunchedEffect(items) {
-            if (!follow.following || items.isEmpty() || listState.isScrollInProgress) return@LaunchedEffect
+            if (!follow.following || items.isEmpty() || listState.isScrollInProgress || !followsFromHere()) return@LaunchedEffect
             listState.scrollToItem(0)
             follow.followFrom(items.last().listKey)
         }
@@ -264,7 +289,7 @@ fun ChatList(
         val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
         listState.scrollBy(-((listState.layoutInfo.viewportSize.height - row) / 2).coerceAtLeast(0).toFloat())
         // A message among the newest cannot move up; then the list stays at the bottom and follows.
-        follow.settledAt(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, key = null)
+        followsFromHere()
         chipDone = true
         currentOnJumped(true)
         // Its own coroutine: clearing jumpTo restarts this effect, which must not cut the flash short.
@@ -292,7 +317,7 @@ fun ChatList(
                 .fillMaxSize()
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_LIST_TAG)
-                .holdsStill(chat) { listState.isScrollInProgress },
+                .holdsStill(chat),
         ) {
             // reverseLayout: index i is the i-th newest message.
             val count = items.size
@@ -415,7 +440,15 @@ private fun NewMessagesButton(visible: Boolean, count: Int, onClick: () -> Unit,
     }
 }
 
+/** The key of the lowest row on screen. */
+private val LazyListState.bottomKey: String?
+    get() = layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }?.key as? String
+
 private const val STATUS_PILL_DELAY_MS = 1_000L
+
+/** This many rows further, Compose surely still finds a row on its own. */
+private const val FOUND_BY_COMPOSE = 50
+
 private const val FLASH_IN_MS = 150
 private const val FLASH_OUT_MS = 1_200
 /** The highlight color at this alpha, stronger than a mention's own background. */

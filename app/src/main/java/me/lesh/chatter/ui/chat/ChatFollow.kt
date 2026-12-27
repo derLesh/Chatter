@@ -21,7 +21,7 @@ internal class ChatFollow(private val held: () -> Boolean = { false }) {
     var newestShown: String? = null
         private set
 
-    /** The list was put at its newest message, [key], and stays with the newest from now on. */
+    /** The list came to its newest message, [key], and stays with the newest from now on. */
     fun followFrom(key: String?) {
         leftNewest = false
         newestShown = key
@@ -36,7 +36,7 @@ internal class ChatFollow(private val held: () -> Boolean = { false }) {
     }
 
     /**
-     * Scrolling ended with the row at [index] at the bottom, [offset] pixels of it out of sight.
+     * Nothing scrolls, and the row at [index] is at the bottom, [offset] pixels of it out of sight.
      * Partway into a tall newest message is not the bottom yet. New messages wait for the scrolling
      * to end and push the one the user stayed at up a row meanwhile, which is not leaving the bottom:
      * a wheel turned at the end of a busy chat would stop it otherwise.

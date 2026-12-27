@@ -59,6 +59,24 @@ class ChatFollowTest {
     }
 
     @Test
+    fun touchingTheBottomIsEnoughToFollowAgain() {
+        follow.leave()
+        follow.followFrom("newest by now")
+        follow.settledAt(index = 4, offset = 0, key = "newest by now")
+        assertTrue(follow.following)
+    }
+
+    @Test
+    fun turningBackUpAfterTouchingTheBottomLeavesItAgain() {
+        for ((index, offset, key) in listOf(Triple(1, 0, "older"), Triple(0, 1, "newest by now"), Triple(5, 1, "newest by now"))) {
+            follow.leave()
+            follow.followFrom("newest by now")
+            follow.settledAt(index, offset, key)
+            assertFalse(follow.following)
+        }
+    }
+
+    @Test
     fun anEmptyChatIsFollowed() {
         val empty = ChatFollow().apply { followFrom(null) }
         empty.settledAt(index = 0, offset = 0, key = null)

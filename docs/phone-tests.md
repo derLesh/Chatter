@@ -58,8 +58,9 @@ controls (`ComposerFlowTest`); a new composer flow goes there.
 ## Touches in a moving chat
 
 `MovingChatTouchTest` puts fingers on a chat while messages arrive: a hold, a tap and a tap on a
-link reach the message under the finger, and the chat follows again once the finger lifts. Run it
-after a change to how `ChatList` follows new messages or takes touches, and after a Compose update:
+link reach the message under the finger, a flick up stays up, and the chat follows again once the
+finger lifts at the bottom. Run it after a change to how `ChatList` follows new messages or takes
+touches, and after a Compose update:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
