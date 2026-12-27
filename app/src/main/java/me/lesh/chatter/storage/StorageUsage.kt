@@ -24,7 +24,7 @@ data class StorageReport(
     val botCommands: Long,
     /** Who wears which 7TV badge and paint. */
     val sevenTvNames: Long,
-    /** Settings, channels, inbox and stats: everything clearing the cache keeps. */
+    /** Settings, channels, blocked users, inbox and stats: everything clearing the cache keeps. */
     val saved: Long?,
     /** The log, its earlier days and the crashes; part of [saved]. */
     val logs: Long,

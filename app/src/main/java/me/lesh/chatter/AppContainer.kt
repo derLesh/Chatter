@@ -58,6 +58,7 @@ import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.badges.SevenTvCosmeticsFile
 import me.lesh.chatter.badges.TwitchBadgeFiles
 import me.lesh.chatter.changelog.ChangelogRepository
+import me.lesh.chatter.channels.BlockListFiles
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelAboutSource
 import me.lesh.chatter.channels.ChannelRepository
@@ -319,7 +320,12 @@ class AppContainer(
     )
     private val cheermotes = CheermoteRepository(helix, trouble, cheermoteFiles)
     val channels = ChannelRepository(channelStore, helix, scope)
-    val blocked = BlockedUsersRepository(helix, scope)
+    val blocked = BlockedUsersRepository(
+        helix,
+        scope,
+        BlockListFiles(context.filesDir.resolve("blocked-users")),
+        mayKeep = { it == auth.account?.userId && it !in auth.removed.value },
+    )
     val nicknames = NicknameRepository(nicknameStore, scope)
     val notes = NoteRepository(nicknameStore, scope)
     val saved = SavedMessages(savedStore, scope)
@@ -511,6 +517,7 @@ class AppContainer(
 
         override suspend fun forget(userIds: Set<String>) {
             emotes.forgetTwitchUserEmotes(userIds)
+            blocked.forget(userIds)
             inbox.forget(userIds)
             whisperInbox.forget(userIds)
             whisperOutbox.forget(userIds)

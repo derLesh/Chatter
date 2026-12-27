@@ -641,7 +641,7 @@
     <string name="storage_seventv_names">7TV badges and paints</string>
     <string name="storage_seventv_names_hint">For chatters active in the last 7 days</string>
     <string name="storage_saved">Your data</string>
-    <string name="storage_saved_hint">Settings, channels, inbox and stats</string>
+    <string name="storage_saved_hint">Settings, channels, blocked users, inbox and stats</string>
     <string name="storage_logs">Logs and crash reports</string>
     <string name="storage_logs_hint">The last 4 days and 5 crashes</string>
     <string name="storage_saved_messages">Saved messages</string>
