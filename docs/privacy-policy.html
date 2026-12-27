@@ -72,7 +72,11 @@ developer:</p>
       and whether you turned it on or skipped. It does not go into a backup, and removing the Twitch
       account deletes it.</li>
   <li><strong>Nicknames and notes</strong> you have given other chatters, and your <strong>highlight and
-      filter rules</strong>. The users you block are on your list at Twitch; Chatter loads it from there.</li>
+      filter rules</strong>.</li>
+  <li><strong>The users you block</strong>: a copy of your block list at Twitch, with each one's user
+      id, username and display name, so that they stay hidden while Chatter loads the list again. It
+      is kept per Twitch account and replaced each time Twitch sends the list. Logging out of the
+      account or removing it deletes the copy; your list at Twitch stays as it is.</li>
   <li><strong>Mentions and whispers</strong> collected in the inbox, so they survive a restart: the
       whispers you receive and the ones you send, which together make up each conversation. They are
       kept per Twitch account until you clear them, log out of the account or remove it: at most
@@ -251,7 +255,7 @@ Twitch access token except Twitch itself.</p>
     <td>The picture you send, and nothing else, only when you tap Send on it; the site you picked
         for it gets it. Unless you turn off &ldquo;Remove picture info&rdquo;, Chatter first takes out
         what tells where, when and with what it was taken (EXIF with the location, XMP, IPTC,
-        comments); only the rotation stays. A picture you edit before sending holds none of it. The site gets it with the key you gave that site, if any (catbox.moe's userhash, Imgur's
+        comments); only the rotation stays. A picture you edit before sending, or that Chatter shrinks because you turned on &ldquo;Shrink large images&rdquo;, holds none of it. The site gets it with the key you gave that site, if any (catbox.moe's userhash, Imgur's
         Client-ID, or a header for a site of your own). Anyone with the link can see the picture. Deleting it under Recent uploads asks
         the site to delete it; for a site of your own, its deletion page opens in your browser. A
         site of your own is never contacted before you send, not even for its icon.</td>
@@ -274,8 +278,8 @@ Twitch access token except Twitch itself.</p>
 
 <p>Each of these services receives your device's IP address simply because your phone contacts
 them, and each handles it under its own privacy policy. Emote and avatar images are fetched from
-the same providers' content servers and cached on your device, as are the emote and badge lists of
-your open channels and the list of Twitch emotes each logged-in account may use, so that chat shows
+the same providers' content servers and cached on your device, as are the emote, cheermote and
+badge lists of your open channels and the list of Twitch emotes each logged-in account may use, so that chat shows
 them right away on the next start. An account's list is deleted when you log out of it or remove
 it. For your open channels with follower emotes, Chatter also keeps which of them each logged-in
 account follows, until you log out of it or remove the account or the channel. Other answers from the
@@ -477,7 +481,12 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
       dessen Benutzer-ID und ob du es eingeschaltet oder übersprungen hast. Sie kommt in kein Backup,
       und das Entfernen des Twitch-Kontos löscht sie.</li>
   <li><strong>Spitznamen und Notizen</strong> zu anderen Chattern sowie <strong>Highlight- und
-      Filterregeln</strong>. Wen du blockierst, steht auf deiner Liste bei Twitch; Chatter lädt sie von dort.</li>
+      Filterregeln</strong>.</li>
+  <li><strong>Wen du blockierst</strong>: eine Kopie deiner Blockierliste bei Twitch, mit Benutzer-ID,
+      Benutzername und Anzeigename, damit diese Personen ausgeblendet bleiben, während Chatter die Liste
+      neu lädt. Sie bleibt je Twitch-Konto gespeichert und wird jedes Mal ersetzt, wenn Twitch die Liste
+      schickt. Wenn du dich vom Konto abmeldest oder es entfernst, löscht Chatter die Kopie; deine Liste
+      bei Twitch bleibt, wie sie ist.</li>
   <li><strong>Erwähnungen und Whispers</strong> im Postfach, damit sie einen Neustart überstehen:
       empfangene und gesendete Whispers, die zusammen jede Unterhaltung ergeben. Sie bleiben je
       Twitch-Konto gespeichert, bis du sie leerst, dich vom Konto abmeldest oder es entfernst:
@@ -667,7 +676,7 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
     <td>Das Bild, das du sendest, und sonst nichts, erst wenn du darauf auf Senden tippst; es geht
         an die Seite, die du dafür gewählt hast. Solange „Bildinfos entfernen“ an ist, nimmt Chatter
         vorher heraus, was sagt, wo, wann und womit es aufgenommen wurde (EXIF mit dem Ort, XMP,
-        IPTC, Kommentare); nur die Drehung bleibt. Ein Bild, das du vor dem Senden bearbeitest, enthält nichts davon. Die Seite bekommt es mit dem Schlüssel, den du ihr gegeben hast (der
+        IPTC, Kommentare); nur die Drehung bleibt. Ein Bild, das du vor dem Senden bearbeitest oder das Chatter verkleinert, weil du „Große Bilder verkleinern“ eingeschaltet hast, enthält nichts davon. Die Seite bekommt es mit dem Schlüssel, den du ihr gegeben hast (der
         Userhash von catbox.moe, die Client-ID von Imgur oder ein Header für eine eigene Seite).
         Jeder mit dem Link kann das Bild
         sehen. Löschen unter „Letzte Uploads“ bittet die Seite, es zu löschen; bei einer eigenen
@@ -693,7 +702,7 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
 <p>Jeder dieser Dienste erhält allein durch die Verbindung die IP-Adresse des Geräts und behandelt
 sie nach seiner eigenen Datenschutzerklärung. Emote- und Avatarbilder kommen von den
 Content-Servern derselben Anbieter und werden auf dem Gerät zwischengespeichert, ebenso die
-Emote- und Badge-Listen deiner offenen Kanäle und die Liste der Twitch-Emotes, die jedes
+Emote-, Cheermote- und Badge-Listen deiner offenen Kanäle und die Liste der Twitch-Emotes, die jedes
 angemeldete Konto nutzen darf, damit der Chat sie beim nächsten Start gleich zeigt. Die Liste eines
 Kontos wird gelöscht, wenn du dich abmeldest oder das Konto entfernst. Für deine offenen Kanäle mit
 Follower-Emotes merkt sich Chatter außerdem, welchen davon jedes angemeldete Konto folgt, bis du dich

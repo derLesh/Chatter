@@ -230,19 +230,26 @@ class IrcConnection(
      * Sends a PING and reconnects when nothing at all comes back in time. Any line counts as an
      * answer, so a busy chat proves itself before the PONG arrives.
      */
-    override fun checkAlive(): Unit = synchronized(lock) {
+    override fun checkAlive() = probe("a sent message went unconfirmed", PROBE_TIMEOUT_MS)
+
+    /**
+     * [checkAlive] for when the app is opened. The watchdog's wait stands still while the phone
+     * sleeps, so a connection that died meanwhile would look fine for up to six more minutes. One
+     * that received something within [QUIET_MS] is left alone, so switching between apps costs nothing.
+     */
+    fun checkAliveIfQuiet(): Unit = synchronized(lock) {
+        if (clock() - lastActivity >= QUIET_MS) probe("the app was opened", OPENED_PROBE_TIMEOUT_MS)
+    }
+
+    private fun probe(reason: String, timeoutMs: Long): Unit = synchronized(lock) {
         val ws = socket ?: return
         if (_state.value != ConnectionState.Connected || probeJob?.isActive == true) return
         val askedAt = clock()
         if (!ws.send("PING :$PROBE_TOKEN")) return
-        AppLog.d(TAG, "A sent message is unconfirmed, checking the connection")
+        AppLog.d(TAG, "Checking the connection: $reason")
         probeJob = scope.launch {
-            delay(PROBE_TIMEOUT_MS)
-            lost(
-                ws,
-                "no answer to a PING within ${PROBE_TIMEOUT_MS / 1000} s after a sent message went unconfirmed",
-                immediate = true,
-            ) { lastActivity < askedAt }
+            delay(timeoutMs)
+            lost(ws, "no answer to a PING within ${timeoutMs / 1000} s after $reason", immediate = true) { lastActivity < askedAt }
         }
     }
 
@@ -584,6 +591,15 @@ class IrcConnection(
 
         /** How long a PING from [checkAlive] may go unanswered. */
         private const val PROBE_TIMEOUT_MS = 5_000L
+
+        /**
+         * The same from [checkAliveIfQuiet], longer: a radio that slept takes seconds to wake up,
+         * and replacing a slow connection takes longer than waiting for it.
+         */
+        private const val OPENED_PROBE_TIMEOUT_MS = 10_000L
+
+        /** Silence after which [checkAliveIfQuiet] asks. */
+        private const val QUIET_MS = 30_000L
 
         private const val PROBE_TOKEN = "chatter"
 

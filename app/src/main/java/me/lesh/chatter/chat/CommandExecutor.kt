@@ -89,15 +89,15 @@ class CommandExecutor(
 
     private suspend fun run(command: ChatCommand, channel: String, me: String, helix: HelixApi): CommandOutcome = when (command) {
         is ChatCommand.Ban -> {
-            helix.ban(channel, me, userId(command.user), null, command.reason)
+            helix.ban(channel, me, command.userId ?: userId(command.user), null, command.reason)
             done(R.string.cmd_banned, command.user)
         }
         is ChatCommand.Timeout -> {
-            helix.ban(channel, me, userId(command.user), command.seconds, command.reason)
+            helix.ban(channel, me, command.userId ?: userId(command.user), command.seconds, command.reason)
             done(R.string.cmd_timed_out, command.user, formatDuration(command.seconds))
         }
         is ChatCommand.Unban -> {
-            helix.unban(channel, me, userId(command.user))
+            helix.unban(channel, me, command.userId ?: userId(command.user))
             done(R.string.cmd_unbanned, command.user)
         }
         is ChatCommand.Warn -> {

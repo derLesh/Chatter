@@ -288,6 +288,7 @@ class EmoteRepository(
         val channels = channelIds.map { id ->
             async {
                 loadChannel(id, userId)
+                loadFollowerEmoteOwner(id)
                 channelMissing[id].orEmpty().thatAreOn()
             }
         }
@@ -418,9 +419,9 @@ class EmoteRepository(
     }
 
     /**
-     * Third-party channel emotes, plus the channel's Twitch follower emotes if [userId] follows.
-     * [wanted] limits the load to some providers; [retryMissing] uses it to ask only the silent
-     * ones.
+     * Third-party channel emotes, plus the channel's Twitch follower emotes if [userId] follows,
+     * whose owner [loadFollowerEmoteOwner] looks up. [wanted] limits the load to some providers;
+     * [retryMissing] uses it to ask only the silent ones.
      */
     suspend fun loadChannel(
         channelId: String,
@@ -632,6 +633,15 @@ class EmoteRepository(
     private suspend fun askFollowerEmotes(channelId: String, userId: String, account: Int, askEmotes: Boolean, askFollow: Boolean) {
         val lifetime = synchronized(channelLock) { channelLifetimes[channelId] } ?: return
         if (loadFollowerEmotes(channelId, userId, account, lifetime, askEmotes, askFollow)) _version.update { it + 1 }
+        loadFollowerEmoteOwner(channelId)
+    }
+
+    /**
+     * The channel's name and picture above its follower emotes in the picker, if there are any. On
+     * its own, as the chat waits for the emotes but not for this.
+     */
+    suspend fun loadFollowerEmoteOwner(channelId: String) {
+        if (channelTwitch.containsKey(channelId)) loadOwners(setOf(channelId))
     }
 
     /**
@@ -675,7 +685,6 @@ class EmoteRepository(
             showFollower(UnconfirmedFollow(channelId, userId, account), known, usable, confirmed = follows != null || !needsFollow)
         }
         if (listed != null || follows != null) keepFollower(channelId, lifetime)
-        if (usable) loadOwners(setOf(channelId))
         return changed
     }
 
