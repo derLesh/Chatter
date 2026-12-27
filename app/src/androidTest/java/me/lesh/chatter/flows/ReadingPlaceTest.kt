@@ -192,6 +192,9 @@ class ReadingPlaceTest {
 
     private inner class Chat(val channel: String, private val word: String) {
         private val written = AtomicInteger()
+
+        /** The time comes before the message. */
+        private val row = Pattern.compile(".*$word [0-9]+")
         val newest get() = written.get()
 
         fun write() {
@@ -211,7 +214,7 @@ class ReadingPlaceTest {
         fun rows(): Map<Int, Rect> {
             repeat(5) {
                 try {
-                    return device.findObjects(By.textStartsWith("$word ")).associate {
+                    return device.findObjects(By.text(row)).associate {
                         it.text.substringAfterLast(' ').toInt() to it.visibleBounds
                     }
                 } catch (_: StaleObjectException) {
