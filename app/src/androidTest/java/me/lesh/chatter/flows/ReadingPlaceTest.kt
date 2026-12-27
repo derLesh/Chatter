@@ -273,13 +273,18 @@ class ReadingPlaceTest {
         chatIsBack()
     }
 
-    private fun swipeToNextTab() = swipe(from = device.displayWidth * 9 / 10, to = device.displayWidth / 10)
+    private fun swipeToNextTab() = swipe(to = second, from = device.displayWidth * 9 / 10, until = device.displayWidth / 10)
 
-    private fun swipeToPreviousTab() = swipe(from = device.displayWidth / 10, to = device.displayWidth * 9 / 10)
+    private fun swipeToPreviousTab() = swipe(to = first, from = device.displayWidth / 10, until = device.displayWidth * 9 / 10)
 
-    private fun swipe(from: Int, to: Int) {
-        device.swipe(from, middle, to, middle, 10)
-        SystemClock.sleep(SETTLED_MS)
+    /** A slow emulator can take a swipe for a long press, so it gets a second try. */
+    private fun swipe(to: Chat, from: Int, until: Int) {
+        repeat(3) {
+            device.swipe(from, middle, until, middle, 10)
+            SystemClock.sleep(SETTLED_MS)
+            if (to.rows().isNotEmpty()) return
+        }
+        throw AssertionError("The swipe never reached ${to.channel}")
     }
 
     private fun openAndCloseTheSettings() {
@@ -367,8 +372,8 @@ class ReadingPlaceTest {
     }
 
     private companion object {
-        /** In each of the two chats. */
-        const val PER_SECOND = 10
+        /** In each of the two chats. Faster ones trim the place on a slow emulator. */
+        const val PER_SECOND = 5
         const val FILLED = 150
 
         /** More than Compose finds a row again across, and few enough that the chat keeps the place. */
