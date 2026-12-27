@@ -36,11 +36,16 @@ permissions:
 
 jobs:
   # Decides which languages need a scan. A pull request scans only the workflows; a weekly or manual
-  # run scans both; a push to master scans only what changed.
+  # run scans both; a push to master scans what changed since the last run that finished. A push
+  # cancels the run before it, and what that one had not scanned yet must not be left out.
   scope:
     name: Scope
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # actions: read for the last run that finished.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
     steps:
@@ -53,7 +58,7 @@ jobs:
       - name: Decide which languages to scan
         id: scope
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           actions='{"language":"actions","build-mode":"none"}'
           kotlin='{"language":"java-kotlin","build-mode":"manual"}'
@@ -61,7 +66,9 @@ jobs:
             matrix="[$actions]"
           elif [ "$GITHUB_EVENT_NAME" != push ]; then
             matrix="[$actions,$kotlin]"
-          elif [ -z "$BEFORE" ] || ! git diff --name-only --no-renames "$BEFORE" HEAD > changed.txt 2>/dev/null; then
+          elif ! scanned=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow codeql.yml --branch master \
+              --status success --limit 1 --json headSha --jq '.[0].headSha') ||
+            [ -z "$scanned" ] || ! git diff --name-only --no-renames "$scanned" HEAD > changed.txt; then
             matrix="[$actions,$kotlin]"
           else
             items=()
@@ -73,7 +80,7 @@ jobs:
             fi
             matrix="[$(IFS=,; echo "${items[*]}")]"
           fi
-          echo "Matrix: $matrix"
+          echo "Scanning $matrix${scanned:+ for the changes since $scanned}"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   analyze:
