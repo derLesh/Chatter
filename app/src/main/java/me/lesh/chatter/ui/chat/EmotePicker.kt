@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -160,8 +161,17 @@ fun EmotePicker(
     settled: () -> Boolean = { true },
 ) {
     val lists = remember(emotes, owners, emoji) { PickerLists.of(emotes, owners, emoji) }
-    val tabs = remember(lists, recent) { lists.tabs(recent) }
+    val recentOrder = remember { RecentOrder(recent) }
+    val tabs = remember(lists, recentOrder.shown) { lists.tabs(recentOrder.shown) }
     val pager = rememberPagerState(initialPage = if (recent.isEmpty()) 1 else 0) { tabs.size }
+    val recentGrid = rememberLazyGridState()
+    val latestRecent by rememberUpdatedState(recent)
+    LaunchedEffect(pager) {
+        snapshotFlow { latestRecent to pager.showsPage(0) }.collect { (latest, inSight) ->
+            // The grid would stay with the emote it had at its top and hide the ones now in front.
+            if (recentOrder.update(latest, inSight)) recentGrid.requestScrollToItem(0)
+        }
+    }
     var reloading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val reload: () -> Unit = {
@@ -216,9 +226,29 @@ fun EmotePicker(
             beyondViewportPageCount = pagesKept,
             verticalAlignment = Alignment.Top,
         ) { page ->
-            val inSight = remember(page) { derivedStateOf { abs(pager.getOffsetDistanceInPages(page)) < 1f } }
-            PickerPage(tabs[page], reloading, reload, imageLoader, inSight, onPick, onPickEmoji)
+            val inSight = remember(page) { derivedStateOf { pager.showsPage(page) } }
+            val grid = if (page == 0) recentGrid else rememberLazyGridState()
+            PickerPage(tabs[page], grid, reloading, reload, imageLoader, inSight, onPick, onPickEmoji)
         }
+    }
+}
+
+/** True as well for a page being swiped in or out. */
+private fun PagerState.showsPage(page: Int): Boolean = abs(getOffsetDistanceInPages(page)) < 1f
+
+/**
+ * The order the recent tab shows its emotes in. A pick moves its emote to the front, but not while
+ * the tab is in sight: the next tap on the same spot would pick another one.
+ */
+internal class RecentOrder(latest: List<String>) {
+    var shown by mutableStateOf(latest)
+        private set
+
+    /** Returns whether [shown] changed. */
+    fun update(latest: List<String>, inSight: Boolean): Boolean {
+        if (inSight || latest == shown) return false
+        shown = latest
+        return true
     }
 }
 
@@ -294,6 +324,7 @@ private fun Modifier.followPager(scope: TabIndicatorScope, pager: PagerState): M
 @Composable
 private fun PickerPage(
     tab: PickerTab,
+    grid: LazyGridState,
     reloading: Boolean,
     reload: () -> Unit,
     imageLoader: ImageLoader,
@@ -316,7 +347,7 @@ private fun PickerPage(
             GridWithSideColumn(tab, imageLoader, inSight, onPick, onPickEmoji, reloadButton)
         }
     } else {
-        PickerGrid(tab, rememberLazyGridState(), imageLoader, inSight, onPick, onPickEmoji, reloadButton)
+        PickerGrid(tab, grid, imageLoader, inSight, onPick, onPickEmoji, reloadButton)
     }
 }
 
