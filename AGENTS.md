@@ -39,19 +39,28 @@ touched on it only.
 
 ## When a change is done
 
-1. **It has a changelog entry** if its commit is a `feat`, `fix` or `perf` (see
+1. **Its skills were loaded,** by hand where they did not load by themselves: `interface-text` before
+   the first text people read, changelog entries included, and `code-comments` before the commit, for
+   every commit with Kotlin in it. Without these skills, read
+   [docs/writing/rules.md](docs/writing/rules.md) and the comment rule below instead.
+2. **It has a changelog entry** if its commit is a `feat`, `fix` or `perf` (see
    [Changelog entries](#changelog-entries)).
-2. **The checks pass:** `./gradlew spotlessApply`, which formats the files you changed, then
-   `./gradlew checkChangelog detekt :app:testDebugUnitTest :app:lintRelease`. CI fails on a new
-   detekt finding or lint error too. `lintRelease` is the slowest part: between edits run only what
-   the change touches (`:app:testDebugUnitTest --tests '*DevLinkTest'`), and the full set at the end.
-3. **You saw it on the phone.** Install it and open the screen it touches with a dev link:
+3. **The checks pass:** `./gradlew spotlessApply`, which formats the files you changed, then
+   `.github/scripts/check.sh`. It runs all unit tests, and lint and detekt on what changed since
+   master, like CI does on a pull request; a new finding fails both. Before a push straight to master
+   it is `check.sh --all`. Checks in several worktrees take turns, so one may wait for another first,
+   and needs a longer timeout for that. Between edits run only what the change touches
+   (`./gradlew :app:testDebugUnitTest --tests '*DevLinkTest'`).
+4. **You saw it on the phone.** Install it and open the screen it touches with a dev link:
    ```sh
    ./gradlew :app:installDebug && adb shell am start -n me.lesh.chatter.dev/me.lesh.chatter.MainActivity -d chatter-dev://settings/storage
    ```
    `ui/DevLink.kt` lists the links, one for nearly every screen.
-4. **An emulator you started is shut down:** `adb -s <serial> emu kill`. Each one holds 2–3 GB of
+5. **An emulator you started is shut down:** `adb -s <serial> emu kill`. Each one holds 2–3 GB of
    memory until then.
+
+**Search with `git grep`,** which leaves out `app/build` and its 2.5 GB. A plain `grep -r` or `find`
+from the root reads all of it.
 
 ## Changelog entries
 

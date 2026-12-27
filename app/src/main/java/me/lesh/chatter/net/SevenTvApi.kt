@@ -133,10 +133,11 @@ interface SevenTvPresenceApi {
 }
 
 /**
- * A channel's active 7TV emote set and when it was last changed, as 7TV writes the time; both null for
- * a channel without one.
+ * A channel's active 7TV emote set, when it was last changed, as 7TV writes the time, and how many emotes
+ * it has; all null for a channel without one. An emote deleted from 7TV leaves [updatedAt] as it was and is
+ * only missing from [emoteCount].
  */
-data class SevenTvSetState(val setId: String?, val updatedAt: String?)
+data class SevenTvSetState(val setId: String?, val updatedAt: String?, val emoteCount: Int?)
 
 /** Whether emote sets changed, without loading them; an interface for the tests. */
 interface SevenTvSetApi {
@@ -306,7 +307,7 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
             val names = List(channels) { "c$it" }
             return names.joinToString(" ", prefix = "query ActiveSets(", postfix = ") ") { "${'$'}$it: String!" } +
                 names.joinToString(" ", prefix = "{ users { ", postfix = " } }") {
-                    "$it: userByConnection(platform: TWITCH, platformId: ${'$'}$it) { style { activeEmoteSet { id updatedAt } } }"
+                    "$it: userByConnection(platform: TWITCH, platformId: ${'$'}$it) { style { activeEmoteSet { id updatedAt emotes(page: 1, perPage: 1) { totalCount } } } }"
                 }
         }
 
@@ -415,7 +416,8 @@ internal object SevenTvAnswers {
         return channelIds.withIndex().associate { (i, id) ->
             val set = ((users["c$i"] as? JsonObject)?.get("style") as? JsonObject)?.get("activeEmoteSet") as? JsonObject
             fun text(key: String) = (set?.get(key) as? JsonPrimitive)?.contentOrNull
-            id to SevenTvSetState(text("id"), text("updatedAt"))
+            val count = ((set?.get("emotes") as? JsonObject)?.get("totalCount") as? JsonPrimitive)?.intOrNull
+            id to SevenTvSetState(text("id"), text("updatedAt"), count)
         }
     }
 

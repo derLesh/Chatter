@@ -34,11 +34,12 @@ class RuleEngine(rules: List<ChatRule> = emptyList()) {
      */
     fun apply(item: ChatItem): ChatItem? {
         if (compiled.isEmpty() || item.isOwn) return item
+        val texts = ItemTexts(item)
         // Looked for first: wherever it stands in the list, an unmention beats every notify.
-        val unmentioned = hasUnmention && compiled.any { it.rule.action == RuleAction.Unmention && acts(it, item) }
+        val unmentioned = hasUnmention && compiled.any { it.rule.action == RuleAction.Unmention && acts(it, texts) }
         var result = if (unmentioned) item.copy(isMention = false, silenced = Silenced.Mention) else item
         for (c in compiled) {
-            if (c.rule.action == RuleAction.Unmention || !acts(c, item)) continue
+            if (c.rule.action == RuleAction.Unmention || !acts(c, texts)) continue
             when (c.rule.action) {
                 RuleAction.Hide -> return null
                 RuleAction.Highlight -> result = result.copy(
@@ -56,20 +57,30 @@ class RuleEngine(rules: List<ChatRule> = emptyList()) {
     }
 
     /** The rules that act on [item], in order. */
-    fun matching(item: ChatItem): List<ChatRule> = compiled
-        .filter { acts(it, item) }
-        .map { it.rule }
+    fun matching(item: ChatItem): List<ChatRule> {
+        val texts = ItemTexts(item)
+        return compiled.filter { acts(it, texts) }.map { it.rule }
+    }
 
-    private fun acts(c: Compiled, item: ChatItem): Boolean =
-        (c.rule.channel == null || c.rule.channel.equals(item.channel, ignoreCase = true)) && c.matcher.matches(item)
+    private fun acts(c: Compiled, texts: ItemTexts): Boolean =
+        (c.rule.channel == null || c.rule.channel.equals(texts.item.channel, ignoreCase = true)) && c.matcher.matches(texts)
+
+    /** What the rules look at, shared by all of them so each text is split into words once. */
+    private class ItemTexts(val item: ChatItem) {
+        val message = TextWords(item.text.take(MAX_TEXT))
+        val login = TextWords(item.login.orEmpty().take(MAX_TEXT))
+
+        // Most display names are the login in other case, which needs no second look.
+        val displayName = item.displayName?.takeUnless { it.equals(item.login, ignoreCase = true) }?.let { TextWords(it.take(MAX_TEXT)) }
+    }
 
     private fun interface ItemMatcher {
-        fun matches(item: ChatItem): Boolean
+        fun matches(texts: ItemTexts): Boolean
     }
 
     /** One compiled pattern, whichever engine runs it. */
     private fun interface TextMatcher {
-        fun containsIn(text: String): Boolean
+        fun containsIn(words: TextWords): Boolean
     }
 
     companion object {
@@ -98,30 +109,29 @@ class RuleEngine(rules: List<ChatRule> = emptyList()) {
         private fun matcherOf(rule: ChatRule): ItemMatcher? {
             if (rule.target == RuleTarget.Role) {
                 val role = rule.role ?: return null
-                return ItemMatcher { item -> item.badgesTag?.let(role::isIn) == true }
+                return ItemMatcher { texts -> texts.item.badgesTag?.let(role::isIn) == true }
             }
             val pattern = compile(rule) ?: return null
             return when (rule.target) {
                 RuleTarget.Author -> ItemMatcher { pattern.containsInName(it) }
-                RuleTarget.Any -> ItemMatcher { pattern.containsIn(it.text) || pattern.containsInName(it) }
-                else -> ItemMatcher { pattern.containsIn(it.text) }
+                RuleTarget.Any -> ItemMatcher { pattern.containsIn(it.message) || pattern.containsInName(it) }
+                else -> ItemMatcher { pattern.containsIn(it.message) }
             }
         }
 
-        // Most display names are the login in other case, which needs no second look.
-        private fun TextMatcher.containsInName(item: ChatItem) = containsIn(item.login.orEmpty()) ||
-            item.displayName?.takeUnless { it.equals(item.login, ignoreCase = true) }?.let(::containsIn) == true
+        private fun TextMatcher.containsInName(texts: ItemTexts) =
+            containsIn(texts.login) || texts.displayName?.let(::containsIn) == true
 
         private fun compile(rule: ChatRule): TextMatcher? {
             if (!rule.regex) {
                 // Plain patterns match whole words like a mention, so "sub" does not match
                 // "subscribe". Quoted, so nothing in them repeats.
                 val word = WordMatcher.of(listOf(rule.pattern)) ?: return null
-                return TextMatcher { word.containsIn(it.take(MAX_TEXT)) }
+                return TextMatcher(word::containsIn)
             }
             // Kept and reset, like WordMatcher's, instead of a new one per message.
             val matcher = (re2(rule.pattern) ?: return null).matcher("")
-            return TextMatcher { text -> synchronized(matcher) { matcher.reset(text.take(MAX_TEXT)).find() } }
+            return TextMatcher { words -> synchronized(matcher) { matcher.reset(words.text).find() } }
         }
     }
 }

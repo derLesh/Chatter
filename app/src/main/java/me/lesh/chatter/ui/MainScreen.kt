@@ -207,6 +207,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     // Animated emotes are the most expensive part of the screen; battery saver and data saving
     // still them like the setting does, and also stop linked images (see rememberChatStyle).
     val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
+    val glidePaused by vm.glideWatch.paused.collectAsStateWithLifecycle()
     val saveData by vm.saveData.collectAsStateWithLifecycle()
     val loader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
     // An idle chat next to a stream keeps animating, at a lower frame rate.
@@ -439,10 +440,12 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 } else {
                     HorizontalPager(
                         state = pagerState,
-                        // A wrapping pager shows a channel on many pages, so only the page index
-                        // identifies them. Otherwise keying on the channel keeps its state when
-                        // channels are reordered.
-                        key = { if (pages.wrapping) it else pageKeys.getOrElse(it) { "" } },
+                        // Keying on the channel keeps its state when channels are reordered. A wrapping
+                        // pager shows a channel on many pages, which need the page index too.
+                        key = { page ->
+                            val shown = pages.channelAt(page)?.let(pageKeys::getOrNull).orEmpty()
+                            if (pages.wrapping) "$page $shown" else shown
+                        },
                         modifier = Modifier.fillMaxSize(),
                     ) { page ->
                         val channel = pages.channelAt(page)?.let(pageKeys::getOrNull) ?: return@HorizontalPager
@@ -459,6 +462,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 partners = partnerMarks,
                                 readMark = vm.readMark(channel),
                                 onSeen = if (channel == active) { mark -> vm.onSeen(channel, mark) } else null,
+                                place = vm.readingPlaces.of(channel),
+                                onLeave = { vm.readingPlaces.keep(channel, it) },
                                 onMentionsSeen = if (channel == active) vm::onMentionsSeen else null,
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
                                 status = vm.chatStatuses.shownFor(channel),
@@ -512,7 +517,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 },
                                 modifier = Modifier.fillMaxSize(),
                                 // Battery saver stills it like the emotes: in a busy chat some row is always moving.
-                                smoothScrolling = settings.smoothScrolling && !powerSave,
+                                smoothScrolling = settings.smoothScrolling && !powerSave && !glidePaused,
+                                glideWatch = vm.glideWatch,
                                 onEmoteClick = { sheets.emoteCard = it },
                                 onBadgeHold = { sheets.badgeToHide = it },
                                 bottomInset = { if (floatingInput) with(density) { floatingInputHeight.toDp() } else 0.dp },

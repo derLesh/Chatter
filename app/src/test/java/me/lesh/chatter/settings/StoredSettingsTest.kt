@@ -95,6 +95,15 @@ class StoredSettingsTest {
     }
 
     @Test
+    fun smoothScrollingIsOffUnlessItWasTurnedOnByHand() {
+        // A store from when it was on for everyone names it only where the switch was touched.
+        val untouched = mutablePreferencesOf(booleanPreferencesKey("animated_emotes") to false)
+        assertEquals(false, StoredSettings.read(untouched).smoothScrolling)
+        assertEquals(true, StoredSettings.read(mutablePreferencesOf(booleanPreferencesKey("smooth_scrolling") to true)).smoothScrolling)
+        assertEquals(false, StoredSettings.read(mutablePreferencesOf(booleanPreferencesKey("smooth_scrolling") to false)).smoothScrolling)
+    }
+
+    @Test
     fun writingAllDropsTheOldKeys() {
         val stored = mutablePreferencesOf(
             booleanPreferencesKey("highlight_first_messages") to false,

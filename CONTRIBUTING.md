@@ -65,8 +65,10 @@ badges, the app needs a client ID:
 
   ```sh
   ./gradlew spotlessApply
-  ./gradlew checkChangelog detekt :app:testDebugUnitTest :app:lintRelease
+  .github/scripts/check.sh
   ```
+
+  On Windows, run them in Git Bash.
 
 - Try the change in the app, on a phone or an emulator. The pull request says
   [what you saw](#show-that-it-works).

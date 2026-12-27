@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -57,6 +58,9 @@ class IrcConnection(
 
     private val _state = MutableStateFlow(ConnectionState.Disconnected)
     override val state: StateFlow<ConnectionState> = _state
+
+    private val _confirmedJoins = MutableStateFlow<Set<String>>(emptySet())
+    override val confirmedJoins: StateFlow<Set<String>> = _confirmedJoins
 
     // Never waited on, so the socket thread never blocks; ChatRepository is the only consumer.
     // Bounded, so a chat worker that cannot keep up costs a reconnect instead of all the memory.
@@ -205,6 +209,7 @@ class IrcConnection(
         if (!isChannel(channel)) return
         AppLog.d(TAG, "Leave ${AppLog.channel(channel)}")
         joins.remove(channel)
+        _confirmedJoins.update { it - channel }
         if (joined.remove(channel) && _state.value == ConnectionState.Connected) socket?.send("PART #$channel")
     }
 
@@ -230,19 +235,26 @@ class IrcConnection(
      * Sends a PING and reconnects when nothing at all comes back in time. Any line counts as an
      * answer, so a busy chat proves itself before the PONG arrives.
      */
-    override fun checkAlive(): Unit = synchronized(lock) {
+    override fun checkAlive() = probe("a sent message went unconfirmed", PROBE_TIMEOUT_MS)
+
+    /**
+     * [checkAlive] for when the app is opened. The watchdog's wait stands still while the phone
+     * sleeps, so a connection that died meanwhile would look fine for up to six more minutes. One
+     * that received something within [QUIET_MS] is left alone, so switching between apps costs nothing.
+     */
+    fun checkAliveIfQuiet(): Unit = synchronized(lock) {
+        if (clock() - lastActivity >= QUIET_MS) probe("the app was opened", OPENED_PROBE_TIMEOUT_MS)
+    }
+
+    private fun probe(reason: String, timeoutMs: Long): Unit = synchronized(lock) {
         val ws = socket ?: return
         if (_state.value != ConnectionState.Connected || probeJob?.isActive == true) return
         val askedAt = clock()
         if (!ws.send("PING :$PROBE_TOKEN")) return
-        AppLog.d(TAG, "A sent message is unconfirmed, checking the connection")
+        AppLog.d(TAG, "Checking the connection: $reason")
         probeJob = scope.launch {
-            delay(PROBE_TIMEOUT_MS)
-            lost(
-                ws,
-                "no answer to a PING within ${PROBE_TIMEOUT_MS / 1000} s after a sent message went unconfirmed",
-                immediate = true,
-            ) { lastActivity < askedAt }
+            delay(timeoutMs)
+            lost(ws, "no answer to a PING within ${timeoutMs / 1000} s after $reason", immediate = true) { lastActivity < askedAt }
         }
     }
 
@@ -308,6 +320,7 @@ class IrcConnection(
         probeJob?.cancel()
         socket?.cancel()
         socket = null
+        _confirmedJoins.value = emptySet()
     }
 
     /** Called under [lock]. */
@@ -423,7 +436,7 @@ class IrcConnection(
                 if (msg.command != "PRIVMSG") AppLog.v(TAG) { describe(msg) }
                 when (msg.command) {
                     "001" -> onWelcome(webSocket)
-                    "ROOMSTATE" -> msg.channel?.let { synchronized(lock) { joins.answered(it) } }
+                    "ROOMSTATE" -> msg.channel?.let { onJoined(webSocket, it) }
                     "RECONNECT" -> {
                         lost(webSocket, "Twitch asked to reconnect, e.g. for a server restart", immediate = true)
                     }
@@ -457,6 +470,12 @@ class IrcConnection(
                     return
                 }
             }
+        }
+
+        private fun onJoined(webSocket: WebSocket, channel: String): Unit = synchronized(lock) {
+            joins.answered(channel)
+            // Also comes for a channel left meanwhile, or with a changed chat mode.
+            if (socket === webSocket && channel in joined && channel !in _confirmedJoins.value) _confirmedJoins.value += channel
         }
 
         private fun onWelcome(webSocket: WebSocket) {
@@ -584,6 +603,15 @@ class IrcConnection(
 
         /** How long a PING from [checkAlive] may go unanswered. */
         private const val PROBE_TIMEOUT_MS = 5_000L
+
+        /**
+         * The same from [checkAliveIfQuiet], longer: a radio that slept takes seconds to wake up,
+         * and replacing a slow connection takes longer than waiting for it.
+         */
+        private const val OPENED_PROBE_TIMEOUT_MS = 10_000L
+
+        /** Silence after which [checkAliveIfQuiet] asks. */
+        private const val QUIET_MS = 30_000L
 
         private const val PROBE_TOKEN = "chatter"
 

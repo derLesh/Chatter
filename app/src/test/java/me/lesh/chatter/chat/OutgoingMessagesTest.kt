@@ -75,6 +75,7 @@ class OutgoingMessagesTest {
 
     /** What went out, as "<time> <channel> <text>". */
     private inner class Connection : ChatConnection {
+        override val confirmedJoins = MutableStateFlow(emptySet<String>())
         val sent = mutableListOf<String>()
         var probes = 0
         override val messages = emptyFlow<IrcMessage>()

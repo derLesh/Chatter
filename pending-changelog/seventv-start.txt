@@ -1,0 +1,1 @@
+patch: Use much less data when Chatter starts, by loading a channel's 7TV emotes again only if they changed

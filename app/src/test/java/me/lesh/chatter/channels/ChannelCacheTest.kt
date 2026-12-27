@@ -1,15 +1,18 @@
 package me.lesh.chatter.channels
 
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.testing.MemoryStore
 import okhttp3.OkHttpClient
@@ -29,7 +32,7 @@ class ChannelCacheTest {
         preferencesOf(
             stringPreferencesKey("channels") to "forsen,xqc",
             stringPreferencesKey("channel_info") to AppJson.encodeToString(cached),
-        )
+        ),
     )
     private val channels = ChannelRepository(store, HelixApi(OkHttpClient()) { null }, scope)
 
@@ -75,6 +78,30 @@ class ChannelCacheTest {
         assertEquals(listOf("forsen"), AppJson.decodeFromString<List<ChannelInfo>>(stored).map { it.login })
         // Undoing the removal brings its picture and id back without asking Twitch.
         assertEquals("71092938", channels.idOf("xqc"))
+    }
+
+    /** Nothing here can ask Twitch. */
+    @Test
+    fun theIdAChannelWasAddedWithIsThereAtOnceAndKeptWhenTwitchDoesNotAnswer() {
+        var idWhenListed: String? = null
+        scope.launch { channels.channels.first { "lirik" in it }.also { idWhenListed = channels.idOf("lirik") } }
+        scope.launch { channels.add("lirik", HelixChannelSearch("23161357", "lirik", "LIRIK")) }
+        scope.advanceUntilIdle()
+        assertEquals("23161357", idWhenListed)
+
+        val stored = runBlocking { store.data.first()[stringPreferencesKey("channel_info")]!! }
+        assertEquals("23161357", AppJson.decodeFromString<List<ChannelInfo>>(stored).single { it.login == "lirik" }.id)
+    }
+
+    @Test
+    fun aNameThatIsNoChannelOrFindsNoRoomLeavesNoId() {
+        runBlocking {
+            channels.add("not a channel", HelixChannelSearch("1", "not a channel", ""))
+            store.edit { it[stringPreferencesKey("channels")] = List(ChannelRepository.MAX_PAGES) { n -> "channel$n" }.joinToString(",") }
+            assertEquals(ChannelRepository.Added.NoRoom, channels.add("lirik", HelixChannelSearch("2", "lirik", "LIRIK")))
+        }
+        assertEquals(null, channels.idOf("not a channel"))
+        assertEquals(null, channels.idOf("lirik"))
     }
 
     @Test

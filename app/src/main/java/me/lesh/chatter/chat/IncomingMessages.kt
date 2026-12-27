@@ -117,6 +117,9 @@ class IncomingMessages(
      */
     fun ownTimestamp(channel: String): Long = maxOf(now() + twitchAhead, lastLive(channel))
 
+    /** [phoneTime] on Twitch's clock; null until a live message told how far the two are apart. */
+    fun onTwitchClock(phoneTime: Long): Long? = if (twitchAheadKnown) phoneTime + twitchAhead else null
+
     private fun measureClock(twitchTime: Long) {
         val reading = twitchTime - now()
         twitchAhead = when {

@@ -134,7 +134,7 @@ data class Settings(
     /** Load recent messages from the recent-messages service when joining a channel. */
     val loadHistory: Boolean = true,
     /** Animate new messages into view instead of jumping. */
-    val smoothScrolling: Boolean = true,
+    val smoothScrolling: Boolean = false,
     val emotesEnabled: Boolean = true,
     /** Draw zero-width emotes on top of the previous emote; off shows them next to it. */
     val zeroWidthEmotes: Boolean = true,
@@ -180,6 +180,8 @@ data class Settings(
     val uploader: String = PresetUploader.Nuuls.id,
     /** Take location, camera and time out of a picture before it is uploaded. */
     val removePictureInfo: Boolean = true,
+    /** Off, so nobody's pictures lose quality without having asked for it. */
+    val shrinkPictures: Boolean = false,
     /** How many uploads Recent uploads keeps, one of [UploadHistory.KEEP_OPTIONS]. */
     val recentUploadsKept: Int = UploadHistory.DEFAULT_KEEP,
     /** Show the GIFs subs post instead of their title. */

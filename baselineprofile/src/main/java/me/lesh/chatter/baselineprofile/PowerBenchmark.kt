@@ -61,7 +61,7 @@ class PowerBenchmark {
     fun pureBlack() = watch(DEFAULTS + (PURE_BLACK to true))
 
     @Test
-    fun noSmoothScrolling() = watch(DEFAULTS + (SMOOTH_SCROLLING to false))
+    fun smoothScrolling() = watch(DEFAULTS + (SMOOTH_SCROLLING to true))
 
     private fun watch(settings: Map<String, Boolean>) = rule.measureRepeated(
         packageName = PACKAGE,
@@ -104,7 +104,7 @@ class PowerBenchmark {
             DARK_THEME to true,
             PURE_BLACK to false,
             ANIMATED_EMOTES to true,
-            SMOOTH_SCROLLING to true,
+            SMOOTH_SCROLLING to false,
             KEEP_SCREEN_ON to true,
         )
 

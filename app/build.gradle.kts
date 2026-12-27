@@ -2,6 +2,7 @@ import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.HasHostTestsBuilder
 import com.android.build.api.variant.HostTestBuilder
 import dev.detekt.gradle.Detekt
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.process.ExecOperations
 import java.net.URLEncoder
 import java.util.Properties
@@ -265,6 +266,14 @@ android {
             // The repositories log when a provider does not answer, which the tests exercise.
             // android.util.Log throws in plain JVM tests unless stubbed.
             isReturnDefaultValues = true
+            all {
+                // With -q Gradle only counts the failures, and the report behind its link has to be
+                // opened to learn which test it was and why.
+                it.testLogging.quiet {
+                    events("failed")
+                    exceptionFormat = TestExceptionFormat.FULL
+                }
+            }
         }
         // Renders the previews in src/screenshotTest on the computer, no phone needed;
         // docs/screenshot-tests.md has the commands.
@@ -444,9 +453,10 @@ providers.gradleProperty("changedFiles").orNull?.let { path ->
         }
     }
     // The AppFunctions compiler reads every file to find the few that use them. As long as none of
-    // those changed, what it generated for master is still right.
+    // those changed, what it generated for master is still right. Only on CI: elsewhere the last
+    // build may have been of another branch.
     val generated = layout.buildDirectory.dir("generated/ksp")
-    tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }.configureEach {
+    if (providers.environmentVariable("CI").isPresent) tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("Kotlin") }.configureEach {
         onlyIf("a file with AppFunctions changed") {
             !generated.get().asFile.exists() || list.readLines().any { changed -> "/assistant/" in changed || root.resolve(changed).let { it.extension == "kt" && it.isFile && "androidx.appfunctions" in it.readText() } }
         }
