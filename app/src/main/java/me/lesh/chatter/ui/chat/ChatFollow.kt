@@ -1,6 +1,7 @@
 package me.lesh.chatter.ui.chat
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import me.lesh.chatter.chat.ChatItem
@@ -42,13 +43,39 @@ internal class ChatFollow {
  * Counts what came since the user left the bottom, by time: in a busy chat the message they left at
  * is trimmed while they read.
  */
-internal class NewSinceLeft(items: List<ChatItem>) {
-    private var countedUntil = items.lastOrNull()?.timestamp ?: Long.MIN_VALUE
+internal class NewSinceLeft {
+    var count by mutableIntStateOf(0)
+        private set
 
-    /** How many of [items] are newer than what was counted before. */
-    fun count(items: List<ChatItem>): Int {
-        val new = items.lastIndex - items.indexOfLast { it.timestamp <= countedUntil }
-        countedUntil = maxOf(countedUntil, items.lastOrNull()?.timestamp ?: countedUntil)
-        return new
+    /** The time of the newest message when the user left the bottom; null while they are there. */
+    var since: Long? = null
+        private set
+    private var countedUntil = Long.MIN_VALUE
+
+    /** The user is at the bottom. */
+    fun startOver() {
+        count = 0
+        since = null
     }
+
+    /** The user left the bottom earlier, when the newest message was from [since]. */
+    fun goOnFrom(since: Long?) {
+        this.since = since
+    }
+
+    /** Counts the new ones in [items]; the first list after leaving the bottom holds none. */
+    fun countIn(items: List<ChatItem>) {
+        val newest = items.lastOrNull()?.timestamp ?: Long.MIN_VALUE
+        val from = since ?: newest.also {
+            since = it
+            countedUntil = it
+        }
+        // From the start as long as possible: after a while in the background the newest messages
+        // come first and the ones before them a moment later.
+        val reachesBack = items.isNotEmpty() && items.first().timestamp <= from
+        count = if (reachesBack) items.newerThan(from) else count + items.newerThan(countedUntil)
+        countedUntil = maxOf(countedUntil, newest)
+    }
+
+    private fun List<ChatItem>.newerThan(time: Long) = lastIndex - indexOfLast { it.timestamp <= time }
 }

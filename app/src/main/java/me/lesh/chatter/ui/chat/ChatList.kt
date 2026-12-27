@@ -44,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -105,6 +104,9 @@ const val CHAT_LIST_TAG = "chat"
  * the newest message on screen, and [onMentionsSeen], which receives the visible mentions by id.
  * [onCatchUp] offers a summary of a long stretch of new messages and receives them, oldest first.
  *
+ * [place] is where the chat opens instead of at its newest message; [onLeave] receives where it was
+ * read further up when it leaves the screen, or null if it was at its newest message.
+ *
  * [status] shows a pill above the input while the connection comes back or the history loads;
  * between those it names the outside services in [unreachable].
  *
@@ -130,6 +132,8 @@ fun ChatList(
     partners: Map<String, ChannelMark> = emptyMap(),
     readMark: ReadMark? = null,
     onSeen: ((ReadMark) -> Unit)? = null,
+    place: ReadingPlace? = null,
+    onLeave: (ReadingPlace?) -> Unit = {},
     onMentionsSeen: ((Set<String>) -> Unit)? = null,
     onCatchUp: ((List<ChatItem>) -> Unit)? = null,
     status: ChatStatus? = null,
@@ -147,12 +151,10 @@ fun ChatList(
     val scope = rememberCoroutineScope()
     val follow = remember { ChatFollow() }
     // For the button; one effect per time away, not one per batch of messages.
-    var newSinceLeft by remember { mutableIntStateOf(0) }
+    val newSinceLeft = remember { NewSinceLeft() }
+    HoldReadingPlace(items, listState, follow, newSinceLeft, start = place, onLeave = onLeave)
     LaunchedEffect(follow.following) {
-        newSinceLeft = 0
-        if (follow.following) return@LaunchedEffect
-        val counter = NewSinceLeft(items)
-        snapshotFlow { items }.collect { newSinceLeft += counter.count(it) }
+        if (follow.following) newSinceLeft.startOver() else snapshotFlow { items }.collect(newSinceLeft::countIn)
     }
     val unseen = remember(items, readMark) { readMark?.unseenIn(items) }
     // The chip helps find the line; once the line was on screen or the user scrolled to the bottom,
@@ -341,7 +343,7 @@ fun ChatList(
             StatusPill(chatStatusPill(status, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
             NewMessagesButton(
                 visible = !follow.following,
-                count = newSinceLeft,
+                count = newSinceLeft.count,
                 onClick = {
                     scope.launch {
                         listState.scrollToItem(0)
