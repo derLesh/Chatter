@@ -11,9 +11,10 @@ labels, changelog lines, the store listing and the privacy policy. The words the
 2. Use the word from [terms.md](terms.md), and the same word every time. Different actions keep
    different words: removing isn't deleting, blocking isn't banning.
 3. Short sentences, everyday words. A Twitch word only when people who use Twitch know it.
-4. Titles and option names are nouns or short phrases. A hint says what changes when the option is
-   on, in one or two sentences, and is left out when the title says it. A second idea in a hint,
-   such as how to use the option, goes on its own line.
+4. Titles and option names are nouns or short phrases. A hint is one phrase of about 50 characters
+   that says what changes when the option is on, best with an example: "From the first character
+   instead of from 400". It is left out when the title says it. What people see as soon as they use
+   the option stays out too: how to undo it, what each choice does, the steps.
 5. Buttons say the action: "Delete snippet", "Delete", never "Yes" or "OK".
 6. Errors lead with what failed, give the reason if it is known and the next step if there is one:
    "Couldn't reach Twitch. Check your connection."

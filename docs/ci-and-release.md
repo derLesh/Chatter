@@ -17,9 +17,11 @@ releasing.
 
 Each job asks `.github/scripts/ci-scope.sh` how much to check; `Scope` asks for the release build,
 which has to know before it starts. A pull request that touches the build, the manifest, the R8
-rules, a check's settings or `.github/` is checked like master, release build included. One that only
-touches Markdown or `docs/` skips everything that needs Gradle and still counts as green, and so does
-such a push.
+rules or what CI itself runs is checked like master, release build included. The settings of detekt and
+`lint-changed.gradle.kts` only do that to the job that uses them. One that only touches Markdown or
+`docs/` skips everything that needs Gradle and still counts as green, and so does such a push. For a
+pull request the same goes for the other workflows and what else in `.github/` CI never reads. A new
+workflow counts as read until `ci-scope.sh` lists it.
 
 **Why pull requests check less.** Lint and detekt go through the source files one by one, mostly on a
 single core, and that took longer than everything else. R8 cannot be shortened at all, but over 300
@@ -110,10 +112,12 @@ unless an Actions policy allows it, and a blocked run only says `startup_failure
 ## Code scanning
 
 `.github/workflows/codeql.yml` replaces GitHub's default setup, which built every variant and wrote
-2.4 GB of cache per commit. It compiles only debug and release, and reads CI's dependency cache
-without writing one. The Kotlin code is scanned on master and once a week, since it takes as long as
-all of CI once did; a pull request scans only the workflows, and only when it changes one. Default
-setup must stay off (Settings → Code security), or GitHub refuses the results.
+2.4 GB of cache per commit. It compiles only the debug variant (which holds all of `src/main` and
+`src/debug/DevLogin.kt`, while release differs only by an empty stub), and reads CI's dependency
+cache without writing one. On master pushes it scans only the languages whose files changed since the
+last run that finished, since a push cancels the run before it, and once a week it scans both; a pull
+request scans only the workflows, and only when it changes one. Default setup must stay off
+(Settings → Code security), or GitHub refuses the results.
 
 ## Pinned actions
 
@@ -131,12 +135,16 @@ publishes, and `gradle/verification-metadata.xml` holds the SHA-256 of every plu
 A new or updated dependency fails the build until its checksum is in there:
 
 ```sh
-./gradlew --write-verification-metadata sha256 build :app:bundleRelease :app:assembleMicrobenchmarkAndroidTest :baselineprofile:assemble :app:updateDebugScreenshotTestDefaultTestSuite
+mkdir -p build && : > build/empty.txt
+./gradlew --write-verification-metadata sha256 :spotlessCheck :app:processDebugResources :app:kspDebugKotlin :app:detektDebug -x :app:compileDebugKotlin -PchangedFiles=build/empty.txt
 ```
 
-Read what it adds before committing it — a checksum that changed for a version that did not is
-exactly what the file is there to catch. The release job builds without a Gradle cache from earlier
-runs, so nothing another run wrote ends up in a signed build.
+Gradle resolves every regular configuration across `:app` and `:baselineprofile` on its own; those
+four tasks only pull in the lazy tool classpaths (ktlint, aapt2, KSP and detekt) without compiling
+Kotlin, running R8 or rendering screenshots. Read what it adds before committing it — a checksum
+that changed for a version that did not is exactly what the file is there to catch. The release job
+builds without a Gradle cache from earlier runs, so nothing another run wrote ends up in a signed
+build.
 
 Dependabot updates the libraries and Gradle plugins in `gradle/libs.versions.toml` once a week,
 grouped so that what is released together arrives together: Compose with its BOM, Kotlin with its
@@ -164,7 +172,7 @@ README lists the signing certificate's SHA-256; a new upload key means a new lin
 Building and signing come before the push, so a failed one leaves the repository untouched, and
 `dry_run` does everything except push and publish — and is the only run allowed off `master`.
 
-It is five jobs:
+It is six jobs:
 
 - **`preflight`** checks everything that could be wrong before anything is built: every missing
   secret at once, that the keystore opens, holds the alias and that `KEY_PASSWORD` unlocks the key,
@@ -173,10 +181,11 @@ It is five jobs:
   run of the newest commit that changed more than Markdown, `docs/`, `version.properties` and
   `pending-changelog/`. The release commit touches only those, and CI never runs for it: a push
   with the workflow token starts no workflow.
-- **`build`** runs Gradle with `-Punsigned` and no key.
+- **`build`** makes the APK, the notes and the release commit, and **`bundle`** the Play bundle, side by
+  side. Both run Gradle with `-Punsigned` and no key, and both fold the changelog.
 - **`sign`** is the only job with the signing secrets, and it runs no Gradle: `apksigner` and
-  `jarsigner` from the runner's SDK sign what `build` made, so no plugin or library can ever reach
-  the key.
+  `jarsigner` from the runner's SDK sign what the two made, so no plugin or library can ever reach
+  the key. It stops when they folded the changelog differently, which only midnight can cause.
 - **`publish`** pushes and creates the GitHub release. When creating the release fails after the
   push, re-run that job alone: it finds the tag on top of the build's commit, skips the push and
   publishes, and a release an earlier attempt already created only gets its files again.
