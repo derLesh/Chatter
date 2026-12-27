@@ -165,6 +165,10 @@ fun ChatList(
         derivedStateOf { lineIndex != null && listState.layoutInfo.visibleItemsInfo.any { it.index == lineIndex } }
     }
     LaunchedEffect(lineShown) { if (lineShown) chipDone = true }
+    // Back at the place the chat was left at further up, the line comes right after it.
+    val lineBelow by remember(listState, lineIndex) {
+        derivedStateOf { lineIndex != null && lineIndex < listState.firstVisibleItemIndex }
+    }
 
     LaunchedEffect(listState) {
         // Only the user's scrolling is ever seen here: ours jumps within one step and is over again.
@@ -311,6 +315,7 @@ fun ChatList(
             if (unseen != null && lineIndex != null && !chipDone && !lineShown) {
                 UnseenChip(
                     unseen = unseen,
+                    below = lineBelow,
                     onClick = {
                         scope.launch {
                             follow.leave()
@@ -463,13 +468,17 @@ private fun chatStatusPill(status: ChatStatus?, unreachable: List<String>): Pill
 
 /** How much arrived while away; tapping jumps to the start of it. */
 @Composable
-private fun UnseenChip(unseen: Unseen, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun UnseenChip(unseen: Unseen, below: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     PillSurface(modifier, onClick) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         ) {
-            Icon(Icons.Default.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(
+                if (below) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
             Spacer(Modifier.width(6.dp))
             Text(
                 if (unseen.cutOff) pluralStringResource(R.plurals.unseen_messages_more, unseen.count, unseen.count)
