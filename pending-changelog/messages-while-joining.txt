@@ -1,0 +1,1 @@
+patch: Keep messages and mentions written while your channels are still connecting, at the start and after a reconnect

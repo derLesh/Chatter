@@ -5,8 +5,10 @@ import me.lesh.chatter.emotes.EmojiGroup
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PickerListsTest {
@@ -55,4 +57,32 @@ class PickerListsTest {
     fun aRecentEmoteThatIsNotThereAnymoreIsLeftOut() {
         assertEquals(listOf("EZ"), PickerLists.of(emotes, emptyMap(), emoji).tabs(listOf("gone", "EZ"))[0].names())
     }
+
+    @Test
+    fun tappingTheSameSpotAgainPicksTheSameEmote() {
+        val order = RecentOrder(listOf("Kappa", "EZ", "Clap"))
+        val picked = List(3) {
+            order.shown[2].also { pick -> order.update(moveToFront(pick, order.shown), inSight = true) }
+        }
+        assertEquals(listOf("Clap", "Clap", "Clap"), picked)
+    }
+
+    @Test
+    fun thePicksAreInFrontOnceTheRecentTabWasOutOfSight() {
+        val order = RecentOrder(listOf("Kappa", "EZ"))
+        val latest = listOf("EZ", "Kappa")
+        assertFalse(order.update(latest, inSight = true))
+        assertTrue(order.update(latest, inSight = false))
+        assertEquals(latest, order.shown)
+        assertFalse(order.update(latest, inSight = false))
+    }
+
+    @Test
+    fun anEmotePickedFromAnotherTabIsInTheRecentTabAtOnce() {
+        val order = RecentOrder(emptyList())
+        order.update(listOf("Clap"), inSight = false)
+        assertEquals(listOf("Clap"), PickerLists.of(emotes, emptyMap(), emoji).tabs(order.shown)[0].names())
+    }
+
+    private fun moveToFront(name: String, recent: List<String>) = listOf(name) + (recent - name)
 }

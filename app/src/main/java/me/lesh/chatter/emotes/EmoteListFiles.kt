@@ -55,14 +55,15 @@ class EmoteListFiles(private val folder: File) : KeptLists {
 
         private const val SUFFIX = ".tsv.gz"
 
-        /**
-         * Goes up when the format changes, and when more of a 7TV emote is kept, as an unchanged set is
-         * not loaded again; a file in another format is ignored.
-         */
+        /** Goes up when the format changes; a file in another format is ignored. */
         private const val FORMAT = "1"
 
-        /** Starts the line of [KeptSevenTv], which versions without it skip for its number of fields. */
-        private const val SEVEN_TV_SET = "7tv-set"
+        /**
+         * Starts the line of [KeptSevenTv], which versions without it skip for its number of fields. Its
+         * number goes up when more of a 7TV emote is kept: a set under an older mark is loaded again, which
+         * an unchanged one otherwise is not.
+         */
+        private const val SEVEN_TV_SET = "7tv-set-2"
 
         private val SCOPE = Regex("global|[0-9]{1,20}")
 
@@ -70,6 +71,8 @@ class EmoteListFiles(private val folder: File) : KeptLists {
         private const val ZERO_WIDTH = 2
         private const val CHANNEL = 4
         private const val UNLISTED = 8
+        /** A file from before this flag reads as an emote not known to move. */
+        private const val ANIMATED = 16
         /** [Emote.modifier] goes above the flags, so a file without it reads as no effect. */
         private const val MODIFIER_SHIFT = 8
 
@@ -94,7 +97,7 @@ class EmoteListFiles(private val folder: File) : KeptLists {
                 )
             }
             for (map in listOf(emotes.ffz, emotes.bttv, emotes.sevenTv)) for (e in map.values) {
-                val flags = (if (e.sizeKnown) SIZE_KNOWN else 0) or (if (e.zeroWidth) ZERO_WIDTH else 0) or
+                val flags = (if (e.animated) ANIMATED else 0) or (if (e.sizeKnown) SIZE_KNOWN else 0) or (if (e.zeroWidth) ZERO_WIDTH else 0) or
                     (if (e.isChannel) CHANNEL else 0) or (if (e.unlisted) UNLISTED else 0) or (e.modifier shl MODIFIER_SHIFT)
                 appendFields(e.provider.name, e.name, e.id, e.url, e.aspectRatio.toString(), flags.toString(), e.ownerId.orEmpty(), e.author.orEmpty())
             }
@@ -129,6 +132,7 @@ class EmoteListFiles(private val folder: File) : KeptLists {
                     unlisted = flags and UNLISTED != 0,
                     author = f[7].ifEmpty { null },
                     modifier = flags ushr MODIFIER_SHIFT,
+                    animated = flags and ANIMATED != 0,
                 )
                 byProvider.getOrPut(provider) { HashMap() }[emote.name] = emote
             }

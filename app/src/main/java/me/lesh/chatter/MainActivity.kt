@@ -33,6 +33,7 @@ import me.lesh.chatter.ui.chat.LocalEmoteAdding
 import me.lesh.chatter.ui.chat.LocalPosts
 import me.lesh.chatter.ui.chat.TapWatchHost
 import me.lesh.chatter.ui.theme.ChatterTheme
+import me.lesh.chatter.ui.theme.splashTheme
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_INBOX_TAB
 import me.lesh.chatter.util.EXTRA_LIVE_CHANNEL
@@ -90,6 +91,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         vm.setUiVisible(false)
+        // On every leave: it costs the start nothing here, and Android can forget it when the phone restarts.
+        splashScreen.setSplashScreenTheme(splashTheme(vm.settings.value))
         super.onStop()
     }
 

@@ -1,12 +1,11 @@
 package me.lesh.chatter.ui.chat
 
+import android.os.SystemClock
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -105,6 +105,8 @@ const val CHAT_LIST_TAG = "chat"
  * the newest message on screen, and [onMentionsSeen], which receives the visible mentions by id.
  * [onCatchUp] offers a summary of a long stretch of new messages and receives them, oldest first.
  *
+ * [glideWatch] is told how well the chat glides with [smoothScrolling]; pausing it is up to the caller.
+ *
  * [status] shows a pill above the input while the connection comes back or the history loads;
  * between those it names the outside services in [unreachable].
  *
@@ -124,6 +126,7 @@ fun ChatList(
     onGesture: (ChatItem, MessageGesture) -> Unit,
     modifier: Modifier = Modifier,
     smoothScrolling: Boolean = false,
+    glideWatch: GlideWatch? = null,
     onEmoteClick: ((EmoteTap) -> Unit)? = null,
     onBadgeHold: ((Badge) -> Unit)? = null,
     channels: Map<String, ChannelMark>? = null,
@@ -142,15 +145,18 @@ fun ChatList(
     snackbar: SnackbarHostState? = null,
 ) {
     // Deleted messages are already filtered by the repository.
-    val items by messages.collectAsStateWithLifecycle()
+    val latest = messages.collectAsStateWithLifecycle()
+    val chat = remember(messages) { HeldChat(latest) }
+    val items by chat
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val follow = remember { ChatFollow() }
+    val currentChat by rememberUpdatedState(chat)
+    val follow = remember { ChatFollow(held = { currentChat.isHeld }) }
     // For the button; one effect per time away, not one per batch of messages.
     var newSinceLeft by remember { mutableIntStateOf(0) }
-    LaunchedEffect(follow.following) {
+    LaunchedEffect(follow.leftNewest) {
         newSinceLeft = 0
-        if (follow.following) return@LaunchedEffect
+        if (!follow.leftNewest) return@LaunchedEffect
         val counter = NewSinceLeft(items)
         snapshotFlow { items }.collect { newSinceLeft += counter.count(it) }
     }
@@ -205,15 +211,32 @@ fun ChatList(
             .distinctUntilChanged()
             .collect { currentOnMentionsSeen?.invoke(it) }
     }
-    // Always a jump to the newest message, never animated. A new message at index 0 pushes the
-    // anchor up a row; animating the viewport while the rows animate into place gives two motions
-    // of the same distance at different speeds, which jolts. With smooth scrolling on, the rows do
-    // the moving (see animateItem below). Not while the user scrolls, which it would cut short.
-    LaunchedEffect(items) {
-        if (!follow.following || items.isEmpty() || listState.isScrollInProgress) return@LaunchedEffect
-        listState.scrollToItem(0)
-        follow.followFrom(items.last().listKey)
+    // Always a jump to the newest message; with smooth scrolling on, [ChatGlide] draws the way there.
+    // Not while the user scrolls, which it would cut short.
+    val window = LocalActivity.current?.window
+    val glide = if (!smoothScrolling) null else remember(glideWatch, window) {
+        ChatGlide(listState, scope, if (window != null && glideWatch != null) GlideFrames(window, glideWatch) else null)
     }
+    if (glide != null) {
+        val pace = remember { ArrivalPace() }
+        // Before the new rows are laid out, so that no frame shows them anywhere else.
+        DisposableEffect(items) {
+            if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress) {
+                if (pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) glide.startFrom(follow.newestShown)
+                listState.requestScrollToItem(0)
+                follow.followFrom(items.last().listKey)
+            }
+            onDispose {}
+        }
+    } else {
+        LaunchedEffect(items) {
+            if (!follow.following || items.isEmpty() || listState.isScrollInProgress) return@LaunchedEffect
+            listState.scrollToItem(0)
+            follow.followFrom(items.last().listKey)
+        }
+    }
+    // Has to stay below the jump: effects run in the order they are written.
+    LaunchedEffect(items) { chat.settled(items) }
 
     var flashing by remember { mutableStateOf<String?>(null) }
     val flash = remember { Animatable(0f) }
@@ -235,6 +258,7 @@ fun ChatList(
         }
         val index = found.size - 1 - found.indexOfLast { it.id == target }
         follow.leave()
+        glide?.end()
         // reverseLayout puts the target row at the bottom; half a screen back puts it in the middle.
         listState.scrollToItem(index)
         val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
@@ -264,10 +288,11 @@ fun ChatList(
             contentPadding = contentPadding,
             // UI Automator only sees a Compose test tag when exposed as a resource id; the baseline
             // profile and the macrobenchmark use it to find the list.
-            modifier = Modifier
+            modifier = (glide?.modifier ?: Modifier)
                 .fillMaxSize()
                 .semantics { testTagsAsResourceId = true }
-                .testTag(CHAT_LIST_TAG),
+                .testTag(CHAT_LIST_TAG)
+                .holdsStill(chat) { listState.isScrollInProgress },
         ) {
             // reverseLayout: index i is the i-th newest message.
             val count = items.size
@@ -277,14 +302,8 @@ fun ChatList(
                 contentType = { items[count - 1 - it].kind },
             ) { index ->
                 val item = items[count - 1 - index]
-                val rowModifier = (
-                    if (smoothScrolling) {
-                        Modifier.animateItem(fadeInSpec = ROW_FADE_IN, placementSpec = ROW_PLACEMENT, fadeOutSpec = null)
-                    } else Modifier
-                    ).then(
-                    // Behind the row, whose own background is see-through, so the text stays readable.
-                    if (item.id == flashing) Modifier.drawBehind { drawRect(flashColor, alpha = flash.value) } else Modifier,
-                )
+                // Behind the row, whose own background is see-through, so the text stays readable.
+                val rowModifier = if (item.id == flashing) Modifier.drawBehind { drawRect(flashColor, alpha = flash.value) } else Modifier
                 // Where it was written; for a partner's message not the channel it arrived in. A
                 // whisper was written in none.
                 val mark = if (item.whisper != null) null else item.sourceRoomId?.let(partners::get) ?: channels?.get(item.channel)
@@ -312,6 +331,7 @@ fun ChatList(
                     onClick = {
                         scope.launch {
                             follow.leave()
+                            glide?.end()
                             // reverseLayout puts the target row at the bottom; scrolled back a
                             // screen, the line is at the top with the new messages below.
                             listState.scrollToItem(lineIndex)
@@ -340,7 +360,7 @@ fun ChatList(
             snackbar?.let { MessagePillHost(it) }
             StatusPill(chatStatusPill(status, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
             NewMessagesButton(
-                visible = !follow.following,
+                visible = follow.leftNewest,
                 count = newSinceLeft,
                 onClick = {
                     scope.launch {
@@ -400,16 +420,6 @@ private const val FLASH_IN_MS = 150
 private const val FLASH_OUT_MS = 1_200
 /** The highlight color at this alpha, stronger than a mention's own background. */
 private const val FLASH_ALPHA = 0.5f
-
-/** Shared by every row instead of built per row and frame. */
-private val ROW_FADE_IN = tween<Float>(120)
-
-/** Quick and without overshoot: a soft spring never settles while a busy chat pushes rows up. */
-private val ROW_PLACEMENT = spring(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMedium,
-    visibilityThreshold = IntOffset.VisibilityThreshold,
-)
 
 /** The line above the first message that arrived while the user was away. */
 @Composable

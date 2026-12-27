@@ -105,7 +105,6 @@ internal fun SettingsViewModel.setNameColors(v: NameColorPalette) = save { setNa
 internal fun SettingsViewModel.setAlternateBackground(v: Boolean) = save { setAlternateBackground(v) }
 internal fun SettingsViewModel.setMessageDividers(v: Boolean) = save { setMessageDividers(v) }
 internal fun SettingsViewModel.setHighlightColor(v: Int) = save { setHighlightColor(v) }
-internal fun SettingsViewModel.setSmoothScrolling(v: Boolean) = save { setSmoothScrolling(v) }
 internal fun SettingsViewModel.setInlineImages(v: Boolean) = save { setInlineImages(v) }
 internal fun SettingsViewModel.setLinksInApp(v: Boolean) = save { setLinksInApp(v) }
 internal fun SettingsViewModel.setPostsInTheirApp(v: Boolean) = save { setPostsInTheirApp(v) }

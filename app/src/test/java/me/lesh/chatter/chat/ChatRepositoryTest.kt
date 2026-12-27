@@ -35,6 +35,7 @@ import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBlockedUser
+import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
@@ -74,7 +75,7 @@ class ChatRepositoryTest {
     /** Logins asked for at Twitch's users endpoint, which the ids of the last start make unneeded. */
     private val userRequests = mutableListOf<String>()
 
-    /** When each channel's history was asked for, in the test's time. */
+    /** When each channel's history was asked for the first time, in the test's time. */
     private val historyAskedAt = mutableMapOf<String, Long>()
 
     /** How many more times BTTV fails with a 503 for forsen's emotes; its retries wait in between. */
@@ -119,7 +120,7 @@ class ChatRepositoryTest {
             val isHistory = url.host == "recent-messages.robotty.de"
             if (isHistory) {
                 historyRequests += url.pathSegments.last()
-                historyAskedAt[url.pathSegments.last()] = scope.currentTime
+                historyAskedAt.putIfAbsent(url.pathSegments.last(), scope.currentTime)
             }
             if (url.encodedPath == "/helix/users") userRequests += url.queryParameterValues("login").filterNotNull()
             if (url.encodedPath == "/helix/chat/chatters") chatterRequests += url.queryParameter("broadcaster_id").orEmpty()
@@ -186,8 +187,13 @@ class ChatRepositoryTest {
     private class FakeConnection : ChatConnection {
         override val messages = MutableSharedFlow<IrcMessage>(extraBufferCapacity = 1)
         override val state = MutableStateFlow(ConnectionState.Disconnected)
-        override fun join(channel: String) = Unit
-        override fun part(channel: String) = Unit
+        override val confirmedJoins = MutableStateFlow(emptySet<String>())
+        override fun join(channel: String) {
+            if (state.value == ConnectionState.Connected) confirmedJoins.value += channel
+        }
+        override fun part(channel: String) {
+            confirmedJoins.value -= channel
+        }
         val sent = mutableListOf<String>()
         override fun sendMessage(login: String, channel: String, text: String, replyParentId: String?) =
             (state.value == ConnectionState.Connected).also { if (it) sent += text }
@@ -228,6 +234,7 @@ class ChatRepositoryTest {
             preferencesOf(
                 stringPreferencesKey("channels") to "forsen,xqc",
                 stringPreferencesKey("channels_muted") to "xqc",
+                stringPreferencesKey("last_channel") to "forsen",
                 stringPreferencesKey("channel_info") to """[{"login":"forsen","id":"$FORSEN_ID"},{"login":"xqc","id":"$XQC_ID"}]""",
             ),
         ),
@@ -264,9 +271,12 @@ class ChatRepositoryTest {
 
     /** [wait] lets what is due run; a test holding a request back must not skip past the waits for it. */
     private fun connect(wait: () -> Unit = { scope.advanceUntilIdle() }) {
+        connection.confirmedJoins.value = emptySet()
         connection.state.value = ConnectionState.Connecting
-        wait()
+        // Not longer: without a connection the history is asked for after a while anyway.
+        settle(100)
         connection.state.value = ConnectionState.Connected
+        connection.confirmedJoins.value = setOf("forsen", "xqc")
         wait()
     }
 
@@ -391,9 +401,9 @@ class ChatRepositoryTest {
 
     @Test
     fun loggingOutAndInAgainLoadsTheHistoryOnce() {
-        assertEquals(listOf("forsen", "xqc"), historyRequestsDuring { logIn() })
+        assertEquals(ON_CONNECT, historyRequestsDuring { logIn() })
         logOut()
-        assertEquals(listOf("forsen", "xqc"), historyRequestsDuring { logIn() })
+        assertEquals(ON_CONNECT, historyRequestsDuring { logIn() })
     }
 
     @Test
@@ -412,7 +422,7 @@ class ChatRepositoryTest {
         connection.state.value = ConnectionState.Connecting
         scope.advanceUntilIdle()
         assertEquals(ChatStatus.Reconnecting, chat.connectionStatus.value)
-        assertEquals(listOf("forsen", "xqc"), historyRequestsDuring { connect() })
+        assertEquals(ON_CONNECT, historyRequestsDuring { connect() })
     }
 
     /** AppContainer reads the cache and the login side by side; the login can be done first. */
@@ -480,7 +490,7 @@ class ChatRepositoryTest {
         { it.url.encodedPath == "/helix/users" && it.url.queryParameter("login") != null }
 
     private fun add(channel: String, id: String?) {
-        scope.launch { channels.add(channel, id) }
+        scope.launch { channels.add(channel, id?.let { HelixChannelSearch(it, channel, channel) }) }
     }
 
     @Test
@@ -492,8 +502,20 @@ class ChatRepositoryTest {
         add("lirik", LIRIK_ID)
         settle()
         assertEquals(start, shownAt())
-        assertEquals("only for its name and picture", 1, requests.held.size)
+        assertEquals("its name and picture are there too", emptyList<Any>(), requests.held)
         assertTrue(LIRIK_ID in ffzRoomRequests)
+    }
+
+    /** The channel opens once it is added, see ChannelActions. */
+    @Test
+    fun aChannelIsAddedWhileTwitchHasNotToldWhoItIs() {
+        logIn()
+        requests.hold = usersByLogin
+        var added: ChannelRepository.Added? = null
+        scope.launch { added = channels.add("lirik") }
+        settle()
+        assertEquals(ChannelRepository.Added.Channel("lirik"), added)
+        assertTrue(requests.held.isNotEmpty())
     }
 
     @Test
@@ -760,7 +782,7 @@ class ChatRepositoryTest {
         historyFails = false
         assertEquals(emptyList<String>(), failed)
         // Nor is it asked for twice on the next connection.
-        assertEquals(listOf("forsen", "xqc"), historyRequestsDuring { connect { settle(1_000) } })
+        assertEquals(ON_CONNECT, historyRequestsDuring { connect { settle(1_000) } })
     }
 
     @Test
@@ -929,6 +951,9 @@ class ChatRepositoryTest {
     }
 
     private companion object {
+        /** Forsen is on screen: asked for at once, and for what was written until its JOIN. */
+        val ON_CONNECT = listOf("forsen", "forsen", "xqc")
+
         const val OTHER_TOKEN = "other"
 
         const val FORSEN_ID = "22484632"

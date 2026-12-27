@@ -1,1 +1,1 @@
-patch: Show recent messages sooner after opening Chatter or adding a channel
+patch: Open a channel right when you add it, and show recent messages sooner there and after opening Chatter

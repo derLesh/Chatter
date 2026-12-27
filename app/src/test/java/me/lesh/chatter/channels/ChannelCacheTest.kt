@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.testing.MemoryStore
 import okhttp3.OkHttpClient
@@ -84,7 +85,7 @@ class ChannelCacheTest {
     fun theIdAChannelWasAddedWithIsThereAtOnceAndKeptWhenTwitchDoesNotAnswer() {
         var idWhenListed: String? = null
         scope.launch { channels.channels.first { "lirik" in it }.also { idWhenListed = channels.idOf("lirik") } }
-        scope.launch { channels.add("lirik", "23161357") }
+        scope.launch { channels.add("lirik", HelixChannelSearch("23161357", "lirik", "LIRIK")) }
         scope.advanceUntilIdle()
         assertEquals("23161357", idWhenListed)
 
@@ -95,9 +96,9 @@ class ChannelCacheTest {
     @Test
     fun aNameThatIsNoChannelOrFindsNoRoomLeavesNoId() {
         runBlocking {
-            channels.add("not a channel", "1")
+            channels.add("not a channel", HelixChannelSearch("1", "not a channel", ""))
             store.edit { it[stringPreferencesKey("channels")] = List(ChannelRepository.MAX_PAGES) { n -> "channel$n" }.joinToString(",") }
-            assertEquals(ChannelRepository.Added.NoRoom, channels.add("lirik", "2"))
+            assertEquals(ChannelRepository.Added.NoRoom, channels.add("lirik", HelixChannelSearch("2", "lirik", "LIRIK")))
         }
         assertEquals(null, channels.idOf("not a channel"))
         assertEquals(null, channels.idOf("lirik"))
