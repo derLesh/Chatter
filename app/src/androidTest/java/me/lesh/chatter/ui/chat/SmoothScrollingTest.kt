@@ -78,6 +78,29 @@ class SmoothScrollingTest {
         assertEquals("Moved back: $drawn", drawn.sortedDescending(), drawn)
     }
 
+    @Test
+    fun scrollingUpAfterRestingAFingerStaysThere() = inChat(smooth = true) { chat ->
+        val before = messages.value.last().text
+        chat.touch(MotionEvent.ACTION_DOWN, 0f)
+        repeat(3) {
+            instrumentation.runOnMainSync { arrive(1) }
+            SystemClock.sleep(100)
+        }
+        repeat(20) {
+            chat.touch(MotionEvent.ACTION_MOVE, (it + 1) * 20f)
+            SystemClock.sleep(16)
+        }
+        // At rest, so that it does not fling.
+        repeat(5) {
+            SystemClock.sleep(50)
+            chat.touch(MotionEvent.ACTION_MOVE, 400f)
+        }
+        val held = chat.topNow(before)
+        chat.touch(MotionEvent.ACTION_UP, 400f)
+        SystemClock.sleep(SETTLED_MS)
+        assertEquals(held, chat.topNow(before))
+    }
+
     private fun arrive(count: Int) {
         val next = messages.value.size
         messages.value += List(count) { message(next + it) }
@@ -122,6 +145,7 @@ class SmoothScrollingTest {
     private inner class Chat(private val content: View) {
         /** Where the row was after the finger had rested on it for a while. */
         var underFinger: Float? = null
+        private var downAt = 0L
 
         /** The top of the row that is the newest now, in every frame drawn during and after [change]. */
         fun drawnWhile(touchOnTheWay: Boolean = false, change: () -> Unit): List<Float> {
@@ -132,10 +156,10 @@ class SmoothScrollingTest {
                 topOf(row)?.let(drawn::add)
                 if (!touched && between(drawn + 0f).isNotEmpty()) {
                     touched = true
-                    content.post { touch(MotionEvent.ACTION_DOWN) }
+                    content.post { dispatch(MotionEvent.ACTION_DOWN, 0f) }
                     content.postDelayed({
                         underFinger = topOf(row)
-                        touch(MotionEvent.ACTION_CANCEL)
+                        dispatch(MotionEvent.ACTION_CANCEL, 0f)
                     }, RESTED_MS)
                 }
             }
@@ -149,9 +173,18 @@ class SmoothScrollingTest {
             return drawn
         }
 
-        private fun touch(action: Int) {
+        fun topNow(text: String): Float? {
+            var top: Float? = null
+            instrumentation.runOnMainSync { top = topOf(text) }
+            return top
+        }
+
+        fun touch(action: Int, movedDown: Float) = instrumentation.runOnMainSync { dispatch(action, movedDown) }
+
+        private fun dispatch(action: Int, movedDown: Float) {
             val now = SystemClock.uptimeMillis()
-            val event = MotionEvent.obtain(now, now, action, content.width / 2f, content.height / 2f, 0)
+            if (action == MotionEvent.ACTION_DOWN) downAt = now
+            val event = MotionEvent.obtain(downAt, now, action, content.width / 2f, content.height / 2f + movedDown, 0)
             content.dispatchTouchEvent(event)
             event.recycle()
         }

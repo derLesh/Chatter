@@ -1142,7 +1142,7 @@
     <string name="settings_message_dividers">Lines between messages</string>
     <string name="settings_smooth_scrolling">Smooth scrolling</string>
     <string name="settings_smooth_scrolling_hint">New messages glide into view. Uses more battery, so it\'s off in battery saver.</string>
-    <string name="settings_smooth_scrolling_paused">Paused because scrolling stuttered. Turn it off and on to try again.</string>
+    <string name="settings_smooth_scrolling_paused">Paused because it stuttered. Turn it off and on to try again.</string>
 
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>

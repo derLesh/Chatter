@@ -98,6 +98,14 @@ internal class ChatGlide(private val list: LazyListState, private val scope: Cor
                 if (held) {
                     snapshotFlow { held }.first { !it }
                     last = System.nanoTime()
+                    // The finger scrolled up: what is left becomes part of that, or the text being
+                    // read would slide away now.
+                    if (list.canScrollBackward) {
+                        val left = way.left()
+                        end()
+                        list.dispatchRawDelta(left.toFloat())
+                        break
+                    }
                 }
                 withFrameNanos { now ->
                     way.pass((now - last).coerceAtLeast(0) / 1e9f / slower)

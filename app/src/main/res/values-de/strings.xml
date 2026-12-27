@@ -1125,7 +1125,7 @@
     <string name="settings_message_dividers">Linien zwischen Nachrichten</string>
     <string name="settings_smooth_scrolling">Flüssiges Scrollen</string>
     <string name="settings_smooth_scrolling_hint">Neue Nachrichten gleiten ins Bild. Braucht mehr Akku und ist deshalb im Akkusparmodus aus.</string>
-    <string name="settings_smooth_scrolling_paused">Pausiert, weil das Scrollen geruckelt hat. Schalte es aus und wieder ein, um es erneut zu versuchen.</string>
+    <string name="settings_smooth_scrolling_paused">Pausiert, weil es geruckelt hat. Schalte es aus und wieder ein, um es neu zu versuchen.</string>
 
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>
