@@ -55,13 +55,42 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(check.returncode, 1)
         self.assertFalse(os.path.exists(self.lock))
 
-    def test_a_killed_check_does_not_block(self):
+    def hold(self, number):
         os.makedirs(self.lock)
-        with open(f'{self.lock}/pid', 'w') as file:
-            file.write('999999999')
+        with open(f'{self.lock}/{number}', 'w') as file:
+            file.write('/another/worktree')
+
+    def test_a_killed_check_does_not_block(self):
+        self.hold(999999999)
         check = self.start()
         check.communicate(timeout=60)
         self.assertEqual(check.returncode, 0)
+
+    def test_an_old_lock_does_not_block(self):
+        for holder in ('1', None):
+            with self.subTest(holder=holder):
+                self.hold(holder) if holder else os.makedirs(self.lock)
+                os.utime(self.lock, (0, 0))
+                check = self.start()
+                check.communicate(timeout=60)
+                self.assertEqual(check.returncode, 0)
+
+    def test_a_lock_taken_over_meanwhile_stays(self):
+        # Between finding that the holder is gone and clearing its lock, the next check takes it.
+        self.hold(999999999)
+        with open(f'{self.dir}/env', 'w', newline='\n') as file:
+            file.write(
+                'kill() {\n'
+                '  [ "$2" = 999999999 ] || return 0\n'
+                '  rm "$lock/$2"; rmdir "$lock"; mkdir "$lock"; echo /third/worktree > "$lock/next"; return 1\n'
+                '}\n'
+            )
+        check = self.start(BASH_ENV=f'{self.dir}/env')
+        self.assertEqual(check.stdout.readline(), 'Waiting for the check in /third/worktree\n')
+        self.assertFalse(os.path.exists(f'{self.dir}/log'))
+        shutil.rmtree(self.lock)
+        check.communicate(timeout=60)
+        self.assertEqual(self.log(), ['start', 'end'])
 
 
 if __name__ == '__main__':

@@ -20,26 +20,31 @@ fi
 # One check at a time on a computer. Each takes most of the cores and several GB, so side by side in
 # two worktrees they take longer than one after the other, and Gradle can run out of memory. The lock
 # is a folder because creating one is atomic everywhere; flock is missing from Git Bash and macOS.
+#
+# In it lies one file, named after the process that holds the lock. Whoever clears the lock deletes
+# that file first, which fails when another check has taken the lock in the meantime.
 lock=${GRADLE_USER_HOME:-$HOME/.gradle}/chatter-check.lock
 mkdir -p "$(dirname "$lock")"
+release() { if rm "$lock/$1" 2>/dev/null; then rmdir "$lock" 2>/dev/null || true; fi; }
 told=
 until mkdir "$lock" 2>/dev/null; do
-  holder=$(cat "$lock/pid" 2>/dev/null || true)
-  # Left behind by a check that was killed. The age is for one killed before it wrote its number.
-  if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } || [ -n "$(find "$lock" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then
-    rm -rf "$lock"
+  holder=$(ls "$lock" 2>/dev/null || true)
+  # For a killed check whose number another process has by now, or that never wrote its own.
+  expired=$(find "$lock" -maxdepth 0 -mmin +30 2>/dev/null || true)
+  if [ -z "$holder" ]; then
+    if [ -n "$expired" ]; then rmdir "$lock" 2>/dev/null || true; fi
+  elif [ -n "$expired" ] || ! kill -0 "$holder" 2>/dev/null; then
+    release "$holder"
     continue
-  fi
-  if [ -z "$told" ]; then
-    echo "Waiting for the check in $(cat "$lock/folder" 2>/dev/null || echo 'another folder')"
+  elif [ -z "$told" ]; then
+    echo "Waiting for the check in $(cat "$lock/$holder" 2>/dev/null || echo 'another folder')"
     told=yes
   fi
   sleep 2
 done
-trap 'rm -rf "$lock"' EXIT
+trap 'release $$' EXIT
 trap 'exit 130' INT TERM
-pwd > "$lock/folder"
-echo $$ > "$lock/pid"
+pwd > "$lock/$$"
 
 echo "Checking: $scope"
 case "$scope" in
