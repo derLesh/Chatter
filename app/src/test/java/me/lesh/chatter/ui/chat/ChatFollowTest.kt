@@ -34,10 +34,46 @@ class ChatFollowTest {
     }
 
     @Test
+    fun aSecondFlingAtTheBottomKeepsFollowing() {
+        follow.leave()
+        follow.settledAt(index = 0, offset = 0, key = "newest by now")
+        follow.settledAt(index = 3, offset = 0, key = "newest by now")
+        assertTrue(follow.following)
+    }
+
+    @Test
+    fun aFingerOnTheChatStopsFollowingWithoutLeavingTheBottom() {
+        var held = true
+        val follow = ChatFollow(held = { held })
+        assertFalse(follow.following)
+        assertFalse(follow.leftNewest)
+        held = false
+        assertTrue(follow.following)
+    }
+
+    @Test
     fun theMessageLeftAtIsNotTheBottomOnTheWayBack() {
         follow.leave()
         follow.settledAt(index = 2, offset = 0, key = "newest")
         assertFalse(follow.following)
+    }
+
+    @Test
+    fun touchingTheBottomIsEnoughToFollowAgain() {
+        follow.leave()
+        follow.followFrom("newest by now")
+        follow.settledAt(index = 4, offset = 0, key = "newest by now")
+        assertTrue(follow.following)
+    }
+
+    @Test
+    fun turningBackUpAfterTouchingTheBottomLeavesItAgain() {
+        for ((index, offset, key) in listOf(Triple(1, 0, "older"), Triple(0, 1, "newest by now"), Triple(5, 1, "newest by now"))) {
+            follow.leave()
+            follow.followFrom("newest by now")
+            follow.settledAt(index, offset, key)
+            assertFalse(follow.following)
+        }
     }
 
     @Test
@@ -102,5 +138,31 @@ class ChatFollowTest {
         new.startOver()
         assertEquals(0, new.count)
         assertEquals(listOf(0, 1), new.counts(at(100, 200), at(100, 200, 300)))
+    }
+
+    @Test
+    fun onlyMessagesBelowTheOneShownHaveArrived() {
+        follow.followFrom("200")
+        assertEquals(0, follow.arrivedIn(at(100, 200)))
+        assertEquals(2, follow.arrivedIn(at(100, 200, 300, 400)))
+        assertEquals("filled in above", 0, follow.arrivedIn(at(100, 150, 200)))
+        assertEquals("the one shown is gone", 2, follow.arrivedIn(at(300, 400)))
+    }
+
+    @Test
+    fun aFewMessagesASecondAreCalm() {
+        val pace = ArrivalPace()
+        for (now in 0L..3_000L step 200) assertTrue("at $now", pace.isCalmAfter(arrived = 1, now = now))
+        assertTrue("several at once", pace.isCalmAfter(arrived = 3, now = 3_300))
+    }
+
+    @Test
+    fun aRushIsNotCalmUntilItIsOver() {
+        val pace = ArrivalPace()
+        assertFalse(pace.isCalmAfter(arrived = 500, now = 0))
+        assertFalse(pace.isCalmAfter(arrived = 1, now = 900))
+        assertTrue(pace.isCalmAfter(arrived = 1, now = 1_000))
+        val calm = (0L..2_000L step 100).map { pace.isCalmAfter(arrived = 5, now = 10_000 + it) }
+        assertFalse("50 a second", calm.drop(3).any { it })
     }
 }

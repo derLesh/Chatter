@@ -15,6 +15,7 @@ import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.ui.UiMessage
+import me.lesh.chatter.ui.chat.GlideWatch
 import me.lesh.chatter.ui.launchOnMain
 import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.util.AppIcon
@@ -40,9 +41,12 @@ internal class SettingsViewModel(
     val tell: suspend (UiMessage) -> Unit,
     /** Outlives the settings, which are often left right after changing something. */
     private val lastingScope: CoroutineScope,
+    private val glideWatch: GlideWatch,
 ) : ViewModel() {
     val settings: StateFlow<Settings> = repository.settings
     val imageLoader: ImageLoader get() = images()
+
+    val smoothScrollingPaused: StateFlow<Boolean> get() = glideWatch.paused
 
     /** Null until read, so a mark that is gone does not flash up. */
     val openedNewCategories: StateFlow<Set<String>?> = repository.openedNewCategories
@@ -58,6 +62,12 @@ internal class SettingsViewModel(
     /** Writes a setting; the pages follow through [settings]. */
     fun save(write: suspend SettingsRepository.() -> Unit) {
         lastingScope.launchOnMain { repository.write() }
+    }
+
+    /** Either way it is tried again: turning it off and on is how a pause ends. */
+    fun setSmoothScrolling(v: Boolean) {
+        glideWatch.tryAgain()
+        save { setSmoothScrolling(v) }
     }
 
     fun pickAppIcon(icon: AppIcon) {
@@ -84,5 +94,6 @@ internal fun settingsViewModel(tell: suspend (UiMessage) -> Unit): SettingsViewM
         device = c.crashLog.device,
         tell = tell,
         lastingScope = c.scope,
+        glideWatch = c.glideWatch,
     )
 }

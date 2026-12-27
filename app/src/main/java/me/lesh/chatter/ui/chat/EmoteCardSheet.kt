@@ -8,23 +8,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
@@ -206,7 +206,8 @@ fun EmoteCardSheet(
             when (current) {
                 CardStep.Card -> Unit
                 CardStep.Rename -> RenameStep(
-                    name, channel,
+                    name,
+                    channel,
                     onRename = { newName -> finish { editing.rename(channel, granted.activeSetId, emote.id, name, newName) } },
                     onCancel = back,
                 )
@@ -219,7 +220,10 @@ fun EmoteCardSheet(
                     onCancel = back,
                 )
                 CardStep.AddToSet -> AddToSetStep(
-                    name, emote.id, channel, editing,
+                    name,
+                    emote.id,
+                    channel,
+                    editing,
                     onAdd = { set -> finish { editing.add(channel, set, emote.id, name) } },
                     onCancel = back,
                 )
@@ -266,7 +270,7 @@ private fun CardContent(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 emotes.forEachIndexed { i, e ->
                     AsyncImage(
-                        model = e.url,
+                        model = emoteRequest(e),
                         contentDescription = e.name,
                         imageLoader = imageLoader,
                         modifier = Modifier
@@ -274,7 +278,7 @@ private fun CardContent(
                             .clip(RoundedCornerShape(10.dp))
                             .then(
                                 if (i == selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
-                                else Modifier
+                                else Modifier,
                             )
                             .clickable { onSelect(i) }
                             .padding(6.dp),
@@ -318,7 +322,7 @@ private fun EmoteHeader(emote: Emote, imageLoader: ImageLoader) {
         // Wide emotes keep their shape up to a point; the text beside them needs room too.
         val imageWidth = (IMAGE_HEIGHT.value * EmoteSizes.aspectRatio(emote)).coerceIn(IMAGE_HEIGHT.value, IMAGE_MAX_WIDTH.value).dp
         // Large image, falling back to the normal size if there is none.
-        var model by remember(emote) { mutableStateOf(emote.largeUrl) }
+        var address by remember(emote) { mutableStateOf(emote.largeUrl) }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -327,11 +331,11 @@ private fun EmoteHeader(emote: Emote, imageLoader: ImageLoader) {
                 .padding(12.dp),
         ) {
             AsyncImage(
-                model = model,
+                model = emoteRequest(emote, address),
                 contentDescription = emote.name,
                 imageLoader = imageLoader,
                 contentScale = ContentScale.Fit,
-                onError = { if (model != emote.url) model = emote.url },
+                onError = { if (address != emote.url) address = emote.url },
                 modifier = Modifier.size(width = imageWidth, height = IMAGE_HEIGHT),
             )
         }

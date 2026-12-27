@@ -17,6 +17,16 @@ It runs against the `microbenchmark` build type: the debug build, not debuggable
 runs unoptimized and would measure nothing a user runs), with an application id of its own,
 because a connected test uninstalls what it tested afterwards.
 
+## Smooth scrolling
+
+`SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they
+move into place with smooth scrolling on, and jump with it off or when many come at once. Run it
+after a change to how `ChatList` follows new messages and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.SmoothScrollingTest
+```
+
 ## What a log line costs
 
 `LogCostBenchmark`, in the same package, measures what one line in the app's log costs: on the
@@ -49,6 +59,17 @@ Only `ReadingPlaceTest` has messages: it opens two made-up channels and writes C
 into them, five a second, while it scrolls up, switches tabs, opens the settings, turns the
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
+
+## Touches in a moving chat
+
+`MovingChatTouchTest` puts fingers on a chat while messages arrive: a hold, a tap and a tap on a
+link reach the message under the finger, a flick up stays up, and the chat follows again once the
+finger lifts at the bottom. Run it after a change to how `ChatList` follows new messages or takes
+touches, and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
+```
 
 ## Edited and shrunk pictures
 

@@ -135,6 +135,7 @@ class MainViewModel(
     val activePage = c.chat.activePage
     val modChannels = c.chat.rooms.moderated
     val powerSaveMode = c.powerSaveMode
+    val glideWatch = c.glideWatch
     /** Whether Gemini Nano can write catch-up summaries on this phone. */
     val onDeviceModel = c.onDeviceModel.state
     val saveData = c.dataSaving.active

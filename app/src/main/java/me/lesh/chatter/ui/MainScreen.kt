@@ -207,6 +207,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     // Animated emotes are the most expensive part of the screen; battery saver and data saving
     // still them like the setting does, and also stop linked images (see rememberChatStyle).
     val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
+    val glidePaused by vm.glideWatch.paused.collectAsStateWithLifecycle()
     val saveData by vm.saveData.collectAsStateWithLifecycle()
     val loader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
     // An idle chat next to a stream keeps animating, at a lower frame rate.
@@ -516,7 +517,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 },
                                 modifier = Modifier.fillMaxSize(),
                                 // Battery saver stills it like the emotes: in a busy chat some row is always moving.
-                                smoothScrolling = settings.smoothScrolling && !powerSave,
+                                smoothScrolling = settings.smoothScrolling && !powerSave && !glidePaused,
+                                glideWatch = vm.glideWatch,
                                 onEmoteClick = { sheets.emoteCard = it },
                                 onBadgeHold = { sheets.badgeToHide = it },
                                 bottomInset = { if (floatingInput) with(density) { floatingInputHeight.toDp() } else 0.dp },

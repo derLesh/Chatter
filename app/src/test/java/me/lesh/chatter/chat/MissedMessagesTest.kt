@@ -12,6 +12,7 @@ import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.RecentMessages
 import me.lesh.chatter.settings.Settings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -44,6 +45,7 @@ class MissedMessagesTest {
     /** Everything written per channel, as the history service has it; null while it is down. */
     private var written: MutableMap<String, List<Int>>? = HashMap()
     private var serviceError: String? = null
+    private var onRequest: () -> Unit = {}
     /** What moderators did during the gap, after everything in [written]. */
     private val moderation = mutableListOf<String>()
     private val requests = mutableListOf<Triple<String, Int, Long?>>()
@@ -54,11 +56,14 @@ class MissedMessagesTest {
     private fun missedFrom(channel: String) = missed.missedFrom(channel)
 
     private val missed: MissedMessages = MissedMessages(
-        buffers, notices, dispatcher,
+        buffers,
+        notices,
+        dispatcher,
         messageLimit = { settings.value.messageLimit },
         lastLive = { lastLive[it] ?: 0L },
         fetch = { channel, limit, after ->
             requests += Triple(channel, limit, after)
+            onRequest()
             val times = written?.get(channel).orEmpty().takeIf { written != null } ?: throw IOException("down")
             RecentMessages(
                 times.filter { after == null || it * 1_000L > after }.takeLast(limit).map { line(channel, it) } + moderation,
@@ -108,6 +113,79 @@ class MissedMessagesTest {
         assertEquals(texts(101..700), fresh.map { it.text })
         assertEquals(texts(1..702), shown("a"))
         assertEquals("a few seconds before the last message", listOf(Triple("a", 800, 95_000L)), requests)
+    }
+
+    private fun history(channel: String, times: Iterable<Int>) = times.map { line(channel, it) }
+
+    @Test
+    fun whatWasWrittenBetweenAFirstLoadAndTheJoinIsFetchedFromTheNewestMessageOn() = runTest(dispatcher) {
+        buffers.open("a")
+        missed.firstLoaded("a", history("a", 1..100), joined = false)
+        written!!["a"] = (1..103).toList()
+
+        missed.fill("a")
+
+        assertEquals(listOf(Triple("a", 800, 95_000L)), requests)
+        assertEquals("an older one was there before the app started", 100_000L, missedFrom)
+        assertFalse(missed.hasGap("a"))
+    }
+
+    @Test
+    fun aFirstLoadAfterTheJoinLeavesNoGap() = runTest(dispatcher) {
+        buffers.open("a")
+        missed.firstLoaded("a", history("a", 1..100), joined = true)
+        assertFalse(missed.hasGap("a"))
+    }
+
+    @Test
+    fun allThatComesAfterAnEmptyFirstLoadIsNew() = runTest(dispatcher) {
+        buffers.open("a")
+        missed.firstLoaded("a", emptyList(), joined = false)
+        written!!["a"] = (1..3).toList()
+
+        assertEquals(texts(1..3), missed.fill("a").map { it.text })
+        assertEquals(listOf(Triple("a", 800, 0L)), requests)
+        assertEquals(0L, missedFrom)
+    }
+
+    @Test
+    fun aGapBeforeTheJoinThatCannotBeFilledLeavesNoLine() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..100)
+        missed.firstLoaded("a", history("a", 1..100), joined = false)
+        written = null
+
+        assertEquals(emptyList<ChatItem>(), missed.fill("a"))
+        assertEquals(texts(1..100), shown("a"))
+        assertFalse("not asked for again", missed.hasGap("a"))
+    }
+
+    @Test
+    fun anAnswerBeforeTheJoinLeavesTheRestToFill() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..100)
+        missed.connectionLost()
+        written!!["a"] = (1..105).toList()
+        assertEquals(texts(101..105), missed.fill("a", joined = false).map { it.text })
+        written!!["a"] = (1..107).toList()
+
+        assertEquals(texts(106..107), missed.fill("a").map { it.text })
+        assertEquals(listOf(95_000L, 100_000L), requests.map { it.third })
+        assertFalse(missed.hasGap("a"))
+    }
+
+    @Test
+    fun aDropWhileAnAnswerIsOnItsWayKeepsTheGapOpen() = runTest(dispatcher) {
+        buffers.open("a")
+        live("a", 1..100)
+        missed.connectionLost()
+        written!!["a"] = (1..105).toList()
+        onRequest = { missed.connectionLost() }
+
+        missed.fill("a")
+
+        assertTrue(missed.hasGap("a"))
+        assertEquals("from where it began", 95_000L, missed.missedFrom("a"))
     }
 
     @Test

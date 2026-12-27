@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
@@ -20,13 +21,14 @@ import kotlin.math.roundToInt
 /** Message types, history and what happens when tapping a message or name. */
 @Composable
 internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (SettingsSubPage) -> Unit) {
+    val smoothScrollingPaused by vm.smoothScrollingPaused.collectAsStateWithLifecycle()
     SettingsGroup(R.string.settings_group_in_chat) {
         item(R.string.settings_smooth_scrolling) {
             SwitchItem(
                 R.string.settings_smooth_scrolling,
                 settings.smoothScrolling,
                 vm::setSmoothScrolling,
-                R.string.settings_smooth_scrolling_hint,
+                if (settings.smoothScrolling && smoothScrollingPaused) R.string.settings_smooth_scrolling_paused else R.string.settings_smooth_scrolling_hint,
             )
         }
         item(R.string.settings_deleted_messages) {

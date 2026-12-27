@@ -69,7 +69,7 @@ internal fun HoldReadingPlace(
     val currentItems by rememberUpdatedState(items)
     val currentOnLeave by rememberUpdatedState(onLeave)
     fun placeNow(rows: List<ChatItem>) =
-        if (follow.following) null else listState.placeIn(rows, newSinceLeft.since) ?: held.place
+        if (!follow.leftNewest) null else listState.placeIn(rows, newSinceLeft.since) ?: held.place
     DisposableEffect(Unit) {
         onDispose { currentOnLeave(placeNow(currentItems)) }
     }
@@ -80,7 +80,7 @@ internal fun HoldReadingPlace(
             if (row == null) {
                 listState.requestScrollToItem(0)
                 follow.followFrom(items.lastOrNull()?.listKey)
-            } else if (follow.following) {
+            } else if (!follow.leftNewest) {
                 // The chat just opened.
                 follow.leave()
                 newSinceLeft.goOnFrom(place.newestWhenLeft)
