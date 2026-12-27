@@ -1,0 +1,1 @@
+patch: Tap or hold a message, name or link in a busy chat without it moving away under your finger

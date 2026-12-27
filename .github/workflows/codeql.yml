@@ -2,21 +2,26 @@
 # `assemble`, R8 and ART profiles included, for 15 minutes a push, and cached 2.4 GB per commit,
 # which pushed CI's caches out of the repository's 10 GB.
 #
-# This compiles only the code CodeQL reads: debug and release, so both the dev login and what
-# ships are scanned. Default setup must be off (Settings → Code security), or uploads are refused.
+# This compiles only the debug variant: it holds all of src/main and src/debug/DevLogin.kt, while
+# the release-only source (src/withoutDevLogin/DevLogin.kt) is an empty stub. On master pushes,
+# only the languages whose files changed are scanned; the weekly run still scans both. Default
+# setup must be off (Settings → Code security), or uploads are refused.
 name: CodeQL
 
 on:
   push:
     branches: [master]
-    paths-ignore: &unscanned
+    paths-ignore:
       - '**/*.md'
       - 'docs/**'
       - 'pending-changelog/**'
       - 'version.properties'
   pull_request:
     branches: [master]
-    paths-ignore: *unscanned
+    # The Kotlin scan is left to master, so only a change to the workflows has something to scan.
+    paths:
+      - '.github/workflows/**'
+      - '.github/actions/**'
   # New queries arrive with new CodeQL versions, also when the code has not moved.
   schedule:
     - cron: '41 3 * * 1'
@@ -30,8 +35,58 @@ permissions:
   contents: read
 
 jobs:
+  # Decides which languages need a scan. A pull request scans only the workflows; a weekly or manual
+  # run scans both; a push to master scans what changed since the last run that finished. A push
+  # cancels the run before it, and what that one had not scanned yet must not be left out.
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: read for the last run that finished.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide which languages to scan
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          actions='{"language":"actions","build-mode":"none"}'
+          kotlin='{"language":"java-kotlin","build-mode":"manual"}'
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            matrix="[$actions]"
+          elif [ "$GITHUB_EVENT_NAME" != push ]; then
+            matrix="[$actions,$kotlin]"
+          elif ! scanned=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow codeql.yml --branch master \
+              --status success --limit 1 --json headSha --jq '.[0].headSha') ||
+            [ -z "$scanned" ] || ! git diff --name-only --no-renames "$scanned" HEAD > changed.txt; then
+            matrix="[$actions,$kotlin]"
+          else
+            items=()
+            if grep -qE '^\.github/(workflows|actions)/' changed.txt; then
+              items+=("$actions")
+            fi
+            if grep -qE '(\.gradle(\.kts)?$|^gradle/|AndroidManifest\.xml$|^app/src/(main|debug|release|withoutDevLogin)/.*\.(kt|java)$)' changed.txt; then
+              items+=("$kotlin")
+            fi
+            matrix="[$(IFS=,; echo "${items[*]}")]"
+          fi
+          echo "Scanning $matrix${scanned:+ for the changes since $scanned}"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: scope
+    if: needs.scope.outputs.matrix != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -40,11 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Watching the compiler makes the Kotlin scan the slowest check there is. It runs on master
-        # and once a week; a pull request scans only the workflows, in seconds.
-        include: ${{ fromJSON(github.event_name == 'pull_request'
-          && '[{"language":"actions","build-mode":"none"}]'
-          || '[{"language":"actions","build-mode":"none"},{"language":"java-kotlin","build-mode":"manual"}]') }}
+        include: ${{ fromJSON(needs.scope.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,10 +132,11 @@ jobs:
           dependency-caching: false
 
       # CodeQL reads the code as the compiler sees it, so the compile must really run: no build
-      # cache, and no Gradle daemon started before CodeQL could watch it.
+      # cache, and no Gradle daemon started before CodeQL could watch it. Only debug is needed: it
+      # includes all of src/main and src/debug/DevLogin.kt; release differs only by an empty stub.
       - name: Compile
         if: ${{ matrix.build-mode == 'manual' }}
-        run: ./gradlew --no-daemon --no-build-cache :app:compileDebugKotlin :app:compileReleaseKotlin
+        run: ./gradlew --no-daemon --no-build-cache :app:compileDebugKotlin
 
       - name: Analyze
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

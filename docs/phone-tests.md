@@ -1,7 +1,7 @@
 # Tests on the phone
 
 What runs on the connected phone and not in CI: the message benchmark, the screen tests, the
-picture editor's files and the baseline profile. [power.md](power.md) covers what Chatter costs in battery.
+files of edited and shrunk pictures and the baseline profile. [power.md](power.md) covers what Chatter costs in battery.
 
 ## What a message costs
 
@@ -16,6 +16,16 @@ lines by `BusyChannel`. Run it before and after a change to `irc/` or `chat/`:
 It runs against the `microbenchmark` build type: the debug build, not debuggable (a debuggable app
 runs unoptimized and would measure nothing a user runs), with an application id of its own,
 because a connected test uninstalls what it tested afterwards.
+
+## Smooth scrolling
+
+`SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they
+move into place with smooth scrolling on, and jump with it off or when many come at once. Run it
+after a change to how `ChatList` follows new messages and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.SmoothScrollingTest
+```
 
 ## What a log line costs
 
@@ -45,11 +55,28 @@ the `microbenchmark` build with the benchmark, so both commands name their packa
 written, sent and restored is tested on the JVM instead, through `Composer` and a sender the test
 controls (`ComposerFlowTest`); a new composer flow goes there.
 
-## The picture editor's files
+Only `ReadingPlaceTest` has messages: it opens two made-up channels and writes Chatter's own lines
+into them, five a second, while it scrolls up, switches tabs, opens the settings, turns the
+phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
+Compose update too. It needs a phone set to English.
+
+## Touches in a moving chat
+
+`MovingChatTouchTest` puts fingers on a chat while messages arrive: a hold, a tap and a tap on a
+link reach the message under the finger, a flick up stays up, and the chat follows again once the
+finger lifts at the bottom. Run it after a change to how `ChatList` follows new messages or takes
+touches, and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
+```
+
+## Edited and shrunk pictures
 
 `PictureRendererTest` reads back the files the editor writes for an upload: that what was pixelated
-or painted over is gone from them, and that size, turning and picture info are right. Run it after a
-change to `upload/PictureDrawing.kt`:
+or painted over is gone from them, and that size, turning and picture info are right.
+`PictureShrinkingTest` does the same for what a site gets while large images are shrunk, with a fake
+site. Run them after a change to `upload/PictureDrawing.kt` or `upload/PictureShrinker.kt`:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=me.lesh.chatter.upload

@@ -1,0 +1,1 @@
+patch: Keep chat fast with hundreds of muted words or word rules

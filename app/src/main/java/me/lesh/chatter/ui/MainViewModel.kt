@@ -53,6 +53,7 @@ import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.channels.ChannelPageController
 import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.ui.chat.ReadMark
+import me.lesh.chatter.ui.chat.ReadingPlaces
 import me.lesh.chatter.ui.chat.canAnswer
 import me.lesh.chatter.ui.inbox.InboxNavigation
 import me.lesh.chatter.ui.inbox.WhisperDrafts
@@ -134,6 +135,7 @@ class MainViewModel(
     val activePage = c.chat.activePage
     val modChannels = c.chat.rooms.moderated
     val powerSaveMode = c.powerSaveMode
+    val glideWatch = c.glideWatch
     /** Whether Gemini Nano can write catch-up summaries on this phone. */
     val onDeviceModel = c.onDeviceModel.state
     val saveData = c.dataSaving.active
@@ -346,7 +348,7 @@ class MainViewModel(
         scope = viewModelScope,
         outbox = object : PictureOutbox {
             override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit) = try {
-                c.imageUploader.upload(picture, target, onProgress)
+                c.imageUploader.upload(picture, target, settings.value.shrinkPictures, onProgress)
             } catch (e: IOException) {
                 AppLog.w("Upload", "The upload failed", e)
                 throw e
@@ -373,7 +375,7 @@ class MainViewModel(
     )
 
     /** The editor over the send screen, for one of its pictures. */
-    internal val pictureEditing = PictureEditing(viewModelScope, picture, PictureRenderer(c.imageUploader))
+    internal val pictureEditing = PictureEditing(viewModelScope, picture, PictureRenderer(c.imageUploader, c.pictureMemory))
 
     internal val pictureInput = PictureInput(
         scope = viewModelScope,
@@ -387,6 +389,7 @@ class MainViewModel(
         sendChannel = { composer.sendChannel },
         replyTo = { composer.replyTo },
         removeInfo = { settings.value.removePictureInfo },
+        shrink = { settings.value.shrinkPictures },
         defaultUploader = { uploaderOrDefault(null) },
         tell = { _messages.send(it) },
     )
@@ -620,6 +623,16 @@ class MainViewModel(
         if (!showsChannel) return
         if ((readMarks[page]?.timestamp ?: Long.MAX_VALUE) < gap.oldest) return
         readMarks[page] = ReadMark(id = "", timestamp = gap.oldest - 1)
+    }
+
+    val readingPlaces = ReadingPlaces()
+
+    init {
+        // After a logout the chats start empty.
+        viewModelScope.launch {
+            combine(c.auth.state, c.channels.pages) { state, pages -> if (state == AuthState.LoggedOut) emptyList() else pages }
+                .collect(readingPlaces::limitTo)
+        }
     }
 
     val chatStatuses = ChatStatuses(c.chat.connectionStatus, c.chat.historyLoading, historyFailed, groups)

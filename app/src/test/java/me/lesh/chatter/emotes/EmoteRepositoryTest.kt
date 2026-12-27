@@ -52,6 +52,7 @@ class EmoteRepositoryTest {
         var sevenTv: List<String>? = emptyList()
         var calls = 0
         var sharedSevenTvSet = false
+        var noSevenTvAccount = false
 
         /** While set, BTTV's channel answer waits for it. */
         var bttvGate: CompletableDeferred<Unit>? = null
@@ -79,8 +80,9 @@ class EmoteRepositoryTest {
 
         var sevenTvChannelCalls = 0
 
-        override suspend fun sevenTvChannel(channelId: String): SevenTvUser {
+        override suspend fun sevenTvChannel(channelId: String): SevenTvUser? {
             sevenTvChannelCalls++
+            if (noSevenTvAccount) return null
             val names = sevenTv
             sevenTvGate?.await()
             return sevenTvUser(channelId, names)
@@ -95,6 +97,12 @@ class EmoteRepositoryTest {
             FfzEmote(id = i.toLong(), name = name, urls = mapOf("2" to "https://cdn.frankerfacez.com/emote/$i/2"))
         }
 
+        /** Names listed as 7TV lists a deleted emote, without a picture. */
+        var deleted = emptySet<String>()
+
+        /** Names listed without anything about the emote. */
+        var unknown = emptySet<String>()
+
         /** "name" or "name@id", for an emote renamed away from its first name; a trailing "~" makes it zero-width. */
         private fun List<String>.toSevenTv() = map {
             val entry = it.removeSuffix("~")
@@ -104,7 +112,7 @@ class EmoteRepositoryTest {
                 id = id,
                 name = name,
                 flags = if (it.endsWith("~")) 1 else 0,
-                data = SevenTvEmoteData(host = SevenTvHost("//cdn.7tv.app/emote/$id")),
+                data = if (name in unknown) null else SevenTvEmoteData(host = SevenTvHost(if (name in deleted) "" else "//cdn.7tv.app/emote/$id")),
             )
         }
     }
@@ -232,16 +240,22 @@ class EmoteRepositoryTest {
 
     /** What 7TV says about the sets, changed by the tests; null while it does not answer. */
     private class FakeSets : SevenTvSetApi {
-        var updatedAt: String? = "1"
+        var updatedAt: String? = "1970-01-01T00:00:00Z"
+        var emoteCount: Int? = 1
         val asked = mutableListOf<List<String>>()
 
         var onAsked: () -> Unit = {}
+        var setOf: (channelId: String) -> String = { "set-$it" }
+
+        /** While set, the answer waits for it. */
+        var gate: CompletableDeferred<Unit>? = null
 
         override suspend fun activeSets(channelIds: Collection<String>): Map<String, SevenTvSetState> {
             asked += channelIds.toList()
             onAsked()
+            gate?.await()
             val at = updatedAt ?: throw IOException("7TV is down")
-            return channelIds.associateWith { SevenTvSetState("set-$it", at) }
+            return channelIds.associateWith { SevenTvSetState(setOf(it), at, emoteCount) }
         }
     }
 
@@ -249,6 +263,7 @@ class EmoteRepositoryTest {
     fun onlyAChangedSevenTvSetIsOutdated() = runTest {
         val sets = FakeSets()
         val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        clock = settled
         emotes.loadChannel(channel, userId = null)
         emotes.loadChannel("2", userId = null)
         assertEquals(emptySet<String>(), emotes.outdatedSevenTv()?.keys)
@@ -267,19 +282,59 @@ class EmoteRepositoryTest {
     fun theStateOfASetIsReadBeforeItsEmotes() = runTest {
         val sets = FakeSets()
         val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        emotes.loadChannel(channel, userId = null)
+        providers.sevenTvChannelCalls = 0
         var emotesAskedBefore = -1
         sets.onAsked = { emotesAskedBefore = providers.sevenTvChannelCalls }
-        emotes.loadChannel(channel, userId = null)
+        emotes.refreshSevenTv(channel)
         assertEquals(0, emotesAskedBefore)
         assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aNewChannelsEmotesAreAskedForWithoutWaitingForTheStateOfItsSet() = runTest {
+        val sets = FakeSets().apply { gate = CompletableDeferred() }
+        val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        clock = settled
+        launch { emotes.loadChannel(channel, userId = null) }
+        runCurrent()
+        assertEquals(1, providers.sevenTvChannelCalls)
+        sets.gate?.complete(Unit)
+        runCurrent()
+        assertEquals("the state counts all the same", emptySet<String>(), emotes.outdatedSevenTv()?.keys)
+    }
+
+    /** Its state may be from after the emotes and would hide that they are the old ones. */
+    @Test
+    fun aNewChannelsSetThatJustChangedIsAskedForAgain() = runTest {
+        val sets = FakeSets().apply { updatedAt = firstChange }
+        val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        emotes.loadChannel(channel, userId = null)
+        val outdated = emotes.outdatedSevenTv()!!
+        assertEquals(setOf(channel), outdated.keys)
+        emotes.refreshSevenTv(channel, outdated[channel])
+        assertEquals("once", emptySet<String>(), emotes.outdatedSevenTv()?.keys)
+    }
+
+    @Test
+    fun aNewChannelWithoutASevenTvSetIsNotAskedForAgain() = runTest {
+        val sets = object : SevenTvSetApi {
+            override suspend fun activeSets(channelIds: Collection<String>) = channelIds.associateWith { SevenTvSetState(null, null, null) }
+        }
+        providers.noSevenTvAccount = true
+        val emotes = EmoteRepository(twitch, providers, sevenTvSetApi = sets) { clock }
+        emotes.loadChannel(channel, userId = null)
+        assertEquals(emptySet<String>(), emotes.outdatedSevenTv()?.keys)
     }
 
     @Test
     fun disabledDuringStatusCheckStopsFollowUpRequest() = runTest {
         val sets = FakeSets()
         val repo = EmoteRepository(twitch, providers, providersOn = { switchedOn }, sevenTvSetApi = sets) { clock }
-        sets.onAsked = { switchedOn = switchedOn - EmoteProvider.SevenTv }
         repo.loadChannel(channel, userId = null)
+        providers.sevenTvChannelCalls = 0
+        sets.onAsked = { switchedOn = switchedOn - EmoteProvider.SevenTv }
+        repo.refreshSevenTv(channel)
         assertEquals(0, providers.sevenTvChannelCalls)
     }
 
@@ -287,8 +342,10 @@ class EmoteRepositoryTest {
     fun channelRemovedDuringStatusCheckStopsFollowUpRequest() = runTest {
         val sets = FakeSets()
         val repo = EmoteRepository(twitch, providers, providersOn = { switchedOn }, sevenTvSetApi = sets) { clock }
-        sets.onAsked = { repo.removeChannel(channel) }
         repo.loadChannel(channel, userId = null)
+        providers.sevenTvChannelCalls = 0
+        sets.onAsked = { repo.removeChannel(channel) }
+        repo.refreshSevenTv(channel)
         assertEquals(0, providers.sevenTvChannelCalls)
     }
 
@@ -409,6 +466,351 @@ class EmoteRepositoryTest {
 
         nextStart.removeChannel(channel)
         assertFalse("a removed channel's list is gone", EmoteRepository(twitch, providers, trouble, files = files).restoreChannel(channel))
+    }
+
+    /** Long enough after [firstChange] for it to count as settled. */
+    private val settled = 60 * 60_000L
+
+    private val firstChange = "1970-01-01T00:00:00.000+00:00"
+    private val secondChange = "1970-01-01T00:01:00.000+00:00"
+    private val sets = FakeSets().apply { updatedAt = firstChange }
+
+    /** The app started again, with the lists of the last time and nothing in memory. */
+    private fun restarted(files: EmoteListFiles = EmoteListFiles(folder.root)) =
+        EmoteRepository(twitch, providers, trouble, providersOn = { switchedOn }, files = files, sevenTvSetApi = sets) { clock }
+
+    /** A first start with [emotes] in the set; the counts begin after it. */
+    private suspend fun startOnceWith(vararg emotes: String) {
+        clock += 60 * 60_000L
+        providers.sevenTv = emotes.toList()
+        restarted().loadChannel(channel, userId = null)
+        providers.sevenTvChannelCalls = 0
+        sets.asked.clear()
+    }
+
+    private fun pushAdding(name: String) =
+        SevenTvEvent.EmoteSetUpdate("set-$channel", "someone", added = listOf(sevenTvEmote(name)), removed = emptyList(), renamed = emptyList())
+
+    @Test
+    fun aStartKeepsAnUnchangedSevenTvSetAndSubscribesToIt() = runTest {
+        startOnceWith("peepoHappy")
+
+        val next = restarted()
+        providers.bttv = listOf("catJAM")
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertEquals(EmoteProvider.SevenTv, next.lookup(channel, "peepoHappy")?.provider)
+        assertEquals("the others are loaded as before", EmoteProvider.Bttv, next.lookup(channel, "catJAM")?.provider)
+        assertFalse(next.waitingForProvider.value)
+        assertEquals(
+            setOf(SevenTvSubscription.ofObject("emote_set.update", "set-$channel"), SevenTvSubscription.ofObject("user.update", "user-$channel")),
+            next.sevenTvSubscriptions(),
+        )
+        assertEquals(emptySet<String>(), next.outdatedSevenTv()?.keys)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("nor at the start after", 0, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aStartLoadsASevenTvSetThatChanged() = runTest {
+        startOnceWith("old")
+        providers.sevenTv = listOf("new")
+        sets.updatedAt = secondChange
+
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        assertNull(next.lookup(channel, "old"))
+        assertTrue(next.lookup(channel, "new") != null)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("once", 1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aStartLoadsTheSetTheChannelSwitchedTo() = runTest {
+        startOnceWith("old")
+        providers.sevenTv = listOf("new")
+        providers.sharedSevenTvSet = true
+        sets.setOf = { "shared-set" }
+
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        assertNull(next.lookup(channel, "old"))
+        assertTrue(next.lookup(channel, "new") != null)
+        assertEquals(listOf(channel), next.channelsForSevenTvSet("shared-set"))
+    }
+
+    /** E.g. an emote added and taken out again while the app was closed. */
+    @Test
+    fun aNewStateWithTheSameEmotesIsKeptToo() = runTest {
+        startOnceWith("peepoHappy")
+        sets.updatedAt = secondChange
+        restarted().loadChannel(channel, userId = null)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun withoutAnAnswerAboutTheSetItIsLoadedInFull() = runTest {
+        startOnceWith("old")
+        providers.sevenTv = listOf("new")
+        sets.updatedAt = null
+
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(1, providers.sevenTvChannelCalls)
+        assertTrue(next.lookup(channel, "new") != null)
+    }
+
+    @Test
+    fun whileSevenTvIsDownTheKeptSetStaysAndIsCheckedAgainLater() = runTest {
+        startOnceWith("peepoHappy")
+        sets.updatedAt = null
+        providers.sevenTv = null
+        val next = restarted()
+        providers.bttv = listOf("catJAM")
+        next.loadChannel(channel, userId = null)
+        assertTrue(next.lookup(channel, "peepoHappy") != null)
+        assertTrue(next.waitingForProvider.value)
+
+        providers.sevenTvChannelCalls = 0
+        sets.updatedAt = firstChange
+        assertTrue(next.retryMissing())
+        assertFalse(next.waitingForProvider.value)
+        assertEquals("the set is still the kept one", 0, providers.sevenTvChannelCalls)
+        assertEquals(listOf(channel), next.channelsForSevenTvSet("set-$channel"))
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("BTTV's emotes were written without losing it", 0, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aPushedChangeIsLoadedInFullAtTheNextStart() = runTest {
+        startOnceWith("old")
+        val running = restarted()
+        running.loadChannel(channel, userId = null)
+        running.applySevenTvUpdate(channel, pushAdding("pushed"))
+        // Writes the file with the pushed emote in it.
+        clock += 16 * 60_000L
+        providers.bttv = listOf("catJAM")
+        running.refreshChannel(channel)
+        assertEquals(0, providers.sevenTvChannelCalls)
+
+        providers.sevenTv = listOf("old", "pushed", "unseen")
+        sets.updatedAt = secondChange
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(1, providers.sevenTvChannelCalls)
+        assertTrue(next.lookup(channel, "unseen") != null)
+    }
+
+    /** Another channel with the same set is subscribed already, so its change can come during the check. */
+    @Test
+    fun aChangePushedDuringTheCheckIsAppliedToTheKeptEmotes() = runTest {
+        startOnceWith("old")
+        val next = restarted()
+        sets.onAsked = { next.noteSevenTvPush(pushAdding("pushed")) }
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertTrue(next.lookup(channel, "old") != null)
+        assertTrue(next.lookup(channel, "pushed") != null)
+    }
+
+    @Test
+    fun onceSevenTvAnsweredARefreshLoadsTheSetWhateverItsState() = runTest {
+        startOnceWith("old")
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        providers.sevenTv = listOf("new")
+        next.refreshSevenTv(channel)
+        assertTrue(next.lookup(channel, "new") != null)
+    }
+
+    @Test
+    fun aReloadByHandLoadsTheSetEvenIfItsFirstCheckFailed() = runTest {
+        startOnceWith("old")
+        sets.updatedAt = null
+        providers.sevenTv = null
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+
+        sets.updatedAt = firstChange
+        providers.sevenTv = listOf("new")
+        next.reload(listOf(channel), userId = null)
+        assertTrue(next.lookup(channel, "new") != null)
+    }
+
+    @Test
+    fun anUnchangedSetIsStillLoadedOnceAWeekAndAfterTheClockWentBack() = runTest {
+        clock = 30 * 24 * 60 * 60_000L
+        startOnceWith("peepoHappy")
+        clock += 6 * 24 * 60 * 60_000L
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(0, providers.sevenTvChannelCalls)
+
+        clock += 24 * 60 * 60_000L
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("counted from the last full load", 1, providers.sevenTvChannelCalls)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+
+        clock -= 60_000L
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(2, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aSetWithANameTwiceIsKeptToo() = runTest {
+        sets.emoteCount = 2
+        startOnceWith("twice@1", "twice@2")
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(0, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aListThatDoesNotFitTheStateOfItsSetIsLoadedAgain() = runTest {
+        sets.emoteCount = 2
+        startOnceWith("old")
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aSetThatStillListsADeletedEmoteIsKeptToo() = runTest {
+        providers.deleted = setOf("gone")
+        sets.emoteCount = 2
+        startOnceWith("peepoHappy", "gone")
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertNull(next.lookup(channel, "gone"))
+        assertTrue(next.lookup(channel, "peepoHappy") != null)
+    }
+
+    @Test
+    fun aListWithAnEmoteItTellsNothingAboutIsLoadedAgain() = runTest {
+        providers.unknown = setOf("later")
+        sets.emoteCount = 2
+        startOnceWith("peepoHappy", "later")
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    /** 7TV does not count that as a change to the set. */
+    @Test
+    fun anEmoteDeletedFromSevenTvIsGoneAtTheNextStart() = runTest {
+        sets.emoteCount = 2
+        startOnceWith("peepoHappy", "deleted")
+        providers.sevenTv = listOf("peepoHappy")
+        sets.emoteCount = 1
+
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        assertNull(next.lookup(channel, "deleted"))
+        assertTrue(next.lookup(channel, "peepoHappy") != null)
+
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("once", 1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun anEmoteDeletedWhileTheAppRunsMakesTheSetOutdated() = runTest {
+        startOnceWith("peepoHappy")
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        sets.emoteCount = 0
+        assertEquals(setOf(channel), next.outdatedSevenTv()?.keys)
+    }
+
+    /** 7TV may still have sent the emotes from before the change. */
+    @Test
+    fun aSetLoadedRightAfterAChangeIsLoadedAgainAtTheNextStart() = runTest {
+        startOnceWith("old")
+        sets.updatedAt = "1970-01-01T00:55:00.000+00:00"
+        restarted().loadChannel(channel, userId = null)
+
+        providers.sevenTv = listOf("new")
+        clock += 60 * 60_000L
+        val next = restarted()
+        next.loadChannel(channel, userId = null)
+        assertTrue(next.lookup(channel, "new") != null)
+        restarted().loadChannel(channel, userId = null)
+        assertEquals("and kept from then on", 2, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aTimeOfChangeThatCannotBeReadIsNotReliedOn() = runTest {
+        sets.updatedAt = "yesterday"
+        startOnceWith("peepoHappy")
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aSetWithoutEmotesIsAskedForAtEveryStart() = runTest {
+        startOnceWith()
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
+    @Test
+    fun aChannelRemovedDuringTheCheckStaysGone() = runTest {
+        startOnceWith("peepoHappy")
+        val files = EmoteListFiles(folder.root)
+        val next = restarted(files)
+        sets.onAsked = { next.removeChannel(channel) }
+        next.loadChannel(channel, userId = null)
+
+        assertEquals(0, next.loadedCount())
+        assertTrue(next.sevenTvSubscriptions().isEmpty())
+        assertNull(files.read(channel))
+    }
+
+    /** A logout clears everything while the check runs; the next login checks for itself. */
+    @Test
+    fun aCheckFromBeforeALogoutChangesNothing() = runTest {
+        startOnceWith("peepoHappy")
+        val next = restarted()
+        sets.onAsked = {
+            sets.onAsked = {}
+            next.clear()
+        }
+        next.loadChannel(channel, userId = null)
+        assertEquals(0, next.loadedCount())
+        assertTrue(next.sevenTvSubscriptions().isEmpty())
+
+        next.loadChannel(channel, userId = null)
+        assertTrue(next.lookup(channel, "peepoHappy") != null)
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertEquals(listOf(channel), next.channelsForSevenTvSet("set-$channel"))
+    }
+
+    @Test
+    fun aStartAsksAboutManySetsTogether() = runTest {
+        clock += 60 * 60_000L
+        val ids = (1..20).map { "$it" }
+        providers.sevenTv = listOf("peepoHappy")
+        restarted().run { ids.forEach { loadChannel(it, userId = null) } }
+        providers.sevenTvChannelCalls = 0
+        sets.asked.clear()
+
+        val gate = CompletableDeferred<Unit>()
+        sets.gate = gate
+        val next = restarted()
+        val loads = ids.map { id -> launch { next.loadChannel(id, userId = null) } }
+        runCurrent()
+        // The one whose request runs is left; the others still get their answer.
+        loads.first().cancel()
+        gate.complete(Unit)
+        loads.forEach { it.join() }
+
+        assertEquals("the first alone, then the rest", listOf(1, 19), sets.asked.map { it.size })
+        assertEquals(0, providers.sevenTvChannelCalls)
+        assertEquals(19, next.sevenTvSubscriptions().count { it.type == "emote_set.update" })
     }
 
     // ---- a provider that does not answer ------------------------------------------------------
@@ -567,6 +969,19 @@ class EmoteRepositoryTest {
         assertTrue(providers.calls > afterFirst)
     }
 
+    /** Opening the app refreshes every channel while its first load still runs. */
+    @Test
+    fun aChannelStillLoadingForTheFirstTimeIsNotAskedTwice() = runTest {
+        providers.bttvGate = CompletableDeferred()
+        val first = launch { emotes.loadChannel(channel, userId = null) }
+        runCurrent()
+        launch { emotes.refreshChannel(channel) }
+        runCurrent()
+        providers.bttvGate!!.complete(Unit)
+        first.join()
+        assertEquals("each provider once", 3, providers.calls)
+    }
+
     @Test
     fun aChannelWhoseLoadFailedIsAskedAgainAtOnce() = runTest {
         providers.sevenTv = null
@@ -682,6 +1097,27 @@ class EmoteRepositoryTest {
         twitch.users = mapOf(channel to "xQc")
         emotes.loadChannel(channel, userId = "me")
         assertEquals(channel, emotes.lookupOwnTwitch(channel, "channelSmile")?.ownerId)
+        emotes.loadFollowerEmoteOwner(channel)
+        assertEquals("xQc", emotes.twitchOwners[channel]?.name)
+    }
+
+    @Test
+    fun theOwnerIsAskedForOnlyWhereThereAreFollowerEmotes() = runTest {
+        emotes.loadChannel(channel, userId = "me")
+        emotes.loadFollowerEmoteOwner(channel)
+        twitch.follower = listOf("channelSmile")
+        emotes.loadChannel(channel, userId = "me")
+        emotes.removeChannel(channel)
+        emotes.loadFollowerEmoteOwner(channel)
+        assertEquals(emptyList<List<String>>(), twitch.usersAsked)
+    }
+
+    @Test
+    fun aReloadFindsTheOwnerToo() = runTest {
+        emotes.loadChannel(channel, userId = "me")
+        twitch.follower = listOf("channelSmile")
+        twitch.users = mapOf(channel to "xQc")
+        emotes.reload(listOf(channel), userId = "me")
         assertEquals("xQc", emotes.twitchOwners[channel]?.name)
     }
 

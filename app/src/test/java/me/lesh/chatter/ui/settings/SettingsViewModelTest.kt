@@ -14,6 +14,7 @@ import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.testing.MainDispatcher
 import me.lesh.chatter.testing.MemoryStore
 import me.lesh.chatter.ui.UiMessage
+import me.lesh.chatter.ui.chat.GlideWatch
 import me.lesh.chatter.util.AppIcon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,6 +28,7 @@ class SettingsViewModelTest {
     val main = MainDispatcher()
 
     private var updateChecks = 0
+    private val glideWatch = GlideWatch()
     private val told = mutableListOf<UiMessage>()
 
     private fun TestScope.repository() = SettingsRepository(MemoryStore(), backgroundScope)
@@ -42,7 +44,20 @@ class SettingsViewModelTest {
         device = DeviceInfo("1.0", 1, "17", 37, "Phone"),
         tell = { told += it },
         lastingScope = backgroundScope,
+        glideWatch = glideWatch,
     )
+
+    @Test
+    fun turningSmoothScrollingOffAndOnEndsItsPause() = runTest {
+        val vm = viewModel(repository())
+        repeat(100) { glideWatch.onGlide(frames = 4, late = 4) }
+        assertEquals(true, vm.smoothScrollingPaused.value)
+
+        vm.setSmoothScrolling(false)
+        vm.setSmoothScrolling(true)
+
+        assertEquals(false, vm.smoothScrollingPaused.value)
+    }
 
     @Test
     fun aChangeIsStoredEvenIfTheUserLeavesRightAway() = runTest {

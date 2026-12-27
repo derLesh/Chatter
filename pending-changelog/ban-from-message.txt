@@ -1,0 +1,1 @@
+patch: Time out, ban or unban from a message in about half the time, and always hit its author, even after a rename

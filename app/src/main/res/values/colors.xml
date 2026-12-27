@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="window_background">#FFFEF7FF</color>
+    <color name="window_background_light">#FFFEF7FF</color>
+    <color name="window_background_dark">#FF141218</color>
+    <color name="window_background">@color/window_background_light</color>
+    <!-- With pure black on, which only a dark theme has. -->
+    <color name="window_background_pure_black">@color/window_background_light</color>
 </resources>

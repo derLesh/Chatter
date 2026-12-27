@@ -58,6 +58,7 @@ import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.badges.SevenTvCosmeticsFile
 import me.lesh.chatter.badges.TwitchBadgeFiles
 import me.lesh.chatter.changelog.ChangelogRepository
+import me.lesh.chatter.channels.BlockListFiles
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelAboutSource
 import me.lesh.chatter.channels.ChannelRepository
@@ -99,6 +100,7 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.AppWatch
 import me.lesh.chatter.debug.DebugStats
 import me.lesh.chatter.debug.HttpLog
+import me.lesh.chatter.emotes.CheermoteFiles
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmojiRepository
 import me.lesh.chatter.emotes.EmoteListFiles
@@ -109,6 +111,7 @@ import me.lesh.chatter.emotes.SevenTvEditing
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.emotes.SevenTvPresence
+import me.lesh.chatter.emotes.StillFiles
 import me.lesh.chatter.emotes.TwitchEmoteFiles
 import me.lesh.chatter.eventsub.EventSubClient
 import me.lesh.chatter.eventsub.EventSubFeeds
@@ -123,6 +126,8 @@ import me.lesh.chatter.net.FxTwitterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ImageRedirects
 import me.lesh.chatter.net.ImageSizeLimit
+import me.lesh.chatter.net.PictureMemory
+import me.lesh.chatter.net.PictureMemoryLimit
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.ThirdPartyApi
@@ -139,7 +144,10 @@ import me.lesh.chatter.storage.AllKeptLists
 import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
 import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.ui.chat.GlideWatch
 import me.lesh.chatter.ui.chat.KeyboardHeight
+import me.lesh.chatter.ui.chat.PaintImages
+import me.lesh.chatter.ui.chat.SharedEmotes
 import me.lesh.chatter.update.UpdateRepository
 import me.lesh.chatter.upload.CAMERA_FOLDER
 import me.lesh.chatter.upload.ImageUploader
@@ -253,10 +261,20 @@ class AppContainer(
         cameraDir = context.cacheDir.resolve(CAMERA_FOLDER),
         ownFiles = "${context.packageName}.files",
     )
-    val uploadHistory = UploadHistory(context.filesDir.resolve("uploads"), scope, unsaved, keep = {
+    val pictureMemory = PictureMemory(
+        phoneMemory = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem,
+    )
+    val uploadHistory = UploadHistory(
+        context.filesDir.resolve("uploads"),
+        scope,
+        unsaved,
         // As stored: right after the start the settings still hold the default, which would cut a longer list.
-        settings.stored().recentUploadsKept
-    })
+        keep = { settings.stored().recentUploadsKept },
+        makePreview = { picture, file ->
+            pictureMemory.check(picture.file)
+            UploadHistory.writePreview(picture, file)
+        },
+    )
     val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope, unsaved)
     val botCommands = BotCommands(
         BotApi(http),
@@ -280,6 +298,7 @@ class AppContainer(
     private val emoteListFiles = EmoteListFiles(context.cacheDir.resolve("emote-lists"))
     private val twitchEmoteFiles = TwitchEmoteFiles(context.cacheDir.resolve("twitch-emotes"))
     private val twitchBadgeFiles = TwitchBadgeFiles(context.cacheDir.resolve("twitch-badges"))
+    private val cheermoteFiles = CheermoteFiles(context.cacheDir.resolve("cheermotes"))
     val emotes = EmoteRepository(
         helix,
         thirdParty,
@@ -301,9 +320,14 @@ class AppContainer(
         twitchFiles = twitchBadgeFiles,
         online = ::internetConfirmed,
     )
-    private val cheermotes = CheermoteRepository(helix, trouble)
+    private val cheermotes = CheermoteRepository(helix, trouble, cheermoteFiles)
     val channels = ChannelRepository(channelStore, helix, scope)
-    val blocked = BlockedUsersRepository(helix, scope)
+    val blocked = BlockedUsersRepository(
+        helix,
+        scope,
+        BlockListFiles(context.filesDir.resolve("blocked-users")),
+        mayKeep = { it == auth.account?.userId && it !in auth.removed.value },
+    )
     val nicknames = NicknameRepository(nicknameStore, scope)
     val notes = NoteRepository(nicknameStore, scope)
     val saved = SavedMessages(savedStore, scope)
@@ -403,7 +427,7 @@ class AppContainer(
 
     val storage = StorageUsage(
         context, { diskCache }, imageUploader, http.cache,
-        AllKeptLists(listOf(emoteListFiles, twitchEmoteFiles, twitchBadgeFiles)), botCommands, badges, whisperInbox::size, uploadHistory::size,
+        AllKeptLists(listOf(emoteListFiles, twitchEmoteFiles, twitchBadgeFiles, cheermoteFiles)), botCommands, badges, whisperInbox::size, uploadHistory::size,
     ) {
         sevenTvEvents.startOver(badges::forgetCosmetics)
     }
@@ -425,8 +449,8 @@ class AppContainer(
     val imageLoader: ImageLoader = imageLoader(animated = true)
     private val staticImageLoaderOnce = lazy { imageLoader(animated = false) }
     /**
-     * For animated emotes turned off: decodes the first frame only. Lazy, since it has its own
-     * memory cache and is rarely needed.
+     * For animated emotes turned off: loads their still files, see [StillFiles], and decodes the
+     * first frame only. Lazy, since it has its own memory cache and is rarely needed.
      */
     val staticImageLoader: ImageLoader by staticImageLoaderOnce
 
@@ -495,6 +519,7 @@ class AppContainer(
 
         override suspend fun forget(userIds: Set<String>) {
             emotes.forgetTwitchUserEmotes(userIds)
+            blocked.forget(userIds)
             inbox.forget(userIds)
             whisperInbox.forget(userIds)
             whisperOutbox.forget(userIds)
@@ -520,6 +545,9 @@ class AppContainer(
     private val _powerSaveMode = MutableStateFlow(false)
     /** True while Android's battery saver is on. */
     val powerSaveMode: StateFlow<Boolean> = _powerSaveMode
+
+    /** One for all chats, as they all draw on the same phone. */
+    val glideWatch = GlideWatch()
 
     fun start() {
         // After the log file is read, which its worker does first: a hang keeps the log before it.
@@ -674,8 +702,11 @@ class AppContainer(
         // there are no badges at all. Loaded data is left alone.
         scope.launch {
             chat.windows.anyVisible.collect { visible ->
-                // Someone looking at "Connecting…" should not wait out a long backoff.
-                if (visible) irc.retryNow()
+                if (visible) {
+                    // Someone looking at "Connecting…" should not wait out a long backoff.
+                    irc.retryNow()
+                    irc.checkAliveIfQuiet()
+                }
                 // Android may end the process any time after the app leaves the screen.
                 if (!visible) {
                     inbox.saveNow()
@@ -705,9 +736,21 @@ class AppContainer(
                     }
                 }
         }
+        scope.launch { chat.windows.onceHiddenFor(PICTURES_KEPT_HIDDEN_MS, ::forgetPictures) }
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
+    }
+
+    /**
+     * Frees decoded pictures, which would otherwise be held all night: Android sends no trim signal
+     * while the chat service runs. What the chat still shows stays with its messages.
+     */
+    private suspend fun forgetPictures() = withContext(Dispatchers.Main) {
+        SharedEmotes.clear()
+        PaintImages.clear()
+        listOfNotNull(imageLoader, staticImageLoaderOnce.takeIf { it.isInitialized() }?.value)
+            .forEach { it.memoryCache?.trimToSize(PICTURE_BYTES_KEPT_HIDDEN) }
     }
 
     /** Opens the chat connection for an account or a guest, also after the user closed it. Safe to call repeatedly. */
@@ -860,6 +903,12 @@ class AppContainer(
     }
 
     private companion object {
+        /** Long enough for a look at another app and back. */
+        const val PICTURES_KEPT_HIDDEN_MS = 60_000L
+
+        /** Holds the badges, which nearly every message shows, but not many linked pictures. */
+        const val PICTURE_BYTES_KEPT_HIDDEN = 4L * 1024 * 1024
+
         /** First retry delay for an unreachable provider, and the ceiling it doubles up to. */
         const val EMOTE_RETRY_FIRST_MS = 30_000L
         const val EMOTE_RETRY_MAX_MS = 5 * 60_000L
@@ -889,17 +938,21 @@ class AppContainer(
         const val MAX_IMAGE_SIDE = 2048
     }
 
-    private fun imageLoader(animated: Boolean) = ImageLoader.Builder(context)
-        // coil-gif registers its animated decoder through the ServiceLoader, which would put it
-        // into the static loader too.
-        .serviceLoaderEnabled(false)
-        .components {
-            add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
-            if (animated) add(AnimatedImageDecoder.Factory())
-        }
-        .maxBitmapSize(Size(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
-        .memoryCache { MemoryCache.Builder().maxSizePercent(context, if (animated) 0.15 else 0.05).build() }
-        .diskCache { diskCache }
-        .crossfade(false)
-        .build()
+    private fun imageLoader(animated: Boolean): ImageLoader {
+        val memory by lazy { MemoryCache.Builder().maxSizePercent(context, if (animated) 0.15 else 0.05).build() }
+        return ImageLoader.Builder(context)
+            // coil-gif registers its animated decoder through the ServiceLoader, which would put it
+            // into the static loader too.
+            .serviceLoaderEnabled(false)
+            .components {
+                add(PictureMemoryLimit(pictureMemory))
+                add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
+                if (animated) add(AnimatedImageDecoder.Factory()) else add(StillFiles({ memory }, { diskCache }))
+            }
+            .maxBitmapSize(Size(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+            .memoryCache { memory }
+            .diskCache { diskCache }
+            .crossfade(false)
+            .build()
+    }
 }

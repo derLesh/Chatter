@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -54,7 +55,7 @@ data class ChannelIdentity(val login: String, val name: String, val avatarUrl: S
 class ChannelRepository(
     private val store: DataStore<Preferences>,
     private val helix: HelixApi,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
 ) {
     /**
      * All chat pages in the user's order: channel logins and combined chat keys, in one list so a
@@ -208,17 +209,27 @@ class ChannelRepository(
         data object NoRoom : Added
     }
 
-    suspend fun add(input: String): Added {
+    /**
+     * [found] is what Twitch's search told about the channel, if it was picked there: its chat then
+     * need not wait until the id is looked up, and its name and picture are there at once.
+     */
+    suspend fun add(input: String, found: HelixChannelSearch? = null): Added {
         val login = normalize(input) ?: return Added.NotAChannel
         var room = true
         store.edit { p ->
             val list = split(p[CHANNELS])
             if (login in list) return@edit
             room = list.size < MAX_PAGES
-            if (room) p[CHANNELS] = (list + login).joinToString(",")
+            if (!room) return@edit
+            // Before the channel shows up in [channels], where its chat starts loading at once.
+            if (found != null) _info.update {
+                it + (login to (it[login] ?: ChannelInfo(login)).copy(id = found.id, displayName = found.displayName, avatarUrl = found.thumbnailUrl))
+            }
+            p[CHANNELS] = (list + login).joinToString(",")
         }
         if (!room) return Added.NoRoom
-        refreshUsers(listOf(login))
+        // Not waited for, so that the channel opens right after the tap.
+        scope.launch { if (found != null) saveCache() else refreshUsers(listOf(login)) }
         return Added.Channel(login)
     }
 
@@ -379,9 +390,12 @@ class ChannelRepository(
      */
     suspend fun rememberId(login: String, id: String) {
         if (_info.value[login]?.id == id) return
-        _info.update { current -> current + (login to (current[login] ?: ChannelInfo(login)).copy(id = id)) }
+        setId(login, id)
         saveCache()
     }
+
+    private fun setId(login: String, id: String) =
+        _info.update { current -> current + (login to (current[login] ?: ChannelInfo(login)).copy(id = id)) }
 
     /** Asks Twitch at once, e.g. for a channel just added; [me.lesh.chatter.service.LiveAlerts] keeps
      * it current. */

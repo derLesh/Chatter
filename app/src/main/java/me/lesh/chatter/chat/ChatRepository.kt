@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -23,10 +24,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
@@ -35,6 +38,7 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.channels.BlockList
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.debug.AppLog
@@ -58,7 +62,7 @@ private data class FilterWords(
     val owner: String?,
     val mention: List<String>,
     val mute: List<String>,
-    val blocked: Set<String>,
+    val blocked: BlockList,
 )
 
 /** Twitch refused the message sent in [channel] as [ChatRepository.send]'s `sendId`. */
@@ -108,6 +112,8 @@ class ChatRepository(
     onWrote: (userId: String, channelId: String) -> Unit,
     /** The active account's whispers as the inbox keeps them, to put back into a reloaded chat. */
     private val storedWhispers: () -> List<InboxWhisper> = { emptyList() },
+    /** The phone's time of day. */
+    private val now: () -> Long = System::currentTimeMillis,
     /** Injected for tests. */
     private val worker: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
     /** Injected for tests. */
@@ -164,9 +170,30 @@ class ChatRepository(
      * load it gets on coming back is not disturbed by what the old one still waits for.
      */
     private val firstLoads = HashMap<String, Job>()
+
+    /**
+     * What each channel still asks the history service for besides its first load. Cancelled when the
+     * connection drops: the reconnect asks for all of it.
+     */
+    private val catchUps = HashMap<String, Job>()
+
+    /** Channels whose first load has yet to ask, so a reconnect needs no request of its own for them. */
+    private val historyNotAsked = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Channels that wait for their JOIN, or for an answer, to catch up. One still in here at the next
+     * connection asks at once: with a connection that keeps dropping, late JOINs would never come.
+     */
+    private val notCaughtUp = HashSet<String>()
+
+    /** Since when each channel is open, on the phone's clock: a mention written from then on is news. */
+    private val openedAt = HashMap<String, Long>()
+
     /** Whether the chat was connected since the start or the last [reset]; the next connection is then a reconnect. */
     private var wasConnected = false
     private var joinedChannels: List<String> = emptyList()
+    /** Takes [ChatStatus.LoadingMissed] back once the channels on screen have their answers. */
+    private var missedPill: Job? = null
 
     /**
      * Messages of channels just joined whose emotes are not there yet. Shown at once, their words
@@ -178,12 +205,18 @@ class ChatRepository(
      * The emote and badge load of each channel id, started by whichever comes first: the channel's
      * own load or its first ROOMSTATE.
      */
-    private val listLoads = ConcurrentHashMap<String, Job>()
+    private val listLoads = ConcurrentHashMap<String, ListLoad>()
 
     /** The account and settings as applied to arriving messages; replaced as a whole when they change. */
     @Volatile private var state = auth.account.let { account ->
         ChatSnapshot(login = account?.login.orEmpty(), owner = account?.userId)
     }
+
+    /** What the filters in [state] are made of. Worker only. */
+    private var filterWords: FilterWords? = null
+
+    /** The account [awaitBlockList] gave up on, so only one wait is lost if nobody loads its list. Worker only. */
+    private val noBlockListFor = MutableStateFlow<String?>(null)
 
     /** Handles what Twitch sends; see [IncomingMessages]. */
     private val incoming = IncomingMessages(
@@ -211,17 +244,19 @@ class ChatRepository(
         suspicious = suspicious,
         penalized = penalized,
         moderates = { it in rooms.moderated.value },
+        now = now,
     )
 
-    /** What the reconnects have to catch up on; see [MissedMessages]. */
-    private val missed = MissedMessages(
+    /** What reconnects and late JOINs have to catch up on; see [MissedMessages]. */
+    private val missed: MissedMessages = MissedMessages(
         buffers,
         notices,
         worker,
         messageLimit = { settings.value.messageLimit },
         lastLive = incoming::lastLive,
         fetch = thirdParty::recentMessages,
-        merge = { channel, lines -> mergeHistory(channel, lines, missedOnly = true) },
+        // A channel that had no messages before the gap has trimmed none either.
+        merge = { channel, lines -> mergeHistory(channel, lines, missedOnly = missed.hadMessages(channel)) },
     )
 
     /** What the user sends; see [OutgoingMessages]. */
@@ -314,6 +349,7 @@ class ChatRepository(
     fun start() {
         scope.launch(worker) {
             irc.messages.collect {
+                awaitBlockList()
                 val channel = it.channel
                 if (channel != null && channel !in joinedChannels) return@collect
                 incoming.arrived(it)
@@ -326,13 +362,23 @@ class ChatRepository(
                 }
             }
         }
-        scope.launch(worker) { events.collect(::onEvent) }
-        // The open unban requests of each channel once it is moderated and its id known, which
-        // ROOMSTATE brings after USERSTATE; EventSub keeps them current.
+        scope.launch(worker) {
+            events.collect {
+                // Whispers go through the mute list too.
+                awaitBlockList()
+                onEvent(it)
+            }
+        }
+        // The open unban requests, which EventSub keeps current, and the chatters for the name
+        // suggestions of each channel once it is moderated and its id known, which ROOMSTATE brings
+        // after USERSTATE.
         scope.launch {
             var known = emptySet<String>()
             combine(rooms.moderated, rooms.ready) { moderated, ready -> moderated intersect ready }.collect { moderated ->
-                (moderated - known).forEach { channel -> launch { unbanRequests.load(channel) } }
+                (moderated - known).forEach { channel ->
+                    launch { unbanRequests.load(channel) }
+                    launch { chattersIn(channel) }
+                }
                 known = moderated
             }
         }
@@ -347,22 +393,8 @@ class ChatRepository(
             }
         }
 
-        // Only what the filters are made of: another setting or a token refresh must not send every
-        // message in memory through them again.
         scope.launch(worker) {
-            combine(auth.state, settings, blocked.logins) { _, s, blockedLogins ->
-                val account = auth.account
-                FilterWords(account?.login.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blockedLogins)
-            }.distinctUntilChanged().collect { words ->
-                val muted = MuteFilter(words.mute, words.blocked)
-                val current = state
-                state = current.copy(
-                    login = words.login,
-                    owner = words.owner,
-                    filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted),
-                )
-                buffers.dropMuted(muted)
-            }
+            merge(auth.state, settings, blocked.list).collect { updateFilters() }
         }
 
         scope.launch(worker) {
@@ -416,26 +448,34 @@ class ChatRepository(
         }
 
         scope.launch(worker) {
-            var gapFill: Job? = null
             irc.state.collect { state ->
-                if (state != ConnectionState.Connected) {
-                    gapFill?.cancel()
-                    if (wasConnected) missed.connectionLost()
+                if (state != ConnectionState.Connected && wasConnected) {
+                    cancelCatchUps()
+                    missed.connectionLost()
                 }
                 when (state) {
                     ConnectionState.Connected -> {
                         // Offline at the start, or the service was down: the network is back now.
-                        val missing = historyMissing.toList().sortedBy(::priority)
-                        if (missing.isNotEmpty()) scope.launch { reloadHistory(missing) }
+                        val missing = historyMissing.toSet()
                         if (wasConnected) {
+                            cancelCatchUps()
                             // Channels opened while the connection was down.
                             missed.connectionLost()
                             if (!settings.value.loadHistory) missed.clear()
                             // A first load covers a channel where nothing was seen yet.
-                            missing.filterNot(missed::hadMessages).forEach(missed::forget)
-                            // The channel on screen first.
-                            val channels = missed.channels().sortedBy(::priority)
-                            gapFill = scope.launch { fillGaps(channels) }
+                            (missing + historyNotAsked).filterNot(missed::hadMessages).forEach(missed::forget)
+                            _connectionStatus.value = ChatStatus.LoadingMissed
+                        }
+                        // The channel on screen first.
+                        val channels = (missing + missed.channels().takeIf { wasConnected }.orEmpty()).sortedBy(::priority)
+                        val answers = channels.associateWith { catchUp(it, firstLoad = it in missing) }
+                        if (wasConnected) {
+                            // The others wait for their JOIN, which nobody needs to see.
+                            val shown = answers.filterKeys { priority(it) == 0 }.values
+                            missedPill = scope.launch(worker) {
+                                shown.joinAll()
+                                _connectionStatus.compareAndSet(ChatStatus.LoadingMissed, null)
+                            }
                         } else {
                             wasConnected = true
                             _connectionStatus.value = null
@@ -448,6 +488,40 @@ class ChatRepository(
                 }
             }
         }
+    }
+
+    /** Brings the filters in [state] up to date with the account, the settings and the block list. Worker only. */
+    private fun updateFilters() {
+        val account = auth.account
+        val s = settings.value
+        val words = FilterWords(account?.login.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blocked.list.value)
+        // Another setting or a token refresh must not send every message in memory through them again.
+        if (words == filterWords) return
+        filterWords = words
+        val muted = MuteFilter(words.mute, words.blocked.logins)
+        val current = state
+        state = current.copy(
+            login = words.login,
+            owner = words.owner,
+            filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted),
+        )
+        buffers.dropMuted(muted)
+    }
+
+    /**
+     * Called before a message is built: has the block list kept on the phone in [state], or a
+     * blocked person would show and notify until it is read. [BlockedUsersRepository.load] says how
+     * long that can take; a logout ends the wait too. Worker only.
+     */
+    private suspend fun awaitBlockList() {
+        val userId = auth.account?.userId ?: return
+        if (filterWords?.let { it.owner == userId && it.blocked.owner == userId } == true || userId == noBlockListFor.value) return
+        withTimeoutOrNull(BLOCK_LIST_WAIT_MS) {
+            combine(auth.state, blocked.list, noBlockListFor) { _, list, without ->
+                auth.account?.userId.let { it == null || it == list.owner || it == without }
+            }.first { it }
+        } ?: run { noBlockListFor.value = userId }
+        updateFilters()
     }
 
     /** The messages of a channel, or of a combined chat by its key. */
@@ -491,12 +565,13 @@ class ChatRepository(
     }
 
     /**
-     * Loads the emotes of [channels] again from every provider switched on, and Twitch's badges with
-     * them, and says in each chat whether all emote providers answered.
+     * Loads the emotes of [channels] again from every provider switched on, and Twitch's badges and
+     * cheermotes with them, and says in each chat whether all emote providers answered.
      */
     fun reloadEmotes(channels: List<String>) = scope.launch {
         val ids = channels.mapNotNull { rooms.id(it) }
         launch { badges.reloadTwitch(ids) }
+        launch { cheermotes.reload(ids) }
         val failed = emotes.reload(ids, auth.account?.userId)
         val text = if (failed.isEmpty()) context.getString(R.string.emotes_reloaded)
         else context.getString(R.string.emotes_reloaded_without, failed.joinToString { it.label })
@@ -717,6 +792,10 @@ class ChatRepository(
         channelChanges.clear()
         firstLoads.values.forEach { it.cancel() }
         firstLoads.clear()
+        cancelCatchUps()
+        historyNotAsked.clear()
+        notCaughtUp.clear()
+        openedAt.clear()
         _historyLoading.value = emptySet()
         held.clear()
         historyMissing.clear()
@@ -798,6 +877,10 @@ class ChatRepository(
             unbanRequests.forget(ch)
             channelChanges.forget(ch)
             firstLoads.remove(ch)?.cancel()
+            catchUps.remove(ch)?.cancel()
+            historyNotAsked.remove(ch)
+            notCaughtUp.remove(ch)
+            openedAt.remove(ch)
             held.remove(ch)
             _historyLoading.update { it - ch }
             missed.forget(ch)
@@ -812,17 +895,22 @@ class ChatRepository(
                 load?.cancel()
                 badges.removeChannel(id)
             }
+            cheermotes.removeChannel(id)
             // Version changes resync 7TV after the room and its subscriptions have been removed.
             emotes.removeChannel(id)
         }
         val toLoad = added.filter { it !in firstLoads }
+        // One the user just added opens next, only after another request.
+        val opensNext = wasConnected && toLoad.size == 1
         toLoad.forEach { ch ->
             // Only channels that load: loading is what lets them go again.
             held[ch] = ArrayList()
             // Before the load, so the user does not look at an empty screen while the ids and emotes load.
             announceHistory(ch)
+            if (settings.value.loadHistory) historyNotAsked.add(ch)
+            openedAt[ch] = now()
             // [startLoads] starts it; it is known here already, so a channel removed before that never loads.
-            firstLoads[ch] = scope.launch(start = CoroutineStart.LAZY) { loadChannelData(ch) }
+            firstLoads[ch] = scope.launch(start = CoroutineStart.LAZY) { loadChannelData(ch, opensNext) }
         }
         added.forEach { ch ->
             irc.join(ch)
@@ -857,8 +945,12 @@ class ChatRepository(
      * downloads meanwhile; only putting it in waits, and only for a moment: an unreachable provider
      * does not refuse, it times out, which once meant twenty seconds of empty channel. Emotes that
      * arrive later are put into the messages afterwards.
+     *
+     * A channel neither on screen nor joined by then leaves its history to [loadHistory], so the next
+     * channels need not wait for that.
      */
-    private suspend fun loadChannelData(channel: String) {
+    private suspend fun loadChannelData(channel: String, opensNext: Boolean) {
+        var historyLater = false
         try {
             if (channel !in channelRepo.channels.value) return
             // Without a login Twitch's API tells no ids, so a channel new to the app waits for its
@@ -866,19 +958,31 @@ class ChatRepository(
             val id = rooms.id(channel) ?: channelRepo.idOf(channel)
                 ?: withTimeoutOrNull(ROOM_ID_WAIT_MS) { rooms.states.first { channel in it } }?.let { rooms.id(channel) }
             coroutineScope {
-                val history = if (settings.value.loadHistory) async { requestHistory(channel) } else null
-                if (id != null && !awaitChannelLists(channel, id)) {
+                var joined = false
+                val history = if (settings.value.loadHistory) {
+                    async {
+                        joined = !opensNext && awaitJoinUnlessUrgent(channel)
+                        requestHistory(channel)
+                    }
+                } else null
+                if (id != null && !awaitChannelLists(channel, id, history)) {
                     history?.cancel()
                     return@coroutineScope
                 }
                 withContext(worker) { release(channel) }
-                history?.await()?.let { withContext(worker) { mergeHistory(channel, it, missedOnly = false) } }
+                if (channel in historyNotAsked) {
+                    history?.cancel()
+                    historyLater = true
+                    return@coroutineScope
+                }
+                history?.await()?.let { withContext(worker) { mergeFirstLoad(channel, it, joined) } }
             }
         } finally {
             // Does not run in a cancelled load: the channel is gone, or loading again by now.
             withContext(worker) {
                 release(channel)
-                _historyLoading.update { it - channel }
+                if (historyLater && channel in joinedChannels) firstLoads[channel] = scope.launch { loadHistory(channel) }
+                else historyDone(channel)
             }
         }
     }
@@ -887,7 +991,7 @@ class ChatRepository(
      * Starts loading [channel]'s emotes and badges and waits a moment for them, so the history does
      * not make the chat jump when they arrive. False when the channel was left meanwhile.
      */
-    private suspend fun awaitChannelLists(channel: String, id: String): Boolean {
+    private suspend fun awaitChannelLists(channel: String, id: String, history: Deferred<List<String>?>?): Boolean {
         channelRepo.rememberId(channel, id)
         // The emotes of the last start: messages can show right away.
         val kept = withContext(io) { emotes.restoreChannel(id) }
@@ -897,11 +1001,16 @@ class ChatRepository(
             rooms.setId(channel, id)
             loadEmotesAndBadges(id)
         } ?: return false
-        // Only for name suggestions, and Twitch refuses it where the user is no mod: neither the
-        // history nor the next group of channels waits for it.
-        scope.launch { fetchChatters(channel, id) }
-        // With kept emotes only the badges are waited for, and only briefly.
-        withTimeoutOrNull(if (kept) BADGES_BEFORE_HISTORY_MS else EMOTES_BEFORE_HISTORY_MS) { listLoad.join() }
+        if (!kept) {
+            withTimeoutOrNull(EMOTES_BEFORE_HISTORY_MS) { listLoad.join() }
+            return true
+        }
+        // New emotes are put into the messages later, cheermotes are not: a history with cheers
+        // waits for them too.
+        withTimeoutOrNull(BADGES_BEFORE_HISTORY_MS) {
+            listLoad.badges.join()
+            if (history?.await().orEmpty().any { BITS_TAG in it }) listLoad.cheermotes.join()
+        }
         return true
     }
 
@@ -910,31 +1019,34 @@ class ChatRepository(
         held.remove(channel)?.forEach(incoming::handle)
     }
 
-    private fun loadEmotesAndBadges(channelId: String): Job = listLoads.computeIfAbsent(channelId) {
+    private fun loadEmotesAndBadges(channelId: String): ListLoad = listLoads.computeIfAbsent(channelId) {
+        val emoteLoad = scope.launch { emotes.loadChannel(channelId, auth.account?.userId) }
         scope.launch {
-            launch { emotes.loadChannel(channelId, auth.account?.userId) }
-            launch { badges.loadChannel(channelId) }
-            launch { cheermotes.loadChannel(channelId) }
+            emoteLoad.join()
+            emotes.loadFollowerEmoteOwner(channelId)
         }
+        ListLoad(
+            emotes = emoteLoad,
+            badges = scope.launch { badges.loadChannel(channelId) },
+            cheermotes = scope.launch { cheermotes.loadChannel(channelId) },
+        )
+    }
+
+    private class ListLoad(private val emotes: Job, val badges: Job, val cheermotes: Job) {
+        suspend fun join() = joinAll(emotes, badges, cheermotes)
+
+        fun cancel() = listOf(emotes, badges, cheermotes).forEach { it.cancel() }
     }
 
     /**
-     * Who is in [channel]'s chat right now, as Twitch lists them where the user moderates; null
-     * when Twitch did not say. Also what name autocomplete offers from then on.
+     * Who is in [channel]'s chat right now, as Twitch lists them where the user moderates and
+     * refuses to elsewhere; null when it did not say. Also what name autocomplete offers from then on.
      */
     suspend fun chattersIn(channel: String): ChatterList? {
         // Right after a start the page can open before the channel's ROOMSTATE.
         val channelId = rooms.id(channel) ?: channelRepo.idOf(channel) ?: return null
-        return fetchChatters(channel, channelId)
-    }
-
-    /**
-     * Twitch's chatter list. It only answers where the user moderates, so failures are normal and
-     * not reported.
-     */
-    private suspend fun fetchChatters(channel: String, channelId: String): ChatterList? {
         val account = auth.account ?: return null
-        // Without the scope every join would just get a 401.
+        // Without the scope Twitch would just answer with a 401.
         if (!TwitchScopes.allows(account.scopes, CHATTERS_SCOPE)) return null
         val fetched = try {
             helix.chatters(channelId, account.userId)
@@ -958,18 +1070,60 @@ class ChatRepository(
     val listsChatters: Boolean get() = TwitchScopes.allows(auth.account?.scopes, CHATTERS_SCOPE)
 
     /**
-     * Loads recent messages from the recent-messages service and merges them by time. The gap after
-     * a reconnect is up to [missed]. [announceHistory] put the channel into [historyLoading]; it
-     * leaves it here, however the load ends.
+     * Loads recent messages from the recent-messages service, after the JOIN of [channel] if it can
+     * wait, and merges them by time. The gap after a reconnect is up to [missed]. [announceHistory] put
+     * the channel into [historyLoading]; it leaves it here, however the load ends.
      */
-    private suspend fun loadHistory(channel: String) {
+    private suspend fun loadHistory(channel: String, canWait: Boolean = true) {
         try {
             if (!settings.value.loadHistory) return
+            val joined = canWait && awaitJoinUnlessUrgent(channel)
+            if (!settings.value.loadHistory) return
             val lines = requestHistory(channel) ?: return
-            withContext(worker) { mergeHistory(channel, lines, missedOnly = false) }
+            withContext(worker) { mergeFirstLoad(channel, lines, joined) }
         } finally {
-            _historyLoading.update { it - channel }
+            // Does not run in a cancelled load, see [loadChannelData].
+            withContext(worker) { historyDone(channel) }
         }
+    }
+
+    private fun historyDone(channel: String) {
+        historyNotAsked.remove(channel)
+        _historyLoading.update { it - channel }
+        if (catchUps[channel]?.isActive != true && channel !in historyMissing && missed.hasGap(channel)) {
+            catchUps[channel] = scope.launch(worker) { fillOnceJoined(channel) }
+        }
+    }
+
+    private fun mergeFirstLoad(channel: String, lines: List<String>, joined: Boolean) {
+        if (channel !in joinedChannels) return
+        mergeHistory(channel, lines, missedOnly = false)
+        missed.firstLoaded(channel, lines, joined)
+    }
+
+    /** Waits until everything written in [channel] from now on arrives by itself, and the history service has the rest. */
+    private suspend fun awaitJoin(channel: String) {
+        do {
+            irc.confirmedJoins.first { channel in it }
+            val lost = withTimeoutOrNull(HISTORY_LAG_MS) { irc.confirmedJoins.first { channel !in it } }
+        } while (lost != null)
+    }
+
+    /**
+     * [awaitJoin], but false once [channel] should not wait for it: when somebody looks at it, or
+     * after the time all JOINs take. Where the user is banned, Twitch never confirms one.
+     */
+    private suspend fun awaitJoinUnlessUrgent(channel: String): Boolean {
+        if (priority(channel) == 0) return false
+        val longest = JOIN_ANSWER_MS + channelRepo.channels.value.size * MS_PER_JOIN
+        return withTimeoutOrNull(longest) {
+            val joined = async { awaitJoin(channel) }
+            val onScreen = launch { combine(windows.watched, channelRepo.lastChannel) { _, _ -> priority(channel) == 0 }.first { it } }
+            select {
+                joined.onAwait { true }
+                onScreen.onJoin { false }
+            }.also { coroutineContext.cancelChildren() }
+        } ?: false
     }
 
     /**
@@ -978,6 +1132,7 @@ class ChatRepository(
      * on the next connect.
      */
     private suspend fun requestHistory(channel: String): List<String>? {
+        historyNotAsked.remove(channel)
         val lines = try {
             thirdParty.recentMessages(channel, MissedMessages.FIRST_LOAD).messages
         } catch (e: Exception) {
@@ -990,13 +1145,14 @@ class ChatRepository(
             return null
         }
         historyMissing.remove(channel)
+        withContext(worker) { awaitBlockList() }
         return lines
     }
 
     /**
      * Adds what the recent-messages service sent to [channel], marks what moderators deleted by
      * then, and returns what was not there yet. [missedOnly] leaves out what was trimmed from the
-     * chat, for after a reconnect. Worker only.
+     * chat, for filling a gap. Worker only.
      */
     private fun mergeHistory(channel: String, lines: List<String>, missedOnly: Boolean): List<ChatItem> {
         if (channel !in joinedChannels) return emptyList()
@@ -1013,9 +1169,12 @@ class ChatRepository(
         buffers.markDeleted(channel, predicate = history::deletes)
         val items = if (missedOnly) buffers.neverIn(channel, built) else built
         buffers.dropEchoesOf(channel, items.filter { it.isOwn })
-        // Asked for a first load too: one that failed before the drop can come in ahead of the gap's.
-        val fresh = incoming.addHistory(channel, items, missed.missedFrom(channel), current)
-        // A gap after a reconnect only brings what the live chat missed; the whispers are there.
+        val opened = openedAt[channel]?.let(incoming::onTwitchClock)
+        val gapFrom = missed.missedFrom(channel)
+        // Before it was opened nothing was missed, and a first load can bring more than the last gap.
+        val missedFrom = if (missedOnly && gapFrom != null) maxOf(gapFrom, opened ?: gapFrom) else opened ?: gapFrom
+        val fresh = incoming.addHistory(channel, items, missedFrom, current)
+        // A gap only brings what the live chat missed; the whispers are there.
         if (!missedOnly) incoming.restoreWhispers(channel, storedWhispers(), current)
         AppLog.d(TAG, "Loaded ${items.size} recent message(s) for ${AppLog.channel(channel)}")
         items.firstNotNullOfOrNull { it.rewardId }?.let { rewards.seen(it, rooms.id(channel)) }
@@ -1028,21 +1187,47 @@ class ChatRepository(
     }
 
     /**
-     * Fetches what was said in [channels] while the connection was down, in the order to load.
-     * Channels where something was missed are reported to [gapsFilled]; where nothing was, the
-     * reconnect leaves no trace.
+     * Has [channel] fetch what was said while the connection was down, or its whole history if the
+     * [firstLoad] failed. Asked once after the JOIN; on screen, or if there is no waiting for the
+     * JOIN, at once and once more after it. The returned job ends with the first answer.
      */
-    private suspend fun fillGaps(channels: List<String>) {
-        _connectionStatus.value = ChatStatus.LoadingMissed
-        coroutineScope {
-            channels.forEach { channel ->
-                launch {
-                    missed.fill(channel).minOfOrNull { it.timestamp }?.let { _gapsFilled.tryEmit(GapFilled(channel, it)) }
-                }
-            }
-        }
-        // Not if the connection dropped again meanwhile; that step stays.
-        _connectionStatus.compareAndSet(ChatStatus.LoadingMissed, null)
+    private fun catchUp(channel: String, firstLoad: Boolean): Job {
+        val answered = Job()
+        val canWait = notCaughtUp.add(channel)
+        if (firstLoad) announceHistory(channel)
+        catchUps[channel] = scope.launch(worker) {
+            if (firstLoad) loadHistory(channel, canWait)
+            else fillGap(channel, joined = canWait && awaitJoinUnlessUrgent(channel))
+            notCaughtUp.remove(channel)
+            answered.complete()
+            // Still missing after a refusal: not asked again before the next connect.
+            if (channel !in historyMissing) fillOnceJoined(channel, report = !firstLoad)
+        }.apply { invokeOnCompletion { answered.complete() } }
+        return answered
+    }
+
+    /** What was written between an answer asked for early and the JOIN. */
+    private suspend fun fillOnceJoined(channel: String, report: Boolean = false) {
+        if (!missed.hasGap(channel)) return
+        awaitJoin(channel)
+        fillGap(channel, joined = true, report)
+    }
+
+    /**
+     * With [report] a channel where something was missed goes to [gapsFilled]; where nothing was,
+     * a reconnect leaves no trace.
+     */
+    private suspend fun fillGap(channel: String, joined: Boolean, report: Boolean = true) {
+        if (!settings.value.loadHistory) return
+        val oldest = missed.fill(channel, joined).minOfOrNull { it.timestamp } ?: return
+        if (report) _gapsFilled.tryEmit(GapFilled(channel, oldest))
+    }
+
+    private fun cancelCatchUps() {
+        missedPill?.cancel()
+        _historyLoading.update { it - catchUps.filterValues(Job::isActive).keys }
+        catchUps.values.forEach { it.cancel() }
+        catchUps.clear()
     }
 
     /** Asks Helix who a channel that just started sharing its chat shares it with. */
@@ -1183,11 +1368,6 @@ class ChatRepository(
         if (settings.value.loadHistory) _historyLoading.update { it + channel }
     }
 
-    private suspend fun reloadHistory(channels: List<String>) {
-        channels.forEach(::announceHistory)
-        coroutineScope { channels.forEach { launch { loadHistory(it) } } }
-    }
-
     private companion object {
         const val CHATTERS_SCOPE = "moderator:read:chatters"
         const val TAG = "ChatRepository"
@@ -1195,8 +1375,26 @@ class ChatRepository(
         /** How long channels of one [priority] load before the next ones start. */
         const val HEAD_START_MS = 5_000L
 
+        /**
+         * How long after the JOIN the history is asked for: the service stores what it reads every
+         * 100 ms, and must have what Twitch sent just before the JOIN.
+         */
+        const val HISTORY_LAG_MS = 500L
+
+        /** Twitch answers a JOIN within a second; the rest is for a slow connection or login. */
+        const val JOIN_ANSWER_MS = 20_000L
+
+        /** Twitch takes 20 JOINs in ten seconds. */
+        const val MS_PER_JOIN = 500L
+
         /** How long a channel new to the app waits for its id when Twitch's API cannot tell it. */
         const val ROOM_ID_WAIT_MS = 2_000L
+
+        /** Longer than a list takes to load from the phone at worst. */
+        const val BLOCK_LIST_WAIT_MS = 3_000L
+
+        /** In the tags of a message with a cheer. */
+        const val BITS_TAG = "bits="
 
         /** How long the history waits for the badges when the emotes of the last start are there. */
         const val BADGES_BEFORE_HISTORY_MS = 500L

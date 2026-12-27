@@ -7,8 +7,8 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.RecentMessages
 
 /**
- * Fetches what was said while the connection was down, and puts a line into the chat where some of
- * it is missing. Runs on [worker], except for the request itself.
+ * Fetches what was said while the connection was down or before Twitch confirmed a JOIN, and puts a
+ * line into the chat where some of it is missing. Runs on [worker], except for the request itself.
  *
  * Every time in here is Twitch's, from the messages, so a phone clock that is off moves nothing.
  */
@@ -27,24 +27,48 @@ class MissedMessages(
      * @param since the newest message before the drop; null if the channel had none.
      * @param droppedAt the newest message of any channel before the drop. In a combined chat the
      * line of a quiet channel would otherwise stand where everything still arrived.
+     * @param beforeJoin the history was asked for before the JOIN was confirmed, so only what was
+     * written in between is missing.
      */
-    private class Gap(val since: Long?, val droppedAt: Long)
+    private class Gap(var since: Long?, val droppedAt: Long, val beforeJoin: Boolean = false)
 
     private val gaps = HashMap<String, Gap>()
 
     /**
      * Remembers how far each channel got. Has to run before the first message after the reconnect,
-     * which would already be past the gap. A gap not filled yet stays as it is.
+     * which would already be past the gap. A gap not filled yet still begins where it did, but is a
+     * new one: an answer asked for before this drop must not close it.
      */
     fun connectionLost() {
         val newest = buffers.channels().associateWith { channel ->
             listOfNotNull(lastLive(channel).takeIf { it > 0 }, buffers.newestWritten(channel)).maxOrNull()
         }
         val droppedAt = newest.values.filterNotNull().maxOrNull() ?: 0L
-        newest.forEach { (channel, since) -> gaps.getOrPut(channel) { Gap(since, droppedAt) } }
+        newest.forEach { (channel, since) ->
+            gaps[channel] = gaps[channel]?.let { Gap(it.since, it.droppedAt) } ?: Gap(since, droppedAt)
+        }
+    }
+
+    /**
+     * The first load of [channel] brought [lines]. Without [joined] it was asked for before Twitch
+     * confirmed the JOIN, and what was written in between is still missing.
+     */
+    fun firstLoaded(channel: String, lines: List<String>, joined: Boolean) {
+        val gap = gaps[channel]
+        if (gap == null && joined) return
+        // Zero for an empty chat: all that comes now is new.
+        val newest = lines.mapNotNull(::sentAt).maxOrNull() ?: 0L
+        when {
+            gap == null -> gaps[channel] = Gap(newest, newest, beforeJoin = true)
+            // Live messages can have come before this answer did.
+            !joined -> gap.since = minOf(gap.since ?: newest, newest)
+            gap.since == null -> gap.since = newest
+        }
     }
 
     fun channels(): List<String> = gaps.keys.toList()
+
+    fun hasGap(channel: String): Boolean = channel in gaps
 
     fun hadMessages(channel: String): Boolean = gaps[channel]?.since != null
 
@@ -52,7 +76,11 @@ class MissedMessages(
      * From when on messages of [channel] were missed, on the history service's clock. Null without a
      * gap, and for a channel that had no messages before it: that one is loaded like the first time.
      */
-    fun missedFrom(channel: String): Long? = gaps[channel]?.since?.minus(OVERLAP_MS)
+    fun missedFrom(channel: String): Long? = gaps[channel]?.let { gap ->
+        // What the overlap brings after a first load is older than it, and may have been reported
+        // before the app was restarted.
+        if (gap.beforeJoin) gap.since else gap.since?.minus(OVERLAP_MS)
+    }
 
     fun forget(channel: String) {
         gaps.remove(channel)
@@ -60,12 +88,17 @@ class MissedMessages(
 
     fun clear() = gaps.clear()
 
-    /** Fills the gap of [channel] and returns the messages that were missed. */
-    suspend fun fill(channel: String): List<ChatItem> {
+    /**
+     * Fills the gap of [channel] and returns the messages that were missed. Without [joined] Twitch
+     * has not confirmed the JOIN yet, so what is written until then stays a gap to fill later.
+     * Refused, it is not asked for again.
+     */
+    suspend fun fill(channel: String, joined: Boolean = true): List<ChatItem> {
         val gap = withContext(worker) { gaps[channel] } ?: return emptyList()
-        val limit = if (gap.since == null) FIRST_LOAD else minOf(MOST_PER_REQUEST, messageLimit())
+        val since = gap.since
+        val limit = if (since == null) FIRST_LOAD else minOf(MOST_PER_REQUEST, messageLimit())
         val answer = try {
-            fetch(channel, limit, gap.since?.minus(OVERLAP_MS))
+            fetch(channel, limit, since?.minus(OVERLAP_MS)?.coerceAtLeast(0))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AppLog.w(TAG, "Missed messages for ${AppLog.channel(channel)} failed: ${e.message}")
@@ -77,12 +110,16 @@ class MissedMessages(
             // Before the gap is closed: merging asks [missedFrom].
             val fresh = answer?.let { merge(channel, it.messages) }.orEmpty()
             gaps.remove(channel)
-            if (gap.since != null) mark(channel, gap.since, gap.droppedAt, answer, limit)
+            if (since != null) mark(channel, since, gap, answer, limit)
+            if (!joined && answer != null) {
+                val newest = maxOf(since ?: 0L, answer.messages.mapNotNull(::sentAt).maxOrNull() ?: 0L)
+                gaps[channel] = Gap(newest, newest, beforeJoin = true)
+            }
             fresh
         }
     }
 
-    private fun mark(channel: String, since: Long, droppedAt: Long, answer: RecentMessages?, limit: Int) {
+    private fun mark(channel: String, since: Long, gap: Gap, answer: RecentMessages?, limit: Int) {
         // The same for every try at one gap, so a second drop before anyone wrote adds no second
         // line, and filling it then takes the first one away.
         val id = "missing-$channel-$since"
@@ -91,10 +128,11 @@ class MissedMessages(
             oldest != null && oldest > since -> {
                 AppLog.i(TAG, "${AppLog.channel(channel)} has a gap left: $limit messages were not enough")
                 buffers.remove(channel, id)
-                addLine(channel, id, minOf(droppedAt, oldest - 1), notices.messagesMissing())
+                addLine(channel, id, minOf(gap.droppedAt, oldest - 1), notices.messagesMissing())
             }
             answer == null || answer.errorCode == RecentMessages.NOT_LISTENING ->
-                addLine(channel, id, droppedAt, notices.messagesMaybeMissing())
+                // Otherwise every start while the service is down would put a line into the chat.
+                if (!gap.beforeJoin) addLine(channel, id, gap.droppedAt, notices.messagesMaybeMissing())
             else -> buffers.remove(channel, id)
         }
     }

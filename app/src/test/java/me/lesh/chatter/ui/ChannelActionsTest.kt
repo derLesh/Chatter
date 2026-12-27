@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.channels.ChannelGroup
+import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixChannelSearch
@@ -58,6 +59,15 @@ class ChannelActionsTest {
         actions("xqc").add(" #Forsen ")
         assertEquals(listOf("xqc", "forsen"), channels.channels.value)
         assertEquals(listOf("forsen"), opened)
+    }
+
+    @Test
+    fun onlyAChannelPickedFromTheSearchBringsItsIdNameAndPicture() = runTest {
+        val actions = actions("xqc")
+        actions.add("forsen", HelixChannelSearch("22484632", "forsen", "Forsen", thumbnailUrl = "https://picture"))
+        actions.add("lirik")
+        assertEquals(ChannelInfo("forsen", "22484632", "Forsen", "https://picture"), channels.info.value["forsen"])
+        assertEquals(null, channels.idOf("lirik"))
     }
 
     @Test

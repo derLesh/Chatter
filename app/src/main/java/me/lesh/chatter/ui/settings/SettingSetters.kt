@@ -105,7 +105,6 @@ internal fun SettingsViewModel.setNameColors(v: NameColorPalette) = save { setNa
 internal fun SettingsViewModel.setAlternateBackground(v: Boolean) = save { setAlternateBackground(v) }
 internal fun SettingsViewModel.setMessageDividers(v: Boolean) = save { setMessageDividers(v) }
 internal fun SettingsViewModel.setHighlightColor(v: Int) = save { setHighlightColor(v) }
-internal fun SettingsViewModel.setSmoothScrolling(v: Boolean) = save { setSmoothScrolling(v) }
 internal fun SettingsViewModel.setInlineImages(v: Boolean) = save { setInlineImages(v) }
 internal fun SettingsViewModel.setLinksInApp(v: Boolean) = save { setLinksInApp(v) }
 internal fun SettingsViewModel.setPostsInTheirApp(v: Boolean) = save { setPostsInTheirApp(v) }
@@ -113,6 +112,7 @@ internal fun SettingsViewModel.setLinksFullScreen(v: Boolean) = save { setLinksF
 internal fun SettingsViewModel.setChatAboveLinks(v: Boolean) = save { setChatAboveLinks(v) }
 internal fun SettingsViewModel.setUploader(v: UploadTarget) = save { setUploader(v.id) }
 internal fun SettingsViewModel.setRemovePictureInfo(v: Boolean) = save { setRemovePictureInfo(v) }
+internal fun SettingsViewModel.setShrinkPictures(v: Boolean) = save { setShrinkPictures(v) }
 
 internal fun SettingsViewModel.setShowGifs(v: Boolean) = save { setShowGifs(v) }
 internal fun SettingsViewModel.setPostSite(site: PostSite, on: Boolean) = save { setPostSite(site, on) }
