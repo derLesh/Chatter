@@ -253,6 +253,7 @@ fun ChatList(
         }
         val index = found.size - 1 - found.indexOfLast { it.id == target }
         follow.leave()
+        glide?.end()
         // reverseLayout puts the target row at the bottom; half a screen back puts it in the middle.
         listState.scrollToItem(index)
         val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
@@ -324,6 +325,7 @@ fun ChatList(
                     onClick = {
                         scope.launch {
                             follow.leave()
+                            glide?.end()
                             // reverseLayout puts the target row at the bottom; scrolled back a
                             // screen, the line is at the top with the new messages below.
                             listState.scrollToItem(lineIndex)

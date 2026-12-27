@@ -42,6 +42,12 @@ internal class ChatGlide(private val list: LazyListState, private val scope: Cor
         if (scope.coroutineContext[MotionDurationScale]?.scaleFactor != 0f) this.newestBefore = newestBefore
     }
 
+    /** At once in its place, and no taller than it looks, for a jump that depends on the height. */
+    fun end() {
+        way.end()
+        shift = 0
+    }
+
     val modifier = Modifier
         .pointerInput(Unit) {
             // Stops under a finger, or a tap would miss the row it was meant for.
