@@ -223,6 +223,8 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     glideWatch = vm.glideWatch,
                     onEmoteClick = { emoteCard = it },
                     partners = partnerMarks,
+                    place = vm.readingPlaces.of(channel),
+                    onLeave = { vm.readingPlaces.keep(channel, it) },
                     onMentionsSeen = vm::onMentionsSeen,
                     status = vm.chatStatuses.shownFor(channel),
                     unreachable = vm.unreachable.collectAsStateWithLifecycle().value,

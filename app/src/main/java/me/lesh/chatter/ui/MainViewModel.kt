@@ -53,6 +53,7 @@ import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.channels.ChannelPageController
 import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.ui.chat.ReadMark
+import me.lesh.chatter.ui.chat.ReadingPlaces
 import me.lesh.chatter.ui.chat.canAnswer
 import me.lesh.chatter.ui.inbox.InboxNavigation
 import me.lesh.chatter.ui.inbox.WhisperDrafts
@@ -622,6 +623,16 @@ class MainViewModel(
         if (!showsChannel) return
         if ((readMarks[page]?.timestamp ?: Long.MAX_VALUE) < gap.oldest) return
         readMarks[page] = ReadMark(id = "", timestamp = gap.oldest - 1)
+    }
+
+    val readingPlaces = ReadingPlaces()
+
+    init {
+        // After a logout the chats start empty.
+        viewModelScope.launch {
+            combine(c.auth.state, c.channels.pages) { state, pages -> if (state == AuthState.LoggedOut) emptyList() else pages }
+                .collect(readingPlaces::limitTo)
+        }
     }
 
     val chatStatuses = ChatStatuses(c.chat.connectionStatus, c.chat.historyLoading, historyFailed, groups)

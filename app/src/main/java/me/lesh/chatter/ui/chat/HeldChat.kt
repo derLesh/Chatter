@@ -43,15 +43,14 @@ internal class HeldChat(private val latest: State<List<ChatItem>>) : State<List<
     }
 }
 
-/** Holds [chat] while a finger is down, until it [scrolls]: then the rows no longer move with new messages. */
-internal fun Modifier.holdsStill(chat: HeldChat, scrolls: () -> Boolean): Modifier = pointerInput(chat) {
+/** Holds [chat] while a finger is down, dragging too: the bottom of a busy chat would run away from it. */
+internal fun Modifier.holdsStill(chat: HeldChat): Modifier = pointerInput(chat) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         chat.hold()
         try {
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (scrolls()) chat.release()
             } while (event.changes.any { it.pressed })
         } finally {
             chat.release()

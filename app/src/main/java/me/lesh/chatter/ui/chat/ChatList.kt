@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -44,7 +45,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,6 +107,9 @@ const val CHAT_LIST_TAG = "chat"
  *
  * [glideWatch] is told how well the chat glides with [smoothScrolling]; pausing it is up to the caller.
  *
+ * [place] is where the chat opens instead of at its newest message; [onLeave] receives where it was
+ * read further up when it leaves the screen, or null if it was at its newest message.
+ *
  * [status] shows a pill above the input while the connection comes back or the history loads;
  * between those it names the outside services in [unreachable].
  *
@@ -133,6 +136,8 @@ fun ChatList(
     partners: Map<String, ChannelMark> = emptyMap(),
     readMark: ReadMark? = null,
     onSeen: ((ReadMark) -> Unit)? = null,
+    place: ReadingPlace? = null,
+    onLeave: (ReadingPlace?) -> Unit = {},
     onMentionsSeen: ((Set<String>) -> Unit)? = null,
     onCatchUp: ((List<ChatItem>) -> Unit)? = null,
     status: ChatStatus? = null,
@@ -147,18 +152,19 @@ fun ChatList(
     // Deleted messages are already filtered by the repository.
     val latest = messages.collectAsStateWithLifecycle()
     val chat = remember(messages) { HeldChat(latest) }
-    val items by chat
+    val shown by chat
+    // The rows are laid out from the list that was composed last. Read from [shown], they could be
+    // ahead of it, and a row number worked out here would then be another message's.
+    val items by rememberUpdatedState(shown)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val currentChat by rememberUpdatedState(chat)
     val follow = remember { ChatFollow(held = { currentChat.isHeld }) }
     // For the button; one effect per time away, not one per batch of messages.
-    var newSinceLeft by remember { mutableIntStateOf(0) }
+    val newSinceLeft = remember { NewSinceLeft() }
+    HoldReadingPlace(items, listState, follow, newSinceLeft, start = place, onLeave = onLeave)
     LaunchedEffect(follow.leftNewest) {
-        newSinceLeft = 0
-        if (!follow.leftNewest) return@LaunchedEffect
-        val counter = NewSinceLeft(items)
-        snapshotFlow { items }.collect { newSinceLeft += counter.count(it) }
+        if (!follow.leftNewest) newSinceLeft.startOver() else snapshotFlow { items }.collect(newSinceLeft::countIn)
     }
     val unseen = remember(items, readMark) { readMark?.unseenIn(items) }
     // The chip helps find the line; once the line was on screen or the user scrolled to the bottom,
@@ -169,18 +175,31 @@ fun ChatList(
         derivedStateOf { lineIndex != null && listState.layoutInfo.visibleItemsInfo.any { it.index == lineIndex } }
     }
     LaunchedEffect(lineShown) { if (lineShown) chipDone = true }
+    // Back at the place the chat was left at further up, the line comes right after it.
+    val lineBelow by remember(listState, lineIndex) {
+        derivedStateOf { lineIndex != null && lineIndex < listState.firstVisibleItemIndex }
+    }
 
+    /** Decides anew whether the chat follows, by where the list is now. */
+    fun followsFromHere(): Boolean {
+        follow.settledAt(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.bottomKey)
+        return follow.following
+    }
+    LaunchedEffect(listState) {
+        // The chat follows again once the user's scrolling touches the bottom, even if new messages
+        // push that row up before the scrolling ends.
+        snapshotFlow { if (listState.isScrollInProgress && !listState.canScrollBackward) listState.bottomKey else null }
+            .filterNotNull()
+            .collect(follow::followFrom)
+    }
     LaunchedEffect(listState) {
         // Only the user's scrolling is ever seen here: ours jumps within one step and is over again.
         snapshotFlow { listState.isScrollInProgress }.dropWhile { !it }.filterNot { it }.collect { _ ->
-            val index = listState.firstVisibleItemIndex
-            val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-            follow.settledAt(index, listState.firstVisibleItemScrollOffset, row?.key)
-            if (!follow.following) return@collect
+            if (!followsFromHere()) return@collect
             chipDone = true
             // What came while the user was scrolling did not take the list along. In a coroutine of
             // its own, as scrolling again ends it.
-            if (row?.key != items.lastOrNull()?.listKey) launch {
+            if (listState.bottomKey != items.lastOrNull()?.listKey) launch {
                 listState.scrollToItem(0)
                 follow.followFrom(items.lastOrNull()?.listKey)
             }
@@ -217,20 +236,23 @@ fun ChatList(
     val glide = if (!smoothScrolling) null else remember(glideWatch, window) {
         ChatGlide(listState, scope, if (window != null && glideWatch != null) GlideFrames(window, glideWatch) else null)
     }
+    // followsFromHere: the scrolling may have ended just now, unnoticed so far, and a jump would undo it.
     if (glide != null) {
         val pace = remember { ArrivalPace() }
         // Before the new rows are laid out, so that no frame shows them anywhere else.
         DisposableEffect(items) {
-            if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress) {
+            if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress && followsFromHere()) {
                 if (pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) glide.startFrom(follow.newestShown)
                 listState.requestScrollToItem(0)
                 follow.followFrom(items.last().listKey)
             }
+            // Already here, as nothing jumps after the rows are laid out.
+            chat.settled(items)
             onDispose {}
         }
     } else {
         LaunchedEffect(items) {
-            if (!follow.following || items.isEmpty() || listState.isScrollInProgress) return@LaunchedEffect
+            if (!follow.following || items.isEmpty() || listState.isScrollInProgress || !followsFromHere()) return@LaunchedEffect
             listState.scrollToItem(0)
             follow.followFrom(items.last().listKey)
         }
@@ -264,7 +286,7 @@ fun ChatList(
         val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
         listState.scrollBy(-((listState.layoutInfo.viewportSize.height - row) / 2).coerceAtLeast(0).toFloat())
         // A message among the newest cannot move up; then the list stays at the bottom and follows.
-        follow.settledAt(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, key = null)
+        followsFromHere()
         chipDone = true
         currentOnJumped(true)
         // Its own coroutine: clearing jumpTo restarts this effect, which must not cut the flash short.
@@ -292,7 +314,7 @@ fun ChatList(
                 .fillMaxSize()
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_LIST_TAG)
-                .holdsStill(chat) { listState.isScrollInProgress },
+                .holdsStill(chat),
         ) {
             // reverseLayout: index i is the i-th newest message.
             val count = items.size
@@ -328,6 +350,7 @@ fun ChatList(
             if (unseen != null && lineIndex != null && !chipDone && !lineShown) {
                 UnseenChip(
                     unseen = unseen,
+                    below = lineBelow,
                     onClick = {
                         scope.launch {
                             follow.leave()
@@ -361,7 +384,7 @@ fun ChatList(
             StatusPill(chatStatusPill(status, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
             NewMessagesButton(
                 visible = follow.leftNewest,
-                count = newSinceLeft,
+                count = newSinceLeft.count,
                 onClick = {
                     scope.launch {
                         listState.scrollToItem(0)
@@ -415,7 +438,12 @@ private fun NewMessagesButton(visible: Boolean, count: Int, onClick: () -> Unit,
     }
 }
 
+/** The key of the lowest row on screen. */
+private val LazyListState.bottomKey: String?
+    get() = layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }?.key as? String
+
 private const val STATUS_PILL_DELAY_MS = 1_000L
+
 private const val FLASH_IN_MS = 150
 private const val FLASH_OUT_MS = 1_200
 /** The highlight color at this alpha, stronger than a mention's own background. */
@@ -471,13 +499,17 @@ private fun chatStatusPill(status: ChatStatus?, unreachable: List<String>): Pill
 
 /** How much arrived while away; tapping jumps to the start of it. */
 @Composable
-private fun UnseenChip(unseen: Unseen, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun UnseenChip(unseen: Unseen, below: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     PillSurface(modifier, onClick) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         ) {
-            Icon(Icons.Default.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(
+                if (below) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
             Spacer(Modifier.width(6.dp))
             Text(
                 if (unseen.cutOff) pluralStringResource(R.plurals.unseen_messages_more, unseen.count, unseen.count)
