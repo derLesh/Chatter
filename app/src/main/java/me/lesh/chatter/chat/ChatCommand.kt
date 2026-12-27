@@ -6,9 +6,11 @@ import kotlinx.serialization.json.put
 
 /** A slash command typed into the input, executed through Helix (see CommandExecutor). */
 sealed interface ChatCommand {
-    data class Ban(val user: String, val reason: String?) : ChatCommand
-    data class Unban(val user: String) : ChatCommand
-    data class Timeout(val user: String, val seconds: Int, val reason: String?) : ChatCommand
+    // [userId] is only set for the author of a message, from that message. A typed name has none and
+    // is looked up.
+    data class Ban(val user: String, val reason: String?, val userId: String? = null) : ChatCommand
+    data class Unban(val user: String, val userId: String? = null) : ChatCommand
+    data class Timeout(val user: String, val seconds: Int, val reason: String?, val userId: String? = null) : ChatCommand
     /** [user] can write again once they confirm the warning. */
     data class Warn(val user: String, val reason: String) : ChatCommand
     /** Flags [user]'s messages for the mods or, [restricted], shows them to the mods alone. */
@@ -86,18 +88,22 @@ object CommandParser {
             "clear" -> ChatCommand.Clear
             "slow" -> {
                 val seconds = args.firstOrNull()?.let { parseDuration(it) ?: return usage() } ?: 30
-                ChatCommand.Settings(buildJsonObject {
-                    put("slow_mode", true)
-                    put("slow_mode_wait_time", seconds.coerceIn(3, 120))
-                })
+                ChatCommand.Settings(
+                    buildJsonObject {
+                        put("slow_mode", true)
+                        put("slow_mode_wait_time", seconds.coerceIn(3, 120))
+                    },
+                )
             }
             "slowoff" -> ChatCommand.Settings(buildJsonObject { put("slow_mode", false) })
             "followers" -> {
                 val minutes = args.firstOrNull()?.let { parseDuration(it, defaultUnit = 60) ?: return usage() }?.div(60) ?: 0
-                ChatCommand.Settings(buildJsonObject {
-                    put("follower_mode", true)
-                    put("follower_mode_duration", minutes.coerceIn(0, 129_600))
-                })
+                ChatCommand.Settings(
+                    buildJsonObject {
+                        put("follower_mode", true)
+                        put("follower_mode_duration", minutes.coerceIn(0, 129_600))
+                    },
+                )
             }
             "followersoff" -> ChatCommand.Settings(buildJsonObject { put("follower_mode", false) })
             "subscribers" -> ChatCommand.Settings(buildJsonObject { put("subscriber_mode", true) })

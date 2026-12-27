@@ -242,6 +242,9 @@ object SharedEmotes {
         return store.shown[url]?.drawable ?: store.recent.get(url)
     }
 
+    /** Those on screen stay with their messages, and a load going on is kept when it is done. */
+    fun clear() = stores.values.forEach { it.recent.evictAll() }
+
     /**
      * Loads outside the caller's scope: a row scrolled away mid-load would otherwise cancel the
      * load for every other place waiting on it, and the finished emote is wanted in the cache

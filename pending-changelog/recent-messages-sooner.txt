@@ -1,1 +1,1 @@
-patch: Show recent messages sooner after opening Chatter, without waiting for the emote services
+patch: Show recent messages sooner after opening Chatter or adding a channel

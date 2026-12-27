@@ -42,9 +42,10 @@ data class Picture(val file: File, val type: String)
 
 /** The files a share, a selection or a camera result needs before any upload. */
 internal interface PictureFiles {
-    suspend fun copy(uri: Uri, removeInfo: Boolean): Picture
+    /** With [shrinkTooLarge] a picture past [ImageUploader.MAX_BYTES] comes in smaller instead of being refused. */
+    suspend fun copy(uri: Uri, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture
     fun photoTarget(): File
-    suspend fun copyPhoto(photo: File, removeInfo: Boolean): Picture
+    suspend fun copyPhoto(photo: File, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture
     fun discardPhoto(photo: File)
 }
 
@@ -75,15 +76,17 @@ class ImageUploader(
      * With [removeInfo] it is copied without what tells where, when and with what it was taken;
      * a picture that cannot be cleaned is refused rather than sent with it.
      */
-    override suspend fun copy(uri: Uri, removeInfo: Boolean): Picture = withContext(Dispatchers.IO) {
+    override suspend fun copy(uri: Uri, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture = withContext(Dispatchers.IO) {
         // Any app can share into Chatter, and a file:// link or one of Chatter's own would be read
         // with Chatter's rights. A content:// link is read with the rights the sharing app granted.
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw UnreadablePictureException("Not a shared content link")
         // Chatter's own FileProvider would hand over the camera's photo; that comes in through copyPhoto only.
         // Android also opens it under "0@" before the authority, the user it belongs to.
         if (uri.authority?.substringAfterLast('@') == ownFiles) throw UnreadablePictureException("One of Chatter's own files")
-        val original = read(resolver.openInputStream(uri) ?: throw IOException("The picture cannot be opened"))
-        keep(original, resolver.getType(uri), removeInfo)
+        val open = { resolver.openInputStream(uri) ?: throw IOException("The picture cannot be opened") }
+        shrinkingTooLarge(shrinkTooLarge, ImageDecoder.createSource(resolver, uri), open) {
+            keep(read(open()), resolver.getType(uri), removeInfo)
+        }
     }
 
     /**
@@ -99,9 +102,11 @@ class ImageUploader(
     }
 
     /** Copies the [photo] the camera app took in, the way [copy] does a shared picture, and deletes it. */
-    override suspend fun copyPhoto(photo: File, removeInfo: Boolean): Picture = withContext(Dispatchers.IO) {
+    override suspend fun copyPhoto(photo: File, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture = withContext(Dispatchers.IO) {
         try {
-            keep(read(photo.inputStream()), givenType = null, removeInfo)
+            shrinkingTooLarge(shrinkTooLarge, ImageDecoder.createSource(photo), photo::inputStream) {
+                keep(read(photo.inputStream()), givenType = null, removeInfo)
+            }
         } finally {
             photo.delete()
         }
@@ -109,6 +114,14 @@ class ImageUploader(
 
     override fun discardPhoto(photo: File) {
         photo.delete()
+    }
+
+    /** What [keep] returns or, if the picture is too large for that, a smaller copy made from [source]. */
+    private suspend fun shrinkingTooLarge(shrink: Boolean, source: ImageDecoder.Source, open: () -> InputStream, keep: () -> Picture): Picture = try {
+        keep()
+    } catch (e: PictureTooLargeException) {
+        val shrunk = (if (shrink) PictureShrinker.shrink(source, open, MAX_BYTES) else null) ?: throw e
+        store(shrunk.type) { it.write(shrunk.bytes) }
     }
 
     private fun keep(original: ByteArray, givenType: String?, removeInfo: Boolean): Picture {
@@ -196,22 +209,37 @@ class ImageUploader(
     /** Bytes of the copies on disk, for the storage page. */
     fun size(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0L
 
-    /** Uploads [picture] to [target]; [onProgress] gets the share sent so far, 0 to 1. */
-    suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit): UploadedPicture {
+    /**
+     * Uploads [picture] to [target], with [shrink] as a smaller copy if that saves a good part of
+     * it; [onProgress] gets the share sent so far, 0 to 1.
+     */
+    suspend fun upload(picture: Picture, target: UploadTarget, shrink: Boolean, onProgress: (Float) -> Unit): UploadedPicture {
         val host = target.host
-        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(picture.type) ?: "png"
+        val shrunk = if (shrink) shrunk(picture.file) else null
+        val type = shrunk?.type ?: picture.type
+        val length = shrunk?.bytes?.size?.toLong() ?: picture.file.length()
+        val open = { shrunk?.bytes?.inputStream() ?: picture.file.inputStream() }
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "png"
         val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
             host.extraFields.forEach { (name, value) -> addFormDataPart(name, value) }
-            addFormDataPart(host.field, "image.$extension", ProgressBody(picture.file, picture.type.toMediaType(), onProgress))
+            addFormDataPart(host.field, "image.$extension", ProgressBody(open, length, type.toMediaType(), onProgress))
         }.build()
         // A site of the user's own is named only in the full log; it may say whose it is.
         val site = if (target.isCustom) AppLog.hidden(target.name, "own site") else target.name
-        AppLog.i(TAG, "Uploading a picture of ${picture.file.length() / 1024} KB to $site")
+        AppLog.i(TAG, "Uploading a picture of ${length / 1024} KB to $site")
         val request = Request.Builder().url(host.url).post(body).apply { host.headers.forEach { (name, value) -> header(name, value) } }
         val answer = http.fetch(request.build())
         val link = UploadAnswer.link(answer, host.linkKey) ?: throw NoLinkException()
         AppLog.i(TAG, "Uploaded to $site")
         return UploadedPicture(link, target.deletion(answer, link))
+    }
+
+    private suspend fun shrunk(file: File): PictureShrinker.Shrunk? {
+        val bytes = file.length()
+        if (bytes < WORTH_SHRINKING) return null
+        // Written anew a picture loses a little, so it has to be a quarter smaller at least.
+        return PictureShrinker.shrink(ImageDecoder.createSource(file), file::inputStream, (bytes * 3 / 4).toInt())
+            ?.also { AppLog.d(TAG, "Shrank a picture from ${bytes / 1024} to ${it.bytes.size / 1024} KB") }
     }
 
     /** Asks the site to delete a picture; true once it says it did. Never for [Deletion.inBrowser]. */
@@ -226,15 +254,15 @@ class ImageUploader(
         return UploadAnswer.deleted(http.fetch(request.build()))
     }
 
-    /** Sends [file] and counts what has gone out, for the pill on the send screen. */
-    private class ProgressBody(private val file: File, private val type: MediaType, private val onProgress: (Float) -> Unit) : RequestBody() {
+    /** Sends what [open] reads and counts what has gone out, for the pill on the send screen. */
+    private class ProgressBody(private val open: () -> InputStream, private val length: Long, private val type: MediaType, private val onProgress: (Float) -> Unit) : RequestBody() {
         override fun contentType() = type
-        override fun contentLength() = file.length()
+        override fun contentLength() = length
 
         override fun writeTo(sink: BufferedSink) {
             val total = contentLength().coerceAtLeast(1)
             var sent = 0L
-            file.source().use { source ->
+            open().source().use { source ->
                 while (true) {
                     val read = source.read(sink.buffer, SEGMENT)
                     if (read == -1L) break
@@ -251,6 +279,9 @@ class ImageUploader(
 
         /** 20 MB, what the common sites take. */
         const val MAX_BYTES = 20 * 1024 * 1024
+
+        /** A smaller file is sent in a second even on a slow connection. */
+        private const val WORTH_SHRINKING = 500 * 1024
         private const val SEGMENT = 64 * 1024L
         internal const val REDRAWN_QUALITY = 92
         private val EMPTY_BODY = ByteArray(0).toRequestBody()
@@ -260,7 +291,7 @@ class ImageUploader(
          * megapixels stay whole; one of 48 or more would take 200 MB and up. The decoder's low-RAM
          * policy is no way to save more: it leaves only 16 bits per pixel, and skies get stripes.
          */
-        private const val MAX_DRAWN_PIXELS = 25_000_000L
+        internal const val MAX_DRAWN_PIXELS = 25_000_000L
 
         /**
          * By how much both sides are divided so that a picture stays under [MAX_DRAWN_PIXELS]. A whole

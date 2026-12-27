@@ -1,9 +1,18 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ChatWindowsTest {
     private val windows = ChatWindows()
     private val app = Any()
@@ -91,5 +100,50 @@ class ChatWindowsTest {
         windows.setVisible(bubble, visible = false, channels = setOf("moondye7"), inBubble = true)
         assertFalse(windows.isVisible(bubble))
         assertTrue(windows.isVisible(app))
+    }
+
+    @Test
+    fun hiddenLongEnoughRunsOnceEachTime() = runTest {
+        windows.setVisible(app, visible = true, channels = setOf("a"))
+        var runs = 0
+        backgroundScope.launch { windows.onceHiddenFor(60_000) { runs++ } }
+        advanceTimeBy(1.hours)
+        assertEquals("on screen", 0, runs)
+
+        windows.setVisible(app, visible = false, channels = emptySet())
+        advanceTimeBy(59.seconds)
+        assertEquals(0, runs)
+        advanceTimeBy(10.hours)
+        assertEquals(1, runs)
+
+        windows.setVisible(app, visible = true, channels = setOf("a"))
+        runCurrent()
+        windows.setVisible(app, visible = false, channels = emptySet())
+        advanceTimeBy(61.seconds)
+        assertEquals(2, runs)
+    }
+
+    @Test
+    fun comingBackSoonCallsItOff() = runTest {
+        var runs = 0
+        backgroundScope.launch { windows.onceHiddenFor(60_000) { runs++ } }
+        advanceTimeBy(59.seconds)
+        windows.setVisible(app, visible = true, channels = setOf("a"))
+        advanceTimeBy(1.hours)
+        assertEquals(0, runs)
+    }
+
+    @Test
+    fun aBubbleOverAnotherAppIsNotHidden() = runTest {
+        windows.setVisible(app, visible = true, channels = setOf("a"))
+        windows.setVisible(bubble, visible = true, channels = setOf("b"), inBubble = true)
+        var runs = 0
+        backgroundScope.launch { windows.onceHiddenFor(60_000) { runs++ } }
+        windows.setVisible(app, visible = false, channels = emptySet())
+        advanceTimeBy(1.hours)
+        assertEquals(0, runs)
+        windows.setVisible(bubble, visible = false, channels = emptySet())
+        advanceTimeBy(61.seconds)
+        assertEquals(1, runs)
     }
 }

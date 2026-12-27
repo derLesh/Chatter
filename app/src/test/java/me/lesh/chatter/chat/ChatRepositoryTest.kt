@@ -7,8 +7,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -19,6 +22,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.channels.BlockListFiles
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.RemovedPage
@@ -30,6 +34,7 @@ import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
@@ -53,6 +58,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
 
@@ -137,6 +143,7 @@ class ChatRepositoryTest {
                     """{"login":"other","user_id":"10","scopes":[]}"""
                 url.encodedPath == "/oauth2/validate" ->
                     """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters"]}"""
+                url.encodedPath == "/helix/users/blocks" -> """{"data":[{"user_id":"6","user_login":"b","display_name":"B"}]}"""
                 url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
                 url.encodedPath == "/helix/channels/followed" ->
                     if (url.queryParameter("user_id") == "9") """{"data":[{}]}""" else """{"data":[]}"""
@@ -208,7 +215,11 @@ class ChatRepositoryTest {
     private val badges: BadgeRepository =
         BadgeRepository(helix, thirdParty, ChatterApi(http), supporterTitle = { "" }, contributorTitle = { "" }, ffzRoomFromEmotes = { true })
     private val cheermotes = CheermoteRepository(helix)
-    private val blocked = BlockedUsersRepository(helix, scope)
+    // No rule: the chat below needs it before a rule would run.
+    private val folder = TemporaryFolder().apply { create() }
+    private val blockLists = BlockListFiles(folder.root)
+    private val blocked = BlockedUsersRepository(helix, scope, blockLists, io = dispatcher)
+    private var blockListLoads = true
     private val channels = ChannelRepository(
         MemoryStore(
             preferencesOf(
@@ -234,10 +245,19 @@ class ChatRepositoryTest {
     fun start() {
         FakeKeystore.install()
         chat.start()
+        // The chat waits for the list of whoever logs in, which AppContainer has loaded at every login.
+        scope.launch {
+            auth.state.map { auth.account?.userId }.distinctUntilChanged().collectLatest {
+                if (it != null && blockListLoads) blocked.load(it)
+            }
+        }
     }
 
     @After
-    fun stop() = scope.cancel()
+    fun stop() {
+        scope.cancel()
+        folder.delete()
+    }
 
     /** [wait] lets what is due run; a test holding a request back must not skip past the waits for it. */
     private fun connect(wait: () -> Unit = { scope.advanceUntilIdle() }) {
@@ -307,10 +327,10 @@ class ChatRepositoryTest {
     }
 
     /** As AppContainer does when a moderator logs in, whose login may list chatters. */
-    private fun logInAsMod() {
+    private fun logInAsMod(wait: () -> Unit = { scope.advanceUntilIdle() }) {
         runBlocking { auth.addToken("token").getOrThrow() }
         chat.resync()
-        connect()
+        connect(wait)
     }
 
     private fun confirmForsen() {
@@ -440,6 +460,97 @@ class ChatRepositoryTest {
         val shownAt = historyShownAt("forsen")
         logIn()
         assertEquals(3_000L, shownAt())
+    }
+
+    /** Lines the user writes meanwhile get theirs from there, and no later answer draws them again. */
+    @Test
+    fun withoutKeptEmotesTheHistoryWaitsForTheFollowerEmotes() {
+        requests.hold = { it.url.encodedPath == "/helix/channels/followed" }
+        val shownAt = historyShownAt("forsen")
+        runBlocking { auth.addToken("token").getOrThrow() }
+        chat.resync()
+        connect { settle(100) }
+        assertNull(shownAt())
+        requests.answer { true }
+        settle()
+        assertNotNull(shownAt())
+        assertNotNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+    }
+
+    /** Only the emote picker shows the channel's name and picture with them. */
+    @Test
+    fun theHistoryDoesNotWaitForWhoTheFollowerEmotesBelongTo() {
+        requests.hold = { it.url.encodedPath == "/helix/users" && it.url.queryParameter("id") == FORSEN_ID }
+        val shownAt = historyShownAt("forsen")
+        logInAsMod()
+        assertEquals(1, requests.held.size)
+        assertEquals(0L, shownAt())
+        assertNotNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
+    }
+
+    private val usersByLogin: (Request) -> Boolean =
+        { it.url.encodedPath == "/helix/users" && it.url.queryParameter("login") != null }
+
+    private fun add(channel: String, id: String?) {
+        scope.launch { channels.add(channel, id) }
+    }
+
+    @Test
+    fun aChannelAddedWithItsIdDoesNotWaitForTwitchToTellIt() {
+        logIn()
+        requests.hold = usersByLogin
+        val shownAt = historyShownAt("lirik")
+        val start = scope.currentTime
+        add("lirik", LIRIK_ID)
+        settle()
+        assertEquals(start, shownAt())
+        assertEquals("only for its name and picture", 1, requests.held.size)
+        assertTrue(LIRIK_ID in ffzRoomRequests)
+    }
+
+    @Test
+    fun aChannelAddedByNameIsStillLookedUp() {
+        logIn()
+        requests.hold = usersByLogin
+        val shownAt = historyShownAt("lirik")
+        add("lirik", id = null)
+        settle()
+        assertNull(shownAt())
+        assertTrue(requests.held.isNotEmpty())
+        assertTrue("lirik" !in historyRequests)
+    }
+
+    @Test
+    fun aChannelRemovedWhileItLoadsLeavesNothingBehind() {
+        logIn()
+        requests.hold = { LIRIK_ID in it.url.toString() }
+        add("lirik", LIRIK_ID)
+        settle()
+        scope.launch { channels.remove("lirik") }
+        settle()
+        requests.hold = { false }
+        while (requests.held.isNotEmpty()) requests.answer { true }
+        scope.advanceUntilIdle()
+        assertTrue("lirik" !in chat.historyLoading.value)
+        assertEquals(emptyList<Any>(), chat.messages("lirik").value)
+        assertNull(emotes.lookupOwnTwitch(LIRIK_ID, "smile"))
+        assertTrue(emotes.available(LIRIK_ID).none { it.isChannel })
+    }
+
+    @Test
+    fun severalChannelsAddedAtOnceEachLoadUnderTheirOwnId() {
+        logInAsMod()
+        chatterRequests.clear()
+        ffzRoomRequests.clear()
+        historyRequests.clear()
+        add("lirik", LIRIK_ID)
+        add("shroud", "37402112")
+        add("summit1g", "26490481")
+        scope.advanceUntilIdle()
+        assertEquals(listOf("lirik", "shroud", "summit1g"), historyRequests.sorted())
+        assertEquals(listOf(LIRIK_ID, "26490481", "37402112"), ffzRoomRequests.sorted())
+        assertEquals(listOf(LIRIK_ID, "26490481", "37402112"), chatterRequests.sorted())
+        assertEquals(emptySet<String>(), chat.historyLoading.value)
     }
 
     /** As after a start that found the emotes of the last one on the phone. */
@@ -730,11 +841,70 @@ class ChatRepositoryTest {
         assertNull(emotes.lookupOwnTwitch(FORSEN_ID, "smile"))
     }
 
+    /**
+     * Has `b`, whom the user blocks, mention them while Twitch has not sent the block list yet.
+     * Returns the mentions that notify.
+     */
+    private fun mentionsByABlockedPersonBeforeTheListIsIn(): List<String> {
+        requests.hold = { it.url.encodedPath == "/helix/users/blocks" }
+        val notified = mutableListOf<String>()
+        scope.launch { chat.mentionEvents.collect { notified += it.item.id } }
+        logInAsMod { settle() }
+        connection.messages.tryEmit(IrcMessage.parse("@id=ping;tmi-sent-ts=2000;user-id=6 :b!b@b PRIVMSG #forsen :hi @mod")!!)
+        settle()
+        assertEquals("Twitch still has to answer", 1, requests.held.size)
+        return notified
+    }
+
+    /** What happened on every start before the list was kept, and still does on the first one. */
+    @Test
+    fun aBlockedPersonsMentionNotifiesWhileNoBlockListIsKnown() {
+        assertEquals(listOf("ping"), mentionsByABlockedPersonBeforeTheListIsIn())
+        requests.answer { true }
+        scope.launch { chat.messages("forsen").collect {} }
+        settle()
+        assertEquals("only the chat is cleaned up afterwards", listOf("old-forsen"), shownInForsen())
+    }
+
+    @Test
+    fun aBlockedPersonsMentionDoesNotNotifyWithAKeptBlockList() {
+        blockLists.write("9", listOf(HelixBlockedUser("6", "b", "B")))
+        assertEquals(emptyList<String>(), mentionsByABlockedPersonBeforeTheListIsIn())
+        assertEquals(emptyMap<String, Int>(), chat.unreadMentions.value)
+        scope.launch { chat.messages("forsen").collect {} }
+        settle()
+        assertEquals(listOf("old-forsen"), shownInForsen())
+    }
+
+    /** Reading the file can in theory take longer than Twitch: what comes before then waits. */
+    @Test
+    fun messagesAndHistoryWaitForTheKeptBlockList() {
+        blockLists.write("9", listOf(HelixBlockedUser("6", "b", "B"), HelixBlockedUser("5", "a", "A")))
+        blockListLoads = false
+        runBlocking { auth.addToken("token").getOrThrow() }
+        chat.resync()
+        connect { settle() }
+        scope.launch { chat.messages("forsen").collect {} }
+        connection.messages.tryEmit(IrcMessage.parse("@id=blocked;tmi-sent-ts=2000;user-id=6 :b!b@b PRIVMSG #forsen :hi")!!)
+        settle()
+        connection.messages.tryEmit(IrcMessage.parse("@id=fine;tmi-sent-ts=3000;user-id=7 :c!c@c PRIVMSG #forsen :hi")!!)
+        settle()
+        assertEquals(emptyList<String>(), shownInForsen())
+
+        requests.hold = { it.url.encodedPath == "/helix/users/blocks" }
+        scope.launch { blocked.load("9") }
+        settle()
+        assertEquals(listOf("fine"), shownInForsen())
+    }
+
     private companion object {
         const val OTHER_TOKEN = "other"
 
         const val FORSEN_ID = "22484632"
         const val XQC_ID = "71092938"
+
+        /** A channel added during a test. */
+        const val LIRIK_ID = "23161357"
 
         /** A Shared Chat partner that is not open. */
         const val PARTNER_ID = "555"
