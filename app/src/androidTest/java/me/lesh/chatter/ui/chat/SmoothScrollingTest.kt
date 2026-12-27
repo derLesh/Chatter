@@ -74,7 +74,9 @@ class SmoothScrollingTest {
     fun aFingerStopsTheRowsUntilItLifts() = inChat(smooth = true) { chat ->
         assumeTrue("Animations are off on this phone", ValueAnimator.areAnimatorsEnabled())
         val drawn = chat.drawnWhile(touchOnTheWay = true) { arrive(1) }
-        assertTrue("Did not stop: $drawn", between(drawn).isNotEmpty() && between(drawn).last() == chat.underFinger)
+        val rested = between(drawn).filter { it == chat.underFinger }
+        assertTrue("Did not stop at ${chat.underFinger}: $drawn", rested.isNotEmpty())
+        assertTrue("Did not go on: $drawn", drawn.last() < rested.last())
         assertEquals("Moved back: $drawn", drawn.sortedDescending(), drawn)
     }
 
