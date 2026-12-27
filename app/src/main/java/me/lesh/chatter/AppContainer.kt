@@ -99,6 +99,7 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.AppWatch
 import me.lesh.chatter.debug.DebugStats
 import me.lesh.chatter.debug.HttpLog
+import me.lesh.chatter.emotes.CheermoteFiles
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmojiRepository
 import me.lesh.chatter.emotes.EmoteListFiles
@@ -292,6 +293,7 @@ class AppContainer(
     private val emoteListFiles = EmoteListFiles(context.cacheDir.resolve("emote-lists"))
     private val twitchEmoteFiles = TwitchEmoteFiles(context.cacheDir.resolve("twitch-emotes"))
     private val twitchBadgeFiles = TwitchBadgeFiles(context.cacheDir.resolve("twitch-badges"))
+    private val cheermoteFiles = CheermoteFiles(context.cacheDir.resolve("cheermotes"))
     val emotes = EmoteRepository(
         helix,
         thirdParty,
@@ -313,7 +315,7 @@ class AppContainer(
         twitchFiles = twitchBadgeFiles,
         online = ::internetConfirmed,
     )
-    private val cheermotes = CheermoteRepository(helix, trouble)
+    private val cheermotes = CheermoteRepository(helix, trouble, cheermoteFiles)
     val channels = ChannelRepository(channelStore, helix, scope)
     val blocked = BlockedUsersRepository(helix, scope)
     val nicknames = NicknameRepository(nicknameStore, scope)
@@ -415,7 +417,7 @@ class AppContainer(
 
     val storage = StorageUsage(
         context, { diskCache }, imageUploader, http.cache,
-        AllKeptLists(listOf(emoteListFiles, twitchEmoteFiles, twitchBadgeFiles)), botCommands, badges, whisperInbox::size, uploadHistory::size,
+        AllKeptLists(listOf(emoteListFiles, twitchEmoteFiles, twitchBadgeFiles, cheermoteFiles)), botCommands, badges, whisperInbox::size, uploadHistory::size,
     ) {
         sevenTvEvents.startOver(badges::forgetCosmetics)
     }

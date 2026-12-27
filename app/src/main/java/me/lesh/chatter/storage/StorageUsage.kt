@@ -58,7 +58,7 @@ class StorageUsage(
     /** Holds the pictures about to be sent. */
     private val uploader: ImageUploader,
     private val emoteLists: Cache?,
-    /** The emote and badge lists kept between starts. */
+    /** The emote, cheermote and badge lists kept between starts. */
     private val keptLists: KeptLists,
     private val botCommands: BotCommands,
     private val badges: BadgeRepository,
