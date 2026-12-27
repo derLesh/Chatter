@@ -1,0 +1,1 @@
+patch: Take up less memory in the background after reading chats with many animated emotes
