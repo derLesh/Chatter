@@ -146,7 +146,10 @@ fun ChatList(
     snackbar: SnackbarHostState? = null,
 ) {
     // Deleted messages are already filtered by the repository.
-    val items by messages.collectAsStateWithLifecycle()
+    val latest by messages.collectAsStateWithLifecycle()
+    // The rows are laid out from the list that was composed last. Read from [latest], they could be
+    // ahead of it, and a row number worked out here would then be another message's.
+    val items by rememberUpdatedState(latest)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val follow = remember { ChatFollow() }
