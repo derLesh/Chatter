@@ -29,7 +29,8 @@ class CheckTest(unittest.TestCase):
         with open(f'{self.dir}/repo/gradlew', 'w', newline='\n') as out:
             out.write(GRADLE)
         os.chmod(f'{self.dir}/repo/gradlew', 0o755)
-        self.lock = f'{self.dir}/home/chatter-check.lock'
+        self.queue = f'{self.dir}/home/chatter-check'
+        os.makedirs(self.queue)
 
     def start(self, **env):
         env = {**os.environ, 'GRADLE_USER_HOME': f'{self.dir}/home', 'LOG': f'{self.dir}/log', **env}
@@ -47,17 +48,16 @@ class CheckTest(unittest.TestCase):
         outputs = [check.communicate(timeout=60)[0] for check in checks]
         self.assertEqual([check.returncode for check in checks], [0, 0, 0], outputs)
         self.assertEqual(self.log(), ['start', 'end'] * 3)
-        self.assertFalse(os.path.exists(self.lock))
+        self.assertEqual(os.listdir(self.queue), [])
 
     def test_a_failed_check_fails_and_lets_the_next_one_run(self):
         check = self.start(RESULT='1')
         check.communicate(timeout=60)
         self.assertEqual(check.returncode, 1)
-        self.assertFalse(os.path.exists(self.lock))
+        self.assertEqual(os.listdir(self.queue), [])
 
     def hold(self, number):
-        os.makedirs(self.lock)
-        with open(f'{self.lock}/{number}', 'w') as file:
+        with open(f'{self.queue}/{number}', 'w') as file:
             file.write('/another/worktree')
 
     def test_a_killed_check_does_not_block(self):
@@ -66,29 +66,22 @@ class CheckTest(unittest.TestCase):
         check.communicate(timeout=60)
         self.assertEqual(check.returncode, 0)
 
-    def test_an_old_lock_does_not_block(self):
-        for holder in ('1', None):
-            with self.subTest(holder=holder):
-                self.hold(holder) if holder else os.makedirs(self.lock)
-                os.utime(self.lock, (0, 0))
-                check = self.start()
-                check.communicate(timeout=60)
-                self.assertEqual(check.returncode, 0)
+    def test_an_old_file_does_not_block(self):
+        self.hold(1)
+        os.utime(f'{self.queue}/1', (0, 0))
+        check = self.start()
+        check.communicate(timeout=60)
+        self.assertEqual(check.returncode, 0)
 
-    def test_a_lock_taken_over_meanwhile_stays(self):
-        # Between finding that the holder is gone and clearing its lock, the next check takes it.
+    def test_steps_back_for_one_that_came_at_the_same_time(self):
+        # The other one turns up after the first look, while a killed check is being cleared away.
         self.hold(999999999)
         with open(f'{self.dir}/env', 'w', newline='\n') as file:
-            file.write(
-                'kill() {\n'
-                '  [ "$2" = 999999999 ] || return 0\n'
-                '  rm "$lock/$2"; rmdir "$lock"; mkdir "$lock"; echo /third/worktree > "$lock/next"; return 1\n'
-                '}\n'
-            )
+            file.write('kill() { [ "$2" = 999999999 ] || return 0; echo /third/worktree > "$queue/next"; return 1; }\n')
         check = self.start(BASH_ENV=f'{self.dir}/env')
         self.assertEqual(check.stdout.readline(), 'Waiting for the check in /third/worktree\n')
         self.assertFalse(os.path.exists(f'{self.dir}/log'))
-        shutil.rmtree(self.lock)
+        os.remove(f'{self.queue}/next')
         check.communicate(timeout=60)
         self.assertEqual(self.log(), ['start', 'end'])
 

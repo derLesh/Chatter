@@ -18,33 +18,34 @@ else
 fi
 
 # One check at a time on a computer. Each takes most of the cores and several GB, so side by side in
-# two worktrees they take longer than one after the other, and Gradle can run out of memory. The lock
-# is a folder because creating one is atomic everywhere; flock is missing from Git Bash and macOS.
+# two worktrees they take longer than one after the other, and Gradle can run out of memory.
 #
-# In it lies one file, named after the process that holds the lock. Whoever clears the lock deletes
-# that file first, which fails when another check has taken the lock in the meantime.
-lock=${GRADLE_USER_HOME:-$HOME/.gradle}/chatter-check.lock
-mkdir -p "$(dirname "$lock")"
-release() { if rm "$lock/$1" 2>/dev/null; then rmdir "$lock" 2>/dev/null || true; fi; }
+# A check puts a file named after its process into the queue folder and starts if it is still the only
+# one there. Of two that come at once, at least the later one sees the other and steps back. A folder
+# only one can create would be simpler, but the mkdir of Ubuntu 26.04 can let two succeed, and flock is
+# missing from Git Bash and macOS.
+queue=${GRADLE_USER_HOME:-$HOME/.gradle}/chatter-check
+mkdir -p "$queue"
+trap 'rm -f "$queue/$$"' EXIT
+trap 'exit 130' INT TERM
+alone() {
+  for other in "$queue"/*; do
+    if [ "$other" = "$queue/$$" ] || [ ! -e "$other" ]; then continue; fi
+    # The age is for a killed check whose number another process has by now.
+    if kill -0 "${other##*/}" 2>/dev/null && [ -z "$(find "$other" -mmin +30 2>/dev/null)" ]; then return 1; fi
+    rm -f "$other"
+  done
+}
 told=
-until mkdir "$lock" 2>/dev/null; do
-  holder=$(ls "$lock" 2>/dev/null || true)
-  # For a killed check whose number another process has by now, or that never wrote its own.
-  expired=$(find "$lock" -maxdepth 0 -mmin +30 2>/dev/null || true)
-  if [ -z "$holder" ]; then
-    if [ -n "$expired" ]; then rmdir "$lock" 2>/dev/null || true; fi
-  elif [ -n "$expired" ] || ! kill -0 "$holder" 2>/dev/null; then
-    release "$holder"
-    continue
-  elif [ -z "$told" ]; then
-    echo "Waiting for the check in $(cat "$lock/$holder" 2>/dev/null || echo 'another folder')"
+until alone && pwd > "$queue/$$" && alone; do
+  rm -f "$queue/$$"
+  if [ -z "$told" ]; then
+    echo "Waiting for the check in $(cat "$other" 2>/dev/null || echo 'another folder')"
     told=yes
   fi
-  sleep 2
+  # Not the same time for everyone, or two that stepped back would meet again.
+  sleep "1.$RANDOM"
 done
-trap 'release $$' EXIT
-trap 'exit 130' INT TERM
-pwd > "$lock/$$"
 
 echo "Checking: $scope"
 case "$scope" in
