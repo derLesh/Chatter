@@ -88,6 +88,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
 
     // Same as the chat screen: either saver stills emotes and stops linked images.
     val powerSave by vm.powerSaveMode.collectAsStateWithLifecycle()
+    val glidePaused by vm.glideWatch.paused.collectAsStateWithLifecycle()
     val saveData by vm.saveData.collectAsStateWithLifecycle()
     val style = rememberChatStyle(
         settings,
@@ -218,7 +219,8 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
-                    smoothScrolling = settings.smoothScrolling && !powerSave,
+                    smoothScrolling = settings.smoothScrolling && !powerSave && !glidePaused,
+                    glideWatch = vm.glideWatch,
                     onEmoteClick = { emoteCard = it },
                     partners = partnerMarks,
                     onMentionsSeen = vm::onMentionsSeen,

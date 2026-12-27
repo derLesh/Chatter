@@ -43,7 +43,7 @@ internal object StoredSettings {
         messageDividers = p[MESSAGE_DIVIDERS] ?: false,
         highlightColor = p[HIGHLIGHT_COLOR] ?: Settings.HIGHLIGHT_DEFAULT,
         loadHistory = p[LOAD_HISTORY] ?: true,
-        smoothScrolling = p[SMOOTH_SCROLLING] ?: true,
+        smoothScrolling = p[SMOOTH_SCROLLING] ?: false,
         emotesEnabled = p[EMOTES_ENABLED] ?: true,
         zeroWidthEmotes = p[ZERO_WIDTH] ?: true,
         showUnlisted7tv = p[UNLISTED_7TV] ?: false,
