@@ -751,30 +751,37 @@ class EmoteRepository(
             thirdParty.bttvChannel(channelId)?.let { it.channelEmotes + it.sharedEmotes }?.map { it.toEmote(true) }.orEmpty()
         }
         EmoteProvider.SevenTv -> answer(provider) {
+            suspend fun stateOfSet() = withTimeoutOrNull(SET_STATE_WAIT_MS) { querySevenTvSets(mapOf(channelId to lifetime))?.get(channelId) }
+            val new = !channels.containsKey(channelId)
             // Before the emotes, not alongside: read after them, it could hide a change they lack.
-            val state = knownState ?: if (sevenTvKept.containsKey(channelId)) {
-                withTimeoutOrNull(KEPT_SET_STATE_WAIT_MS) { stateOfKeptSet(channelId, lifetime) }
-            } else {
-                withTimeoutOrNull(SET_STATE_WAIT_MS) { querySevenTvSets(mapOf(channelId to lifetime))?.get(channelId) }
+            val stateBefore = knownState ?: when {
+                sevenTvKept.containsKey(channelId) -> withTimeoutOrNull(KEPT_SET_STATE_WAIT_MS) { stateOfKeptSet(channelId, lifetime) }
+                new -> null
+                else -> stateOfSet()
             }
             if (provider !in providersOn() || synchronized(channelLock) { channelLifetimes[channelId] !== lifetime }) {
                 return@answer null
             }
-            unchangedSinceLastStart(channelId, state)?.let { (kept, emotes) ->
-                onSevenTvIds(SevenTvIds(kept.set.setId, kept.userId, state, kept))
+            unchangedSinceLastStart(channelId, stateBefore)?.let { (kept, emotes) ->
+                onSevenTvIds(SevenTvIds(kept.set.setId, kept.userId, stateBefore, kept))
                 return@answer emotes
             }
             val loadedAt = now()
-            val user = thirdParty.sevenTvChannel(channelId)
+            // Alongside for a new channel, whose messages wait for the emotes. A set that just changed
+            // does not count then, as its state could be from after them.
+            val (user, state) = if (!new || knownState != null) thirdParty.sevenTvChannel(channelId) to stateBefore else coroutineScope {
+                val asked = async { stateOfSet() }
+                thirdParty.sevenTvChannel(channelId) to asked.await()?.takeIf { it.updatedAt == null || settled(it, loadedAt) }
+            }
             val set = user?.emoteSet?.id?.takeIf { it.isNotEmpty() }
             val userId = user?.user?.id?.takeIf { it.isNotEmpty() }
             val listed = user?.emoteSet?.emotes.orEmpty()
             val emotes = listed.mapNotNull { it.toEmote(true) }
-            val stateOfSet = state?.takeIf { it.setId == set }
+            val stateOfLoaded = state?.takeIf { it.setId == set }
             // An answer with gaps, or from before a change, is not relied on for the next starts.
-            val whole = emotes.isNotEmpty() && emotes.size == listed.size && emotes.size == stateOfSet?.emoteCount
-            val kept = if (whole && stateOfSet != null && userId != null && settled(stateOfSet, loadedAt)) KeptSevenTv(stateOfSet, userId, loadedAt) else null
-            onSevenTvIds(SevenTvIds(set, userId, stateOfSet, kept))
+            val whole = emotes.isNotEmpty() && emotes.size == listed.size && emotes.size == stateOfLoaded?.emoteCount
+            val kept = if (whole && stateOfLoaded != null && userId != null && settled(stateOfLoaded, loadedAt)) KeptSevenTv(stateOfLoaded, userId, loadedAt) else null
+            onSevenTvIds(SevenTvIds(set, userId, stateOfLoaded, kept))
             emotes
         }
         EmoteProvider.Twitch -> null

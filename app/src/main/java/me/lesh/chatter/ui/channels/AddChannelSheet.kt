@@ -49,8 +49,8 @@ fun AddChannelSheet(
     search: suspend (String) -> List<HelixChannelSearch>,
     loadModerated: suspend () -> List<HelixChannelSearch>,
     imageLoader: ImageLoader,
-    /** The id is null for a name that was typed. */
-    onAdd: (login: String, id: String?) -> Unit,
+    /** Without what was found for a name that was typed. */
+    onAdd: (login: String, found: HelixChannelSearch?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -105,7 +105,7 @@ fun AddChannelSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .clickable(onClickLabel = stringResource(R.string.add_channel_named, r.displayName)) {
-                        finish { onAdd(r.login, r.id) }
+                        finish { onAdd(r.login, r) }
                     }
                     .padding(horizontal = 4.dp, vertical = 8.dp),
             ) {
