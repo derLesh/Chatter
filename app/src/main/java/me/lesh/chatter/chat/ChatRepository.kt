@@ -369,12 +369,16 @@ class ChatRepository(
                 onEvent(it)
             }
         }
-        // The open unban requests of each channel once it is moderated and its id known, which
-        // ROOMSTATE brings after USERSTATE; EventSub keeps them current.
+        // The open unban requests, which EventSub keeps current, and the chatters for the name
+        // suggestions of each channel once it is moderated and its id known, which ROOMSTATE brings
+        // after USERSTATE.
         scope.launch {
             var known = emptySet<String>()
             combine(rooms.moderated, rooms.ready) { moderated, ready -> moderated intersect ready }.collect { moderated ->
-                (moderated - known).forEach { channel -> launch { unbanRequests.load(channel) } }
+                (moderated - known).forEach { channel ->
+                    launch { unbanRequests.load(channel) }
+                    launch { chattersIn(channel) }
+                }
                 known = moderated
             }
         }
@@ -997,9 +1001,6 @@ class ChatRepository(
             rooms.setId(channel, id)
             loadEmotesAndBadges(id)
         } ?: return false
-        // Only for name suggestions, and Twitch refuses it where the user is no mod: neither the
-        // history nor the next group of channels waits for it.
-        scope.launch { fetchChatters(channel, id) }
         if (!kept) {
             withTimeoutOrNull(EMOTES_BEFORE_HISTORY_MS) { listLoad.join() }
             return true
@@ -1038,22 +1039,14 @@ class ChatRepository(
     }
 
     /**
-     * Who is in [channel]'s chat right now, as Twitch lists them where the user moderates; null
-     * when Twitch did not say. Also what name autocomplete offers from then on.
+     * Who is in [channel]'s chat right now, as Twitch lists them where the user moderates and
+     * refuses to elsewhere; null when it did not say. Also what name autocomplete offers from then on.
      */
     suspend fun chattersIn(channel: String): ChatterList? {
         // Right after a start the page can open before the channel's ROOMSTATE.
         val channelId = rooms.id(channel) ?: channelRepo.idOf(channel) ?: return null
-        return fetchChatters(channel, channelId)
-    }
-
-    /**
-     * Twitch's chatter list. It only answers where the user moderates, so failures are normal and
-     * not reported.
-     */
-    private suspend fun fetchChatters(channel: String, channelId: String): ChatterList? {
         val account = auth.account ?: return null
-        // Without the scope every join would just get a 401.
+        // Without the scope Twitch would just answer with a 401.
         if (!TwitchScopes.allows(account.scopes, CHATTERS_SCOPE)) return null
         val fetched = try {
             helix.chatters(channelId, account.userId)

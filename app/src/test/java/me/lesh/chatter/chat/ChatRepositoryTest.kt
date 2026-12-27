@@ -141,11 +141,14 @@ class ChatRepositoryTest {
                 url.encodedPath == "/helix/chat/badges/global" -> GLOBAL_VIP_BADGE
                 url.encodedPath == "/helix/bits/cheermotes" -> CHEERMOTES
                 url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(OTHER_TOKEN) ->
-                    """{"login":"other","user_id":"10","scopes":[]}"""
+                    """{"login":"other","user_id":"10","scopes":["moderator:read:chatters"]}"""
                 url.encodedPath == "/oauth2/validate" ->
                     """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters"]}"""
                 url.encodedPath == "/helix/users/blocks" -> """{"data":[{"user_id":"6","user_login":"b","display_name":"B"}]}"""
                 url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
+                url.encodedPath == "/helix/chat/chatters" -> "listed-for-${url.queryParameter("moderator_id")}".let { name ->
+                    """{"data":[{"user_id":"7","user_login":"$name","user_name":"$name"}],"total":1}"""
+                }
                 url.encodedPath == "/helix/channels/followed" ->
                     if (url.queryParameter("user_id") == "9") """{"data":[{}]}""" else """{"data":[]}"""
                 else -> ""
@@ -397,21 +400,6 @@ class ChatRepositoryTest {
     }
 
     @Test
-    fun aChatterListThatDoesNotAnswerHoldsUpNoHistory() {
-        requests.hold = { it.url.encodedPath == "/helix/chat/chatters" }
-        val shownAt = historyShownAt("forsen")
-        logInAsMod()
-        assertEquals(listOf(FORSEN_ID, XQC_ID), requests.held.mapNotNull { it.first.url.queryParameter("broadcaster_id") }.sorted())
-        assertEquals(0L, shownAt())
-    }
-
-    @Test
-    fun aRefusedChatterListStillLoadsTheHistory() {
-        assertEquals(ON_CONNECT, historyRequestsDuring { logInAsMod() })
-        assertEquals(listOf(FORSEN_ID, XQC_ID), chatterRequests.sorted())
-    }
-
-    @Test
     fun loggingOutAndInAgainLoadsTheHistoryOnce() {
         assertEquals(ON_CONNECT, historyRequestsDuring { logIn() })
         logOut()
@@ -562,7 +550,6 @@ class ChatRepositoryTest {
     @Test
     fun severalChannelsAddedAtOnceEachLoadUnderTheirOwnId() {
         logInAsMod()
-        chatterRequests.clear()
         ffzRoomRequests.clear()
         historyRequests.clear()
         add("lirik", LIRIK_ID)
@@ -571,7 +558,6 @@ class ChatRepositoryTest {
         scope.advanceUntilIdle()
         assertEquals(listOf("lirik", "shroud", "summit1g"), historyRequests.sorted())
         assertEquals(listOf(LIRIK_ID, "26490481", "37402112"), ffzRoomRequests.sorted())
-        assertEquals(listOf(LIRIK_ID, "26490481", "37402112"), chatterRequests.sorted())
         assertEquals(emptySet<String>(), chat.historyLoading.value)
     }
 
@@ -830,6 +816,51 @@ class ChatRepositoryTest {
 
         logIn { settle() }
         assertFalse("the next login has them again", sockets.opened.last().closed)
+    }
+
+    /** What Twitch answers a JOIN with, and USERSTATE with every message of the user too. */
+    private fun joined(channel: String, id: String, badges: String) {
+        connection.messages.tryEmit(IrcMessage.parse("@badges=$badges :tmi.twitch.tv USERSTATE #$channel")!!)
+        settle()
+        connection.messages.tryEmit(IrcMessage.parse("@room-id=$id :tmi.twitch.tv ROOMSTATE #$channel")!!)
+        settle()
+    }
+
+    private fun namesIn(channel: String): List<String> {
+        var names = emptyList<String>()
+        scope.launch { names = chat.chatters(channel) }
+        settle()
+        return names
+    }
+
+    @Test
+    fun chattersAreAskedForOnceAndOnlyWhereTheUserModerates() {
+        logInAsMod()
+        joined("forsen", FORSEN_ID, "moderator/1")
+        joined("xqc", XQC_ID, "vip/1")
+        joined("forsen", FORSEN_ID, "moderator/1")
+        assertEquals(listOf(FORSEN_ID), chatterRequests)
+        assertTrue("listed-for-9" in namesIn("forsen"))
+    }
+
+    @Test
+    fun whoeverIsMadeModWhileReadingIsSuggestedEveryoneInTheChat() {
+        logInAsMod()
+        joined("forsen", FORSEN_ID, "")
+        assertFalse("listed-for-9" in namesIn("forsen"))
+        joined("forsen", FORSEN_ID, "moderator/1")
+        assertTrue("listed-for-9" in namesIn("forsen"))
+    }
+
+    @Test
+    fun theNextAccountGetsTheChattersWhereItModerates() {
+        logInAsMod()
+        joined("forsen", FORSEN_ID, "moderator/1")
+        runBlocking { auth.addToken(OTHER_TOKEN).getOrThrow() }
+        chat.resync()
+        settle()
+        joined("forsen", FORSEN_ID, "moderator/1")
+        assertTrue("listed-for-10" in namesIn("forsen"))
     }
 
     @Test
