@@ -151,6 +151,57 @@ class MovingChatTouchTest {
         assertNull("Went back to the newest message", chat.find(newest))
     }
 
+    @Test
+    fun aFlickUpIsNotUndoneByNewMessages() = inChat { chat ->
+        repeat(3) {
+            chat.down(chat.textOf(newest - 6))
+            repeat(4) { chat.moveBy(60f) }
+            chat.up()
+            // In every frame until after the fling has ended: one of them is the frame it ends in.
+            repeat(90) { arrive(1, waitMs = FRAME_MS) }
+            assertNull("Went back to the newest message", chat.find(newest))
+            repeat(8) { chat.flingDown() }
+            chat.assertFollowing()
+        }
+    }
+
+    @Test
+    fun aSlowDragBackToTheBottomFollowsAgain() = inChat { chat ->
+        chat.scrollUp()
+        chat.fingerBackDown(by = SCROLLED_UP * 1.5f) { arrive(5, waitMs = 0) }
+        // The finger rests before it lifts, so nothing goes on by itself.
+        arrive(3)
+        chat.up()
+        chat.assertFollowing()
+    }
+
+    @Test
+    fun aDragThatStopsAboveTheBottomStaysThere() = inChat { chat ->
+        chat.scrollUp()
+        val bottom = newest
+        chat.fingerBackDown(by = SCROLLED_UP * 0.9f) { arrive(5, waitMs = 0) }
+        arrive(3)
+        chat.up()
+        val row = bottom - 6
+        val left = chat.textOf(row)
+        arrive(3)
+        assertEquals(left, chat.textOf(row))
+        assertNull("Went back to the newest message", chat.find(newest))
+    }
+
+    @Test
+    fun aLongDragFurtherUpKeepsItsPlace() = inChat { chat ->
+        chat.scrollUp()
+        val row = newest - 20
+        chat.down(chat.textOf(row))
+        repeat(5) { chat.moveBy(20f) }
+        val held = chat.textOf(row)
+        repeat(6) { arrive(30, waitMs = 50) }
+        chat.tremble()
+        chat.up()
+        assertEquals(held.y, chat.textOf(row).y, 2f)
+    }
+
     private val newest get() = messages.value.last().id.toInt()
 
     private fun arrive(count: Int, waitMs: Long = SETTLED_MS) {
@@ -252,6 +303,38 @@ class MovingChatTouchTest {
         /** No finger is perfectly still, and only a movement has Compose look whether the row is still under it. */
         fun tremble() = moveBy(1f)
 
+        /** Moves the chat up by [SCROLLED_UP] pixels and leaves it there. */
+        fun scrollUp() {
+            down(textOf(newest - 10))
+            repeat(20) { moveBy(SCROLLED_UP / 20) }
+            SystemClock.sleep(SETTLED_MS)
+            tremble()
+            up()
+        }
+
+        /** Drags the chat towards its newest message, with as many fingers in turn as it takes, and leaves the last one down. */
+        fun fingerBackDown(by: Float, onMove: () -> Unit = {}) {
+            var left = by
+            while (true) {
+                val y = content.height * 0.85f
+                down(Offset(content.width * 0.5f, y))
+                repeat(30) {
+                    if (left <= 0) return
+                    moveBy(-content.height * 0.02f)
+                    left -= content.height * 0.02f
+                    if (it % 5 == 0) onMove()
+                }
+                if (left <= 0) return
+                up()
+            }
+        }
+
+        fun flingDown() {
+            down(Offset(content.width * 0.5f, content.height * 0.85f))
+            repeat(5) { moveBy(-content.height * 0.12f) }
+            up()
+        }
+
         /** Lifts the finger that went down first. */
         fun up() {
             send(if (fingers.size == 1) MotionEvent.ACTION_UP else MotionEvent.ACTION_POINTER_UP)
@@ -331,6 +414,7 @@ class MovingChatTouchTest {
         const val SHOWN_MS = 1_500L
         const val SETTLED_MS = 300L
         const val FRAME_MS = 16L
+        const val SCROLLED_UP = 900f
 
         /** Longer than on a phone: on a slow emulator a tap would otherwise count as a hold. */
         const val HOLD_MS = 1_000L
