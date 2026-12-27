@@ -17,9 +17,11 @@ releasing.
 
 Each job asks `.github/scripts/ci-scope.sh` how much to check; `Scope` asks for the release build,
 which has to know before it starts. A pull request that touches the build, the manifest, the R8
-rules, a check's settings or `.github/` is checked like master, release build included. One that only
-touches Markdown or `docs/` skips everything that needs Gradle and still counts as green, and so does
-such a push.
+rules or what CI itself runs is checked like master, release build included. The settings of detekt and
+`lint-changed.gradle.kts` only do that to the job that uses them. One that only touches Markdown or
+`docs/` skips everything that needs Gradle and still counts as green, and so does such a push. For a
+pull request the same goes for the other workflows and what else in `.github/` CI never reads. A new
+workflow counts as read until `ci-scope.sh` lists it.
 
 **Why pull requests check less.** Lint and detekt go through the source files one by one, mostly on a
 single core, and that took longer than everything else. R8 cannot be shortened at all, but over 300
