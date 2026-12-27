@@ -35,6 +35,7 @@ import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBlockedUser
+import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
@@ -501,7 +502,7 @@ class ChatRepositoryTest {
         { it.url.encodedPath == "/helix/users" && it.url.queryParameter("login") != null }
 
     private fun add(channel: String, id: String?) {
-        scope.launch { channels.add(channel, id) }
+        scope.launch { channels.add(channel, id?.let { HelixChannelSearch(it, channel, channel) }) }
     }
 
     @Test
@@ -513,8 +514,20 @@ class ChatRepositoryTest {
         add("lirik", LIRIK_ID)
         settle()
         assertEquals(start, shownAt())
-        assertEquals("only for its name and picture", 1, requests.held.size)
+        assertEquals("its name and picture are there too", emptyList<Any>(), requests.held)
         assertTrue(LIRIK_ID in ffzRoomRequests)
+    }
+
+    /** The channel opens once it is added, see ChannelActions. */
+    @Test
+    fun aChannelIsAddedWhileTwitchHasNotToldWhoItIs() {
+        logIn()
+        requests.hold = usersByLogin
+        var added: ChannelRepository.Added? = null
+        scope.launch { added = channels.add("lirik") }
+        settle()
+        assertEquals(ChannelRepository.Added.Channel("lirik"), added)
+        assertTrue(requests.held.isNotEmpty())
     }
 
     @Test
