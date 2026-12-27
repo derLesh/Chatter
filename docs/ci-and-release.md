@@ -110,10 +110,11 @@ unless an Actions policy allows it, and a blocked run only says `startup_failure
 ## Code scanning
 
 `.github/workflows/codeql.yml` replaces GitHub's default setup, which built every variant and wrote
-2.4 GB of cache per commit. It compiles only debug and release, and reads CI's dependency cache
-without writing one. The Kotlin code is scanned on master and once a week, since it takes as long as
-all of CI once did; a pull request scans only the workflows, and only when it changes one. Default
-setup must stay off (Settings → Code security), or GitHub refuses the results.
+2.4 GB of cache per commit. It compiles only the debug variant (which holds all of `src/main` and
+`src/debug/DevLogin.kt`, while release differs only by an empty stub), and reads CI's dependency
+cache without writing one. On master pushes it scans only the languages whose files changed, and
+once a week it scans both; a pull request scans only the workflows, and only when it changes one.
+Default setup must stay off (Settings → Code security), or GitHub refuses the results.
 
 ## Pinned actions
 
