@@ -131,12 +131,16 @@ publishes, and `gradle/verification-metadata.xml` holds the SHA-256 of every plu
 A new or updated dependency fails the build until its checksum is in there:
 
 ```sh
-./gradlew --write-verification-metadata sha256 build :app:bundleRelease :app:assembleMicrobenchmarkAndroidTest :baselineprofile:assemble :app:updateDebugScreenshotTestDefaultTestSuite
+mkdir -p build && : > build/empty.txt
+./gradlew --write-verification-metadata sha256 :spotlessCheck :app:processDebugResources :app:kspDebugKotlin :app:detektDebug -x :app:compileDebugKotlin -PchangedFiles=build/empty.txt
 ```
 
-Read what it adds before committing it — a checksum that changed for a version that did not is
-exactly what the file is there to catch. The release job builds without a Gradle cache from earlier
-runs, so nothing another run wrote ends up in a signed build.
+Gradle resolves every regular configuration across `:app` and `:baselineprofile` on its own; those
+four tasks only pull in the lazy tool classpaths (ktlint, aapt2, KSP and detekt) without compiling
+Kotlin, running R8 or rendering screenshots. Read what it adds before committing it — a checksum
+that changed for a version that did not is exactly what the file is there to catch. The release job
+builds without a Gradle cache from earlier runs, so nothing another run wrote ends up in a signed
+build.
 
 Dependabot updates the libraries and Gradle plugins in `gradle/libs.versions.toml` once a week,
 grouped so that what is released together arrives together: Compose with its BOM, Kotlin with its
