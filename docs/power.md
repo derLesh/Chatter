@@ -17,7 +17,10 @@ Chatter 0.8.0 (177ba52), the `benchmarkRelease` build, reading as a guest.
 - **The chat is not drawn 120 times a second.** The display switches between 10 and 120 Hz on its
   own, and Chatter hands it 30–55 frames a second with smooth scrolling on or off.
 - **Smooth scrolling was not really measured.** In that version new messages jumped with it on too,
-  and it was on by default. Measure it again before relying on these numbers.
+  and it was on by default. On December 27 a Pixel 6 Pro showed a made-up chat with 3 messages a
+  second, a build like the release: a chat of text only drew **120 mW** more with it on (672 instead
+  of 552 mW, all rails but the modem's), one with animated emotes, which draws all the time anyway,
+  40 mW more (848 instead of 806 mW). That is CPU and memory; the display drew the same.
 - **A night in the background** with a busy channel costs about **90 mW** more than the same phone
   without Chatter, 0.7 Wh over eight hours. Nearly all of it is Wi-Fi: the channel sends some 20
   packets a second, so the radio never gets to rest. The CPU rails do not move; the app's own CPU
