@@ -68,8 +68,13 @@ internal fun HoldReadingPlace(
     val held = remember { HeldPlace(start) }
     val currentItems by rememberUpdatedState(items)
     val currentOnLeave by rememberUpdatedState(onLeave)
-    fun placeNow(rows: List<ChatItem>) =
-        if (follow.following) null else listState.placeIn(rows, newSinceLeft.since) ?: held.place
+    // A jump to a message can lay out new rows before they are composed; then only the new list has
+    // the row on screen, and falling back to the place from before would undo the jump.
+    fun placeNow(rows: List<ChatItem>): ReadingPlace? {
+        if (follow.following) return null
+        val since = newSinceLeft.since
+        return listState.placeIn(rows, since) ?: listState.placeIn(currentItems, since) ?: held.place
+    }
     DisposableEffect(Unit) {
         onDispose { currentOnLeave(placeNow(currentItems)) }
     }

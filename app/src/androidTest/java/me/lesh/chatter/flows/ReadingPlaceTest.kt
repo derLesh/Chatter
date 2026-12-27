@@ -143,8 +143,9 @@ class ReadingPlaceTest {
         }
     }
 
+    /** Several times, as the message and the kept place race for the list. */
     @Test
-    fun aMessageAskedForWinsOverThePlace() {
+    fun aMessageAskedForWinsOverThePlace() = repeat(5) {
         first.scrollUp()
         swipeToNextTab()
         first.arrive(MANY)
