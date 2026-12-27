@@ -98,7 +98,7 @@ from the newest tested changes. It may have bugs. You can install it next to Cha
 
 - No Chatter account needed. Your Twitch login is enough.
 - No ads. Chatter sends nothing about you to us. See the
-  [privacy policy](https://derlesh.github.io/Chatter/privacy-policy.html).
+  [privacy policy](https://chatter.lesh.me/privacy).
 - Save your settings, rules and channels to a file, or move them to a new phone
 - Save mobile data with smaller emotes, no animations and no linked images
 
