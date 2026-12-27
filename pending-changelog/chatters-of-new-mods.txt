@@ -1,1 +1,0 @@
-patch: Suggest everyone in the chat as you type a name right after you are made a mod or switch accounts

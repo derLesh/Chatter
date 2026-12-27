@@ -1,1 +1,0 @@
-patch: Keep your place in a chat you scrolled up in when you switch tabs, open the settings or turn the phone

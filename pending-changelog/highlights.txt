@@ -1,5 +1,0 @@
-highlight: Edit images before sending | Crop, draw on, pixelate or write on them, with Edit image on the send screen
-highlight: Emotes as you type | Typed names turn into emotes right in the message field, once turned on in Settings → Typing
-highlight: Scroll up without losing your place | Busy chats stay put while you read, and your place is kept when you switch tabs
-highlight: Sort channels your way | By name, or with live, unread or mentioned ones first, in Settings → Channels
-highlight: Rules by role | Highlight, hide or get notified about messages from the streamer, mods, VIPs or subs

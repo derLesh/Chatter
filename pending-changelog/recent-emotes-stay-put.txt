@@ -1,1 +1,0 @@
-patch: Keep the recent emotes in place in the emote picker, so tapping one several times adds that one each time

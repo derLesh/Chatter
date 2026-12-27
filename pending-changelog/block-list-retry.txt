@@ -1,1 +1,0 @@
-patch: Keep blocked users hidden right after opening Chatter, even while the block list loads or can't be loaded

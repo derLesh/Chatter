@@ -1,1 +1,0 @@
-patch: Send an image as a reply when you picked a message to reply to first

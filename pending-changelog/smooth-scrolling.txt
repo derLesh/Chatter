@@ -1,1 +1,0 @@
-patch: See new messages glide into view again with smooth scrolling, which is now off until you turn it on

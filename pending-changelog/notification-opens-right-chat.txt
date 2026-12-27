@@ -1,1 +1,0 @@
-patch: Open the right chat when tapping a notification, without jumping back to it when returning from the recent apps

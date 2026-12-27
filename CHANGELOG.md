@@ -3,6 +3,70 @@
 Every release of Chatter, newest first. Written from the entries in `pending-changelog/` by
 `./gradlew releaseVersion`, and shown in the app under Settings → About → Changelog.
 
+## 0.20.0 — 2026-12-27
+- highlight: Edit images before sending | Crop, draw on, pixelate or write on them, with Edit image on the send screen
+- highlight: Emotes as you type | Typed names turn into emotes right in the message field, once turned on in Settings → Typing
+- highlight: Rules by role | Highlight, hide or get notified about messages from the streamer, mods, VIPs or subs
+- highlight: Scroll up without losing your place | Busy chats stay put while you read, and your place is kept when you switch tabs
+- highlight: Sort channels your way | By name, or with live, unread or mentioned ones first, in Settings → Channels
+- minor: Crop, draw on, pixelate or write on an image before sending it, with Edit image on the send screen
+- minor: Highlight, hide or get notified about messages from the streamer, mods, VIPs or subs with a rule by role
+- minor: Keep seeing deleted messages where you're a mod while they are hidden everywhere else
+- minor: Shrink large images before uploading to send them faster, in Settings → Images & GIFs; off by default
+- minor: Sort channels by name or put live, unread or mentioned ones first, in Settings → Channels; your own order is kept
+- minor: Turn typed emote names into emotes right in the message field, even in lowercase; off by default
+- patch: Allow or deny messages AutoMod holds in a chat bubble too, and see there why a message could not be sent
+- patch: Animate only the emotes in sight in the emote picker, and none with animations off, Battery saver or Save data on
+- patch: Copy a long log or read an earlier day's without Chatter freezing or closing
+- patch: Drop the scheduled messages of an account when it is removed from Chatter
+- patch: Keep Chatter from closing when two suggested chatters have the same Japanese, Korean or Chinese name
+- patch: Keep a seasonal app icon you picked yourself when Change automatically is off
+- patch: Keep blocked users hidden right after opening Chatter, even while the block list loads or can't be loaded
+- patch: Keep broken or very large images from closing Chatter, whether you share, send or see them in chat
+- patch: Keep chat fast with hundreds of muted words or word rules, large combined chats or a search in a long chat
+- patch: Keep getting held messages and mod activity after logging in to the same account again
+- patch: Keep messages and mentions written while your channels are still connecting, at the start and after a reconnect
+- patch: Keep shortcuts, bubbles and notifications opening Chatter after its app icon changed
+- patch: Keep the recent emotes in place in the emote picker, so tapping one several times adds that one each time
+- patch: Keep the search field in view while searching for a badge to hide
+- patch: Keep the tabs' live status and live notifications going after the phone's clock was set back
+- patch: Keep what you set for a channel's notifications in Android, and its shortcut, when Chatter starts
+- patch: Keep your place in a chat you scrolled up in when you switch tabs, open the settings or turn the phone
+- patch: Load recent messages properly when you undo removing a channel that was still loading
+- patch: Loop through channels right after adding a second one, and keep the open chat when only one is left
+- patch: Never block or unblock someone as another account after switching
+- patch: Open a channel right when you add it, and show recent messages sooner there and after opening Chatter
+- patch: Open long lists in the settings at once, such as live alerts for hundreds of channels, and start at the top
+- patch: Open the right chat when tapping a notification, without jumping back to it when returning from the recent apps
+- patch: Open without a white flash when Chatter is set to dark and your phone to light
+- patch: Reconnect quickly and reliably after switching between Wi-Fi and mobile data or opening Chatter again
+- patch: Save a backup or log completely when it replaces a larger file, instead of leaving a broken one
+- patch: Say on the send screen when an image was left out or couldn't be opened
+- patch: Say that no app can open a link in the settings instead of closing Chatter when there is no browser
+- patch: Scroll up in a busy chat without jumping back, also with a mouse wheel, trackpad, keyboard or TalkBack
+- patch: See in the private log what each request to Twitch and the emote services was for
+- patch: See new messages glide into view again with smooth scrolling, which is now off until you turn it on
+- patch: Send an image as a reply when you picked a message to reply to first
+- patch: Send replies from notifications and scheduled messages while the chat is reconnecting instead of failing at once
+- patch: Show 7TV name paints with images right away while scrolling instead of flickering in
+- patch: Show a channel's own FFZ mod and VIP badges in Shared Chat even when that channel is not open
+- patch: Show every failure and undo offer when leaving a screen right after doing something there
+- patch: Show only the current account's emotes, mentions, unban requests and whispers after switching accounts
+- patch: Show the picture and account status right after logging in to another account
+- patch: Show the whole menu when tapping the three dots in a short conversation, without cutting off its top
+- patch: Show who is live right after opening Chatter, and only notify about streams that really just started
+- patch: Show your own message and the first messages of the open chat without a short wait
+- patch: Stay logged in when Android can't read the saved login for a moment, such as right after a restart
+- patch: Suggest everyone in the chat as you type a name right after you are made a mod or switch accounts
+- patch: Take up less memory in the background after reading chats with many animated emotes
+- patch: Take up less storage, mostly by clearing what the login pages downloaded once you're logged in
+- patch: Tap or hold a message, name or link in a busy chat without it moving away under your finger
+- patch: Time out, ban or unban from a message in about half the time, and always hit its author, even after a rename
+- patch: Type in the settings search without a stutter at the first letters
+- patch: Use far less data for emotes that stand still, with animations off or Battery saver or Save data on
+- patch: Use less battery in the background when Keep the screen on is turned on
+- patch: Use much less data when Chatter starts, by no longer loading every channel's 7TV emotes and cheermotes again
+
 ## 0.19.0 — 2026-12-20
 - highlight: Quicker start, smaller app | Recent messages show up sooner, and Chatter takes less room
 - highlight: Search the chat | Find loaded messages by text, person or link, and jump right to one

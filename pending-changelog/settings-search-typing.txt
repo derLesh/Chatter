@@ -1,1 +1,0 @@
-patch: Type in the settings search without a stutter at the first letters

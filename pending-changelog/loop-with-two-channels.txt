@@ -1,1 +1,0 @@
-patch: Loop through channels right after adding a second one, and keep the open chat when only one is left
