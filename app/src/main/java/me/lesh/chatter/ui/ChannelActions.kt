@@ -26,9 +26,10 @@ internal class ChannelActions(
     private val offerUndo: suspend (Removal) -> Unit,
     private val tell: suspend (UiMessage) -> Unit,
 ) {
-    fun add(name: String) {
+    /** [id] as in [ChannelRepository.add]. */
+    fun add(name: String, id: String? = null) {
         scope.launch {
-            when (val added = channels.add(name)) {
+            when (val added = channels.add(name, id)) {
                 ChannelRepository.Added.NotAChannel -> tell(UiMessage(R.string.error_invalid_channel))
                 ChannelRepository.Added.NoRoom -> tell(UiMessage(R.string.list_full))
                 is ChannelRepository.Added.Channel -> {

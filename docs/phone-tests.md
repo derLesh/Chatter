@@ -1,7 +1,7 @@
 # Tests on the phone
 
 What runs on the connected phone and not in CI: the message benchmark, the screen tests, the
-picture editor's files and the baseline profile. [power.md](power.md) covers what Chatter costs in battery.
+files of edited and shrunk pictures and the baseline profile. [power.md](power.md) covers what Chatter costs in battery.
 
 ## What a message costs
 
@@ -45,11 +45,12 @@ the `microbenchmark` build with the benchmark, so both commands name their packa
 written, sent and restored is tested on the JVM instead, through `Composer` and a sender the test
 controls (`ComposerFlowTest`); a new composer flow goes there.
 
-## The picture editor's files
+## Edited and shrunk pictures
 
 `PictureRendererTest` reads back the files the editor writes for an upload: that what was pixelated
-or painted over is gone from them, and that size, turning and picture info are right. Run it after a
-change to `upload/PictureDrawing.kt`:
+or painted over is gone from them, and that size, turning and picture info are right.
+`PictureShrinkingTest` does the same for what a site gets while large images are shrunk, with a fake
+site. Run them after a change to `upload/PictureDrawing.kt` or `upload/PictureShrinker.kt`:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=me.lesh.chatter.upload

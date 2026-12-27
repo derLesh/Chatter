@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -37,6 +38,7 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.badges.BadgeRepository
+import me.lesh.chatter.channels.BlockList
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.debug.AppLog
@@ -60,7 +62,7 @@ private data class FilterWords(
     val owner: String?,
     val mention: List<String>,
     val mute: List<String>,
-    val blocked: Set<String>,
+    val blocked: BlockList,
 )
 
 /** Twitch refused the message sent in [channel] as [ChatRepository.send]'s `sendId`. */
@@ -210,6 +212,12 @@ class ChatRepository(
         ChatSnapshot(login = account?.login.orEmpty(), owner = account?.userId)
     }
 
+    /** What the filters in [state] are made of. Worker only. */
+    private var filterWords: FilterWords? = null
+
+    /** The account [awaitBlockList] gave up on, so only one wait is lost if nobody loads its list. Worker only. */
+    private val noBlockListFor = MutableStateFlow<String?>(null)
+
     /** Handles what Twitch sends; see [IncomingMessages]. */
     private val incoming = IncomingMessages(
         builder = builder,
@@ -341,6 +349,7 @@ class ChatRepository(
     fun start() {
         scope.launch(worker) {
             irc.messages.collect {
+                awaitBlockList()
                 val channel = it.channel
                 if (channel != null && channel !in joinedChannels) return@collect
                 incoming.arrived(it)
@@ -353,7 +362,13 @@ class ChatRepository(
                 }
             }
         }
-        scope.launch(worker) { events.collect(::onEvent) }
+        scope.launch(worker) {
+            events.collect {
+                // Whispers go through the mute list too.
+                awaitBlockList()
+                onEvent(it)
+            }
+        }
         // The open unban requests of each channel once it is moderated and its id known, which
         // ROOMSTATE brings after USERSTATE; EventSub keeps them current.
         scope.launch {
@@ -374,22 +389,8 @@ class ChatRepository(
             }
         }
 
-        // Only what the filters are made of: another setting or a token refresh must not send every
-        // message in memory through them again.
         scope.launch(worker) {
-            combine(auth.state, settings, blocked.logins) { _, s, blockedLogins ->
-                val account = auth.account
-                FilterWords(account?.login.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blockedLogins)
-            }.distinctUntilChanged().collect { words ->
-                val muted = MuteFilter(words.mute, words.blocked)
-                val current = state
-                state = current.copy(
-                    login = words.login,
-                    owner = words.owner,
-                    filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted),
-                )
-                buffers.dropMuted(muted)
-            }
+            merge(auth.state, settings, blocked.list).collect { updateFilters() }
         }
 
         scope.launch(worker) {
@@ -485,6 +486,40 @@ class ChatRepository(
         }
     }
 
+    /** Brings the filters in [state] up to date with the account, the settings and the block list. Worker only. */
+    private fun updateFilters() {
+        val account = auth.account
+        val s = settings.value
+        val words = FilterWords(account?.login.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blocked.list.value)
+        // Another setting or a token refresh must not send every message in memory through them again.
+        if (words == filterWords) return
+        filterWords = words
+        val muted = MuteFilter(words.mute, words.blocked.logins)
+        val current = state
+        state = current.copy(
+            login = words.login,
+            owner = words.owner,
+            filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted),
+        )
+        buffers.dropMuted(muted)
+    }
+
+    /**
+     * Called before a message is built: has the block list kept on the phone in [state], or a
+     * blocked person would show and notify until it is read. [BlockedUsersRepository.load] says how
+     * long that can take; a logout ends the wait too. Worker only.
+     */
+    private suspend fun awaitBlockList() {
+        val userId = auth.account?.userId ?: return
+        if (filterWords?.let { it.owner == userId && it.blocked.owner == userId } == true || userId == noBlockListFor.value) return
+        withTimeoutOrNull(BLOCK_LIST_WAIT_MS) {
+            combine(auth.state, blocked.list, noBlockListFor) { _, list, without ->
+                auth.account?.userId.let { it == null || it == list.owner || it == without }
+            }.first { it }
+        } ?: run { noBlockListFor.value = userId }
+        updateFilters()
+    }
+
     /** The messages of a channel, or of a combined chat by its key. */
     fun messages(page: String): StateFlow<List<ChatItem>> = buffers.messages(page)
 
@@ -526,12 +561,13 @@ class ChatRepository(
     }
 
     /**
-     * Loads the emotes of [channels] again from every provider switched on, and Twitch's badges with
-     * them, and says in each chat whether all emote providers answered.
+     * Loads the emotes of [channels] again from every provider switched on, and Twitch's badges and
+     * cheermotes with them, and says in each chat whether all emote providers answered.
      */
     fun reloadEmotes(channels: List<String>) = scope.launch {
         val ids = channels.mapNotNull { rooms.id(it) }
         launch { badges.reloadTwitch(ids) }
+        launch { cheermotes.reload(ids) }
         val failed = emotes.reload(ids, auth.account?.userId)
         val text = if (failed.isEmpty()) context.getString(R.string.emotes_reloaded)
         else context.getString(R.string.emotes_reloaded_without, failed.joinToString { it.label })
@@ -855,6 +891,7 @@ class ChatRepository(
                 load?.cancel()
                 badges.removeChannel(id)
             }
+            cheermotes.removeChannel(id)
             // Version changes resync 7TV after the room and its subscriptions have been removed.
             emotes.removeChannel(id)
         }
@@ -982,8 +1019,13 @@ class ChatRepository(
     }
 
     private fun loadEmotesAndBadges(channelId: String): ListLoad = listLoads.computeIfAbsent(channelId) {
+        val emoteLoad = scope.launch { emotes.loadChannel(channelId, auth.account?.userId) }
+        scope.launch {
+            emoteLoad.join()
+            emotes.loadFollowerEmoteOwner(channelId)
+        }
         ListLoad(
-            emotes = scope.launch { emotes.loadChannel(channelId, auth.account?.userId) },
+            emotes = emoteLoad,
             badges = scope.launch { badges.loadChannel(channelId) },
             cheermotes = scope.launch { cheermotes.loadChannel(channelId) },
         )
@@ -1110,6 +1152,7 @@ class ChatRepository(
             return null
         }
         historyMissing.remove(channel)
+        withContext(worker) { awaitBlockList() }
         return lines
     }
 
@@ -1353,6 +1396,9 @@ class ChatRepository(
 
         /** How long a channel new to the app waits for its id when Twitch's API cannot tell it. */
         const val ROOM_ID_WAIT_MS = 2_000L
+
+        /** Longer than a list takes to load from the phone at worst. */
+        const val BLOCK_LIST_WAIT_MS = 3_000L
 
         /** In the tags of a message with a cheer. */
         const val BITS_TAG = "bits="

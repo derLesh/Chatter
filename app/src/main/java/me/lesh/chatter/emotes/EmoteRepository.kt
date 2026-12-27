@@ -267,6 +267,7 @@ class EmoteRepository(
         val channels = channelIds.map { id ->
             async {
                 loadChannel(id, userId)
+                loadFollowerEmoteOwner(id)
                 channelMissing[id].orEmpty().thatAreOn()
             }
         }
@@ -376,9 +377,9 @@ class EmoteRepository(
     }
 
     /**
-     * Third-party channel emotes, plus the channel's Twitch follower emotes if [userId] follows.
-     * [wanted] limits the load to some providers; [retryMissing] uses it to ask only the silent
-     * ones.
+     * Third-party channel emotes, plus the channel's Twitch follower emotes if [userId] follows,
+     * whose owner [loadFollowerEmoteOwner] looks up. [wanted] limits the load to some providers;
+     * [retryMissing] uses it to ask only the silent ones.
      */
     suspend fun loadChannel(
         channelId: String,
@@ -565,6 +566,15 @@ class EmoteRepository(
     suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int) {
         val lifetime = synchronized(channelLock) { channelLifetimes[channelId] } ?: return
         if (loadFollowerEmotes(channelId, userId, account, lifetime)) _version.update { it + 1 }
+        loadFollowerEmoteOwner(channelId)
+    }
+
+    /**
+     * The channel's name and picture above its follower emotes in the picker, if there are any. On
+     * its own, as the chat waits for the emotes but not for this.
+     */
+    suspend fun loadFollowerEmoteOwner(channelId: String) {
+        if (channelTwitch.containsKey(channelId)) loadOwners(setOf(channelId))
     }
 
     /** Returns whether the channel's follower emotes changed. */
@@ -574,7 +584,7 @@ class EmoteRepository(
         // The broadcaster can always use their own emotes. Without an answer what is there stays.
         val usable = emotes.isNotEmpty() &&
             (userId == channelId || safe("follow status") { helix.isFollowing(userId, channelId) } ?: return false)
-        val changed = synchronized(channelLock) {
+        return synchronized(channelLock) {
             if (channelLifetimes[channelId] !== lifetime || accountChanges != account) return false
             if (usable) {
                 val now = emotes.associate { it.name to Emote(it.name, it.id, twitchEmoteUrl(it.id), EmoteProvider.Twitch, isChannel = true, ownerId = channelId) }
@@ -583,8 +593,6 @@ class EmoteRepository(
                 channelTwitch.remove(channelId) != null
             }
         }
-        if (usable) loadOwners(setOf(channelId))
-        return changed
     }
 
     /** EventAPI subscriptions: set changes and set switches of every channel. */

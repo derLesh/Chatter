@@ -48,11 +48,19 @@ jobs:
         with:
           cache-disabled: true
 
-      # The command from docs/ci-and-release.md. An update that breaks the build still gets its checksums, so CI
-      # fails on the breakage and not on the file.
+      # --write-verification-metadata resolves every regular configuration across all modules on its
+      # own, without compiling, testing or running R8. Only four tool classpaths are resolved lazily
+      # by tasks (ktlint, aapt2, KSP and detekt); running those four without compiling Kotlin covers
+      # the same artifacts in about two minutes instead of twenty. An update that breaks the build
+      # still gets its checksums, so CI fails on the breakage and not on the file.
       - name: Write the checksums
         continue-on-error: true
-        run: ./gradlew --continue --write-verification-metadata sha256 build :app:bundleRelease :app:assembleMicrobenchmarkAndroidTest :baselineprofile:assemble :app:updateDebugScreenshotTestDefaultTestSuite
+        run: |
+          mkdir -p build
+          : > build/empty.txt
+          ./gradlew --continue --write-verification-metadata sha256 \
+            :spotlessCheck :app:processDebugResources :app:kspDebugKotlin :app:detektDebug \
+            -x :app:compileDebugKotlin -PchangedFiles=build/empty.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

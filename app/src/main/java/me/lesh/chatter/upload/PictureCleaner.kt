@@ -1,7 +1,11 @@
 package me.lesh.chatter.upload
 
+import okio.buffer
+import okio.source
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.IOException
+import java.io.InputStream
 
 /** A picture that could not be read as the format it claims to be. */
 class UnreadablePictureException(message: String) : IOException(message)
@@ -194,6 +198,21 @@ object PictureCleaner {
         }
         if (!ended) throw UnreadablePictureException("PNG without end")
         return out.toByteArray()
+    }
+
+    /** Whether [input] is a PNG with several frames, which its `acTL` chunk before the image data tells. */
+    fun isAnimatedPng(input: InputStream): Boolean = try {
+        val source = input.source().buffer()
+        if (!source.readByteArray(PNG_SIGNATURE.size.toLong()).contentEquals(PNG_SIGNATURE)) return false
+        var kind: String
+        do {
+            val length = source.readInt().toLong() and 0xFFFFFFFFL
+            kind = source.readUtf8(4)
+            if (kind != "acTL" && kind != "IDAT") source.skip(length + 4)
+        } while (kind != "acTL" && kind != "IDAT")
+        kind == "acTL"
+    } catch (_: EOFException) {
+        false
     }
 
     // WebP: a RIFF file of chunks, each a four-letter name, a little-endian size and the data, padded to even.

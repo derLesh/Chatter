@@ -30,14 +30,15 @@ class PictureInputTest {
     private var room = PictureSender.MAX_PICTURES
     private val messages = mutableListOf<Int>()
     private var tooLarge = false
+    private var shrink = false
     private val question = ChatItem(id = "q1", channel = "first", kind = MessageKind.Chat, timestamp = 0, text = "who is winning?")
     private val files = object : PictureFiles {
         override fun photoTarget() = photo
         override fun discardPhoto(photo: File) { discarded += photo }
-        override suspend fun copy(uri: Uri, removeInfo: Boolean): Picture = Picture(photo, "image/jpeg")
-        override suspend fun copyPhoto(photo: File, removeInfo: Boolean): Picture {
+        override suspend fun copy(uri: Uri, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture = Picture(photo, "image/jpeg")
+        override suspend fun copyPhoto(photo: File, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture {
             assertTrue(removeInfo)
-            if (tooLarge) throw PictureTooLargeException()
+            if (tooLarge && !shrinkTooLarge) throw PictureTooLargeException()
             return Picture(photo, "image/jpeg")
         }
     }
@@ -58,6 +59,7 @@ class PictureInputTest {
         sendChannel = { "gone" },
         replyTo = { question },
         removeInfo = { true },
+        shrink = { shrink },
         defaultUploader = { null },
         tell = { messages += it.text },
     )
@@ -94,6 +96,15 @@ class PictureInputTest {
         assertEquals(listOf(R.string.picture_too_large), messages)
         assertTrue(opened.isEmpty())
         assertFalse(input.opened.value)
+    }
+
+    @Test fun aPhotoTooLargeComesInWhenPicturesAreShrunk() {
+        tooLarge = true
+        shrink = true
+        input.openPhoto(photo, taken = true)
+        scope.runCurrent()
+        assertTrue(messages.isEmpty())
+        assertEquals(1, opened.size)
     }
 
     @Test fun aPhotoJoinsThePicturesOpenOnTheSendScreen() {

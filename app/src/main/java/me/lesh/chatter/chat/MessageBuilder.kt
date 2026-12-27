@@ -167,6 +167,7 @@ class MessageBuilder(
             DeferredBody(channel, text, emotesTag = emotesTag, badgesTag = badgesTag, userId = userId, channelId = channelId, ownMessage = false),
         ),
         text = text,
+        userId = userId,
     )
 
     /**
@@ -303,6 +304,7 @@ class MessageBuilder(
         historical: Boolean,
     ): ChatItem {
         val login = msg.nick.orEmpty()
+        val userId = userIdOf(msg)
         val trailing = msg.trailing.orEmpty()
         val isAction = isAction(trailing)
         val raw = if (isAction) actionText(trailing) else trailing
@@ -334,7 +336,7 @@ class MessageBuilder(
             body = MessageBody.from(
                 DeferredBody(
                     channel, raw, emotesTag = msg.tag("emotes"), badgesTag = badgesTag, gifsTag = msg.tag("gifs"),
-                    userId = msg.tag("user-id"), channelId = roomId,
+                    userId = userId, channelId = roomId,
                     ownMessage = false, strippedPrefix = stripped, badgeChannelId = partner ?: roomId,
                     reply = reply, cheered = bits > 0,
                 ),
@@ -356,6 +358,7 @@ class MessageBuilder(
                 else -> null
             },
             rewardId = msg.tag("custom-reward-id")?.ifEmpty { null },
+            userId = userId.takeIf { login.isNotEmpty() },
         )
     }
 
@@ -369,6 +372,7 @@ class MessageBuilder(
     ): ChatItem {
         val body = msg.trailing.orEmpty()
         val login = msg.tag("login")
+        val userId = userIdOf(msg)
         val roomId = channelId ?: msg.tag("room-id")
         val partner = partnerRoom(msg, roomId)
         val badgesTag = badgesOf(msg)
@@ -387,7 +391,7 @@ class MessageBuilder(
                     body,
                     emotesTag = msg.tag("emotes"),
                     badgesTag = badgesTag,
-                    userId = msg.tag("user-id"),
+                    userId = userId,
                     channelId = roomId,
                     ownMessage = false,
                     badgeChannelId = partner ?: roomId,
@@ -403,6 +407,7 @@ class MessageBuilder(
             watchStreak = if (msg.tagIs("msg-id", "viewermilestone") && msg.tagIs("msg-param-category", "watch-streak")) {
                 msg.tag("msg-param-value")?.toIntOrNull()?.takeIf { it > 0 }
             } else null,
+            userId = userId,
         )
     }
 
@@ -412,6 +417,9 @@ class MessageBuilder(
      */
     private fun partnerRoom(msg: IrcMessage, roomId: String?): String? =
         msg.tag("source-room-id")?.takeIf { it != (msg.tag("room-id") ?: roomId) }
+
+    /** The sender's, in Shared Chat too: ids are the same in every channel. */
+    private fun userIdOf(msg: IrcMessage): String? = msg.tag("user-id")?.ifEmpty { null }
 
     /**
      * The badges where the sender wrote. In Shared Chat `badges` refers to the channel the copy

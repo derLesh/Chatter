@@ -58,6 +58,7 @@ import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.badges.SevenTvCosmeticsFile
 import me.lesh.chatter.badges.TwitchBadgeFiles
 import me.lesh.chatter.changelog.ChangelogRepository
+import me.lesh.chatter.channels.BlockListFiles
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelAboutSource
 import me.lesh.chatter.channels.ChannelRepository
@@ -99,6 +100,7 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.AppWatch
 import me.lesh.chatter.debug.DebugStats
 import me.lesh.chatter.debug.HttpLog
+import me.lesh.chatter.emotes.CheermoteFiles
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmojiRepository
 import me.lesh.chatter.emotes.EmoteListFiles
@@ -123,6 +125,8 @@ import me.lesh.chatter.net.FxTwitterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ImageRedirects
 import me.lesh.chatter.net.ImageSizeLimit
+import me.lesh.chatter.net.PictureMemory
+import me.lesh.chatter.net.PictureMemoryLimit
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.ThirdPartyApi
@@ -140,6 +144,8 @@ import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
 import me.lesh.chatter.storage.UnsavedChanges
 import me.lesh.chatter.ui.chat.KeyboardHeight
+import me.lesh.chatter.ui.chat.PaintImages
+import me.lesh.chatter.ui.chat.SharedEmotes
 import me.lesh.chatter.update.UpdateRepository
 import me.lesh.chatter.upload.CAMERA_FOLDER
 import me.lesh.chatter.upload.ImageUploader
@@ -253,10 +259,20 @@ class AppContainer(
         cameraDir = context.cacheDir.resolve(CAMERA_FOLDER),
         ownFiles = "${context.packageName}.files",
     )
-    val uploadHistory = UploadHistory(context.filesDir.resolve("uploads"), scope, unsaved, keep = {
+    val pictureMemory = PictureMemory(
+        phoneMemory = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem,
+    )
+    val uploadHistory = UploadHistory(
+        context.filesDir.resolve("uploads"),
+        scope,
+        unsaved,
         // As stored: right after the start the settings still hold the default, which would cut a longer list.
-        settings.stored().recentUploadsKept
-    })
+        keep = { settings.stored().recentUploadsKept },
+        makePreview = { picture, file ->
+            pictureMemory.check(picture.file)
+            UploadHistory.writePreview(picture, file)
+        },
+    )
     val uploaders = UploaderStore(context.filesDir.resolve("uploads/uploaders.json"), scope, unsaved)
     val botCommands = BotCommands(
         BotApi(http),
@@ -280,6 +296,7 @@ class AppContainer(
     private val emoteListFiles = EmoteListFiles(context.cacheDir.resolve("emote-lists"))
     private val twitchEmoteFiles = TwitchEmoteFiles(context.cacheDir.resolve("twitch-emotes"))
     private val twitchBadgeFiles = TwitchBadgeFiles(context.cacheDir.resolve("twitch-badges"))
+    private val cheermoteFiles = CheermoteFiles(context.cacheDir.resolve("cheermotes"))
     val emotes = EmoteRepository(
         helix,
         thirdParty,
@@ -301,9 +318,14 @@ class AppContainer(
         twitchFiles = twitchBadgeFiles,
         online = ::internetConfirmed,
     )
-    private val cheermotes = CheermoteRepository(helix, trouble)
+    private val cheermotes = CheermoteRepository(helix, trouble, cheermoteFiles)
     val channels = ChannelRepository(channelStore, helix, scope)
-    val blocked = BlockedUsersRepository(helix, scope)
+    val blocked = BlockedUsersRepository(
+        helix,
+        scope,
+        BlockListFiles(context.filesDir.resolve("blocked-users")),
+        mayKeep = { it == auth.account?.userId && it !in auth.removed.value },
+    )
     val nicknames = NicknameRepository(nicknameStore, scope)
     val notes = NoteRepository(nicknameStore, scope)
     val saved = SavedMessages(savedStore, scope)
@@ -403,7 +425,7 @@ class AppContainer(
 
     val storage = StorageUsage(
         context, { diskCache }, imageUploader, http.cache,
-        AllKeptLists(listOf(emoteListFiles, twitchEmoteFiles, twitchBadgeFiles)), botCommands, badges, whisperInbox::size, uploadHistory::size,
+        AllKeptLists(listOf(emoteListFiles, twitchEmoteFiles, twitchBadgeFiles, cheermoteFiles)), botCommands, badges, whisperInbox::size, uploadHistory::size,
     ) {
         sevenTvEvents.startOver(badges::forgetCosmetics)
     }
@@ -495,6 +517,7 @@ class AppContainer(
 
         override suspend fun forget(userIds: Set<String>) {
             emotes.forgetTwitchUserEmotes(userIds)
+            blocked.forget(userIds)
             inbox.forget(userIds)
             whisperInbox.forget(userIds)
             whisperOutbox.forget(userIds)
@@ -674,8 +697,11 @@ class AppContainer(
         // there are no badges at all. Loaded data is left alone.
         scope.launch {
             chat.windows.anyVisible.collect { visible ->
-                // Someone looking at "Connecting…" should not wait out a long backoff.
-                if (visible) irc.retryNow()
+                if (visible) {
+                    // Someone looking at "Connecting…" should not wait out a long backoff.
+                    irc.retryNow()
+                    irc.checkAliveIfQuiet()
+                }
                 // Android may end the process any time after the app leaves the screen.
                 if (!visible) {
                     inbox.saveNow()
@@ -705,9 +731,21 @@ class AppContainer(
                     }
                 }
         }
+        scope.launch { chat.windows.onceHiddenFor(PICTURES_KEPT_HIDDEN_MS, ::forgetPictures) }
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
+    }
+
+    /**
+     * Frees decoded pictures, which would otherwise be held all night: Android sends no trim signal
+     * while the chat service runs. What the chat still shows stays with its messages.
+     */
+    private suspend fun forgetPictures() = withContext(Dispatchers.Main) {
+        SharedEmotes.clear()
+        PaintImages.clear()
+        listOfNotNull(imageLoader, staticImageLoaderOnce.takeIf { it.isInitialized() }?.value)
+            .forEach { it.memoryCache?.trimToSize(PICTURE_BYTES_KEPT_HIDDEN) }
     }
 
     /** Opens the chat connection for an account or a guest, also after the user closed it. Safe to call repeatedly. */
@@ -860,6 +898,12 @@ class AppContainer(
     }
 
     private companion object {
+        /** Long enough for a look at another app and back. */
+        const val PICTURES_KEPT_HIDDEN_MS = 60_000L
+
+        /** Holds the badges, which nearly every message shows, but not many linked pictures. */
+        const val PICTURE_BYTES_KEPT_HIDDEN = 4L * 1024 * 1024
+
         /** First retry delay for an unreachable provider, and the ceiling it doubles up to. */
         const val EMOTE_RETRY_FIRST_MS = 30_000L
         const val EMOTE_RETRY_MAX_MS = 5 * 60_000L
@@ -894,6 +938,7 @@ class AppContainer(
         // into the static loader too.
         .serviceLoaderEnabled(false)
         .components {
+            add(PictureMemoryLimit(pictureMemory))
             add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
             if (animated) add(AnimatedImageDecoder.Factory())
         }
