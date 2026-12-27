@@ -1,0 +1,1 @@
+patch: Keep broken or very large images from closing Chatter, whether you share, send or see them in chat

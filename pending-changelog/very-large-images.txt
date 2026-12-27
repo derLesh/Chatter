@@ -1,1 +1,0 @@
-patch: Keep very large images in chat from closing Chatter; one too large to show stays a link

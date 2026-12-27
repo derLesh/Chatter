@@ -1,1 +1,1 @@
-patch: Scroll up in a busy chat without jumping back, and follow it again as soon as you reach the bottom
+patch: Scroll up in a busy chat without jumping back, also with a mouse wheel, trackpad, keyboard or TalkBack

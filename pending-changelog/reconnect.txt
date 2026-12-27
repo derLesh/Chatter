@@ -1,0 +1,1 @@
+patch: Reconnect quickly and reliably after switching between Wi-Fi and mobile data or opening Chatter again

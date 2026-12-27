@@ -1,1 +1,0 @@
-patch: Open long lists in the settings at once, such as live alerts for hundreds of channels

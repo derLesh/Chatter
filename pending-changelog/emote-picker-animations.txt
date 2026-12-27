@@ -1,0 +1,1 @@
+patch: Animate only the emotes in sight in the emote picker, and none with animations off, Battery saver or Save data on

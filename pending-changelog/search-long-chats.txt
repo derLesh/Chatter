@@ -1,1 +1,0 @@
-patch: Search long chats without holding up new messages

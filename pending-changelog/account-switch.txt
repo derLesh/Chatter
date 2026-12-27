@@ -1,0 +1,1 @@
+patch: Show only the current account's emotes, mentions, unban requests and whispers after switching accounts

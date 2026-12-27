@@ -1,1 +1,0 @@
-patch: Read older messages undisturbed when scrolling up with a mouse wheel, trackpad, keyboard or TalkBack

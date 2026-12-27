@@ -1,1 +1,0 @@
-patch: Keep a mention in the inbox of the right account when switching accounts

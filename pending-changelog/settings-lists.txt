@@ -1,0 +1,2 @@
+patch: Open long lists in the settings at once, such as live alerts for hundreds of channels, and start at the top
+patch: Keep the search field in view while searching for a badge to hide
