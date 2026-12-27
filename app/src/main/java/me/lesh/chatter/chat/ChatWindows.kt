@@ -37,8 +37,23 @@ class ChatWindows {
      */
     val bubbleVisible: Boolean get() = openBubbles.isNotEmpty()
 
+    private val _appVisible = MutableStateFlow(false)
     /** Whether the app's own window is in front, not just a bubble. */
-    val appVisible: Boolean get() = open.any { it !in openBubbles }
+    val appVisible: StateFlow<Boolean> = _appVisible
+
+    private val unfinished = ConcurrentHashMap<Any, () -> Boolean>()
+
+    /** [isUnfinished] says, on the main thread, whether closing the app would lose what the user does in [owner]. */
+    fun watchUnfinished(owner: Any, isUnfinished: () -> Boolean) {
+        unfinished[owner] = isUnfinished
+    }
+
+    fun forgetUnfinished(owner: Any) {
+        unfinished -= owner
+    }
+
+    /** Whether the app has something open that closing it would lose, such as a draft or a login. Main thread only. */
+    fun hasUnfinished(): Boolean = unfinished.values.any { it() }
 
     /** Whether [window] itself is on screen. */
     fun isVisible(window: Any): Boolean = window in open
@@ -49,6 +64,7 @@ class ChatWindows {
         if (visible && inBubble) openBubbles.add(window) else openBubbles.remove(window)
         setChannels(window, if (visible) channels else emptySet())
         _anyVisible.value = open.isNotEmpty()
+        _appVisible.value = open.any { it !in openBubbles }
     }
 
     private val _watched = MutableStateFlow<Set<String>>(emptySet())
@@ -71,5 +87,5 @@ class ChatWindows {
      * Whether [whisper] would be seen right away: its conversation is open in the app. The list of
      * conversations does not count, as a new whisper there only adds to a count.
      */
-    fun isReading(whisper: InboxWhisper): Boolean = appVisible && whisperConversation.value?.isWith(whisper) == true
+    fun isReading(whisper: InboxWhisper): Boolean = appVisible.value && whisperConversation.value?.isWith(whisper) == true
 }

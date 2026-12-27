@@ -514,6 +514,25 @@ class ComposerFlowTest {
     }
 
     @Test
+    fun aDraftIsUnsentOnEveryPageAndAccountUntilItWentOut() {
+        showChannel(Fixture.FORSEN)
+        assertFalse(composer.hasUnsent)
+        type("later")
+        assertTrue("in the input", composer.hasUnsent)
+        showChannel(Fixture.XQC)
+        assertTrue("on another page", composer.hasUnsent)
+        switchTo("second")
+        assertTrue("of another account", composer.hasUnsent)
+
+        switchTo("me")
+        showChannel(Fixture.FORSEN)
+        val sending = send()
+        assertTrue("on its way", composer.hasUnsent)
+        sending.finish()
+        assertFalse(composer.hasUnsent)
+    }
+
+    @Test
     fun slowModeHoldsBackOnlyTheAccountThatWrote() {
         outbox.slowSeconds = 30
         showChannel(Fixture.FORSEN)

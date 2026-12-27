@@ -23,6 +23,8 @@ import me.lesh.chatter.ui.WordSuggestions
 internal class WhisperDrafts {
     private val texts = HashMap<Pair<String?, String>, TextFieldValue>()
 
+    val isEmpty: Boolean get() = texts.isEmpty()
+
     operator fun get(account: String?, login: String): TextFieldValue = texts[account to login.lowercase()] ?: TextFieldValue("")
 
     operator fun set(account: String?, login: String, text: TextFieldValue) {

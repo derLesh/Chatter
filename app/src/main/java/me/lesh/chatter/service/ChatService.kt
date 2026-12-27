@@ -28,6 +28,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.irc.ConnectionState
+import me.lesh.chatter.util.AppIcon
 
 /**
  * Keeps the process and the chat WebSocket alive in the background so mentions arrive in real time.
@@ -144,10 +145,12 @@ class ChatService : Service() {
 
     /**
      * Swiped out of the recent apps: with [me.lesh.chatter.settings.Settings.closeWithApp] the
-     * connection ends with the app. Not while a bubble is on screen, which still reads the chat.
+     * connection ends with the app. Not while a bubble is on screen, which still reads the chat, and
+     * not when Android removes the app because its launcher icon changed.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (container.settings.settings.value.closeWithApp && !container.chat.windows.bubbleVisible) {
+        val iconChanged = AppIcon.isReplaced(this, rootIntent?.component)
+        if (container.settings.settings.value.closeWithApp && !container.chat.windows.bubbleVisible && !iconChanged) {
             AppLog.i(TAG, "Swiped away, closing with the app")
             container.closeByUser()
             stopSelf()
