@@ -458,7 +458,7 @@ class MessageBuffers(
      * patterns would clump when mixed. A row keeps its shade and its object while on screen, so
      * nothing flickers and unchanged messages stay the same object.
      *
-     * A full rebuild merges every channel and would run ten times a second in a busy combined chat.
+     * A rebuild looks through every channel and would run ten times a second in a busy combined chat.
      * When only new messages arrived after everything shown, they are appended ([appendToGroup]);
      * anything else (a deletion, merged history, a Shared Chat copy) rebuilds. The result is the
      * same either way.
@@ -470,22 +470,7 @@ class MessageBuffers(
     private fun rebuildGroup(key: String, channels: List<String>): List<ChatItem> {
         val lists = channels.mapNotNull { buffers[it] }
         val showingDeleted = channels.filter(::showsDeleted)
-        val all = mergeByTime(lists)
-        val merged = all.filter { !it.deleted || it.channel in showingDeleted }
-
-        // A Shared Chat message arrives in every channel of the session under different ids; only
-        // the shared id links them. It is shown once, as the copy from the channel it was written
-        // in if that channel is part of the combined chat.
-        val native = merged.mapNotNullTo(HashSet()) { item -> item.sharedId.takeIf { item.sourceRoomId == null } }
-        val seen = HashSet<String>(merged.size)
-        val unique = merged.asReversed().filter { item ->
-            val shared = item.sharedId
-            when {
-                shared == null -> seen.add(item.id)
-                item.sourceRoomId != null && shared in native -> false
-                else -> seen.add(shared)
-            }
-        }.take(settings.value.messageLimit).asReversed()
+        val unique = newestMerged(lists, showingDeleted, settings.value.messageLimit)
 
         val before = groupStates[key]?.byId.orEmpty()
         val state = GroupState(
@@ -495,7 +480,7 @@ class MessageBuffers(
             appended = channels.associateWith(::appended),
             reshaped = channels.associateWith(::reshaped),
         )
-        state.latest = all.maxOfOrNull { it.timestamp }
+        state.latest = lists.mapNotNull { list -> list.maxOfOrNull { it.timestamp } }.maxOrNull()
         var alternate = true
         unique.forEach { item ->
             // A sent message Twitch just confirmed is still filed under its temporary id.
