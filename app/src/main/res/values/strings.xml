@@ -818,6 +818,9 @@
     <string name="settings_remove_picture_info">Remove image metadata</string>
     <string name="settings_remove_picture_info_hint">Removes location, camera details and timestamps before uploading</string>
     <string name="search_also_exif">EXIF, location, GPS</string>
+    <string name="settings_shrink_pictures">Shrink large images</string>
+    <string name="settings_shrink_pictures_hint">Uploads them faster and with less data, but with less detail</string>
+    <string name="search_also_shrink">compress, reduce, resize, quality, photos, file size, 20 MB, save data</string>
     <string name="settings_recent_uploads">Recent uploads</string>
     <string name="settings_recent_uploads_none">None yet</string>
     <string name="uploader_url">Address</string>

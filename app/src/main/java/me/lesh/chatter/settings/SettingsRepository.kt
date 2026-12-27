@@ -141,6 +141,7 @@ class SettingsRepository(
 
     suspend fun setUploader(v: String) = edit { it[UPLOADER] = v }
     suspend fun setRemovePictureInfo(v: Boolean) = edit { it[REMOVE_PICTURE_INFO] = v }
+    suspend fun setShrinkPictures(v: Boolean) = edit { it[SHRINK_PICTURES] = v }
     suspend fun setRecentUploadsKept(v: Int) = edit { it[RECENT_UPLOADS_KEPT] = v }
     suspend fun updateImageHosts(change: (List<String>) -> List<String>): Boolean =
         updateList(StoredSettings.IMAGE_HOSTS, StoredSettings::hosts, MAX_IMAGE_HOSTS, change)

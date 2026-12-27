@@ -113,6 +113,7 @@ internal fun SettingsViewModel.setLinksFullScreen(v: Boolean) = save { setLinksF
 internal fun SettingsViewModel.setChatAboveLinks(v: Boolean) = save { setChatAboveLinks(v) }
 internal fun SettingsViewModel.setUploader(v: UploadTarget) = save { setUploader(v.id) }
 internal fun SettingsViewModel.setRemovePictureInfo(v: Boolean) = save { setRemovePictureInfo(v) }
+internal fun SettingsViewModel.setShrinkPictures(v: Boolean) = save { setShrinkPictures(v) }
 
 internal fun SettingsViewModel.setShowGifs(v: Boolean) = save { setShowGifs(v) }
 internal fun SettingsViewModel.setPostSite(site: PostSite, on: Boolean) = save { setPostSite(site, on) }

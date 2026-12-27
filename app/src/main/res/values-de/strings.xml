@@ -814,6 +814,9 @@
     <string name="settings_remove_picture_info">Bildinfos entfernen</string>
     <string name="settings_remove_picture_info_hint">Entfernt Standort, Kameradetails und Zeitangaben vor dem Hochladen</string>
     <string name="search_also_exif">EXIF, Standort, GPS</string>
+    <string name="settings_shrink_pictures">Große Bilder verkleinern</string>
+    <string name="settings_shrink_pictures_hint">Lädt sie schneller und mit weniger Daten hoch, aber mit weniger Details</string>
+    <string name="search_also_shrink">komprimieren, reduzieren, skalieren, Qualität, Fotos, Dateigröße, 20 MB, Daten sparen</string>
     <string name="settings_recent_uploads">Letzte Uploads</string>
     <string name="settings_recent_uploads_none">Noch keine</string>
     <string name="uploader_url">Adresse</string>

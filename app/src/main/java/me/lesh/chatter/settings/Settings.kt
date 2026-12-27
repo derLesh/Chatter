@@ -180,6 +180,8 @@ data class Settings(
     val uploader: String = PresetUploader.Nuuls.id,
     /** Take location, camera and time out of a picture before it is uploaded. */
     val removePictureInfo: Boolean = true,
+    /** Off, so nobody's pictures lose quality without having asked for it. */
+    val shrinkPictures: Boolean = false,
     /** How many uploads Recent uploads keeps, one of [UploadHistory.KEEP_OPTIONS]. */
     val recentUploadsKept: Int = UploadHistory.DEFAULT_KEEP,
     /** Show the GIFs subs post instead of their title. */

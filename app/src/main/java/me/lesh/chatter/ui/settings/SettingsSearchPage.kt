@@ -271,6 +271,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_uploader, sendPictures.copy(subPage = SettingsSubPage.ImageUploader), R.string.settings_uploader_hint, also = listOf(R.string.uploader_add, R.string.uploader_info_key)))
         add(SearchEntry(R.string.settings_recent_uploads, sendPictures.copy(subPage = SettingsSubPage.RecentUploads), also = listOf(R.string.uploads_keep)))
         add(SearchEntry(R.string.settings_remove_picture_info, sendPictures, R.string.settings_remove_picture_info_hint, also = listOf(R.string.search_also_exif)))
+        add(SearchEntry(R.string.settings_shrink_pictures, sendPictures, R.string.settings_shrink_pictures_hint, also = listOf(R.string.search_also_shrink)))
         PostSite.entries.forEach { site ->
             add(SearchEntry(siteName(site), SearchPlace(SettingsPage.Posts, subPage = postSitePage(site)), also = POST_PART_TERMS))
         }
