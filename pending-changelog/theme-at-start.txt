@@ -1,0 +1,1 @@
+patch: Open without a white flash when Chatter is set to dark and your phone to light
