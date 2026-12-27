@@ -81,6 +81,8 @@ class AppIconSwitcher(
     private val launcher: LauncherIcon,
     private val settings: SettingsRepository,
     private val appVisible: StateFlow<Boolean>,
+    /** Whether closing the app now would lose something, such as a draft or a login. */
+    private val hasUnfinished: suspend () -> Boolean,
     private val scope: CoroutineScope,
     /** Injected for tests. */
     private val today: () -> LocalDate = LocalDate::now,
@@ -94,6 +96,10 @@ class AppIconSwitcher(
     private val _chosen = MutableStateFlow<AppIcon?>(null)
     /** The icon picked last or set by a season, which [current] follows once the app was left. */
     val chosen: StateFlow<AppIcon?> = _chosen
+
+    /** The icon the user asked for, and will look for on leaving; null while a season set the last one. */
+    @Volatile
+    private var askedFor: AppIcon? = null
 
     /** Keeps a pick from being undone by a season that was looked at just before. */
     private val changing = Mutex()
@@ -126,6 +132,7 @@ class AppIconSwitcher(
     suspend fun pick(icon: AppIcon) = withContext(io) {
         changing.withLock {
             if (icon.season == null) settings.setOwnAppIcon(icon.name)
+            askedFor = icon
             choose(icon)
         }
     }
@@ -136,22 +143,31 @@ class AppIconSwitcher(
     }
 
     private suspend fun switchOnceLeft() {
-        var opened = false
         combine(_chosen, _current, appVisible, ::Triple).collectLatest { (chosen, current, visible) ->
-            if (visible) opened = true
             if (visible || chosen == null || chosen == current) return@collectLatest
-            delay(if (opened) AFTER_LEAVING else AFTER_START)
-            while (!launcher.canCloseApp()) delay(1.minutes)
+            var ready = false
+            if (chosen == askedFor) {
+                delay(TO_THE_HOME_SCREEN)
+                ready = canCloseApp()
+            }
+            while (!ready) {
+                delay(AWAY)
+                delay(ON_ITS_WAY_BACK)
+                ready = canCloseApp()
+            }
             // Coming back now must not leave the shortcuts and notifications with the old icon.
             withContext(NonCancellable) { switchTo(chosen) }
         }
     }
 
+    private suspend fun canCloseApp() = launcher.canCloseApp() && !hasUnfinished()
+
     private suspend fun switchTo(icon: AppIcon) = changing.withLock {
-        if (_chosen.value != icon) return@withLock
+        if (_chosen.value != icon || appVisible.value) return@withLock
         launcher.set(icon)
-        settings.setPendingAppIcon(null)
+        // Before the write: the shortcuts and notifications follow this, and the process may end any time.
         _current.value = icon
+        settings.setPendingAppIcon(null)
     }
 
     private suspend fun update(auto: Boolean) = changing.withLock {
@@ -159,14 +175,20 @@ class AppIconSwitcher(
         // Picked before there was anything to give way to.
         if (chosen.season == null && settings.ownAppIcon() == null) settings.setOwnAppIcon(chosen.name)
         val change = iconChangeOn(today(), chosen, own(chosen), auto, settings.lastAutoAppIcon()) ?: return@withLock
-        if (change.icon != chosen) choose(change.icon)
+        if (change.icon != chosen) {
+            askedFor = null
+            choose(change.icon)
+        }
         change.autoWindow?.let { settings.setLastAutoAppIcon(it) }
     }
 
     /** Turning the switch off takes a seasonal icon away again. */
     private suspend fun giveSeasonWay() = changing.withLock {
         val chosen = _chosen.value ?: return@withLock
-        if (chosen.season != null) choose(own(chosen))
+        if (chosen.season == null) return@withLock
+        val own = own(chosen)
+        askedFor = own
+        choose(own)
     }
 
     private suspend fun own(chosen: AppIcon): AppIcon =
@@ -175,10 +197,16 @@ class AppIconSwitcher(
             ?: AppIcon.default
 
     private companion object {
-        /** Coming straight back, as after a rotation, calls the change off. */
-        val AFTER_LEAVING = 1.seconds
+        /** Outlasts a rotation, and the new icon is there about when the user looks for it. */
+        val TO_THE_HOME_SCREEN = 1.seconds
 
-        /** The app may be on its way to the screen; Android would close it right after it opened. */
-        val AFTER_START = 30.seconds
+        /** Nobody waits for a season's icon, so a look into another app does not close Chatter. */
+        val AWAY = 1.minutes
+
+        /**
+         * Android may freeze the app in the background until it is opened again. [AWAY] is then over
+         * at once, before the window shows, and Android would close the app right after it opened.
+         */
+        val ON_ITS_WAY_BACK = 10.seconds
     }
 }

@@ -477,7 +477,13 @@ class AppContainer(
         { auth.account?.userId },
         scope,
     )
-    val appIcons = AppIconSwitcher(LauncherIcon.of(context), settings, chat.windows.appVisible, scope)
+    val appIcons = AppIconSwitcher(
+        LauncherIcon.of(context),
+        settings,
+        chat.windows.appVisible,
+        hasUnfinished = { withContext(Dispatchers.Main) { chat.windows.hasUnfinished() } },
+        scope,
+    )
     private val shortcuts = ChannelShortcuts(
         context,
         channels.identities,

@@ -41,6 +41,20 @@ class ChatWindows {
     /** Whether the app's own window is in front, not just a bubble. */
     val appVisible: StateFlow<Boolean> = _appVisible
 
+    private val unfinished = ConcurrentHashMap<Any, () -> Boolean>()
+
+    /** [isUnfinished] says, on the main thread, whether closing the app would lose what the user does in [owner]. */
+    fun watchUnfinished(owner: Any, isUnfinished: () -> Boolean) {
+        unfinished[owner] = isUnfinished
+    }
+
+    fun forgetUnfinished(owner: Any) {
+        unfinished -= owner
+    }
+
+    /** Whether the app has something open that closing it would lose, such as a draft or a login. Main thread only. */
+    fun hasUnfinished(): Boolean = unfinished.values.any { it() }
+
     /** Whether [window] itself is on screen. */
     fun isVisible(window: Any): Boolean = window in open
 

@@ -3,7 +3,10 @@ package me.lesh.chatter.util
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -51,6 +54,7 @@ class AppIconSwitcherTest {
 
     private val stored = MemoryStore()
     private val appVisible = MutableStateFlow(true)
+    private var unfinished = false
 
     private fun TestScope.leaveApp() {
         appVisible.value = false
@@ -59,11 +63,16 @@ class AppIconSwitcherTest {
 
     private fun TestScope.settings(store: DataStore<Preferences> = stored) = SettingsRepository(store, backgroundScope)
 
-    private fun TestScope.switcher(launcher: LauncherIcon, settings: SettingsRepository = settings()) = AppIconSwitcher(
+    private fun TestScope.switcher(
+        launcher: LauncherIcon,
+        settings: SettingsRepository = settings(),
+        process: CoroutineScope = backgroundScope,
+    ) = AppIconSwitcher(
         launcher,
         settings,
         appVisible,
-        backgroundScope,
+        hasUnfinished = { unfinished },
+        process,
         today = { LocalDate.of(2026, 12, 24) },
         io = UnconfinedTestDispatcher(testScheduler),
     )
@@ -83,7 +92,8 @@ class AppIconSwitcherTest {
 
         slow.read.complete(Unit)
         runCurrent()
-        leaveApp()
+        appVisible.value = false
+        advanceTimeBy(2.minutes)
         assertEquals(emptyList<AppIcon>(), launcher.set)
         assertEquals(AppIcon.Christmas, switcher.current.value)
     }
@@ -97,7 +107,9 @@ class AppIconSwitcherTest {
         runCurrent()
         slow.read.complete(Unit)
         runCurrent()
-        leaveApp()
+        assertNull("the season was never looked at", settings().lastAutoAppIcon())
+        appVisible.value = false
+        advanceTimeBy(2.minutes)
         assertEquals(emptyList<AppIcon>(), launcher.set)
     }
 
@@ -160,22 +172,69 @@ class AppIconSwitcherTest {
         assertEquals(emptyList<AppIcon>(), launcher.set)
 
         launcher.closable = true
-        advanceTimeBy(1.minutes)
+        advanceTimeBy(2.minutes)
         assertEquals(listOf(AppIcon.Red), launcher.set)
     }
 
     @Test
-    fun aPickOutlivesTheProcess() = runTest {
-        settings().run {
-            setSeasonalAppIcons(false)
-            setPendingAppIcon(AppIcon.Red.name)
-        }
+    fun aDraftOrALoginPutsTheChangeOff() = runTest {
+        settings().setSeasonalAppIcons(false)
+        unfinished = true
         val launcher = FakeLauncher(AppIcon.Teal)
         val switcher = switcher(launcher)
         switcher.start()
         runCurrent()
-        assertEquals(AppIcon.Red, switcher.chosen.value)
+        switcher.pick(AppIcon.Red)
         leaveApp()
+        advanceTimeBy(1.hours)
+        assertEquals(emptyList<AppIcon>(), launcher.set)
+
+        appVisible.value = true
+        unfinished = false
+        leaveApp()
+        assertEquals(listOf(AppIcon.Red), launcher.set)
+    }
+
+    @Test
+    fun openingTheAppAsAnOverdueWaitEndsKeepsItOpen() = runTest {
+        val launcher = FakeLauncher(AppIcon.Teal)
+        switcher(launcher).start()
+        appVisible.value = false
+        // What a frozen app does on being opened: the minute is over, the window not there yet.
+        advanceTimeBy(1.minutes + 2.seconds)
+        appVisible.value = true
+        advanceTimeBy(1.hours)
+        assertEquals(emptyList<AppIcon>(), launcher.set)
+    }
+
+    @Test
+    fun aLookIntoAnotherAppKeepsTheAppOpenInASeason() = runTest {
+        val launcher = FakeLauncher(AppIcon.Teal)
+        switcher(launcher).start()
+        appVisible.value = false
+        advanceTimeBy(50.seconds)
+        appVisible.value = true
+        advanceTimeBy(1.hours)
+        assertEquals(emptyList<AppIcon>(), launcher.set)
+    }
+
+    @Test
+    fun aPickOutlivesTheProcess() = runTest {
+        settings().setSeasonalAppIcons(false)
+        val launcher = FakeLauncher(AppIcon.Teal)
+        val process = CoroutineScope(backgroundScope.coroutineContext + Job())
+        switcher(launcher, process = process).run {
+            start()
+            runCurrent()
+            pick(AppIcon.Red)
+        }
+        process.cancel()
+        val switcher = switcher(launcher)
+        switcher.start()
+        runCurrent()
+        assertEquals(AppIcon.Red, switcher.chosen.value)
+        appVisible.value = false
+        advanceTimeBy(2.minutes)
         assertEquals(listOf(AppIcon.Red), launcher.set)
         assertNull(settings().pendingAppIcon())
     }
@@ -189,7 +248,8 @@ class AppIconSwitcherTest {
         appVisible.value = true
         advanceTimeBy(1.hours)
         assertEquals(emptyList<AppIcon>(), launcher.set)
-        leaveApp()
+        appVisible.value = false
+        advanceTimeBy(2.minutes)
         assertEquals(listOf(AppIcon.Christmas), launcher.set)
     }
 
@@ -198,7 +258,7 @@ class AppIconSwitcherTest {
         appVisible.value = false
         val launcher = FakeLauncher(AppIcon.Teal)
         switcher(launcher).start()
-        advanceTimeBy(1.minutes)
+        advanceTimeBy(2.minutes)
         assertEquals(listOf(AppIcon.Christmas), launcher.set)
     }
 
@@ -208,7 +268,8 @@ class AppIconSwitcherTest {
         val settings = settings()
         val switcher = switcher(launcher, settings)
         switcher.start()
-        leaveApp()
+        appVisible.value = false
+        advanceTimeBy(2.minutes)
         assertEquals(AppIcon.Christmas, switcher.current.value)
 
         settings.setSeasonalAppIcons(false)

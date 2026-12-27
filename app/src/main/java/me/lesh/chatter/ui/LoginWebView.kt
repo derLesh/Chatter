@@ -38,6 +38,8 @@ fun LoginWebView(
     isRedirect: (String) -> Boolean = LoginUrls::isRedirect,
     onRedirect: (String) -> Unit,
 ) {
+    // The code for the login often comes from another app.
+    KeepAppWhileOpen()
     var loading by remember { mutableStateOf(true) }
     Box(modifier) {
         AndroidView(

@@ -2,6 +2,7 @@ package me.lesh.chatter.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.retain.RetainObserver
 import androidx.compose.runtime.retain.retain
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +45,18 @@ internal inline fun <reified VM : ViewModel> screenViewModel(key: String? = null
 internal fun ScreenViewModels(content: @Composable () -> Unit) {
     val owner = retain { ScreenViewModelOwner() }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
+}
+
+/** Counts the screen as unfinished while it is open; see [me.lesh.chatter.chat.ChatWindows.watchUnfinished]. */
+@Composable
+internal fun KeepAppWhileOpen() {
+    // Not there in previews.
+    val windows = (LocalContext.current.applicationContext as? ChatterApp)?.container?.chat?.windows ?: return
+    DisposableEffect(windows) {
+        val screen = Any()
+        windows.watchUnfinished(screen) { true }
+        onDispose { windows.forgetUnfinished(screen) }
+    }
 }
 
 /**
