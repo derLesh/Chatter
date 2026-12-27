@@ -34,11 +34,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.theme.LiveRed
-import kotlinx.coroutines.delay
 
 /**
  * Finds a channel by name as it is typed, with the ones the user moderates first; a tap on a result
@@ -49,7 +49,8 @@ fun AddChannelSheet(
     search: suspend (String) -> List<HelixChannelSearch>,
     loadModerated: suspend () -> List<HelixChannelSearch>,
     imageLoader: ImageLoader,
-    onAdd: (String) -> Unit,
+    /** The id is null for a name that was typed. */
+    onAdd: (login: String, id: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -70,7 +71,7 @@ fun AddChannelSheet(
     FormSheet(
         title = stringResource(R.string.add_channel),
         confirmLabel = stringResource(R.string.add),
-        onConfirm = { onAdd(query) },
+        onConfirm = { onAdd(query, null) },
         onDismiss = onDismiss,
         confirmEnabled = query.isNotBlank(),
         focusOnOpen = focus,
@@ -82,7 +83,7 @@ fun AddChannelSheet(
                 singleLine = true,
                 label = { Text(stringResource(R.string.channel_name)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) finish { onAdd(query) } }),
+                keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) finish { onAdd(query, null) } }),
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).focusRequester(focus),
             )
         }
@@ -104,7 +105,7 @@ fun AddChannelSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .clickable(onClickLabel = stringResource(R.string.add_channel_named, r.displayName)) {
-                        finish { onAdd(r.login) }
+                        finish { onAdd(r.login, r.id) }
                     }
                     .padding(horizontal = 4.dp, vertical = 8.dp),
             ) {

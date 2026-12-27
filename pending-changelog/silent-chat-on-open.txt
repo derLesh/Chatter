@@ -1,0 +1,1 @@
+patch: Notice within seconds of opening Chatter that the chat has gone silent instead of after up to six minutes

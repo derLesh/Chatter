@@ -1022,6 +1022,27 @@ class EmoteRepositoryTest {
         twitch.users = mapOf(channel to "xQc")
         emotes.loadChannel(channel, userId = "me")
         assertEquals(channel, emotes.lookupOwnTwitch(channel, "channelSmile")?.ownerId)
+        emotes.loadFollowerEmoteOwner(channel)
+        assertEquals("xQc", emotes.twitchOwners[channel]?.name)
+    }
+
+    @Test
+    fun theOwnerIsAskedForOnlyWhereThereAreFollowerEmotes() = runTest {
+        emotes.loadChannel(channel, userId = "me")
+        emotes.loadFollowerEmoteOwner(channel)
+        twitch.follower = listOf("channelSmile")
+        emotes.loadChannel(channel, userId = "me")
+        emotes.removeChannel(channel)
+        emotes.loadFollowerEmoteOwner(channel)
+        assertEquals(emptyList<List<String>>(), twitch.usersAsked)
+    }
+
+    @Test
+    fun aReloadFindsTheOwnerToo() = runTest {
+        emotes.loadChannel(channel, userId = "me")
+        twitch.follower = listOf("channelSmile")
+        twitch.users = mapOf(channel to "xQc")
+        emotes.reload(listOf(channel), userId = "me")
         assertEquals("xQc", emotes.twitchOwners[channel]?.name)
     }
 

@@ -1,0 +1,1 @@
+patch: Update busy combined chats of many channels faster
