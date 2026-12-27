@@ -24,7 +24,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.emotes.EmoteOwner
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixChannelSearch
@@ -307,10 +306,6 @@ class ChannelRepository(
      * a change only once its collector has run.
      */
     fun idOf(login: String): String? = _info.value[login]?.id
-
-    /** The channel with the Twitch id [id] as the emote picker names it; null until Twitch told its picture. */
-    fun ownerOf(id: String): EmoteOwner? = _info.value.values.firstOrNull { it.id == id }
-        ?.let { channel -> channel.avatarUrl?.ifEmpty { null }?.let { EmoteOwner(id, channel.displayName, it) } }
 
     /** The Twitch name, ignoring custom names, to show what a reset restores. */
     fun twitchName(login: String): String = _info.value[login]?.displayName ?: login

@@ -42,7 +42,6 @@ import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmoteRepository
-import me.lesh.chatter.emotes.UnconfirmedFollow
 import me.lesh.chatter.emotes.label
 import me.lesh.chatter.eventsub.EventSubDelivery
 import me.lesh.chatter.eventsub.EventSubEvent
@@ -343,28 +342,17 @@ class ChatRepository(
                 onEvent(it)
             }
         }
-        // The open unban requests of each channel once it is moderated and its id known, which
-        // ROOMSTATE brings after USERSTATE; EventSub keeps them current.
+        // The open unban requests, which EventSub keeps current, and the chatters for the name
+        // suggestions of each channel once it is moderated and its id known, which ROOMSTATE brings
+        // after USERSTATE.
         scope.launch {
             var known = emptySet<String>()
             combine(rooms.moderated, rooms.ready) { moderated, ready -> moderated intersect ready }.collect { moderated ->
                 (moderated - known).forEach { channel ->
                     launch { unbanRequests.load(channel) }
-                    // For name suggestions. Twitch refuses the chatters to everyone but mods.
                     launch { chattersIn(channel) }
                 }
                 known = moderated
-            }
-        }
-        // What the user can write in: whether they still follow, where only an earlier start tells.
-        scope.launch {
-            var known = emptySet<UnconfirmedFollow>()
-            combine(windows.watched, emotes.unconfirmedFollows) { watched, follows ->
-                val open = watched.mapNotNullTo(HashSet()) { rooms.id(it) }
-                follows.filterTo(HashSet()) { it.channelId in open }
-            }.collect { follows ->
-                (follows - known).forEach { launch { emotes.confirmFollow(it) } }
-                known = follows
             }
         }
         // A mod no more: the held messages are not the user's to decide.
@@ -664,20 +652,7 @@ class ChatRepository(
         // Looked at first: with no time left to wait, it still goes out if nothing is in its way.
         val connected = writable(irc.state.value, rooms.ready.value) ||
             withTimeoutOrNull(maxWaitMs) { combine(irc.state, rooms.ready, ::writable).first { it } } != null
-        if (!connected) return SendResult.NotConnected
-        confirmFollowFor(channel, input)
-        return send(channel, input, replyTo, sendId, account)
-    }
-
-    /**
-     * Whether the user still follows [channel] is asked when they open it, which they did not here.
-     * Only for a message with a Twitch emote, as nothing else depends on it.
-     */
-    private suspend fun confirmFollowFor(channel: String, text: String) {
-        val id = rooms.id(channel) ?: return
-        val follow = emotes.unconfirmedFollows.value.find { it.channelId == id } ?: return
-        if (text.split(' ').none { emotes.lookupOwnTwitch(id, it) != null }) return
-        withTimeoutOrNull(FOLLOW_BEFORE_SENDING_MS) { emotes.confirmFollow(follow) }
+        return if (connected) send(channel, input, replyTo, sendId, account) else SendResult.NotConnected
     }
 
     /** See [OutgoingMessages.runCommand]. */
@@ -1001,22 +976,14 @@ class ChatRepository(
     }
 
     /**
-     * Who is in [channel]'s chat right now, as Twitch lists them where the user moderates; null
-     * when Twitch did not say. Also what name autocomplete offers from then on.
+     * Who is in [channel]'s chat right now, as Twitch lists them where the user moderates and
+     * refuses to elsewhere; null when it did not say. Also what name autocomplete offers from then on.
      */
     suspend fun chattersIn(channel: String): ChatterList? {
         // Right after a start the page can open before the channel's ROOMSTATE.
         val channelId = rooms.id(channel) ?: channelRepo.idOf(channel) ?: return null
-        return fetchChatters(channel, channelId)
-    }
-
-    /**
-     * Twitch's chatter list. It only answers where the user moderates, so failures are normal and
-     * not reported.
-     */
-    private suspend fun fetchChatters(channel: String, channelId: String): ChatterList? {
         val account = auth.account ?: return null
-        // Without the scope every join would just get a 401.
+        // Without the scope Twitch would just answer with a 401.
         if (!TwitchScopes.allows(account.scopes, CHATTERS_SCOPE)) return null
         val fetched = try {
             helix.chatters(channelId, account.userId)
@@ -1295,8 +1262,5 @@ class ChatRepository(
 
         /** How long the history waits for the channel's emotes. */
         const val EMOTES_BEFORE_HISTORY_MS = 3_000L
-
-        /** The most a message sent from outside the chat waits for the answer about the follow. */
-        const val FOLLOW_BEFORE_SENDING_MS = 2_000L
     }
 }

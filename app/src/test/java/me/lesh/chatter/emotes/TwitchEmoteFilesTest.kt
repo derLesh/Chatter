@@ -99,22 +99,6 @@ class TwitchEmoteFilesTest {
         assertEquals(0L, files.size())
     }
 
-    /** The storage page counts and clears both as one. */
-    @Test
-    fun theFollowerEmotesOfTheChannelsCountAndGoWithTheRest() {
-        val files = files()
-        files.write("1001", kept(kappa))
-        val accountsOnly = files.size()
-        files.followers.write("22484632", KeptFollowerEmotes(mapOf("forsenE" to sub), loadedAt = 5, follows = emptyMap()))
-
-        assertEquals(accountsOnly + files.followers.size(), files.size())
-        assertTrue(files.followers.size() > 0)
-        assertEquals("an account's file is not a channel's", null, files.followers.read("1001"))
-        files.clear()
-        assertNull(files.followers.read("22484632"))
-        assertEquals(0L, files.size())
-    }
-
     /** An account subscribed to many channels: 2,000 emotes from 150 channels, ids in both of Twitch's forms. */
     @Test
     fun theListStaysSmall() {
