@@ -2,8 +2,16 @@ package me.lesh.chatter.flows
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Rect
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.toSize
+import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,7 +19,6 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Configurator
-import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +41,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.regex.Pattern
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
@@ -184,9 +190,13 @@ class ReadingPlaceTest {
         swipeToPreviousTab()
         val after = countOnTheButton()
         assertTrue("$left new messages, and $after after $MANY more", after in left + MANY..left + MANY + MOST_MEANWHILE)
-        device.findObject(By.text(NEW_MESSAGES)).click()
+        val button = textsOnScreen().first { (text, _) -> newMessages.matches(text) }.second
+        device.click(button.center.x.toInt(), button.center.y.toInt())
         first.assertFollowing()
     }
+
+    /** The button's text on a phone set to English. */
+    private val newMessages = Regex("([0-9]+) new messages?")
 
     private val middle get() = device.displayHeight / 2
 
@@ -194,7 +204,7 @@ class ReadingPlaceTest {
         private val written = AtomicInteger()
 
         /** The time comes before the message. */
-        private val row = Pattern.compile(".*$word [0-9]+")
+        private val row = Regex(".*$word ([0-9]+)")
         val newest get() = written.get()
 
         fun write() {
@@ -211,18 +221,9 @@ class ReadingPlaceTest {
         }
 
         /** The messages on screen, by number. */
-        fun rows(): Map<Int, Rect> {
-            repeat(5) {
-                try {
-                    return device.findObjects(By.text(row)).associate {
-                        it.text.substringAfterLast(' ').toInt() to it.visibleBounds
-                    }
-                } catch (_: StaleObjectException) {
-                    // A row went off screen between finding and reading it.
-                }
-            }
-            error("The rows never stood still")
-        }
+        fun rows(): Map<Int, Rect> = textsOnScreen().mapNotNull { (text, bounds) ->
+            row.matchEntire(text)?.let { it.groupValues[1].toInt() to bounds }
+        }.toMap()
 
         fun scrollUp() {
             val x = device.displayWidth / 2
@@ -233,12 +234,12 @@ class ReadingPlaceTest {
 
         fun assertPlaceKept(meanwhile: () -> Unit) {
             scrollUp()
-            val (row, place) = rows().minBy { abs(it.value.centerY() - middle) }
+            val (row, place) = rows().minBy { abs(it.value.center.y - middle) }
             meanwhile()
             val rows = rows()
             assertTrue("Message $row is gone, on screen are ${rows.keys}", row in rows)
             val moved = abs(rows.getValue(row).top - place.top)
-            assertTrue("Message $row moved by $moved px", moved <= place.height())
+            assertTrue("Message $row moved by $moved px", moved <= place.height)
             assertNull("At the newest message", newestOnScreen())
         }
 
@@ -308,9 +309,32 @@ class ReadingPlaceTest {
     }
 
     private fun countOnTheButton(): Int {
-        val button = device.wait(Until.findObject(By.text(NEW_MESSAGES)), TIMEOUT_MS)
-        assertNotNull("No count on the button", button)
-        return button.text.substringBefore(' ').toInt()
+        var count: Int? = null
+        waitFor {
+            count = textsOnScreen().firstNotNullOfOrNull { (text, _) -> newMessages.matchEntire(text)?.groupValues?.get(1)?.toInt() }
+            count != null
+        }
+        return checkNotNull(count) { "No count on the button: ${textsOnScreen().map { it.first }}" }
+    }
+
+    /**
+     * Every text in the window with its place. Straight from Compose and in one go: through UiAutomator
+     * each row is a question of its own, and by then the chat has moved on.
+     */
+    private fun textsOnScreen(): List<Pair<String, Rect>> {
+        val texts = mutableListOf<Pair<String, Rect>>()
+        fun collect(node: SemanticsNode) {
+            val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ")
+            if (text != null && !node.boundsInWindow.isEmpty) texts += text to Rect(node.positionInWindow, node.size.toSize())
+            node.children.forEach(::collect)
+        }
+        fun collect(view: View) {
+            if (view is RootForTest) collect(view.semanticsOwner.unmergedRootSemanticsNode)
+            if (view is ViewGroup) view.children.forEach(::collect)
+        }
+        val shown = activity()
+        instrumentation.runOnMainSync { shown?.window?.decorView?.let(::collect) }
+        return texts
     }
 
     private fun activity(): Activity? {
@@ -344,8 +368,5 @@ class ReadingPlaceTest {
         const val SETTLED_MS = 1_500L
         const val TIMEOUT_MS = 10_000L
         const val CLOSED_MS = 12_000L
-
-        /** The button's text on a phone set to English. */
-        val NEW_MESSAGES: Pattern = Pattern.compile("[0-9]+ new messages")
     }
 }
