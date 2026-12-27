@@ -358,7 +358,9 @@ class ReadingPlaceTest {
         /** In each of the two chats. */
         const val PER_SECOND = 10
         const val FILLED = 150
-        const val MANY = 300
+
+        /** More than Compose finds a row again across, and few enough that the chat keeps the place. */
+        const val MANY = 200
 
         /** Unless told otherwise, a chat keeps 500 messages. */
         const val MORE_THAN_KEPT = 600
