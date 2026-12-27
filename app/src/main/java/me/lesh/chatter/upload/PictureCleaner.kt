@@ -6,15 +6,17 @@ import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
+import java.util.zip.CRC32
 
 /** A picture that could not be read as the format it claims to be. */
 class UnreadablePictureException(message: String) : IOException(message)
 
 /**
  * Takes out of a picture what can tell where, when and with what it was taken: EXIF (with the
- * location), XMP, IPTC, comments and the like. JPEG, PNG, WebP and GIF are cleaned without
- * touching the image data, so nothing is recompressed and animations stay; [clean] returns null
- * for every other format, which then has to be drawn anew. Free of Android for the tests.
+ * location, all but how the picture is turned), XMP, IPTC, comments and the like. JPEG, PNG, WebP
+ * and GIF are cleaned without touching the image data, so nothing is recompressed and animations
+ * stay; [clean] returns null for every other format, which then has to be drawn anew. Free of
+ * Android for the tests.
  */
 object PictureCleaner {
     /** The format [bytes] are in, read from their first bytes; null for anything but the four above. */
@@ -147,7 +149,8 @@ object PictureCleaner {
         fun u16(at: Int) = if (little) u8(bytes, at) or (u8(bytes, at + 1) shl 8) else u16be(bytes, at)
         fun u32(at: Int) = if (little) u16(at) or (u16(at + 2) shl 16) else (u16(at) shl 16) or u16(at + 2)
         val ifd = start + u32(start + 4)
-        if (ifd + 2 > end) return null
+        // A broken offset can be past what an Int holds, and negative then.
+        if (ifd !in start..end - 2) return null
         val entries = u16(ifd)
         for (i in 0 until entries) {
             val entry = ifd + 2 + i * 12
@@ -161,15 +164,17 @@ object PictureCleaner {
 
     /** An APP1 segment with nothing but the Orientation tag, so a photo turned on its side stays upright. */
     private fun orientationOnly(orientation: Int): ByteArray {
-        val tiff = byteArrayOf(
-            'M'.code.toByte(), 'M'.code.toByte(), 0, 42, 0, 0, 0, 8, // big-endian, IFD0 at 8
-            0, 1, // one entry
-            0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation.toByte(), 0, 0, // Orientation, SHORT, 1
-            0, 0, 0, 0, // no next IFD
-        )
-        val body = EXIF + tiff
+        val body = EXIF + orientationTiff(orientation)
         return byteArrayOf(0xFF.toByte(), APP1.toByte(), ((body.size + 2) shr 8).toByte(), (body.size + 2).toByte()) + body
     }
+
+    /** EXIF's own format with that one tag, as PNG and WebP hold it. */
+    private fun orientationTiff(orientation: Int) = byteArrayOf(
+        'M'.code.toByte(), 'M'.code.toByte(), 0, 42, 0, 0, 0, 8, // big-endian, IFD0 at 8
+        0, 1, // one entry
+        0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation.toByte(), 0, 0, // Orientation, SHORT, 1
+        0, 0, 0, 0, // no next IFD
+    )
 
     // PNG: chunks of length, type, data and CRC after an eight-byte signature.
 
@@ -190,6 +195,7 @@ object PictureCleaner {
             if (length < 0 || end > bytes.size) throw UnreadablePictureException("Broken PNG chunk")
             val kind = String(bytes, pos + 4, 4, Charsets.ISO_8859_1)
             if (kind !in PNG_DROPPED) out.write(bytes, pos, end - pos)
+            if (kind == "eXIf") exifOrientation(bytes, pos + 8, end - 4)?.takeIf { it != 1 }?.let { out.write(pngOrientation(it)) }
             pos = end
             if (kind == "IEND") {
                 ended = true
@@ -198,6 +204,13 @@ object PictureCleaner {
         }
         if (!ended) throw UnreadablePictureException("PNG without end")
         return out.toByteArray()
+    }
+
+    /** An `eXIf` chunk with nothing but the Orientation tag. */
+    private fun pngOrientation(orientation: Int): ByteArray {
+        val tiff = orientationTiff(orientation)
+        val checked = "eXIf".toByteArray(Charsets.ISO_8859_1) + tiff
+        return be32(tiff.size) + checked + be32(CRC32().apply { update(checked) }.value.toInt())
     }
 
     /** Whether [input] is a PNG with several frames, which its `acTL` chunk before the image data tells. */
@@ -219,12 +232,14 @@ object PictureCleaner {
 
     private const val VP8X_EXIF = 0x08
     private const val VP8X_XMP = 0x04
+    private val VP8X = "VP8X".toByteArray(Charsets.ISO_8859_1)
 
     private fun webp(bytes: ByteArray): ByteArray {
         if (bytes.size < 12 || String(bytes, 0, 4, Charsets.ISO_8859_1) != "RIFF" || String(bytes, 8, 4, Charsets.ISO_8859_1) != "WEBP") {
             throw UnreadablePictureException("Not a WebP")
         }
         val chunks = ByteArrayOutputStream(bytes.size)
+        var turned = false
         var pos = 12
         while (pos + 8 <= bytes.size) {
             val kind = String(bytes, pos, 4, Charsets.ISO_8859_1)
@@ -233,7 +248,16 @@ object PictureCleaner {
             if (size < 0 || pos + 8 + size > bytes.size) throw UnreadablePictureException("Broken WebP chunk")
             val padded = minOf(end, bytes.size)
             when (kind) {
-                "EXIF", "XMP " -> Unit
+                "EXIF" -> {
+                    // Some apps put JPEG's marker in front.
+                    val tiff = pos + 8 + if (startsWith(bytes, pos + 8, EXIF)) EXIF.size else 0
+                    exifOrientation(bytes, tiff, pos + 8 + size)?.takeIf { it != 1 }?.let {
+                        val rotation = orientationTiff(it)
+                        chunks.write("EXIF".toByteArray(Charsets.ISO_8859_1) + le32(rotation.size) + rotation)
+                        turned = true
+                    }
+                }
+                "XMP " -> Unit
                 "VP8X" -> {
                     val chunk = bytes.copyOfRange(pos, padded)
                     // The header says which chunks follow; it must not promise the ones taken out.
@@ -245,6 +269,7 @@ object PictureCleaner {
             pos = end
         }
         val body = chunks.toByteArray()
+        if (turned && startsWith(body, 0, VP8X)) body[8] = (body[8].toInt() or VP8X_EXIF).toByte()
         val riffSize = 4 + body.size
         return "RIFF".toByteArray(Charsets.ISO_8859_1) + le32(riffSize) + "WEBP".toByteArray(Charsets.ISO_8859_1) + body
     }
@@ -312,6 +337,7 @@ object PictureCleaner {
     private fun u16be(bytes: ByteArray, at: Int) = (u8(bytes, at) shl 8) or u8(bytes, at + 1)
     private fun u32be(bytes: ByteArray, at: Int) = (u16be(bytes, at) shl 16) or u16be(bytes, at + 2)
     private fun u32le(bytes: ByteArray, at: Int) = u8(bytes, at) or (u8(bytes, at + 1) shl 8) or (u8(bytes, at + 2) shl 16) or (u8(bytes, at + 3) shl 24)
+    private fun be32(value: Int) = le32(value).reversedArray()
     private fun le32(value: Int) = byteArrayOf(value.toByte(), (value shr 8).toByte(), (value shr 16).toByte(), (value shr 24).toByte())
 
     private fun startsWith(bytes: ByteArray, at: Int, prefix: ByteArray): Boolean =

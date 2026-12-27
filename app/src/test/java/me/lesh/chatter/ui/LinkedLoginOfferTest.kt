@@ -104,4 +104,17 @@ class LinkedLoginOfferTest {
         assertEquals(emptyList<String>(), loggedIn)
         assertEquals(LinkedLogin.Checking("a"), offer.state.value)
     }
+
+    @Test
+    fun aLinkOpenedWhileTheLastLoginIsSavedIsStillAskedAbout() = runTest {
+        val offer = offer()
+        offer.offer("a")
+        owners.getOrPut("a") { CompletableDeferred() }.complete(Result.success("lesh"))
+        runCurrent()
+        offer.accept()
+        offer.offer("b")
+        runCurrent()
+        assertEquals(listOf("a"), loggedIn)
+        assertEquals(LinkedLogin.Checking("b"), offer.state.value)
+    }
 }

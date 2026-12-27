@@ -4,9 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.storage.UnsavedChanges
-import me.lesh.chatter.testing.MemoryStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,10 +13,13 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,8 +48,14 @@ class WhisperInboxTest {
         perPerson: Int = WhisperInboxRepository.PER_PERSON,
         perAccount: Int = WhisperInboxRepository.PER_ACCOUNT,
     ) = WhisperInboxRepository(
-        WhisperFiles(disk.root.resolve("whispers"), UnsavedChanges()), legacy, active, accounts, scope,
-        io = EmptyCoroutineContext, perPerson = perPerson, perAccount = perAccount,
+        WhisperFiles(disk.root.resolve("whispers"), UnsavedChanges()),
+        legacy,
+        active,
+        accounts,
+        scope,
+        io = EmptyCoroutineContext,
+        perPerson = perPerson,
+        perAccount = perAccount,
     )
 
     /** Holds the old list back until [open], like a slow disk at the start. */
@@ -266,5 +272,21 @@ class WhisperInboxTest {
         waitForWrites()
         assertFalse(disk.root.resolve("whispers/a").exists())
         assertEquals(listOf("2"), inbox.whispers.value.map { it.id })
+    }
+
+    /** The app ended after the files were written and before the old list was. */
+    @Test
+    fun anOldListMovedTwiceBringsItsWhispersOnce() = runTest {
+        val old = listOf(
+            whisper("sent-5-500", owner = "b", at = 5).copy(outgoing = true, text = "ok"),
+            whisper("sent-5-500", owner = "b", at = 4).copy(outgoing = true, text = "ok"),
+            whisper("1", owner = "b", at = 3),
+        )
+        fun legacy() = MemoryStore(mutablePreferencesOf(legacyKey to AppJson.encodeToString(old)))
+        inbox(backgroundScope, legacy())
+        runCurrent()
+        val again = inbox(backgroundScope, legacy())
+        runCurrent()
+        assertEquals(listOf("sent-5-500", "sent-5-500-2", "1"), again.whispers.value.map { it.id })
     }
 }

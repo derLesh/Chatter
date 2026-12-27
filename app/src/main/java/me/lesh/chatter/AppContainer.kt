@@ -588,7 +588,15 @@ class AppContainer(
             chat.windows.anyVisible.collect { AppLog.i("App", if (it) "On screen" else "In the background") }
         }
         scope.launch {
-            auth.state.map { it.javaClass.simpleName }.distinctUntilChanged().collect { AppLog.i("Auth", "Account: $it") }
+            // Not the class names, which R8 changes in a release.
+            auth.state.map {
+                when (it) {
+                    AuthState.Loading -> "being read"
+                    AuthState.LoggedOut -> "none"
+                    AuthState.Guest -> "guest"
+                    is AuthState.LoggedIn -> "logged in"
+                }
+            }.distinctUntilChanged().collect { AppLog.i("Auth", "Account: $it") }
         }
         scope.launch {
             var before: Settings? = null

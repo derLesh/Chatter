@@ -1,0 +1,1 @@
+patch: Send PNG and WebP photos the right way up, and see-through images on white instead of black

@@ -417,6 +417,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     // One step up. From the category list, leaving the settings is animated by the parent screen.
     val backTo = when {
         rule != null -> place.copy(rule = null)
+        // Leaves the settings too.
+        subPage != null && subPage == openedFor -> null
         subPage != null && subPage == searchSubPage -> place.copy(page = null, subPage = null)
         subPage != null -> place.copy(subPage = null)
         page != null -> place.copy(page = null)
@@ -582,7 +584,13 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                                         PillContent(resources.getString(R.string.recap_hidden), PillTone.Plain),
                                                         actionLabel = resources.getString(R.string.open),
                                                     )
-                                                    if (result == SnackbarResult.ActionPerformed) page = SettingsPage.Stats
+                                                    // The pill stays up while the user goes on to other pages.
+                                                    if (result == SnackbarResult.ActionPerformed) {
+                                                        rule = null
+                                                        subPage = null
+                                                        searchSubPage = null
+                                                        page = SettingsPage.Stats
+                                                    }
                                                 }
                                             })
                                         }

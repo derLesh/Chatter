@@ -63,9 +63,13 @@ class OwnHolds(
 
     private fun system(channel: String, text: String) = buffers.add(
         ChatItem(
-            id = UUID.randomUUID().toString(), channel = channel, kind = MessageKind.Notice,
-            timestamp = now(), systemText = text, text = text,
-        )
+            id = UUID.randomUUID().toString(),
+            channel = channel,
+            kind = MessageKind.Notice,
+            timestamp = now(),
+            systemText = text,
+            text = text,
+        ),
     )
 
     private companion object {
@@ -73,12 +77,12 @@ class OwnHolds(
         const val MATCH_WINDOW_MS = 60_000L
         const val MAX_REMEMBERED = 32
 
-        /** The text as both sides have it: without the mark that lets a repeat through, or /me's wrapping. */
-        fun plain(text: String) = text.replace(DUPLICATE_MARK, "").removePrefix(ACTION_START).removeSuffix(ACTION_END).trim()
+        /** The text as both sides have it: without what lets a repeat through, see [RepeatedMessages], or /me's wrapping. */
+        fun plain(text: String) = text.removePrefix(ACTION_START).removeSuffix(ACTION_END).removeSuffix(RepeatedMessages.SUFFIX).replace(SPACES, " ").trim()
 
         const val ACTION_START = "\u0001ACTION "
         const val ACTION_END = "\u0001"
 
-        const val DUPLICATE_MARK = "\uDB40\uDC00"
+        val SPACES = Regex(" +")
     }
 }

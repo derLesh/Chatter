@@ -152,6 +152,12 @@ fun ChannelScreen(
         about = found
         settings = form?.let(::ChannelSettingsState)
     }
+    // A set whose switch had to wait for the 7TV login.
+    LaunchedEffect(page) {
+        vm.sevenTv.switchedSets.collect { switch ->
+            if (switch.channel == page && switch.account == account) settings = settings?.saved(ChannelSettingsChange(emoteSet = switch.set))
+        }
+    }
     // Asked again when Battery Saver or data saving changes, which decide what is a preview.
     LaunchedEffect(page, powerSave, saveData) { shared = vm.channelPages.sharedIn(page) }
     val owner = settings != null

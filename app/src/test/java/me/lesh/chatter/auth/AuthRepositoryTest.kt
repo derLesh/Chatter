@@ -40,7 +40,7 @@ class AuthRepositoryTest {
             }
             "/oauth2/token" -> refreshAnswer to """{"access_token":"lesh-renewed","expires_in":14400}"""
             "/helix/users" -> {
-                val users = request.url.queryParameterValues("login").joinToString(",") {
+                val users = request.url.queryParameterValues("id").filterNotNull().map { it.removePrefix("id-") }.joinToString(",") {
                     """{"id":"id-$it","login":"$it","display_name":"$it","profile_image_url":"https://example.org/$it.png"}"""
                 }
                 200 to """{"data":[$users]}"""

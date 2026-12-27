@@ -16,6 +16,8 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.TwitchCommands
+import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.upload.Picture
 import me.lesh.chatter.upload.UploadTarget
@@ -80,6 +82,16 @@ class InputSuggestionsTest {
         input.applySuggestion(input.suggestions.single())
         assertEquals(typed("Hi @Alice ").selection, composer.input.selection)
         assertEquals("Hi @Alice there", composer.input.text)
+    }
+
+    @Test fun anInsertedWordTakesTheOldSuggestionsAway() {
+        val input = suggestions { listOf("Alice") }
+        input.onInputChange(typed("@al"))
+        scope.runCurrent()
+        assertEquals(1, input.suggestions.size)
+        input.insertEmote(Emote("Kappa", "25", "", EmoteProvider.Twitch))
+        scope.runCurrent()
+        assertTrue(input.suggestions.isEmpty())
     }
 
     @Test fun lateNamesCannotReplaceSuggestionsForAnotherChannel() {

@@ -2,9 +2,7 @@ package me.lesh.chatter.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,19 +59,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.awaitCancellation
 import me.lesh.chatter.R
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.ui.settings.openAppSettings
 import me.lesh.chatter.util.QrDecoder
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.awaitCancellation
 
 /**
  * A card with a frame to tap. Tapped, the camera fills the card and the frame shows where the code
@@ -118,10 +116,7 @@ fun QrScanCard(
                 onCameraOn()
                 cameraOn = true
             }
-            access == CameraAccess.Blocked -> context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            access == CameraAccess.Blocked -> openAppSettings(context)
             else -> askForCamera.launch(Manifest.permission.CAMERA)
         }
     }

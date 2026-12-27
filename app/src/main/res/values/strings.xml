@@ -1607,7 +1607,7 @@
     <string name="recap_mentions_to">Who you mention most</string>
     <string name="recap_type_kicker">Your chat type</string>
     <string name="recap_type_night_owl">Night owl</string>
-    <string name="recap_type_night_owl_hint">Most of your messages went out late at night.</string>
+    <string name="recap_type_night_owl_hint">You often sent messages late at night.</string>
     <string name="recap_type_early_bird">Early bird</string>
     <string name="recap_type_early_bird_hint">You often sent messages early in the morning.</string>
     <string name="recap_type_emote_artist">Emote artist</string>
@@ -1677,7 +1677,7 @@
     <string name="inbox_tab_whispers">Whispers</string>
     <string name="inbox_tab_saved">Saved</string>
     <string name="saved_title">Saved</string>
-    <string name="saved_panel_none">Nothing saved yet. Tap a message and choose Save, or add a snippet in Inbox → Saved.</string>
+    <string name="saved_panel_none">Nothing saved yet. Hold a message and choose Save, or add a snippet in Inbox → Saved.</string>
     <string name="saved_panel_edit">Edit</string>
     <string name="saved_snippets">Snippets</string>
     <string name="saved_messages">Saved messages</string>
@@ -1685,7 +1685,7 @@
     <string name="saved_snippets_none">No snippets yet. Tap New to create one, e.g. a greeting.</string>
     <string name="saved_snippet_add">New</string>
     <string name="saved_messages_hint">Saved from chat</string>
-    <string name="saved_messages_none">No saved messages yet. Tap a message in chat and choose Save.</string>
+    <string name="saved_messages_none">No saved messages yet. Hold a message in chat and choose Save.</string>
     <string name="saved_snippet_edit_action">Edit snippet</string>
     <string name="saved_message_options_action">Show options</string>
     <string name="saved_in_channel">in %1$s · %2$s</string>

@@ -1,0 +1,1 @@
+patch: Open Chatter from live and mention notifications that were already there when its icon changed

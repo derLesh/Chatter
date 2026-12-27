@@ -1,7 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.eventsub.HoldStatus
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -9,6 +7,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.eventsub.HoldStatus
+import me.lesh.chatter.settings.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,14 +18,24 @@ class OwnHoldsTest {
     private val scope = TestScope(dispatcher)
     private val buffers = MessageBuffers(scope, dispatcher, MutableStateFlow(Settings()))
     private val clock = 1_000_000L
-    private val holds = OwnHolds(buffers, object : OwnHoldNotices {
-        override fun allowed() = "allowed"
-        override fun denied() = "denied"
-    }, now = { clock })
+    private val holds = OwnHolds(
+        buffers,
+        object : OwnHoldNotices {
+            override fun allowed() = "allowed"
+            override fun denied() = "denied"
+        },
+        now = { clock },
+    )
 
     private fun own(id: String, text: String, deleted: Boolean = true, login: String = "me") = ChatItem(
-        id = id, channel = "forsen", kind = MessageKind.Chat, timestamp = clock - 1_000,
-        login = login, text = text, isOwn = true, deleted = deleted,
+        id = id,
+        channel = "forsen",
+        kind = MessageKind.Chat,
+        timestamp = clock - 1_000,
+        login = login,
+        text = text,
+        isOwn = true,
+        deleted = deleted,
     )
 
     private fun shown(body: (shown: () -> List<ChatItem>) -> Unit) = runTest(dispatcher) {
@@ -81,8 +91,8 @@ class OwnHoldsTest {
 
     @Test
     fun aRepeatMarkDoesNotKeepTheTextsApart() = shown { shown ->
-        buffers.add(own("local-1", "same again \uDB40\uDC00"))
-        holds.onHeld("forsen", "twitch-1", "same again", login = "me")
+        buffers.add(own("local-1", "same again"))
+        holds.onHeld("forsen", "twitch-1", RepeatedMessages.vary("same again"), login = "me")
         holds.onResolved("forsen", "twitch-1", HoldStatus.Approved)
         assertEquals(false, shown().first().deleted)
     }

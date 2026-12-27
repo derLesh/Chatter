@@ -1,0 +1,1 @@
+patch: Clear the suggestions after picking an emote, and turn typed emote names again in the next message

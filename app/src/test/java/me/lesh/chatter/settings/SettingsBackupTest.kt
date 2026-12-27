@@ -219,6 +219,15 @@ class SettingsBackupTest {
         )
     }
 
+    /** 0.12.1 and older. */
+    @Test
+    fun theOneLookOfAllCardsIsKeptForEverySite() {
+        val old = settings("""{"app":"Chatter","version":4,"settings":{"postAvatar":false,"postTextLines":2}}""")
+        assertEquals(PostSite.entries.toSet(), old.postCards.keys)
+        assertEquals(PostCardSettings.default(PostSite.X).copy(avatar = false, textLines = 2), old.postCard(PostSite.X))
+        assertEquals(PostCardSettings.default(PostSite.YouTube).copy(avatar = false, textLines = 2), old.postCard(PostSite.YouTube))
+    }
+
     /** A rule with half of what it says would do something else than was written. */
     @Test
     fun anEntryWithAnUnknownValueIsSkippedWhole() {

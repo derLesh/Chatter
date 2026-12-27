@@ -23,6 +23,8 @@ github_actions:
       - any-glob-to-any-file:
           - .github/workflows/**
           - .github/scripts/**
+          - .github/actions/**
+          - .github/gradle/**
           - .github/dependabot.yml
           - .github/labeler.yml
           - .github/labels.yml

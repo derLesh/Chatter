@@ -2,7 +2,7 @@ package me.lesh.chatter.channels
 
 /**
  * Everything set on the channels as [ChannelRepository] stores it: page order, combined chats,
- * custom names, and which channels are muted or hidden from the title bar.
+ * custom names, and which channels are muted, hidden from the title bar or silent when they go live.
  */
 internal data class ChannelLists(
     val pages: List<String>,
@@ -10,6 +10,8 @@ internal data class ChannelLists(
     val names: Map<String, String>,
     val muted: Set<String>,
     val hiddenUnread: Set<String>,
+    /** See [LiveAlertChoices.off]. */
+    val liveAlertsOff: Set<String>,
 )
 
 /**
@@ -26,6 +28,7 @@ class RemovedPage internal constructor(
     internal val name: String?,
     internal val muted: Boolean,
     internal val hiddenUnread: Boolean,
+    internal val liveAlertOff: Boolean,
     /** Combined chats that remain without the channel, by id, with its position in each. */
     internal val memberships: Map<String, Int>,
     /** Combined chats removed entirely: the requested one, or those the channel left empty. */
@@ -41,7 +44,7 @@ internal fun ChannelLists.remove(page: String): Pair<ChannelLists, RemovedPage>?
             page = page,
             gone = setOf(page),
             before = pages,
-            name = null, muted = false, hiddenUnread = false,
+            name = null, muted = false, hiddenUnread = false, liveAlertOff = false,
             memberships = emptyMap(),
             groups = listOfNotNull(group),
         )
@@ -57,6 +60,7 @@ internal fun ChannelLists.remove(page: String): Pair<ChannelLists, RemovedPage>?
         name = names[page],
         muted = page in muted,
         hiddenUnread = page in hiddenUnread,
+        liveAlertOff = page in liveAlertsOff,
         memberships = kept.associate { it.id to it.channels.indexOf(page) },
         groups = emptied,
     )
@@ -66,6 +70,7 @@ internal fun ChannelLists.remove(page: String): Pair<ChannelLists, RemovedPage>?
         names = names - page,
         muted = muted - page,
         hiddenUnread = hiddenUnread - page,
+        liveAlertsOff = liveAlertsOff - page,
     )
     return lists to removed
 }
@@ -96,5 +101,6 @@ internal fun ChannelLists.putBack(removed: RemovedPage): ChannelLists {
         names = if (login != null && removed.name != null) names + (login to removed.name) else names,
         muted = if (login != null && removed.muted) muted + login else muted,
         hiddenUnread = if (login != null && removed.hiddenUnread) hiddenUnread + login else hiddenUnread,
+        liveAlertsOff = if (login != null && removed.liveAlertOff) liveAlertsOff + login else liveAlertsOff,
     )
 }

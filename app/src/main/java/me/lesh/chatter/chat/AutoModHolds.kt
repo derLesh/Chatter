@@ -36,6 +36,7 @@ class AutoModHolds(
     private val rooms: Rooms,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** [heldAt] is by the phone's clock where that is behind Twitch's, or [expireLost] would come too early for it. */
     private class Undecided(val channel: String, val heldAt: Long)
 
     /** Held messages no one decided yet, by Twitch's id, oldest first. */
@@ -60,7 +61,7 @@ class AutoModHolds(
             emotesTag = emotesTag(event.fragments),
             timestamp = event.heldAt,
         )
-        undecided[event.messageId] = Undecided(channel, event.heldAt)
+        undecided[event.messageId] = Undecided(channel, minOf(event.heldAt, now()))
         buffers.add(item.copy(autoMod = AutoModHold(event.messageId, event.reason, owner)))
     }
 

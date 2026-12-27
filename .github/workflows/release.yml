@@ -585,7 +585,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/whatsnew"
           { grep '^- highlight: ' build-out/notes.md || true; grep -v '^- highlight: ' build-out/notes.md; } |
             sed -e 's/^- highlight: \(.*\) | \(.*\)$/• \1. \2/' -e 's/^- [a-z]*: /• /' | grep -v '^$' | awk '
-            { if (length(out) + length($0) + 1 > 500) exit; out = out $0 "\n"; print }
+            # Reads on without printing: ending early would fail grep, and with it this step.
+            full || length(out) + length($0) + 1 > 500 { full = 1; next }
+            { out = out $0 "\n"; print }
           ' > "$RUNNER_TEMP/whatsnew/whatsnew-en-US"
           cp "$RUNNER_TEMP/whatsnew/whatsnew-en-US" "$RUNNER_TEMP/whatsnew/whatsnew-de-DE"
 

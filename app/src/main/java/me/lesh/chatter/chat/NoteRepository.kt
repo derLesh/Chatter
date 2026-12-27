@@ -4,13 +4,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.util.takeWhole
 
 /**
  * Private notes the user keeps on other chatters, by login and not per channel. They never leave
@@ -25,7 +26,7 @@ class NoteRepository(private val store: DataStore<Preferences>, scope: Coroutine
     /** Sets a note; blank removes it. False when there is no room for another. */
     suspend fun set(login: String, note: String): Boolean {
         val key = login.lowercase()
-        val written = note.trim().take(MAX_LENGTH)
+        val written = note.trim().takeWhole(MAX_LENGTH)
         var room = true
         store.edit { p ->
             // Never writes over notes it cannot read; see decodeStored.

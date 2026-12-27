@@ -1,0 +1,1 @@
+patch: Say that blocking failed when Twitch can't be reached instead of that the user doesn't exist

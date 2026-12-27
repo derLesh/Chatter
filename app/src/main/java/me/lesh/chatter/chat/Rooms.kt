@@ -71,7 +71,7 @@ class Rooms {
     /** Whether the user may bypass slow mode and similar here. */
     fun isPrivileged(channel: String): Boolean =
         userState(channel)["badges"].orEmpty().split(',').any {
-            it.startsWith("moderator/") || it.startsWith("broadcaster/") || it.startsWith("vip/")
+            it.startsWith("moderator/") || it.startsWith("lead_moderator/") || it.startsWith("broadcaster/") || it.startsWith("vip/")
         }
 
     fun onRoomState(channel: String, tags: Map<String, String>): Boolean {

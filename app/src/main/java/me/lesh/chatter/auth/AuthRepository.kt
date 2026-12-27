@@ -507,9 +507,10 @@ class AuthRepository(
      * one, and stores them. Only the active account's token may ask for its follows.
      */
     suspend fun refreshProfiles() {
-        val logins = _accounts.value.map { it.login }
-        if (logins.isEmpty()) return
-        val byId = runCatchingCancellable { helix.users(logins) }.getOrNull()?.associateBy { it.id } ?: return
+        // By id, which stays when an account is renamed on Twitch.
+        val ids = _accounts.value.map { it.userId }
+        if (ids.isEmpty()) return
+        val byId = runCatchingCancellable { helix.usersById(ids) }.getOrNull()?.associateBy { it.id } ?: return
         val activeUserId = account?.userId
         val following = activeUserId?.let { id -> runCatchingCancellable { helix.followedCount(id) }.getOrNull() }
         profilesRefreshedAt = System.currentTimeMillis()
@@ -517,6 +518,7 @@ class AuthRepository(
             val updated = _accounts.value.map { acc ->
                 val profiled = byId[acc.userId]?.let {
                     acc.copy(
+                        login = it.login,
                         displayName = it.displayName,
                         avatarUrl = it.profileImageUrl,
                         createdAt = it.createdAt,

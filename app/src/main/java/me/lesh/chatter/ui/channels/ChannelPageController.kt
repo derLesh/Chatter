@@ -6,6 +6,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelAbout
@@ -42,6 +43,10 @@ internal class ChannelPageController(
     private val cache = ChannelPageCache(scope, activeAccountId, channelAbout::load, { page ->
         if (channelSettings.mayChange(page)) channelSettings.load(page) else null
     })
+
+    init {
+        scope.launch { sevenTv.switchedSets.collect { cache.invalidate(it.channel) } }
+    }
 
     fun prepare(page: String) = cache.prepare(page)
 

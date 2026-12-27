@@ -72,8 +72,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +105,8 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
@@ -161,15 +165,18 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
     var confirmFullReport by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    val sharing = rememberLogSharing(app, device, snackbar)
     val levels = levelNames.mapNotNull { name -> AppLog.Level.entries.firstOrNull { it.name == name } }.toSet()
     // Oldest first, as a report and a file read.
     val dayLog = { entries?.asReversed() }
+    val sharing = rememberLogSharing(app, device, snackbar, dayLog)
 
     if (searching) {
         NavigationBackHandler(
             state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-            onBackCompleted = { searching = false },
+            onBackCompleted = {
+                searching = false
+                query = ""
+            },
         )
     }
     val filter = LogFilter(query, levels, tags, withNames)
@@ -273,7 +280,7 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
                                     enabled = entries != null,
                                     onClick = {
                                         menuOpen = false
-                                        dayLog()?.let { sharing.save(it, withNames, fileName(day, withNames)) }
+                                        sharing.save(withNames, fileName(day, withNames))
                                     },
                                 )
                                 DropdownMenuItem(
@@ -493,15 +500,21 @@ private fun rememberDevice(account: AuthState, channels: Int): List<Pair<String,
     return remember(account, channels, minutes) { DeviceReport.lines(context, accountKind(account), channels) }
 }
 
-/** Report, copy and save the lines given, oldest first, with the private or the full log. */
+/** Report and copy the lines given, oldest first, or save the shown day, with the private or the full log. */
 private class LogSharing(
     val report: (entries: List<AppLog.Entry>, full: Boolean, fileName: String) -> Unit,
     val copy: (entries: List<AppLog.Entry>, full: Boolean) -> Unit,
-    val save: (entries: List<AppLog.Entry>, full: Boolean, fileName: String) -> Unit,
+    val save: (full: Boolean, fileName: String) -> Unit,
 )
 
 @Composable
-private fun rememberLogSharing(app: DeviceInfo, device: List<Pair<String, String>>, snackbar: SnackbarHostState): LogSharing {
+private fun rememberLogSharing(
+    app: DeviceInfo,
+    device: List<Pair<String, String>>,
+    snackbar: SnackbarHostState,
+    /** The shown day, oldest line first; null until it is read. */
+    dayLog: () -> List<AppLog.Entry>?,
+): LogSharing {
     val context = LocalContext.current
     val resources = LocalResources.current
     val clipboard = LocalClipboard.current
@@ -512,15 +525,18 @@ private fun rememberLogSharing(app: DeviceInfo, device: List<Pair<String, String
         runCatchingCancellable { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, log.text))) }
             .onFailure { AppLog.w("Log", "The log could not be copied", it) }
             .isSuccess
-    // What the file picker was opened for; it hands back only where to write.
-    var saving by remember { mutableStateOf<(() -> String)?>(null) }
+    val shownLog by rememberUpdatedState(dayLog)
+    // Whether the file picker was opened for the full log; it hands back only where to write. Android
+    // may rebuild the screen behind it, and the lines are read again then.
+    var savingFull by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        val log = saving ?: return@rememberLauncherForActivityResult
-        saving = null
-        if (uri == null) return@rememberLauncherForActivityResult
+        val full = savingFull
+        savingFull = null
+        if (uri == null || full == null) return@rememberLauncherForActivityResult
         scope.launch {
+            val entries = snapshotFlow { shownLog() }.filterNotNull().first()
             val saved = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.replaceContent(uri, log().toByteArray()) }.isSuccess
+                runCatching { context.contentResolver.replaceContent(uri, LogReport.text(device, entries, full).toByteArray()) }.isSuccess
             }
             if (saved) snackbar.showPill(resources.getString(R.string.debug_log_saved), PillTone.Success)
             else snackbar.showPill(resources.getString(R.string.debug_log_save_failed), PillTone.Error)
@@ -553,8 +569,8 @@ private fun rememberLogSharing(app: DeviceInfo, device: List<Pair<String, String
                 else if (!log.whole) snackbar.showPill(resources.getString(R.string.debug_log_copied_newest), PillTone.Info)
             }
         },
-        save = { entries, full, fileName ->
-            saving = { LogReport.text(device, entries, full) }
+        save = { full, fileName ->
+            savingFull = full
             save.launch(fileName)
         },
     )

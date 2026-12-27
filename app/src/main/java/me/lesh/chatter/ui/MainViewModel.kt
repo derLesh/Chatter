@@ -199,6 +199,7 @@ class MainViewModel(
         selectSendChannel(channel)
         val (text, cursor) = Autocomplete.insert(input.text, input.selection.start, "@$name")
         composer.input = TextFieldValue(text, TextRange(cursor))
+        autocomplete.refresh()
     }
 
     /** Open unban requests where the user moderates, per channel, oldest first. */

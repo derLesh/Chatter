@@ -23,6 +23,7 @@ import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.ImageLinks
 import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
+import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.RuleRepository
 import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SavedMessages
@@ -113,6 +114,15 @@ data class SettingsBackup(
             if ("deletedMessages" !in settings && settings.flag("showDeleted") == false) {
                 upgraded["deletedMessages"] = JsonPrimitive(DeletedMessages.Hidden.name)
             }
+            // Up to 0.12.1 the cards of all sites had one look.
+            val card = SHARED_CARD_PARTS.mapNotNull { (old, part) -> settings[old]?.let { part to it } }.toMap()
+            if ("postCards" !in settings && card.isNotEmpty()) {
+                upgraded["postCards"] = JsonObject(
+                    PostSite.entries.associate { site ->
+                        site.name to JsonObject(card + ("compact" to JsonPrimitive(PostCardSettings.default(site).compact)))
+                    },
+                )
+            }
             return JsonObject(upgraded)
         }
 
@@ -121,6 +131,15 @@ data class SettingsBackup(
         private fun names(list: List<String>) = JsonArray(list.map(::JsonPrimitive))
 
         private const val FIRST_MESSAGE = "FirstMessage"
+
+        private val SHARED_CARD_PARTS = mapOf(
+            "postAvatar" to "avatar",
+            "postDate" to "date",
+            "postMedia" to "media",
+            "postCounts" to "counts",
+            "postTextLines" to "textLines",
+            "postPictureSize" to "pictureSize",
+        )
 
         /**
          * What versions up to 3 could name in their lists of what is on; what is missing there was
