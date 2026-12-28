@@ -1,0 +1,1 @@
+patch: Scroll long messages in the user card instead of pushing its buttons off the screen

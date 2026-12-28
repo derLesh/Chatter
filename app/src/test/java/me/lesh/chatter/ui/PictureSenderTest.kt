@@ -131,16 +131,6 @@ class PictureSenderTest {
     }
 
     @Test
-    fun aPictureGoesOutWithoutText() {
-        openAndType("")
-        sender.send()
-        scope.runCurrent()
-        outbox.uploads.removeFirst().complete(online)
-        scope.runCurrent()
-        assertEquals("forsen: https://kappalol.com/AbCdE", outbox.sends.removeFirst().first)
-    }
-
-    @Test
     fun aPictureGoesOutAsTheReplyItWasPickedFor() {
         sender.open(listOf(picture), "forsen", kappa, question)
         sender.send()

@@ -56,7 +56,11 @@ internal class InboxNavigation {
         accountKnown = true
     }
 
-    fun openSaved() {
-        requestedTab.value = INBOX_TAB_SAVED
+    /** Opens [tab] itself, also when a conversation covers the tabs. */
+    fun openTab(tab: Int) {
+        closeWhisper()
+        requestedTab.value = tab
     }
+
+    fun openSaved() = openTab(INBOX_TAB_SAVED)
 }

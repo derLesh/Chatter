@@ -33,6 +33,7 @@ import me.lesh.chatter.ui.theme.readableNameColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * A message as styled text, built once per message and style: timestamp, badges, name and body,
@@ -89,7 +90,10 @@ private val timeFormats = object : ThreadLocal<MutableMap<String, SimpleDateForm
 }
 
 private fun formatTime(pattern: String, at: Long): String =
-    timeFormats.get()!!.getOrPut(pattern) { SimpleDateFormat(pattern, Locale.getDefault()) }.format(Date(at))
+    timeFormats.get()!!.getOrPut(pattern) { SimpleDateFormat(pattern, Locale.getDefault()) }
+        // The phone may have travelled since.
+        .apply { timeZone = TimeZone.getDefault() }
+        .format(Date(at))
 
 /** Placeholder id of the channel picture; see [appendChannel]. */
 internal const val CHANNEL_ID = "c"

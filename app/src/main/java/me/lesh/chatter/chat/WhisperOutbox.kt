@@ -63,8 +63,8 @@ class WhisperOutbox(
     /** Drops a refused whisper; one still being sent stays. */
     fun delete(id: String) = _whispers.update { list -> list.filterNot { it.id == id && !it.sending } }
 
-    /** Drops the refused whispers of [accounts]; those being sent fail on their own. */
-    fun forget(accounts: Collection<String>) = _whispers.update { list -> list.filterNot { it.owner in accounts && !it.sending } }
+    /** Drops the whispers of [accounts], those being sent too: refused, they would be back with the account. */
+    fun forget(accounts: Collection<String>) = _whispers.update { list -> list.filterNot { it.owner in accounts } }
 
     private fun deliver(whisper: OutgoingWhisper) {
         scope.launch {

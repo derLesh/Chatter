@@ -389,8 +389,9 @@ class MainViewModel(
         channels = channels,
         sendChannel = { composer.sendChannel },
         replyTo = { composer.replyTo },
-        removeInfo = { settings.value.removePictureInfo },
-        shrink = { settings.value.shrinkPictures },
+        // A share can start the app, before the settings are read.
+        removeInfo = { c.settings.stored().removePictureInfo },
+        shrink = { c.settings.stored().shrinkPictures },
         defaultUploader = { uploaderOrDefault(null) },
         tell = { _messages.send(it) },
     )
@@ -487,7 +488,7 @@ class MainViewModel(
         scope = viewModelScope,
         channels = c.channels,
         account = { c.auth.account },
-        notifiedLive = c.liveAlerts::wasNotified,
+        mayHaveNotifiedLive = c.liveAlerts::mayHaveNotified,
         open = { requestedChannel.value = it },
         endSearch = chatSearch::endFor,
         offerUndo = ::offerUndo,

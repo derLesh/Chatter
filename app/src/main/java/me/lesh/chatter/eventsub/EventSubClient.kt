@@ -91,7 +91,8 @@ class EventSubClient(
 
     private val requests = Semaphore(PARALLEL_REQUESTS)
 
-    private val _events = MutableSharedFlow<EventSubDelivery>(extraBufferCapacity = 64)
+    // What does not fit is lost. The chat may be busy for seconds while a raid keeps AutoMod busy too.
+    private val _events = MutableSharedFlow<EventSubDelivery>(extraBufferCapacity = 1024)
     val events: SharedFlow<EventSubDelivery> = _events
 
     /**
@@ -266,13 +267,14 @@ class EventSubClient(
      * to try again what failed, null if nothing did.
      */
     private suspend fun sync(): Long? {
-        val (session, api, toAdd, toDrop) = synchronized(lock) {
+        val (session, api, token, toAdd, toDrop) = synchronized(lock) {
             val session = sessionId ?: return null
             val api = api ?: return null
             val wantedSet = wanted.toHashSet()
             SyncWork(
                 session,
                 api,
+                token,
                 wanted.filter { it !in active && it !in refused },
                 active.filterKeys { it !in wantedSet },
             )
@@ -312,6 +314,8 @@ class EventSubClient(
                                     // The session works, so the next lost one starts over with short waits.
                                     attempt = 0
                                 }
+                                // A new login may be allowed it, and has asked for another round already.
+                                outcome == Refused && token != this@EventSubClient.token -> Unit
                                 outcome == Refused -> { refused += subscription; refusedNow++ }
                                 else -> failed++
                             }
@@ -321,7 +325,10 @@ class EventSubClient(
             }
         }
         AppLog.d(TAG, "Subscribed to $added, refused $refusedNow, failed $failed, dropped ${toDrop.size}")
-        if (failed == 0) return null
+        if (failed == 0) {
+            synchronized(lock) { retryMs = FIRST_RETRY_MS }
+            return null
+        }
         val wait = synchronized(lock) { retryMs.also { retryMs = (it * 2).coerceAtMost(MAX_RETRY_MS) } }
         AppLog.i(TAG, "Trying the failed ones again in ${wait / 1000} s")
         return wait
@@ -330,6 +337,7 @@ class EventSubClient(
     private data class SyncWork(
         val session: String,
         val api: EventSubApi,
+        val token: String?,
         val toAdd: List<EventSubSubscription>,
         val toDrop: Map<EventSubSubscription, String>,
     )

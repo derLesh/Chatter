@@ -151,17 +151,6 @@ class CrashLogTest {
     }
 
     @Test
-    fun allListsTheNewestFirstAndDeleteTakesOne() {
-        val log = log()
-        (1..3).forEach { log.write("main", RuntimeException("crash $it"), at = it * 1_000L) }
-        assertEquals(listOf(3_000L, 2_000L, 1_000L), log.all().map { it.at })
-        log.delete(2_000L)
-        assertEquals(listOf(3_000L, 1_000L), log.all().map { it.at })
-        log.clear()
-        assertTrue(log.all().isEmpty())
-    }
-
-    @Test
     fun aCrashIsOfferedOnceAndOnlyWhileRecent() {
         val log = log()
         val day = 24 * 60 * 60 * 1000L

@@ -151,8 +151,9 @@ private fun SendPicture(vm: MainViewModel) {
     LaunchedEffect(channels, sender.channel) {
         if (sender.channel !in channels) channels.firstOrNull()?.let(sender::selectChannel)
     }
-    // A key changed under Settings, or the site was removed there meanwhile.
-    LaunchedEffect(targets) {
+    // A key changed under Settings, or the site was removed there meanwhile. Again for a picture
+    // added to ones already online, which keep their site.
+    LaunchedEffect(targets, sender.allOnline) {
         // Null while the site of a restored picture is looked up, which finds the current one itself.
         val chosen = sender.uploader ?: return@LaunchedEffect
         val now = vm.uploaderOrDefault(chosen.id)

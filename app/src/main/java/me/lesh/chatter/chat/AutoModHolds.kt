@@ -124,13 +124,10 @@ class AutoModHolds(
         }
     }
 
-    /** A mod no more: the held messages there are not the user's to decide, and their lines go. */
+    /** A mod no more: the held messages there are not the user's to decide or read, and their lines go. */
     fun keepOnly(channels: Set<String>) {
-        val gone = undecided.entries.filter { it.value.channel !in channels }
-        gone.forEach { (messageId, hold) ->
-            undecided.remove(messageId)
-            buffers.remove(hold.channel, lineId(messageId))
-        }
+        undecided.values.removeAll { it.channel !in channels }
+        buffers.changeAll { if (it.autoMod != null && it.channel !in channels) null else it }
     }
 
     fun forget(channel: String) {

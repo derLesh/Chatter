@@ -1,0 +1,1 @@
+patch: Count messages right after the start too, and those around midnight for the right day and year

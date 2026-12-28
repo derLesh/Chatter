@@ -1,0 +1,1 @@
+patch: Open the inbox itself from its shortcut when a conversation was still open

@@ -36,6 +36,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.BadgeProvider
+import me.lesh.chatter.badges.HiddenBadge
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
 import me.lesh.chatter.emotes.label
@@ -271,18 +272,20 @@ private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, 
     // Read once, and sorted only by what was hidden on opening: a switch must not move its row.
     val known = remember { vm.knownBadgeKinds() }
     val hiddenOnOpen = remember { hiddenKinds }
+    // One shown again keeps its row, also when Chatter has not loaded that badge since the start.
+    val everHidden = remember { LinkedHashMap<String, HiddenBadge>() }.apply { hidden.forEach { putIfAbsent(it.kind, it) } }
     var query by rememberSaveable { mutableStateOf("") }
     val rows = (
-        hidden.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) } +
+        everHidden.values.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) } +
             known.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) }
         )
-        .filter { it.provider == provider && (searchable || it.kind in hiddenOnOpen) }
+        .filter { it.provider == provider && (searchable || it.kind in everHidden) }
         .distinctBy { it.kind }
     if (!searchable && rows.isEmpty()) return
     val search = query.trim()
     val matches = rows.map { it to badgeKindName(it.provider, it.set, it.title) }
         .filter { (row, name) ->
-            if (search.isEmpty()) row.kind in hiddenOnOpen || isWellKnownBadge(row.provider, row.set)
+            if (search.isEmpty()) row.kind in everHidden || isWellKnownBadge(row.provider, row.set)
             else name.contains(search, ignoreCase = true) || row.title.contains(search, ignoreCase = true)
         }
         .sortedWith(compareBy({ it.first.kind !in hiddenOnOpen }, { it.second.lowercase() }))

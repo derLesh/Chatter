@@ -13,6 +13,8 @@ import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** Years of counts must survive a start that cannot read them. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -66,6 +68,39 @@ class StoredStatsTest {
         runCurrent()
 
         assertEquals(42L, AppJson.decodeFromString<Stats>(stored(store)!!).sent)
+    }
+
+    @Test
+    fun whatIsCountedBeforeTheStoredStatsAreReadIsAdded() = runTest {
+        val store = MemoryStore(preferencesOf(key to AppJson.encodeToString(Stats(sent = 41, received = 5, since = 1))))
+        val stats = StatsRepository(store, backgroundScope)
+        stats.start(MutableStateFlow(true))
+        stats.countSent("forsen", emptyList(), emptyList())
+        stats.countReceived("forsen")
+        stats.live().first()
+        stats.countMention(null)
+        runCurrent()
+        stats.saveNow()
+        runCurrent()
+
+        val saved = AppJson.decodeFromString<Stats>(stored(store)!!)
+        assertEquals(Triple(42L, 6L, 1L), Triple(saved.sent, saved.received, saved.mentions))
+    }
+
+    @Test
+    fun aMessageCountsForTheDayItCameOn() = runTest {
+        fun at(text: String) = LocalDateTime.parse(text).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        var now = at("2026-12-31T23:59")
+        val stats = StatsRepository(MemoryStore(preferencesOf(key to AppJson.encodeToString(Stats(since = 1)))), backgroundScope) { now }
+        stats.start(MutableStateFlow(false))
+        runCurrent()
+        repeat(2) { stats.countReceived("forsen") }
+        now = at("2027-01-01T00:01")
+        stats.countReceived("forsen")
+
+        val counted = stats.live().first()
+        assertEquals(listOf(2L, 1L), listOf(2026, 2027).map { counted.year(it).received })
+        assertEquals(mapOf("2026-12-31" to mapOf("forsen" to 2L), "2027-01-01" to mapOf("forsen" to 1L)), counted.backgroundReceived)
     }
 
     @Test

@@ -50,7 +50,7 @@ fun ReportSheet(
 
     FormSheet(
         title = stringResource(R.string.report_title, displayName),
-        text = stringResource(R.string.report_body, displayName),
+        text = stringResource(if (message.isBlank()) R.string.report_body_no_message else R.string.report_body, displayName),
         confirmLabel = stringResource(R.string.report_open_twitch),
         onConfirm = {
             if (alsoBlock && !alreadyBlocked) onBlock()

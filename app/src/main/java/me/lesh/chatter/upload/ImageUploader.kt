@@ -12,6 +12,7 @@ import android.webkit.MimeTypeMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.debug.LogNote
 import me.lesh.chatter.net.fetch
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -50,6 +51,7 @@ internal interface PictureFiles {
     fun photoTarget(): File
     suspend fun copyPhoto(photo: File, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture
     fun discardPhoto(photo: File)
+    fun discard(picture: Picture)
 }
 
 /**
@@ -198,7 +200,7 @@ class ImageUploader(
     }
 
     /** Forgets [picture] once it is sent, removed or the screen is closed. */
-    fun discard(picture: Picture) {
+    override fun discard(picture: Picture) {
         inUse -= picture.file
         picture.file.delete()
     }
@@ -233,7 +235,10 @@ class ImageUploader(
         // A site of the user's own is named only in the full log; it may say whose it is.
         val site = if (target.isCustom) AppLog.hidden(target.name, "own site") else target.name
         AppLog.i(TAG, "Uploading a picture of ${length / 1024} KB to $site")
-        val request = Request.Builder().url(host.url).post(body).apply { host.headers.forEach { (name, value) -> header(name, value) } }
+        val request = Request.Builder().url(host.url).post(body).apply {
+            host.headers.forEach { (name, value) -> header(name, value) }
+            if (target.isCustom) tag(LogNote::class.java, LogNote("a picture", ownSite = true))
+        }
         val answer = http.fetch(request.build())
         val link = UploadAnswer.link(answer, host.linkKey) ?: throw NoLinkException()
         AppLog.i(TAG, "Uploaded to $site")

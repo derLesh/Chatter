@@ -42,7 +42,7 @@ internal class PictureEditing(
     val isSaving: Boolean get() = saving != null && saving == session
 
     /** Whether the editor shows a change that is not in the picture on the send screen yet. */
-    val isUnsaved: Boolean get() = session?.editor?.isChanged == true
+    val isUnsaved: Boolean get() = session?.editor?.let { it.isChanged || it.isTyping } == true
 
     private var opening: Job? = null
 

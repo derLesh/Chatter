@@ -18,14 +18,17 @@ class UnsavedChanges {
     /** A change the user should hear about was not saved. */
     val failures: SharedFlow<Unit> = _failures
 
-    /** Logged once per outage: some files are tried again every 30 seconds. */
-    internal fun failed(file: String, error: IOException, tellUser: Boolean, retry: suspend () -> Unit) {
-        if (waiting.put(file, retry) == null) AppLog.e(TAG, "Could not save $file, kept in memory for now", error)
+    /**
+     * Logged once per outage: some files are tried again every 30 seconds. [logName] stands in for
+     * a [file] whose name says who the user is.
+     */
+    internal fun failed(file: String, error: IOException, tellUser: Boolean, logName: String = file, retry: suspend () -> Unit) {
+        if (waiting.put(file, retry) == null) AppLog.e(TAG, "Could not save $logName, kept in memory for now", error)
         if (tellUser) _failures.tryEmit(Unit)
     }
 
-    internal fun saved(file: String) {
-        if (waiting.remove(file) != null) AppLog.i(TAG, "Saved $file again")
+    internal fun saved(file: String, logName: String = file) {
+        if (waiting.remove(file) != null) AppLog.i(TAG, "Saved $logName again")
     }
 
     /** Tries to write everything that waits; what fails again keeps waiting, without telling the user. */

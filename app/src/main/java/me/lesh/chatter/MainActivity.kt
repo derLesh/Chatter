@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
             intent.dataString?.let(DevLink::parse)?.let { vm.requestedDevLink.value = it }
         }
         // Any app can start this activity and must not add channels (a live notification only adds
-        // the channel it was posted for), so only profiling builds listen.
+        // a channel it can be posted for), so only profiling builds listen.
         if (BuildConfig.PROFILING) applyProfilingExtras(intent)
     }
 
@@ -145,8 +145,10 @@ class MainActivity : ComponentActivity() {
             channel != null -> vm.requestedChannel.value = channel
         }
         intent.getStringExtra(EXTRA_LIVE_CHANNEL)?.let(vm.channelActions::openLive)
-        intent.getIntExtra(EXTRA_INBOX_TAB, -1).takeIf { it >= 0 }?.let { vm.inbox.requestedTab.value = it }
-        intent.getStringExtra(EXTRA_WHISPER_LOGIN)?.let { vm.inbox.openWhisper(it, userId = null, displayName = null) }
+        val whisperLogin = intent.getStringExtra(EXTRA_WHISPER_LOGIN)
+        val tab = intent.getIntExtra(EXTRA_INBOX_TAB, -1)
+        if (whisperLogin != null) vm.inbox.openWhisper(whisperLogin, userId = null, displayName = null)
+        else if (tab >= 0) vm.inbox.openTab(tab)
     }
 
     /** How the benchmarks set the app up from outside. */

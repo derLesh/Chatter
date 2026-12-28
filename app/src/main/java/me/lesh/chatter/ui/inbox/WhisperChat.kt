@@ -131,6 +131,7 @@ internal fun WhisperChat(
     // A whisper deleted meanwhile drops out, and the selection ends with the last one.
     val selectedSet = remember(selectedIds) { selectedIds.toHashSet() }
     val selected = remember(messages, selectedSet) { if (selectedSet.isEmpty()) emptyList() else messages.filter { it.id in selectedSet } }
+    val selectedShown = remember(selected) { selected.mapTo(HashSet()) { it.id } }
     val clearSelection = { selectedIds = emptyList() }
     if (selected.isNotEmpty()) {
         NavigationBackHandler(
@@ -210,7 +211,7 @@ internal fun WhisperChat(
                 messages, unsent, drawn, style, imageLoader, jumpTo, onJumped,
                 onRetry = onRetry,
                 onDeleteUnsent = onDeleteUnsent,
-                selectedIds = selectedSet,
+                selectedIds = selectedShown,
                 onSelect = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
                 modifier = Modifier.padding(padding),
             )

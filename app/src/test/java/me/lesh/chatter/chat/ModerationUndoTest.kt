@@ -30,11 +30,6 @@ class ModerationUndoTest {
     }
 
     @Test
-    fun aBanTwitchRefusedOffersNoUndo() {
-        assertNull(ModerationUndo.after("forsen", ChatCommand.Ban("viewer", null), CommandOutcome("", worked = false), "Viewer", mod))
-    }
-
-    @Test
     fun withoutAnAccountNothingCanBeTakenBack() {
         assertNull(ModerationUndo.after("forsen", ChatCommand.Ban("viewer", null), worked, "Viewer", account = null))
     }

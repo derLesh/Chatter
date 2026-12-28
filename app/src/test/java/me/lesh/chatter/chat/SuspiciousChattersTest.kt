@@ -90,4 +90,12 @@ class SuspiciousChattersTest {
         chatters.keepOnly(emptySet())
         assertEquals(emptyMap<String, Map<String, Suspicion>>(), chatters.flagged.value)
     }
+
+    @Test
+    fun aModNoMoreSeesNeitherWithheldMessagesNorMarks() = chat { shown ->
+        chatters.onMessage("forsen", event("a", Suspicion(LowTrust.Restricted)))
+        buffers.add(message("b").copy(suspicion = monitored))
+        chatters.keepOnly(emptySet())
+        assertEquals(listOf("b" to null), shown().map { it.id to it.suspicion })
+    }
 }

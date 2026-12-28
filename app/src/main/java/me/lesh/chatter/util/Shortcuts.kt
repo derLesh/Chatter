@@ -46,7 +46,7 @@ const val EXTRA_MESSAGE = "message"
 
 /**
  * A channel from a live notification. Unlike [EXTRA_CHANNEL] it may add the channel to the list,
- * but only one Chatter notified about; see LiveAlerts.
+ * but only one Chatter may have notified about; see LiveAlerts.
  */
 const val EXTRA_LIVE_CHANNEL = "live_channel"
 

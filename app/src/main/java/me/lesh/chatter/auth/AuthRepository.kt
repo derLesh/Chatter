@@ -2,6 +2,7 @@ package me.lesh.chatter.auth
 
 import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -111,7 +112,7 @@ class AuthRepository(
 
     /**
      * Accounts the keystore would not decrypt at start. They are written back unchanged by
-     * [persist] and tried again on the next start.
+     * [persist] and tried again on the next start, unless the user logs in to them before.
      */
     private var unreadable: List<StoredAccount> = emptyList()
 
@@ -394,14 +395,14 @@ class AuthRepository(
             _ended.value = _ended.value.filter { it.userId != userId }
             _removed.value += userId
             AppLog.i(TAG, "Removed ${if (gone == null) "an ended login" else AppLog.user(gone.login)}, ${_accounts.value.size} account(s) left")
-            persist()
+            persist(revoke = listOfNotNull(gone?.token, gone?.refreshToken))
             publish()
             gone
-        } ?: return
+        }
+        if (gone == null) return
         // Twitch's WebView session would log the next person straight back in. It cannot be told
         // which account it belongs to, so it is cleared whenever an account goes.
         clearWebSession()
-        queueRevoke(listOfNotNull(gone.token, gone.refreshToken))
         revokePending()
     }
 
@@ -464,12 +465,15 @@ class AuthRepository(
      * Queues [tokens] for revoking, encrypted. Stored before the first attempt, so an offline
      * logout or a killed process still revokes them on the next start.
      */
-    private suspend fun queueRevoke(tokens: List<String>) {
-        if (tokens.isEmpty()) return
-        val encrypted = withContext(Dispatchers.IO) { tokens.map(encrypt) }
-        store.edit { p ->
-            p[REVOKE_KEY] = AccountStore.encodeQueue(AccountStore.decodeQueue(p[REVOKE_KEY]) + encrypted)
-        }
+    private suspend fun queueRevoke(tokens: List<String>) =
+        queueEncryptedRevoke(withContext(Dispatchers.IO) { tokens.map(encrypt) })
+
+    private suspend fun queueEncryptedRevoke(encrypted: List<String>) {
+        if (encrypted.isNotEmpty()) store.edit { it.queueRevoke(encrypted) }
+    }
+
+    private fun MutablePreferences.queueRevoke(encrypted: List<String>) {
+        this[REVOKE_KEY] = AccountStore.encodeQueue(AccountStore.decodeQueue(this[REVOKE_KEY]) + encrypted)
     }
 
     /** Revokes what Twitch can be reached for and keeps the rest queued. */
@@ -480,7 +484,8 @@ class AuthRepository(
         // answer for stays queued.
         val left = queued.filter { encrypted ->
             when (val t = withContext(Dispatchers.IO) { decrypt(encrypted) }) {
-                is Decrypted.Plain -> !revoke(t.text)
+                // The same token can be pasted again while its old entry could not be read.
+                is Decrypted.Plain -> _accounts.value.none { it.token == t.text } && !revoke(t.text)
                 Decrypted.Lost -> false
                 Decrypted.Unavailable -> true
             }
@@ -633,9 +638,11 @@ class AuthRepository(
 
     /**
      * Adds [account] and makes it the active one. Logged into again, an account that is already
-     * here has its old tokens revoked.
+     * here has its old tokens revoked, also those the keystore would not decrypt: kept, they would
+     * bring the account back after a logout.
      */
     private suspend fun saveAccount(account: Account) {
+        var unread = emptyList<StoredAccount>()
         val replaced = writeLock.withLock {
             // Replaced in place: the list order is the switcher's order.
             val at = _accounts.value.indexOfFirst { it.userId == account.userId }
@@ -643,6 +650,8 @@ class AuthRepository(
             _accounts.value =
                 if (at < 0) _accounts.value + account
                 else _accounts.value.toMutableList().also { it[at] = account }
+            unread = unreadable.filter { it.userId == account.userId }
+            unreadable -= unread
             activeId = account.userId
             guest = false
             _ended.value = _ended.value.filter { it.userId != account.userId }
@@ -651,18 +660,22 @@ class AuthRepository(
             publish()
             before
         }
-        if (replaced != null && replaced.token != account.token) {
-            queueRevoke(listOfNotNull(replaced.token, replaced.refreshToken))
-            revokePending()
-        }
+        val replacedTokens = replaced?.takeIf { it.token != account.token }?.let { listOfNotNull(it.token, it.refreshToken) }.orEmpty()
+        val unreadTokens = unread.flatMap { listOfNotNull(it.token, it.refreshToken) }
+        if (replacedTokens.isEmpty() && unreadTokens.isEmpty()) return
+        queueRevoke(replacedTokens)
+        queueEncryptedRevoke(unreadTokens)
+        revokePending()
     }
 
-    /** Writes the accounts and the guest flag; call while holding [writeLock]. */
-    private suspend fun persist() {
-        // An account logged in again replaces its unreadable entry.
+    /**
+     * Writes the accounts and the guest flag; call while holding [writeLock]. The [revoke] tokens of
+     * an account that goes are queued in the same write, or a process ending in between keeps them valid.
+     */
+    private suspend fun persist(revoke: List<String> = emptyList()) {
         // The Keystore answers over IPC, and the callers include the UI.
-        val list = withContext(Dispatchers.IO) { _accounts.value.map { it.stored() } } +
-            unreadable.filter { u -> _accounts.value.none { it.userId == u.userId } }
+        val list = withContext(Dispatchers.IO) { _accounts.value.map { it.stored() } } + unreadable
+        val encryptedRevoke = withContext(Dispatchers.IO) { revoke.map(encrypt) }
         val active = activeId
         store.edit { prefs ->
             // Not prefs.clear(): the revoke queue lives in the same store.
@@ -673,6 +686,7 @@ class AuthRepository(
             if (guest) prefs[GUEST_KEY] = true else prefs.remove(GUEST_KEY)
             // Keys of the old single-account format.
             LEGACY_KEYS.forEach { prefs.remove(it) }
+            if (encryptedRevoke.isNotEmpty()) prefs.queueRevoke(encryptedRevoke)
         }
     }
 

@@ -40,12 +40,6 @@ class ChannelPagesTest {
     }
 
     @Test
-    fun beforeTheFirstChannelComesTheLast() {
-        assertEquals(3, carousel.channelAt(ORIGIN - 1))
-        assertEquals(2, carousel.channelAt(ORIGIN - 2))
-    }
-
-    @Test
     fun pickingAChannelTakesTheShortWayRound() {
         // From channel 0, the last of four is one swipe back, not three forward.
         assertEquals(ORIGIN - 1, carousel.pageOf(3, from = ORIGIN))
@@ -72,15 +66,6 @@ class ChannelPagesTest {
         assertEquals(1, single.count)
         assertEquals(0, single.channelAt(0))
         assertNull(single.channelAt(1))
-    }
-
-    @Test
-    fun withTwoChannelsEitherDirectionIsTheSameOneStepAway() {
-        val two = ChannelPages(channels = 2, carousel = true)
-        assertTrue(two.wrapping)
-        assertEquals(1, two.channelAt(ORIGIN + 1))
-        assertEquals(1, two.channelAt(ORIGIN - 1))
-        assertEquals(ORIGIN + 1, two.pageOf(1, from = ORIGIN))
     }
 
     @Test

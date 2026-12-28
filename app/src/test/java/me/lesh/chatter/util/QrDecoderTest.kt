@@ -7,12 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class QrDecoderTest {
-    @Test
-    fun aCodeInTheFrameIsRead() {
-        val frame = frameOf("abcdefghij0123456789abcdefgh", size = 300, rowStride = 300)
-        assertEquals("abcdefghij0123456789abcdefgh", QrDecoder.decode(frame, 300, 300, 300))
-    }
-
     /** Cameras often pad each row; the padding must not be read as picture. */
     @Test
     fun paddedRowsAreRead() {

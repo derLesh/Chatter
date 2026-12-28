@@ -55,7 +55,17 @@ class SuspiciousChatters(
 
     fun forget(channel: String) = _flagged.update { it - channel }
 
-    fun keepOnly(channels: Set<String>) = _flagged.update { all -> if (all.keys.all { it in channels }) all else all.filterKeys { it in channels } }
+    /** A mod no more: the marks there go, and with them the messages only mods got. */
+    fun keepOnly(channels: Set<String>) {
+        _flagged.update { all -> if (all.keys.all { it in channels }) all else all.filterKeys { it in channels } }
+        buffers.changeAll { item ->
+            when {
+                item.suspicion == null || item.channel in channels -> item
+                item.suspicion.status == LowTrust.Restricted -> null
+                else -> item.copy(suspicion = null)
+            }
+        }
+    }
 
     fun clear() {
         _flagged.value = emptyMap()

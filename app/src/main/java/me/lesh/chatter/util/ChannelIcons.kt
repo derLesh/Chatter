@@ -12,10 +12,10 @@ import coil3.ImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
-import me.lesh.chatter.R
-import me.lesh.chatter.channels.ChannelRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.R
+import me.lesh.chatter.channels.ChannelRepository
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -27,13 +27,18 @@ class ChannelIcons(
     private val channels: ChannelRepository,
     private val imageLoader: ImageLoader,
 ) {
-    private val cache = ConcurrentHashMap<String, IconCompat>()
+    /** By login, with the address each was loaded from, which changes with the avatar. */
+    private val cache = ConcurrentHashMap<String, Pair<String, IconCompat>>()
 
     /** The channel's avatar, or the app icon while it is not known yet. */
     suspend fun channel(login: String): IconCompat {
-        cache[login]?.let { return it }
-        val url = channels.info.value[login]?.avatarUrl ?: return fallback()
-        return load(url)?.also { cache[login] = it } ?: fallback()
+        val cached = cache[login]
+        val url = channels.info.value[login]?.avatarUrl
+        if (url != null && url != cached?.first) load(url)?.let {
+            cache[login] = url to it
+            return it
+        }
+        return cached?.second ?: fallback()
     }
 
     /**

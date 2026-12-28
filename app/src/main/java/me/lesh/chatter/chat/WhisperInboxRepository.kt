@@ -223,7 +223,9 @@ class WhisperInboxRepository(
                     ?: list.firstOrNull { it.login.equals(sent.login, ignoreCase = true) && !it.outgoing }?.displayName
                     ?: sent.login
                 val whisper = InboxWhisper.from(sent, name)
-                bounded(listOf(whisper) + list, WhisperFiles.fileOf(whisper))
+                // One sent again after Twitch refused it keeps its time, and newer ones can have come since.
+                val (newer, older) = list.partition { it.timestamp > whisper.timestamp }
+                bounded(newer + whisper + older, WhisperFiles.fileOf(whisper))
             }
         }
     }
@@ -254,6 +256,10 @@ class WhisperInboxRepository(
             loaded.remove(account)
             unwritten.remove(account)
         }
+        // The old list stays while a file of it could not be written, and is moved in again later.
+        val old = readLegacy().orEmpty()
+        val rest = old.filterNot { it.owner in accounts }
+        if (rest.size < old.size) legacy.edit { it[LEGACY] = AppJson.encodeToString(rest) }
         publish()
     }
 
@@ -366,7 +372,7 @@ class WhisperInboxRepository(
     }
 
     /**
-     * Keeps [list], with a new whisper for [file] in front, within [perPerson] whispers in that file
+     * Keeps [list], with a new whisper for [file] in it, within [perPerson] whispers in that file
      * and [perAccount] in all, dropping the oldest.
      */
     private fun bounded(list: List<InboxWhisper>, file: String): List<InboxWhisper> {

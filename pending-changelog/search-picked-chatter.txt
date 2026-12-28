@@ -1,0 +1,1 @@
+patch: Search only the chatter you picked, not others with that nickname

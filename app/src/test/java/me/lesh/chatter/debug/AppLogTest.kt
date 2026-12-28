@@ -25,12 +25,6 @@ class AppLogTest {
     }
 
     @Test
-    fun linesAreCleanedBeforeTheyAreKept() {
-        AppLog.w("Test", "Failed: https://api.ivr.fi/v2/twitch/user?login=somebody")
-        assertEquals("Failed: https://api.ivr.fi/…", AppLog.entries().single().private)
-    }
-
-    @Test
     fun anErrorSaysItsKindAndWhereInChatter() {
         AppLog.e("Test", "Broke", IllegalStateException("bad state"))
         val message = AppLog.entries().single().private

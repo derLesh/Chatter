@@ -154,4 +154,34 @@ class UnbanRequestsTest {
         assertFalse(resolving.await())
         assertTrue(fixture.requests.pending.value.isEmpty())
     }
+
+    @Test
+    fun aLoadedListKeepsWhatHappenedWhileItWasOnItsWay() = runTest {
+        val fixture = Switches().apply { path = "/helix/moderation/unban_requests" }
+        val loading = async { fixture.requests.load("channel") }
+        fixture.answered.await()
+        fixture.requests.onResolved("channel", "old")
+        fixture.requests.onRequested("channel", asked("new", 2_000L))
+        fixture.open.complete(Unit)
+
+        assertTrue(loading.await())
+        assertEquals(listOf("new"), fixture.requests.pending.value.getValue("channel").map { it.id })
+    }
+
+    @Test
+    fun aRequestAnotherModAnsweredStaysAwayWhenTwitchRefusesTheAnswer() = runTest {
+        val fixture = Switches().apply {
+            path = "/helix/moderation/unban_requests"
+            status = 400
+        }
+        fixture.requests.onRequested("channel", asked("old", 1_000L))
+        val row = fixture.requests.pending.value.getValue("channel").single()
+        val resolving = async { fixture.requests.resolve("channel", row, approve = true, answer = null) }
+        fixture.answered.await()
+        fixture.requests.onResolved("channel", "old")
+        fixture.open.complete(Unit)
+
+        assertTrue(resolving.await())
+        assertEquals(emptyList<UnbanRequest>(), fixture.requests.pending.value["channel"])
+    }
 }

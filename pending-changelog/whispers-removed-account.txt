@@ -1,0 +1,1 @@
+patch: Delete all whispers of an account you remove, including unsent ones and those from older versions

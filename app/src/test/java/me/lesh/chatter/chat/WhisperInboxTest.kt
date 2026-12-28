@@ -249,6 +249,25 @@ class WhisperInboxTest {
     }
 
     @Test
+    fun aRemovedAccountLeavesNothingInTheOldList() = runTest {
+        val old = listOf(whisper("1", owner = "a"), whisper("2", owner = null))
+        val legacy = MemoryStore(mutablePreferencesOf(legacyKey to AppJson.encodeToString(old)))
+        disk.root.resolve("whispers").writeText("a file where the folder should be")
+        val inbox = inbox(backgroundScope, legacy)
+        runCurrent()
+        inbox.forget(listOf("a"))
+        assertFalse(legacy.data.first()[legacyKey].orEmpty().contains("\"owner\":\"a\""))
+    }
+
+    @Test
+    fun aWhisperSentAgainKeepsItsPlaceBelowNewerOnes() = runTest {
+        val inbox = inbox(backgroundScope)
+        inbox.add(whisper("newer", owner = "b", at = 9))
+        inbox.addSent(SentWhisper(id = "again", owner = "b", login = "friend", userId = "7", displayName = null, text = "hi", timestamp = 5))
+        assertEquals(listOf("newer", "again"), inbox.whispers.value.map { it.id })
+    }
+
+    @Test
     fun aFileThatCannotBeReadIsNeitherShownNorWrittenOver() = runTest {
         val broken = fileOf("b", "7").apply { parentFile!!.mkdirs(); writeText("not json") }
         val inbox = inbox(backgroundScope)
@@ -288,5 +307,16 @@ class WhisperInboxTest {
         val again = inbox(backgroundScope, legacy())
         runCurrent()
         assertEquals(listOf("sent-5-500", "sent-5-500-2", "1"), again.whispers.value.map { it.id })
+    }
+
+    @Test
+    fun aSentWhisperForAnAccountNoLongerOnThePhoneIsDropped() = runTest {
+        val inbox = inbox(backgroundScope)
+        fun sentBy(owner: String) = SentWhisper("sent-$owner", owner, login = "mila", userId = "9", displayName = "Mila", text = "hi", timestamp = 5)
+        inbox.addSent(sentBy("a"))
+        inbox.addSent(sentBy("gone"))
+        waitForWrites()
+        assertTrue(disk.root.resolve("whispers/a").exists())
+        assertFalse(disk.root.resolve("whispers/gone").exists())
     }
 }

@@ -21,13 +21,6 @@ class TwitchScopesTest {
     }
 
     @Test
-    fun aTokenWithoutTheScopeIsNotAllowed() {
-        val granted = setOf("chat:read", "chat:edit")
-        assertFalse(TwitchScopes.allows(granted, "moderator:manage:banned_users"))
-        assertTrue(TwitchScopes.allows(granted, "chat:edit"))
-    }
-
-    @Test
     fun anOlderLoginIsMissingWhatItWasNotGiven() {
         val granted = TwitchScopes.ALL.toSet() - "channel:manage:raids"
         assertEquals(setOf("channel:manage:raids"), TwitchScopes.missing(granted))

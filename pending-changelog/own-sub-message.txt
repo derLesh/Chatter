@@ -1,0 +1,1 @@
+patch: Don't notify you about your own sub message

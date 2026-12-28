@@ -91,9 +91,8 @@ internal class WhisperViewModel(
 
     val draft: WhisperDraft = run {
         val account = ownUserId()
-        val login = conversation.value.partner.login
         WhisperDraft(
-            start = drafts[account, login],
+            start = drafts[account, conversation.value.partner],
             scope = viewModelScope,
             words = WordSuggestions(
                 settings = settings,
@@ -103,7 +102,7 @@ internal class WhisperViewModel(
                 rememberEmote = { name -> lastingScope.launchOnMain { rememberEmote(name) } },
             ),
             worker = worker,
-            keep = { drafts[account, login] = it },
+            keep = { drafts[account, conversation.value.partner] = it },
         )
     }
 

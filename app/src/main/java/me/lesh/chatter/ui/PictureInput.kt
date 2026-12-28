@@ -31,8 +31,8 @@ internal class PictureInput(
     private val channels: StateFlow<List<String>>,
     private val sendChannel: () -> String?,
     private val replyTo: () -> ChatItem?,
-    private val removeInfo: () -> Boolean,
-    private val shrink: () -> Boolean,
+    private val removeInfo: suspend () -> Boolean,
+    private val shrink: suspend () -> Boolean,
     private val defaultUploader: suspend () -> UploadTarget?,
     private val tell: suspend (UiMessage) -> Unit,
 ) {
@@ -82,12 +82,15 @@ internal class PictureInput(
         scope.launch { tell(UiMessage(text)) }
     }
 
+    private var shares = 0
+
     /**
      * Copies what fits into the message, one after another; each of [copies] gets whether to remove
      * the picture info and whether to shrink a picture that is too large. [leftOut] runs when some
      * do not fit. What could not be copied is named once, and the rest opens anyway.
      */
     private fun openCopied(copies: List<suspend (removeInfo: Boolean, shrink: Boolean) -> Picture>, startOver: Boolean, leftOut: () -> Unit = {}) {
+        val share = if (startOver) ++shares else shares
         scope.launch {
             val session = if (startOver) null else openSession()
             val fits = if (session != null) room() else PictureSender.MAX_PICTURES
@@ -102,6 +105,8 @@ internal class PictureInput(
                     }
                     .getOrNull()
             }
+            // Shared again while these were copied: the newer share is on screen.
+            if (startOver && share != shares) return@launch copied.forEach(files::discard)
             if (copies.size > fits) leftOut()
             if (copied.isNotEmpty()) {
                 // A share that started over or a close during the copy changes the session, and

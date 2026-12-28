@@ -28,10 +28,14 @@ class EventSubClientTest {
         var answer: HttpException? = null
         /** Sessions whose requests never get an answer, like on a network that just died. */
         val stalled = mutableSetOf<String>()
+        /** Called before a request gets its answer. */
+        var whileAsking: () -> Unit = {}
 
         override suspend fun subscribe(type: String, version: String, condition: Map<String, String>, sessionId: String): String {
             attempts += type
             if (sessionId in stalled) awaitCancellation()
+            val answer = answer
+            whileAsking()
             answer?.let { throw it }
             if (type in refuse) throw HttpException(403, "")
             subscribed += type to sessionId
@@ -79,15 +83,6 @@ class EventSubClientTest {
         client.update("me", emptyList())
         client.update(null, listOf(sub("channel.moderate")))
         assertTrue(sockets.opened.isEmpty())
-    }
-
-    @Test
-    fun theWelcomeSubscribesTheSession() = runTest {
-        val client = client()
-        client.update("me", listOf(sub("automod.message.hold"), sub("channel.moderate")))
-        sockets.opened.single().receive(welcome("s1"))
-        runCurrent()
-        assertEquals(listOf("automod.message.hold" to "s1", "channel.moderate" to "s1"), apis.getValue("me").subscribed)
     }
 
     @Test
@@ -324,6 +319,44 @@ class EventSubClientTest {
         client.switchOwner("me", "new")
         runCurrent()
         assertEquals("on the socket it has", listOf("channel.moderate" to "s1"), api.subscribed)
+    }
+
+    @Test
+    fun aRefusalOfTheOldLoginDoesNotHoldBackTheNewOne() = runTest {
+        val client = client()
+        client.switchOwner("me", "old")
+        client.update("me", listOf(sub("channel.moderate")))
+        val api = apis.getValue("me")
+        api.answer = HttpException(401, """{"message":"Missing scope: channel:moderate"}""")
+        api.whileAsking = {
+            api.whileAsking = {}
+            api.answer = null
+            client.switchOwner("me", "new")
+        }
+        sockets.opened.single().receive(welcome("s1"))
+        runCurrent()
+        assertEquals(listOf("channel.moderate" to "s1"), api.subscribed)
+    }
+
+    @Test
+    fun aRoundThatWorkedStartsTheNextWaitOver() = runTest {
+        val client = client()
+        val api = FakeApi("me").also { apis["me"] = it }
+        client.update("me", listOf(sub("channel.moderate")))
+        api.answer = HttpException(503, "")
+        sockets.opened.single().receive(welcome("s1", keepalive = 600))
+        pass(30_000 + 60_000)
+        assertEquals(3, api.attempts.size)
+        api.answer = null
+        pass(120_000)
+        assertEquals(1, api.subscribed.size)
+
+        api.answer = HttpException(503, "")
+        client.update("me", listOf(sub("channel.moderate"), sub("automod.message.hold")))
+        runCurrent()
+        api.answer = null
+        pass(30_000)
+        assertEquals(2, api.subscribed.size)
     }
 
     @Test

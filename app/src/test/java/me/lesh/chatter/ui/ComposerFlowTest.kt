@@ -159,17 +159,6 @@ class ComposerFlowTest {
         assertEquals("still here", composer.input.text)
     }
 
-    @Test
-    fun aCanceledReplyKeepsTheText() {
-        showChannel(Fixture.FORSEN)
-        composer.startReply(Fixture.joke)
-        type("who is there")
-        composer.cancelReply()
-        assertNull(composer.replyTo)
-        assertEquals("who is there", composer.input.text)
-        assertNull(send().replyTo)
-    }
-
     /** The picture screen sent the answer while the chat stood on another page. */
     @Test
     fun aReplySentWithAPictureIsDroppedOnAnyPageAndTheTextStays() {

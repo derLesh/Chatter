@@ -306,6 +306,18 @@ class MessageBuilderTest {
     }
 
     @Test
+    fun aSubMessageOfTheUserIsTheirOwn() {
+        fun resub(login: String) = builder.build(
+            IrcMessage.parse("@id=n;login=$login;msg-id=resub;room-id=1;system-msg=Resubscribed. :tmi.twitch.tv USERNOTICE #chan :hi all")!!,
+            "lukas",
+            "1",
+            mentions,
+        )!!
+        assertEquals(true, resub("lukas").isOwn)
+        assertEquals(false, resub("sub").isOwn)
+    }
+
+    @Test
     fun aLinkLeadsToALowerCaseScheme() {
         assertEquals("https://www.twitch.tv/x", MessageBuilder.linkTarget("Https://www.twitch.tv/x"))
         assertEquals("http://Example.com/A", MessageBuilder.linkTarget("HTTP://Example.com/A"))

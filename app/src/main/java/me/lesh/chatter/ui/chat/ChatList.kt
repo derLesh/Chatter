@@ -169,12 +169,13 @@ fun ChatList(
     val unseen = remember(items, readMark) { readMark?.unseenIn(items) }
     // The chip helps find the line; once the line was on screen or the user scrolled to the bottom,
     // it is done.
-    var chipDone by remember(readMark) { mutableStateOf(false) }
+    val currentMark by rememberUpdatedState(readMark)
+    var chipDoneFor by remember { mutableStateOf<ReadMark?>(null) }
     val lineIndex = unseen?.let { items.size - 1 - it.first }
     val lineShown by remember(listState, lineIndex) {
         derivedStateOf { lineIndex != null && listState.layoutInfo.visibleItemsInfo.any { it.index == lineIndex } }
     }
-    LaunchedEffect(lineShown) { if (lineShown) chipDone = true }
+    LaunchedEffect(lineShown, readMark) { if (lineShown) chipDoneFor = currentMark }
     // Back at the place the chat was left at further up, the line comes right after it.
     val lineBelow by remember(listState, lineIndex) {
         derivedStateOf { lineIndex != null && lineIndex < listState.firstVisibleItemIndex }
@@ -196,7 +197,7 @@ fun ChatList(
         // Only the user's scrolling is ever seen here: ours jumps within one step and is over again.
         snapshotFlow { listState.isScrollInProgress }.dropWhile { !it }.filterNot { it }.collect { _ ->
             if (!followsFromHere()) return@collect
-            chipDone = true
+            chipDoneFor = currentMark
             // What came while the user was scrolling did not take the list along. In a coroutine of
             // its own, as scrolling again ends it.
             if (listState.bottomKey != items.lastOrNull()?.listKey) launch {
@@ -287,7 +288,7 @@ fun ChatList(
         listState.scrollBy(-((listState.layoutInfo.viewportSize.height - row) / 2).coerceAtLeast(0).toFloat())
         // A message among the newest cannot move up; then the list stays at the bottom and follows.
         followsFromHere()
-        chipDone = true
+        chipDoneFor = currentMark
         currentOnJumped(true)
         // Its own coroutine: clearing jumpTo restarts this effect, which must not cut the flash short.
         scope.launch {
@@ -347,7 +348,7 @@ fun ChatList(
             // Before the rows for a tap, like the button below.
             modifier = Modifier.align(Alignment.TopCenter).zIndex(1f).padding(top = 8.dp),
         ) {
-            if (unseen != null && lineIndex != null && !chipDone && !lineShown) {
+            if (unseen != null && lineIndex != null && chipDoneFor != readMark && !lineShown) {
                 UnseenChip(
                     unseen = unseen,
                     below = lineBelow,
@@ -360,7 +361,7 @@ fun ChatList(
                             listState.scrollToItem(lineIndex)
                             val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == lineIndex }?.size ?: 0
                             listState.scrollBy(-(listState.layoutInfo.viewportSize.height - row).coerceAtLeast(0).toFloat())
-                            chipDone = true
+                            chipDoneFor = currentMark
                         }
                     },
                 )
@@ -389,7 +390,7 @@ fun ChatList(
                     scope.launch {
                         listState.scrollToItem(0)
                         follow.followFrom(items.lastOrNull()?.listKey)
-                        chipDone = true
+                        chipDoneFor = currentMark
                     }
                 },
                 modifier = Modifier,
