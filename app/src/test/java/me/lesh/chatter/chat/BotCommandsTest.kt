@@ -1,8 +1,11 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.decodeFromJsonElement
 import me.lesh.chatter.net.AppJson
@@ -133,9 +136,9 @@ class BotCommandsTest {
         assertEquals(
             listOf(
                 BotCommand("!potatbotat", emptyList(), "A chatbot by @RyanPotat"),
-                BotCommand("+welcome", emptyList(), "Adds an emote"),
-                BotCommand("+discord", emptyList(), "discord.gg/x"),
-                BotCommand("+discharge", emptyList(), ""),
+                BotCommand("+welcome", listOf("#welcome"), "Adds an emote"),
+                BotCommand("+discord", listOf("#discord"), "discord.gg/x"),
+                BotCommand("+discharge", listOf("#discharge"), ""),
             ),
             bot?.commands,
         )
@@ -358,9 +361,11 @@ class BotCommandsTest {
         val everywhere = HashMap<Bot, List<BotCommand>>()
         val asked = ArrayList<String>()
         var broken = false
+        var beforeAnswering: suspend () -> Unit = {}
 
         override suspend fun inChannel(bot: Bot, login: String): ChannelBot? {
             asked += "$bot in $login"
+            beforeAnswering()
             if (broken) throw IOException("no network")
             return channels[bot]
         }
@@ -465,6 +470,27 @@ class BotCommandsTest {
     }
 
     @Test
+    fun aListThatComesAfterItsChannelWasRemovedIsNotKept() = runTest {
+        val phone = phone()
+        val answer = CompletableDeferred<Unit>()
+        phone.lists.beforeAnswering = { answer.await() }
+        val commands = phone.botCommands()
+        val asking = launch { commands.suggest("forsen", "!d") }
+        runCurrent()
+        commands.forgetChannel("forsen")
+        answer.complete(Unit)
+        asking.join()
+        assertEquals(emptyMap<String, String>(), phone.store.lists)
+    }
+
+    @Test
+    fun aLongerPrefixIsFoundBesideAShorterOne() = runTest {
+        val phone = phone()
+        phone.lists.channels[Bot.Supibot] = ChannelBot(prefixes = listOf("#", "##"))
+        assertEquals(listOf("##ping"), phone.botCommands().suggest("forsen", "##pi").map { it.typed })
+    }
+
+    @Test
     fun aBotTurnedOffIsNeverAsked() = runTest {
         val phone = phone()
         phone.on = setOf(Bot.Fossabot)
@@ -527,6 +553,13 @@ class BotCommandsTest {
         assertEquals("!Cuddle", hint?.command)
         assertEquals("Hugs someone", hint?.description)
         assertTrue(hint!!.namesSomeone)
+    }
+
+    @Test
+    fun aCommandsOwnNameCountsMoreThanAnotherBotsAlias() {
+        val greet = BotCommands.Offered(Bot.Fossabot, "", listOf(BotCommand("!greet", listOf("!hello"))))
+        val hello = BotCommands.Offered(Bot.Nightbot, "", listOf(BotCommand("!hello")))
+        assertEquals(Bot.Nightbot, BotCommands.find("!hello", listOf(greet, hello))?.bot)
     }
 
     /** The hint comes at once from what is known, and the help, which can take seconds, after. */

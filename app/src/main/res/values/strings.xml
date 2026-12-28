@@ -1999,6 +1999,8 @@
     <string name="live_channels_followed">Other followed channels</string>
     <string name="live_channels_loading">Loading followed channels…</string>
     <string name="live_channels_none">No other followed channels</string>
+    <string name="live_channels_failed">Couldn\'t load followed channels</string>
+    <string name="live_channels_retry">Try again</string>
     <!-- Labs -->
     <string name="beta">Beta</string>
     <string name="badge_new">New</string>

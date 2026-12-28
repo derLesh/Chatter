@@ -1,0 +1,1 @@
+patch: Keep unsaved changes to your stream title, category and tags when you turn the phone

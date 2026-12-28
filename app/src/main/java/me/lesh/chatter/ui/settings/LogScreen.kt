@@ -318,7 +318,8 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
             }
             AnimatedVisibility(filtersOpen || searching && filtered, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Filters(
-                    sources = view?.sources.orEmpty(),
+                    // A chosen source stays, or it could not be taken back on a day it wrote nothing.
+                    sources = view?.sources.orEmpty().let { wrote -> wrote + (tags - wrote.map { it.first }.toSet()).map { it to 0 } },
                     levels = levels,
                     onLevels = { new -> levelNames = new.map { it.name } },
                     tags = tags,

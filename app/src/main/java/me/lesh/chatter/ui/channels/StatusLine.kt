@@ -31,6 +31,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -144,17 +145,19 @@ private fun StatusParts(line: StatusLine, imageLoader: ImageLoader, motion: Moti
             Spacer(Modifier.width(6.dp))
         }
         parts.forEachIndexed { index, (part, visible) ->
-            // The dot after a part goes with it, so a part that leaves takes its dot along, and
-            // the last part shown has none.
-            val dotAfter = parts.drop(index + 1).any { it.second.targetState }
-            AnimatedVisibility(visibleState = visible, enter = partEnter(motion), exit = partExit()) {
-                Row {
-                    AnimatedContent(
-                        targetState = part.text,
-                        transitionSpec = { fadeThrough() using SizeTransform(clip = false) { _, _ -> motion.defaultSpatialSpec() } },
-                        label = "status-part",
-                    ) { PartText(it) }
-                    AnimatedVisibility(visible = dotAfter, enter = partEnter(motion), exit = partExit()) { PartText(" · ") }
+            key(part.key) {
+                // The dot after a part goes with it, so a part that leaves takes its dot along, and
+                // the last part shown has none.
+                val dotAfter = parts.drop(index + 1).any { it.second.targetState }
+                AnimatedVisibility(visibleState = visible, enter = partEnter(motion), exit = partExit()) {
+                    Row {
+                        AnimatedContent(
+                            targetState = part.text,
+                            transitionSpec = { fadeThrough() using SizeTransform(clip = false) { _, _ -> motion.defaultSpatialSpec() } },
+                            label = "status-part",
+                        ) { PartText(it) }
+                        AnimatedVisibility(visible = dotAfter, enter = partEnter(motion), exit = partExit()) { PartText(" · ") }
+                    }
                 }
             }
         }

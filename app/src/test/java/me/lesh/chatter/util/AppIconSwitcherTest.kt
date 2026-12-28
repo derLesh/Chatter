@@ -276,6 +276,10 @@ class AppIconSwitcherTest {
         advanceTimeBy(2.seconds)
         assertEquals(AppIcon.Teal, switcher.current.value)
         assertEquals(listOf(AppIcon.Christmas, AppIcon.Teal), launcher.set)
+
+        settings.setSeasonalAppIcons(true)
+        advanceTimeBy(2.minutes)
+        assertEquals(AppIcon.Christmas, switcher.current.value)
     }
 
     @Test

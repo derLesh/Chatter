@@ -15,7 +15,7 @@ import me.lesh.chatter.ui.screenViewModel
 internal class StorageViewModel(
     liveStats: Flow<Stats>,
     statsSoFar: Stats,
-    /** Whether the data saver is on right now. */
+    /** Whether data is being saved right now, for Android's Data Saver or the setting here. */
     val saveData: StateFlow<Boolean>,
     val measure: suspend () -> StorageReport,
     val clearCache: suspend () -> Unit,
