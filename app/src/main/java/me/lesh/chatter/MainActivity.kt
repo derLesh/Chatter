@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
             intent.dataString?.let(DevLink::parse)?.let { vm.requestedDevLink.value = it }
         }
         // Any app can start this activity and must not add channels (a live notification only adds
-        // the channel it was posted for), so only profiling builds listen.
+        // a channel it can be posted for), so only profiling builds listen.
         if (BuildConfig.PROFILING) applyProfilingExtras(intent)
     }
 

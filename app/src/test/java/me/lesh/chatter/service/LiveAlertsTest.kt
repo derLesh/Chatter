@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
@@ -90,13 +91,17 @@ class LiveAlertsTest {
                 liveFor = { value }
             }
         val asked = mutableListOf<List<String>>()
+        var beforeAnswer: suspend () -> Unit = {}
 
         override suspend fun liveStreams(logins: List<String>): List<HelixStream> {
             asked += logins
+            beforeAnswer()
             return logins.filter { it in live }.map { HelixStream(userId = "id-$it", userLogin = it) }
         }
 
-        override suspend fun followedStreams(userId: String) = emptyList<HelixStream>()
+        var followedLive = emptySet<String>()
+
+        override suspend fun followedStreams(userId: String) = followedLive.map { HelixStream(userId = "id-$it", userLogin = it) }
     }
 
     /** Answers with the channel list only once [read] is completed, as the real store after the start. */
@@ -109,23 +114,34 @@ class LiveAlertsTest {
     }
 
     private val streams = FakeStreams()
-    private val twitch = FakeTwitchLogin()
+    private val twitch = FakeTwitchLogin(scopes = setOf("user:read:follows"))
     private val visible = MutableStateFlow(true)
     private val notified = mutableListOf<String>()
+    private var afterNotify: suspend () -> Unit = {}
 
-    private fun TestScope.start(
+    private lateinit var channels: ChannelRepository
+
+    private fun TestScope.alerts(
         store: DataStore<Preferences> = MemoryStore(LIST),
         settingsStore: DataStore<Preferences> = MemoryStore(),
     ) = LiveAlerts(
         streams,
         twitch.auth,
-        ChannelRepository(store, twitch.helix, backgroundScope),
+        ChannelRepository(store, twitch.helix, backgroundScope).also { channels = it },
         SettingsRepository(settingsStore, backgroundScope).liveNotifications,
         visible,
-        notify = { notified += it.userLogin },
+        notify = {
+            notified += it.userLogin
+            afterNotify()
+        },
         backgroundScope,
         clock = { testScheduler.currentTime + 5_000 },
-    ).start()
+    )
+
+    private fun TestScope.start(
+        store: DataStore<Preferences> = MemoryStore(LIST),
+        settingsStore: DataStore<Preferences> = MemoryStore(),
+    ) = alerts(store, settingsStore).start()
 
     @Test
     fun whatIsLiveWhileTheListIsStillReadDidNotJustGoLive() = runTest {
@@ -215,6 +231,86 @@ class LiveAlertsTest {
         twitch.auth.switchTo("2")
         advanceTimeBy(5 * 60_000L)
         assertEquals(emptyList<String>(), notified)
+    }
+
+    @Test
+    fun aChannelAddedWhileItIsLiveDidNotJustGoLive() = runTest {
+        twitch.logIn("1")
+        streams.live = setOf("lirik")
+        start()
+        advanceTimeBy(10_000)
+        channels.add("lirik")
+        advanceTimeBy(5 * 60_000L)
+        assertTrue("asked about by now", "lirik" in streams.asked.last())
+        assertEquals(emptyList<String>(), notified)
+
+        streams.live = emptySet()
+        advanceTimeBy(3 * 60_000L)
+        streams.live = setOf("lirik")
+        advanceTimeBy(3 * 60_000L)
+        assertEquals("its next stream is told", listOf("lirik"), notified)
+    }
+
+    @Test
+    fun aFollowedChannelTurnedOnWhileItIsLiveDidNotJustGoLive() = runTest {
+        twitch.logIn("1")
+        streams.followedLive = setOf("lirik")
+        start()
+        advanceTimeBy(10_000)
+        channels.setLiveAlert("lirik", enabled = true)
+        advanceTimeBy(5 * 60_000L)
+        assertEquals(emptyList<String>(), notified)
+
+        streams.followedLive = emptySet()
+        advanceTimeBy(3 * 60_000L)
+        streams.followedLive = setOf("lirik")
+        advanceTimeBy(3 * 60_000L)
+        assertEquals("its next stream is told", listOf("lirik"), notified)
+    }
+
+    @Test
+    fun openingTheAppWhileItNotifiesTellsNoStreamTwice() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        start()
+        advanceTimeBy(10_000)
+        streams.live = setOf("forsen", "xqc")
+        afterNotify = {
+            if (notified.size == 2) {
+                visible.value = true
+                awaitCancellation()
+            }
+        }
+        advanceTimeBy(3 * 60_000L)
+        afterNotify = {}
+        advanceTimeBy(3 * 60_000L)
+        assertEquals(1, notified.count { it == notified.first() })
+        assertEquals(setOf("forsen", "xqc"), notified.toSet())
+    }
+
+    @Test
+    fun aLookCalledOffIsMadeAgainAtOnce() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        var answering = false
+        streams.beforeAnswer = { if (!answering) awaitCancellation() }
+        start()
+        advanceTimeBy(1_000)
+        assertEquals(1, streams.asked.size)
+        answering = true
+        visible.value = true
+        advanceTimeBy(1_000)
+        assertEquals(2, streams.asked.size)
+    }
+
+    /** The notification stays when Android ends the app, and a tap starts a new process. */
+    @Test
+    fun aNotificationFromBeforeARestartIsStillKnown() = runTest {
+        val store = MemoryStore(LIST)
+        ChannelRepository(store, twitch.helix, backgroundScope).setLiveAlert("lirik", enabled = true)
+        val alerts = alerts(store)
+        assertTrue(alerts.mayHaveNotified("lirik"))
+        assertFalse(alerts.mayHaveNotified("somebody"))
     }
 
     private companion object {

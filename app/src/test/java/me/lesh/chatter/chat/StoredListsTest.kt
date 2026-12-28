@@ -2,7 +2,6 @@ package me.lesh.chatter.chat
 
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.testing.MemoryStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -10,6 +9,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -43,6 +43,20 @@ class StoredListsTest {
         rules.save(ChatRule(id = "2", pattern = "ho"))
         rules.delete("1")
         assertEquals(listOf("2"), rules.rules.first { it.size == 1 }.map { it.id })
+    }
+
+    @Test
+    fun aRuleSavedForAChannelWithItsHashActsThere() = runBlocking {
+        val saved = """[{"id":"1","pattern":"hi","channel":"#forsen"},{"id":"2","pattern":"ho"}]"""
+        val rules = RuleRepository(MemoryStore(mutablePreferencesOf(rulesKey to saved)), scope)
+        assertEquals(listOf("forsen", null), rules.rules.first { it.isNotEmpty() }.map { it.channel })
+    }
+
+    @Test
+    fun aRulesChannelIsReadHoweverItIsTyped() {
+        assertEquals("forsen", ChatRule.channelLogin(" #Forsen "))
+        assertEquals("forsen", ChatRule.channelLogin("@forsen"))
+        assertEquals("a # alone is every channel", null, ChatRule.channelLogin("#"))
     }
 
     @Test

@@ -50,7 +50,8 @@ fun AppRoot(vm: MainViewModel) {
     // to the tab. A guest has no mentions or whispers, so no inbox either.
     val requestedInbox by vm.inbox.requestedTab.collectAsStateWithLifecycle()
     LaunchedEffect(requestedInbox, auth) {
-        if (requestedInbox == null) return@LaunchedEffect
+        // Until the login is read, nobody is known to be a guest.
+        if (requestedInbox == null || auth == AuthState.Loading) return@LaunchedEffect
         if (auth !is AuthState.LoggedIn) {
             vm.inbox.requestedTab.value = null
             return@LaunchedEffect
@@ -88,7 +89,7 @@ fun AppRoot(vm: MainViewModel) {
             vm.openChatters.value = null
             vm.openUnbanRequests.value = null
         }
-        if (auth !is AuthState.LoggedIn) showInbox = false
+        if (auth !is AuthState.LoggedIn && auth != AuthState.Loading) showInbox = false
         if (auth is AuthState.LoggedOut) vm.closeRecap()
     }
     // The send screen's way to its uploader settings; back from there returns to the picture.
