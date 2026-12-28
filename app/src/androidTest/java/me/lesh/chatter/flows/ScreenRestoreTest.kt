@@ -1,6 +1,7 @@
 package me.lesh.chatter.flows
 
 import android.content.Intent
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +17,7 @@ import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
 import me.lesh.chatter.util.EXTRA_CHANNEL
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -85,6 +87,17 @@ class ScreenRestoreTest {
             }
             expect(By.desc(app.getString(R.string.settings)))
             assertTrue(device.wait(Until.gone(By.text(app.getString(R.string.settings_appearance))), TIMEOUT_MS))
+        }
+    }
+
+    /** Drafts live in the window. The test opens it as a notification does: not from the home screen. */
+    @Test
+    fun backOutOfTheChatKeepsTheWindow() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            expect(By.desc(app.getString(R.string.settings)))
+            device.pressBack()
+            assertTrue(device.wait(Until.gone(By.pkg(app.packageName)), TIMEOUT_MS))
+            assertEquals(Lifecycle.State.CREATED, scenario.state)
         }
     }
 
