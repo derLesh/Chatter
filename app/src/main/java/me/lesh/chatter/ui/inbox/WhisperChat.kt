@@ -79,6 +79,7 @@ import me.lesh.chatter.chat.OutgoingWhisper
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.chat.ChatStyle
+import me.lesh.chatter.ui.chat.FollowNewest
 import me.lesh.chatter.ui.chat.MessageText
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
@@ -263,8 +264,8 @@ internal fun whispersToCopy(whispers: List<InboxWhisper>, nameOf: (InboxWhisper)
  * sit close and round off only on the outside. A hold on
  * a whisper's row calls [onSelect], and so does a tap while any is selected.
  *
- * A new whisper scrolls into view when the one before it was in view, and always when the user
- * sent it, as in a messaging app.
+ * A new whisper comes into view unless the user reads further up, and always when they sent it, as
+ * in a messaging app.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -305,17 +306,7 @@ private fun Bubbles(
             flashing = null
         }
     }
-    val newest = messages.firstOrNull()
-    var shownNewest by remember { mutableStateOf(newest?.id) }
-    LaunchedEffect(newest?.id) {
-        val before = shownNewest
-        shownNewest = newest?.id
-        if (newest == null || before == null || before == newest.id) return@LaunchedEffect
-        // The list keeps the row it showed at the bottom in place, which puts a new one below it,
-        // behind the input, unless it is brought into view.
-        val sawBefore = list.layoutInfo.visibleItemsInfo.any { it.key == before }
-        if (sawBefore || newest.outgoing) list.animateScrollToItem(0)
-    }
+    FollowNewest(list, messages, key = { it.id }, isOwn = { it.outgoing })
     val unsentById = remember(unsent) { unsent.associateBy { it.id } }
     val flashColor = style.mentionBackground.copy(alpha = FLASH_ALPHA)
     val selectionColor = MaterialTheme.colorScheme.primary.copy(alpha = SELECTION_ALPHA)

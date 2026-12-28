@@ -71,6 +71,17 @@ touches, and after a Compose update:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
 ```
 
+## New messages in conversations
+
+`NewestInViewTest` opens the sheet of a reply conversation and a whisper conversation, both longer
+than the screen: a new message comes into view for whoever is at the newest, and nobody reading
+further up is moved. Run it after a change to `FollowNewest` or `ChatFollow` and after a Compose
+update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.NewestInViewTest
+```
+
 ## Edited and shrunk pictures
 
 `PictureRendererTest` reads back the files the editor writes for an upload: that what was pixelated
