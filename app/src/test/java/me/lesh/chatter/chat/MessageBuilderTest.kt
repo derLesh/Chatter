@@ -121,6 +121,23 @@ class MessageBuilderTest {
         assertEquals(listOf(0xFF00FF00.toInt(), null, null, null), mentioned.map { it.color })
     }
 
+    /** Several people can share a name in Japanese, Korean or Chinese, and none of them gets the other's color. */
+    @Test
+    fun aMentionByTheNameShownBelongsToTheOnlyOneWhoHasIt() {
+        val chatters = ChatterRegistry().apply {
+            remember("chan", "daniel", "다니엘", 0xFF00FF00.toInt())
+            remember("chan", "sakura_one", "さくら", null)
+            setPresent("chan", mapOf("daniel" to "다니엘", "sakura_two" to "さくら", "lurker" to "ルカ"))
+            remember("other", "elsewhere", "하루", null)
+        }
+        val builder = MessageBuilder(emotes, { _, _, _ -> emptyList() }, chatters)
+        val mentioned = builder.build(privmsg("@다니엘, @さくら @ルカ @하루 @다니"), "lukas", "1", mentions)!!
+            .segments.filterIsInstance<Segment.Mention>()
+        assertEquals(listOf("daniel", null, "lurker", null, null), mentioned.map { it.login })
+        assertEquals(0xFF00FF00.toInt(), mentioned.first().color)
+        assertEquals("@다니엘,", mentioned.first().name)
+    }
+
     @Test
     fun mentionsOfUsersFromTheTwitchChatterList() {
         val chatters = ChatterRegistry().apply {

@@ -59,6 +59,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** What the mention and mute filters are built from. */
 private data class FilterWords(
     val login: String,
+    val shownName: String,
     val owner: String?,
     val mention: List<String>,
     val mute: List<String>,
@@ -500,7 +501,7 @@ class ChatRepository(
     private fun updateFilters() {
         val account = auth.account
         val s = settings.value
-        val words = FilterWords(account?.login.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blocked.list.value)
+        val words = FilterWords(account?.login.orEmpty(), account?.name.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blocked.list.value)
         // Another setting or a token refresh must not send every message in memory through them again.
         if (words == filterWords) return
         filterWords = words
@@ -509,7 +510,7 @@ class ChatRepository(
         state = current.copy(
             login = words.login,
             owner = words.owner,
-            filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted),
+            filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention, words.shownName), muted = muted),
         )
         buffers.dropMuted(muted)
     }

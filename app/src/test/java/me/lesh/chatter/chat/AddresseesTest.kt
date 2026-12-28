@@ -6,8 +6,13 @@ import org.junit.Test
 
 class AddresseesTest {
     private fun sent(vararg segments: Segment, reply: ReplyInfo? = null) = ChatItem(
-        id = "own", channel = "forsen", kind = MessageKind.Chat, timestamp = 0, login = "lukas",
-        body = MessageBody.of(segments.toList()), reply = reply,
+        id = "own",
+        channel = "forsen",
+        kind = MessageKind.Chat,
+        timestamp = 0,
+        login = "lukas",
+        body = MessageBody.of(segments.toList()),
+        reply = reply,
     )
 
     @Test
@@ -21,6 +26,12 @@ class AddresseesTest {
         val reply = ReplyInfo("1", parentLogin = "xqc", parentDisplayName = "xQc", parentBody = "hi")
         val message = sent(Segment.Mention("@xqc"), Segment.Mention("@pokimane"), reply = reply)
         assertEquals(listOf(TalkedTo("xqc", "xQc"), TalkedTo("pokimane", "pokimane")), Addressees.of(message, "lukas"))
+    }
+
+    @Test
+    fun `someone mentioned by a name in another script counts by their login`() {
+        val message = sent(Segment.Mention("@다니엘,", login = "daniel"), Segment.Mention("@さくら"))
+        assertEquals(listOf(TalkedTo("daniel", "다니엘")), Addressees.of(message, "lukas"))
     }
 
     @Test

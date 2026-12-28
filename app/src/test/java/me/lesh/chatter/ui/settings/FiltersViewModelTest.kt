@@ -39,6 +39,7 @@ class FiltersViewModelTest {
         newestMessages = { emptyList() },
         searchChannels = { emptyList() },
         login = { "me" },
+        shownName = { "Me" },
         images = { error("no pictures here") },
         tell = { told += it.text },
         lastingScope = backgroundScope,

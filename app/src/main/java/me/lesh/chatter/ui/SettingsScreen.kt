@@ -479,7 +479,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 RuleEditorPage(
                     rule = editing,
                     savedRules = filters.rules.collectAsStateWithLifecycle().value,
-                    mentions = remember(filters.ownLogin, settings.mentionKeywords) { MentionMatcher(filters.ownLogin, settings.mentionKeywords) },
+                    mentions = remember(filters.ownLogin, filters.ownShownName, settings.mentionKeywords) {
+                        MentionMatcher(filters.ownLogin, settings.mentionKeywords, filters.ownShownName)
+                    },
                     loadedMessages = filters::messagesToTryRulesOn,
                     onSave = {
                         filters.saveRule(it)
