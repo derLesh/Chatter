@@ -143,6 +143,10 @@ internal class Composer(
     /** Whether the input on screen is on its way, e.g. waiting for the connection to come back. */
     val sendingShown: Boolean get() = shownPage?.let { (account to it) in sendingPages } == true
 
+    /** Whether any account has a draft or a message on its way here. */
+    val hasUnsent: Boolean
+        get() = !currentDraft().isEmpty || drafts.isNotEmpty() || otherAccounts.isNotEmpty() || sendingPages.isNotEmpty()
+
     /**
      * When slow mode lets the user write again, per account and channel: it holds back only the
      * account that wrote. Only this window's messages are known.

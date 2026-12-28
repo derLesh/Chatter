@@ -376,4 +376,4 @@ private val CREDITS = listOf(
 internal const val REPO_URL = "https://github.com/derLesh/Chatter"
 private const val SPONSOR_URL = "https://github.com/sponsors/derLesh"
 private const val SECURITY_URL = "$REPO_URL/security/policy"
-private const val PRIVACY_URL = "https://derlesh.github.io/Chatter/privacy-policy.html"
+private const val PRIVACY_URL = "https://chatter.lesh.me/privacy"

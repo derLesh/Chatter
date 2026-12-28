@@ -82,10 +82,10 @@ class ChatWindowsTest {
     @Test
     fun aBubbleAloneIsNotTheApp() {
         windows.setVisible(bubble, visible = true, channels = setOf("moondye7"), inBubble = true)
-        assertFalse(windows.appVisible)
+        assertFalse(windows.appVisible.value)
 
         windows.setVisible(app, visible = true, channels = setOf("forsen"))
-        assertTrue(windows.appVisible)
+        assertTrue(windows.appVisible.value)
     }
 
     @Test

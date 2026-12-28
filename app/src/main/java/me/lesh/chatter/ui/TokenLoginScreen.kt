@@ -97,6 +97,8 @@ import java.io.IOException
  */
 @Composable
 internal fun TokenLoginScreen(vm: LoginViewModel, onBack: () -> Unit, onLoggedIn: () -> Unit = {}) {
+    // The token comes from the browser.
+    KeepAppWhileOpen()
     // Not saveable: a token has no place in the saved state, which Android may write to disk.
     var text by remember { mutableStateOf("") }
     var scanned by remember { mutableStateOf(false) }
