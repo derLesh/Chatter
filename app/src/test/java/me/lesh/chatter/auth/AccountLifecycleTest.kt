@@ -13,6 +13,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -28,6 +29,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
@@ -118,6 +120,16 @@ class AccountLifecycleTest {
     private suspend fun logIn(token: String) {
         valid += token
         auth.addToken(token).getOrThrow()
+    }
+
+    /** Twitch answers on a thread of its own. Suspending for it would let the test's clock run on. */
+    private fun TestScope.renewedWithin(millis: Int): Boolean {
+        repeat(millis) {
+            runCurrent()
+            if (auth.token == "lesh-renewed") return true
+            Thread.sleep(1)
+        }
+        return false
     }
 
     @Test
@@ -241,10 +253,10 @@ class AccountLifecycleTest {
         auth.restore()
         AccountLifecycle(auth, ChatConnector(irc, auth.state), irc.state, bound, backgroundScope, clock = { start + testScheduler.currentTime }).start()
 
-        advanceTimeBy(50 * 60_000L)
-        assertEquals("lesh-1", auth.token)
-        runCurrent()
-        auth.state.first { (it as? AuthState.LoggedIn)?.account?.token == "lesh-renewed" }
+        advanceTimeBy(50 * 60_000L - 1)
+        assertFalse("not yet", renewedWithin(millis = 50))
+        advanceTimeBy(2)
+        assertTrue(renewedWithin(millis = 5_000))
         runCurrent()
         assertEquals(listOf("enter id-lesh"), told)
     }
