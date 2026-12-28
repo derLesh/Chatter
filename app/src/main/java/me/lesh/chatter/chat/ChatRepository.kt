@@ -1135,8 +1135,9 @@ class ChatRepository(
         historyNotAsked.remove(channel)
         val lines = try {
             thirdParty.recentMessages(channel, MissedMessages.FIRST_LOAD).messages
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
             AppLog.w(TAG, "History for ${AppLog.channel(channel)} failed: ${e.message}")
             withContext(worker) {
                 if (channel in joinedChannels) {
