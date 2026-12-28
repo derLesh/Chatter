@@ -404,6 +404,7 @@
 
     <!-- Errors -->
     <string name="error_not_saved">Die Änderungen konnten nicht gespeichert werden. Prüfe den freien Speicher auf deinem Gerät.</string>
+    <string name="error_chat_not_added">Der Chat konnte nicht geöffnet werden. Füge zuerst %1$s hinzu.</string>
     <string name="error_not_connected">Nicht mit dem Chat verbunden.</string>
     <plurals name="service_unreachable">
         <item quantity="one">%1$s ist nicht erreichbar</item>

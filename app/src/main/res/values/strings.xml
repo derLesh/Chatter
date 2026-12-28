@@ -408,6 +408,7 @@
 
     <!-- Errors -->
     <string name="error_not_saved">Couldn\'t save changes. Check your device\'s available storage.</string>
+    <string name="error_chat_not_added">Couldn\'t open the chat. Add %1$s first.</string>
     <string name="error_not_connected">Not connected to chat.</string>
     <plurals name="service_unreachable">
         <item quantity="one">%1$s cannot be reached</item>
