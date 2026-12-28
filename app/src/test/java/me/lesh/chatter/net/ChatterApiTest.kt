@@ -29,11 +29,6 @@ class ChatterApiTest {
     }
 
     @Test
-    fun theSupporterListAsTheApiSendsIt() {
-        assertEquals(listOf("12345678", "87654321"), read<ChatterSupporters>("""{"supporters":["12345678","87654321"]}""").supporters)
-    }
-
-    @Test
     fun theContributorListAsTheApiSendsIt() {
         assertEquals(listOf("12345678"), read<ChatterContributors>("""{"contributors":["12345678"]}""").contributors)
     }

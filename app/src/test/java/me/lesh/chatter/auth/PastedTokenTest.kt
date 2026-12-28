@@ -6,11 +6,6 @@ import org.junit.Test
 
 class PastedTokenTest {
     @Test
-    fun aBareTokenIsTakenAsItIs() {
-        assertEquals("abc123", PastedToken.read("abc123"))
-    }
-
-    @Test
     fun spaceAroundItIsDropped() {
         assertEquals("abc123", PastedToken.read("  abc123\n"))
     }

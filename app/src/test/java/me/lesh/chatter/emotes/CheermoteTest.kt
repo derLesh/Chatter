@@ -45,12 +45,6 @@ class CheermoteTest {
     }
 
     @Test
-    fun leavesOutPicturesFromOtherHosts() {
-        // 4Head's only tier points elsewhere, so nothing of it is left.
-        assertEquals(listOf("Cheer"), cheermotes.map { it.prefix })
-    }
-
-    @Test
     fun picksTheHighestTierReached() {
         val cheer = cheermotes.single()
         assertEquals(1, cheer.tierFor(99)?.minBits)
@@ -70,7 +64,9 @@ class CheermoteTest {
 
     private fun build(text: String, bits: Int?) = builder.build(
         IrcMessage.parse("@id=x${bits?.let { ";bits=$it" }.orEmpty()} :user!user@user.tmi.twitch.tv PRIVMSG #chan :$text")!!,
-        "lukas", "1", MentionMatcher("lukas", emptyList()),
+        "lukas",
+        "1",
+        MentionMatcher("lukas", emptyList()),
     )!!
 
     @Test

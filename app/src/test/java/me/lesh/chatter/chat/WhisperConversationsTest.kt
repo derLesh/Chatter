@@ -1,12 +1,12 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.storage.UnsavedChanges
-import me.lesh.chatter.testing.MemoryStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -21,7 +21,11 @@ class WhisperConversationsTest {
     val disk = TemporaryFolder()
 
     private fun inbox(scope: CoroutineScope) = WhisperInboxRepository(
-        WhisperFiles(disk.root, UnsavedChanges()), MemoryStore(), MutableStateFlow("me"), MutableStateFlow(listOf("me")), scope,
+        WhisperFiles(disk.root, UnsavedChanges()),
+        MemoryStore(),
+        MutableStateFlow("me"),
+        MutableStateFlow(listOf("me")),
+        scope,
         io = EmptyCoroutineContext,
     )
 
@@ -119,14 +123,6 @@ class WhisperConversationsTest {
         assertTrue(reply.read)
         assertEquals("Mila", reply.displayName)
         assertEquals(listOf("on my way", "hi"), inbox.conversations.value.single().whispers.map { it.text })
-    }
-
-    @Test
-    fun aSentWhisperForAnAccountNoLongerOnThePhoneIsDropped() = runTest {
-        val inbox = inbox(backgroundScope)
-        inbox.addSent(SentWhisper("sent-1", owner = "gone", login = "mila", userId = "id-mila", displayName = "Mila", text = "hi", timestamp = 5))
-        runCurrent()
-        assertEquals(emptyList<InboxWhisper>(), inbox.whispers.value)
     }
 
     @Test

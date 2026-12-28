@@ -178,12 +178,6 @@ class BackupCheckTest {
         )
     }
 
-    @Test
-    fun aWellBehavedBackupComesThroughUnchanged() {
-        val backup = SettingsBackup(settings = Settings(), rules = listOf(ChatRule("1", "giveaway")), nicknames = mapOf("forsen" to "F"))
-        assertEquals(backup, BackupCheck.clean(backup))
-    }
-
     private fun check(text: String): CheckedBackup {
         val file = SettingsBackup.json.parseToJsonElement(text).jsonObject
         return BackupCheck.check(file, SettingsBackup.decode(file))

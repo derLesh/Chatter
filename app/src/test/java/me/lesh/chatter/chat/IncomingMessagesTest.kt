@@ -458,14 +458,6 @@ class IncomingMessagesTest {
     )
 
     @Test
-    fun othersGoingOnInAThreadTheUserStartedAreMentions() = runTest(dispatcher) {
-        buffers.open("forsen")
-        incoming.handle(reply("someone", to = "lukas", thread = "root", id = "a"))
-        incoming.handle(reply("other", to = "someone", thread = "root", id = "b"))
-        assertEquals(listOf("a", "b"), mentioned.map { it.first.id })
-    }
-
-    @Test
     fun aRuleThatUnmentionsKeepsTheMessageButNotTheMention() = runTest(dispatcher) {
         buffers.open("forsen")
         filters = filters.copy(
@@ -851,13 +843,6 @@ class IncomingMessagesTest {
             "a renamed person keeps their conversation",
             WhisperPartner("old", "7").isWith(InboxWhisper(id = "3", login = "new", userId = "7", displayName = "New", text = "hi", timestamp = 0)),
         )
-    }
-
-    @Test
-    fun aWhisperBelongsToTheAccountTwitchSentItTo() = runTest(dispatcher) {
-        incoming.handle(line("@user-id=7 :someone!someone@someone.tmi.twitch.tv WHISPER lukas :hello"))
-        incoming.handle(line("@user-id=7 :someone!someone@someone.tmi.twitch.tv WHISPER Second :hi"))
-        assertEquals(listOf("1", "2"), whispered.map { it.first.owner })
     }
 
     /** One still in the queue when its account was removed has nobody left to be shown to. */

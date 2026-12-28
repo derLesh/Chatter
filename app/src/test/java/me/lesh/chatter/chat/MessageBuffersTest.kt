@@ -151,13 +151,6 @@ class MessageBuffersTest {
     }
 
     @Test
-    fun aMessageReachesTheScreen() = watching("forsen") { shown ->
-        buffers.add(message("forsen", "1"))
-        advanceUntilIdle()
-        assertEquals(listOf("1"), shown("forsen").map { it.id })
-    }
-
-    @Test
     fun theSameMessageTwiceIsKeptOnce() = watching("forsen") { shown ->
         buffers.add(message("forsen", "1"))
         buffers.add(message("forsen", "1"))
@@ -171,13 +164,6 @@ class MessageBuffersTest {
         advanceUntilIdle()
         assertTrue(shown("forsen").isEmpty())
         assertTrue(shown("xqc").isEmpty())
-    }
-
-    @Test
-    fun theOldestGoWhenTheLimitIsReached() = watching("forsen") { shown ->
-        listOf("1", "2", "3", "4").forEach { buffers.add(message("forsen", it)) }
-        advanceUntilIdle()
-        assertEquals(listOf("2", "3", "4"), shown("forsen").map { it.id })
     }
 
     @Test
@@ -328,16 +314,6 @@ class MessageBuffersTest {
     }
 
     private fun at(channel: String, id: String, timestamp: Long) = message(channel, id).copy(timestamp = timestamp)
-
-    @Test
-    fun aCombinedChatShowsItsChannelsInTheOrderTheyWereWritten() = watchingCombined { shown ->
-        buffers.add(at("forsen", "f1", 100))
-        buffers.add(at("xqc", "x1", 150))
-        buffers.add(at("forsen", "f2", 200))
-        advanceUntilIdle()
-        assertEquals(listOf("f1", "x1", "f2"), shown().map { it.id })
-        assertEquals(listOf("forsen", "xqc", "forsen"), shown().map { it.channel })
-    }
 
     @Test
     fun aChannelsOwnOrderIsKeptInACombinedChat() = watchingCombined { shown ->

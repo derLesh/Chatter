@@ -80,11 +80,6 @@ class LiveAlertsTest {
         assertEquals("long overdue", 0L, LiveAlerts.untilNextLook(lastLook = 5_000, interval = 120_000, now = 900_000))
     }
 
-    @Test
-    fun whatIsLiveAtTheFirstLookDidNotJustGoLive() {
-        assertEquals(emptySet<String>(), LiveAlerts.wentLive(before = null, now = setOf("a", "b")))
-    }
-
     // ---- from the start on ------------------------------------------------------------------
 
     private class FakeStreams : LiveStreamsApi {

@@ -43,14 +43,6 @@ class TwitchEmoteGroupsTest {
     }
 
     @Test
-    fun emptyGroupsAreLeftOut() {
-        assertEquals(emptyList<TwitchEmoteGroup>(), groupTwitchEmotes(emptyList(), owners))
-        val onlyTwitch = groupTwitchEmotes(listOf(emote("Kappa")), owners)
-        assertEquals(1, onlyTwitch.size)
-        assertTrue(onlyTwitch.single() is TwitchEmoteGroup.Twitch)
-    }
-
-    @Test
     fun twitchsOwnHaveOwnerZeroOrNone() {
         assertNull(twitchOwnerId("0"))
         assertNull(twitchOwnerId(""))

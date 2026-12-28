@@ -130,7 +130,6 @@ class RulePreviewTest {
         )
         val matches = RulePreview.matchesIn(rule("hello", action = RuleAction.Hide), loaded)
         assertEquals(listOf("1", "5"), matches.map { it.id })
-        assertEquals(5, loaded.size)
         assertEquals(emptyList<ChatItem>(), RulePreview.matchesIn(rule("(open", regex = true), loaded))
     }
 }

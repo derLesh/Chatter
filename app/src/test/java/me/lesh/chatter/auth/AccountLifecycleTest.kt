@@ -5,15 +5,17 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.irc.ChatConnector
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.net.HelixApi
@@ -34,6 +36,7 @@ import java.util.Collections
  * What an account loads and leaves behind as the real login moves through its states: logins,
  * renewed tokens, switches, guests, logouts and removed accounts.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AccountLifecycleTest {
     private val store = MemoryStore()
 
@@ -57,7 +60,8 @@ class AccountLifecycleTest {
     }.build()
 
     private val auth = AuthRepository(
-        store, http,
+        store,
+        http,
         encrypt = { "enc:$it" },
         decrypt = { if (it.startsWith("enc:")) Decrypted.Plain(it.removePrefix("enc:")) else Decrypted.Lost },
         clearWebSession = {},
@@ -226,20 +230,22 @@ class AccountLifecycleTest {
     }
 
     @Test
-    fun theTokenIsRenewedShortlyBeforeItExpires() = runBlocking {
-        val expiresAt = System.currentTimeMillis() + 10 * 60_000L + 1_500
+    fun theTokenIsRenewedShortlyBeforeItExpires() = runTest {
+        val start = System.currentTimeMillis()
         store.edit {
             it[ACCOUNTS] = AccountStore.encode(
-                listOf(StoredAccount("lesh", "id-lesh", "enc:lesh-1", refreshToken = "enc:r", expiresAt = expiresAt)),
+                listOf(StoredAccount("lesh", "id-lesh", "enc:lesh-1", refreshToken = "enc:r", expiresAt = start + 60 * 60_000L)),
             )
         }
         valid += "lesh-1"
-        started()
-        assertEquals("lesh-1", auth.token)
+        auth.restore()
+        AccountLifecycle(auth, ChatConnector(irc, auth.state), irc.state, bound, backgroundScope, clock = { start + testScheduler.currentTime }).start()
 
-        withTimeout(5_000) { auth.state.first { (it as? AuthState.LoggedIn)?.account?.token == "lesh-renewed" } }
-        // Let the renewal settle before looking at what the account was told.
-        delay(50)
+        advanceTimeBy(50 * 60_000L)
+        assertEquals("lesh-1", auth.token)
+        runCurrent()
+        auth.state.first { (it as? AuthState.LoggedIn)?.account?.token == "lesh-renewed" }
+        runCurrent()
         assertEquals(listOf("enter id-lesh"), told)
     }
 

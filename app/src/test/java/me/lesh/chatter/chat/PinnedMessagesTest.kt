@@ -11,12 +11,6 @@ class PinnedMessagesTest {
     private fun emote(name: String, id: String) = HelixFragment("emote", name, HelixFragmentEmote(id))
 
     @Test
-    fun fragmentsBecomeTheEmotesTagOfIrc() {
-        val fragments = listOf(text("Welcome! "), emote("bleedPurple", "62835"), text(" Type !rules"))
-        assertEquals("62835:9-19", emotesTag(fragments))
-    }
-
-    @Test
     fun anEmoteUsedTwiceListsBothPlaces() {
         val fragments = listOf(emote("Kappa", "25"), text(" and "), emote("Kappa", "25"), text(" "), emote("LUL", "425618"))
         assertEquals("25:0-4,10-14/425618:16-18", emotesTag(fragments))

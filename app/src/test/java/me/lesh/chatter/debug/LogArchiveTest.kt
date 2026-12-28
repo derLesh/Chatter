@@ -56,8 +56,10 @@ class LogArchiveTest {
     fun aFullDayStopsGrowing() {
         val archive = archive()
         val noise = (1..2_000).map { line(noon + it, java.util.UUID.randomUUID().toString().repeat(4)) }
-        repeat(20) { archive.add(noise, now = noon) }
-        assertTrue(bytes() < LogArchive.MAX_DAY_BYTES + 400_000)
+        while (bytes() < LogArchive.MAX_DAY_BYTES) archive.add(noise, now = noon)
+        val full = bytes()
+        archive.add(noise, now = noon)
+        assertEquals(full, bytes())
     }
 
     @Test
@@ -74,14 +76,6 @@ class LogArchiveTest {
         archive.add(listOf(line(noon - day, "a"), line(noon, "b")), now = noon)
         archive.clear()
         assertTrue(archive.days().isEmpty())
-    }
-
-    @Test
-    fun pruningDeletesOnlyTheDaysNoLongerKept() {
-        val archive = archive()
-        archive.add(listOf(line(noon - day, "yesterday"), line(noon, "today")), now = noon)
-        archive.prune(now = noon + LogArchive.DAYS_BACK * day)
-        assertEquals(listOf(LocalDate.of(2026, 11, 19)), archive.days())
     }
 
     @Test

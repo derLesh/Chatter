@@ -1168,7 +1168,6 @@ class EmoteRepositoryTest {
         emotes.loadChannel(channel, userId = null)
         assertEquals("7TV's global and channel list only", 2, providers.calls)
         assertFalse("no provider is owed", emotes.waitingForProvider.value)
-        assertFalse(emotes.waitingForProvider.value)
     }
 
     @Test
@@ -1625,15 +1624,6 @@ class EmoteRepositoryTest {
         later.reload(emptyList(), userId = "1001")
         assertEquals(2, twitch.userEmoteCalls)
         assertEquals(setOf("Kappa", "NewSub"), later.twitchNames())
-    }
-
-    @Test
-    fun withoutKeptEmotesTwitchIsAskedAtOnce() = runTest {
-        twitch.own = listOf("Kappa")
-        val fresh = nextStart()
-        fresh.loadTwitchUserEmotes("1001")
-        assertEquals(1, twitch.userEmoteCalls)
-        assertEquals(setOf("Kappa"), fresh.twitchNames())
     }
 
     @Test
