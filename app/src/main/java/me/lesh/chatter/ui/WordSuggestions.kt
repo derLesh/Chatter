@@ -107,17 +107,20 @@ internal class WordSuggestions(
         return if (s is Suggestion.EmoteSuggestion) applied.withPicked(value, word.start) else applied
     }
 
-    /** [typed] with an emote or emoji from the picker put in at the cursor. */
+    /** [typed] with an emote or emoji from the picker put in at the cursor or for the selected text. */
     fun insert(typed: TextFieldValue, value: String): TextFieldValue {
-        val (text, cursor) = Autocomplete.insert(typed.text, typed.selection.start, value)
+        val (text, cursor) = typed.replacingSelection(value)
         rememberEmote(value)
         // The cursor is behind the space after it.
         return TextFieldValue(text, TextRange(cursor)).keepingPicked(typed).withPicked(value, cursor - 1 - value.length)
     }
 
-    /** [typed] with @[name] put in at the cursor. */
+    /** Like [insert], for @[name]. */
     fun insertMention(typed: TextFieldValue, name: String): TextFieldValue {
-        val (text, cursor) = Autocomplete.insert(typed.text, typed.selection.start, "@$name")
+        val (text, cursor) = typed.replacingSelection("@$name")
         return TextFieldValue(text, TextRange(cursor)).keepingPicked(typed)
     }
+
+    private fun TextFieldValue.replacingSelection(value: String): Pair<String, Int> =
+        Autocomplete.insert(text.removeRange(selection.min, selection.max), selection.min, value)
 }
