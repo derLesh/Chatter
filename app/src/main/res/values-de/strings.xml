@@ -133,6 +133,8 @@
     <string name="unban_requests_banned">%1$s gebannt</string>
     <string name="unban_requests_unban">Entbannen</string>
     <string name="unban_requests_deny">Ablehnen</string>
+    <string name="unban_requests_unban_one">%1$s entbannen</string>
+    <string name="unban_requests_deny_one">Anfrage von %1$s ablehnen</string>
     <string name="unban_requests_unban_title">%1$s entbannen?</string>
     <string name="unban_requests_deny_title">Anfrage von %1$s ablehnen?</string>
     <string name="unban_requests_deny_text">%1$s bleibt gebannt.</string>
@@ -238,6 +240,7 @@
     <string name="status_live">Live · %1$s</string>
     <string name="unread_in_channel">Ungelesene Nachrichten in %1$s</string>
     <string name="channel_options">Kanal-Optionen</string>
+    <string name="channel_options_one">Optionen für %1$s</string>
     <string name="move_up">Nach oben</string>
     <string name="move_down">Nach unten</string>
     <string name="move_left">Nach links</string>
@@ -655,8 +658,7 @@
     <string name="settings_channels">Kanäle</string>
     <string name="settings_channels_summary">Reihenfolge, Namen, Tabs</string>
     <string name="reorder_channel">Zum Sortieren ziehen</string>
-    <string name="channel_notify_on">Benachrichtigungen bei Erwähnungen an</string>
-    <string name="channel_notify_off">Benachrichtigungen bei Erwähnungen aus</string>
+    <string name="channel_notify">Benachrichtigungen bei Erwähnungen in %1$s</string>
     <string name="channel_notification_settings">Ton &amp; Vibration</string>
     <string name="channel_in_title_bar">Ungelesene anzeigen</string>
     <string name="settings_channel_tabs">Kanäle als Tabs</string>
@@ -1028,6 +1030,7 @@
     <string name="account_scopes_title">Melde dich neu an, um alles zu nutzen</string>
     <string name="account_scopes_text">Deine Anmeldung stammt aus einer älteren Version von Chatter. Melde dich neu an.</string>
     <string name="account_reauthorize">Erneut anmelden</string>
+    <string name="account_reauthorize_one">Erneut als %1$s anmelden</string>
     <string name="account_id">%1$s</string>
     <string name="account_copy_id">Twitch-ID kopieren</string>
     <string name="account_active">Du chattest mit diesem Konto</string>
@@ -1636,7 +1639,9 @@
     <string name="whisper_sending">Wird gesendet</string>
     <string name="whisper_not_sent">Nicht gesendet</string>
     <string name="whisper_try_again">Erneut versuchen</string>
+    <string name="whisper_try_again_one">Erneut versuchen: %1$s</string>
     <string name="whisper_unsent_delete">Löschen</string>
+    <string name="whisper_unsent_delete_one">Flüsternachricht löschen: %1$s</string>
     <string name="action_whisper">Flüstern</string>
     <string name="action_open_on_twitch">Auf Twitch öffnen</string>
     <string name="action_open_channel">Kanal öffnen</string>

@@ -45,6 +45,8 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -198,8 +200,14 @@ private fun RequestCard(request: UnbanRequest, now: Long, onUnban: () -> Unit, o
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
-            TextButton(onClick = onDeny) { Text(stringResource(R.string.unban_requests_deny)) }
-            FilledTonalButton(onClick = onUnban) { Text(stringResource(R.string.unban_requests_unban)) }
+            val deny = stringResource(R.string.unban_requests_deny_one, request.name)
+            val unban = stringResource(R.string.unban_requests_unban_one, request.name)
+            TextButton(onClick = onDeny, modifier = Modifier.semantics { contentDescription = deny }) {
+                Text(stringResource(R.string.unban_requests_deny))
+            }
+            FilledTonalButton(onClick = onUnban, modifier = Modifier.semantics { contentDescription = unban }) {
+                Text(stringResource(R.string.unban_requests_unban))
+            }
         }
     }
 }

@@ -29,6 +29,26 @@ data class FxTweet(
     @SerialName("created_timestamp") val createdTimestamp: Long = 0,
     @SerialName("possibly_sensitive") val possiblySensitive: Boolean = false,
     val media: FxMedia? = null,
+    /** A long text with a title. Its post has an empty [text] and no [media]. */
+    val article: FxArticle? = null,
+)
+
+@Serializable
+data class FxArticle(
+    val title: String = "",
+    @SerialName("preview_text") val previewText: String = "",
+    @SerialName("cover_media") val coverMedia: FxArticleCover? = null,
+)
+
+@Serializable
+data class FxArticleCover(@SerialName("media_info") val picture: FxArticlePicture? = null)
+
+/** Without a [url] for a cover that is a video. */
+@Serializable
+data class FxArticlePicture(
+    @SerialName("original_img_url") val url: String? = null,
+    @SerialName("original_img_width") val width: Int = 0,
+    @SerialName("original_img_height") val height: Int = 0,
 )
 
 @Serializable
