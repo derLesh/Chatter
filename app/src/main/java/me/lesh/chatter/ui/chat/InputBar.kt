@@ -334,10 +334,10 @@ internal fun InputBar(
             delay((ahead - 1) % 1000 + 1)
         }
     }
-    val timedOutUntil = (penalty as? Penalty.TimedOut)?.until ?: 0L
-    val secondsTimedOut = { ((timedOutUntil - clock() + 999) / 1000).coerceAtLeast(0) }
-    var timeoutLeft by remember(timedOutUntil) { mutableLongStateOf(secondsTimedOut()) }
-    LaunchedEffect(timedOutUntil) {
+    val timeout = penalty as? Penalty.TimedOut
+    val secondsTimedOut = { timeout?.secondsLeft(clock()) ?: 0L }
+    var timeoutLeft by remember(timeout) { mutableLongStateOf(secondsTimedOut()) }
+    LaunchedEffect(timeout) {
         while (timeoutLeft > 0) {
             delay(250)
             timeoutLeft = secondsTimedOut()

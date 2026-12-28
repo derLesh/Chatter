@@ -5,8 +5,19 @@ enum class ChatRestriction { SubsOnly, FollowersOnly, EmoteOnly }
 
 /** Twitch keeping the user out of a channel's chat, as the input shows it. */
 sealed interface Penalty {
-    /** [until] is epoch milliseconds; the timeout ends on its own then. */
-    data class TimedOut(val until: Long) : Penalty
+    /** From [from] to [until], in epoch milliseconds; the timeout ends on its own then. */
+    data class TimedOut(val from: Long, val until: Long) : Penalty {
+        /** Whole seconds left at [now], rounded up. */
+        fun secondsLeft(now: Long): Long = when {
+            // The phone's clock was set back. Twitch refuses a message that is still too early.
+            now < from -> 0
+            else -> ((until - now + 999) / 1000).coerceAtLeast(0)
+        }
+
+        companion object {
+            fun startingAt(now: Long, seconds: Long) = TimedOut(from = now, until = now + seconds * 1000)
+        }
+    }
 
     /** Until a moderator lifts it, which Twitch does not announce; a message that gets through ends it. */
     data object Banned : Penalty

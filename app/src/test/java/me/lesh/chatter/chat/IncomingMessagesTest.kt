@@ -699,10 +699,21 @@ class IncomingMessagesTest {
         watcher.cancel()
     }
 
+    /** Otherwise the input stays locked for as long as the clock was set back. */
+    @Test
+    fun aClockSetBackEndsTheTimeoutInsteadOfLengtheningIt() {
+        incoming.handle(line("@ban-duration=600;tmi-sent-ts=1 :tmi.twitch.tv CLEARCHAT #forsen :lukas"))
+        val timeout = rooms.penalties.value["forsen"] as Penalty.TimedOut
+        assertEquals(600L, timeout.secondsLeft(clock))
+        assertEquals("the last second shows as one", 1L, timeout.secondsLeft(clock + 599_999))
+        assertEquals(0L, timeout.secondsLeft(clock + 600_000))
+        assertEquals(0L, timeout.secondsLeft(clock - 900_000))
+    }
+
     @Test
     fun beingTimedOutCountsDownFromNow() {
         incoming.handle(line("@ban-duration=600 :tmi.twitch.tv CLEARCHAT #forsen :Lukas"))
-        assertEquals(mapOf("forsen" to Penalty.TimedOut(clock + 600_000)), rooms.penalties.value)
+        assertEquals(mapOf("forsen" to Penalty.TimedOut(clock, clock + 600_000)), rooms.penalties.value)
     }
 
     @Test
@@ -724,7 +735,7 @@ class IncomingMessagesTest {
         incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen :spammer"))
         incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen"))
         assertEquals(
-            mapOf("forsen" to mapOf("rulebreaker" to Penalty.TimedOut(clock + 600_000), "spammer" to Penalty.Banned)),
+            mapOf("forsen" to mapOf("rulebreaker" to Penalty.TimedOut(clock, clock + 600_000), "spammer" to Penalty.Banned)),
             penalized.penalties.value,
         )
     }
@@ -758,7 +769,7 @@ class IncomingMessagesTest {
     @Test
     fun aRefusalSaysHowLongTheTimeoutLasts() {
         incoming.handle(line("@msg-id=msg_timedout :tmi.twitch.tv NOTICE #forsen :You are timed out for 297 more seconds."))
-        assertEquals(Penalty.TimedOut(clock + 297_000), rooms.penalties.value["forsen"])
+        assertEquals(Penalty.TimedOut(clock, clock + 297_000), rooms.penalties.value["forsen"])
 
         incoming.handle(line("@msg-id=msg_banned :tmi.twitch.tv NOTICE #xqc :You are permanently banned from talking in xqc."))
         assertEquals(Penalty.Banned, rooms.penalties.value["xqc"])

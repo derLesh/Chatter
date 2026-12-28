@@ -483,14 +483,15 @@ internal fun ModeratePage(
     lowTrust: LowTrust? = null,
     onLowTrust: ((LowTrust) -> Unit)? = null,
 ) {
-    val timedOutUntil = (penalty as? Penalty.TimedOut)?.until ?: 0L
+    val timeout = penalty as? Penalty.TimedOut
+    val secondsTimedOut = { timeout?.secondsLeft(System.currentTimeMillis()) ?: 0L }
     // Ticks like the input's countdown, and the lengths come back once the timeout ran out.
-    val timeoutLeft by produceState(secondsUntil(timedOutUntil), timedOutUntil) {
+    val timeoutLeft by produceState(secondsTimedOut(), timeout) {
         // Another mod can time them out while the card is open.
-        value = secondsUntil(timedOutUntil)
+        value = secondsTimedOut()
         while (value > 0) {
             delay(250)
-            value = secondsUntil(timedOutUntil)
+            value = secondsTimedOut()
         }
     }
     val banned = penalty == Penalty.Banned
@@ -655,9 +656,6 @@ private fun SuspicionRow(suspicion: Suspicion) {
         }
     }
 }
-
-private fun secondsUntil(epochMillis: Long): Long =
-    ((epochMillis - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
 
 private enum class CardTab(val label: Int, val icon: Int) {
     Message(R.string.user_card_tab_message, R.drawable.ic_chat),
