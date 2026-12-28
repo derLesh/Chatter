@@ -5,8 +5,6 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -33,6 +31,8 @@ import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
 import me.lesh.chatter.util.runCatchingCancellable
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 @Serializable
 data class ChannelInfo(

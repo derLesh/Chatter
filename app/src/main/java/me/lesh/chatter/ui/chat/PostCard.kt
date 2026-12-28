@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.Post
 import me.lesh.chatter.chat.PostEmote
@@ -75,8 +77,6 @@ import me.lesh.chatter.settings.PostPictureSize
 import me.lesh.chatter.settings.PostTextLines
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.postCard
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -358,8 +358,12 @@ private fun ProfileCardContent(post: Post, site: PostSite, card: PostCardLook, s
                 )
                 if (post.handle.isNotEmpty()) {
                     Text(
-                        post.handle, color = style.secondaryText, fontSize = secondarySize, lineHeight = secondaryLineHeight,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        post.handle,
+                        color = style.secondaryText,
+                        fontSize = secondarySize,
+                        lineHeight = secondaryLineHeight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -491,8 +495,12 @@ private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, s
         val media = post.media?.takeIf { card.media }
         media?.let {
             PostMediaBox(
-                it, post.nsfw && card.blurNsfw, open, picture,
-                Modifier.width(card.thumbnailWidth).aspectRatio(COMPACT_PICTURE_ASPECT), compact = true,
+                it,
+                post.nsfw && card.blurNsfw,
+                open,
+                picture,
+                Modifier.width(card.thumbnailWidth).aspectRatio(COMPACT_PICTURE_ASPECT),
+                compact = true,
             )
         }
         val text = post.text.isNotEmpty() && card.textLines > 0
