@@ -62,6 +62,17 @@ class ChatSheetState {
     /** The message whose conversation is open. */
     var threadOf by mutableStateOf<ChatItem?>(null)
 
+    /**
+     * Closes the sheets about a message of the chat, as another chat is to be seen. The forms for a
+     * person or a channel stay: they fit any chat, and what was typed into one would be lost.
+     */
+    fun closeMessageSheets() {
+        actionItem = null
+        emoteCard = null
+        badgeToHide = null
+        threadOf = null
+    }
+
     /** Opens the dialog for a new combined chat, with [channel] ticked if there is one. */
     fun startCombined(channel: String?) {
         combineWith = channel
