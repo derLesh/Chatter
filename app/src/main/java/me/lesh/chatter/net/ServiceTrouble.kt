@@ -17,7 +17,8 @@ class ServiceTrouble {
     val unreachable: SharedFlow<String> = _unreachable
 
     fun report(service: String) {
-        if (told.add(service)) _unreachable.tryEmit(service)
+        // With no window to tell it, the next failure does.
+        if (_unreachable.subscriptionCount.value > 0 && told.add(service)) _unreachable.tryEmit(service)
     }
 
     fun reachable(service: String) {

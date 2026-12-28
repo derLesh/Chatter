@@ -101,6 +101,11 @@ sealed interface SearchFilter {
         }
     }
 
+    /** A chatter picked from a result: others can have that name as a display name or nickname. */
+    data class FromLogin(val login: String) : SearchFilter {
+        override fun matches(item: ChatItem, nicknames: Map<String, String>): Boolean = item.login.equals(login, ignoreCase = true)
+    }
+
     /** Twitch badge set ids, as in the `badges` tag. */
     data class WithBadge(val sets: Set<String>) : SearchFilter {
         override fun matches(item: ChatItem, nicknames: Map<String, String>): Boolean =
@@ -180,7 +185,7 @@ enum class QuickFilter(val condition: SearchCondition) {
 
 /** This search narrowed by [quickFilters] and, if given, to the chatter [fromLogin]. */
 fun ChatSearch.narrowed(quickFilters: Set<QuickFilter>, fromLogin: String?): ChatSearch {
-    val from = fromLogin?.let { SearchCondition(SearchFilter.From(setOf(it.lowercase()))) }
+    val from = fromLogin?.let { SearchCondition(SearchFilter.FromLogin(it)) }
     if (quickFilters.isEmpty() && from == null) return this
     return copy(conditions = conditions + quickFilters.map { it.condition } + listOfNotNull(from))
 }

@@ -372,6 +372,7 @@ class MessageBuilder(
     ): ChatItem {
         val body = msg.trailing.orEmpty()
         val login = msg.tag("login")
+        val isOwn = login.equals(selfLogin, ignoreCase = true)
         val userId = userIdOf(msg)
         val roomId = channelId ?: msg.tag("room-id")
         val partner = partnerRoom(msg, roomId)
@@ -399,7 +400,8 @@ class MessageBuilder(
             ),
             systemText = msg.tag("system-msg"),
             text = body,
-            isMention = body.isNotEmpty() && !login.equals(selfLogin, ignoreCase = true) && mentions.matches(body),
+            isMention = body.isNotEmpty() && !isOwn && mentions.matches(body),
+            isOwn = isOwn,
             badgesTag = badgesTag,
             historical = historical,
             sharedId = msg.tag("source-id"),
