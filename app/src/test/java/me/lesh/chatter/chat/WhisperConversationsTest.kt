@@ -1,12 +1,12 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.storage.UnsavedChanges
-import me.lesh.chatter.testing.MemoryStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -21,7 +21,11 @@ class WhisperConversationsTest {
     val disk = TemporaryFolder()
 
     private fun inbox(scope: CoroutineScope) = WhisperInboxRepository(
-        WhisperFiles(disk.root, UnsavedChanges()), MemoryStore(), MutableStateFlow("me"), MutableStateFlow(listOf("me")), scope,
+        WhisperFiles(disk.root, UnsavedChanges()),
+        MemoryStore(),
+        MutableStateFlow("me"),
+        MutableStateFlow(listOf("me")),
+        scope,
         io = EmptyCoroutineContext,
     )
 

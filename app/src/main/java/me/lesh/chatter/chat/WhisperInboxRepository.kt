@@ -4,11 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.eventsub.EventSubEvent
-import me.lesh.chatter.irc.IrcMessage
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +18,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.irc.IrcMessage
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.coroutines.CoroutineContext
