@@ -27,9 +27,9 @@ import me.lesh.chatter.auth.TokenCipher
 import me.lesh.chatter.auth.WebSession
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.SevenTvEditResult
 import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.SevenTvChannel
+import me.lesh.chatter.net.SevenTvEditResult
 import me.lesh.chatter.net.SevenTvLoginStart
 import java.util.concurrent.ConcurrentHashMap
 
@@ -79,8 +79,10 @@ fun mayEditEmotes(channel: SevenTvChannel, channelId: String, twitchUserId: Stri
     if (twitchUserId == channelId || (sevenTvUserId != null && sevenTvUserId == channel.id)) return true
     return channel.editors.any { editor ->
         editor.state == ACCEPTED && editor.permissions.emoteSet.manage &&
-            ((sevenTvUserId != null && editor.editorId == sevenTvUserId) ||
-                editor.editor?.connections.orEmpty().any { it.platform == TWITCH && it.platformId == twitchUserId })
+            (
+                (sevenTvUserId != null && editor.editorId == sevenTvUserId) ||
+                    editor.editor?.connections.orEmpty().any { it.platform == TWITCH && it.platformId == twitchUserId }
+                )
     }
 }
 
