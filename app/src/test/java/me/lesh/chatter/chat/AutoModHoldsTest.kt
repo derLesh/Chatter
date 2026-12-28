@@ -130,8 +130,10 @@ class AutoModHoldsTest {
     }
 
     @Test
-    fun aModNoMoreLosesTheOpenLines() = chat { shown ->
+    fun aModNoMoreLosesTheLinesDecidedOrNot() = chat { shown ->
         holds.onHeld(held("a"), owner = "me")
+        holds.onHeld(held("b"), owner = "me")
+        holds.onResolved(resolved("b", HoldStatus.Denied))
         holds.keepOnly(emptySet())
         assertEquals(emptyList<ChatItem>(), shown("forsen"))
     }

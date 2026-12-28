@@ -255,6 +255,19 @@ class MessageBuffersTest {
     }
 
     @Test
+    fun whatTheUserMayNoLongerSeeIsGoneBeforeAnyoneOpensTheChatAgain() = runTest(dispatcher) {
+        buffers.open("forsen")
+        val watching = launch { buffers.messages("forsen").collect {} }
+        buffers.add(message("forsen", "secret"))
+        buffers.add(message("forsen", "public"))
+        advanceUntilIdle()
+        watching.cancel()
+        advanceUntilIdle()
+        buffers.changeAll { if (it.id == "secret") null else it }
+        assertEquals(listOf("public"), buffers.messages("forsen").value.map { it.id })
+    }
+
+    @Test
     fun unreadIsCountedPerChannelAndClearedWhenItIsRead() = watching("forsen") { _ ->
         buffers.countUnread("forsen")
         buffers.countUnread("forsen")

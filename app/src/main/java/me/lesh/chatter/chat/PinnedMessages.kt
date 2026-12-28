@@ -79,6 +79,8 @@ class PinnedMessages(
         }
         val now = System.currentTimeMillis()
         val pinned = pin?.let { toPinned(channel, channelId, it) }?.takeIf { (it.endsAt ?: Long.MAX_VALUE) > now }
+        // The answer is for the account that asked, which may have been switched since.
+        if (auth.account?.userId != account.userId) return
         _pins.update { if (pinned == null) it - channel else it + (channel to pinned) }
     }
 
@@ -93,6 +95,9 @@ class PinnedMessages(
     }
 
     fun forget(channel: String) = _pins.update { it - channel }
+
+    /** A mod no more: nobody asks for the pins there again, so they would stay for good. */
+    fun keepOnly(channels: Set<String>) = _pins.update { pins -> pins.filterKeys { it in channels } }
 
     fun clear() {
         _pins.value = emptyMap()

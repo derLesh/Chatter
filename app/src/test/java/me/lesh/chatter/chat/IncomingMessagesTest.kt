@@ -1039,6 +1039,15 @@ class IncomingMessagesTest {
         InboxWhisper(id = id, login = login, userId = "7", displayName = "Someone", text = text, timestamp = at, owner = "1", outgoing = outgoing)
 
     @Test
+    fun whispersThePreviousAccountLeftInTheInboxStayOutOfTheChat() = watching("forsen") {
+        buffers.open("forsen")
+        buffers.merge("forsen", listOf(privmsg("someone", "first").let { builder.build(it, "lukas", null, MentionMatcher("", emptyList()), historical = true)!!.copy(timestamp = 1_000) }))
+        incoming.restoreWhispers("forsen", listOf(stored("a", "theirs", at = 2_000).copy(owner = "2"), stored("b", "mine", at = 2_000)))
+        advanceUntilIdle()
+        assertEquals(listOf("first", "mine"), buffers.messages("forsen").value.map { it.text })
+    }
+
+    @Test
     fun theInboxsWhispersComeBackIntoAReloadedChatAsFarBackAsItsHistory() = watching("forsen") {
         buffers.open("forsen")
         buffers.merge("forsen", listOf(privmsg("someone", "first").let { builder.build(it, "lukas", null, MentionMatcher("", emptyList()), historical = true)!!.copy(timestamp = 1_000) }))

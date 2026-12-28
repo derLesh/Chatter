@@ -1,9 +1,11 @@
 package me.lesh.chatter.chat
 
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.debug.AppLog
@@ -12,12 +14,12 @@ import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBan
 import me.lesh.chatter.net.HelixUnbanRequest
-import java.time.Instant
 
 /**
  * A banned chatter's request to be unbanned. [askedAt] and [bannedAt] are epoch millis; the ban's
  * time and [banReason] are only known to the broadcaster, as Twitch tells mods neither.
  */
+@Serializable
 data class UnbanRequest(
     val id: String,
     val userId: String,
@@ -44,6 +46,13 @@ class UnbanRequests(
     /** Per channel, oldest first. */
     val pending: StateFlow<Map<String, List<UnbanRequest>>> = _pending
 
+    /**
+     * Requests Twitch said are answered, and those the user is answering: a list Twitch put
+     * together before must not bring them back.
+     */
+    private val answered = MutableStateFlow<Set<String>>(emptySet())
+    private val answering = MutableStateFlow<Set<String>>(emptySet())
+
     /** Whether the login lets Chatter read and answer them; older logins do not. */
     val allowed: Boolean get() = TwitchScopes.allows(auth.account?.scopes, EventSubPlan.UNBAN_REQUESTS_SCOPE)
 
@@ -52,6 +61,7 @@ class UnbanRequests(
         val account = auth.account ?: return false
         val channelId = rooms.id(channel) ?: return false
         if (!allowed) return false
+        val before = pending.value[channel].orEmpty().mapTo(HashSet()) { it.id }
         val requests = try {
             helix.pendingUnbanRequests(channelId, account.userId)
         } catch (e: CancellationException) {
@@ -61,8 +71,13 @@ class UnbanRequests(
             return false
         }
         val bans = if (account.userId == channelId) bansOf(channelId, requests) else emptyMap()
-        val loaded = requests.map { it.toRequest(bans[it.userId]) }.sortedBy { it.askedAt }
-        _pending.update { if (isStillFor(account.userId, channel)) it + (channel to loaded) else it }
+        val loaded = requests.map { it.toRequest(bans[it.userId]) }
+        _pending.update { all ->
+            if (!isStillFor(account.userId, channel)) return@update all
+            val closed = answered.value + answering.value
+            val arrivedMeanwhile = all[channel].orEmpty().filter { it.id !in before }
+            all + (channel to (loaded + arrivedMeanwhile).distinctBy { it.id }.filterNot { it.id in closed }.sortedBy { it.askedAt })
+        }
         return auth.account?.userId == account.userId
     }
 
@@ -74,29 +89,37 @@ class UnbanRequests(
         }
     }
 
-    fun onResolved(channel: String, requestId: String) = remove(channel, requestId)
+    fun onResolved(channel: String, requestId: String) {
+        answered.update { (it + requestId).toList().takeLast(MAX_ANSWERED).toSet() }
+        remove(channel, requestId)
+    }
 
     /**
      * Approves or denies [request] with [answer] for the chatter. It leaves the list at once and
-     * comes back if Twitch refuses; false then.
+     * comes back if Twitch refuses; false then. Not if another mod was quicker: it is closed.
      */
     suspend fun resolve(channel: String, request: UnbanRequest, approve: Boolean, answer: String?): Boolean {
         val account = auth.account ?: return false
         val channelId = rooms.id(channel) ?: return false
+        answering.update { it + request.id }
         remove(channel, request.id)
         return try {
             helix.resolveUnbanRequest(channelId, account.userId, request.id, approve, answer)
+            onResolved(channel, request.id)
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "Answering an unban request in ${AppLog.channel(channel)} failed: ${e.message}")
+            if (request.id in answered.value) return true
             _pending.update { all ->
                 if (!isStillFor(account.userId, channel)) return@update all
                 val back = (all[channel].orEmpty() + request).distinctBy { it.id }.sortedBy { it.askedAt }
                 all + (channel to back)
             }
             false
+        } finally {
+            answering.update { it - request.id }
         }
     }
 
@@ -148,5 +171,6 @@ class UnbanRequests(
 
     private companion object {
         const val TAG = "UnbanRequests"
+        const val MAX_ANSWERED = 200
     }
 }
