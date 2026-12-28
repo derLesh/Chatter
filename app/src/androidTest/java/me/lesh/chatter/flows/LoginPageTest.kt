@@ -66,16 +66,15 @@ class LoginPageTest {
     }
 
     private fun onTheLoginPage(test: (ActivityScenario<MainActivity>) -> Unit) {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        // Not closed by the scenario, which takes 45 seconds here.
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
             expect(By.desc(app.getString(R.string.settings)))
             scenario.onActivity { ViewModelProvider(it)[MainViewModel::class.java].requestedLogin.value = true }
             expect(loginPage)
-            try {
-                test(scenario)
-            } finally {
-                // Closing it is left to the scenario otherwise, which takes 45 seconds here.
-                scenario.onActivity { it.finishAndRemoveTask() }
-            }
+            test(scenario)
+        } finally {
+            scenario.onActivity { it.finishAndRemoveTask() }
         }
     }
 
