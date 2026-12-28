@@ -1,12 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.TwitchScopes
-import me.lesh.chatter.net.HelixApi
-import me.lesh.chatter.net.HelixFragment
-import me.lesh.chatter.net.HelixPinnedMessage
-import me.lesh.chatter.net.HttpException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -14,6 +7,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.HelixFragment
+import me.lesh.chatter.net.HelixPinnedMessage
+import me.lesh.chatter.net.HttpException
 import java.time.Instant
 
 /** A message a moderator pinned above a channel's chat. */
@@ -79,6 +79,8 @@ class PinnedMessages(
         }
         val now = System.currentTimeMillis()
         val pinned = pin?.let { toPinned(channel, channelId, it) }?.takeIf { (it.endsAt ?: Long.MAX_VALUE) > now }
+        // The answer is for the account that asked, which may have been switched since.
+        if (auth.account?.userId != account.userId) return
         _pins.update { if (pinned == null) it - channel else it + (channel to pinned) }
     }
 
@@ -93,6 +95,9 @@ class PinnedMessages(
     }
 
     fun forget(channel: String) = _pins.update { it - channel }
+
+    /** A mod no more: nobody asks for the pins there again, so they would stay for good. */
+    fun keepOnly(channels: Set<String>) = _pins.update { pins -> pins.filterKeys { it in channels } }
 
     fun clear() {
         _pins.value = emptyMap()

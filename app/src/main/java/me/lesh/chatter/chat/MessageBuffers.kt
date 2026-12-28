@@ -349,11 +349,25 @@ class MessageBuffers(
     }
 
     /** Drops every whisper shown in the chats, e.g. when another account becomes active. */
-    fun dropWhispers() {
-        buffers.forEach { (channel, buffer) ->
-            val known = ids[channel]
-            val removed = buffer.removeAll { item -> (item.whisper != null).also { if (it) known?.remove(item.id) } }
-            if (removed) reshape(channel)
+    fun dropWhispers() = changeAll { if (it.whisper != null) null else it }
+
+    /**
+     * Passes every message through [change]: null drops it, the same item leaves it as it is. For
+     * what the user may no longer see, so the lists of pages nobody looks at change along: opened
+     * again, they would show the old rows until the next publication.
+     */
+    fun changeAll(change: (ChatItem) -> ChatItem?) {
+        for ((channel, buffer) in buffers) {
+            if (buffer.none { change(it) !== it }) continue
+            val changed = buffer.mapNotNull { item -> change(item).also { if (it == null) ids[channel]?.remove(item.id) } }
+            buffer.clear()
+            buffer.addAll(changed)
+            // One still running would publish the rows as they were.
+            pagesShowing(channel).forEach { preparationJobs.remove(it)?.cancel() }
+            reshape(channel)
+        }
+        for (flow in flows.values) {
+            if (flow.value.any { change(it) !== it }) flow.value = flow.value.mapNotNull(change)
         }
     }
 

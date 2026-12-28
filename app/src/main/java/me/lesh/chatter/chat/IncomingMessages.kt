@@ -389,7 +389,8 @@ class IncomingMessages(
         val oldest = buffers.oldestWritten(channel) ?: return
         // Those shown already have the inbox's id, so merging leaves them out.
         val muted = current.filters.muted
-        val lines = stored.filter { it.timestamp >= oldest }
+        // Right after a switch the inbox can still hold the previous account's.
+        val lines = stored.filter { it.owner == current.owner && it.timestamp >= oldest }
             .filterNot { !it.outgoing && muted.mutes(it.login, it.displayName, it.text) }
             .map { whisperLine(channel, it, self, WHISPER_ID_PREFIX + it.id, it.timestamp, historical = true) }
         if (lines.isNotEmpty()) buffers.merge(channel, lines)

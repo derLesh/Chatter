@@ -1,9 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.eventsub.EventSubEvent
-import me.lesh.chatter.eventsub.HoldReason
-import me.lesh.chatter.eventsub.HoldStatus
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -11,6 +7,10 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.eventsub.HoldReason
+import me.lesh.chatter.eventsub.HoldStatus
+import me.lesh.chatter.settings.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -130,8 +130,10 @@ class AutoModHoldsTest {
     }
 
     @Test
-    fun aModNoMoreLosesTheOpenLines() = chat { shown ->
+    fun aModNoMoreLosesTheLinesDecidedOrNot() = chat { shown ->
         holds.onHeld(held("a"), owner = "me")
+        holds.onHeld(held("b"), owner = "me")
+        holds.onResolved(resolved("b", HoldStatus.Denied))
         holds.keepOnly(emptySet())
         assertEquals(emptyList<ChatItem>(), shown("forsen"))
     }

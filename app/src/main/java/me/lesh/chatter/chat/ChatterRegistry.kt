@@ -43,6 +43,12 @@ class ChatterRegistry {
         }
     }
 
+    /** Drops Twitch's chatter lists of other channels, which only their mods may see. */
+    fun keepPresentOnly(channels: Set<String>) {
+        present.keys.retainAll(channels)
+        presentByName.keys.retainAll(channels)
+    }
+
     /**
      * The chatter if known in this channel. Someone from Twitch's list who has not written yet has
      * no color.
