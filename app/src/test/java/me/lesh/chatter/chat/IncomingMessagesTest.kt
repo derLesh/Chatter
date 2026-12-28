@@ -62,6 +62,10 @@ class IncomingMessagesTest {
 
     private val mentioned = mutableListOf<Pair<ChatItem, Boolean>>()
     private val mentionOwners = mutableListOf<String?>()
+
+    /** Channels whose mentions do not notify, and the mentions that did, as "id@owner". */
+    private val quiet = mutableSetOf<String>()
+    private val alerted = mutableListOf<String>()
     private var self = "lukas"
     private var afterSnapshot: () -> Unit = {}
     private val whispered = mutableListOf<Pair<InboxWhisper, Boolean>>()
@@ -95,6 +99,7 @@ class IncomingMessagesTest {
             mentioned += item to watched
             mentionOwners += owner
         },
+        alert = { item, owner -> (item.channel !in quiet).also { if (it) alerted += "${item.id}@$owner" } },
         onWhisper = { whisper, watched -> whispered += whisper to watched },
         onWhisperEmotes = { whisperEmotes += it },
         onRoomFound = { roomsFound += it },
@@ -458,6 +463,20 @@ class IncomingMessagesTest {
     }
 
     @Test
+    fun aSharedMentionHeldBackForOneAccountAlertsOnlyTheNextOne() = runTest(dispatcher) {
+        buffers.open("forsen")
+        buffers.open("xqc")
+        quiet += "forsen"
+        val tags = "source-room-id=1;source-id=s1"
+        incoming.handle(line("@id=a;room-id=1;$tags :someone!someone@someone.tmi.twitch.tv PRIVMSG #forsen :hey lukas"))
+        switchTo("second")
+        incoming.handle(line("@id=b;room-id=2;$tags :someone!someone@someone.tmi.twitch.tv PRIVMSG #xqc :hey second"))
+
+        assertEquals(listOf("b@2"), alerted)
+        assertEquals(listOf("1", "2"), mentionOwners)
+    }
+
+    @Test
     fun theUsersOwnMessagesAreNeitherUnreadNorMentions() = runTest(dispatcher) {
         buffers.open("forsen")
         incoming.handle(privmsg("lukas", "lukas talking to himself"))
@@ -631,6 +650,22 @@ class IncomingMessagesTest {
         history(copy("xqc").at(2_000))
         history(copy("lirik").at(2_000))
         assertEquals(listOf("forsen"), mentioned.map { it.first.id })
+    }
+
+    @Test
+    fun aMissedCopyAlertsWhenTheLiveOneCameInAQuietChannel() = runTest(dispatcher) {
+        listOf("forsen", "xqc", "lirik").forEach(buffers::open)
+        quiet += "forsen"
+        fun copy(channel: String) = line(
+            "@id=$channel;room-id=1;source-room-id=1;source-id=s1 " +
+                ":someone!someone@someone.tmi.twitch.tv PRIVMSG #$channel :hey lukas",
+        )
+        incoming.handle(copy("forsen"))
+        history(copy("xqc").at(2_000))
+        history(copy("lirik").at(2_000))
+        assertEquals(listOf("xqc@1"), alerted)
+        assertEquals("one inbox entry", listOf("forsen"), mentioned.map { it.first.id })
+        assertEquals(1, stats.mentions)
     }
 
     @Test

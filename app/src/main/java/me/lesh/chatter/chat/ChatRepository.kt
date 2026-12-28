@@ -230,6 +230,7 @@ class ChatRepository(
         state = { state },
         accountOf = { login -> auth.accounts.value.firstOrNull { it.login.equals(login, ignoreCase = true) }?.userId },
         onMention = ::onMention,
+        alert = ::alert,
         onWhisper = ::onWhisper,
         onWhisperEmotes = { _whispers.trySend(WhisperForInbox(it, emotesOnly = true)) },
         onRoomFound = { channelId -> loadEmotesAndBadges(channelId) },
@@ -1323,7 +1324,7 @@ class ChatRepository(
         }
     }
 
-    /** A built mention: inbox, unread count and notification. */
+    /** A built mention: inbox and unread count. */
     private fun onMention(item: ChatItem, watched: Boolean, owner: String?) {
         // The inbox gets every mention; one seen arriving is already read. A missed one can be far up
         // in the open chat, so it stays unread until it is on screen.
@@ -1337,9 +1338,13 @@ class ChatRepository(
         if (owner == null || owner != auth.account?.userId) return
         countUnreadFor(owner)
         _unreadMentions.update { it + (item.channel to (it[item.channel] ?: 0) + 1) }
+    }
+
+    private fun alert(item: ChatItem, owner: String?): Boolean {
+        if (owner == null || owner != auth.account?.userId) return false
         // Muted channels and rules that silence still count mentions, without notifying.
-        if (item.channel in channelRepo.mutedChannels.value || item.silenced != null) return
-        _mentionEvents.tryEmit(MentionEvent(item, seen = false, owner = owner))
+        if (item.channel in channelRepo.mutedChannels.value || item.silenced != null) return false
+        return _mentionEvents.tryEmit(MentionEvent(item, seen = false, owner = owner))
     }
 
     private fun onWhisper(whisper: InboxWhisper, watched: Boolean) {
