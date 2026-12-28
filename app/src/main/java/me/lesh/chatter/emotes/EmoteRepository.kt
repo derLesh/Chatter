@@ -85,7 +85,7 @@ class EmoteRepository(
         private set
 
     /** Names and avatars of the channels the Twitch emotes belong to, by id; see [loadOwners]. */
-    @Volatile private var ownerProfiles: Map<String, EmoteOwner> = emptyMap()
+    private val ownerProfiles = ConcurrentHashMap<String, EmoteOwner>()
 
     /** Channels the user has sub emotes of, by id. */
     @Volatile private var subscribedChannels: Set<String> = emptySet()
@@ -168,7 +168,7 @@ class EmoteRepository(
 
     /** Third-party emote for a word, channel before global. */
     override fun lookup(channelId: String?, word: String): Emote? =
-        channelId?.let { channels[it]?.byName?.get(word) } ?: global.byName[word]
+        providersOn().let { on -> channelId?.let { channels[it]?.find(word, on) } ?: global.find(word, on) }
 
     /** Twitch emote the logged-in user owns, for rendering their own echoed messages. */
     override fun lookupOwnTwitch(channelId: String?, word: String): Emote? =
@@ -187,8 +187,9 @@ class EmoteRepository(
      */
     fun available(channelId: String?): List<Emote> {
         val result = LinkedHashMap<String, Emote>()
-        global.byName.values.forEach { result[it.name] = it }
-        channelId?.let { channels[it] }?.byName?.values?.forEach { result[it.name] = it }
+        val on = providersOn()
+        result.putAll(global.byName(on))
+        channelId?.let { channels[it] }?.let { result.putAll(it.byName(on)) }
         twitchUser.values.forEach { result[it.name] = it }
         channelId?.let { channelTwitch[it] }?.values?.forEach { result[it.name] = it }
         return result.values.toList()
@@ -262,7 +263,7 @@ class EmoteRepository(
     suspend fun reload(channelIds: Collection<String>, userId: String?): Set<EmoteProvider> = coroutineScope {
         // Whoever asks for this wants the 7TV sets themselves, not to hear that they did not change.
         synchronized(channelLock) { channelIds.forEach(sevenTvKept::remove) }
-        val twitch = async { if (userId != null) reloadTwitchUserEmotes(userId) }
+        val twitch = async { userId == null || reloadTwitchUserEmotes(userId) }
         val global = async { loadGlobal(THIRD_PARTY) }
         val channels = channelIds.map { id ->
             async {
@@ -271,8 +272,8 @@ class EmoteRepository(
                 channelMissing[id].orEmpty().thatAreOn()
             }
         }
-        twitch.await()
-        (global.await() + channels.awaitAll().flatten())
+        val failed = global.await() + channels.awaitAll().flatten()
+        if (twitch.await()) failed else failed + EmoteProvider.Twitch
     }
 
     /**
@@ -292,13 +293,14 @@ class EmoteRepository(
         }
     }
 
-    /** Asks Twitch for the emotes [userId] may use, whatever is kept; for a reload the user asked for. */
-    suspend fun reloadTwitchUserEmotes(userId: String) = fetchTwitchUserEmotes(userId, unlessFresh = false)
+    /** Asks Twitch for the emotes [userId] may use, whatever is kept; for a reload the user asked for. False if it did not answer. */
+    suspend fun reloadTwitchUserEmotes(userId: String): Boolean = fetchTwitchUserEmotes(userId, unlessFresh = false)
 
-    private suspend fun fetchTwitchUserEmotes(userId: String, unlessFresh: Boolean) = twitchUserLock.withLock {
-        if (unlessFresh && twitchUserOf == userId && twitchFresh(twitchUserLoadedAt)) return@withLock
+    /** False if Twitch did not answer. */
+    private suspend fun fetchTwitchUserEmotes(userId: String, unlessFresh: Boolean): Boolean = twitchUserLock.withLock {
+        if (unlessFresh && twitchUserOf == userId && twitchFresh(twitchUserLoadedAt)) return@withLock true
         val forgotten = timesForgotten(userId)
-        val list = safe("Twitch user emotes") { helix.userEmotes(userId) } ?: return@withLock
+        val list = safe("Twitch user emotes") { helix.userEmotes(userId) } ?: return@withLock false
         val emotes = list.associate {
             val owner = twitchOwnerId(it.ownerId)
             val name = TwitchSmileys.nameOf(it.name)
@@ -307,7 +309,7 @@ class EmoteRepository(
         // Follower and bits emotes come from channels too, but only sub emotes mean a sub.
         val subscribed = list.filter { it.emoteType == "subscriptions" }.mapNotNullTo(HashSet()) { twitchOwnerId(it.ownerId) }
         synchronized(twitchFileLock) {
-            if (forgotten != timesForgotten(userId)) return@withLock
+            if (forgotten != timesForgotten(userId)) return@withLock true
             twitchUser = emotes
             subscribedChannels = subscribed
             twitchUserOf = userId
@@ -318,6 +320,7 @@ class EmoteRepository(
         val owners = twitchUser.values.mapNotNullTo(HashSet()) { it.ownerId }
         loadOwners(owners)
         keepTwitchUser(userId, owners, forgotten)
+        true
     }
 
     /** Puts the emotes of [userId]'s last load in place, unless they are there. Returns when Twitch listed them. */
@@ -329,7 +332,7 @@ class EmoteRepository(
             if (forgotten != timesForgotten(userId)) return null
             twitchUser = kept.emotes.associateBy { it.name }
             subscribedChannels = kept.subscribed
-            ownerProfiles = ownerProfiles + kept.owners.associateBy { it.id }
+            kept.owners.associateByTo(ownerProfiles) { it.id }
             twitchUserOf = userId
             twitchUserLoadedAt = kept.loadedAt
         }
@@ -372,7 +375,7 @@ class EmoteRepository(
         val missing = ids - ownerProfiles.keys
         if (missing.isEmpty()) return
         val users = safe("emote channels") { helix.usersById(missing.toList()) } ?: return
-        ownerProfiles = ownerProfiles + users.associate { it.id to EmoteOwner(it.id, it.displayName.ifEmpty { it.login }, it.profileImageUrl.ifEmpty { null }) }
+        users.associateTo(ownerProfiles) { it.id to EmoteOwner(it.id, it.displayName.ifEmpty { it.login }, it.profileImageUrl.ifEmpty { null }) }
         _version.update { it + 1 }
     }
 
@@ -686,7 +689,7 @@ class EmoteRepository(
         sevenTvStates.clear()
         sevenTvKept.clear()
         sevenTvLoads.clear()
-        ownerProfiles = emptyMap()
+        ownerProfiles.clear()
         clearAccountEmotes()
     }
 
@@ -1008,12 +1011,26 @@ internal class ProviderEmotes(
     val bttv: Map<String, Emote> = emptyMap(),
     val sevenTv: Map<String, Emote> = emptyMap(),
 ) {
-    /** What each name resolves to: weaker providers first, overwritten by stronger ones. */
-    val byName: Map<String, Emote> = HashMap<String, Emote>(sevenTv.size + bttv.size + ffz.size).apply {
-        putAll(sevenTv)
-        putAll(bttv)
-        putAll(ffz)
+    /** What each name resolves to with every provider on: weaker providers first, overwritten by stronger ones. */
+    val byName: Map<String, Emote> = byName(ffz, bttv, sevenTv)
+
+    /** The same with only the providers in [on]: one switched off must not hide another's emote of that name. */
+    fun byName(on: Set<EmoteProvider>): Map<String, Emote> =
+        if (on.containsAll(ALL)) byName
+        else byName(ffz.takeIf { EmoteProvider.Ffz in on }, bttv.takeIf { EmoteProvider.Bttv in on }, sevenTv.takeIf { EmoteProvider.SevenTv in on })
+
+    fun find(name: String, on: Set<EmoteProvider>): Emote? {
+        val winner = byName[name] ?: return null
+        if (winner.provider in on) return winner
+        return bttv[name]?.takeIf { EmoteProvider.Bttv in on } ?: sevenTv[name]?.takeIf { EmoteProvider.SevenTv in on }
     }
+
+    private fun byName(ffz: Map<String, Emote>?, bttv: Map<String, Emote>?, sevenTv: Map<String, Emote>?): Map<String, Emote> =
+        HashMap<String, Emote>((sevenTv?.size ?: 0) + (bttv?.size ?: 0) + (ffz?.size ?: 0)).apply {
+            sevenTv?.let(::putAll)
+            bttv?.let(::putAll)
+            ffz?.let(::putAll)
+        }
 
     fun withSevenTv(emotes: Map<String, Emote>) = ProviderEmotes(ffz, bttv, emotes)
 
@@ -1036,4 +1053,8 @@ internal class ProviderEmotes(
     class Merged(val emotes: ProviderEmotes, val failed: Set<EmoteProvider>)
 
     private fun List<Emote>.byName(): Map<String, Emote> = associateBy { it.name }
+
+    private companion object {
+        val ALL = setOf(EmoteProvider.Ffz, EmoteProvider.Bttv, EmoteProvider.SevenTv)
+    }
 }

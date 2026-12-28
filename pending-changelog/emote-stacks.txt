@@ -1,0 +1,1 @@
+patch: Show every emote of a large stack, and finish adding a 7TV emote when its message scrolls away

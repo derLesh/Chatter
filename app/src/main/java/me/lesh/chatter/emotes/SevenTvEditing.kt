@@ -264,8 +264,12 @@ class SevenTvEditing(
      * for, as for [add].
      */
     override suspend fun activateSet(channel: String, setId: String, account: String?): EmoteEditOutcome =
-        edit(channel, null, setId, mustBeActive = false, account, "switch the emote set") { token, _, owner, set, active ->
-            if (active) SevenTvEditResult.Done else api.activateSet(token, owner.id, set)
+        edit(channel, null, setId, mustBeActive = false, account, "switch the emote set") { token, roomId, owner, set, active ->
+            if (active) return@edit SevenTvEditResult.Done
+            api.activateSet(token, owner.id, set).also {
+                // They were about the set before.
+                if (it == SevenTvEditResult.Done) recent.remove(roomId)
+            }
         }
 
     /**
