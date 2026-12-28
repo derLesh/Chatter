@@ -581,11 +581,11 @@ class MainViewModel(
         viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }
         viewModelScope.launch {
             composer.dropDelivered(c.deliveredSends::all)
-            combine(c.auth.state, c.auth.accounts, ::Pair).collect { (state, accounts) ->
+            combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
                 if (state == AuthState.Loading) return@collect
                 val active = (state as? AuthState.LoggedIn)?.account?.userId
                 val shownBefore = composer.draftShown
-                composer.useAccount(active, accounts.mapTo(HashSet()) { it.userId })
+                composer.useAccount(active, known.toSet())
                 inbox.useAccount(active)
                 // As on a page change: what was suggested belongs to the other account's draft.
                 autocomplete.refresh(reset = composer.draftShown != shownBefore)
