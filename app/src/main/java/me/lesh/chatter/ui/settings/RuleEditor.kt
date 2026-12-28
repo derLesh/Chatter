@@ -2,7 +2,6 @@ package me.lesh.chatter.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -314,6 +316,7 @@ private fun ColorRow(selected: Int?, onSelect: (Int?) -> Unit) {
     ) {
         RULE_COLORS.forEach { option ->
             val color = option?.let { Color(it) } ?: scheme.surfaceContainerHighest
+            val name = option?.let { colorName(it) } ?: stringResource(R.string.settings_highlight_color)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -321,7 +324,8 @@ private fun ColorRow(selected: Int?, onSelect: (Int?) -> Unit) {
                     .clip(CircleShape)
                     .background(color)
                     .then(if (option == selected) Modifier.border(3.dp, scheme.onSurface, CircleShape) else Modifier)
-                    .clickable { onSelect(option) },
+                    .selectable(option == selected, role = Role.RadioButton, onClick = { onSelect(option) })
+                    .semantics { contentDescription = name },
             ) {
                 if (option == selected) {
                     Icon(

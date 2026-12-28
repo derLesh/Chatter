@@ -85,8 +85,9 @@ site. Run them after a change to `upload/PictureDrawing.kt` or `upload/PictureSh
 ## What a screen reader gets
 
 `NamedControlsTest` walks through every settings page and checks that each switch, check box, option
-and slider says what it is for. TalkBack need not be installed. Run it after a change to the rows in
-`ui/settings/SettingsRows.kt`, and when a screen gets a switch of its own:
+and slider says what it is for, and that the buttons in a list name their row. TalkBack need not be
+installed. Run it after a change to the rows in `ui/settings/SettingsRows.kt`, and when a screen gets
+a switch of its own:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.settings.NamedControlsTest

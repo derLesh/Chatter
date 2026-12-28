@@ -414,23 +414,24 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
         SettingsGroup(scrollToNewTiles = false) {
             uploads.take(shown).forEach { upload ->
                 item {
+                    val address = upload.link.removePrefix("https://")
                     ListItem(
                         leadingContent = { Preview(upload, vm, 40) },
                         headlineContent = {
-                            Text(upload.link.removePrefix("https://"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(address, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },
                         trailingContent = {
                             Row {
                                 IconButton(onClick = {
                                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(upload.link, upload.link))) }
                                 }) {
-                                    Icon(painterResource(R.drawable.ic_content_copy), contentDescription = stringResource(R.string.upload_copy))
+                                    Icon(painterResource(R.drawable.ic_content_copy), contentDescription = stringResource(R.string.upload_copy, address))
                                 }
                                 // Kept as room when the site cannot delete, so the copy buttons stay in line.
                                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                     if (upload.deletion != null) {
                                         IconButton(onClick = { deleting = upload.id }) {
-                                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.upload_delete), tint = MaterialTheme.colorScheme.error)
+                                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.upload_delete_one, address), tint = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                 }

@@ -36,6 +36,7 @@ import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.chat.RuleEngine
 import me.lesh.chatter.chat.RuleTarget
+import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.SettingsSubPage
 
@@ -126,16 +127,7 @@ internal fun BlockedUsersPage(vm: FiltersViewModel) {
                 )
             }
             tiles("user", blocked, key = { it.userId }) { user ->
-                ListItem(
-                    headlineContent = { Text(user.displayName.ifEmpty { user.userLogin }) },
-                    supportingContent = { Text("@" + user.userLogin) },
-                    trailingContent = {
-                        OutlinedButton(onClick = { unblockTargetId = user.userId }) {
-                            Text(stringResource(R.string.action_unblock))
-                        }
-                    },
-                    colors = transparentItem(),
-                )
+                BlockedUserItem(user, onUnblock = { unblockTargetId = user.userId })
             }
         }
     }
@@ -156,6 +148,22 @@ internal fun BlockedUsersPage(vm: FiltersViewModel) {
             onDismiss = { showBlock = false },
         )
     }
+}
+
+@Composable
+internal fun BlockedUserItem(user: HelixBlockedUser, onUnblock: () -> Unit) {
+    val name = user.displayName.ifEmpty { user.userLogin }
+    ListItem(
+        headlineContent = { Text(name) },
+        supportingContent = { Text("@" + user.userLogin) },
+        trailingContent = {
+            val label = stringResource(R.string.settings_blocked_unblock, name)
+            OutlinedButton(onClick = onUnblock, modifier = Modifier.semantics { contentDescription = label }) {
+                Text(stringResource(R.string.action_unblock))
+            }
+        },
+        colors = transparentItem(),
+    )
 }
 
 /**
@@ -216,7 +224,7 @@ private fun RuleItem(rule: ChatRule, onEnabled: (Boolean) -> Unit, onDelete: () 
                     enabled = usable,
                 )
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.rule_delete))
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.rule_delete, name))
                 }
             }
         },

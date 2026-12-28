@@ -76,6 +76,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -586,7 +587,12 @@ internal fun UploaderIcon(favicon: Int?, name: String?, size: Dp) {
     } else {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                // A picture of the site like its favicon, and its name stands beside it.
+                .clearAndSetSemantics {},
         ) {
             Text(
                 name?.firstOrNull()?.uppercase() ?: "⋯",

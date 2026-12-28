@@ -1,1 +1,1 @@
-patch: Hear in TalkBack what each switch, option and slider in the settings is for
+patch: Hear in TalkBack what switches, options, sliders and the buttons in lists are for
