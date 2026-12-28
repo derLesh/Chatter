@@ -11,8 +11,10 @@ import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.ImageLinks
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.RuleAction
+import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.HiddenEmote
+import me.lesh.chatter.ui.theme.NameColorPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -274,6 +276,98 @@ class SettingsBackupTest {
         assertEquals(DeletedMessages.StruckThrough, restored(""""showDeleted":true"""))
         assertEquals(DeletedMessages.StruckThrough, restored(""""fontSize":18"""))
         assertEquals(DeletedMessages.GrayedOut, restored(""""showDeleted":false,"deletedMessages":"GrayedOut""""))
+    }
+
+    /** Up to 0.8.0 they were one of the settings. */
+    @Test
+    fun recentEmotesFromAmongTheSettingsComeBack() {
+        fun restored(parts: String) = SettingsBackup.decode("""{"app":"Chatter","version":1,$parts}""").recentEmotes
+        val old = """"settings":{"fontSize":18,"recentEmotes":["Kappa","KEKW"]}"""
+        assertEquals(listOf("Kappa", "KEKW"), restored(old))
+        assertEquals("the newer place wins", listOf("LUL"), restored("""$old,"recentEmotes":["LUL"]"""))
+        assertEquals("also when it is empty", emptyList<String>(), restored("""$old,"recentEmotes":[]"""))
+        assertNull("the phone keeps its own", restored(""""settings":{"fontSize":18}"""))
+    }
+
+    /** Every field 0.8.0 wrote, each away from its default. */
+    @Test
+    fun aBackupOf080ComesBackInFull() {
+        val written = """{"app":"Chatter","version":1,"createdAt":1790000000000,
+            "settings":{"fontSize":17.5,"timestamps":"Seconds","messageLimit":1200,"mentionKeywords":["gg","hello there"],
+                "muteKeywords":["spoiler"],"animatedEmotes":false,"slowIdleEmotes":false,"recentEmotes":["Kappa","KEKW"],
+                "themeMode":"Dark","dynamicColor":false,"pureBlack":true,"alternateBackground":true,"highlightColor":-16776961,
+                "loadHistory":false,"smoothScrolling":false,"emotesEnabled":false,"zeroWidthEmotes":false,"showUnlisted7tv":true,
+                "sevenTvEvents":false,"unreadInTitleBar":false,"channelTabs":false,"emoteSuggestions":false,"userSuggestions":false,
+                "mentionWithAt":false,"showDeleted":false,"updateCheck":false,"inlineImages":false,"imageHosts":["imgur.com"],
+                "fullLinks":true,"mobileData":"SaveData","carouselChannels":true,"badgeProviders":["Twitch","SevenTv"],
+                "emoteProviders":["Twitch","Bttv"],"haptics":false,"keepScreenOn":true,"bubbles":true,"senderAvatars":false,
+                "highlightFirstMessages":false,"nameColors":"HslLoop","messageTap":"Mention","nameTap":"Nothing","copyFirst":true},
+            "rules":[{"id":"r1","pattern":"give.*","enabled":false,"regex":true,"target":"Author","action":"Hide","color":-1,"channel":"xqc"}],
+            "nicknames":{"forsen":"Sen"},
+            "channels":{"logins":["forsen","+ab12cd34","xqc"],"names":{"xqc":"X"},"notificationsOff":["xqc"],"hiddenUnread":["forsen"],
+                "groups":[{"id":"ab12cd34","name":"Both","channels":["forsen","xqc"]}]}}"""
+        val file = json.parseToJsonElement(written).jsonObject
+        val expected = SettingsBackup(
+            version = 1,
+            createdAt = 1_790_000_000_000,
+            settings = Settings(
+                fontSize = 17.5f,
+                timestamps = TimestampFormat.Seconds,
+                messageLimit = 1200,
+                mentionKeywords = listOf("gg", "hello there"),
+                muteKeywords = listOf("spoiler"),
+                animatedEmotes = false,
+                slowIdleEmotes = false,
+                themeMode = ThemeMode.Dark,
+                dynamicColor = false,
+                pureBlack = true,
+                alternateBackground = true,
+                highlightColor = -16776961,
+                loadHistory = false,
+                smoothScrolling = false,
+                emotesEnabled = false,
+                zeroWidthEmotes = false,
+                showUnlisted7tv = true,
+                sevenTvEvents = false,
+                unreadInTitleBar = false,
+                channelTabs = false,
+                emoteSuggestions = false,
+                userSuggestions = false,
+                mentionWithAt = false,
+                deletedMessages = DeletedMessages.Hidden,
+                updateCheck = false,
+                inlineImages = false,
+                imageHosts = listOf("imgur.com", "kappalol.com"),
+                fullLinks = true,
+                mobileData = MobileData.SaveData,
+                carouselChannels = true,
+                // On since version 2, like in every backup from before them.
+                badgeProviders = setOf(BadgeProvider.Twitch, BadgeProvider.SevenTv, BadgeProvider.Ffz),
+                emoteProviders = setOf(EmoteProvider.Twitch, EmoteProvider.Bttv),
+                haptics = false,
+                keepScreenOn = true,
+                bubbles = true,
+                senderAvatars = false,
+                specialMessages = SpecialMessage.entries.toSet() - SpecialMessage.FirstMessage,
+                nameColors = NameColorPalette.HslLoop,
+                messageTap = TapAction.Mention,
+                nameTap = TapAction.Nothing,
+                copyFirst = true,
+            ),
+            rules = listOf(
+                ChatRule("r1", "give.*", enabled = false, regex = true, target = RuleTarget.Author, action = RuleAction.Hide, color = -1, channel = "xqc"),
+            ),
+            nicknames = mapOf("forsen" to "Sen"),
+            recentEmotes = listOf("Kappa", "KEKW"),
+            channels = ChannelBackup(
+                logins = listOf("forsen", "+ab12cd34", "xqc"),
+                names = mapOf("xqc" to "X"),
+                notificationsOff = listOf("xqc"),
+                hiddenUnread = listOf("forsen"),
+                groups = listOf(ChannelGroup("ab12cd34", "Both", listOf("forsen", "xqc"))),
+            ),
+        )
+        assertEquals(CheckedBackup(expected), BackupCheck.check(file, SettingsBackup.decode(file)))
     }
 
     @Test
