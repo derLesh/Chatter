@@ -64,15 +64,14 @@ class ModerationTargetTest {
         val commands = mutableListOf<ChatCommand>()
         ChatModeration(
             scope = CoroutineScope(Dispatchers.Unconfined),
-            account = { mod },
             run = { _, command, _ ->
                 commands += command
                 CompletableDeferred(CommandOutcome("", worked = true))
             },
-            setStatus = { _, _, _ -> },
+            setStatus = { _, _, _, _ -> },
             offerUndo = {},
             tell = {},
-        ).act()
+        ).apply { account = mod }.act()
         return requestsOf(commands.single())
     }
 

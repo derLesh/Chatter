@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -165,9 +168,8 @@ class MainViewModel(
     /** What the user does as a mod from a user card or a pin. */
     internal val moderation = ChatModeration(
         scope = viewModelScope,
-        account = { c.auth.account },
         run = c.chat::runCommand,
-        setStatus = { channel, login, status -> c.chat.setLowTrust(channel, login, status) },
+        setStatus = { channel, login, status, account -> c.chat.setLowTrust(channel, login, status, account) },
         offerUndo = { offerUndo(ModerationOffer(it)) },
         tell = ::tell,
     )
@@ -576,6 +578,12 @@ class MainViewModel(
         viewModelScope.launch {
             combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
                 if (state != AuthState.Loading) whisperDrafts.keepAccounts(known)
+            }
+        }
+        viewModelScope.launch {
+            c.auth.state.filter { it != AuthState.Loading }.map { (it as? AuthState.LoggedIn)?.account?.userId }.distinctUntilChanged().drop(1).collect {
+                // An answer given there was meant to come from the account before.
+                openUnbanRequests.value = null
             }
         }
         viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }

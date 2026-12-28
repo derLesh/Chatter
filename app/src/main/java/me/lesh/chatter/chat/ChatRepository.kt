@@ -735,16 +735,16 @@ class ChatRepository(
     }
 
     /**
-     * Sets [login] to monitored or restricted in [channel], or back, as the user. The card shows the
+     * Sets [login] to monitored or restricted in [channel], or back, as [account]. The card shows the
      * new status once Twitch took it, also where EventSub does not report it.
      */
-    fun setLowTrust(channel: String, login: String, status: LowTrust): Deferred<CommandOutcome> {
+    fun setLowTrust(channel: String, login: String, status: LowTrust, account: Account?): Deferred<CommandOutcome> {
         val known = suspicious.flagged.value[channel]?.get(login.lowercase())?.status
         val command = when (status) {
             LowTrust.Off -> ChatCommand.Unmonitor(login, restricted = known == LowTrust.Restricted)
             else -> ChatCommand.Monitor(login, restricted = status == LowTrust.Restricted)
         }
-        val outcome = runCommand(channel, command)
+        val outcome = runCommand(channel, command, account)
         scope.launch(worker) { if (outcome.await().worked) suspicious.onChanged(channel, login, status) }
         return outcome
     }

@@ -62,6 +62,20 @@ class ChatSheetState {
     /** The message whose conversation is open. */
     var threadOf by mutableStateOf<ChatItem?>(null)
 
+    /** The account the cards were opened as. */
+    private var account: String? = null
+
+    /**
+     * Closes the cards once another account takes over: they moderate, block and change 7TV emotes,
+     * and the user meant to do that as the one before.
+     */
+    fun useAccount(userId: String?) {
+        if (userId == account) return
+        account = userId
+        actionItem = null
+        emoteCard = null
+    }
+
     /**
      * Closes the sheets about a message of the chat, as another chat is to be seen. The forms for a
      * person or a channel stay: they fit any chat, and what was typed into one would be lost.
