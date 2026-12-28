@@ -71,6 +71,16 @@ into them, five a second, while it scrolls up, switches tabs, opens the settings
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
 
+## Lists with the newest on top
+
+`NewestOnTopTest` lets entries arrive in the mentions, the whispers and the mod activity: at the top
+the new one is seen, further down nothing moves. Run it after a change to these lists and after a
+Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.inbox.NewestOnTopTest
+```
+
 ## Touches in a moving chat
 
 `MovingChatTouchTest` puts fingers on a chat while messages arrive: a hold, a tap and a tap on a
