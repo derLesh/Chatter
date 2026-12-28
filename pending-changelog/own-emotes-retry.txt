@@ -1,0 +1,1 @@
+patch: Get your own Twitch emotes after they failed to load, and those of a new sub, without restarting Chatter

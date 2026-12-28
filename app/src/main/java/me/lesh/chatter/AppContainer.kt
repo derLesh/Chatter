@@ -53,6 +53,7 @@ import me.lesh.chatter.auth.AccountLifecycle
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.DevLogin
+import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.badges.SevenTvCosmeticsFile
@@ -714,7 +715,12 @@ class AppContainer(
         // Connected means the network is back, even one Android never confirms. What failed without
         // it is fetched now instead of when the app is next opened.
         scope.launch {
-            irc.state.collect { if (it == ConnectionState.Connected) launch { badges.retryMissing() } }
+            irc.state.collect {
+                if (it != ConnectionState.Connected) return@collect
+                launch { badges.retryMissing() }
+                emotes.networkIsBack()
+                if (chat.windows.anyVisible.value) launch { refreshOwnTwitchEmotes() }
+            }
         }
         // Lists that failed at start are retried when the app comes back; without the global set
         // there are no badges at all. Loaded data is left alone.
@@ -732,6 +738,8 @@ class AppContainer(
                 }
                 // The global set comes from Helix, which needs a login.
                 if (visible && auth.account != null) {
+                    // On its own: with twenty requests and more it would hold up the saving above.
+                    launch { refreshOwnTwitchEmotes() }
                     badges.retryMissing()
                     cheermotes.retryMissing()
                     emotes.retryMissing()
@@ -758,6 +766,12 @@ class AppContainer(
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
+    }
+
+    private suspend fun refreshOwnTwitchEmotes() {
+        val account = auth.account ?: return
+        // Without the permission every request fails; a new login brings it.
+        if (TwitchScopes.allows(account.scopes, "user:read:emotes")) emotes.refreshTwitchUserEmotes(account.userId)
     }
 
     /**

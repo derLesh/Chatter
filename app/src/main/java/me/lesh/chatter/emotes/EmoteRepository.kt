@@ -18,6 +18,7 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.BttvEmote
 import me.lesh.chatter.net.FfzEmote
 import me.lesh.chatter.net.FfzRoomInfo
+import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvActiveEmote
 import me.lesh.chatter.net.SevenTvSetApi
@@ -56,6 +57,10 @@ class EmoteRepository(
     /** Whose emotes [twitchUser] holds, and when Twitch listed them, epoch ms; see [loadTwitchUserEmotes]. */
     @Volatile private var twitchUserOf: String? = null
     @Volatile private var twitchUserLoadedAt = 0L
+
+    /** Whose [loadTwitchUserEmotes] is through, with emotes or without; until then [refreshTwitchUserEmotes] stays out of its way. */
+    @Volatile private var twitchUserFirstLoadOf: String? = null
+    @Volatile private var twitchUserFailure: TwitchUserFailure? = null
 
     /** One load of the account's emotes at a time: each takes twenty requests and more. */
     private val twitchUserLock = Mutex()
@@ -282,15 +287,43 @@ class EmoteRepository(
      * channels load. Older ones are asked for once the channels had their turn.
      */
     suspend fun loadTwitchUserEmotes(userId: String) {
+        val forgotten = timesForgotten(userId)
         val loadedAt = twitchUserLock.withLock { restoreTwitchUser(userId) }
         when {
             loadedAt == null -> fetchTwitchUserEmotes(userId, unlessFresh = false)
-            twitchFresh(loadedAt) -> return
+            twitchFresh(loadedAt) -> Unit
             else -> {
                 delay(TWITCH_USER_REFRESH_DELAY_MS)
                 fetchTwitchUserEmotes(userId, unlessFresh = true)
             }
         }
+        synchronized(twitchFileLock) { if (forgotten == timesForgotten(userId)) twitchUserFirstLoadOf = userId }
+    }
+
+    /**
+     * Asks Twitch again if the emotes of [userId] are missing or no longer fresh. Meant for every
+     * return to the app: while Twitch keeps failing it asks with growing pauses only.
+     */
+    suspend fun refreshTwitchUserEmotes(userId: String) {
+        if (!twitchUserLock.tryLock()) return
+        try {
+            // Read before the check, so a switch to another account right after it drops the answer.
+            val forgotten = timesForgotten(userId)
+            if (twitchUserDue(userId)) askForTwitchUserEmotes(userId, forgotten)
+        } finally {
+            twitchUserLock.unlock()
+        }
+    }
+
+    private fun twitchUserDue(userId: String): Boolean {
+        if (twitchUserFirstLoadOf != userId || (twitchUserOf == userId && twitchFresh(twitchUserLoadedAt))) return false
+        val failure = twitchUserFailure ?: return true
+        return now() - failure.at !in 0 until failure.pauseMs
+    }
+
+    /** Twitch can be reached again, so a pause of [refreshTwitchUserEmotes] that only came from a lost network ends. */
+    fun networkIsBack() {
+        if (twitchUserFailure?.answered == false) twitchUserFailure = null
     }
 
     /** Asks Twitch for the emotes [userId] may use, whatever is kept; for a reload the user asked for. False if it did not answer. */
@@ -298,9 +331,23 @@ class EmoteRepository(
 
     /** False if Twitch did not answer. */
     private suspend fun fetchTwitchUserEmotes(userId: String, unlessFresh: Boolean): Boolean = twitchUserLock.withLock {
-        if (unlessFresh && twitchUserOf == userId && twitchFresh(twitchUserLoadedAt)) return@withLock true
-        val forgotten = timesForgotten(userId)
-        val list = safe("Twitch user emotes") { helix.userEmotes(userId) } ?: return@withLock false
+        if (unlessFresh && twitchUserOf == userId && twitchFresh(twitchUserLoadedAt)) true
+        else askForTwitchUserEmotes(userId, timesForgotten(userId))
+    }
+
+    /** Called with [twitchUserLock] held. False if Twitch did not answer. */
+    private suspend fun askForTwitchUserEmotes(userId: String, forgotten: Int): Boolean {
+        val list = try {
+            helix.userEmotes(userId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            noteTwitchUserFailure(userId, forgotten, e, answered = true)
+            return false
+        } catch (e: Exception) {
+            noteTwitchUserFailure(userId, forgotten, e, answered = false)
+            return false
+        }
         val emotes = list.associate {
             val owner = twitchOwnerId(it.ownerId)
             val name = TwitchSmileys.nameOf(it.name)
@@ -309,7 +356,8 @@ class EmoteRepository(
         // Follower and bits emotes come from channels too, but only sub emotes mean a sub.
         val subscribed = list.filter { it.emoteType == "subscriptions" }.mapNotNullTo(HashSet()) { twitchOwnerId(it.ownerId) }
         synchronized(twitchFileLock) {
-            if (forgotten != timesForgotten(userId)) return@withLock true
+            if (forgotten != timesForgotten(userId)) return true
+            twitchUserFailure = null
             twitchUser = emotes
             subscribedChannels = subscribed
             twitchUserOf = userId
@@ -320,7 +368,27 @@ class EmoteRepository(
         val owners = twitchUser.values.mapNotNullTo(HashSet()) { it.ownerId }
         loadOwners(owners)
         keepTwitchUser(userId, owners, forgotten)
-        true
+        return true
+    }
+
+    private fun noteTwitchUserFailure(userId: String, forgotten: Int, e: Exception, answered: Boolean) {
+        AppLog.w(TAG, "Loading Twitch user emotes failed: ${e.message}")
+        synchronized(twitchFileLock) {
+            if (forgotten == timesForgotten(userId)) {
+                twitchUserFailure = TwitchUserFailure(now(), (twitchUserFailure?.inARow ?: 0) + 1, answered)
+            }
+        }
+    }
+
+    private class TwitchUserFailure(
+        val at: Long,
+        val inARow: Int,
+        /** False without a network, for example. */
+        val answered: Boolean,
+    ) {
+        /** None after the first: it is often only one request that went wrong. */
+        val pauseMs = if (inARow == 1) 0L
+        else (TWITCH_USER_FIRST_PAUSE_MS shl (inARow - 2).coerceAtMost(10)).coerceAtMost(TWITCH_USER_LONGEST_PAUSE_MS)
     }
 
     /** Puts the emotes of [userId]'s last load in place, unless they are there. Returns when Twitch listed them. */
@@ -706,6 +774,8 @@ class EmoteRepository(
             twitchUser = emptyMap()
             twitchUserOf = null
             twitchUserLoadedAt = 0L
+            twitchUserFirstLoadOf = null
+            twitchUserFailure = null
             subscribedChannels = emptySet()
         }
         globalChanged()
@@ -950,12 +1020,15 @@ class EmoteRepository(
 
         /**
          * How long the account's Twitch emotes count as current. New ones, from a sub on another
-         * device, come after that or with a reload by hand.
+         * device, come when the app is opened after that or with a reload by hand.
          */
         const val TWITCH_USER_FRESH_MS = 6 * 60 * 60_000L
 
         /** Older ones are asked for this long after the start, once the channels have loaded. */
         const val TWITCH_USER_REFRESH_DELAY_MS = 20_000L
+
+        const val TWITCH_USER_FIRST_PAUSE_MS = 60_000L
+        const val TWITCH_USER_LONGEST_PAUSE_MS = 30 * 60_000L
 
         val BTTV_ZERO_WIDTH = setOf(
             "SoSnowy",
