@@ -189,7 +189,7 @@ class ChatRepositoryTest {
         override val state = MutableStateFlow(ConnectionState.Disconnected)
         override val confirmedJoins = MutableStateFlow(emptySet<String>())
         override fun join(channel: String) {
-            if (state.value == ConnectionState.Connected) confirmedJoins.value += channel
+            if (state.value == ConnectionState.Connected && channel != MISTYPED) confirmedJoins.value += channel
         }
         override fun part(channel: String) {
             confirmedJoins.value -= channel
@@ -206,6 +206,7 @@ class ChatRepositoryTest {
         override fun notConfirmed() = ""
         override fun messagesMissing() = ""
         override fun messagesMaybeMissing() = ""
+        override fun chatNotOpened(channel: String) = "Not opened."
     }
 
     private val stats = object : ChatStats {
@@ -950,11 +951,61 @@ class ChatRepositoryTest {
         assertEquals(listOf("fine"), shownInForsen())
     }
 
+    /** Adds [channel] while connected, where the history has nothing, and returns the texts in its chat. */
+    private fun textsIn(channel: String): () -> List<String?> {
+        settings.value = Settings(loadHistory = false)
+        logIn()
+        scope.launch { chat.messages(channel).collect {} }
+        scope.launch { channels.add(channel) }
+        settle(10_000)
+        return { chat.messages(channel).value.map { it.text } }
+    }
+
+    @Test
+    fun aChannelTwitchNeverAnswersForSaysSoOnce() {
+        val shown = textsIn(MISTYPED)
+        assertEquals("a slow answer is waited for", emptyList<String>(), shown())
+        settle(20_000)
+        assertEquals(listOf("Not opened."), shown())
+        connect()
+        settle(60_000)
+        assertEquals(listOf("Not opened."), shown())
+    }
+
+    @Test
+    fun timeWithoutAConnectionDoesNotCountAsNoAnswer() {
+        val shown = textsIn(MISTYPED)
+        connection.state.value = ConnectionState.WaitingForNetwork
+        settle(60_000)
+        assertEquals(emptyList<String>(), shown())
+        connection.state.value = ConnectionState.Connected
+        settle(30_000)
+        assertEquals(listOf("Not opened."), shown())
+    }
+
+    @Test
+    fun aQuietChannelIsNotTakenForAMissingOne() {
+        val shown = textsIn("lirik")
+        settle(60_000)
+        assertEquals(emptyList<String>(), shown())
+    }
+
+    @Test
+    fun whatTwitchSaysAboutTheChannelIsEnough() {
+        val shown = textsIn(MISTYPED)
+        connection.messages.tryEmit(IrcMessage.parse("@msg-id=msg_banned :tmi.twitch.tv NOTICE #$MISTYPED :You are banned.")!!)
+        settle(60_000)
+        assertEquals(listOf("You are banned."), shown())
+    }
+
     private companion object {
         /** Forsen is on screen: asked for at once, and for what was written until its JOIN. */
         val ON_CONNECT = listOf("forsen", "forsen", "xqc")
 
         const val OTHER_TOKEN = "other"
+
+        /** A name Twitch never answers the JOIN of. */
+        const val MISTYPED = "forsenn"
 
         const val FORSEN_ID = "22484632"
         const val XQC_ID = "71092938"

@@ -21,6 +21,8 @@ class AppChatNotices(private val context: Context) : ChatNotices, ModLogNotices,
 
     override fun messagesMaybeMissing(): String = context.getString(R.string.chat_messages_maybe_missing)
 
+    override fun chatNotOpened(channel: String): String = context.getString(R.string.chat_not_opened, channel)
+
     override fun allowed(): String = str(R.string.own_held_allowed)
 
     override fun denied(): String = str(R.string.own_held_denied)
@@ -43,7 +45,8 @@ class AppChatNotices(private val context: Context) : ChatNotices, ModLogNotices,
                 RoleKind.Moderator -> if (action.added) R.string.mod_mod else R.string.mod_unmod
                 RoleKind.Vip -> if (action.added) R.string.mod_vip else R.string.mod_unvip
             },
-            moderator, action.target.name,
+            moderator,
+            action.target.name,
         )
         is ModAction.Raid -> str(R.string.mod_raid, moderator, action.target.name)
         is ModAction.Unraid -> str(R.string.mod_unraid, moderator, action.target.name)

@@ -164,6 +164,7 @@ class BlockListWaitTest {
         override fun notConfirmed() = ""
         override fun messagesMissing() = ""
         override fun messagesMaybeMissing() = ""
+        override fun chatNotOpened(channel: String) = ""
     }
 
     private val chat = run {

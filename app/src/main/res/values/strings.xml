@@ -28,6 +28,7 @@
     <string name="chat_not_confirmed">Twitch didn\'t confirm delivery. Your message may still have been sent.</string>
     <string name="chat_messages_missing">Some messages are missing here.</string>
     <string name="chat_messages_maybe_missing">Some messages may be missing here.</string>
+    <string name="chat_not_opened">Couldn\'t open %1$s\'s chat. The channel may be suspended, or the name may be wrong.</string>
     <plurals name="chat_timeout">
         <item quantity="one">%1$s has been timed out for %2$d second.</item>
         <item quantity="other">%1$s has been timed out for %2$d seconds.</item>
