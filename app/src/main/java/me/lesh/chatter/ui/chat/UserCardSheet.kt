@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -350,6 +349,7 @@ fun UserCardSheet(
             // A message opened from the history is shown on its own tab.
             LaunchedEffect(item.id) { if (pager.currentPage != 0) pager.animateScrollToPage(0) }
             // Per message, so one picked from the history starts at its quote, not where the last was scrolled.
+            val messageScroll = rememberSaveable(item.id, saver = ScrollState.Saver) { ScrollState(0) }
             val moderateScroll = rememberSaveable(item.id, saver = ScrollState.Saver) { ScrollState(0) }
             IconTabs(
                 tabs.map { IconTab(stringResource(it.label), it.icon, recent?.size?.takeIf { _ -> it == CardTab.History }) },
@@ -363,9 +363,10 @@ fun UserCardSheet(
             HorizontalPager(pager, Modifier.fillMaxWidth().height(pageHeight), verticalAlignment = Alignment.Top) { page ->
                 when (tabs[page]) {
                     CardTab.Message -> MessagePage(
+                        // Scrolls as the moderate tab does: a long message fills a low window.
                         Modifier
-                            .fillMaxWidth()
-                            .wrapContentHeight(Alignment.Top, unbounded = true)
+                            .fillMaxSize()
+                            .verticalScroll(messageScroll)
                             .onSizeChanged { messageHeight = maxOf(messageHeight, it.height) }
                             .padding(top = 8.dp, bottom = 16.dp),
                     )
@@ -884,7 +885,7 @@ internal fun NoteRow(note: String, onClick: () -> Unit) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Icon(icon, contentDescription = stringResource(R.string.note_title), modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
-            Text(note, style = MaterialTheme.typography.bodyMedium)
+            Text(note, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
     }
 }

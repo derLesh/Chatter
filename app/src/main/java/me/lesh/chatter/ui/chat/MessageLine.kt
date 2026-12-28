@@ -16,6 +16,10 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.LinkPreviews
@@ -30,9 +34,6 @@ import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.ui.theme.chatColor
 import me.lesh.chatter.ui.theme.readableNameColor
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * A message as styled text, built once per message and style: timestamp, badges, name and body,
@@ -89,7 +90,10 @@ private val timeFormats = object : ThreadLocal<MutableMap<String, SimpleDateForm
 }
 
 private fun formatTime(pattern: String, at: Long): String =
-    timeFormats.get()!!.getOrPut(pattern) { SimpleDateFormat(pattern, Locale.getDefault()) }.format(Date(at))
+    timeFormats.get()!!.getOrPut(pattern) { SimpleDateFormat(pattern, Locale.getDefault()) }
+        // The phone may have travelled since.
+        .apply { timeZone = TimeZone.getDefault() }
+        .format(Date(at))
 
 /** Placeholder id of the channel picture; see [appendChannel]. */
 internal const val CHANNEL_ID = "c"

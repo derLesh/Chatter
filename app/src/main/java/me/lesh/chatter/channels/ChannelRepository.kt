@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -31,7 +33,6 @@ import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
 import me.lesh.chatter.util.runCatchingCancellable
-import java.util.UUID
 
 @Serializable
 data class ChannelInfo(
@@ -106,8 +107,9 @@ class ChannelRepository(
 
     /** Profile info with custom names applied. */
     val info: StateFlow<Map<String, ChannelInfo>> = combine(_info, customNames) { info, names ->
+        // A channel Twitch has not told about yet has its custom name already.
         if (names.isEmpty()) info
-        else info.mapValues { (login, i) -> names[login]?.let { i.copy(displayName = it) } ?: i }
+        else info + names.mapValues { (login, name) -> (info[login] ?: ChannelInfo(login)).copy(displayName = name) }
     }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /**
@@ -370,6 +372,8 @@ class ChannelRepository(
         if (logins.isEmpty()) return emptyMap()
         val users = try {
             helix.users(logins)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "users failed: ${e.message}")
             return emptyMap()
@@ -404,6 +408,8 @@ class ChannelRepository(
         if (logins.isEmpty()) return
         val streams = try {
             helix.liveStreams(logins)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "streams failed: ${e.message}")
             return

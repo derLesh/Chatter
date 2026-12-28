@@ -1138,9 +1138,11 @@ class ChatRepository(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AppLog.w(TAG, "History for ${AppLog.channel(channel)} failed: ${e.message}")
-            if (channel in joinedChannels) {
-                historyMissing.add(channel)
-                _historyFailed.tryEmit(channel)
+            withContext(worker) {
+                if (channel in joinedChannels) {
+                    historyMissing.add(channel)
+                    _historyFailed.tryEmit(channel)
+                }
             }
             return null
         }

@@ -684,7 +684,7 @@ private fun LoadingLink(url: String, title: String?, style: ChatStyle, maxWidth:
     ) {
         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(spinnerSize))
         Text(
-            text = remember(url, title, style.linkColor, style.linkDecoration) { linkText(url, style, title) },
+            text = remember(url, title, style.linkColor, style.linkDecoration, style.shortLinks) { linkText(url, style, title) },
             fontSize = style.fontSize.sp,
             lineHeight = style.lineHeight,
             maxLines = 1,
