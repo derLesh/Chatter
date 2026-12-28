@@ -321,6 +321,7 @@ class AppContainer(
         cosmeticsFile = SevenTvCosmeticsFile(context.cacheDir.resolve("seventv-names.json.gz")),
         twitchFiles = twitchBadgeFiles,
         online = ::internetConfirmed,
+        switchedOn = { settings.stored().badgeProviders },
     )
     private val cheermotes = CheermoteRepository(helix, trouble, cheermoteFiles)
     val channels = ChannelRepository(channelStore, helix, scope)
@@ -584,6 +585,9 @@ class AppContainer(
         // A provider switched on is loaded now; one switched off is no longer waited for.
         scope.launch {
             settings.settings.map { it.emoteProvidersOn }.distinctUntilChanged().drop(1).collect { emotes.retryMissing() }
+        }
+        scope.launch {
+            settings.settings.map { it.badgeProviders }.distinctUntilChanged().drop(1).collect { badges.retryMissing() }
         }
         // Only once the beta is on; until then ML Kit is not touched at all.
         scope.launch {
