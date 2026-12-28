@@ -103,5 +103,29 @@ class ChannelNameTest {
         assertEquals("a_b1", ChannelRepository.normalize("@a_b1"))
         assertNull(ChannelRepository.normalize("not valid!"))
         assertNull(ChannelRepository.normalize(""))
+        // Only an address can be a page of Twitch: people are called like this too.
+        assertEquals("videos", ChannelRepository.normalize("videos"))
+    }
+
+    @Test
+    fun anAddressNamesTheChannelItIsAbout() {
+        for (address in listOf(
+            "https://www.twitch.tv/forsen", "twitch.tv/forsen/", "Twitch.tv/Forsen", "HTTPS://WWW.TWITCH.TV/FORSEN", "https://m.twitch.tv/forsen/home",
+            "https://www.twitch.tv/forsen?sr=a", "https://www.twitch.tv/forsen#chat", "Watch https://www.twitch.tv/forsen",
+            "https://www.twitch.tv/popout/forsen/chat?popout=", "https://www.twitch.tv/moderator/forsen", "https://www.twitch.tv/popout/moderator/forsen/chat",
+            "https://www.twitch.tv/embed/forsen/chat?parent=example.com", "https://player.twitch.tv/?channel=forsen&parent=example.com",
+            "https://dashboard.twitch.tv/u/forsen/stream-manager", "https://dashboard.twitch.tv/popout/u/forsen/stream-manager/chat",
+            "https://www.twitch.tv/forsen/videos", "https://www.twitch.tv/forsen/clip/BlushingBoldTofu",
+        )) assertEquals(address, "forsen", ChannelRepository.normalize(address))
+    }
+
+    @Test
+    fun anAddressAboutNoChannelNamesNone() {
+        for (address in listOf(
+            "https://www.twitch.tv/videos/2345678901", "https://m.twitch.tv/videos/2345678901", "https://clips.twitch.tv/BlushingBoldTofu",
+            "https://www.twitch.tv/clip/BlushingBoldTofu", "https://www.twitch.tv/directory/category/chess", "https://www.twitch.tv/settings/profile",
+            "https://www.twitch.tv/team/example", "https://www.twitch.tv/", "https://www.twitch.tv", "https://www.twitch.tv/moderator",
+            "https://dashboard.twitch.tv/", "https://player.twitch.tv/?video=v2345678901", "https://help.twitch.tv/s", "https://nottwitch.tv/forsen",
+        )) assertNull(address, ChannelRepository.normalize(address))
     }
 }
