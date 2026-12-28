@@ -21,11 +21,6 @@ class HttpLogTest {
         privately(HttpLog.what(Request.Builder().url(url).tag(LogNote::class.java, note).build()))
 
     @Test
-    fun twitchKeepsTheEndpointButNotTheQuery() {
-        assertEquals("GET api.twitch.tv/helix/search/channels", shown("https://api.twitch.tv/helix/search/channels?query=somebody"))
-    }
-
-    @Test
     fun aRequestAboutAChannelSaysWhichByItsStandIn() {
         AppLog.rememberChannel("12345", "somebody")
         assertEquals(

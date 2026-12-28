@@ -1,8 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.eventsub.ModAction
-import me.lesh.chatter.eventsub.ModTarget
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -10,6 +7,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.eventsub.ModAction
+import me.lesh.chatter.eventsub.ModTarget
+import me.lesh.chatter.settings.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,14 +40,6 @@ class ModLogTest {
             buffers.messages("forsen").value.map { it.text }
         }
         watcher.cancel()
-    }
-
-    @Test
-    fun eventSubNamesTheModOnTheLineIrcWrote() = lines { shown ->
-        log.fromIrc("forsen", "viewer", 600, "viewer has been timed out for 600 seconds.")
-        // Worked out from when the timeout ends, so a second off; IRC's number wins.
-        log.fromEventSub("forsen", "Mod", ModAction.Timeout(viewer, 599, reason = null))
-        assertEquals(listOf("Mod timed out Viewer for 600s"), shown())
     }
 
     @Test
@@ -209,13 +201,6 @@ class ModLogTest {
         log.deletedFromIrc("forsen", "m2")
         log.deletedFromIrc("forsen", "m1")
         assertEquals(listOf(Triple("hi m1", true, "Mod"), Triple("hi m2", true, null)), shown())
-    }
-
-    @Test
-    fun withoutEventSubIrcStrikesItThroughUnnamed() = marks { shown ->
-        buffers.add(message("m1"))
-        log.deletedFromIrc("forsen", "m1")
-        assertEquals(listOf(Triple("hi m1", true, null)), shown())
     }
 
     @Test

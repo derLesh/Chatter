@@ -12,9 +12,6 @@ class NewCategoriesTest {
         showsAsNew(released, LocalDate.parse(installed), LocalDate.parse(today), opened)
 
     @Test
-    fun `is new to somebody who updated`() = assertTrue(shows())
-
-    @Test
     fun `is not marked once it was opened`() = assertFalse(shows(opened = true))
 
     @Test

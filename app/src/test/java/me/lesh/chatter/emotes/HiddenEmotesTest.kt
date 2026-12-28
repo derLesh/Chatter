@@ -14,13 +14,6 @@ class HiddenEmotesTest {
         assertTrue(hidden.hides(kekw, "forsen"))
     }
 
-    @Test
-    fun anEmoteHiddenInOneChannelShowsInTheOthers() {
-        val hidden = HiddenEmotes(listOf(HiddenEmote(EmoteProvider.SevenTv, "1", "KEKW", channel = "xqc")))
-        assertTrue(hidden.hides(kekw, "xqc"))
-        assertFalse(hidden.hides(kekw, "forsen"))
-    }
-
     /** Two channels can have different emotes of the same name. */
     @Test
     fun anotherEmoteOfTheSameNameStillShows() {

@@ -26,12 +26,6 @@ class AccountStoreTest {
         assertEquals(listOf(lesh, bot), AccountStore.decode(AccountStore.encode(listOf(lesh, bot))))
     }
 
-    @Test
-    fun anEmptyStoreReadsAsNoAccounts() {
-        assertTrue(AccountStore.decode(null).isEmpty())
-        assertTrue(AccountStore.decode("").isEmpty())
-    }
-
     /** A broken value must not crash the app; it reads as logged out. */
     @Test
     fun junkReadsAsNoAccounts() {

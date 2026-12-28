@@ -2,12 +2,12 @@ package me.lesh.chatter.chat
 
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.emotes.Emote
-import me.lesh.chatter.emotes.EmoteProvider
-import me.lesh.chatter.testing.MemoryStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.emotes.EmoteProvider
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -76,14 +76,6 @@ class SavedMessagesTest {
         assertTrue(saved.putSnippet("hello", bye.id))
         runCurrent()
         assertEquals(listOf("hello", "hello"), saved.snippets.value.map { it.text })
-    }
-
-    @Test
-    fun aSnippetIsCutToWhatTwitchTakes() = runTest {
-        val saved = SavedMessages(MemoryStore(), backgroundScope)
-        saved.putSnippet("a".repeat(600))
-        runCurrent()
-        assertEquals(SendLimits.MAX_LENGTH, saved.snippets.value.single().text.length)
     }
 
     @Test

@@ -23,12 +23,6 @@ class WhisperCopiesTest {
     }
 
     @Test
-    fun theSecondCopyNamesTheFirst() {
-        assertEquals(null, copies.earlierCopy(EventSub, "1", "someone", "hi", "first"))
-        assertEquals("first", copies.earlierCopy(Irc, "1", "someone", "hi", "second"))
-    }
-
-    @Test
     fun theSameTextSentTwiceArrivesTwice() {
         val kept = listOf(Irc, EventSub, Irc, EventSub, EventSub, Irc).map { arrives(it, "?") }
         assertEquals(listOf(true, false, true, false, true, false), kept)

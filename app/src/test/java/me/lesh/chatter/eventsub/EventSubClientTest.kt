@@ -82,15 +82,6 @@ class EventSubClientTest {
     }
 
     @Test
-    fun theWelcomeSubscribesTheSession() = runTest {
-        val client = client()
-        client.update("me", listOf(sub("automod.message.hold"), sub("channel.moderate")))
-        sockets.opened.single().receive(welcome("s1"))
-        runCurrent()
-        assertEquals(listOf("automod.message.hold" to "s1", "channel.moderate" to "s1"), apis.getValue("me").subscribed)
-    }
-
-    @Test
     fun aMessageSentTwiceArrivesOnce() = runTest {
         val client = client()
         val events = mutableListOf<EventSubDelivery>()

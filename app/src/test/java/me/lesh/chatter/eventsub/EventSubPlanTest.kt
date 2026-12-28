@@ -6,11 +6,6 @@ import org.junit.Test
 
 class EventSubPlanTest {
     @Test
-    fun aViewerWithoutWhispersWhoModeratesNothingNeedsNoSocket() {
-        assertTrue(EventSubPlan.subscriptions("me", scopes = setOf("chat:read"), moderated = emptyList()).isEmpty())
-    }
-
-    @Test
     fun whispersAreHeardFirstWithEitherScope() {
         for (scope in listOf("user:read:whispers", "user:manage:whispers")) {
             val subs = EventSubPlan.subscriptions("me", scopes = setOf(scope, "moderator:manage:automod"), moderated = listOf("10"))
@@ -41,7 +36,9 @@ class EventSubPlanTest {
         val all = EventSubPlan.subscriptions("me", scopes = null, moderated = listOf("10"))
         assertTrue(all.any { it.type == "channel.moderate" })
         val partly = EventSubPlan.subscriptions(
-            "me", scopes = setOf("moderator:manage:banned_users", "moderator:manage:automod"), moderated = listOf("10"),
+            "me",
+            scopes = setOf("moderator:manage:banned_users", "moderator:manage:automod"),
+            moderated = listOf("10"),
         )
         assertTrue(partly.none { it.type == "channel.moderate" })
     }

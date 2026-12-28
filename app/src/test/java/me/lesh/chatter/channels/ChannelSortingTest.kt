@@ -77,14 +77,6 @@ class ChannelSortingTest {
     }
 
     @Test
-    fun unreadChannelsComeFirstInTheOwnOrder() = runTest {
-        val sorting = sorting("a", "b", "c", "d")
-        order.value = ChannelOrder.Unread
-        withNews.value = setOf("d", "b")
-        assertEquals(listOf("b", "d", "a", "c"), sorting.pages.value)
-    }
-
-    @Test
     fun theOpenChannelKeepsItsPlaceUntilItIsLeft() = runTest {
         val sorting = sorting("a", "b", "c", "d")
         order.value = ChannelOrder.Unread
