@@ -292,7 +292,9 @@ class MessageBuilderTest {
             val message = builder.build(privmsg("hi", tags), "lukas", "1", mentions)!!
             val notice = builder.build(
                 IrcMessage.parse("@id=n;login=sub;msg-id=sharedchatnotice;$tags :tmi.twitch.tv USERNOTICE #chan :hi")!!,
-                "lukas", "1", mentions,
+                "lukas",
+                "1",
+                mentions,
             )!!
             for (item in listOf(message, notice)) {
                 item.body.prepare()

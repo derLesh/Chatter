@@ -126,6 +126,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -1011,7 +1012,7 @@ private fun InputField(
         maxLines = if (emotes == null) MAX_LINES else Int.MAX_VALUE,
         visualTransformation = emotes?.transformation ?: VisualTransformation.None,
         onTextLayout = { emotes?.textLayout = it },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.tabMovesFocus(LocalFocusManager.current).fillMaxWidth(),
         decorationBox = { innerTextField ->
             // At the bottom, so the buttons stay by the thumb while a long message grows upwards.
             Row(
