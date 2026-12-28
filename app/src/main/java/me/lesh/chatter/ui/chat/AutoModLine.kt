@@ -9,10 +9,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +59,7 @@ internal fun AutoModButtons(onDecide: (allow: Boolean) -> Unit) {
 private fun autoModText(hold: AutoModHold): String {
     val by = hold.decidedBy
     return when (hold.state) {
-        AutoModHold.State.Pending, AutoModHold.State.Deciding -> stringResource(R.string.automod_holds, reasonText(hold.reason))
+        AutoModHold.State.Pending, AutoModHold.State.Deciding -> heldText(hold.reason)
         AutoModHold.State.Allowed -> if (by != null) stringResource(R.string.automod_allowed_by, by) else stringResource(R.string.automod_allowed)
         AutoModHold.State.Denied -> if (by != null) stringResource(R.string.automod_denied_by, by) else stringResource(R.string.automod_denied)
         AutoModHold.State.Expired -> stringResource(R.string.automod_expired)
@@ -67,13 +67,21 @@ private fun autoModText(hold: AutoModHold): String {
 }
 
 @Composable
-private fun reasonText(reason: HoldReason): String = when (reason) {
-    HoldReason.BlockedTerm -> stringResource(R.string.automod_blocked_term)
-    is HoldReason.AutoMod -> {
-        val category = AUTOMOD_CATEGORIES[reason.category]?.let { stringResource(it) }
-            ?: reason.category.replace('_', ' ')
-        if (reason.level > 0) stringResource(R.string.automod_reason_level, category, reason.level) else category
+private fun heldText(reason: HoldReason): String {
+    val why = when (reason) {
+        HoldReason.BlockedTerm -> stringResource(R.string.automod_blocked_term)
+        HoldReason.BlockedLink -> stringResource(R.string.automod_blocked_link)
+        is HoldReason.AutoMod -> categoryText(reason)
+        HoldReason.Other -> return stringResource(R.string.automod_holds_message)
     }
+    return stringResource(R.string.automod_holds, why)
+}
+
+@Composable
+private fun categoryText(reason: HoldReason.AutoMod): String {
+    val category = AUTOMOD_CATEGORIES[reason.category]?.let { stringResource(it) }
+        ?: reason.category.replace('_', ' ')
+    return if (reason.level > 0) stringResource(R.string.automod_reason_level, category, reason.level) else category
 }
 
 /** Twitch's AutoMod categories; it has named some of them in two ways. */

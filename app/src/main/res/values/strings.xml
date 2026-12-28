@@ -434,6 +434,7 @@
     <string name="bot_hint_show">Show hint</string>
     <string name="bot_hint_hide">Hide hint</string>
     <string name="automod_holds">Held by AutoMod: %1$s</string>
+    <string name="automod_holds_message">Held by AutoMod</string>
     <string name="automod_allowed_by">Allowed by %1$s</string>
     <string name="automod_allowed">Allowed</string>
     <string name="automod_denied_by">Denied by %1$s</string>
@@ -442,6 +443,7 @@
     <string name="automod_allow">Allow</string>
     <string name="automod_deny">Deny</string>
     <string name="automod_blocked_term">Blocked term</string>
+    <string name="automod_blocked_link">Blocked link</string>
     <string name="automod_reason_level">%1$s, level %2$d</string>
     <string name="automod_aggression">Aggression</string>
     <string name="automod_bullying">Bullying</string>

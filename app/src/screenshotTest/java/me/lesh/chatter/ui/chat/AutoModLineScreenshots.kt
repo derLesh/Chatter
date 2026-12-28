@@ -20,7 +20,7 @@ import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 
 /*
- * Messages AutoMod holds, between ordinary ones, as a mod sees them in the chat: one still open,
+ * Messages AutoMod holds, between ordinary ones, as a mod sees them in the chat: three still open,
  * one another mod denied, and one allowed, followed by the message itself.
  */
 
@@ -40,15 +40,32 @@ private fun message(id: String, name: String, color: Long, text: String, hold: A
 private val chat = listOf(
     message("1", "CoffeeCat", 0xFF1E90FF, "good morning everyone"),
     message(
-        "automod-2", "Northlight", 0xFFFF7F50, "you are all so bad at this game",
+        "automod-2",
+        "Northlight",
+        0xFFFF7F50,
+        "you are all so bad at this game",
         AutoModHold("2", HoldReason.AutoMod("bullying", 2), owner = "1"),
     ),
     message(
-        "automod-3", "PixelPal", 0xFF2E8B57, "buy followers at example dot com",
+        "automod-5",
+        "SunnyOtter",
+        0xFFBA55D3,
+        "my drawing is on example.com",
+        AutoModHold("5", HoldReason.BlockedLink, owner = "1"),
+    ),
+    message("automod-6", "LateLatte", 0xFF20B2AA, "is this on purpose?", AutoModHold("6", HoldReason.Other, owner = "1")),
+    message(
+        "automod-3",
+        "PixelPal",
+        0xFF2E8B57,
+        "buy followers at example dot com",
         AutoModHold("3", HoldReason.BlockedTerm, owner = "1", state = AutoModHold.State.Denied, decidedBy = "ModMarie"),
     ),
     message(
-        "automod-4", "QuietFox", 0xFFDAA520, "that boss fight was brutal",
+        "automod-4",
+        "QuietFox",
+        0xFFDAA520,
+        "that boss fight was brutal",
         AutoModHold("4", HoldReason.AutoMod("smartdetection", 2), owner = "1", state = AutoModHold.State.Allowed, decidedBy = "ModMarie"),
     ),
     message("4", "QuietFox", 0xFFDAA520, "that boss fight was brutal"),
