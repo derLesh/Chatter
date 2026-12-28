@@ -97,6 +97,14 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
+     * Back out of the chat ends here once a notification, shortcut or share opened the window; opened
+     * by its icon, Android keeps it. It is kept either way, or what is written in it would be gone.
+     */
+    override fun finishAfterTransition() {
+        if (!moveTaskToBack(true)) super.finishAfterTransition()
+    }
+
+    /**
      * Handles a channel from a mention or live notification, the inbox from a shortcut, a login from
      * the Chatter website, or a picture shared from another app.
      */

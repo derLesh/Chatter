@@ -1,0 +1,1 @@
+patch: Keep what you were writing when you go back out of Chatter after opening it from a notification
