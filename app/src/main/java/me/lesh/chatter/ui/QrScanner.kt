@@ -3,6 +3,7 @@ package me.lesh.chatter.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -93,13 +95,18 @@ fun QrScanCard(
     val focus = LocalFocusManager.current
     var cameraOn by remember { mutableStateOf(false) }
     var access by remember { mutableStateOf(CameraAccess.Unasked) }
+    // Told apart from a dismissed dialog as in NotificationIntroScreen.
+    var askedAt by remember { mutableLongStateOf(0L) }
+    var reasonBefore by remember { mutableStateOf(false) }
+    fun shouldGiveReason() = activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true
     val askForCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onCameraOn()
         cameraOn = granted
+        val noDialog = SystemClock.elapsedRealtime() - askedAt < SILENT_REFUSAL_MS
         access = when {
             granted -> CameraAccess.Unasked
             // Android stops asking after the second no; only the app's settings can allow it then.
-            activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false -> CameraAccess.Blocked
+            !shouldGiveReason() && (reasonBefore || noDialog) -> CameraAccess.Blocked
             else -> CameraAccess.Refused
         }
     }
@@ -117,7 +124,11 @@ fun QrScanCard(
                 cameraOn = true
             }
             access == CameraAccess.Blocked -> openAppSettings(context)
-            else -> askForCamera.launch(Manifest.permission.CAMERA)
+            else -> {
+                reasonBefore = shouldGiveReason()
+                askedAt = SystemClock.elapsedRealtime()
+                askForCamera.launch(Manifest.permission.CAMERA)
+            }
         }
     }
 

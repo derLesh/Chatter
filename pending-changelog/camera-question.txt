@@ -1,0 +1,1 @@
+patch: Ask for the camera again when you closed the question without an answer
