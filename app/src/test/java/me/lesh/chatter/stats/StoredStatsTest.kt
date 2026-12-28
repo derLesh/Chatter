@@ -2,8 +2,6 @@ package me.lesh.chatter.stats
 
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import java.time.LocalDateTime
-import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -15,6 +13,8 @@ import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** Years of counts must survive a start that cannot read them. */
 @OptIn(ExperimentalCoroutinesApi::class)

@@ -12,10 +12,10 @@ import coil3.ImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
-import me.lesh.chatter.R
-import me.lesh.chatter.channels.ChannelRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.R
+import me.lesh.chatter.channels.ChannelRepository
 import java.util.concurrent.ConcurrentHashMap
 
 /**

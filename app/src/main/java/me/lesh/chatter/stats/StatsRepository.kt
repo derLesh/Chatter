@@ -6,9 +6,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.chat.ChatStats
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -23,6 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.chat.ChatStats
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -95,7 +95,11 @@ data class Stats(
         val sinceThisYear = since > 0 && sinceDay.year == today.year
         val seeded = if (sinceThisYear) {
             YearStats(
-                sent = sent, mentions = mentions, received = received, sentPerChannel = sentPerChannel, sentPerDay = days,
+                sent = sent,
+                mentions = mentions,
+                received = received,
+                sentPerChannel = sentPerChannel,
+                sentPerDay = days,
                 countedFrom = sinceDay.toString(),
             )
         } else YearStats(sentPerDay = days, countedFrom = today.toString())
