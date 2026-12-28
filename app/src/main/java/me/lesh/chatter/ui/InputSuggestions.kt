@@ -160,7 +160,7 @@ internal class InputSuggestions(
         refresh()
     }
 
-    /** Puts the "@" of someone into the input; where a command wants a person, by [login] as in [argumentSuggestions]. */
+    /** Where a command wants a person, by [login] as in [argumentSuggestions]. */
     fun insertMention(displayName: String, login: String) {
         val name = if (argumentHint?.namesSomeone == true) nameInCommand(displayName, login) else displayName
         composer.input = words.insertMention(input, name)

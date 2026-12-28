@@ -35,6 +35,7 @@ import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.ChatSearch
+import me.lesh.chatter.chat.ChatterList
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
@@ -192,11 +193,11 @@ class MainViewModel(
     /** The channel whose chatter list is open over the chat; null while none is. */
     val openChatters = MutableStateFlow<String?>(null)
 
-    /** Puts the "@" of someone into the input, to write in [channel]. */
-    fun mentionName(channel: String, displayName: String, login: String) {
+    /** Puts "@" and [who] into the input, to write in [channel]. */
+    fun mentionName(channel: String, who: ChatterList.Entry) {
         if (settings.value.readOnly) return
         selectSendChannel(channel)
-        autocomplete.insertMention(displayName, login)
+        autocomplete.insertMention(who.name, who.login)
     }
 
     /** Open unban requests where the user moderates, per channel, oldest first. */
@@ -785,7 +786,7 @@ class MainViewModel(
     fun mention(item: ChatItem): Boolean {
         if (c.auth.account == null || settings.value.readOnly) return false
         val name = item.displayName ?: item.login ?: return false
-        mentionName(item.channel, name, item.login ?: name)
+        mentionName(item.channel, ChatterList.Entry(item.login ?: name, name))
         return true
     }
 
