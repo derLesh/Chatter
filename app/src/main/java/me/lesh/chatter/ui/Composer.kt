@@ -393,13 +393,21 @@ internal class Composer(
         return all
     }
 
-    /** The drafts of every account and the chosen channels, as text; null if there is nothing. */
-    fun save(): String? {
+    /** The drafts of every account and the chosen channels, as text; null if there is nothing. Drafts without [room] are left out. */
+    fun save(room: SavedRoom = SavedRoom()): String? {
         val byAccount = HashMap<String, Map<String, SavedDraft>>()
         otherAccounts.forEach { (id, pages) -> byAccount[id] = saved(id, pages) }
         account?.let { id -> allDrafts().takeIf { it.isNotEmpty() }?.let { byAccount[id] = saved(id, it) } }
         if (byAccount.isEmpty() && sendChannels.isEmpty()) return null
-        return AppJson.encodeToString(SavedDrafts(byAccount, sendChannels))
+        return AppJson.encodeToString(SavedDrafts(fitting(byAccount, room), sendChannels))
+    }
+
+    /** The one on screen comes first, then the shortest, so one huge text costs no other draft. */
+    private fun fitting(byAccount: Map<String, Map<String, SavedDraft>>, room: SavedRoom): Map<String, Map<String, SavedDraft>> {
+        val sizes = byAccount.flatMap { (id, pages) -> pages.map { (page, draft) -> (id to page) to AppJson.encodeToString(draft) } }
+        val kept = sizes.sortedWith(compareBy({ it.first != account to shownPage }, { it.second.length }))
+            .filter { room.take(it.second) }.mapTo(HashSet()) { it.first }
+        return byAccount.mapValues { (id, pages) -> pages.filterKeys { (id to it) in kept } }.filterValues { it.isNotEmpty() }
     }
 
     private fun saved(account: String, pages: Map<String, Draft>): Map<String, SavedDraft> = pages.mapValues { (page, draft) ->

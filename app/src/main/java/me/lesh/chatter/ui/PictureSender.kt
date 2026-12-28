@@ -357,12 +357,13 @@ internal class PictureSender(
      * The open pictures as text, for when Android ends the app in the background; null if none. An
      * edited one comes back as it looks now, without the steps: they can outgrow what Android keeps.
      * With [editUnsaved] the editor holds changes that are lost then, and [restore] says so: the
-     * picture that comes back may show what they were to hide.
+     * picture that comes back may show what they were to hide. A text without [room] is left out.
      */
-    fun save(editUnsaved: Boolean = false): String? {
+    fun save(editUnsaved: Boolean = false, room: SavedRoom = SavedRoom()): String? {
         if (!isOpen) return null
+        val message = text.text.takeIf { room.take(AppJson.encodeToString(it)) }.orEmpty()
         val saved = pictures.map { SavedPicture(it.picture.file.path, it.picture.type, it.uploaded?.link, it.uploaded?.deletion) }
-        return AppJson.encodeToString(SavedPictures(saved, shown, text.text, channel, uploader?.id, replyTo?.let(SavedReply::of), editUnsaved))
+        return AppJson.encodeToString(SavedPictures(saved, shown, message, channel, uploader?.id, replyTo?.let(SavedReply::of), editUnsaved))
     }
 
     /**

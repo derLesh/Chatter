@@ -569,9 +569,12 @@ class MainViewModel(
 
         // Android may end the process while Chatter is in the background; the drafts come back
         // with the window.
-        savedState.keep(DRAFTS_KEY, composer::save, composer::restore)
-        savedState.keep(PICTURE_KEY, { picture.save(pictureEditing.isUnsaved) }) { picture.restore(it, ::uploaderOrDefault) }
-        savedState.keep(WHISPER_DRAFTS_KEY, whisperDrafts::save, whisperDrafts::restore)
+        savedState.get<Bundle>(DRAFTS_KEY)?.run {
+            getString(CHAT_DRAFTS_KEY)?.let(composer::restore)
+            getString(PICTURE_KEY)?.let { picture.restore(it, ::uploaderOrDefault) }
+            getString(WHISPER_DRAFTS_KEY)?.let(whisperDrafts::restore)
+        }
+        savedState.setSavedStateProvider(DRAFTS_KEY, ::saveDrafts)
         savedState.keep(CONVERSATION_KEY, inbox::save, inbox::restore)
         viewModelScope.launch {
             combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
@@ -591,6 +594,18 @@ class MainViewModel(
                 autocomplete.refresh(reset = composer.draftShown != shownBefore)
             }
         }
+    }
+
+    /** What covers the rest of the window comes first, so a huge text behind it cannot take its room. */
+    private fun saveDrafts(): Bundle {
+        val room = SavedRoom()
+        val saved = Bundle()
+        saved.putString(PICTURE_KEY, picture.save(pictureEditing.isUnsaved, room))
+        val conversationOpen = inbox.whisperTarget.value != null
+        if (conversationOpen) saved.putString(WHISPER_DRAFTS_KEY, whisperDrafts.save(room))
+        saved.putString(CHAT_DRAFTS_KEY, composer.save(room))
+        if (!conversationOpen) saved.putString(WHISPER_DRAFTS_KEY, whisperDrafts.save(room))
+        return saved
     }
 
     /**
@@ -1058,6 +1073,7 @@ class MainViewModel(
 
         /** Where the drafts are kept when Android saves the window. */
         const val DRAFTS_KEY = "drafts"
+        const val CHAT_DRAFTS_KEY = "chatDrafts"
         const val PICTURE_KEY = "picture"
         const val WHISPER_DRAFTS_KEY = "whisperDrafts"
         const val CONVERSATION_KEY = "conversation"
