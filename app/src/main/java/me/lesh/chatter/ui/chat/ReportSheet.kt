@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +26,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.rememberSaveableFor
 
 /** Twitch's help on reporting. */
 private const val REPORT_HELP_URL = "https://link.twitch.tv/HowToFileUserReport"
@@ -49,7 +49,7 @@ fun ReportSheet(
     val uriHandler = LocalUriHandler.current
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
-    var alsoBlock by rememberSaveable { mutableStateOf(!alreadyBlocked) }
+    var alsoBlock by rememberSaveableFor(login) { mutableStateOf(!alreadyBlocked) }
 
     FormSheet(
         title = stringResource(R.string.report_title, displayName),

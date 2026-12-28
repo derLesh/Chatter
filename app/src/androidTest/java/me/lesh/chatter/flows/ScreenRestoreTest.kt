@@ -26,8 +26,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The settings stay open, on the page the user was on, when Android recreates the activity, as it
- * does when the phone turns or the process comes back.
+ * The settings stay open, on the page the user was on and with the form being filled in, when Android
+ * recreates the activity, as it does when the phone turns or the process comes back.
  *
  * Read as a guest without channels: no login, and no message arrives to change the screen.
  */
@@ -69,6 +69,28 @@ class ScreenRestoreTest {
             activity.recreate()
             expect(inApp)
             scrollTo(By.text(app.getString(R.string.settings_full_links)))
+        }
+    }
+
+    @Test
+    fun aFormStaysOpenWithItsTextAndTheNextOneStartsWithItsOwn() {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            tap(By.desc(app.getString(R.string.settings)))
+            expect(By.text(app.getString(R.string.settings_appearance)))
+            scrollTo(By.text(app.getString(R.string.settings_media))).click()
+            expect(By.text(app.getString(R.string.settings_show_gifs)))
+            scrollTo(By.text(app.getString(R.string.settings_image_hosts))).click()
+            val (first, second) = app.container.settings.settings.value.imageHosts
+            val field = By.clazz("android.widget.EditText")
+            tap(By.desc(app.getString(R.string.settings_image_hosts_edit_one, first)))
+            expect(field)
+            device.findObject(field).text = "typed.example"
+
+            activity.recreate()
+            expect(By.copy(field).text("typed.example"))
+            tap(By.text(app.getString(R.string.cancel)))
+            tap(By.desc(app.getString(R.string.settings_image_hosts_edit_one, second)))
+            expect(By.copy(field).text(second))
         }
     }
 

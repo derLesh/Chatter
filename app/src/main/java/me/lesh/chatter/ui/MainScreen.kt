@@ -199,7 +199,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         onDispose { }
     }
 
-    val sheets = remember { ChatSheetState() }
+    val sheets = rememberChatSheetState()
     // Called before the page changes, as the conversation shares the input of the page it was opened on.
     val uncoverChat = {
         if (sheets.threadOf != null) vm.leaveConversation()
