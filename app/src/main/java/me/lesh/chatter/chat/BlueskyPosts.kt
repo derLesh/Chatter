@@ -56,6 +56,7 @@ object BlueskyPosts {
 
     private fun media(embed: BskyEmbed?): PostMedia? = when (embed?.type) {
         "app.bsky.embed.images#view" -> embed.images.firstOrNull()?.let { media(it.thumb, false, it.aspectRatio, embed.images.size - 1) }
+        "app.bsky.embed.gallery#view" -> embed.items.firstOrNull()?.let { media(it.thumbnail, false, it.aspectRatio, embed.items.size - 1) }
         "app.bsky.embed.video#view" -> media(embed.thumbnail, true, embed.aspectRatio, 0)
         "app.bsky.embed.external#view" -> media(embed.external?.thumb, false, null, 0)
         "app.bsky.embed.recordWithMedia#view" -> media(embed.media)

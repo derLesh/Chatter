@@ -90,6 +90,26 @@ class BlueskyPostsTest {
         assertEquals(1, post.media!!.more)
     }
 
+    /** Bluesky keeps more than four pictures in an embed of its own. The fields as its AppView sends them. */
+    private val gallery = """
+            {"items":[
+              {"thumbnail":"https://cdn.bsky.app/a","fullsize":"https://cdn.bsky.app/A","alt":"","aspectRatio":{"height":2160,"width":3840},"${'$'}type":"app.bsky.embed.gallery#viewImage"},
+              {"thumbnail":"https://cdn.bsky.app/b","fullsize":"https://cdn.bsky.app/B","alt":"","aspectRatio":{"height":2400,"width":2400},"${'$'}type":"app.bsky.embed.gallery#viewImage"}],
+              "${'$'}type":"app.bsky.embed.gallery#view"}
+    """
+
+    @Test
+    fun aGalleryShowsItsFirstPicture() {
+        val quoting = """{"${'$'}type":"app.bsky.embed.recordWithMedia#view","media":$gallery}"""
+        for (embed in listOf(gallery, quoting)) {
+            val media = parse("""{"thread":{"post":{"author":{"handle":"a.bsky.social"},"record":{"text":"hi"},"embed":$embed}}}""")!!.media!!
+            assertEquals("https://cdn.bsky.app/a", media.pictureUrl)
+            assertEquals(3840f / 2160f, media.aspectRatio!!, 0.001f)
+            assertFalse(media.video)
+            assertEquals(1, media.more)
+        }
+    }
+
     @Test
     fun aLabelledPostIsNsfw() {
         val post = parse(

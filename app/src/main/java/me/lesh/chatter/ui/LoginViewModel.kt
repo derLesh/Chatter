@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.ViewModel
 import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TokenOwner
 
@@ -28,7 +30,13 @@ internal class LoginViewModel(
      */
     fun reauthorizeUrl(): String = auth.authorizeUrl(forceVerify = true)
 
-    suspend fun handleRedirect(url: String, authorizeUrl: String): Result<Unit>? = auth.handleRedirect(url, authorizeUrl)
+    private val _finishedPage = MutableStateFlow<String?>(null)
+
+    /** The address of the last login page that logged somebody in. */
+    val finishedPage: StateFlow<String?> = _finishedPage
+
+    suspend fun handleRedirect(url: String, authorizeUrl: String): Result<Unit>? =
+        auth.handleRedirect(url, authorizeUrl).also { if (it?.isSuccess == true) _finishedPage.value = authorizeUrl }
 
     /** See [AuthRepository.addPastedToken]. */
     suspend fun logInWithPastedToken(text: String): Result<Unit>? = auth.addPastedToken(text)
