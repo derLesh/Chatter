@@ -66,14 +66,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import me.lesh.chatter.R
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.ui.settings.openAppSettings
 import me.lesh.chatter.util.QrDecoder
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * A card with a frame to tap. Tapped, the camera fills the card and the frame shows where the code
