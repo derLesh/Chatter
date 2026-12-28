@@ -71,6 +71,7 @@ import me.lesh.chatter.chat.BotListFiles
 import me.lesh.chatter.chat.ChatRepository
 import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
+import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
@@ -404,6 +405,8 @@ class AppContainer(
     )
 
     /** Messages the user planned to send later. */
+    val deliveredSends = DeliveredSends(healthStore)
+
     val scheduled = ScheduledMessages(
         PreferencesScheduledStore(scheduledStore),
         scope,
