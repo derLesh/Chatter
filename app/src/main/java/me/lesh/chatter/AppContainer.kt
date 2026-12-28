@@ -404,9 +404,9 @@ class AppContainer(
         scope,
     )
 
-    /** Messages the user planned to send later. */
     val deliveredSends = DeliveredSends(healthStore)
 
+    /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(
         PreferencesScheduledStore(scheduledStore),
         scope,
