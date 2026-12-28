@@ -85,6 +85,7 @@ import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.ScheduledMessages
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.SevenTvPostSource
+import me.lesh.chatter.chat.TwitchAnswer
 import me.lesh.chatter.chat.TwitchCommands
 import me.lesh.chatter.chat.TwitchPostSource
 import me.lesh.chatter.chat.UserPictures
@@ -778,17 +779,16 @@ class AppContainer(
     fun connect() = connector.connect()
 
     /**
-     * Sends a reply typed into a notification. The broadcast may have started the process, so this
-     * waits up to [maxWaitMs] for login and connection together instead of failing right away.
+     * Sends a reply typed into a notification and says what became of it, as nobody looks at the
+     * chat. The broadcast may have started the process, so login, connection and Twitch's answer
+     * together get up to [maxWaitMs].
      */
     suspend fun sendFromNotification(
         account: String?,
         channel: String,
         text: String,
         maxWaitMs: Long = NotificationAnswers.MAX_WAIT_MS,
-    ): Boolean = connectAs(account, maxWaitMs) { leftMs ->
-        chat.sendOnceConnected(channel, text, replyTo = null, account = account, maxWaitMs = leftMs)
-    } == SendResult.Ok
+    ): TwitchAnswer = connectAs(account, maxWaitMs) { leftMs -> chat.sendAndHearBack(channel, text, account, leftMs) } ?: TwitchAnswer.Refused
 
     /**
      * Sends a planned message as the account that planned it. The alarm may have started the
@@ -804,14 +804,14 @@ class AppContainer(
                 account = message.account,
                 maxWaitMs = leftMs,
             )
-        }
+        } ?: SendResult.NotConnected
 
-    /** Connects and runs [send] with what is left of [maxWaitMs] after the login, only as [account]. */
-    private suspend fun connectAs(account: String?, maxWaitMs: Long, send: suspend (leftMs: Long) -> SendResult): SendResult {
+    /** Connects and runs [send] with what is left of [maxWaitMs] after the login; null without if [account] is not the active one. */
+    private suspend fun <T> connectAs(account: String?, maxWaitMs: Long, send: suspend (leftMs: Long) -> T): T? {
         val loginTook = measureTime {
             withTimeoutOrNull(maxWaitMs) { auth.state.first { it != AuthState.Loading } }
         }.inWholeMilliseconds
-        if (account == null || auth.account?.userId != account) return SendResult.NotConnected
+        if (account == null || auth.account?.userId != account) return null
         connect()
         return send((maxWaitMs - loginTook).coerceAtLeast(0))
     }

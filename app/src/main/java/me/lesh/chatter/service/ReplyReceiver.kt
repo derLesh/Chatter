@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
 import me.lesh.chatter.ChatterApp
+import me.lesh.chatter.chat.TwitchAnswer
 import me.lesh.chatter.util.EXTRA_ACCOUNT
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_WHISPER
@@ -39,8 +40,11 @@ class ReplyReceiver : BroadcastReceiver() {
                 if (result.sent) container.notifier.showWhisperSent(account, whisperTo, userId)
                 else container.notifier.showWhisperFailed(account, whisperTo, userId, text, result.message)
             } else if (channel != null) {
-                if (container.sendFromNotification(account, channel, text, maxWaitMs)) container.notifier.showSent(channel, text)
-                else container.notifier.showSendFailed(channel, text)
+                when (container.sendFromNotification(account, channel, text, maxWaitMs)) {
+                    TwitchAnswer.Taken -> container.notifier.showSent(channel, text)
+                    TwitchAnswer.Refused -> container.notifier.showSendFailed(channel, text)
+                    TwitchAnswer.None -> container.notifier.showUnconfirmed(channel, text)
+                }
             }
         }
     }

@@ -42,7 +42,7 @@ class NotificationAnswers(
         /** Well below ten seconds, which on Android 13 include the start of the process if the answer needs one. */
         const val BROADCAST_OPEN_MS = 6_000L
 
-        /** How long an answer waits for its turn, the login and the connection, all in all. */
+        /** How long an answer waits for its turn, the login, the connection and what Twitch says to it, all in all. */
         const val MAX_WAIT_MS = 15_000L
     }
 }

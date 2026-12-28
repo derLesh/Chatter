@@ -309,6 +309,10 @@ class ChatNotifier(
     suspend fun showSendFailed(channel: String, text: String) =
         postLines(ownLine(channel, text), failedLine(channel, R.string.notif_reply_failed))
 
+    /** Shows in the conversation that [text] went out, but may not have arrived. */
+    suspend fun showUnconfirmed(channel: String, text: String) =
+        postLines(ownLine(channel, text), failedLine(channel, R.string.chat_not_confirmed))
+
     /** Shows in the conversation that a message planned for later did not go out. */
     suspend fun showScheduledFailed(channel: String) = postLines(failedLine(channel, R.string.notif_scheduled_failed))
 
