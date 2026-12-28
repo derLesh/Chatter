@@ -98,6 +98,8 @@ class ScreenRestoreTest {
             device.pressBack()
             assertTrue(device.wait(Until.gone(By.pkg(app.packageName)), TIMEOUT_MS))
             assertEquals(Lifecycle.State.CREATED, scenario.state)
+            // The scenario waits 45 seconds before it gives up closing a window in the background.
+            scenario.onActivity { it.finishAndRemoveTask() }
         }
     }
 
