@@ -60,6 +60,7 @@ class EmoteRepository(
 
     /** Whose [loadTwitchUserEmotes] is through, with emotes or without; until then [refreshTwitchUserEmotes] stays out of its way. */
     @Volatile private var twitchUserFirstLoadOf: String? = null
+    /** The last load of the emotes or of their channels' names, if it failed. */
     @Volatile private var twitchUserFailure: TwitchUserFailure? = null
 
     /** One load of the account's emotes at a time: each takes twenty requests and more. */
@@ -91,6 +92,9 @@ class EmoteRepository(
 
     /** Names and avatars of the channels the Twitch emotes belong to, by id; see [loadOwners]. */
     private val ownerProfiles = ConcurrentHashMap<String, EmoteOwner>()
+
+    /** Channels Twitch answered without, such as suspended ones; asked for again with the next list only. */
+    private val ownersNotFound = ConcurrentHashMap.newKeySet<String>()
 
     /** Channels the user has sub emotes of, by id. */
     @Volatile private var subscribedChannels: Set<String> = emptySet()
@@ -301,25 +305,29 @@ class EmoteRepository(
     }
 
     /**
-     * Asks Twitch again if the emotes of [userId] are missing or no longer fresh. Meant for every
-     * return to the app: while Twitch keeps failing it asks with growing pauses only.
+     * Asks Twitch again if the emotes of [userId] are missing or no longer fresh, or for the names of
+     * their channels if only those are missing. Meant for every return to the app: while Twitch keeps
+     * failing it asks with growing pauses only.
      */
     suspend fun refreshTwitchUserEmotes(userId: String) {
         if (!twitchUserLock.tryLock()) return
         try {
             // Read before the check, so a switch to another account right after it drops the answer.
             val forgotten = timesForgotten(userId)
-            if (twitchUserDue(userId)) askForTwitchUserEmotes(userId, forgotten)
+            if (twitchUserFirstLoadOf != userId || twitchUserPaused()) return
+            when {
+                twitchUserOf != userId || !twitchFresh(twitchUserLoadedAt) -> askForTwitchUserEmotes(userId, forgotten)
+                unnamed(twitchUserOwners()).isNotEmpty() -> if (nameTwitchUserOwners(userId, forgotten)) {
+                    twitchUserFailure = null
+                    keepTwitchUser(userId, forgotten)
+                }
+            }
         } finally {
             twitchUserLock.unlock()
         }
     }
 
-    private fun twitchUserDue(userId: String): Boolean {
-        if (twitchUserFirstLoadOf != userId || (twitchUserOf == userId && twitchFresh(twitchUserLoadedAt))) return false
-        val failure = twitchUserFailure ?: return true
-        return now() - failure.at !in 0 until failure.pauseMs
-    }
+    private fun twitchUserPaused(): Boolean = twitchUserFailure?.let { now() - it.at in 0 until it.pauseMs } == true
 
     /** Twitch can be reached again, so a pause of [refreshTwitchUserEmotes] that only came from a lost network ends. */
     fun networkIsBack() {
@@ -365,14 +373,30 @@ class EmoteRepository(
         }
         AppLog.d(TAG, "Twitch emotes the account may use: ${twitchUser.size}, subs in ${subscribedChannels.size} channel(s)")
         globalChanged()
-        val owners = twitchUser.values.mapNotNullTo(HashSet()) { it.ownerId }
-        loadOwners(owners)
-        keepTwitchUser(userId, owners, forgotten)
+        ownersNotFound.clear()
+        nameTwitchUserOwners(userId, forgotten)
+        keepTwitchUser(userId, forgotten)
         return true
     }
 
+    private fun twitchUserOwners(): Set<String> = twitchUser.values.mapNotNullTo(HashSet()) { it.ownerId }
+
+    /** False if Twitch did not answer. */
+    private suspend fun nameTwitchUserOwners(userId: String, forgotten: Int): Boolean = try {
+        askForOwners(twitchUserOwners())
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: HttpException) {
+        noteTwitchUserFailure(userId, forgotten, e, answered = true)
+        false
+    } catch (e: Exception) {
+        noteTwitchUserFailure(userId, forgotten, e, answered = false)
+        false
+    }
+
     private fun noteTwitchUserFailure(userId: String, forgotten: Int, e: Exception, answered: Boolean) {
-        AppLog.w(TAG, "Loading Twitch user emotes failed: ${e.message}")
+        AppLog.w(TAG, "Loading Twitch user emotes or their channels failed: ${e.message}")
         synchronized(twitchFileLock) {
             if (forgotten == timesForgotten(userId)) {
                 twitchUserFailure = TwitchUserFailure(now(), (twitchUserFailure?.inARow ?: 0) + 1, answered)
@@ -409,12 +433,12 @@ class EmoteRepository(
         return kept.loadedAt
     }
 
-    private fun keepTwitchUser(userId: String, owners: Set<String>, forgotten: Int) {
+    private fun keepTwitchUser(userId: String, forgotten: Int) {
         val files = twitchFiles ?: return
         val kept = KeptTwitchEmotes(
             emotes = twitchUser.values.toList(),
             subscribed = subscribedChannels,
-            owners = owners.mapNotNull { ownerProfiles[it] },
+            owners = twitchUserOwners().mapNotNull { ownerProfiles[it] },
             loadedAt = twitchUserLoadedAt,
         )
         synchronized(twitchFileLock) { if (forgotten == timesForgotten(userId)) files.write(userId, kept) }
@@ -440,12 +464,19 @@ class EmoteRepository(
 
     /** Asks Twitch for the channels in [ids] not known yet, for the picker's channel groups. */
     private suspend fun loadOwners(ids: Set<String>) {
-        val missing = ids - ownerProfiles.keys
+        safe("emote channels") { askForOwners(ids) }
+    }
+
+    private suspend fun askForOwners(ids: Set<String>) {
+        val missing = unnamed(ids)
         if (missing.isEmpty()) return
-        val users = safe("emote channels") { helix.usersById(missing.toList()) } ?: return
+        val users = helix.usersById(missing.toList())
+        ownersNotFound += missing - users.mapTo(HashSet()) { it.id }
         users.associateTo(ownerProfiles) { it.id to EmoteOwner(it.id, it.displayName.ifEmpty { it.login }, it.profileImageUrl.ifEmpty { null }) }
         _version.update { it + 1 }
     }
+
+    private fun unnamed(ids: Set<String>): Set<String> = ids - ownerProfiles.keys - ownersNotFound
 
     /**
      * Third-party channel emotes, plus the channel's Twitch follower emotes if [userId] follows,
@@ -758,6 +789,7 @@ class EmoteRepository(
         sevenTvKept.clear()
         sevenTvLoads.clear()
         ownerProfiles.clear()
+        ownersNotFound.clear()
         clearAccountEmotes()
     }
 

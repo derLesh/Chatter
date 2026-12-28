@@ -19,7 +19,9 @@ import me.lesh.chatter.net.ThirdPartyEmoteApi
 import me.lesh.chatter.net.TwitchEmoteApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.IOException
 
 /** The account's Twitch emotes in a process that lives on, as Chatter's does for days. */
@@ -36,12 +38,25 @@ class TwitchEmotesRetryTest {
             asked++
             gate?.await()
             fails?.let { throw it }
-            return listed.map { HelixEmote(id = "id-$it", name = it, emoteType = "globals", ownerId = "0") }
+            return listed.map { HelixEmote(id = "id-$it", name = it, emoteType = "globals", ownerId = "0") } +
+                subs.map { (name, channel) -> HelixEmote(id = "id-$name", name = name, emoteType = "subscriptions", ownerId = channel) }
         }
 
         override suspend fun channelEmotes(channelId: String) = emptyList<HelixEmote>()
         override suspend fun isFollowing(userId: String, channelId: String) = false
-        override suspend fun usersById(ids: List<String>) = emptyList<HelixUser>()
+
+        /** Sub emotes and their channel's id. */
+        var subs = emptyMap<String, String>()
+        var namesFail: Exception? = null
+        /** Channels Twitch no longer knows, such as suspended ones. */
+        val gone = mutableSetOf<String>()
+        val namesAsked = mutableListOf<List<String>>()
+
+        override suspend fun usersById(ids: List<String>): List<HelixUser> {
+            namesAsked += ids
+            namesFail?.let { throw it }
+            return (ids - gone).map { HelixUser(it, "channel$it", "Channel$it") }
+        }
     }
 
     private object NoThirdParty : ThirdPartyEmoteApi {
@@ -55,7 +70,13 @@ class TwitchEmotesRetryTest {
 
     private val twitch = Twitch()
     private var clock = 1_000_000L
-    private val emotes = EmoteRepository(twitch, NoThirdParty) { clock }
+    @get:Rule val folder = TemporaryFolder()
+    private val files by lazy { TwitchEmoteFiles(folder.root.resolve("twitch-emotes")) }
+    private var emotes = EmoteRepository(twitch, NoThirdParty) { clock }
+
+    private fun startApp() {
+        emotes = EmoteRepository(twitch, NoThirdParty, twitchFiles = files) { clock }
+    }
 
     /** What AppContainer does with the emotes when the account is logged in, once per account and process. */
     private suspend fun logIn() {
@@ -194,5 +215,67 @@ class TwitchEmotesRetryTest {
 
         assertEquals(emptyList<String>(), names())
         assertEquals("nor is it asked for again", 2, twitch.asked)
+    }
+
+    // ---- the names of the channels they belong to ----------------------------------------------
+
+    private fun channelNames() = emotes.twitchOwners.values.map { it.name }.toSet()
+
+    @Test
+    fun channelNamesThatFailedComeWithoutTheEmotesAgain() = runTest {
+        twitch.subs = mapOf("forsenE" to "1", "xqcL" to "2")
+        twitch.namesFail = HttpException(503, "Service Unavailable")
+        startApp()
+        logIn()
+        assertEquals(emptySet<String>(), channelNames())
+
+        twitch.namesFail = null
+        openAppAgain()
+        assertEquals(setOf("Channel1", "Channel2"), channelNames())
+        assertEquals("the list itself was fine", 1, twitch.asked)
+
+        startApp()
+        logIn()
+        assertEquals("kept for the next start", setOf("Channel1", "Channel2"), channelNames())
+    }
+
+    @Test
+    fun channelNamesMissingFromTheLastStartAreAskedFor() = runTest {
+        twitch.subs = mapOf("forsenE" to "1")
+        twitch.namesFail = IOException("timeout")
+        startApp()
+        logIn()
+
+        twitch.namesFail = null
+        startApp()
+        logIn()
+        openAppAgain()
+        assertEquals(setOf("Channel1"), channelNames())
+        assertEquals(1, twitch.asked)
+    }
+
+    @Test
+    fun channelNamesAreAskedForWithGrowingPausesToo() = runTest {
+        twitch.subs = mapOf("forsenE" to "1")
+        twitch.namesFail = HttpException(503, "Service Unavailable")
+        startApp()
+        logIn()
+        repeat(5 * 60) {
+            wait(60_000)
+            openAppAgain()
+        }
+        assertTrue("asked ${twitch.namesAsked.size} times in five hours", twitch.namesAsked.size in 5..16)
+        assertEquals(1, twitch.asked)
+    }
+
+    @Test
+    fun aChannelTwitchNoLongerKnowsIsNotAskedForAtEachOpening() = runTest {
+        twitch.subs = mapOf("forsenE" to "1", "xqcL" to "2")
+        twitch.gone += "2"
+        startApp()
+        logIn()
+        repeat(5) { openAppAgain() }
+        assertEquals(1, twitch.namesAsked.size)
+        assertEquals(setOf("Channel1"), channelNames())
     }
 }
