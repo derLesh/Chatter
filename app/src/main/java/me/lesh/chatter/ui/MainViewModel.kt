@@ -862,18 +862,20 @@ class MainViewModel(
     // ---- Writing -------------------------------------------------------------------------------
 
     /**
-     * Answers [item] with the next message. False if it cannot be answered, see [canAnswer], and
-     * for a guest or while the input is hidden.
+     * Answers [item] with the next message. False if it cannot be answered, see [canAnswer] and
+     * [Composer.startReply], and for a guest or while the input is hidden.
      */
     fun startReply(item: ChatItem): Boolean {
         if (c.auth.account == null || settings.value.readOnly) return false
         if (!settings.value.deletedMessages.canAnswer(item)) return false
-        composer.startReply(item)
+        if (!composer.startReply(item)) return false
         autocomplete.refresh()
         return true
     }
 
     fun cancelReply() = composer.cancelReply()
+
+    fun leaveConversation() = composer.leaveConversation()
 
     /** Cancels the reply on the send screen and in the chat's input, which it came from. */
     fun cancelPictureReply() {

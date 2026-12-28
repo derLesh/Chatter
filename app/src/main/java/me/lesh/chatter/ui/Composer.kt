@@ -201,15 +201,25 @@ internal class Composer(
         if (replyTo?.channel != channel) replyTo = null
     }
 
-    /** Answers [item] with the next message. */
-    fun startReply(item: ChatItem) {
+    /**
+     * Answers [item] with the next message. False when its channel is not on the page shown, as the
+     * answer would go to another one.
+     */
+    fun startReply(item: ChatItem): Boolean {
+        if (item.channel !in shownChannels) return false
         selectSendChannel(item.channel)
         replyTo = item
         replyStarts++
+        return true
     }
 
     fun cancelReply() {
         replyTo = null
+    }
+
+    /** The conversation closes for another chat. An answer already typed keeps its message, unlike when the user closes it. */
+    fun leaveConversation() {
+        if (input.text.isBlank()) cancelReply()
     }
 
     /** Stops answering [item], here or in the draft of a page not on screen; what was typed stays. */
@@ -307,7 +317,7 @@ internal class Composer(
             if (input.text.isNotBlank() || (replyTo != null && replyTo?.id != refused.replyTo?.id)) return
             selectSendChannel(channel)
             input = TextFieldValue(refused.text, TextRange(refused.text.length))
-            if (replyTo == null) replyTo = refused.replyTo
+            if (replyTo == null) replyTo = refused.replyTo?.takeIf { it.channel == sendChannel }
             onInputReplaced()
         } else {
             drafts[refused.page] = refused.takenBackInto(drafts[refused.page]) ?: return
