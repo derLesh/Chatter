@@ -65,7 +65,6 @@ import me.lesh.chatter.upload.PictureRenderer
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
 import me.lesh.chatter.upload.UploaderSetup
-import me.lesh.chatter.util.Autocomplete
 import java.io.IOException
 import java.util.Locale
 
