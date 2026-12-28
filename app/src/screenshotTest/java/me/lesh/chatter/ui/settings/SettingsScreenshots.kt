@@ -18,6 +18,7 @@ import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.changelog.ChangelogParser
 import me.lesh.chatter.chat.AuthorRole
@@ -164,6 +165,20 @@ private fun EndedLogin(dark: Boolean) = Page(dark) {
 
 @PreviewTest @Preview(widthDp = 411, locale = "de")
 @Composable fun EndedLoginDarkGerman() = EndedLogin(dark = true)
+
+@Composable
+private fun EndingLogin(dark: Boolean) = Page(dark) {
+    val context = LocalContext.current
+    // Midday, so the day is the same in every time zone.
+    val account = Account("chatter", "1", token = "", refreshToken = null, expiresAt = 1_799_150_400_000, displayName = "Chatter")
+    EndingLoginCard(account, remember { ImageLoader(context) }, onLogIn = {})
+}
+
+@PreviewTest @Preview(widthDp = 411)
+@Composable fun EndingLoginLight() = EndingLogin(dark = false)
+
+@PreviewTest @Preview(widthDp = 360, locale = "de")
+@Composable fun EndingLoginDarkGerman() = EndingLogin(dark = true)
 
 @PreviewTest @Preview(widthDp = 411)
 @Composable fun NoteBelowGroup() = Page(dark = false) {

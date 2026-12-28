@@ -15,8 +15,10 @@ import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import java.io.IOException
 import java.io.InputStream
 import java.security.cert.CertificateException
@@ -136,9 +138,21 @@ suspend inline fun <reified T> OkHttpClient.getJsonOrNull(url: String, headers: 
         if (e.code == 404) null else throw e
     }
 
-suspend inline fun <reified T> OkHttpClient.postForm(url: String, fields: Map<String, String>): T {
-    val body = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
-    return AppJson.decodeFromString(fetch(Request.Builder().url(url).post(body).build()))
+/**
+ * Posts [fields] a single time. OkHttp would send them again by itself when the connection breaks
+ * before the answer, although the first one may have arrived.
+ */
+suspend inline fun <reified T> OkHttpClient.postFormOnce(url: String, fields: Map<String, String>): T {
+    val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
+    return AppJson.decodeFromString(fetch(Request.Builder().url(url).post(OneShotBody(form)).build()))
+}
+
+@PublishedApi
+internal class OneShotBody(private val body: RequestBody) : RequestBody() {
+    override fun contentType() = body.contentType()
+    override fun contentLength() = body.contentLength()
+    override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+    override fun isOneShot() = true
 }
 
 /** POST/PUT/PATCH/DELETE with an optional JSON body. Returns the response body text. */

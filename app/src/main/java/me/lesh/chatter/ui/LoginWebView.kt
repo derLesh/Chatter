@@ -23,7 +23,7 @@ import me.lesh.chatter.auth.WebSession
 
 /**
  * Twitch's login page. Passes the redirect [isRedirect] recognizes, by default
- * `http://localhost#access_token=...`, to [onRedirect] and lets the page navigate only within
+ * `http://localhost?code=...`, to [onRedirect] and lets the page navigate only within
  * Twitch (see [LoginUrls]).
  *
  * [signedOut] clears Twitch's WebView session first, for adding another account; otherwise Twitch

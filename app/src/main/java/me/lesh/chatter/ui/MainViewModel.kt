@@ -115,6 +115,9 @@ class MainViewModel(
 
     /** Accounts whose login ended on its own; they can be logged in again or removed. */
     val endedLogins = c.auth.ended
+
+    /** Accounts whose login ends within a week; see [me.lesh.chatter.auth.LoginTimes.endsSoon]. */
+    val endingLogins = c.endingLogins
     val channels = c.channels.channels
     /** Channels and combined chats in the user's own order. */
     val pages = c.channels.pages
@@ -993,13 +996,17 @@ class MainViewModel(
         }
     }
 
-    /** Opens the login for an account whose login ended. */
-    fun logInAgain() {
-        requestedLogin.value = true
+    /** Opens the login for an account whose login ended, or for [userId], whose login is about to. */
+    fun logInAgain(userId: String? = null) {
+        requestedLogin.value = RequestedLogin(userId)
     }
 
     fun markEndedSeen(userId: String) {
         viewModelScope.launch { c.auth.markEndedSeen(userId) }
+    }
+
+    fun markEndingSeen(userId: String) {
+        viewModelScope.launch { c.auth.markEndingSeen(userId) }
     }
 
     // ---- The rest ------------------------------------------------------------------------------
@@ -1027,8 +1034,8 @@ class MainViewModel(
     /** A settings page to open over the current screen, cleared by the settings once open. */
     internal val requestedSettingsPage = MutableStateFlow<SettingsSubPage?>(null)
 
-    /** True while Twitch's login page is to open over the settings, which clear it. */
-    internal val requestedLogin = MutableStateFlow(false)
+    /** The login to open over the settings, which clear it. */
+    internal val requestedLogin = MutableStateFlow<RequestedLogin?>(null)
 
     /** The screen a debug link asked for; AppRoot clears it, or the settings for one of theirs. */
     internal val requestedDevLink = MutableStateFlow<DevLink?>(null)
@@ -1081,3 +1088,6 @@ private fun SavedStateHandle.keep(key: String, save: () -> String?, restore: (St
     get<Bundle>(key)?.getString(key)?.let(restore)
     setSavedStateProvider(key) { Bundle().apply { putString(key, save()) } }
 }
+
+/** Twitch's login page, to log the account with the user id [again] in once more, or for anyone when null. */
+internal data class RequestedLogin(val again: String?)

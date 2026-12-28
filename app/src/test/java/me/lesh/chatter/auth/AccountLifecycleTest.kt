@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -18,6 +19,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.irc.ChatConnector
+import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.FakeWebSockets
@@ -27,6 +29,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,6 +48,10 @@ class AccountLifecycleTest {
     /** Tokens Twitch accepts; the account is the part before the dash, so `lesh-2` renews `lesh-1`. */
     private val valid = Collections.synchronizedSet(mutableSetOf<String>())
 
+    /** The refresh tokens Twitch was sent, and how it answers them. */
+    private val renewals = Collections.synchronizedList(mutableListOf<String>())
+    private var renewalAnswer = 200
+
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
         val token = request.header("Authorization").orEmpty().substringAfter(' ')
@@ -54,7 +61,11 @@ class AccountLifecycleTest {
                 (if (token in valid) 200 else 401) to
                     """{"login":"$name","user_id":"id-$name","client_id":"","scopes":[],"expires_in":0}"""
             }
-            "/oauth2/token" -> 200 to """{"access_token":"lesh-renewed","expires_in":14400}"""
+            "/oauth2/token" -> {
+                val form = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                renewals += form.substringAfter("refresh_token=").substringBefore('&')
+                renewalAnswer to """{"access_token":"lesh-renewed","expires_in":14400}"""
+            }
             else -> 200 to """{"data":[]}"""
         }
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
@@ -253,12 +264,111 @@ class AccountLifecycleTest {
         auth.restore()
         AccountLifecycle(auth, ChatConnector(irc, auth.state), irc.state, bound, backgroundScope, clock = { start + testScheduler.currentTime }).start()
 
+        // Not connected here, so ten minutes ahead.
         advanceTimeBy(50 * 60_000L - 1)
         assertFalse("not yet", renewedWithin(millis = 50))
         advanceTimeBy(2)
         assertTrue(renewedWithin(millis = 5_000))
         runCurrent()
         assertEquals(listOf("enter id-lesh"), told)
+    }
+
+    private suspend fun store(vararg accounts: StoredAccount) =
+        store.edit { it[ACCOUNTS] = AccountStore.encode(accounts.toList()) }
+
+    /** Lets Twitch answer, which happens on a thread of its own, without the test's clock running on. */
+    private fun TestScope.waitFor(what: String, happened: () -> Boolean) {
+        repeat(5_000) {
+            runCurrent()
+            if (happened()) return
+            Thread.sleep(1)
+        }
+        throw AssertionError("$what did not happen")
+    }
+
+    private fun TestScope.takeInTheAnswer() = repeat(100) {
+        runCurrent()
+        Thread.sleep(1)
+    }
+
+    private fun TestScope.startAt(start: Long, connection: MutableStateFlow<ConnectionState> = MutableStateFlow(ConnectionState.Connected)) =
+        AccountLifecycle(auth, ChatConnector(irc, auth.state), connection, bound, backgroundScope, clock = { start + testScheduler.currentTime }).start()
+
+    @Test
+    fun anAccountNotInUseIsRenewedToo() = runTest {
+        val start = System.currentTimeMillis()
+        val day = 24 * 60 * 60_000L
+        store(
+            StoredAccount("lesh", "id-lesh", "enc:lesh-1", expiresAt = Long.MAX_VALUE),
+            StoredAccount("other", "id-other", "enc:other-1", refreshToken = "enc:r-other", renewedAt = start, expiresAt = start + 4 * 60 * 60_000L),
+        )
+        valid += "lesh-1"
+        auth.restore()
+        startAt(start)
+
+        advanceTimeBy(7 * day - 1)
+        runCurrent()
+        assertEquals("its own time has not come", emptyList<String>(), renewals)
+        advanceTimeBy(2)
+        waitFor("the renewal") { auth.accounts.value.any { it.userId == "id-other" && it.token == "lesh-renewed" } }
+        assertEquals(listOf("r-other"), renewals)
+        assertEquals("the active account stays", "id-lesh", auth.account?.userId)
+    }
+
+    @Test
+    fun aFailedRenewalIsTriedAgainLessAndLessOften() = runTest {
+        val start = System.currentTimeMillis()
+        store(StoredAccount("lesh", "id-lesh", "enc:lesh-1", refreshToken = "enc:r", expiresAt = start + 60 * 60_000L))
+        valid += "lesh-1"
+        renewalAnswer = 503
+        auth.restore()
+        startAt(start)
+
+        advanceTimeBy(30 * 60_000L + 1)
+        waitFor("the first try") { renewals.size == 1 }
+        takeInTheAnswer()
+        advanceTimeBy(29_000)
+        assertEquals(1, renewals.size)
+        advanceTimeBy(2_000)
+        waitFor("the second try") { renewals.size == 2 }
+        takeInTheAnswer()
+        renewalAnswer = 200
+        advanceTimeBy(61_000)
+        waitFor("the renewal") { auth.token == "lesh-renewed" }
+        assertEquals(3, renewals.size)
+    }
+
+    @Test
+    fun withoutConnectionTheRenewalWaits() = runTest {
+        val start = System.currentTimeMillis()
+        val connection = MutableStateFlow(ConnectionState.Connecting)
+        store(StoredAccount("lesh", "id-lesh", "enc:lesh-1", refreshToken = "enc:r", expiresAt = start + 60 * 60_000L))
+        valid += "lesh-1"
+        auth.restore()
+        startAt(start, connection)
+
+        advanceTimeBy(45 * 60_000L)
+        assertEquals(emptyList<String>(), renewals)
+        connection.value = ConnectionState.Connected
+        waitFor("the renewal") { auth.token == "lesh-renewed" }
+    }
+
+    /** Nothing else would notice while another account is in use. */
+    @Test
+    fun aLoginNotInUseEndsWhenItsTimeIsOver() = runTest {
+        val start = System.currentTimeMillis()
+        store(
+            StoredAccount("lesh", "id-lesh", "enc:lesh-1", expiresAt = Long.MAX_VALUE),
+            StoredAccount("other", "id-other", "enc:other-1", expiresAt = start + 60_000L),
+        )
+        valid += "lesh-1"
+        auth.restore()
+        startAt(start)
+        assertEquals(emptyList<EndedLogin>(), auth.ended.value)
+
+        advanceTimeBy(60_001)
+        waitFor("the end") { auth.ended.value.map { it.login } == listOf("other") }
+        assertEquals("id-lesh", auth.account?.userId)
     }
 
     private companion object {

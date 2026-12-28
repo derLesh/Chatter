@@ -59,7 +59,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -79,6 +78,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.launch
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
+import me.lesh.chatter.auth.WrongAccountException
 import me.lesh.chatter.chat.MentionMatcher
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.debug.AppLog
@@ -253,17 +253,6 @@ internal enum class SettingsSubPage(val title: Int, val scrollsItself: Boolean =
     Crashes(R.string.crashes_title),
 }
 
-/**
- * Twitch's login page over the settings. [signedOut] starts without Twitch's session, needed for
- * adding an account but not for logging the active one in again.
- */
-private data class TwitchLogin(val url: String, val signedOut: Boolean)
-
-private val TwitchLoginSaver = listSaver<TwitchLogin?, Any>(
-    save = { listOfNotNull(it?.url, it?.signedOut) },
-    restore = { (url, signedOut) -> TwitchLogin(url as String, signedOut as Boolean) },
-)
-
 /** [SettingsPlace.rule] while a rule is being written that is not saved yet. */
 private const val NEW_RULE = ""
 
@@ -302,11 +291,11 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     // The setting a search result opened, highlighted until the page is left.
     var target by rememberSaveable { mutableStateOf<Int?>(null) }
     // Twitch's login page over the settings, while adding an account or logging in again.
-    var addAccount by rememberSaveable(stateSaver = TwitchLoginSaver) { mutableStateOf(null) }
+    var loginPage by rememberSaveable(stateSaver = LoginPageSaver) { mutableStateOf(null) }
     // Closes the page also when the phone turned while the login went through: the callback below then
     // belongs to the screen from before.
     val finishedLogin by login.finishedPage.collectAsStateWithLifecycle()
-    LaunchedEffect(finishedLogin) { if (addAccount?.url == finishedLogin) addAccount = null }
+    LaunchedEffect(finishedLogin) { if (loginPage == finishedLogin) loginPage = null }
     var addFailed by remember { mutableStateOf<String?>(null) }
     var addWithToken by rememberSaveable { mutableStateOf(false) }
     // A login from the website takes over from the token screen.
@@ -324,15 +313,15 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     val requestedLogin by vm.requestedLogin.collectAsStateWithLifecycle()
     LaunchedEffect(requestedLogin) {
-        if (!requestedLogin) return@LaunchedEffect
+        val wanted = requestedLogin ?: return@LaunchedEffect
         searching = false
         searchSubPage = null
         rule = null
         subPage = null
         page = SettingsPage.Account
         addWithToken = false
-        addAccount = TwitchLogin(login.addAccountUrl(), signedOut = true)
-        vm.requestedLogin.value = false
+        loginPage = wanted.again?.let(login::logInAgainPage) ?: login.addAccountPage()
+        vm.requestedLogin.value = null
     }
     // AppRoot opened the settings for this link and leaves the page to them.
     val devLink by vm.requestedDevLink.collectAsStateWithLifecycle()
@@ -350,7 +339,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val goBack = {
         when {
             addWithToken -> addWithToken = false
-            addAccount != null -> addAccount = null
+            loginPage != null -> loginPage = null
             rule != null -> rule = null
             subPage != null && subPage == openedFor -> {
                 openedFor = null
@@ -392,23 +381,25 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     // Nothing to answer, so a pill like other failures rather than a sheet with a question.
     addFailed?.let { error ->
-        val text = stringResource(R.string.login_failed, error)
         LaunchedEffect(error) {
-            snackbar.showPill(text, PillTone.Error)
+            snackbar.showPill(error, PillTone.Error)
             addFailed = null
         }
     }
 
-    addAccount?.let { twitch ->
+    loginPage?.let { twitch ->
         NavigationBackHandler(
             state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-            onBackCompleted = { addAccount = null },
+            onBackCompleted = { loginPage = null },
         )
         LoginWebView(twitch.url, Modifier.fillMaxSize().safeDrawingPadding(), signedOut = twitch.signedOut) { redirect ->
             scope.launch {
-                val result = login.handleRedirect(redirect, twitch.url) ?: return@launch
-                addAccount = null
-                addFailed = result.exceptionOrNull()?.let { it.message ?: it.toString() }
+                val result = login.handleRedirect(redirect, twitch) ?: return@launch
+                loginPage = null
+                addFailed = result.exceptionOrNull()?.let { e ->
+                    if (e is WrongAccountException) resources.getString(R.string.login_other_account, e.loggedInAs, e.wanted)
+                    else resources.getString(R.string.login_failed, e.message ?: e.toString())
+                }
             }
         }
         return
@@ -623,10 +614,10 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 SettingsPage.Backup -> BackupPage(backupViewModel())
                                 SettingsPage.Account -> AccountPage(
                                     accounts,
-                                    onAddAccount = { addAccount = TwitchLogin(login.addAccountUrl(), signedOut = true) },
+                                    onAddAccount = { loginPage = login.addAccountPage() },
                                     onAddAccountWithToken = { addWithToken = true },
-                                    // Same account: Twitch's session can stay, it only asks to grant the rest.
-                                    onReauthorize = { addAccount = TwitchLogin(login.reauthorizeUrl(), signedOut = false) },
+                                    onReauthorize = { loginPage = login.reauthorizePage() },
+                                    onLogInAgain = { userId -> loginPage = login.logInAgainPage(userId) },
                                 )
                                 SettingsPage.Beta -> BetaPage(settings, settingsVm)
                                 SettingsPage.Support -> SupportPage(vm.ownTwitchId, vm.ownLogin)

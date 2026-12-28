@@ -102,7 +102,7 @@ fun AppRoot(vm: MainViewModel) {
     // The settings have Twitch's login page for another account and show who is logged in after it.
     val requestedLogin by vm.requestedLogin.collectAsStateWithLifecycle()
     LaunchedEffect(requestedLogin) {
-        if (!requestedLogin) return@LaunchedEffect
+        if (requestedLogin == null) return@LaunchedEffect
         vm.closeRecap()
         showSettings = true
     }
@@ -324,6 +324,7 @@ fun AppRoot(vm: MainViewModel) {
             CrashOfferSheet(vm)
             SevenTvLoginHost(vm)
             LoginEndedSheet(vm)
+            LoginEndingSheet(vm)
         }
     }
 }

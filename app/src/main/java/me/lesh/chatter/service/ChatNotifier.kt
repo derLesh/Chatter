@@ -59,6 +59,7 @@ import me.lesh.chatter.util.appLaunchIntent
 import me.lesh.chatter.util.channelShortcut
 import me.lesh.chatter.util.channelShortcutId
 import me.lesh.chatter.util.isWhisperShortcut
+import me.lesh.chatter.util.longDay
 import me.lesh.chatter.util.moveShortcutsToLauncherIcon
 import me.lesh.chatter.util.runCatchingCancellable
 import me.lesh.chatter.util.whisperShortcut
@@ -204,7 +205,22 @@ class ChatNotifier(
 
     fun clearLoginEnded() = manager.cancel(LOGIN_ENDED_ID)
 
-    private fun notifyProblem(id: Int, title: String, text: String) {
+    /** The login of the account [userId], shown as [name], ends at [endsAt] in epoch milliseconds and cannot renew itself. */
+    fun notifyLoginEnding(userId: String, name: String, endsAt: Long) = notifyProblem(
+        LOGIN_ENDING_ID,
+        context.getString(R.string.login_ending_title, name),
+        context.getString(R.string.notif_login_ending, longDay(context, endsAt)),
+        tag = userId,
+    )
+
+    /** Removes the reminders of all accounts but [userIds]. */
+    fun keepLoginEnding(userIds: Set<String>) {
+        runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+            .filter { it.id == LOGIN_ENDING_ID && it.tag !in userIds }
+            .forEach { manager.cancel(it.tag, it.id) }
+    }
+
+    private fun notifyProblem(id: Int, title: String, text: String, tag: String? = null) {
         if (!manager.areNotificationsEnabled()) return
         val notification = NotificationCompat.Builder(context, CHANNEL_PROBLEMS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -216,7 +232,7 @@ class ChatNotifier(
             .setContentIntent(openChannelIntent(context, null))
             .build()
         try {
-            manager.notify(id, notification)
+            manager.notify(tag, id, notification)
         } catch (e: SecurityException) {
             // Permission revoked in the meantime.
         }
@@ -580,7 +596,7 @@ class ChatNotifier(
         val open = when (shown.id) {
             LIVE_NOTIFICATION_ID -> openLiveIntent(context, shown.tag.removePrefix(LIVE_TAG_PREFIX))
             MENTION_NOTIFICATION_ID -> openChannelIntent(context, shown.tag.removePrefix(mentionTag("")))
-            NOT_LISTENING_ID, LOGIN_ENDED_ID -> openChannelIntent(context, null)
+            NOT_LISTENING_ID, LOGIN_ENDED_ID, LOGIN_ENDING_ID -> openChannelIntent(context, null)
             else -> return
         }
         nm.notify(
@@ -857,6 +873,8 @@ class ChatNotifier(
         private const val NOT_LISTENING_ID = 3
         private const val LOGIN_ENDED_ID = 5
         private const val MENTION_NOTIFICATION_ID = 6
+        /** One reminder per account, told apart by its user id as the tag. */
+        private const val LOGIN_ENDING_ID = 7
         /** The data URI distinguishes content intents; their request code stays stable. */
         private const val CONTENT_REQUEST_CODE = 0
 

@@ -1,0 +1,53 @@
+package me.lesh.chatter.net
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+
+class PostFormOnceTest {
+    /**
+     * Answers the first request on a connection and hangs up on the second, like a kept connection that
+     * dies. OkHttp sends an ordinary form again over a new one then.
+     */
+    @Test
+    fun aFormIsNotSentAgainWhenTheAnswerGetsLost() = runBlocking {
+        val posts = AtomicInteger()
+        ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { server ->
+            thread(isDaemon = true) {
+                runCatching { while (true) server.accept().let { thread(isDaemon = true) { runCatching { it.use { serve(it, posts) } } } } }
+            }
+            val url = "http://127.0.0.1:${server.localPort}/"
+            val http = OkHttpClient()
+            http.getJson<JsonObject>(url)
+            val sent = runCatching { http.postFormOnce<JsonObject>(url, mapOf("refresh_token" to "r")) }
+            assertTrue(sent.isFailure)
+            assertEquals(1, posts.get())
+        }
+    }
+
+    private fun serve(socket: Socket, posts: AtomicInteger) {
+        val input = socket.getInputStream().bufferedReader()
+        while (true) {
+            val request = input.readLine() ?: return
+            var length = 0
+            while (true) {
+                val header = input.readLine()?.takeIf { it.isNotEmpty() } ?: break
+                if (header.startsWith("Content-Length:", ignoreCase = true)) length = header.substringAfter(':').trim().toInt()
+            }
+            repeat(length) { input.read() }
+            if (request.startsWith("POST")) {
+                posts.incrementAndGet()
+                return
+            }
+            socket.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}".toByteArray()) }.flush()
+        }
+    }
+}

@@ -82,10 +82,10 @@ import me.lesh.chatter.ui.theme.readableNameColor
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Login through Twitch's page in a WebView; the token comes from the redirect. */
+/** Login through Twitch's page in a WebView; the redirect brings the code for it. */
 @Composable
 internal fun LoginScreen(vm: LoginViewModel, linked: LinkedLoginOffer) {
-    var webLoginUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var loginPage by rememberSaveable(stateSaver = LoginPageSaver) { mutableStateOf(null) }
     var webError by remember { mutableStateOf<String?>(null) }
     var tokenLogin by rememberSaveable { mutableStateOf(false) }
     // A login from the website replaces the pasted one.
@@ -94,16 +94,16 @@ internal fun LoginScreen(vm: LoginViewModel, linked: LinkedLoginOffer) {
     val sessionExpired by vm.sessionExpired.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
-    val url = webLoginUrl
-    if (url != null) {
+    val page = loginPage
+    if (page != null) {
         NavigationBackHandler(
             state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-            onBackCompleted = { webLoginUrl = null },
+            onBackCompleted = { loginPage = null },
         )
-        LoginWebView(url, Modifier.fillMaxSize().safeDrawingPadding()) { redirect ->
+        LoginWebView(page.url, Modifier.fillMaxSize().safeDrawingPadding()) { redirect ->
             scope.launch {
-                val result = vm.handleRedirect(redirect, url) ?: return@launch
-                webLoginUrl = null
+                val result = vm.handleRedirect(redirect, page) ?: return@launch
+                loginPage = null
                 webError = result.exceptionOrNull()?.let { it.message ?: it.toString() }
             }
         }
@@ -172,7 +172,7 @@ internal fun LoginScreen(vm: LoginViewModel, linked: LinkedLoginOffer) {
 
                     else -> {
                         Button(
-                            onClick = { webError = null; webLoginUrl = vm.loginUrl() },
+                            onClick = { webError = null; loginPage = vm.loginPage() },
                             shape = CircleShape,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         ) {
