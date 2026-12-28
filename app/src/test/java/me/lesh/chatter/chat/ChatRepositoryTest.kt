@@ -86,6 +86,9 @@ class ChatRepositoryTest {
 
     private var historyFails = false
 
+    /** How many more times Twitch fails with a 503 for the chatter list or the unban requests. */
+    private var modListFailures = 0
+
     /** The channel ids asked for Twitch's chatter list. */
     private val chatterRequests = mutableListOf<String>()
 
@@ -126,7 +129,8 @@ class ChatRepositoryTest {
             if (url.encodedPath == "/helix/chat/chatters") chatterRequests += url.queryParameter("broadcaster_id").orEmpty()
             if (url.encodedPath == "/helix/chat/emotes") followerRequests += url.queryParameter("broadcaster_id").orEmpty()
             val forsenBttv = forsenEmotes(chain.request())
-            val failing = isHistory && historyFails || forsenBttv && forsenBttvFailures-- > 0
+            val modList = url.encodedPath == "/helix/chat/chatters" || url.encodedPath == "/helix/moderation/unban_requests"
+            val failing = isHistory && historyFails || modList && modListFailures-- > 0 || forsenBttv && forsenBttvFailures-- > 0
             val ffzRoomId = url.pathSegments.last().takeIf { url.host == "api.frankerfacez.com" && "room" in url.pathSegments }
             if (ffzRoomId != null) ffzRoomRequests += ffzRoomId
             val body = when {
@@ -139,7 +143,11 @@ class ChatRepositoryTest {
                 ffzRoomId != null -> """{"room":{"vip_badge":{"2":"${ffzVipBadge(ffzRoomId)}"}},"sets":{}}"""
                 forsenBttv -> """{"channelEmotes":[{"id":"1","code":"$forsenEmote"}]}"""
                 url.encodedPath == "/helix/chat/badges/global" -> GLOBAL_VIP_BADGE
+                url.encodedPath == "/helix/moderation/unban_requests" ->
+                    """{"data":[{"id":"r1","user_id":"42","user_login":"viewer","user_name":"Viewer","text":"please","created_at":"2026-11-03T19:59:00Z"}]}"""
                 url.encodedPath == "/helix/bits/cheermotes" -> CHEERMOTES
+                url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(UNBAN_TOKEN) ->
+                    """{"login":"mod","user_id":"9","scopes":["moderator:manage:unban_requests"]}"""
                 url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(OTHER_TOKEN) ->
                     """{"login":"other","user_id":"10","scopes":["moderator:read:chatters"]}"""
                 url.encodedPath == "/oauth2/validate" ->
@@ -340,8 +348,8 @@ class ChatRepositoryTest {
     }
 
     /** As AppContainer does when a moderator logs in, whose login may list chatters. */
-    private fun logInAsMod(wait: () -> Unit = { scope.advanceUntilIdle() }) {
-        runBlocking { auth.addToken("token").getOrThrow() }
+    private fun logInAsMod(token: String = "token", wait: () -> Unit = { scope.advanceUntilIdle() }) {
+        runBlocking { auth.addToken(token).getOrThrow() }
         chat.resync()
         connect(wait)
     }
@@ -844,6 +852,47 @@ class ChatRepositoryTest {
     }
 
     @Test
+    fun chattersAreAskedForAgainWhenTwitchDoesNotAnswer() {
+        logInAsMod()
+        modListFailures = 1
+        joined("forsen", FORSEN_ID, "moderator/1")
+        assertFalse("listed-for-9" in namesIn("forsen"))
+        settle(60_000)
+        assertTrue("listed-for-9" in namesIn("forsen"))
+        assertEquals(2, chatterRequests.size)
+    }
+
+    @Test
+    fun unbanRequestsAreAskedForAgainWhenTwitchDoesNotAnswer() {
+        logInAsMod(UNBAN_TOKEN)
+        modListFailures = 2
+        joined("forsen", FORSEN_ID, "moderator/1")
+        assertEquals(emptyMap<String, List<UnbanRequest>>(), chat.unbanRequests.pending.value)
+        settle(120_000)
+        assertEquals(listOf("r1"), chat.unbanRequests.pending.value["forsen"]?.map { it.id })
+    }
+
+    /** As where Twitch is down for longer, or refuses. */
+    @Test
+    fun theChattersAreGivenUpOnAfterAFewTries() {
+        logInAsMod()
+        modListFailures = Int.MAX_VALUE
+        joined("forsen", FORSEN_ID, "moderator/1")
+        settle(24 * 3_600_000L)
+        assertEquals(4, chatterRequests.size)
+    }
+
+    @Test
+    fun whereTheUserIsNoLongerModTheChattersAreNotAskedForAgain() {
+        logInAsMod()
+        modListFailures = Int.MAX_VALUE
+        joined("forsen", FORSEN_ID, "moderator/1")
+        joined("forsen", FORSEN_ID, "")
+        settle(3_600_000L)
+        assertEquals(1, chatterRequests.size)
+    }
+
+    @Test
     fun whoeverIsMadeModWhileReadingIsSuggestedEveryoneInTheChat() {
         logInAsMod()
         joined("forsen", FORSEN_ID, "")
@@ -955,6 +1004,7 @@ class ChatRepositoryTest {
         val ON_CONNECT = listOf("forsen", "forsen", "xqc")
 
         const val OTHER_TOKEN = "other"
+        const val UNBAN_TOKEN = "unban-token"
 
         const val FORSEN_ID = "22484632"
         const val XQC_ID = "71092938"

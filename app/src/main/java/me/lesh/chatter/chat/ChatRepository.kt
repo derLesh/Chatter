@@ -379,8 +379,8 @@ class ChatRepository(
             var known = emptySet<String>()
             combine(rooms.moderated, rooms.ready) { moderated, ready -> moderated intersect ready }.collect { moderated ->
                 (moderated - known).forEach { channel ->
-                    launch { unbanRequests.load(channel) }
-                    launch { chattersIn(channel) }
+                    launch { askUntilAnswered(channel) { !unbanRequests.allowed || unbanRequests.load(channel) } }
+                    launch { askUntilAnswered(channel) { !listsChatters || chattersIn(channel) != null } }
                 }
                 known = moderated
             }
@@ -1072,6 +1072,16 @@ class ChatRepository(
         return ChatterList(names.map { (login, name) -> ChatterList.Entry(login, name) }, fetched.total)
     }
 
+    /** For lists of a moderated [channel] that nothing else would ask for again until a restart. */
+    private suspend fun askUntilAnswered(channel: String, ask: suspend () -> Boolean) {
+        for (wait in MOD_LIST_RETRIES_MS) {
+            if (ask()) return
+            delay(wait)
+            if (channel !in rooms.moderated.value) return
+        }
+        ask()
+    }
+
     /** Whether the login lets Chatter list who is in a chat; older logins do not. */
     val listsChatters: Boolean get() = TwitchScopes.allows(auth.account?.scopes, CHATTERS_SCOPE)
 
@@ -1398,6 +1408,9 @@ class ChatRepository(
 
         /** How long a channel new to the app waits for its id when Twitch's API cannot tell it. */
         const val ROOM_ID_WAIT_MS = 2_000L
+
+        /** The waits before a list only mods may see is asked for again. */
+        val MOD_LIST_RETRIES_MS = listOf(10_000L, 60_000L, 600_000L)
 
         /** Longer than a list takes to load from the phone at worst. */
         const val BLOCK_LIST_WAIT_MS = 3_000L
