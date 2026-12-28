@@ -135,7 +135,7 @@ class ChatRepository(
     val sharedChats = SharedChats()
 
     /** Pinned messages where the user moderates; see [PinnedMessages]. */
-    val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker)
+    val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker, now = ::twitchTime)
 
     /** Reward titles in the user's own channel; see [RewardNames]. */
     val rewards = RewardNames(helix, auth, scope)

@@ -62,6 +62,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.time.Instant
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
 
@@ -102,6 +103,9 @@ class ChatRepositoryTest {
 
     /** Whether forsen's history holds a message with a cheer. */
     private var cheerInHistory = false
+
+    /** What Twitch answers about the pin of a channel; empty for a 404. */
+    private var pinAnswer = ""
 
     private val events = MutableSharedFlow<EventSubDelivery>(extraBufferCapacity = 1)
 
@@ -147,7 +151,8 @@ class ChatRepositoryTest {
                 url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(OTHER_TOKEN) ->
                     """{"login":"other","user_id":"10","scopes":["moderator:read:chatters"]}"""
                 url.encodedPath == "/oauth2/validate" ->
-                    """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters"]}"""
+                    """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters","moderator:manage:chat_messages"]}"""
+                url.encodedPath == "/helix/chat/pins" -> pinAnswer
                 url.encodedPath == "/helix/users/blocks" -> """{"data":[{"user_id":"6","user_login":"b","display_name":"B"}]}"""
                 url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
                 url.encodedPath == "/helix/chat/chatters" -> "listed-for-${url.queryParameter("moderator_id")}".let { name ->
@@ -1023,6 +1028,21 @@ class ChatRepositoryTest {
         events.tryEmit(EventSubDelivery(owner = "9", held))
         settle()
         assertEquals(listOf("held"), chat.messages("forsen").value.mapNotNull { it.autoMod?.messageId })
+    }
+
+    @Test
+    fun aModOnAFastPhoneSeesAPinUntilTwitchEndsIt() {
+        val twitchTime = modOnAFastPhone()
+        fun pinnedUntil(end: Long): String? {
+            pinAnswer = """{"data":[{"broadcaster_user_id":"$FORSEN_ID","message_id":"p","sender_user_id":"7","sender_user_login":"viewer",""" +
+                """"sender_user_name":"Viewer","pinned_by_user_name":"Mod","message":{"text":"read the rules","fragments":[]},""" +
+                """"starts_at":"${Instant.ofEpochMilli(twitchTime - 60_000)}","ends_at":"${Instant.ofEpochMilli(end)}"}]}"""
+            scope.launch { chat.pins.refresh("forsen") }
+            settle()
+            return chat.pins.pins.value["forsen"]?.item?.text
+        }
+        assertEquals("read the rules", pinnedUntil(twitchTime + 4 * 60_000))
+        assertNull(pinnedUntil(twitchTime - 1_000))
     }
 
     private companion object {
