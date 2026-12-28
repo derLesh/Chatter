@@ -2,6 +2,7 @@ package me.lesh.chatter.auth
 
 import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -385,14 +386,14 @@ class AuthRepository(
             _ended.value = _ended.value.filter { it.userId != userId }
             _removed.value += userId
             AppLog.i(TAG, "Removed ${if (gone == null) "an ended login" else AppLog.user(gone.login)}, ${_accounts.value.size} account(s) left")
-            persist()
+            persist(revoke = listOfNotNull(gone?.token, gone?.refreshToken))
             publish()
             gone
-        } ?: return
+        }
+        if (gone == null) return
         // Twitch's WebView session would log the next person straight back in. It cannot be told
         // which account it belongs to, so it is cleared whenever an account goes.
         clearWebSession()
-        queueRevoke(listOfNotNull(gone.token, gone.refreshToken))
         revokePending()
     }
 
@@ -459,10 +460,11 @@ class AuthRepository(
         queueEncryptedRevoke(withContext(Dispatchers.IO) { tokens.map(encrypt) })
 
     private suspend fun queueEncryptedRevoke(encrypted: List<String>) {
-        if (encrypted.isEmpty()) return
-        store.edit { p ->
-            p[REVOKE_KEY] = AccountStore.encodeQueue(AccountStore.decodeQueue(p[REVOKE_KEY]) + encrypted)
-        }
+        if (encrypted.isNotEmpty()) store.edit { it.queueRevoke(encrypted) }
+    }
+
+    private fun MutablePreferences.queueRevoke(encrypted: List<String>) {
+        this[REVOKE_KEY] = AccountStore.encodeQueue(AccountStore.decodeQueue(this[REVOKE_KEY]) + encrypted)
     }
 
     /** Revokes what Twitch can be reached for and keeps the rest queued. */
@@ -655,10 +657,14 @@ class AuthRepository(
         revokePending()
     }
 
-    /** Writes the accounts and the guest flag; call while holding [writeLock]. */
-    private suspend fun persist() {
+    /**
+     * Writes the accounts and the guest flag; call while holding [writeLock]. The [revoke] tokens of
+     * an account that goes are queued in the same write, or a process ending in between keeps them valid.
+     */
+    private suspend fun persist(revoke: List<String> = emptyList()) {
         // The Keystore answers over IPC, and the callers include the UI.
         val list = withContext(Dispatchers.IO) { _accounts.value.map { it.stored() } } + unreadable
+        val encryptedRevoke = withContext(Dispatchers.IO) { revoke.map(encrypt) }
         val active = activeId
         store.edit { prefs ->
             // Not prefs.clear(): the revoke queue lives in the same store.
@@ -669,6 +675,7 @@ class AuthRepository(
             if (guest) prefs[GUEST_KEY] = true else prefs.remove(GUEST_KEY)
             // Keys of the old single-account format.
             LEGACY_KEYS.forEach { prefs.remove(it) }
+            if (encryptedRevoke.isNotEmpty()) prefs.queueRevoke(encryptedRevoke)
         }
     }
 
