@@ -59,6 +59,7 @@ import me.lesh.chatter.chat.AppChatNotices
 import me.lesh.chatter.chat.ModActivityEntry
 import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.eventsub.ModAction
+import me.lesh.chatter.ui.fixedTopRow
 import me.lesh.chatter.ui.screenViewModel
 import java.util.Date
 
@@ -173,6 +174,7 @@ private fun ActivityList(entries: List<ModActivityEntry>) {
     val notices = remember(context) { AppChatNotices(context) }
     val clock = remember(context) { DateFormat.getTimeFormat(context) }
     LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), modifier = Modifier.fillMaxSize()) {
+        fixedTopRow()
         items(entries, key = { it.id }) { entry ->
             ListItem(
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
