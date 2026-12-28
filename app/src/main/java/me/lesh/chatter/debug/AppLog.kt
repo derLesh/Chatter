@@ -1,17 +1,17 @@
 package me.lesh.chatter.debug
 
 import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import me.lesh.chatter.BuildConfig
+import me.lesh.chatter.crash.CrashLog
 import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
-import me.lesh.chatter.BuildConfig
-import me.lesh.chatter.crash.CrashLog
 
 /**
  * What the app does, for the log under Settings → About → Log, and in debug builds for logcat.

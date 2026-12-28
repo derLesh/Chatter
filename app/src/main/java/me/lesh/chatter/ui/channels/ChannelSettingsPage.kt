@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
-import java.util.Locale
 import kotlinx.coroutines.delay
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelSettingsChange
@@ -72,6 +71,7 @@ import me.lesh.chatter.channels.settingsChange
 import me.lesh.chatter.emotes.ChannelEmoteSet
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.util.takeWhole
+import java.util.Locale
 
 /** Twitch's limit for a stream title, in characters. */
 private const val TITLE_MAX = 140
