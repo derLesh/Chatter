@@ -9,7 +9,6 @@ import me.lesh.chatter.util.EXTRA_ACCOUNT
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_WHISPER
 import me.lesh.chatter.util.EXTRA_WHISPER_USER_ID
-import kotlinx.coroutines.launch
 
 /**
  * Sends what was typed into a notification's reply action: to the mention's channel, or back to the
@@ -31,23 +30,17 @@ class ReplyReceiver : BroadcastReceiver() {
         // instead of guessing.
         val account = intent.getStringExtra(EXTRA_ACCOUNT)
 
-        // Connecting and sending outlast onReceive.
-        val pending = goAsync()
-        container.scope.launch {
-            try {
-                if (whisperTo != null) {
-                    val userId = intent.getStringExtra(EXTRA_WHISPER_USER_ID)
-                    val result = container.whisperFromNotification(account, whisperTo, userId, text)
-                    // Twitch refuses whispers for various reasons; its message is the only
-                    // explanation.
-                    if (result.sent) container.notifier.showWhisperSent(account, whisperTo, userId)
-                    else container.notifier.showWhisperFailed(account, whisperTo, userId, result.message)
-                } else if (channel != null) {
-                    if (container.sendFromNotification(account, channel, text)) container.notifier.showSent(channel, text)
-                    else container.notifier.showSendFailed(channel)
-                }
-            } finally {
-                pending.finish()
+        container.notificationAnswers.send(closeBroadcast = goAsync()::finish) { maxWaitMs ->
+            if (whisperTo != null) {
+                val userId = intent.getStringExtra(EXTRA_WHISPER_USER_ID)
+                val result = container.whisperFromNotification(account, whisperTo, userId, text, maxWaitMs)
+                // Twitch refuses whispers for various reasons; its message is the only
+                // explanation.
+                if (result.sent) container.notifier.showWhisperSent(account, whisperTo, userId)
+                else container.notifier.showWhisperFailed(account, whisperTo, userId, text, result.message)
+            } else if (channel != null) {
+                if (container.sendFromNotification(account, channel, text, maxWaitMs)) container.notifier.showSent(channel, text)
+                else container.notifier.showSendFailed(channel, text)
             }
         }
     }

@@ -1,0 +1,2 @@
+patch: Keep Chatter from being reported as not responding when a reply from a notification has no network
+patch: Show what you wrote when a reply from a notification could not be sent
