@@ -27,6 +27,7 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.settings.TimestampFormat
 import me.lesh.chatter.settings.siteIconsAskedFrom
+import me.lesh.chatter.ui.LocalTimeZone
 import me.lesh.chatter.ui.theme.MAX_LUMA_ON_LIGHT
 import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.ui.theme.chatColor
@@ -34,12 +35,14 @@ import me.lesh.chatter.ui.theme.highlightBackground
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.theme.isPureBlack
 import me.lesh.chatter.ui.theme.maxLumaOnLight
+import java.time.ZoneId
 
 /** What a message row needs besides the message. Changes rarely. */
 @Immutable
 data class ChatStyle(
     val fontSize: Float,
     val timestamps: TimestampFormat,
+    val timeZone: ZoneId = ZoneId.systemDefault(),
     val dark: Boolean,
     val secondaryText: Color,
     val linkColor: Color,
@@ -190,6 +193,7 @@ fun rememberChatStyle(
     gestureLabels: GestureLabels? = null,
 ): ChatStyle {
     val dark = isAppInDarkTheme()
+    val timeZone = LocalTimeZone.current
     val colors = MaterialTheme.colorScheme
     val deletedText = stringResource(R.string.message_deleted)
     val deletedByText = stringResource(R.string.message_deleted_by)
@@ -201,11 +205,12 @@ fun rememberChatStyle(
         settings.fontSize, settings.lineSpacing, settings.emoteSize, settings.timestamps, settings.nameStyle, settings.highlightColor,
         settings.alternateBackground, settings.messageDividers,
         settings.nameColors, settings.haptics, postCardStyle(settings),
-        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.siteIcons, settings.siteIconSources, settings.siteIconOrder, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, deletedByText, deletedByNote, gestureLabels, dark, colors,
+        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.siteIcons, settings.siteIconSources, settings.siteIconOrder, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, deletedByText, deletedByNote, gestureLabels, dark, timeZone, colors,
     ) {
         ChatStyle(
             fontSize = settings.fontSize,
             timestamps = settings.timestamps,
+            timeZone = timeZone,
             dark = dark,
             secondaryText = colors.onSurfaceVariant,
             linkColor = colors.primary,
