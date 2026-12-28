@@ -12,11 +12,23 @@ import org.junit.Test
 class AutocompleteTest {
     private fun e(name: String) = Emote(name, name, "", EmoteProvider.SevenTv)
 
+    /** A snippet and a paste can bring line breaks into the input. */
+    @Test
+    fun aLineBreakNextToTheWordStays() {
+        val text = "first\n@al\nlast"
+        assertEquals("first\n@Alice \nlast" to 13, Autocomplete.replace(text, Autocomplete.currentWord(text, 9)!!, "@Alice"))
+        assertEquals("first\nKappa last" to 12, Autocomplete.insert("first\nlast", 6, "Kappa"))
+        assertEquals("first Kappa \nlast" to 12, Autocomplete.insert("first\nlast", 5, "Kappa"))
+    }
+
     @Test
     fun currentWordAtCursor() {
         assertEquals("LU", Autocomplete.currentWord("hello LU", 8)?.text)
         assertEquals("hello", Autocomplete.currentWord("hello LU", 3)?.text)
         assertNull(Autocomplete.currentWord("hello ", 6))
+        assertEquals("@al", Autocomplete.currentWord("first\n@al\nlast", 9)?.text)
+        assertEquals("first", Autocomplete.currentWord("first\nlast", 5)?.text)
+        assertNull(Autocomplete.currentWord("first\n", 6))
     }
 
     @Test

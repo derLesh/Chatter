@@ -59,16 +59,19 @@ internal class OutgoingMessages(
      */
     suspend fun send(channel: String, input: String, replyTo: ChatItem?, sendId: String, asAccount: String?): SendResult =
         withContext(worker) {
-            val text = input.trim()
-            if (text.isEmpty()) return@withContext SendResult.Empty
+            val typed = input.trim()
+            if (typed.isEmpty()) return@withContext SendResult.Empty
             // A guest connection is read-only, and every command needs a login.
             val sender = account()?.takeIf { it.userId == asAccount } ?: return@withContext SendResult.NotConnected
-            CommandParser.parse(text)?.let { command ->
+            CommandParser.parse(typed)?.let { command ->
                 val asked = System.currentTimeMillis()
                 val outcome = commands.execute(command, rooms.id(channel), sender)
                 report(channel, command, outcome, asked)
                 return@withContext if (outcome.worked) SendResult.Ok else SendResult.CommandError
             }
+
+            // IRC has no line breaks: everybody else reads a space for each, and so does the user.
+            val text = typed.replace(LINE_BREAK, " ")
 
             // Twitch ignores a viewer's second message within a second in one channel, e.g. two planned
             // messages due at once, so each send waits for the next free second there. The worker is one
@@ -201,6 +204,8 @@ internal class OutgoingMessages(
     }
 
     companion object {
+        private val LINE_BREAK = Regex("\\r\\n|[\\r\\n]")
+
         /** IRC and EventSub report a command within a second; this leaves room for a slow network. */
         private const val CONFIRMATION_FALLBACK_MS = 5_000L
 
