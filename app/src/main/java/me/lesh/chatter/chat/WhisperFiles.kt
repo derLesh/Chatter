@@ -53,11 +53,12 @@ class WhisperFiles(private val folder: File, private val unsaved: UnsavedChanges
                 // Unlike renameTo, this replaces a file on Windows too, where the tests run.
                 Files.move(partial.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
-            unsaved.saved(name)
+            unsaved.saved(name, LOG_NAME)
             true
         } catch (e: IOException) {
             partial.delete()
-            unsaved.failed(name, e, tellUser = true, retry)
+            // Its message has the path, and that both people's Twitch ids; the cause says why.
+            unsaved.failed(name, IOException(e.cause?.message ?: e.javaClass.simpleName), tellUser = true, LOG_NAME, retry)
             false
         }
     }
@@ -75,6 +76,7 @@ class WhisperFiles(private val folder: File, private val unsaved: UnsavedChanges
     companion object {
         private const val TAG = "WhisperFiles"
         private const val SUFFIX = ".json"
+        private const val LOG_NAME = "a whisper file"
 
         /**
          * The file [whisper] is kept in: the other person's, by user id, which survives a change of

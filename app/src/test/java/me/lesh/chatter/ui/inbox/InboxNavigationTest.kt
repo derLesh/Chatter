@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.inbox
 
+import me.lesh.chatter.util.INBOX_TAB_MENTIONS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -29,6 +30,14 @@ class InboxNavigationTest {
         inbox.openWhisper("someone", userId = "1", displayName = null)
         inbox.useAccount("other")
         assertNull(inbox.whisperTarget.value)
+    }
+
+    @Test
+    fun `opening a tab closes the conversation above it`() {
+        inbox.openWhisper("someone", userId = "1", displayName = null)
+        inbox.openTab(INBOX_TAB_MENTIONS)
+        assertNull(inbox.whisperTarget.value)
+        assertEquals(INBOX_TAB_MENTIONS, inbox.requestedTab.value)
     }
 
     @Test

@@ -1331,6 +1331,7 @@
     <string name="action_report">Melden</string>
     <string name="report_title">%1$s melden</string>
     <string name="report_body">Twitch bearbeitet Meldungen. Diese Aktion öffnet den Kanal von %1$s auf Twitch und kopiert die Nachricht. Das Meldeformular findest du dort im …-Menü.</string>
+    <string name="report_body_no_message">Twitch bearbeitet Meldungen. Diese Aktion öffnet den Kanal von %1$s auf Twitch. Das Meldeformular findest du dort im …-Menü.</string>
     <string name="report_also_block">Auch auf Twitch blockieren</string>
     <string name="report_open_twitch">Auf Twitch melden</string>
     <string name="report_help">Wie das Melden auf Twitch funktioniert</string>
@@ -1643,7 +1644,7 @@
     <string name="user_avatar">Profilbild von %1$s</string>
     <string name="whisper_error_empty">Nichts zu flüstern</string>
     <string name="whisper_error_self">Du kannst dir selbst nicht flüstern.</string>
-    <string name="whisper_error_login">Mit dieser Anmeldung kann Chatter keine Flüsternachrichten senden. Melde dich ab und wieder an.</string>
+    <string name="whisper_error_login">Mit dieser Anmeldung kann Chatter keine Flüsternachrichten senden. Melde dich unter Einstellungen → Konto erneut an.</string>
     <string name="whisper_error_phone">Für Flüsternachrichten braucht dein Twitch-Konto eine bestätigte Telefonnummer. Hinterlege und bestätige sie in den Twitch-Einstellungen.</string>
     <string name="whisper_error_restricted">Dein Twitch-Konto kann keine Flüsternachrichten senden, solange es gesperrt oder eingeschränkt ist.</string>
     <string name="whisper_error_not_accepted">%1$s nimmt keine Flüsternachrichten von dir an.</string>
