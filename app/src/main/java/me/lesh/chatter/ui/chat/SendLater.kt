@@ -4,8 +4,6 @@ import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AssistChip
@@ -36,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -168,7 +168,7 @@ private fun SheetHeading(text: String) {
 /**
  * One planned message above the input: when it goes out, or that it did not. A tap takes it back
  * into the input, or, while something else is typed there, says so in its place for a moment:
- * the snackbar would be under the keyboard.
+ * the snackbar would be under the keyboard. One going out right now can do neither.
  */
 @Composable
 internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTakeBack: () -> Unit, onDrop: () -> Unit) {
@@ -183,6 +183,7 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
     val label = when {
         explaining && !canTakeBack -> blocked
         message.failed -> stringResource(R.string.scheduled_failed, message.text)
+        message.sending -> stringResource(R.string.scheduled_sending, message.text)
         else -> stringResource(R.string.scheduled_at, sendTime(message.sendAt), message.text)
     }
     val content = if (message.failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
@@ -191,7 +192,7 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
         modifier = Modifier
             .fillMaxWidth()
             .background(if (message.failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClickLabel = stringResource(R.string.scheduled_edit)) { if (canTakeBack) onTakeBack() else explaining = true }
+            .clickable(enabled = !message.sending, onClickLabel = stringResource(R.string.scheduled_edit)) { if (canTakeBack) onTakeBack() else explaining = true }
             .semantics {
                 if (!canTakeBack) stateDescription = blocked
                 // TalkBack reads the reason out where it appears, as the eye finds it there.
@@ -214,8 +215,8 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onDrop) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.scheduled_drop), tint = content)
+        IconButton(onClick = onDrop, enabled = !message.sending) {
+            if (!message.sending) Icon(Icons.Default.Close, contentDescription = stringResource(R.string.scheduled_drop), tint = content)
         }
     }
 }

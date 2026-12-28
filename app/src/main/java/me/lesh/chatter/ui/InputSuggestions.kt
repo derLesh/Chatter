@@ -148,6 +148,11 @@ internal class InputSuggestions(
         refresh()
     }
 
+    fun insertMention(name: String) {
+        composer.input = words.insertMention(input, name)
+        refresh()
+    }
+
     /** Puts an emote or emoji into the message going with a picture. */
     fun insertIntoPicture(value: String) = onPictureTextChange(words.insert(picture.text, value))
 

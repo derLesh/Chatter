@@ -2030,6 +2030,7 @@
     <string name="scheduled_menu">Scheduled (%1$d)</string>
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Not sent · %1$s</string>
+    <string name="scheduled_sending">Sending… · %1$s</string>
     <string name="scheduled_drop">Don\'t send</string>
     <string name="scheduled_edit">Edit</string>
     <string name="scheduled_edit_blocked">Clear the message field to edit</string>
