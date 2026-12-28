@@ -31,7 +31,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -61,6 +63,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -132,6 +135,7 @@ import me.lesh.chatter.ui.ScreenViewModels
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.chat.rememberChatStyle
+import me.lesh.chatter.ui.fixedTopRow
 import me.lesh.chatter.ui.personActions
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
@@ -764,6 +768,7 @@ private fun WhisperSearchResults(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
         modifier = Modifier.fillMaxSize(),
     ) {
+        fixedTopRow()
         if (result.people.isNotEmpty()) {
             item(key = "people", contentType = "heading") { SectionHeading(stringResource(R.string.inbox_search_conversations)) }
             tiles(result.people, { "person-" + it.key }, conversationRow)
@@ -830,6 +835,7 @@ private fun <T> DayList(
     entries: List<T>,
     timestamp: (T) -> Long,
     key: (T) -> String,
+    list: LazyListState = rememberLazyListState(),
     byDay: Boolean = true,
     bottomPadding: Dp = 24.dp,
     footer: (@Composable () -> Unit)? = null,
@@ -840,11 +846,20 @@ private fun <T> DayList(
         if (byDay) entries.groupBy { Instant.ofEpochMilli(timestamp(it)).atZone(zone).toLocalDate() }
         else mapOf(null to entries)
     }
+    val newest = entries.firstOrNull()?.let(key)
+    DisposableEffect(newest) {
+        val first = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == list.firstVisibleItemIndex }
+        // A conversation moved to the top with a new whisper; the list would follow it up there.
+        if (!byDay && newest != null && first?.key == newest) list.requestScrollToItem(first.index, list.firstVisibleItemScrollOffset)
+        onDispose { }
+    }
     val today = LocalDate.now(zone)
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (byDay) 0.dp else 16.dp, bottom = bottomPadding),
         modifier = Modifier.fillMaxSize(),
+        state = list,
     ) {
+        fixedTopRow()
         days.forEach { (day, onDay) ->
             if (day != null) stickyHeader(key = "day-$day", contentType = "day") { DayHeading(day, today) }
             tiles(onDay, key, row)

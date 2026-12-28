@@ -71,6 +71,16 @@ touches, and after a Compose update:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
 ```
 
+## Lists with the newest on top
+
+`NewestOnTopTest` lets entries arrive in the mentions, the whispers and the mod activity: at the top
+the new one is seen, further down nothing moves. Run it after a change to these lists and after a
+Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.inbox.NewestOnTopTest
+```
+
 ## Edited and shrunk pictures
 
 `PictureRendererTest` reads back the files the editor writes for an upload: that what was pixelated
