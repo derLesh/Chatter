@@ -186,7 +186,7 @@ class StatsRepository(
     val stats: StateFlow<Stats> = _stats
 
     /** What was counted before the stored stats were read, to add to them; null once they are. */
-    private var early: MutableList<(Stats) -> Stats>? = mutableListOf()
+    private var early: List<(Stats) -> Stats>? = emptyList()
     private val earlyLock = Any()
 
     /**
@@ -284,7 +284,8 @@ class StatsRepository(
 
     private fun count(change: (Stats) -> Stats) {
         synchronized(earlyLock) {
-            early?.add(change) ?: _stats.update(change)
+            val waiting = early
+            if (waiting != null) early = waiting + change else _stats.update(change)
         }
     }
 
