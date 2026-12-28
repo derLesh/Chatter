@@ -1,6 +1,8 @@
 package me.lesh.chatter.ui
 
 import android.net.Uri
+import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -15,7 +17,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PictureInputTest {
@@ -32,10 +33,13 @@ class PictureInputTest {
     private var tooLarge = false
     private var shrink = false
     private val question = ChatItem(id = "q1", channel = "first", kind = MessageKind.Chat, timestamp = 0, text = "who is winning?")
+    private val copying = ArrayDeque<CompletableDeferred<Picture>>()
     private val files = object : PictureFiles {
         override fun photoTarget() = photo
         override fun discardPhoto(photo: File) { discarded += photo }
-        override suspend fun copy(uri: Uri, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture = Picture(photo, "image/jpeg")
+        override fun discard(picture: Picture) { discarded += picture.file }
+        override suspend fun copy(uri: Uri, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture =
+            copying.removeFirstOrNull()?.await() ?: Picture(photo, "image/jpeg")
         override suspend fun copyPhoto(photo: File, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture {
             assertTrue(removeInfo)
             if (tooLarge && !shrinkTooLarge) throw PictureTooLargeException()
@@ -134,5 +138,18 @@ class PictureInputTest {
         assertTrue(added.isEmpty())
         assertTrue(toldOnScreen.isEmpty())
         assertEquals(listOf(R.string.picture_too_large), messages)
+    }
+
+    @Test fun aShareStillBeingCopiedDoesNotReplaceANewerOne() {
+        val slow = CompletableDeferred<Picture>()
+        copying += slow
+        input.openShared(listOf(Uri.EMPTY))
+        scope.runCurrent()
+        input.openShared(listOf(Uri.EMPTY))
+        scope.runCurrent()
+        slow.complete(Picture(File("older.jpg"), "image/jpeg"))
+        scope.runCurrent()
+        assertEquals(listOf(photo), opened.single().first.map { it.file })
+        assertEquals(listOf(File("older.jpg")), discarded)
     }
 }

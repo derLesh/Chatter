@@ -388,8 +388,9 @@ class MainViewModel(
         channels = channels,
         sendChannel = { composer.sendChannel },
         replyTo = { composer.replyTo },
-        removeInfo = { settings.value.removePictureInfo },
-        shrink = { settings.value.shrinkPictures },
+        // A share can start the app, before the settings are read.
+        removeInfo = { c.settings.stored().removePictureInfo },
+        shrink = { c.settings.stored().shrinkPictures },
         defaultUploader = { uploaderOrDefault(null) },
         tell = { _messages.send(it) },
     )

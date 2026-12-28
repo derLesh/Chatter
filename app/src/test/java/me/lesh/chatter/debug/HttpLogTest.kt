@@ -47,6 +47,11 @@ class HttpLogTest {
     }
 
     @Test
+    fun aSiteOfTheUsersOwnIsNotNamed() {
+        assertEquals("GET own site, a picture", shown("https://up.somebody.example/upload", LogNote("a picture", ownSite = true)))
+    }
+
+    @Test
     fun usersAreCountedNotNamed() {
         assertEquals("GET api.twitch.tv/helix/users for 1 user", shown("https://api.twitch.tv/helix/users?login=somebody"))
         assertEquals("GET api.twitch.tv/helix/users for 2 users", shown("https://api.twitch.tv/helix/users?id=1&id=2"))

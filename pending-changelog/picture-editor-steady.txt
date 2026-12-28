@@ -1,0 +1,1 @@
+patch: Move narrow crops, keep small text its size and keep the image in view after undoing a crop

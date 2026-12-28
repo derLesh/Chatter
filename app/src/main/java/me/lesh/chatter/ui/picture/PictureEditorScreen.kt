@@ -151,6 +151,12 @@ internal fun PictureEditorScreen(editor: PictureEditor, open: OpenPicture, savin
         }
     }
     BackHandler(onBack = leave)
+    val undo = {
+        val before = editor.edit
+        editor.undo()
+        // Zoomed into the crop, the whole picture could end up off the screen.
+        if (editor.edit.crop != before.crop || editor.edit.quarterTurns != before.quarterTurns) zoom.reset()
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { screen = it.toSize() }) {
         EditorCanvas(
@@ -186,6 +192,7 @@ internal fun PictureEditorScreen(editor: PictureEditor, open: OpenPicture, savin
                 editor,
                 saving,
                 onClose = leave,
+                onUndo = undo,
                 onDone = if (typing != null) finishTyping else onDone,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
@@ -247,7 +254,7 @@ internal fun PictureEditorScreen(editor: PictureEditor, open: OpenPicture, savin
 private fun editorInsets() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
 
 @Composable
-private fun TopBar(editor: PictureEditor, saving: Boolean, onClose: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+private fun TopBar(editor: PictureEditor, saving: Boolean, onClose: () -> Unit, onUndo: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -262,7 +269,7 @@ private fun TopBar(editor: PictureEditor, saving: Boolean, onClose: () -> Unit, 
         Spacer(Modifier.weight(1f))
         if (editor.typing == null) {
             val canUndo = editor.canUndo && !saving
-            IconButton(onClick = editor::undo, enabled = canUndo) {
+            IconButton(onClick = onUndo, enabled = canUndo) {
                 Icon(
                     painterResource(R.drawable.ic_undo),
                     contentDescription = stringResource(R.string.undo),

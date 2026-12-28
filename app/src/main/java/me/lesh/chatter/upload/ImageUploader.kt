@@ -6,9 +6,19 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.debug.LogNote
 import me.lesh.chatter.net.fetch
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -19,15 +29,6 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import okio.source
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
-import java.nio.ByteBuffer
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 class PictureTooLargeException : IOException("The picture is larger than ${ImageUploader.MAX_BYTES} bytes")
 
@@ -47,6 +48,7 @@ internal interface PictureFiles {
     fun photoTarget(): File
     suspend fun copyPhoto(photo: File, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture
     fun discardPhoto(photo: File)
+    fun discard(picture: Picture)
 }
 
 /**
@@ -192,7 +194,7 @@ class ImageUploader(
     }
 
     /** Forgets [picture] once it is sent, removed or the screen is closed. */
-    fun discard(picture: Picture) {
+    override fun discard(picture: Picture) {
         inUse -= picture.file
         picture.file.delete()
     }
@@ -227,7 +229,10 @@ class ImageUploader(
         // A site of the user's own is named only in the full log; it may say whose it is.
         val site = if (target.isCustom) AppLog.hidden(target.name, "own site") else target.name
         AppLog.i(TAG, "Uploading a picture of ${length / 1024} KB to $site")
-        val request = Request.Builder().url(host.url).post(body).apply { host.headers.forEach { (name, value) -> header(name, value) } }
+        val request = Request.Builder().url(host.url).post(body).apply {
+            host.headers.forEach { (name, value) -> header(name, value) }
+            if (target.isCustom) tag(LogNote::class.java, LogNote("a picture", ownSite = true))
+        }
         val answer = http.fetch(request.build())
         val link = UploadAnswer.link(answer, host.linkKey) ?: throw NoLinkException()
         AppLog.i(TAG, "Uploaded to $site")
