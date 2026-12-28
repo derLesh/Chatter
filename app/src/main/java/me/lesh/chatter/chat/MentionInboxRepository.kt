@@ -4,8 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -22,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 
 /** One mention, kept after the message has left the buffer. */
 @Serializable
@@ -90,8 +90,14 @@ class MentionInboxRepository(
             if (list.any { it.id == mention.id }) return@update list
             // One missed while the connection was down can come after newer ones.
             val at = list.indexOfFirst { it.timestamp <= mention.timestamp }.takeIf { it >= 0 } ?: list.size
-            (list.take(at) + mention + list.drop(at)).take(LIMIT)
+            newestOf(account, list.take(at) + mention + list.drop(at))
         }
+    }
+
+    /** [list] with at most [LIMIT] mentions of [account]. Each account has its own, or a busy one pushes out another's unread ones. */
+    private fun newestOf(account: String, list: List<InboxMention>): List<InboxMention> {
+        var kept = 0
+        return list.filter { it.owner != account || ++kept <= LIMIT }
     }
 
     suspend fun markRead(id: String) = markRead(setOf(id))
@@ -175,7 +181,7 @@ class MentionInboxRepository(
 
     private companion object {
         val MENTIONS = stringPreferencesKey("inbox_mentions")
-        /** A few days' worth without turning the store into a database. */
+        /** Per account: a few days' worth without turning the store into a database. */
         const val LIMIT = 300
 
         const val SAVE_DELAY_MS = 2_000L
