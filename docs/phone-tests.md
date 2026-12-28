@@ -114,6 +114,17 @@ site. Run them after a change to `upload/PictureDrawing.kt` or `upload/PictureSh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=me.lesh.chatter.upload
 ```
 
+## What a screen reader gets
+
+`NamedControlsTest` walks through every settings page and checks that each switch, check box, option
+and slider says what it is for, and that the buttons in a list name their row. TalkBack need not be
+installed. Run it after a change to the rows in `ui/settings/SettingsRows.kt`, and when a screen gets
+a switch of its own:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.settings.NamedControlsTest
+```
+
 ## The baseline profile
 
 The release carries two lists of what ART compiles ahead of time:

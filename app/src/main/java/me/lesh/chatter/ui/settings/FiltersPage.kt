@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,6 +36,7 @@ import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.chat.RuleEngine
 import me.lesh.chatter.chat.RuleTarget
+import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.SettingsSubPage
 
@@ -124,16 +127,7 @@ internal fun BlockedUsersPage(vm: FiltersViewModel) {
                 )
             }
             tiles("user", blocked, key = { it.userId }) { user ->
-                ListItem(
-                    headlineContent = { Text(user.displayName.ifEmpty { user.userLogin }) },
-                    supportingContent = { Text("@" + user.userLogin) },
-                    trailingContent = {
-                        OutlinedButton(onClick = { unblockTargetId = user.userId }) {
-                            Text(stringResource(R.string.action_unblock))
-                        }
-                    },
-                    colors = transparentItem(),
-                )
+                BlockedUserItem(user, onUnblock = { unblockTargetId = user.userId })
             }
         }
     }
@@ -154,6 +148,22 @@ internal fun BlockedUsersPage(vm: FiltersViewModel) {
             onDismiss = { showBlock = false },
         )
     }
+}
+
+@Composable
+internal fun BlockedUserItem(user: HelixBlockedUser, onUnblock: () -> Unit) {
+    val name = user.displayName.ifEmpty { user.userLogin }
+    ListItem(
+        headlineContent = { Text(name) },
+        supportingContent = { Text("@" + user.userLogin) },
+        trailingContent = {
+            val label = stringResource(R.string.settings_blocked_unblock, name)
+            OutlinedButton(onClick = onUnblock, modifier = Modifier.semantics { contentDescription = label }) {
+                Text(stringResource(R.string.action_unblock))
+            }
+        },
+        colors = transparentItem(),
+    )
 }
 
 /**
@@ -185,8 +195,9 @@ private fun RuleItem(rule: ChatRule, onEnabled: (Boolean) -> Unit, onDelete: () 
     val scheme = MaterialTheme.colorScheme
     // Compiles the pattern, too much to do again on every draw of the row.
     val usable = remember(rule.regex, rule.pattern) { !(rule.regex && RuleEngine.skips(rule.pattern)) }
+    val name = rule.role?.let { stringResource(it.label) } ?: rule.pattern
     ListItem(
-        headlineContent = { Text(rule.role?.let { stringResource(it.label) } ?: rule.pattern, fontFamily = if (rule.regex) FontFamily.Monospace else null) },
+        headlineContent = { Text(name, fontFamily = if (rule.regex) FontFamily.Monospace else null) },
         supportingContent = {
             Column {
                 Text(ruleSummary(rule))
@@ -206,9 +217,14 @@ private fun RuleItem(rule: ChatRule, onEnabled: (Boolean) -> Unit, onDelete: () 
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Off and greyed out while unusable; tapping the rule opens it to fix.
-                SettingsSwitch(checked = rule.enabled && usable, onCheckedChange = onEnabled, enabled = usable)
+                SettingsSwitch(
+                    checked = rule.enabled && usable,
+                    onCheckedChange = onEnabled,
+                    modifier = Modifier.semantics { contentDescription = name },
+                    enabled = usable,
+                )
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.rule_delete))
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.rule_delete, name))
                 }
             }
         },

@@ -837,8 +837,9 @@
     <string name="uploads_keep_fewer_remove">Entfernen</string>
     <string name="uploads_show_more">Mehr anzeigen</string>
     <string name="uploads_empty">Hochgeladene Bilder erscheinen hier.</string>
-    <string name="upload_copy">Link kopieren</string>
+    <string name="upload_copy">Link %1$s kopieren</string>
     <string name="upload_delete">Löschen</string>
+    <string name="upload_delete_one">Bild %1$s löschen</string>
     <string name="upload_delete_title">Bild löschen?</string>
     <string name="upload_delete_in_browser">Im Browser löschen</string>
     <string name="upload_delete_failed">Das Bild ließ sich nicht löschen</string>
@@ -1020,6 +1021,7 @@
     <string name="highlight_default">Rot (Standard)</string>
     <string name="highlight_accent">Designfarbe</string>
     <string name="highlight_color_value">Farbe %1$s</string>
+    <string name="color_turquoise">Türkis</string>
     <string name="highlight_hue">Farbton</string>
     <string name="highlight_saturation">Sättigung</string>
     <string name="highlight_brightness">Helligkeit</string>
@@ -1350,6 +1352,7 @@
     <string name="action_unblock">Blockierung aufheben</string>
     <string name="settings_blocked_users">Blockierte Nutzer</string>
     <string name="settings_blocked_none">Niemand blockiert</string>
+    <string name="settings_blocked_unblock">Blockierung von %1$s aufheben</string>
     <string name="settings_blocked_hint">Gilt in Chatter und auf Twitch</string>
     <plurals name="settings_blocked_count">
         <item quantity="one">%d blockierter Nutzer</item>
@@ -1732,7 +1735,7 @@
     <string name="rules_empty_hint">Hebt Nachrichten nach Wort, Name oder Rolle hervor, blendet sie aus oder benachrichtigt dich</string>
     <string name="rule_new">Neue Regel</string>
     <string name="rule_edit">Regel bearbeiten</string>
-    <string name="rule_delete">Regel löschen</string>
+    <string name="rule_delete">Regel %1$s löschen</string>
     <string name="rule_pattern">Sucht nach</string>
     <string name="rule_pattern_hint">Sucht ganze Wörter, unabhängig von Groß- und Kleinschreibung</string>
     <string name="rule_pattern_regex_hint">Ein regulärer Ausdruck</string>
@@ -2017,7 +2020,7 @@
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Nicht gesendet · %1$s</string>
     <string name="scheduled_sending">Wird gesendet… · %1$s</string>
-    <string name="scheduled_drop">Nicht senden</string>
+    <string name="scheduled_drop">Nicht senden: %1$s</string>
     <string name="scheduled_edit">Bearbeiten</string>
     <string name="scheduled_edit_blocked">Leere das Eingabefeld zum Bearbeiten</string>
     <string name="error_scheduled_failed">Eine geplante Nachricht in %1$s konnte nicht gesendet werden</string>

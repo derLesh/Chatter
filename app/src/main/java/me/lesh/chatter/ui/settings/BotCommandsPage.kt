@@ -48,8 +48,8 @@ private fun BotItem(bot: Bot, on: Boolean, onChange: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(botName(bot))) },
         supportingContent = example?.let { { Text(stringResource(R.string.settings_bot_example, it)) } },
-        trailingContent = { SettingsSwitch(checked = on, onCheckedChange = onChange) },
+        trailingContent = { SettingsSwitch(checked = on, onCheckedChange = null) },
         colors = transparentItem(),
-        modifier = Modifier.tileClickable { onChange(!on) },
+        modifier = Modifier.tileToggleable(on, onChange = onChange),
     )
 }
