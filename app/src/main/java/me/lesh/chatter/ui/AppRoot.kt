@@ -25,6 +25,7 @@ import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.ui.changelog.UpdateNotesSheet
 import me.lesh.chatter.ui.channels.ChannelScreen
 import me.lesh.chatter.ui.inbox.InboxScreen
+import me.lesh.chatter.ui.inbox.rememberInboxPlace
 import me.lesh.chatter.ui.mod.ChattersScreen
 import me.lesh.chatter.ui.mod.ModActivityScreen
 import me.lesh.chatter.ui.mod.UnbanRequestsScreen
@@ -43,6 +44,8 @@ fun AppRoot(vm: MainViewModel) {
     // Saved, so turning the phone does not drop the user back into the chat.
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showInbox by rememberSaveable { mutableStateOf(false) }
+    // Keyed, so another account's inbox starts at the top.
+    val inboxPlace = key((auth as? AuthState.LoggedIn)?.account?.userId) { rememberInboxPlace() }
     // The channel or combined chat whose page is open over the chat.
     var channelPage by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -58,6 +61,7 @@ fun AppRoot(vm: MainViewModel) {
         }
         showSettings = false
         vm.closeRecap()
+        if (!showInbox) inboxPlace.onOpenFromOutside()
         showInbox = true
     }
     val uncoveringChat by vm.uncoveringChat.collectAsStateWithLifecycle()
@@ -261,19 +265,23 @@ fun AppRoot(vm: MainViewModel) {
                             Screen.Picture -> SendPictureScreen(vm)
                             Screen.Inbox -> InboxScreen(
                                 vm.inbox,
+                                inboxPlace,
                                 vm.whisperDrafts,
                                 messages = vm.messages,
                                 tell = vm::tell,
                                 onOpenMention = { mention ->
                                     vm.openMessage(mention.channel, mention.id)
+                                    inboxPlace.keepForReturn()
                                     showInbox = false
                                 },
                                 onOpenSaved = { channel, id ->
                                     vm.openMessage(channel, id)
+                                    inboxPlace.keepForReturn()
                                     showInbox = false
                                 },
                                 onOpenChannel = { login ->
                                     vm.channelActions.add(login)
+                                    inboxPlace.keepForReturn()
                                     showInbox = false
                                 },
                                 onBack = toChat,
@@ -299,7 +307,10 @@ fun AppRoot(vm: MainViewModel) {
                             }
                             Screen.Chat -> MainScreen(
                                 vm,
-                                onInbox = { showInbox = true },
+                                onInbox = {
+                                    inboxPlace.onOpen()
+                                    showInbox = true
+                                },
                                 onSettings = { showSettings = true },
                                 onOpenChannel = { channelPage = it },
                             )

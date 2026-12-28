@@ -31,10 +31,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -61,6 +62,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -158,6 +160,7 @@ import java.util.Date
 @Composable
 internal fun InboxScreen(
     navigation: InboxNavigation,
+    place: InboxPlace,
     whisperDrafts: WhisperDrafts,
     /** What the window has to say, shown here while the inbox is open. */
     messages: Flow<UiMessage>,
@@ -218,7 +221,7 @@ internal fun InboxScreen(
     }
     val nameOf = { login: String, displayName: String -> chatterName(displayName, login, settings.nameStyle, nicknames[login.lowercase()]) }
 
-    val pager = rememberPagerState { 3 }
+    val pager = place.pager
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     // Not context.resources, which does not follow a language change.
@@ -272,6 +275,9 @@ internal fun InboxScreen(
         when (shown) {
             InboxPage.Lists -> InboxContent(
                 pager = pager,
+                mentionList = place.mentions,
+                whisperList = place.whispers,
+                foundWhisperList = place.foundWhispers,
                 mentions = mentions,
                 conversations = conversations,
                 mentionUnread = mentionUnread,
@@ -284,7 +290,10 @@ internal fun InboxScreen(
                 imageLoader = vm.imageLoader,
                 snackbar = snackbar,
                 whisperQuery = whisperQuery,
-                onWhisperQuery = { whisperQuery = it },
+                onWhisperQuery = {
+                    whisperQuery = it
+                    place.foundWhispers.requestScrollToItem(0)
+                },
                 onBack = onBack,
                 onOpenMention = { mention ->
                     vm.markRead(mention)
@@ -304,6 +313,7 @@ internal fun InboxScreen(
                         style = style,
                         info = info,
                         imageLoader = savedLoader,
+                        list = place.saved,
                         // When full, says so before anything is typed, not after.
                         onNewSnippet = {
                             if (snippets.size >= SavedMessages.MAX_SNIPPETS) scope.launch { snackbar.showSnackbar(fullText) }
@@ -415,6 +425,9 @@ internal fun InboxContent(
     /** Asks to clear the tab in front; nothing is gone until [ClearInboxSheet] is confirmed. */
     onClear: (tab: Int) -> Unit,
     savedTab: @Composable () -> Unit,
+    mentionList: LazyListState = rememberLazyListState(),
+    whisperList: LazyListState = rememberLazyListState(),
+    foundWhisperList: LazyListState = rememberLazyListState(),
 ) {
     val scope = rememberCoroutineScope()
     // The bar's actions belong to the tab in front. Saved things are only removed one by one, since
@@ -487,9 +500,11 @@ internal fun InboxContent(
             if (!searching) InboxTabs(tab, mentionUnread, whisperUnread, onSelect = { scope.launch { pager.animateScrollToPage(it) } })
             HorizontalPager(pager, Modifier.weight(1f), userScrollEnabled = !searching) { page ->
                 when (page) {
-                    INBOX_TAB_MENTIONS -> MentionList(mentions, info, pictures, nameOf, ownLogin, imageLoader, onOpenMention)
+                    INBOX_TAB_MENTIONS -> MentionList(mentions, mentionList, info, pictures, nameOf, ownLogin, imageLoader, onOpenMention)
                     INBOX_TAB_WHISPERS -> ConversationList(
                         conversations = conversations,
+                        list = whisperList,
+                        foundList = foundWhisperList,
                         pictures = pictures,
                         nameOf = nameOf,
                         nicknames = nicknames,
@@ -562,6 +577,7 @@ private fun UnreadCount(count: Int, selected: Boolean) {
 @Composable
 private fun MentionList(
     mentions: List<InboxMention>,
+    list: LazyListState,
     info: Map<String, ChannelInfo>,
     pictures: Map<String, String?>,
     nameOf: (login: String, displayName: String) -> String,
@@ -583,7 +599,7 @@ private fun MentionList(
     val newHighlight = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
     val readHighlight = SpanStyle(fontWeight = FontWeight.SemiBold)
     val dark = isAppInDarkTheme()
-    DayList(mentions, InboxMention::timestamp, InboxMention::id) { mention ->
+    DayList(mentions, InboxMention::timestamp, InboxMention::id, list) { mention ->
         val name = nameOf(mention.login, mention.displayName)
         val inOwnChannel = mention.login.equals(mention.channel, ignoreCase = true)
         InboxRow(
@@ -613,6 +629,8 @@ private fun MentionList(
 @Composable
 private fun ConversationList(
     conversations: List<WhisperConversation>,
+    list: LazyListState,
+    foundList: LazyListState,
     pictures: Map<String, String?>,
     nameOf: (login: String, displayName: String) -> String,
     nicknames: Map<String, String>,
@@ -642,13 +660,14 @@ private fun ConversationList(
             conversations,
             { it.latest.timestamp },
             WhisperConversation::key,
+            list,
             byDay = false,
             bottomPadding = bottomPadding,
             footer = { WhisperHistoryNote(Modifier.fillMaxWidth().padding(top = 16.dp)) },
             row = row,
         )
     } else {
-        WhisperSearchResults(conversations, query, nicknames, pictures, nameOf, imageLoader, bottomPadding, row, onOpenWhisper)
+        WhisperSearchResults(conversations, foundList, query, nicknames, pictures, nameOf, imageLoader, bottomPadding, row, onOpenWhisper)
     }
 }
 
@@ -731,6 +750,7 @@ private fun WhisperSearchBar(query: String, onQuery: (String) -> Unit, onClose: 
 @Composable
 private fun WhisperSearchResults(
     conversations: List<WhisperConversation>,
+    list: LazyListState,
     query: String,
     nicknames: Map<String, String>,
     pictures: Map<String, String?>,
@@ -761,6 +781,7 @@ private fun WhisperSearchResults(
     val match = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
     val dark = isAppInDarkTheme()
     LazyColumn(
+        state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -830,6 +851,7 @@ private fun <T> DayList(
     entries: List<T>,
     timestamp: (T) -> Long,
     key: (T) -> String,
+    list: LazyListState = rememberLazyListState(),
     byDay: Boolean = true,
     bottomPadding: Dp = 24.dp,
     footer: (@Composable () -> Unit)? = null,
@@ -841,9 +863,16 @@ private fun <T> DayList(
         else mapOf(null to entries)
     }
     val today = LocalDate.now(zone)
+    // Back on screen, a list looks for the row it showed first. By then something new can be above
+    // the one at the top, and a conversation can have moved up there with a new whisper.
+    DisposableEffect(list) {
+        if (list.firstVisibleItemIndex == 0 || !byDay) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        onDispose { }
+    }
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (byDay) 0.dp else 16.dp, bottom = bottomPadding),
         modifier = Modifier.fillMaxSize(),
+        state = list,
     ) {
         days.forEach { (day, onDay) ->
             if (day != null) stickyHeader(key = "day-$day", contentType = "day") { DayHeading(day, today) }

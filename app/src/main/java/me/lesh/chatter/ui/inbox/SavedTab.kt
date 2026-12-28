@@ -7,14 +7,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -91,8 +93,10 @@ internal fun SavedList(
     onNewSnippet: () -> Unit,
     onEditSnippet: (Snippet) -> Unit,
     actions: SavedMessageActions,
+    list: LazyListState = rememberLazyListState(),
 ) {
     LazyColumn(
+        state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -297,11 +301,13 @@ internal fun SnippetSheet(
         onDismiss = onDismiss,
         confirmEnabled = text.text.isNotBlank(),
         focusOnOpen = focus,
-        titleAction = if (snippet == null) null else ({ finish ->
-            IconButton(onClick = { finish(onDelete) }) {
-                Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.snippet_delete), tint = MaterialTheme.colorScheme.error)
+        titleAction = if (snippet == null) null else (
+            { finish ->
+                IconButton(onClick = { finish(onDelete) }) {
+                    Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.snippet_delete), tint = MaterialTheme.colorScheme.error)
+                }
             }
-        }),
+            ),
     ) {
         item(key = "snippet") {
             OutlinedTextField(
