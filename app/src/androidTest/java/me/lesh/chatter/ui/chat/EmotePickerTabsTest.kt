@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ class EmotePickerTabsTest {
             listOf(320, 360, 411, 600).flatMap { width -> listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f, 2f).map { Look(width, it, language) } }
         }
         var look by mutableStateOf(looks.first())
+        var drawn: Look? = null
         showing({
             val context = LocalContext.current
             val images = remember { ImageLoader(context) }
@@ -65,6 +67,7 @@ class EmotePickerTabsTest {
                     fontScale = look.textSize
                     setLocale(Locale.forLanguageTag(look.language))
                 }
+                SideEffect { drawn = look }
                 val sized = context.createConfigurationContext(configuration)
                 CompositionLocalProvider(
                     LocalContext provides sized,
@@ -80,14 +83,22 @@ class EmotePickerTabsTest {
         }) {
             val cut = looks.associateWith {
                 instrumentation.runOnMainSync { look = it }
-                instrumentation.waitForIdleSync()
-                SystemClock.sleep(200)
-                val tabs = screenReaderStops().filter { tab -> tab.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
-                assertEquals(6, tabs.size)
-                tabs.filter { tab -> tab.isCutOff() }.map { tab -> tab.said }
+                tabsOnceDrawn { drawn == it }.filter { tab -> tab.isCutOff() }.map { tab -> tab.said }
             }.filterValues { it.isNotEmpty() }
             assertEquals("Cut off in ${cut.size} of ${looks.size}", emptyMap<Look, List<String>>(), cut)
         }
+    }
+
+    private fun tabsOnceDrawn(drawn: () -> Boolean): List<SemanticsNode> {
+        val giveUpAt = SystemClock.uptimeMillis() + 10_000
+        while (SystemClock.uptimeMillis() < giveUpAt) {
+            SystemClock.sleep(100)
+            if (!drawn()) continue
+            instrumentation.waitForIdleSync()
+            val tabs = screenReaderStops().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+            if (tabs.size == 6 && tabs.all { SemanticsActions.GetTextLayoutResult in it.config }) return tabs
+        }
+        error("The picker was not drawn")
     }
 
     private fun SemanticsNode.isCutOff(): Boolean {
