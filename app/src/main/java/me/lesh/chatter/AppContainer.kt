@@ -775,9 +775,9 @@ class AppContainer(
      * waits a moment for login and connection instead of failing right away.
      */
     suspend fun sendFromNotification(account: String?, channel: String, text: String): Boolean {
-        val loggedIn = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) { auth.state.first { it is AuthState.LoggedIn } } != null
+        withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) { auth.state.first { it != AuthState.Loading } }
         // Only as the account the notification was for.
-        if (!loggedIn || auth.account?.userId != account) return false
+        if (account == null || auth.account?.userId != account) return false
         connect()
         return chat.sendOnceConnected(channel, text, replyTo = null, account = account, maxWaitMs = NOTIFICATION_SEND_TIMEOUT_MS) == SendResult.Ok
     }
@@ -788,7 +788,7 @@ class AppContainer(
      */
     private suspend fun sendScheduled(message: ScheduledMessage, maxWaitMs: Long): SendResult {
         val loginTook = measureTime {
-            withTimeoutOrNull(maxWaitMs) { auth.state.first { it is AuthState.LoggedIn } }
+            withTimeoutOrNull(maxWaitMs) { auth.state.first { it != AuthState.Loading } }
         }.inWholeMilliseconds
         if (auth.account?.userId != message.account) return SendResult.NotConnected
         connect()
@@ -807,10 +807,8 @@ class AppContainer(
      * [sendFromNotification].
      */
     suspend fun whisperFromNotification(account: String?, login: String, userId: String?, text: String): WhisperResult {
-        val ready = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) {
-            auth.state.first { it is AuthState.LoggedIn }
-        } != null
-        if (!ready) return WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
+        val state = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) { auth.state.first { it != AuthState.Loading } }
+        if (state !is AuthState.LoggedIn) return WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
         // A whisper sent as another account would reveal that account to a stranger.
         if (auth.account?.userId != account) {
             return WhisperResult(sent = false, message = context.getString(R.string.notif_reply_other_account))

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -30,7 +31,6 @@ import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.UUID
 
 data class Account(
     val login: String,
@@ -303,16 +303,25 @@ class AuthRepository(
     }
 
     /** Logs in with a token from a link, once the user said yes to [ownerOf]'s account. */
-    suspend fun addLinkedToken(token: String): Result<Unit> = addToken(token, requireClient = BuildConfig.TWITCH_CLIENT_ID)
+    suspend fun addLinkedToken(token: String): Result<Unit> {
+        awaitRestored()
+        return addToken(token, requireClient = BuildConfig.TWITCH_CLIENT_ID)
+    }
 
     /**
      * Revokes a token from a link the user said no to. A token an account here already uses
      * stays, since the same link may have been opened twice.
      */
     suspend fun discardLinkedToken(token: String) {
+        awaitRestored()
         if (_accounts.value.any { it.token == token }) return
         queueRevoke(listOf(token))
         revokePending()
+    }
+
+    /** A link can start the app, and be answered before the stored accounts are read. */
+    private suspend fun awaitRestored() {
+        state.first { it != AuthState.Loading }
     }
 
     /**

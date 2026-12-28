@@ -33,8 +33,9 @@ internal class LinkedLoginOffer(
         }
     }
 
-    fun accept() {
-        val ready = _state.value as? LinkedLogin.Ready ?: return
+    /** Logs in with [ready], the login the user was asked about, unless a newer link has replaced it. */
+    fun accept(ready: LinkedLogin.Ready) {
+        if (_state.value != ready) return
         val saving = LinkedLogin.Saving(ready.token, ready.login)
         _state.value = saving
         scope.launch {
