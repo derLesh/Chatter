@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.chat.ChatItem
@@ -50,7 +52,21 @@ internal class Composer(
     private val onInputReplaced: () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    var input by mutableStateOf(TextFieldValue(""))
+    private var shownInput by mutableStateOf(TextFieldValue(""))
+    var input: TextFieldValue
+        get() = shownInput
+        set(value) {
+            val typed = value.text != shownInput.text
+            onItsWay = onItsWay?.takeIf { value.leavesAlone(it, before = shownInput) }
+            shownInput = value
+            if (typed && takingOut != null) takeOutSentAfterPause()
+        }
+
+    private var onItsWay: String? = null
+
+    /** Runs from when [onItsWay] went out until it is taken out of the input. */
+    private var takingOut: Job? = null
+
     var replyTo by mutableStateOf<ChatItem?>(null)
         private set
 
@@ -181,7 +197,9 @@ internal class Composer(
             if (left.isEmpty) drafts.remove(from) else drafts[from] = left
         }
         val draft = to?.let(drafts::remove)
+        stopTakingOut()
         input = draft?.input ?: TextFieldValue("")
+        onItsWay = draft?.onItsWay
         replyTo = draft?.replyTo
         plannedTime = draft?.plannedTime
         tuckedHint = draft?.tuckedHint
@@ -190,7 +208,10 @@ internal class Composer(
         return draft
     }
 
-    private fun currentDraft() = Draft(input, replyTo, plannedTime, tuckedHint, sendChannel)
+    private fun currentDraft(): Draft {
+        val draft = Draft(input, replyTo, plannedTime, tuckedHint, sendChannel, onItsWay)
+        return if (takingOut == null) draft else draft.withoutSent()
+    }
 
     /** Writes in [channel] from now on; it must be one of the page's channels. */
     fun selectSendChannel(channel: String) {
@@ -228,8 +249,10 @@ internal class Composer(
         // chat takes the message.
         val writer = account
         if (!sendingPages.add(writer to page)) return
+        takeOutSent()
         val submitted = Draft(input, replyTo)
         val text = submitted.input.text.trim()
+        onItsWay = submitted.input.text.trimEnd().ifEmpty { null }
         val sendId = UUID.randomUUID().toString()
         scope.launch {
             try {
@@ -260,13 +283,44 @@ internal class Composer(
         if (writer != account) {
             writer?.let { id -> updateOtherDraft(id, page) { it?.afterSending(submitted) } }
         } else if (page == shownPage) {
-            val remaining = Draft(input, replyTo).afterSending(submitted)
-            input = remaining.input
-            replyTo = remaining.replyTo
-            onInputReplaced()
+            replyTo = currentDraft().afterSending(submitted).replyTo
+            if (input.text == submitted.input.text) {
+                input = TextFieldValue("")
+                onInputReplaced()
+            } else {
+                takeOutSentAfterPause()
+            }
         } else {
             keepDraft(page, drafts[page]?.afterSending(submitted) ?: return)
         }
+    }
+
+    /**
+     * Changing the text restarts the keyboard, which loses the letters typed at that moment, so what
+     * went out leaves the input once the user stops typing behind it.
+     */
+    private fun takeOutSentAfterPause() {
+        stopTakingOut()
+        if (onItsWay == null) return
+        takingOut = scope.launch {
+            delay(TYPING_PAUSE_MS)
+            takeOutSent()
+        }
+    }
+
+    /** Takes a message that went out from the input without waiting for a pause, before the rest is used. */
+    fun takeOutSent() {
+        if (takingOut == null) return
+        val left = currentDraft().input
+        stopTakingOut()
+        input = left
+        onItsWay = null
+        onInputReplaced()
+    }
+
+    private fun stopTakingOut() {
+        takingOut?.cancel()
+        takingOut = null
     }
 
     private fun keepDraft(page: String, draft: Draft) {
@@ -336,7 +390,9 @@ internal class Composer(
             active?.let(otherAccounts::remove)?.let(drafts::putAll)
             account = active
             val draft = shownPage?.let(drafts::remove)
+            stopTakingOut()
             input = draft?.input ?: TextFieldValue("")
+            onItsWay = draft?.onItsWay
             replyTo = draft?.replyTo?.takeIf { it.channel in shownChannels }
             plannedTime = draft?.plannedTime
             tuckedHint = draft?.tuckedHint
@@ -383,6 +439,9 @@ internal class Composer(
          * second; the chat uses the same window to confirm sent messages.
          */
         const val REFUSAL_WINDOW_MS = 10_000L
+
+        /** Longer than between two letters of someone typing, short enough that the sent text does not linger. */
+        const val TYPING_PAUSE_MS = 600L
     }
 }
 

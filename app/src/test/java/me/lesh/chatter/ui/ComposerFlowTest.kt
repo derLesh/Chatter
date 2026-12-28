@@ -4,13 +4,17 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Refusal
 import me.lesh.chatter.chat.ReplyInfo
 import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.chat.PlannedTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +75,7 @@ class ComposerFlowTest {
 
     private val scope = TestScope()
     private val outbox = ControlledOutbox()
+    private val words = WordSuggestions(MutableStateFlow(Settings()), { emptyList() }, { emptyList() }, { emptyList() }, {})
     private val composer = Composer(scope, outbox).apply { useAccount("me", setOf("me")) }
 
     private fun showChannel(channel: String) = composer.show(channel, listOf(channel))
@@ -80,12 +85,19 @@ class ComposerFlowTest {
         composer.input = TextFieldValue(text, TextRange(text.length))
     }
 
+    /** Puts [emote] in at the cursor, as the emote picker does. */
+    private fun pick(emote: String) {
+        composer.input = words.insert(composer.input, emote)
+    }
+
     /** Sends and returns what reached the chat; the send has not finished yet. */
     private fun send(): ControlledOutbox.Sending {
         composer.send()
         scope.runCurrent()
         return outbox.sending.removeFirst()
     }
+
+    private fun pauseTyping() = scope.advanceUntilIdle()
 
     private fun ControlledOutbox.Sending.finish(result: SendResult = SendResult.Ok) {
         this.result.complete(result)
@@ -246,13 +258,194 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun aSendThatEndsAfterTypingOnKeepsTheNewText() {
+    fun aSendThatEndsAfterTypingOnKeepsOnlyTheNewText() {
         showChannel(Fixture.FORSEN)
         type("first")
         val sending = send()
-        type("first and more")
+        type("first ")
+        type("first s")
+        type("first second")
         sending.finish()
-        assertEquals("first and more", composer.input.text)
+        pauseTyping()
+        assertEquals("second", composer.input.text)
+        assertEquals(TextRange(6), composer.input.selection)
+    }
+
+    @Test
+    fun quickSendsFromThePickerNeverRepeatWhatWentOut() {
+        showChannel(Fixture.FORSEN)
+        pick("Kappa")
+        val first = send()
+        pick("Kappa")
+        first.finish()
+        val second = send()
+        pick("LUL")
+        pick("Kappa")
+        second.finish()
+        assertEquals(listOf("Kappa", "Kappa", "LUL Kappa"), listOf(first.text, second.text, send().text))
+    }
+
+    @Test
+    fun aPickedEmoteStaysPickedOnceTheMessageBeforeItWentOut() {
+        showChannel(Fixture.FORSEN)
+        pick("Kappa")
+        val sending = send()
+        pick("LUL")
+        sending.finish()
+        pauseTyping()
+        assertTrue(composer.input.isPicked(0, 3))
+    }
+
+    /** Written so fast that it stands right behind the message still on its way. */
+    @Test
+    fun aMessageBegunWithoutASpaceIsKeptWithoutTheOneBeforeIt() {
+        showChannel(Fixture.FORSEN)
+        type("gg")
+        val sending = send()
+        "wp".fold("gg") { text, letter -> (text + letter).also(::type) }
+        sending.finish()
+        pauseTyping()
+        assertEquals("wp", composer.input.text)
+    }
+
+    @Test
+    fun anEmojiTypedRightBehindTheSentTextIsKeptAlone() {
+        showChannel(Fixture.FORSEN)
+        type("lol")
+        val sending = send()
+        type("lol😂")
+        sending.finish()
+        pauseTyping()
+        assertEquals("😂", composer.input.text)
+    }
+
+    @Test
+    fun aWordWrittenAnewWhileSendingStaysWhole() {
+        showChannel(Fixture.FORSEN)
+        type("lol")
+        val sending = send()
+        type("l")
+        type("lo")
+        type("lollipop")
+        sending.finish()
+        pauseTyping()
+        assertEquals("lollipop", composer.input.text)
+    }
+
+    @Test
+    fun aTextThatReplacesTheSentOneStaysWhole() {
+        showChannel(Fixture.FORSEN)
+        type("hello")
+        val sending = send()
+        composer.input = composer.input.copy(selection = TextRange(0, 5))
+        type("hello there")
+        sending.finish()
+        pauseTyping()
+        assertEquals("hello there", composer.input.text)
+    }
+
+    /** A suggestion, in the app or on the keyboard, replaces the word that just went out. */
+    @Test
+    fun aSentWordCompletedToAnotherStaysWhole() {
+        showChannel(Fixture.FORSEN)
+        type("lul")
+        val sending = send()
+        type("lulW ")
+        sending.finish()
+        pauseTyping()
+        assertEquals("lulW ", composer.input.text)
+    }
+
+    @Test
+    fun aSentTextCorrectedWhileSendingStaysWhole() {
+        showChannel(Fixture.FORSEN)
+        type("helo you")
+        val sending = send()
+        composer.input = TextFieldValue("hello you", TextRange(4))
+        sending.finish()
+        pauseTyping()
+        assertEquals("hello you", composer.input.text)
+    }
+
+    /** Taking text out under the fingers loses letters: the keyboard starts anew. */
+    @Test
+    fun theSentTextLeavesTheInputOnlyOnceTypingPauses() {
+        showChannel(Fixture.FORSEN)
+        type("gg")
+        val sending = send()
+        type("gg w")
+        sending.finish()
+        for (text in listOf("gg we", "gg wel", "gg well")) {
+            scope.advanceTimeBy(300)
+            type(text)
+            scope.runCurrent()
+            assertEquals(text, composer.input.text)
+        }
+        pauseTyping()
+        assertEquals("well", composer.input.text)
+    }
+
+    @Test
+    fun whatWentOutIsNeitherKeptNorSavedWithTheDraftWhileStillTyping() {
+        showChannel(Fixture.FORSEN)
+        type("first")
+        val sending = send()
+        type("first second")
+        sending.finish()
+        val after = Composer(scope, outbox)
+        after.restore(composer.save()!!)
+        after.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
+        after.useAccount("me", setOf("me"))
+        assertEquals("second", after.input.text)
+
+        showChannel(Fixture.XQC)
+        type("for xqc")
+        pauseTyping()
+        assertEquals("for xqc", composer.input.text)
+        showChannel(Fixture.FORSEN)
+        assertEquals("second", composer.input.text)
+    }
+
+    @Test
+    fun aFailedSendKeepsWhatWasTypedOnBehindIt() {
+        showChannel(Fixture.FORSEN)
+        pick("Kappa")
+        val sending = send()
+        pick("LUL")
+        sending.finish(SendResult.NotConnected)
+        assertEquals("Kappa LUL ", composer.input.text)
+
+        val again = send()
+        assertEquals("Kappa LUL", again.text)
+        again.finish()
+        assertEquals("", composer.input.text)
+    }
+
+    @Test
+    fun onlyTheNewTextIsLeftOnAPageLeftWhileSending() {
+        showChannel(Fixture.FORSEN)
+        type("first")
+        val sending = send()
+        type("first second")
+        showChannel(Fixture.XQC)
+        sending.finish()
+        showChannel(Fixture.FORSEN)
+        assertEquals("second", composer.input.text)
+    }
+
+    @Test
+    fun onlyTheNewTextIsLeftAfterLeavingAndComingBackWhileSending() {
+        showChannel(Fixture.FORSEN)
+        type("first")
+        val sending = send()
+        showChannel(Fixture.XQC)
+        showChannel(Fixture.FORSEN)
+        type("first second")
+        switchTo("second")
+        switchTo("me")
+        sending.finish()
+        pauseTyping()
+        assertEquals("second", composer.input.text)
     }
 
     @Test
@@ -491,16 +684,16 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun aSendThatEndsAfterSwitchingAccountsKeepsWhatWasWrittenSince() {
+    fun aSendThatEndsAfterSwitchingAccountsKeepsOnlyWhatWasWrittenSince() {
         showChannel(Fixture.FORSEN)
         type("delivered")
         val sending = send()
-        type("delivered, and more")
+        type("delivered and more")
         switchTo("second")
 
         sending.finish()
         switchTo("me")
-        assertEquals("delivered, and more", composer.input.text)
+        assertEquals("and more", composer.input.text)
     }
 
     @Test
