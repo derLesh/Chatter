@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -174,8 +175,14 @@ internal fun EndedLoginCard(
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onLogIn) { Text(stringResource(R.string.account_reauthorize)) }
-                TextButton(onClick = onRemove) { Text(stringResource(R.string.account_remove)) }
+                val logIn = stringResource(R.string.account_reauthorize_one, ended.name)
+                val remove = stringResource(R.string.keyword_remove, ended.name)
+                Button(onClick = onLogIn, modifier = Modifier.semantics { contentDescription = logIn }) {
+                    Text(stringResource(R.string.account_reauthorize))
+                }
+                TextButton(onClick = onRemove, modifier = Modifier.semantics { contentDescription = remove }) {
+                    Text(stringResource(R.string.account_remove))
+                }
             }
         }
     }
