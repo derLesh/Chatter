@@ -440,7 +440,7 @@ private fun NewMessagesButton(visible: Boolean, count: Int, onClick: () -> Unit,
 }
 
 /** The key of the lowest row on screen. */
-private val LazyListState.bottomKey: String?
+internal val LazyListState.bottomKey: String?
     get() = layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }?.key as? String
 
 private const val STATUS_PILL_DELAY_MS = 1_000L
