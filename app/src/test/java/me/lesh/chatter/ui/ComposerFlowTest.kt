@@ -793,13 +793,13 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun whatWasWrittenOnAfterSendingComesBack() {
+    fun onlyWhatWasWrittenOnAfterSendingComesBack() {
         val (sending, _) = sendAndLeave("first")
-        leaving.input = TextFieldValue("first and more")
+        leaving.input = TextFieldValue("first and more", TextRange(14))
         val saved = leaving.save()!!
         sending.finish()
         scope.advanceTimeBy(60_000)
-        assertEquals("first and more", openedAgain(saved).input.text)
+        assertEquals("and more", openedAgain(saved).input.text)
     }
 
     @Test

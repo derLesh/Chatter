@@ -165,8 +165,10 @@ internal class Composer(
     /** By send id, those that went out and may still be refused before [onSavedDraftDelivered]. */
     private val awaitingRefusal = HashMap<String, Job>()
 
-    /** Where [restore] put the messages that were on their way, by send id: account and page. */
-    private val restoredOnItsWay = HashMap<String, Pair<String, String>>()
+    /** By send id. */
+    private val restoredOnItsWay = HashMap<String, RestoredOnItsWay>()
+
+    private class RestoredOnItsWay(val account: String, val page: String, val onceDelivered: Draft?)
 
     /** Whether the input on screen is on its way, e.g. waiting for the connection to come back. */
     val sendingShown: Boolean get() = shownPage?.let { (account to it) in sendingPages } == true
@@ -447,9 +449,9 @@ internal class Composer(
     }
 
     private fun saved(account: String, pages: Map<String, Draft>): Map<String, SavedDraft> = pages.mapValues { (page, draft) ->
-        val onItsWay = sendingPages[account to page]?.takeIf { draft.afterSending(it.submitted).isEmpty }
-        onItsWay?.let { savedOnItsWay += it.sendId }
-        SavedDraft.of(draft, onItsWay?.sendId)
+        val onItsWay = sendingPages[account to page] ?: return@mapValues SavedDraft.of(draft)
+        savedOnItsWay += onItsWay.sendId
+        SavedDraft.of(draft, onItsWay.sendId, onceDelivered = draft.afterSending(onItsWay.submitted).takeUnless { it.isEmpty })
     }
 
     /**
@@ -462,20 +464,21 @@ internal class Composer(
         sendChannels.putAll(restored.sendChannels)
         restored.byAccount.forEach { (id, pages) ->
             otherAccounts[id] = pages.mapValues { it.value.toDraft() }
-            pages.forEach { (page, draft) -> draft.sendId?.let { restoredOnItsWay[it] = id to page } }
+            pages.forEach { (page, draft) -> draft.sendId?.let { restoredOnItsWay[it] = RestoredOnItsWay(id, page, draft.onceDelivered?.toDraft()) } }
         }
     }
 
     /**
-     * Drops the restored drafts whose message went out after all, by the ids [delivered] names.
-     * Between [restore] and the first [useAccount], so none of them shows up.
+     * Takes the messages that went out after all, by the ids [delivered] names, out of the restored
+     * drafts. Between [restore] and the first [useAccount], so none of them shows up.
      */
     suspend fun dropDelivered(delivered: suspend () -> Set<String>) {
         if (restoredOnItsWay.isEmpty()) return
         val sent = delivered()
-        restoredOnItsWay.filterKeys { it in sent }.values.forEach { (id, page) ->
-            val left = otherAccounts[id].orEmpty() - page
-            if (left.isEmpty()) otherAccounts.remove(id) else otherAccounts[id] = left
+        restoredOnItsWay.filterKeys { it in sent }.values.forEach {
+            val others = otherAccounts[it.account].orEmpty() - it.page
+            val left = if (it.onceDelivered == null) others else others + (it.page to it.onceDelivered)
+            if (left.isEmpty()) otherAccounts.remove(it.account) else otherAccounts[it.account] = left
         }
         restoredOnItsWay.clear()
     }
@@ -502,7 +505,8 @@ internal class SavedDrafts(
 /**
  * A [Draft] as text. Of an answered message only what the reply strip and Twitch need; of a planned
  * time either the minutes after sending or the moment, in ms since the epoch. Without a [channel]
- * the combined chat's chosen channel applies. [sendId] is set while exactly this was on its way.
+ * the combined chat's chosen channel applies. [sendId] is set while a message sent from here was on
+ * its way, and [onceDelivered] is what is left of the draft without it; null is nothing.
  */
 @Serializable
 internal class SavedDraft(
@@ -514,6 +518,7 @@ internal class SavedDraft(
     val plannedAt: Long? = null,
     val channel: String? = null,
     val sendId: String? = null,
+    val onceDelivered: SavedDraft? = null,
 ) {
     fun toDraft() = Draft(
         TextFieldValue(text, TextRange(selectionStart.coerceIn(0, text.length), selectionEnd.coerceIn(0, text.length))),
@@ -523,7 +528,7 @@ internal class SavedDraft(
     )
 
     companion object {
-        fun of(draft: Draft, sendId: String? = null) = SavedDraft(
+        fun of(draft: Draft, sendId: String? = null, onceDelivered: Draft? = null): SavedDraft = SavedDraft(
             text = draft.input.text,
             selectionStart = draft.input.selection.start,
             selectionEnd = draft.input.selection.end,
@@ -532,6 +537,7 @@ internal class SavedDraft(
             plannedAt = (draft.plannedTime as? PlannedTime.At)?.time,
             channel = draft.channel,
             sendId = sendId,
+            onceDelivered = onceDelivered?.let { of(it) },
         )
     }
 }
