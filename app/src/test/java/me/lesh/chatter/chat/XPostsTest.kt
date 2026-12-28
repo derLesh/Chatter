@@ -94,6 +94,48 @@ class XPostsTest {
         assertNull(tweet.media!!.aspectRatio)
     }
 
+    /** The fields and their order as api.fxtwitter.com sends them, with an invented article. */
+    private fun articlePost(coverMedia: String, text: String = "") = """
+        {"code":200,"message":"OK","tweet":{"url":"https://x.com/writer/status/1","id":"1","text":"$text",
+        "raw_text":{"text":"https://t.co/abc","display_text_range":[0,16],"facets":[]},
+        "author":{"screen_name":"writer","name":"A Writer"},"replies":1,"retweets":2,"likes":3,
+        "created_timestamp":1768235512,"possibly_sensitive":false,
+        "article":{"created_at":"2026-01-12T16:31:52.000Z","id":"2","title":"Ten ways to brew tea",
+          "preview_text":"Water comes first.\nThen the leaves.",$coverMedia
+          "content":{"blocks":[{"key":"a","text":"Water comes first.","type":"unstyled"}],"entityMap":[]}}}}
+    """
+
+    private val articleCover = """
+        "cover_media":{"id":"x","media_key":"3_1","media_id":"1","media_info":{"__typename":"ApiImage",
+          "original_img_height":600,"original_img_width":1500,"original_img_url":"https://pbs.twimg.com/media/cover.jpg"}},
+    """
+
+    @Test
+    fun anArticleShowsItsTitleItsStartAndItsCover() {
+        val post = parse(articlePost(articleCover))!!
+        assertEquals("Ten ways to brew tea\nWater comes first.\nThen the leaves.", post.text)
+        val media = post.media!!
+        assertEquals("https://pbs.twimg.com/media/cover.jpg?name=small", media.pictureUrl)
+        assertEquals(2.5f, media.aspectRatio!!, 0.001f)
+        assertFalse(media.video)
+        assertEquals(0, media.more)
+    }
+
+    @Test
+    fun anArticleWithoutACoverStillShowsItsText() {
+        val filmed = """"cover_media":{"id":"x","media_info":{"__typename":"ApiVideo","type":"video"}},"""
+        for (cover in listOf("", filmed, """"cover_media":null,""")) {
+            val post = parse(articlePost(cover))!!
+            assertTrue(post.text.startsWith("Ten ways to brew tea"))
+            assertNull(post.media)
+        }
+    }
+
+    @Test
+    fun whatThePostSaysItselfComesBeforeItsArticle() {
+        assertEquals("My new one", parse(articlePost(articleCover, text = "My new one"))!!.text)
+    }
+
     @Test
     fun picturesAreOnlyFetchedFromX() {
         val tweet = parse(
