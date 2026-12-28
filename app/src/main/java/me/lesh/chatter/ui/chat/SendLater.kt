@@ -75,19 +75,27 @@ sealed interface PlannedTime {
 
 /**
  * Sending later on [page], the page the input belongs to. [waiting] are the planned messages of the
- * channel the input sends to;
+ * channel the input sends to, [leftBehind] those that failed in a channel removed since;
  * [plannedTime] is when the input goes out while it is written for later, set by [onPlanTime].
  * [onSendPlanned] plans it, and is false when that time has passed.
  */
 class SendLater(
     val page: String?,
     val waiting: List<ScheduledMessage>,
+    val leftBehind: List<ScheduledMessage>,
     val plannedTime: PlannedTime?,
     val onPlanTime: (PlannedTime?) -> Unit,
     val onSendPlanned: () -> Boolean,
     val onTakeBack: (ScheduledMessage) -> Unit,
     val onDrop: (ScheduledMessage) -> Unit,
 )
+
+/**
+ * The messages that failed in a channel no longer among [channels]: no chat of their own shows them.
+ * Null [channels] are not read yet, and nothing counts as removed.
+ */
+internal fun List<ScheduledMessage>.leftBehind(channels: List<String>?): List<ScheduledMessage> =
+    if (channels == null) emptyList() else filter { it.failed && it.channel !in channels }
 
 /**
  * Picks when the message being written goes out: a tap on "in 5 min" takes that at once, a time
@@ -169,9 +177,16 @@ private fun SheetHeading(text: String) {
  * One planned message above the input: when it goes out, or that it did not. A tap takes it back
  * into the input, or, while something else is typed there, says so in its place for a moment:
  * the snackbar would be under the keyboard. One going out right now can do neither.
+ * [removedChannel] names the channel of a failed message that is not one of the chat on screen.
  */
 @Composable
-internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTakeBack: () -> Unit, onDrop: () -> Unit) {
+internal fun ScheduledBar(
+    message: ScheduledMessage,
+    canTakeBack: Boolean,
+    onTakeBack: () -> Unit,
+    onDrop: () -> Unit,
+    removedChannel: String? = null,
+) {
     var explaining by remember { mutableStateOf(false) }
     if (explaining) {
         LaunchedEffect(Unit) {
@@ -182,6 +197,7 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
     val blocked = stringResource(R.string.scheduled_edit_blocked)
     val label = when {
         explaining && !canTakeBack -> blocked
+        removedChannel != null -> stringResource(R.string.scheduled_failed_in, removedChannel, message.text)
         message.failed -> stringResource(R.string.scheduled_failed, message.text)
         message.sending -> stringResource(R.string.scheduled_sending, message.text)
         else -> stringResource(R.string.scheduled_at, sendTime(message.sendAt), message.text)
@@ -211,7 +227,8 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
             label,
             style = MaterialTheme.typography.bodySmall,
             color = content,
-            maxLines = 1,
+            // A long channel name would leave no room for the message.
+            maxLines = if (removedChannel == null) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )

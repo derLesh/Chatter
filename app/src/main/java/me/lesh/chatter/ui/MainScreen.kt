@@ -755,13 +755,16 @@ internal fun replyPictureUrl(vm: MainViewModel, replyTo: ChatItem?): String? {
     return pictures[login]
 }
 
-/** Planning messages for later, with the ones waiting where the input sends to. */
+/** Planning messages for later, with the ones waiting where the input sends to and those left behind by removed channels. */
 @Composable
 internal fun sendLater(vm: MainViewModel): SendLater {
     val scheduled by vm.scheduled.collectAsStateWithLifecycle()
+    val leftBehind by vm.scheduledLeftBehind.collectAsStateWithLifecycle()
     return SendLater(
         page = vm.shownPage,
         waiting = scheduled.filter { it.channel == vm.sendChannel },
+        // Without a channel to write in there is no input to take one back into.
+        leftBehind = if (vm.sendChannel == null) emptyList() else leftBehind,
         plannedTime = vm.plannedTime,
         onPlanTime = vm::planInput,
         onSendPlanned = vm::sendPlanned,

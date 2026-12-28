@@ -628,10 +628,15 @@ private fun ModeChip(label: Int, on: Boolean, onChange: (Boolean) -> Unit) {
     )
 }
 
-/** The messages planned in the channel the input sends to, to take one back or drop it. */
+/**
+ * The messages planned in the channel the input sends to, then those [leftBehind] by removed channels
+ * with their channel's name, to take one back or drop it.
+ */
 @Composable
 internal fun ScheduledPanel(
     messages: List<ScheduledMessage>,
+    leftBehind: List<ScheduledMessage>,
+    nameOf: (channel: String) -> String,
     canTakeBack: Boolean,
     onTakeBack: (ScheduledMessage) -> Unit,
     onDrop: (ScheduledMessage) -> Unit,
@@ -642,6 +647,9 @@ internal fun ScheduledPanel(
         Column(Modifier.heightIn(max = 216.dp).verticalScroll(rememberScrollState())) {
             messages.forEach { message ->
                 ScheduledBar(message, canTakeBack, onTakeBack = { onTakeBack(message) }, onDrop = { onDrop(message) })
+            }
+            leftBehind.forEach { message ->
+                ScheduledBar(message, canTakeBack, onTakeBack = { onTakeBack(message) }, onDrop = { onDrop(message) }, removedChannel = nameOf(message.channel))
             }
         }
     }
