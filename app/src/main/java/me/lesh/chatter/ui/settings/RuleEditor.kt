@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -260,7 +262,10 @@ internal val AuthorRole.label: Int
 private fun SwitchRow(title: Int, hint: Int, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange),
     ) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(title))
@@ -270,7 +275,7 @@ private fun SwitchRow(title: Int, hint: Int, checked: Boolean, onCheckedChange: 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        SettingsSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        SettingsSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

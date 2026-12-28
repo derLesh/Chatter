@@ -203,7 +203,7 @@ private fun UploaderRow(target: UploadTarget?, favicon: Int?, name: String, sele
     ListItem(
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = selected, onClick = onSelect)
+                RadioButton(selected = selected, onClick = null, modifier = Modifier.size(48.dp))
                 UploaderIcon(favicon, name, 28.dp)
             }
         },
@@ -214,7 +214,7 @@ private fun UploaderRow(target: UploadTarget?, favicon: Int?, name: String, sele
             }
         },
         colors = transparentItem(),
-        modifier = Modifier.tileClickable(onClick = onSelect),
+        modifier = Modifier.tileSelectable(selected, onSelect),
     )
 }
 

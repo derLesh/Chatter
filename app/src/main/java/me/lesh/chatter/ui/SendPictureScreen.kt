@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -645,10 +646,10 @@ private fun <T> PickSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { close { onPick(option) } }
+                        .selectable(selected = option == selected, role = Role.RadioButton, onClick = { close { onPick(option) } })
                         .padding(vertical = 4.dp),
                 ) {
-                    RadioButton(selected = option == selected, onClick = { close { onPick(option) } })
+                    RadioButton(selected = option == selected, onClick = null, modifier = Modifier.size(48.dp))
                     icon(option)
                     Spacer(Modifier.width(12.dp))
                     Text(label(option), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

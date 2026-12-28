@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -185,8 +187,9 @@ private fun RuleItem(rule: ChatRule, onEnabled: (Boolean) -> Unit, onDelete: () 
     val scheme = MaterialTheme.colorScheme
     // Compiles the pattern, too much to do again on every draw of the row.
     val usable = remember(rule.regex, rule.pattern) { !(rule.regex && RuleEngine.skips(rule.pattern)) }
+    val name = rule.role?.let { stringResource(it.label) } ?: rule.pattern
     ListItem(
-        headlineContent = { Text(rule.role?.let { stringResource(it.label) } ?: rule.pattern, fontFamily = if (rule.regex) FontFamily.Monospace else null) },
+        headlineContent = { Text(name, fontFamily = if (rule.regex) FontFamily.Monospace else null) },
         supportingContent = {
             Column {
                 Text(ruleSummary(rule))
@@ -206,7 +209,12 @@ private fun RuleItem(rule: ChatRule, onEnabled: (Boolean) -> Unit, onDelete: () 
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Off and greyed out while unusable; tapping the rule opens it to fix.
-                SettingsSwitch(checked = rule.enabled && usable, onCheckedChange = onEnabled, enabled = usable)
+                SettingsSwitch(
+                    checked = rule.enabled && usable,
+                    onCheckedChange = onEnabled,
+                    modifier = Modifier.semantics { contentDescription = name },
+                    enabled = usable,
+                )
                 IconButton(onClick = onDelete) {
                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.rule_delete))
                 }
