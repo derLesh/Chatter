@@ -1,1 +1,1 @@
-patch: Keep getting held messages and mod actions while a chat is very busy
+patch: Keep getting held messages, unban requests and mod actions in a busy chat and after a lost connection

@@ -67,6 +67,13 @@ class EventSubClient(
     private val active = HashMap<EventSubSubscription, String>()
     /** Twitch said no, e.g. the user is no longer a mod there; not asked again while wanted. */
     private val refused = HashSet<EventSubSubscription>()
+    /**
+     * Those of [refused] answered with a 400, which can also be about the session. Asked again once
+     * on the next one, in case Twitch words that differently one day.
+     */
+    private val refusedOnThisSession = HashSet<EventSubSubscription>()
+    /** When a session was last given up because Twitch said it had ended, by [clock]. */
+    private var sessionEndedAt: Long? = null
     private val seenMessages = LinkedHashSet<String>()
     private var networkUp = true
     /** Android's handle of the default network, null while there is none or it is not known. */
@@ -199,6 +206,8 @@ class EventSubClient(
         AppLog.i(TAG, "Connecting (attempt ${attempt + 1})")
         sessionId = null
         active.clear()
+        refused -= refusedOnThisSession
+        refusedOnThisSession.clear()
         lastActivity = clock()
         silenceLimitMs = WELCOME_TIMEOUT_MS
         val ws = http.newWebSocket(Request.Builder().url(url).build(), Listener())
@@ -315,8 +324,13 @@ class EventSubClient(
                                     attempt = 0
                                 }
                                 // A new login may be allowed it, and has asked for another round already.
-                                outcome == Refused && token != this@EventSubClient.token -> Unit
-                                outcome == Refused -> { refused += subscription; refusedNow++ }
+                                outcome is Refused && token != this@EventSubClient.token -> Unit
+                                outcome is Refused -> {
+                                    refused += subscription
+                                    if (outcome.maybeBySession) refusedOnThisSession += subscription
+                                    refusedNow++
+                                }
+                                outcome == SessionEnded && mayReplaceEndedSession() -> scheduleReconnect()
                                 else -> failed++
                             }
                         }
@@ -334,6 +348,19 @@ class EventSubClient(
         return wait
     }
 
+    /**
+     * Twitch may have ended the session minutes before a missing keepalive shows it here. A new one
+     * is opened for that answer only once in a while, so it cannot go on for ever if Twitch says it
+     * of a session that is fine; between that, the request is just made again.
+     */
+    private fun mayReplaceEndedSession(): Boolean {
+        val now = clock()
+        if (sessionEndedAt?.let { now - it < MAX_RETRY_MS } == true) return false
+        AppLog.i(TAG, "Twitch has ended the session")
+        sessionEndedAt = now
+        return true
+    }
+
     private data class SyncWork(
         val session: String,
         val api: EventSubApi,
@@ -344,7 +371,8 @@ class EventSubClient(
 
     private sealed interface Outcome
     private class Subscribed(val id: String) : Outcome
-    private data object Refused : Outcome
+    private class Refused(val maybeBySession: Boolean) : Outcome
+    private data object SessionEnded : Outcome
     private data object Failed : Outcome
 
     /** Empty if Twitch does not say; it then ends with the socket. */
@@ -379,9 +407,11 @@ class EventSubClient(
             e.code == 409 -> Subscribed(existingId(api, subscription, session))
             // The token was not accepted, which says nothing about the subscription: it may just have been renewed.
             e.code == 401 && !e.missesScope || e.code == 429 || e.code >= 500 -> Failed
+            // "websocket transport session does not exist or has already disconnected"
+            e.code == 400 && e.apiMessage?.contains("disconnected", ignoreCase = true) == true -> SessionEnded
             else -> {
                 AppLog.d(TAG, "${subscription.type} refused: HTTP ${e.code}")
-                Refused
+                Refused(maybeBySession = e.code == 400)
             }
         }
     } catch (e: Exception) {
