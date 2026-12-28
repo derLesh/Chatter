@@ -62,6 +62,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,6 +133,7 @@ internal fun WhisperChat(
     // A whisper deleted meanwhile drops out, and the selection ends with the last one.
     val selectedSet = remember(selectedIds) { selectedIds.toHashSet() }
     val selected = remember(messages, selectedSet) { if (selectedSet.isEmpty()) emptyList() else messages.filter { it.id in selectedSet } }
+    val selectedShown = remember(selected) { selected.mapTo(HashSet()) { it.id } }
     val clearSelection = { selectedIds = emptyList() }
     if (selected.isNotEmpty()) {
         NavigationBackHandler(
@@ -210,7 +213,7 @@ internal fun WhisperChat(
                 messages, unsent, drawn, style, imageLoader, jumpTo, onJumped,
                 onRetry = onRetry,
                 onDeleteUnsent = onDeleteUnsent,
-                selectedIds = selectedSet,
+                selectedIds = selectedShown,
                 onSelect = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
                 modifier = Modifier.padding(padding),
             )
@@ -384,7 +387,7 @@ private fun Bubbles(
                     )
                 }
                 unsentById[whisper.id]?.refusal?.let { refusal ->
-                    Refusal(refusal, onRetry = { onRetry(whisper.id) }, onDelete = { onDeleteUnsent(whisper.id) })
+                    Refusal(whisper.text, refusal, onRetry = { onRetry(whisper.id) }, onDelete = { onDeleteUnsent(whisper.id) })
                 }
             }
         }
@@ -514,15 +517,21 @@ private fun StateIcon(icon: Int, description: String, tint: Color) {
 
 /** Under a whisper Twitch refused: why, and what can be done with it. */
 @Composable
-private fun Refusal(reason: String, onRetry: () -> Unit, onDelete: () -> Unit) {
+private fun Refusal(whisper: String, reason: String, onRetry: () -> Unit, onDelete: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.End,
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp + BUBBLE_INSET, end = 16.dp, top = 4.dp),
     ) {
         Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Row {
-            TextButton(onClick = onDelete) { Text(stringResource(R.string.whisper_unsent_delete)) }
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.whisper_try_again)) }
+            val delete = stringResource(R.string.whisper_unsent_delete_one, whisper)
+            val retry = stringResource(R.string.whisper_try_again_one, whisper)
+            TextButton(onClick = onDelete, modifier = Modifier.semantics { contentDescription = delete }) {
+                Text(stringResource(R.string.whisper_unsent_delete))
+            }
+            TextButton(onClick = onRetry, modifier = Modifier.semantics { contentDescription = retry }) {
+                Text(stringResource(R.string.whisper_try_again))
+            }
         }
     }
 }

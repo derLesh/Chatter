@@ -4,9 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.storage.UnsavedChanges
-import me.lesh.chatter.testing.MemoryStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,10 +13,13 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,8 +48,14 @@ class WhisperInboxTest {
         perPerson: Int = WhisperInboxRepository.PER_PERSON,
         perAccount: Int = WhisperInboxRepository.PER_ACCOUNT,
     ) = WhisperInboxRepository(
-        WhisperFiles(disk.root.resolve("whispers"), UnsavedChanges()), legacy, active, accounts, scope,
-        io = EmptyCoroutineContext, perPerson = perPerson, perAccount = perAccount,
+        WhisperFiles(disk.root.resolve("whispers"), UnsavedChanges()),
+        legacy,
+        active,
+        accounts,
+        scope,
+        io = EmptyCoroutineContext,
+        perPerson = perPerson,
+        perAccount = perAccount,
     )
 
     /** Holds the old list back until [open], like a slow disk at the start. */
@@ -243,6 +249,25 @@ class WhisperInboxTest {
     }
 
     @Test
+    fun aRemovedAccountLeavesNothingInTheOldList() = runTest {
+        val old = listOf(whisper("1", owner = "a"), whisper("2", owner = null))
+        val legacy = MemoryStore(mutablePreferencesOf(legacyKey to AppJson.encodeToString(old)))
+        disk.root.resolve("whispers").writeText("a file where the folder should be")
+        val inbox = inbox(backgroundScope, legacy)
+        runCurrent()
+        inbox.forget(listOf("a"))
+        assertFalse(legacy.data.first()[legacyKey].orEmpty().contains("\"owner\":\"a\""))
+    }
+
+    @Test
+    fun aWhisperSentAgainKeepsItsPlaceBelowNewerOnes() = runTest {
+        val inbox = inbox(backgroundScope)
+        inbox.add(whisper("newer", owner = "b", at = 9))
+        inbox.addSent(SentWhisper(id = "again", owner = "b", login = "friend", userId = "7", displayName = null, text = "hi", timestamp = 5))
+        assertEquals(listOf("newer", "again"), inbox.whispers.value.map { it.id })
+    }
+
+    @Test
     fun aFileThatCannotBeReadIsNeitherShownNorWrittenOver() = runTest {
         val broken = fileOf("b", "7").apply { parentFile!!.mkdirs(); writeText("not json") }
         val inbox = inbox(backgroundScope)
@@ -266,5 +291,32 @@ class WhisperInboxTest {
         waitForWrites()
         assertFalse(disk.root.resolve("whispers/a").exists())
         assertEquals(listOf("2"), inbox.whispers.value.map { it.id })
+    }
+
+    /** The app ended after the files were written and before the old list was. */
+    @Test
+    fun anOldListMovedTwiceBringsItsWhispersOnce() = runTest {
+        val old = listOf(
+            whisper("sent-5-500", owner = "b", at = 5).copy(outgoing = true, text = "ok"),
+            whisper("sent-5-500", owner = "b", at = 4).copy(outgoing = true, text = "ok"),
+            whisper("1", owner = "b", at = 3),
+        )
+        fun legacy() = MemoryStore(mutablePreferencesOf(legacyKey to AppJson.encodeToString(old)))
+        inbox(backgroundScope, legacy())
+        runCurrent()
+        val again = inbox(backgroundScope, legacy())
+        runCurrent()
+        assertEquals(listOf("sent-5-500", "sent-5-500-2", "1"), again.whispers.value.map { it.id })
+    }
+
+    @Test
+    fun aSentWhisperForAnAccountNoLongerOnThePhoneIsDropped() = runTest {
+        val inbox = inbox(backgroundScope)
+        fun sentBy(owner: String) = SentWhisper("sent-$owner", owner, login = "mila", userId = "9", displayName = "Mila", text = "hi", timestamp = 5)
+        inbox.addSent(sentBy("a"))
+        inbox.addSent(sentBy("gone"))
+        waitForWrites()
+        assertTrue(disk.root.resolve("whispers/a").exists())
+        assertFalse(disk.root.resolve("whispers/gone").exists())
     }
 }

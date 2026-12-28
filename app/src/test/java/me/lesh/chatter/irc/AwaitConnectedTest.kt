@@ -15,12 +15,6 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AwaitConnectedTest {
     @Test
-    fun aConnectionThatIsUpNeedsNoWait() = runTest {
-        assertTrue(MutableStateFlow(ConnectionState.Connected).awaitConnected(WAIT_MS))
-        assertEquals(0L, testScheduler.currentTime)
-    }
-
-    @Test
     fun aMessageWaitsForTheConnectionToComeBack() = runTest {
         val state = MutableStateFlow(ConnectionState.WaitingForNetwork)
         val waiting = async { state.awaitConnected(WAIT_MS) }

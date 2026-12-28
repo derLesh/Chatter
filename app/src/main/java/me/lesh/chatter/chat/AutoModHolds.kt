@@ -36,6 +36,7 @@ class AutoModHolds(
     private val rooms: Rooms,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** [heldAt] is by the phone's clock where that is behind Twitch's, or [expireLost] would come too early for it. */
     private class Undecided(val channel: String, val heldAt: Long)
 
     /** Held messages no one decided yet, by Twitch's id, oldest first. */
@@ -60,7 +61,7 @@ class AutoModHolds(
             emotesTag = emotesTag(event.fragments),
             timestamp = event.heldAt,
         )
-        undecided[event.messageId] = Undecided(channel, event.heldAt)
+        undecided[event.messageId] = Undecided(channel, minOf(event.heldAt, now()))
         buffers.add(item.copy(autoMod = AutoModHold(event.messageId, event.reason, owner)))
     }
 
@@ -123,13 +124,10 @@ class AutoModHolds(
         }
     }
 
-    /** A mod no more: the held messages there are not the user's to decide, and their lines go. */
+    /** A mod no more: the held messages there are not the user's to decide or read, and their lines go. */
     fun keepOnly(channels: Set<String>) {
-        val gone = undecided.entries.filter { it.value.channel !in channels }
-        gone.forEach { (messageId, hold) ->
-            undecided.remove(messageId)
-            buffers.remove(hold.channel, lineId(messageId))
-        }
+        undecided.values.removeAll { it.channel !in channels }
+        buffers.changeAll { if (it.autoMod != null && it.channel !in channels) null else it }
     }
 
     fun forget(channel: String) {

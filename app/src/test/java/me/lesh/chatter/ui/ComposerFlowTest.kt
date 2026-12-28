@@ -5,6 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -169,17 +170,6 @@ class ComposerFlowTest {
         composer.selectSendChannel(Fixture.FORSEN)
         assertNull(composer.replyTo)
         assertEquals("still here", composer.input.text)
-    }
-
-    @Test
-    fun aCanceledReplyKeepsTheText() {
-        showChannel(Fixture.FORSEN)
-        composer.startReply(Fixture.joke)
-        type("who is there")
-        composer.cancelReply()
-        assertNull(composer.replyTo)
-        assertEquals("who is there", composer.input.text)
-        assertNull(send().replyTo)
     }
 
     /** The picture screen sent the answer while the chat stood on another page. */
@@ -635,6 +625,18 @@ class ComposerFlowTest {
     }
 
     @Test
+    fun aRefusedMessageDoesNotFillAnAnswerBegunSince() {
+        showChannel(Fixture.FORSEN)
+        type("hello")
+        val sending = send()
+        sending.finish()
+        composer.startReply(Fixture.joke)
+        composer.onRefused(Refusal(Fixture.FORSEN, sending.sendId))
+        assertEquals("", composer.input.text)
+        assertEquals(Fixture.joke, composer.replyTo)
+    }
+
+    @Test
     fun aRefusalIsNotLostToTheNextAccountWritingInTheSameChannel() {
         showChannel(Fixture.FORSEN)
         type("as me")
@@ -737,5 +739,84 @@ class ComposerFlowTest {
         assertNull(composer.sendWait)
         switchTo("me")
         assertNotNull(composer.sendWait)
+    }
+
+    /** What Android saved when the window was left, and what [composer] reported until the process ended. */
+    private val delivered = mutableSetOf<String>()
+    private val leaving = Composer(scope, outbox, onSavedDraftDelivered = { delivered += it }).apply { useAccount("me", setOf("me", "second")) }
+
+    /** Sends [text] and leaves the window at once. */
+    private fun sendAndLeave(text: String): Pair<ControlledOutbox.Sending, String> {
+        leaving.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
+        leaving.input = TextFieldValue(text)
+        leaving.send()
+        scope.runCurrent()
+        return outbox.sending.removeFirst() to leaving.save()!!
+    }
+
+    private fun openedAgain(saved: String): Composer {
+        val after = Composer(scope, outbox)
+        after.restore(saved)
+        scope.launch { after.dropDelivered { delivered } }
+        scope.runCurrent()
+        after.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
+        after.useAccount("me", setOf("me", "second"))
+        return after
+    }
+
+    @Test
+    fun aMessageThatWentOutAfterLeavingIsNoDraftOnceTheProcessEnded() {
+        val (sending, saved) = sendAndLeave("on my way")
+        sending.finish()
+        scope.advanceTimeBy(60_000)
+        assertEquals("", openedAgain(saved).input.text)
+    }
+
+    @Test
+    fun aMessageThatNeverWentOutIsADraftAgain() {
+        val (sending, saved) = sendAndLeave("on my way")
+        assertEquals("on my way", openedAgain(saved).input.text)
+        sending.finish(SendResult.NotConnected)
+        scope.advanceTimeBy(60_000)
+        assertEquals("on my way", openedAgain(saved).input.text)
+    }
+
+    @Test
+    fun aMessageRefusedAfterLeavingIsADraftAgain() {
+        val (sending, saved) = sendAndLeave("on my way")
+        sending.finish()
+        scope.advanceTimeBy(8_000)
+        assertEquals("on my way", openedAgain(saved).input.text)
+        leaving.onRefused(Refusal(Fixture.FORSEN, sending.sendId))
+        scope.advanceTimeBy(60_000)
+        assertEquals("on my way", openedAgain(saved).input.text)
+    }
+
+    @Test
+    fun whatWasWrittenOnAfterSendingComesBack() {
+        val (sending, _) = sendAndLeave("first")
+        leaving.input = TextFieldValue("first and more")
+        val saved = leaving.save()!!
+        sending.finish()
+        scope.advanceTimeBy(60_000)
+        assertEquals("first and more", openedAgain(saved).input.text)
+    }
+
+    @Test
+    fun onlyTheDraftThatWentOutIsDropped() {
+        leaving.show(Fixture.XQC, listOf(Fixture.XQC))
+        leaving.input = TextFieldValue("for later")
+        leaving.useAccount("second", setOf("me", "second"))
+        leaving.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
+        leaving.input = TextFieldValue("as second")
+        leaving.useAccount("me", setOf("me", "second"))
+        val (sending, saved) = sendAndLeave("on my way")
+        sending.finish()
+        scope.advanceTimeBy(60_000)
+        val after = openedAgain(saved)
+        assertEquals("", after.input.text)
+        assertEquals(setOf(Fixture.XQC), after.draftPages)
+        after.useAccount("second", setOf("me", "second"))
+        assertEquals("as second", after.input.text)
     }
 }

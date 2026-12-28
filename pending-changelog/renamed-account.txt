@@ -1,0 +1,1 @@
+patch: Follow an account's new name after it was renamed on Twitch

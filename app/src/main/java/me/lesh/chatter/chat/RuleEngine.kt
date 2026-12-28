@@ -67,11 +67,11 @@ class RuleEngine(rules: List<ChatRule> = emptyList()) {
 
     /** What the rules look at, shared by all of them so each text is split into words once. */
     private class ItemTexts(val item: ChatItem) {
-        val message = TextWords(item.text.take(MAX_TEXT))
-        val login = TextWords(item.login.orEmpty().take(MAX_TEXT))
+        val message = TextWords(SendLimits.cut(item.text))
+        val login = TextWords(item.login.orEmpty())
 
         // Most display names are the login in other case, which needs no second look.
-        val displayName = item.displayName?.takeUnless { it.equals(item.login, ignoreCase = true) }?.let { TextWords(it.take(MAX_TEXT)) }
+        val displayName = item.displayName?.takeUnless { it.equals(item.login, ignoreCase = true) }?.let { TextWords(it) }
     }
 
     private fun interface ItemMatcher {
@@ -84,9 +84,6 @@ class RuleEngine(rules: List<ChatRule> = emptyList()) {
     }
 
     companion object {
-        /** Twitch's message length limit. */
-        private const val MAX_TEXT = 500
-
         /**
          * Whether a regex rule with [pattern] is skipped because RE2 cannot run it (broken, or
          * needs a lookaround or backreference). The rules page shows it.

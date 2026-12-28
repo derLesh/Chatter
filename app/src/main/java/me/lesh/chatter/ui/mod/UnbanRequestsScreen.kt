@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,14 +45,18 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.UnbanRequest
+import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
@@ -89,7 +94,14 @@ fun UnbanRequestsScreen(channel: String, onBack: () -> Unit) {
 }
 
 /** What the user is about to do with a request, asked in a sheet. */
-private class PendingAnswer(val request: UnbanRequest, val approve: Boolean)
+@Serializable
+private data class PendingAnswer(val request: UnbanRequest, val approve: Boolean)
+
+/** Keeps the sheet and the answer typed in it open through a turn of the phone. */
+private val PendingAnswerSaver = Saver<PendingAnswer?, String>(
+    save = { pending -> pending?.let { AppJson.encodeToString(it) } },
+    restore = { AppJson.decodeFromString<PendingAnswer>(it) },
+)
 
 /**
  * [requests] waiting in [channelName], oldest first, each with what the chatter wrote and, for the
@@ -107,7 +119,7 @@ internal fun UnbanRequestsPage(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     now: Long = System.currentTimeMillis(),
 ) {
-    var asking by remember { mutableStateOf<PendingAnswer?>(null) }
+    var asking by rememberSaveable(stateSaver = PendingAnswerSaver) { mutableStateOf(null) }
     asking?.let { pending ->
         AnswerSheet(pending, onConfirm = { answer -> onAnswer(pending.request, pending.approve, answer) }, onDismiss = { asking = null })
     }
@@ -188,8 +200,14 @@ private fun RequestCard(request: UnbanRequest, now: Long, onUnban: () -> Unit, o
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
-            TextButton(onClick = onDeny) { Text(stringResource(R.string.unban_requests_deny)) }
-            FilledTonalButton(onClick = onUnban) { Text(stringResource(R.string.unban_requests_unban)) }
+            val deny = stringResource(R.string.unban_requests_deny_one, request.name)
+            val unban = stringResource(R.string.unban_requests_unban_one, request.name)
+            TextButton(onClick = onDeny, modifier = Modifier.semantics { contentDescription = deny }) {
+                Text(stringResource(R.string.unban_requests_deny))
+            }
+            FilledTonalButton(onClick = onUnban, modifier = Modifier.semantics { contentDescription = unban }) {
+                Text(stringResource(R.string.unban_requests_unban))
+            }
         }
     }
 }

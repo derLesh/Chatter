@@ -178,6 +178,16 @@ class SettingsSearchPageTest {
     }
 
     @Test
+    fun sevenTvEmoteSettingsPointToTheSwitchThatHidesThem() {
+        val unlisted = SEARCH_INDEX.single { it.title == R.string.settings_unlisted_7tv }
+        fun target(settings: Settings) = unlisted.openAt(settings, dark = false)
+
+        assertEquals(SearchTarget(R.string.settings_emotes_enabled, null), target(Settings(emotesEnabled = false)))
+        assertEquals(SearchTarget(R.string.settings_provider_emotes, SettingsSubPage.ProviderSevenTv), target(Settings(emoteProviders = emptySet())))
+        assertEquals(SearchTarget(unlisted.title, SettingsSubPage.ProviderSevenTv), target(Settings()))
+    }
+
+    @Test
     fun providersComeBeforeLinkPreviewsForTheSameName() {
         fun title(id: Int) = when (id) {
             R.string.settings_provider_seventv, R.string.post_site_seventv -> "7TV"

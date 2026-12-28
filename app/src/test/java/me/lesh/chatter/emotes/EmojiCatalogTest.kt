@@ -54,10 +54,11 @@ class EmojiCatalogTest {
     @Test
     fun theShippedListReadsInFull() {
         val file = File("src/main/assets/emoji.tsv")
-        val lines = file.readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+        val lines = file.readLines().filter { it.isNotBlank() && !it.startsWith("# ") }
         val emoji = EmojiCatalog.parse(file.readText())
         assertEquals(lines.size, emoji.size)
         assertTrue(EmojiGroup.entries.all { group -> emoji.any { it.group == group } })
         assertEquals("😄", EmojiCatalog.search("smile", emoji).first().first.value)
+        assertEquals("#\uFE0F\u20E3", EmojiCatalog.search("hash", emoji).first().first.value)
     }
 }

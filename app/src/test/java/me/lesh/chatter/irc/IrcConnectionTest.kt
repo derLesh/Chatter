@@ -239,7 +239,9 @@ class IrcConnectionTest {
         assertEquals(ConnectionState.WaitingForNetwork, irc.state.value)
         assertFalse(irc.sendMessage("justinfan12345", "forsen", "hi", null))
         pass(60 * 60_000)
+        irc.connectAnonymously()
         assertEquals("nothing is tried without a network", 1, sockets.opened.size)
+        assertEquals(ConnectionState.WaitingForNetwork, irc.state.value)
         irc.setNetwork(MOBILE, validated = true)
         assertEquals(2, sockets.opened.size)
     }

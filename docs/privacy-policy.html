@@ -44,7 +44,7 @@
 <p class="lang"><a href="#deutsch">Auf Deutsch lesen →</a></p>
 
 <h1>Chatter — Privacy Policy</h1>
-<p class="sub">Last updated: 26 December 2026</p>
+<p class="sub">Last updated: 28 December 2026</p>
 
 <p>Chatter is an independent Twitch chat client for Android with public source code. There is no
 account with Chatter, and no analytics, crash reporting or advertising in the app. The one exception
@@ -106,7 +106,7 @@ developer:</p>
   <li><strong>The last 50 pictures you uploaded</strong>, or as many as you set under Recent uploads, from 10 to
       1,000: each one's link, a small preview, the
       site, the time, and, where the site gives one, the link that deletes it again, so you can
-      copy or delete them under Settings → Links &amp; images. A picture you are about to send waits
+      copy or delete them under Settings → Images &amp; GIFs. A picture you are about to send waits
       in the app's cache until it is sent or you close the screen. If you edit it there, the original
       waits beside it, so you can take the changes back, and only the edited one is uploaded. None of
       it goes into a backup or to a new phone, and the log never holds a link to delete with. The same goes for the upload
@@ -252,9 +252,9 @@ Twitch access token except Twitch itself.</p>
   </tr>
   <tr>
     <td>Picture upload: kappalol.com, catbox.moe, Imgur, nuuls.com, or sites you set up</td>
-    <td><code>kappalol.com</code>, <code>catbox.moe</code>, <code>api.imgur.com</code>, <code>i.nuuls.com</code>, or the addresses under Settings &rarr; Links &amp; images &rarr; Image uploader</td>
+    <td><code>kappalol.com</code>, <code>catbox.moe</code>, <code>api.imgur.com</code>, <code>i.nuuls.com</code>, or the addresses under Settings &rarr; Images &amp; GIFs &rarr; Image uploader</td>
     <td>The picture you send, and nothing else, only when you tap Send on it; the site you picked
-        for it gets it. Unless you turn off &ldquo;Remove picture info&rdquo;, Chatter first takes out
+        for it gets it. Unless you turn off &ldquo;Remove image metadata&rdquo;, Chatter first takes out
         what tells where, when and with what it was taken (EXIF with the location, XMP, IPTC,
         comments); only the rotation stays. A picture you edit before sending, or that Chatter shrinks because you turned on &ldquo;Shrink large images&rdquo;, holds none of it. The site gets it with the key you gave that site, if any (catbox.moe's userhash, Imgur's
         Client-ID, or a header for a site of your own). Anyone with the link can see the picture. Deleting it under Recent uploads asks
@@ -287,12 +287,12 @@ services can stay in the app's cache too, at most 10 MB, so that they need not b
 Clearing the cache under Settings &rarr; Storage &amp; data deletes all of this.</p>
 
 <p><strong>Images linked in chat.</strong> With &ldquo;Show linked images&rdquo; on (Settings &rarr;
-Links &amp; images), a link to an image is fetched and shown in place of the link &mdash;
+Images &amp; GIFs), a link to an image is fetched and shown in place of the link &mdash;
 but only when it points at a plain image file on one of the sites on your own list there, which
 starts out as a handful of well-known image hosts and is yours to add to or empty. A link to
 anywhere else, or to any other kind of file, is never fetched and stays text you can tap. While
 Android's battery saver is on, or while Chatter saves data on a metered network (Data Saver, or
-Settings &rarr; Storage &amp; data &rarr; When using mobile data), nothing is fetched at all. A site on the list receives your device's IP address the same
+Settings &rarr; Storage &amp; data &rarr; Images, emotes &amp; previews), nothing is fetched at all. A site on the list receives your device's IP address the same
 way any site does when you open a link; nothing else is sent, and the picture is cached on your
 device.</p>
 
@@ -305,7 +305,7 @@ YouTube and Twitch do so only while &ldquo;Use installed apps&rdquo; is on. With
 the first switch off, links open in your browser as before.</p>
 
 <p><strong>GIFs in chat.</strong> Twitch lets Tier 2 and 3 subs post GIFs from Giphy. With
-&ldquo;Show GIFs&rdquo; on (Settings &rarr; Links &amp; images), such a GIF is loaded from
+&ldquo;Show GIFs&rdquo; on (Settings &rarr; Images &amp; GIFs), such a GIF is loaded from
 Giphy's servers (<code>giphy.com</code> and its subdomains, such as <code>media4.giphy.com</code>)
 once its message is on your screen, never for a chat running in the background. Only an address on
 Giphy that Twitch sent with the message is loaded. Giphy receives your device's IP address and the
@@ -375,8 +375,8 @@ adding use the 7TV login above, and send its token with each change.</p>
 Twitch, with your login, for what Twitch shows publicly about the channel, so the page opens
 complete: its description, since when it exists, its follower count, title, category with its cover, tags and language. The pictures and links on the page are
 taken from the messages Chatter already holds for the chat; nothing new is fetched for them, apart
-from the previews the chat would show too: pictures and GIFs as set under Settings &rarr; Links &amp;
-images, videos from the sites turned on under Settings &rarr; Link previews, and none while Battery
+from the previews the chat would show too: pictures and GIFs as set under Settings &rarr; Images &amp;
+GIFs, videos from the sites turned on under Settings &rarr; Link previews, and none while Battery
 Saver or data saving is on. Those previews go into the same image cache as the chat's. Apart from the
 cache, nothing of the page is kept on the phone.</p>
 
@@ -389,7 +389,7 @@ and language: Chatter reads them from Twitch, sends what you type into the categ
 to find matching categories, and sends the new values to Twitch when you save. Apart from the cache,
 nothing of it is kept on the phone.</p>
 
-<p><strong>Summaries on your phone (beta).</strong> With &ldquo;Sum up what you missed&rdquo; on
+<p><strong>Summaries on your phone (beta).</strong> With &ldquo;Summarize what you missed&rdquo; on
 (Settings &rarr; Labs), which it is not until you turn it on, Chatter can ask Gemini Nano
 what happened in a chat while you were away. Gemini Nano is a language model that Android's AICore
 runs on the phone itself: the chat messages you have it sum up are processed on the device and are
@@ -453,7 +453,7 @@ Twitch Interactive, Inc.</p>
 <hr>
 
 <h1 id="deutsch">Chatter — Datenschutzerklärung</h1>
-<p class="sub">Zuletzt aktualisiert: 26. Dezember 2026</p>
+<p class="sub">Zuletzt aktualisiert: 28. Dezember 2026</p>
 
 <p>Chatter ist ein unabhängiger Twitch-Chat-Client für Android mit öffentlichem Quellcode. Es gibt
 kein Konto bei Chatter und in der App weder Analyse- noch Absturzberichte oder Werbung. Die einzige
@@ -518,7 +518,7 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
   <li><strong>Die letzten 50 Bilder, die du hochgeladen hast</strong>, oder so viele, wie du unter Letzte Uploads
       einstellst, von 10 bis 1.000: jeweils der Link, eine kleine
       Vorschau, die Seite, die Zeit und, wo die Seite einen liefert, der Link, der es wieder löscht,
-      damit du sie unter Einstellungen → Links &amp; Bilder kopieren oder löschen kannst. Ein Bild,
+      damit du sie unter Einstellungen → Bilder &amp; GIFs kopieren oder löschen kannst. Ein Bild,
       das du gleich senden willst, wartet im Cache der App, bis es gesendet ist oder du den
       Bildschirm schließt. Bearbeitest du es dort, wartet das Original daneben, damit du die
       Änderungen zurücknehmen kannst, und nur das bearbeitete wird hochgeladen. Nichts davon kommt in ein Backup oder auf ein neues Handy, und ein Link
@@ -575,7 +575,9 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
         hinzugefügt hast, fragt sie auch, welche der Kanäle live sind, denen du folgst. Für angesehene und moderierte
         Kanäle sagt sie Twitch, welche Ereignisse es melden soll, etwa von AutoMod zurückgehaltene
         Nachrichten. In moderierten Kanälen fragt sie außerdem nach offenen Entbannungsanfragen und
-        sendet deine Antwort, wenn du jemanden entbannst oder ablehnst.</td>
+        sendet deine Antwort, wenn du jemanden entbannst oder ablehnst. Öffnest du das Fenster zum
+        Hinzufügen eines Kanals, fragt sie Twitch, welche Kanäle du moderierst, um sie dir beim Tippen
+        vorzuschlagen.</td>
   </tr>
   <tr>
     <td>7TV</td>
@@ -589,7 +591,7 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
         Solange &bdquo;Emotes von 7TV anzeigen&ldquo; an ist, was es erst ist, wenn du es einschaltest:
         die ID eines im Chat verlinkten 7TV-Emotes und die Twitch-ID des Kanals, in dem es verlinkt
         wurde, um es als Karte zu zeigen. Solange du bei Twitch angemeldet bist und die Karte eines
-        7TV-Emotes im Chat öffnest: die Twitch-ID des Kanals, und bei &bdquo;Zu Set hinzufügen&ldquo;
+        7TV-Emotes im Chat öffnest: die Twitch-ID des Kanals, und bei &bdquo;Zum Set hinzufügen&ldquo;
         auch den Namen des Emotes. Beim Öffnen des Menüs eines Kanals und seiner Kanaleinstellungen:
         die Twitch-ID des Kanals. Wenn du dich bei 7TV anmeldest, um Emotes zu ändern: dein
         7TV-Sitzungs-Token mit jedem Emote, das du hinzufügst, umbenennst oder entfernst, und mit
@@ -673,7 +675,7 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
   </tr>
   <tr>
     <td>Bild-Upload: kappalol.com, catbox.moe, Imgur, nuuls.com oder eigene Seiten</td>
-    <td><code>kappalol.com</code>, <code>catbox.moe</code>, <code>api.imgur.com</code>, <code>i.nuuls.com</code> oder die Adressen unter Einstellungen &rarr; Links &amp; Bilder &rarr; Bild-Uploader</td>
+    <td><code>kappalol.com</code>, <code>catbox.moe</code>, <code>api.imgur.com</code>, <code>i.nuuls.com</code> oder die Adressen unter Einstellungen &rarr; Bilder &amp; GIFs &rarr; Bild-Uploader</td>
     <td>Das Bild, das du sendest, und sonst nichts, erst wenn du darauf auf Senden tippst; es geht
         an die Seite, die du dafür gewählt hast. Solange „Bildinfos entfernen“ an ist, nimmt Chatter
         vorher heraus, was sagt, wo, wann und womit es aufgenommen wurde (EXIF mit dem Ort, XMP,
@@ -710,12 +712,12 @@ einmal geladen werden müssen. &bdquo;Cache leeren&ldquo; unter Einstellungen &r
 löscht all das.</p>
 
 <p><strong>Im Chat verlinkte Bilder.</strong> Ist „Verlinkte Bilder anzeigen“ eingeschaltet
-(Einstellungen &rarr; Links &amp; Bilder), wird ein Link auf ein Bild geladen und anstelle
+(Einstellungen &rarr; Bilder &amp; GIFs), wird ein Link auf ein Bild geladen und anstelle
 des Links angezeigt &mdash; aber nur, wenn er auf eine einfache Bilddatei auf einer der Seiten der
 dortigen Liste zeigt. Diese Liste beginnt mit einigen bekannten Bild-Anbietern und gehört dir: Du
 kannst sie ergänzen oder leeren. Ein Link auf irgendetwas anderes – andere Seite, andere Art von
 Datei – wird nie geladen und bleibt antippbarer Text. Im Akkusparmodus von Android, und während Chatter in einem
-getakteten Netz Daten spart (Datensparmodus, oder Einstellungen &rarr; Speicher &amp; Daten &rarr; Bei mobiler Datenverbindung),
+getakteten Netz Daten spart (Datensparmodus, oder Einstellungen &rarr; Speicher &amp; Daten &rarr; Bilder, Emotes &amp; Vorschauen),
 wird gar nichts geladen. Eine Seite
 auf der Liste erhält die IP-Adresse des Geräts genauso, wie es beim Öffnen eines Links der Fall
 wäre; mehr wird nicht gesendet, und das Bild wird auf dem Gerät zwischengespeichert.</p>
@@ -730,7 +732,7 @@ Twitch nur, solange &bdquo;Installierte Apps verwenden&ldquo; eingeschaltet ist.
 erste Schalter aus, öffnen sich Links wie bisher im Browser.</p>
 
 <p><strong>GIFs im Chat.</strong> Twitch lässt Subs der Stufen 2 und 3 GIFs von Giphy posten. Ist
-„GIFs anzeigen“ eingeschaltet (Einstellungen &rarr; Links &amp; Bilder), wird so ein GIF
+„GIFs anzeigen“ eingeschaltet (Einstellungen &rarr; Bilder &amp; GIFs), wird so ein GIF
 von den Servern von Giphy geladen (<code>giphy.com</code> und seine Subdomains, etwa
 <code>media4.giphy.com</code>), sobald seine Nachricht auf dem Bildschirm ist, nie für einen Chat
 im Hintergrund. Geladen wird nur eine Adresse bei Giphy, die Twitch mit der Nachricht geschickt hat.
@@ -795,7 +797,7 @@ und versucht, die Sitzung bei 7TV zu beenden. Schlägt das fehl, kann die Sitzun
 
 <p><strong>Die Karte eines 7TV-Emotes.</strong> Solange du bei Twitch angemeldet bist, fragt Chatter
 beim Antippen eines 7TV-Emotes im Chat 7TV genauso ohne Anmeldung, ob du die Emotes des Kanals
-bearbeiten darfst, damit die Karte Umbenennen, Entfernen oder Hinzufügen anbieten kann. &bdquo;Zu Set
+bearbeiten darfst, damit die Karte Umbenennen, Entfernen oder Hinzufügen anbieten kann. &bdquo;Zum Set
 hinzufügen&ldquo; fragt 7TV, ebenfalls ohne Anmeldung, nach den Emote-Sets des Kanals und welche davon
 ein Emote dieses Namens haben. Umbenennen, Entfernen und Hinzufügen nutzen den 7TV-Login von oben und
 senden sein Token mit jeder Änderung.</p>
@@ -805,7 +807,7 @@ an und fragt Twitch schon dann mit deiner Anmeldung nach dem, was Twitch öffent
 zeigt, damit die Seite gleich vollständig ist: seine Beschreibung, seit wann es ihn gibt, wie viele ihm
 folgen, Titel, Kategorie mit Bild, Tags und Sprache. Die Bilder und Links auf der Seite stammen aus den
 Nachrichten, die Chatter für den Chat ohnehin hat. Neu geladen werden dafür nur die Vorschauen, die auch
-der Chat zeigen würde: Bilder und GIFs, wie unter Einstellungen &rarr; Links &amp; Bilder eingestellt,
+der Chat zeigen würde: Bilder und GIFs, wie unter Einstellungen &rarr; Bilder &amp; GIFs eingestellt,
 Videos von den Seiten, die unter Einstellungen &rarr; Linkvorschauen an sind, und nichts davon im
 Akkusparmodus oder während Chatter Daten spart. Diese Vorschauen kommen in denselben Bilder-Cache wie die
 des Chats. Außer im Cache bleibt nichts von der Seite auf dem Handy.</p>

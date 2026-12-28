@@ -1,0 +1,1 @@
+patch: Apply rules limited to a channel that was entered with a # in front

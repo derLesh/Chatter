@@ -48,8 +48,10 @@ internal class PersonActions(
     fun blockByLogin(login: String) {
         val api = asActiveAccount()
         scope.launchOnMain {
-            val user = profileOf(login.trim().removePrefix("@").lowercase())
-            if (user == null) tell(UiMessage(R.string.error_user_unknown)) else block(user, blocked = true, api)
+            find(login.trim().removePrefix("@").lowercase()).fold(
+                { user -> if (user == null) tell(UiMessage(R.string.error_user_unknown)) else block(user, blocked = true, api) },
+                { tell(UiMessage(R.string.error_block_failed)) },
+            )
         }
     }
 

@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.util.zip.CRC32
 
 /**
  * What leaves a picture before it is uploaded: each made-up file below carries "SECRET" where a
@@ -129,6 +130,38 @@ class PictureCleanerTest {
         val clean = PictureCleaner.clean(webp, "image/webp")!!
         // Only the alpha flag is left in the header; the image and its padding byte stay.
         assertArrayEquals(riff(bytes(webpChunk("VP8X", bytes(0x10, 0, 0, 0, 1, 0, 0, 1, 0, 0)), image)), clean)
+    }
+
+    /** [exif] with its rotation alone, without JPEG's marker. */
+    private val rotationAlone = bytes("MM", 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0)
+
+    @Test
+    fun aWebpKeepsItsRotation() {
+        val image = webpChunk("VP8L", bytes("DATA"))
+        val expected = riff(bytes(webpChunk("VP8X", bytes(0x08, 0, 0, 0, 1, 0, 0, 1, 0, 0)), image, webpChunk("EXIF", rotationAlone)))
+        for (written in listOf(exif, exif.copyOfRange(6, exif.size))) {
+            val webp = riff(bytes(webpChunk("VP8X", bytes(0x08 or 0x04, 0, 0, 0, 1, 0, 0, 1, 0, 0)), image, webpChunk("EXIF", written)))
+            assertArrayEquals(expected, PictureCleaner.clean(webp, "image/webp"))
+        }
+    }
+
+    @Test
+    fun aPngKeepsItsRotation() {
+        val header = pngChunk("IHDR", ByteArray(13))
+        val image = pngChunk("IDAT", bytes("IMAGEDATA"))
+        val end = pngChunk("IEND", ByteArray(0))
+        val clean = PictureCleaner.clean(bytes(pngSignature, header, pngChunk("eXIf", exif.copyOfRange(6, exif.size)), image, end), "image/png")!!
+        val checked = bytes("eXIf", rotationAlone)
+        val crc = CRC32().apply { update(checked) }.value.toInt()
+        val rotation = bytes(0, 0, 0, rotationAlone.size, checked, crc ushr 24, crc ushr 16, crc ushr 8, crc)
+        assertArrayEquals(bytes(pngSignature, header, rotation, image, end), clean)
+    }
+
+    /** Its offset is past what an Int holds. */
+    @Test
+    fun anOffsetThatLeadsNowhereIsNoRotation() {
+        val broken = jpegSegment(0xE1, bytes("Exif", 0, 0, "MM", 0, 42, 0x7F, 0xFF, 0xFF, 0xFF, "SECRET"))
+        assertArrayEquals(bytes(0xFF, 0xD8, quantization, scan), PictureCleaner.clean(bytes(0xFF, 0xD8, broken, quantization, scan), "image/jpeg"))
     }
 
     @Test

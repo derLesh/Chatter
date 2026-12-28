@@ -1,7 +1,5 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -11,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,9 +55,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,7 +69,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -142,13 +140,14 @@ fun EmoteCardSheet(
     var step by remember { mutableStateOf(CardStep.Card) }
 
     // Starts empty for each emote, so a layer just picked never offers what the one before allowed.
-    var access by remember(channel, emote.id) { mutableStateOf<EmoteAccess?>(null) }
+    // By name too: a set can hold one emote under two.
+    var access by remember(channel, emote.id, emote.name) { mutableStateOf<EmoteAccess?>(null) }
     if (editing != null && emote.provider == EmoteProvider.SevenTv) {
         // Null until the first revision, which comes at once; asking before it would start twice.
         val revision by editing.revision.collectAsState(null)
         // Live updates come often; only the first ask after opening goes to 7TV, the rest use its cache.
-        var asked by remember(channel, emote.id) { mutableStateOf(false) }
-        LaunchedEffect(channel, emote.id, revision) {
+        var asked by remember(channel, emote.id, emote.name) { mutableStateOf(false) }
+        LaunchedEffect(channel, emote.id, emote.name, revision) {
             if (revision == null) return@LaunchedEffect
             access = editing.access(channel, emote.id, emote.name, fresh = !asked)
             asked = true
@@ -246,7 +245,7 @@ private fun CardContent(
     onDismiss: () -> Unit,
     editorButtons: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     // Scrolls in landscape, where the editor buttons at the end would otherwise be cut off.
@@ -267,7 +266,7 @@ private fun CardContent(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 emotes.forEachIndexed { i, e ->
                     AsyncImage(
                         model = emoteRequest(e),
@@ -292,13 +291,7 @@ private fun CardContent(
             ButtonAction(R.string.emote_insert) { onInsert(emote); onDismiss() },
             ButtonAction(R.string.emote_copy_name) { clipboard.setText(AnnotatedString(emote.name)) },
             emote.pageUrl?.let { url ->
-                ButtonAction(R.string.emote_open_page) {
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                    } catch (e: ActivityNotFoundException) {
-                        // No browser installed.
-                    }
-                }
+                ButtonAction(R.string.emote_open_page) { uriHandler.openUri(url) }
             },
         )
         ConnectedButtons(actions, tonal = true)

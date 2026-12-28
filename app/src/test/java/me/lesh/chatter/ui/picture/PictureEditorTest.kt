@@ -177,6 +177,24 @@ class PictureEditorTest {
         assertNull(cropHandleAt(Offset(400f, 200f), frame, reach = 30f))
     }
 
+    @Test fun aNarrowCropFrameMovesByItsMiddle() {
+        val frame = Rect(100f, 100f, 148f, 250f)
+        assertEquals(CropHandle.Inside, cropHandleAt(Offset(124f, 175f), frame, reach = 32f))
+        assertEquals(CropHandle.Left, cropHandleAt(Offset(108f, 175f), frame, reach = 32f))
+        assertEquals(CropHandle.Left, cropHandleAt(Offset(70f, 175f), frame, reach = 32f))
+    }
+
+    @Test fun aSmallTextKeepsItsSizeWhenMoved() {
+        editor.pick(EditTool.Text)
+        editor.typing = editor.typing!!.copy(value = TextFieldValue("hi"))
+        editor.finishTyping(TextPlace(Offset(200f, 150f), 1f, 100f))
+        val text = editor.selectedText!!
+        editor.moveText(text.id, Offset(10f, 0f), zoom = 1f, degrees = 0f)
+        assertEquals(text.size, editor.selectedText!!.size)
+        editor.moveText(text.id, Offset.Zero, zoom = 0.5f, degrees = 0f)
+        assertEquals(text.size, editor.selectedText!!.size)
+    }
+
     @Test fun theCropFrameStaysInsideThePictureAndLargeEnough() {
         val whole = Size(400f, 300f)
         val frame = Rect(100f, 100f, 200f, 200f)

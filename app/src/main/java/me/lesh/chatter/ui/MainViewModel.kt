@@ -65,7 +65,6 @@ import me.lesh.chatter.upload.PictureRenderer
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
 import me.lesh.chatter.upload.UploaderSetup
-import me.lesh.chatter.util.Autocomplete
 import java.io.IOException
 import java.util.Locale
 
@@ -197,8 +196,7 @@ class MainViewModel(
     fun mentionName(channel: String, name: String) {
         if (settings.value.readOnly) return
         selectSendChannel(channel)
-        val (text, cursor) = Autocomplete.insert(input.text, input.selection.start, "@$name")
-        composer.input = TextFieldValue(text, TextRange(cursor))
+        autocomplete.insertMention(name)
     }
 
     /** Open unban requests where the user moderates, per channel, oldest first. */
@@ -332,6 +330,7 @@ class MainViewModel(
             override suspend fun report(result: SendResult) = reportSendResult(result)
         },
         onInputReplaced = { autocomplete.refresh() },
+        onSavedDraftDelivered = c.deliveredSends::add,
     )
 
     private suspend fun reportSendResult(result: SendResult) {
@@ -388,8 +387,9 @@ class MainViewModel(
         channels = channels,
         sendChannel = { composer.sendChannel },
         replyTo = { composer.replyTo },
-        removeInfo = { settings.value.removePictureInfo },
-        shrink = { settings.value.shrinkPictures },
+        // A share can start the app, before the settings are read.
+        removeInfo = { c.settings.stored().removePictureInfo },
+        shrink = { c.settings.stored().shrinkPictures },
         defaultUploader = { uploaderOrDefault(null) },
         tell = { _messages.send(it) },
     )
@@ -486,7 +486,7 @@ class MainViewModel(
         scope = viewModelScope,
         channels = c.channels,
         account = { c.auth.account },
-        notifiedLive = c.liveAlerts::wasNotified,
+        mayHaveNotifiedLive = c.liveAlerts::mayHaveNotified,
         open = { requestedChannel.value = it },
         endSearch = chatSearch::endFor,
         offerUndo = ::offerUndo,
@@ -569,12 +569,18 @@ class MainViewModel(
 
         // Android may end the process while Chatter is in the background; the drafts come back
         // with the window.
-        savedState.get<Bundle>(DRAFTS_KEY)?.getString(DRAFTS_KEY)?.let(composer::restore)
-        savedState.setSavedStateProvider(DRAFTS_KEY) { Bundle().apply { putString(DRAFTS_KEY, composer.save()) } }
-        savedState.get<Bundle>(PICTURE_KEY)?.getString(PICTURE_KEY)?.let { picture.restore(it, ::uploaderOrDefault) }
-        savedState.setSavedStateProvider(PICTURE_KEY) { Bundle().apply { putString(PICTURE_KEY, picture.save(pictureEditing.isUnsaved)) } }
+        savedState.keep(DRAFTS_KEY, composer::save, composer::restore)
+        savedState.keep(PICTURE_KEY, { picture.save(pictureEditing.isUnsaved) }) { picture.restore(it, ::uploaderOrDefault) }
+        savedState.keep(WHISPER_DRAFTS_KEY, whisperDrafts::save, whisperDrafts::restore)
+        savedState.keep(CONVERSATION_KEY, inbox::save, inbox::restore)
+        viewModelScope.launch {
+            combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
+                if (state != AuthState.Loading) whisperDrafts.keepAccounts(known)
+            }
+        }
         viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }
         viewModelScope.launch {
+            composer.dropDelivered(c.deliveredSends::all)
             combine(c.auth.state, c.auth.accounts, ::Pair).collect { (state, accounts) ->
                 if (state == AuthState.Loading) return@collect
                 val active = (state as? AuthState.LoggedIn)?.account?.userId
@@ -773,10 +779,10 @@ class MainViewModel(
 
     /**
      * Mentions the author of [item], in the channel it was written in on a combined chat. False if
-     * there is no name or no input to put it in.
+     * there is no name or no input to put it in, as for a guest.
      */
     fun mention(item: ChatItem): Boolean {
-        if (settings.value.readOnly) return false
+        if (c.auth.account == null || settings.value.readOnly) return false
         val name = item.displayName ?: item.login ?: return false
         mentionName(item.channel, name)
         return true
@@ -935,8 +941,11 @@ class MainViewModel(
     /** Puts a planned message back into the input to change it; only into an empty one, so nothing typed is lost. */
     fun takeBackScheduled(message: ScheduledMessage) {
         if (composer.input.text.isNotBlank()) return
+        val shown = composer.draftShown
         viewModelScope.launch {
             val taken = c.scheduled.take(message.id) ?: return@launch
+            // Something else was typed, taken back or brought on screen while the list was saved.
+            if (composer.input.text.isNotBlank() || composer.draftShown != shown) return@launch c.scheduled.putBack(taken)
             composer.selectSendChannel(taken.channel)
             composer.input = TextFieldValue(taken.text, TextRange(taken.text.length))
             // Back with its time, so sending it again keeps it planned; a failed one goes out now. A
@@ -1049,6 +1058,8 @@ class MainViewModel(
         /** Where the drafts are kept when Android saves the window. */
         const val DRAFTS_KEY = "drafts"
         const val PICTURE_KEY = "picture"
+        const val WHISPER_DRAFTS_KEY = "whisperDrafts"
+        const val CONVERSATION_KEY = "conversation"
 
         /**
          * How long a message sent while the chat reconnects waits for it. Long enough for a network
@@ -1063,3 +1074,9 @@ data class FeaturedRecap(val year: Int, val opened: Boolean, val hidden: Boolean
 
 /** The active account's answer about its own 7TV style; see [MainViewModel.ownSevenTvStyle]. */
 data class OwnSevenTvStyleAnswer(val userId: String, val allowed: Boolean, val asked: Boolean)
+
+/** Gives [restore] what [save] wrote before Android ended the process, and has it saved again from now on. */
+private fun SavedStateHandle.keep(key: String, save: () -> String?, restore: (String) -> Unit) {
+    get<Bundle>(key)?.getString(key)?.let(restore)
+    setSavedStateProvider(key) { Bundle().apply { putString(key, save()) } }
+}

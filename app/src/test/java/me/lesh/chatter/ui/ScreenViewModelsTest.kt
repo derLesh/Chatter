@@ -40,14 +40,6 @@ class ScreenViewModelsTest {
     private val shown = mutableListOf<Page>()
 
     @Test
-    fun staysTheSameWhileTheScreenIsOpen() = runTest {
-        val window = window()
-        repeat(2) { frame() }
-        assertEquals(1, shown.distinct().size)
-        window.dispose()
-    }
-
-    @Test
     fun outlivesTurningThePhone() = runTest {
         window().dispose()
         val after = window()

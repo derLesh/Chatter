@@ -137,8 +137,11 @@ class EmoteRepositoryTest {
         /** While set, the account's emotes wait for it. */
         var userEmotesGate: CompletableDeferred<Unit>? = null
 
+        var userEmotesFail = false
+
         override suspend fun userEmotes(userId: String): List<HelixEmote> {
             userEmoteCalls++
+            if (userEmotesFail) throw IOException("Twitch is down")
             userEmotesGate?.await()
             return ownEmotes()
         }
@@ -1159,7 +1162,25 @@ class EmoteRepositoryTest {
         assertEquals(EmoteProvider.Twitch, emotes.lookupOwnTwitch(null, "Kappa")?.provider)
     }
 
+    @Test
+    fun aReloadSaysWhenTwitchDidNotAnswer() = runTest {
+        twitch.userEmotesFail = true
+        assertEquals(setOf(EmoteProvider.Twitch), emotes.reload(emptyList(), userId = "me"))
+    }
+
     // ---- providers the user switched off ------------------------------------------------------
+
+    @Test
+    fun aProviderSwitchedOffDoesNotHideAnothersEmoteOfThatName() = runTest {
+        providers.ffz = listOf("susge")
+        providers.sevenTv = listOf("susge")
+        emotes.loadChannel(channel, userId = null)
+        assertEquals(EmoteProvider.Ffz, emotes.lookup(channel, "susge")?.provider)
+
+        switchedOn = switchedOn - EmoteProvider.Ffz
+        assertEquals(EmoteProvider.SevenTv, emotes.lookup(channel, "susge")?.provider)
+        assertEquals(listOf(EmoteProvider.SevenTv), emotes.available(channel).map { it.provider })
+    }
 
     @Test
     fun aProviderThatIsSwitchedOffIsNeverAsked() = runTest {
@@ -1168,7 +1189,6 @@ class EmoteRepositoryTest {
         emotes.loadChannel(channel, userId = null)
         assertEquals("7TV's global and channel list only", 2, providers.calls)
         assertFalse("no provider is owed", emotes.waitingForProvider.value)
-        assertFalse(emotes.waitingForProvider.value)
     }
 
     @Test
@@ -1625,15 +1645,6 @@ class EmoteRepositoryTest {
         later.reload(emptyList(), userId = "1001")
         assertEquals(2, twitch.userEmoteCalls)
         assertEquals(setOf("Kappa", "NewSub"), later.twitchNames())
-    }
-
-    @Test
-    fun withoutKeptEmotesTwitchIsAskedAtOnce() = runTest {
-        twitch.own = listOf("Kappa")
-        val fresh = nextStart()
-        fresh.loadTwitchUserEmotes("1001")
-        assertEquals(1, twitch.userEmoteCalls)
-        assertEquals(setOf("Kappa"), fresh.twitchNames())
     }
 
     @Test

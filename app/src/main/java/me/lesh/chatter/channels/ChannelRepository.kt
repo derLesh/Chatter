@@ -32,6 +32,7 @@ import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
 import me.lesh.chatter.util.runCatchingCancellable
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 @Serializable
 data class ChannelInfo(
@@ -106,8 +107,9 @@ class ChannelRepository(
 
     /** Profile info with custom names applied. */
     val info: StateFlow<Map<String, ChannelInfo>> = combine(_info, customNames) { info, names ->
+        // A channel Twitch has not told about yet has its custom name already.
         if (names.isEmpty()) info
-        else info.mapValues { (login, i) -> names[login]?.let { i.copy(displayName = it) } ?: i }
+        else info + names.mapValues { (login, name) -> (info[login] ?: ChannelInfo(login)).copy(displayName = name) }
     }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /**
@@ -140,6 +142,9 @@ class ChannelRepository(
         .map { p -> LiveAlertChoices(on = split(p[LIVE_ON]).toSet(), off = split(p[LIVE_OFF]).toSet()) }
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, LiveAlertChoices())
+
+    /** Read from the store, since [liveAlerts] can still be empty when a tap starts the app. */
+    suspend fun liveAlertTurnedOn(login: String): Boolean = login in split(store.data.first()[LIVE_ON])
 
     suspend fun setLiveAlert(login: String, enabled: Boolean) {
         store.edit { p ->
@@ -262,6 +267,7 @@ class ChannelRepository(
         names = decodeNames(this[CUSTOM_NAMES]) ?: return null,
         muted = split(this[MUTED]).toSet(),
         hiddenUnread = split(this[NO_TITLE_BAR]).toSet(),
+        liveAlertsOff = split(this[LIVE_OFF]).toSet(),
     )
 
     private fun MutablePreferences.write(lists: ChannelLists) {
@@ -270,6 +276,7 @@ class ChannelRepository(
         this[CUSTOM_NAMES] = AppJson.encodeToString(lists.names)
         this[MUTED] = lists.muted.joinToString(",")
         this[NO_TITLE_BAR] = lists.hiddenUnread.joinToString(",")
+        this[LIVE_OFF] = lists.liveAlertsOff.joinToString(",")
     }
 
     /**
@@ -370,6 +377,8 @@ class ChannelRepository(
         if (logins.isEmpty()) return emptyMap()
         val users = try {
             helix.users(logins)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "users failed: ${e.message}")
             return emptyMap()
@@ -404,6 +413,8 @@ class ChannelRepository(
         if (logins.isEmpty()) return
         val streams = try {
             helix.liveStreams(logins)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "streams failed: ${e.message}")
             return

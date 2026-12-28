@@ -1,0 +1,1 @@
+patch: Load messages written while you joined an empty chat

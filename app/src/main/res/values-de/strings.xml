@@ -133,6 +133,8 @@
     <string name="unban_requests_banned">%1$s gebannt</string>
     <string name="unban_requests_unban">Entbannen</string>
     <string name="unban_requests_deny">Ablehnen</string>
+    <string name="unban_requests_unban_one">%1$s entbannen</string>
+    <string name="unban_requests_deny_one">Anfrage von %1$s ablehnen</string>
     <string name="unban_requests_unban_title">%1$s entbannen?</string>
     <string name="unban_requests_deny_title">Anfrage von %1$s ablehnen?</string>
     <string name="unban_requests_deny_text">%1$s bleibt gebannt.</string>
@@ -238,6 +240,7 @@
     <string name="status_live">Live · %1$s</string>
     <string name="unread_in_channel">Ungelesene Nachrichten in %1$s</string>
     <string name="channel_options">Kanal-Optionen</string>
+    <string name="channel_options_one">Optionen für %1$s</string>
     <string name="move_up">Nach oben</string>
     <string name="move_down">Nach unten</string>
     <string name="move_left">Nach links</string>
@@ -655,8 +658,7 @@
     <string name="settings_channels">Kanäle</string>
     <string name="settings_channels_summary">Reihenfolge, Namen, Tabs</string>
     <string name="reorder_channel">Zum Sortieren ziehen</string>
-    <string name="channel_notify_on">Benachrichtigungen bei Erwähnungen an</string>
-    <string name="channel_notify_off">Benachrichtigungen bei Erwähnungen aus</string>
+    <string name="channel_notify">Benachrichtigungen bei Erwähnungen in %1$s</string>
     <string name="channel_notification_settings">Ton &amp; Vibration</string>
     <string name="channel_in_title_bar">Ungelesene anzeigen</string>
     <string name="settings_channel_tabs">Kanäle als Tabs</string>
@@ -1028,6 +1030,7 @@
     <string name="account_scopes_title">Melde dich neu an, um alles zu nutzen</string>
     <string name="account_scopes_text">Deine Anmeldung stammt aus einer älteren Version von Chatter. Melde dich neu an.</string>
     <string name="account_reauthorize">Erneut anmelden</string>
+    <string name="account_reauthorize_one">Erneut als %1$s anmelden</string>
     <string name="account_id">%1$s</string>
     <string name="account_copy_id">Twitch-ID kopieren</string>
     <string name="account_active">Du chattest mit diesem Konto</string>
@@ -1036,10 +1039,10 @@
     <string name="account_ended_text">Diese Anmeldung wurde beendet. Melde dich erneut an, um die Erwähnungen und Flüsternachrichten dieses Kontos zu sehen.</string>
     <string name="account_remove">Entfernen</string>
     <string name="account_remove_title">%1$s entfernen?</string>
-    <string name="account_remove_text">Das löscht die Erwähnungen, Flüsternachrichten und die 7TV-Anmeldung des Kontos von deinem Gerät.</string>
+    <string name="account_remove_text">Das löscht Erwähnungen, Flüsternachrichten, geplante Nachrichten und die 7TV-Anmeldung des Kontos von deinem Gerät.</string>
     <string name="account_logout_title">%1$s abmelden?</string>
-    <string name="account_logout_text">Entfernt dieses Konto aus Chatter und entzieht Chatter den Zugriff darauf bei Twitch. Du nutzt danach dein anderes Konto.</string>
-    <string name="account_logout_last_text">Entfernt dieses Konto aus Chatter und entzieht Chatter den Zugriff darauf bei Twitch. Melde dich erneut an, um Nachrichten zu senden.</string>
+    <string name="account_logout_text">Das löscht Erwähnungen, Flüsternachrichten, geplante Nachrichten und die 7TV-Anmeldung des Kontos von deinem Gerät und entzieht Chatter den Zugriff bei Twitch. Du nutzt danach dein anderes Konto.</string>
+    <string name="account_logout_last_text">Das löscht Erwähnungen, Flüsternachrichten, geplante Nachrichten und die 7TV-Anmeldung des Kontos von deinem Gerät und entzieht Chatter den Zugriff bei Twitch.</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_credits">Credits &amp; Lizenzen</string>
     <string name="settings_credits_summary">Dienste und Open-Source-Software</string>
@@ -1331,6 +1334,7 @@
     <string name="action_report">Melden</string>
     <string name="report_title">%1$s melden</string>
     <string name="report_body">Twitch bearbeitet Meldungen. Diese Aktion öffnet den Kanal von %1$s auf Twitch und kopiert die Nachricht. Das Meldeformular findest du dort im …-Menü.</string>
+    <string name="report_body_no_message">Twitch bearbeitet Meldungen. Diese Aktion öffnet den Kanal von %1$s auf Twitch. Das Meldeformular findest du dort im …-Menü.</string>
     <string name="report_also_block">Auch auf Twitch blockieren</string>
     <string name="report_open_twitch">Auf Twitch melden</string>
     <string name="report_help">Wie das Melden auf Twitch funktioniert</string>
@@ -1595,7 +1599,7 @@
     <string name="recap_mentions_to">Wen du am häufigsten erwähnst</string>
     <string name="recap_type_kicker">Dein Chat-Typ</string>
     <string name="recap_type_night_owl">Nachteule</string>
-    <string name="recap_type_night_owl_hint">Die meisten deiner Nachrichten gingen spät in der Nacht raus.</string>
+    <string name="recap_type_night_owl_hint">Du hast oft spät in der Nacht Nachrichten gesendet.</string>
     <string name="recap_type_early_bird">Frühaufsteher</string>
     <string name="recap_type_early_bird_hint">Du hast oft früh am Morgen Nachrichten gesendet.</string>
     <string name="recap_type_emote_artist">Emote-Künstler</string>
@@ -1635,7 +1639,9 @@
     <string name="whisper_sending">Wird gesendet</string>
     <string name="whisper_not_sent">Nicht gesendet</string>
     <string name="whisper_try_again">Erneut versuchen</string>
+    <string name="whisper_try_again_one">Erneut versuchen: %1$s</string>
     <string name="whisper_unsent_delete">Löschen</string>
+    <string name="whisper_unsent_delete_one">Flüsternachricht löschen: %1$s</string>
     <string name="action_whisper">Flüstern</string>
     <string name="action_open_on_twitch">Auf Twitch öffnen</string>
     <string name="action_open_channel">Kanal öffnen</string>
@@ -1643,7 +1649,7 @@
     <string name="user_avatar">Profilbild von %1$s</string>
     <string name="whisper_error_empty">Nichts zu flüstern</string>
     <string name="whisper_error_self">Du kannst dir selbst nicht flüstern.</string>
-    <string name="whisper_error_login">Mit dieser Anmeldung kann Chatter keine Flüsternachrichten senden. Melde dich ab und wieder an.</string>
+    <string name="whisper_error_login">Mit dieser Anmeldung kann Chatter keine Flüsternachrichten senden. Melde dich unter Einstellungen → Konto erneut an.</string>
     <string name="whisper_error_phone">Für Flüsternachrichten braucht dein Twitch-Konto eine bestätigte Telefonnummer. Hinterlege und bestätige sie in den Twitch-Einstellungen.</string>
     <string name="whisper_error_restricted">Dein Twitch-Konto kann keine Flüsternachrichten senden, solange es gesperrt oder eingeschränkt ist.</string>
     <string name="whisper_error_not_accepted">%1$s nimmt keine Flüsternachrichten von dir an.</string>
@@ -1657,7 +1663,7 @@
     <string name="inbox_tab_whispers">Flüsternachrichten</string>
     <string name="inbox_tab_saved">Gespeichert</string>
     <string name="saved_title">Gespeichert</string>
-    <string name="saved_panel_none">Noch nichts gespeichert. Tippe auf eine Nachricht und wähle Speichern, oder lege unter Postfach → Gespeichert einen Textbaustein an.</string>
+    <string name="saved_panel_none">Noch nichts gespeichert. Halte eine Nachricht gedrückt und wähle Speichern, oder lege unter Postfach → Gespeichert einen Textbaustein an.</string>
     <string name="saved_panel_edit">Bearbeiten</string>
     <string name="saved_snippets">Textbausteine</string>
     <string name="saved_messages">Gespeicherte Nachrichten</string>
@@ -1665,7 +1671,7 @@
     <string name="saved_snippets_none">Noch keine Textbausteine. Tippe auf Neu, um einen anzulegen, z. B. einen Gruß.</string>
     <string name="saved_snippet_add">Neu</string>
     <string name="saved_messages_hint">Aus dem Chat gespeichert</string>
-    <string name="saved_messages_none">Noch keine gespeicherten Nachrichten. Tippe im Chat auf eine Nachricht und wähle Speichern.</string>
+    <string name="saved_messages_none">Noch keine gespeicherten Nachrichten. Halte im Chat eine Nachricht gedrückt und wähle Speichern.</string>
     <string name="saved_snippet_edit_action">Textbaustein bearbeiten</string>
     <string name="saved_message_options_action">Optionen zeigen</string>
     <string name="saved_in_channel">in %1$s · %2$s</string>
@@ -1841,7 +1847,7 @@
     <string name="onboarding_highlights_title">Erwähnungen hervorheben</string>
     <string name="onboarding_highlights_text">Wähle eine Farbe für Nachrichten, die dich erwähnen. Füge Wörter hinzu, um weitere Nachrichten hervorzuheben.</string>
     <string name="onboarding_links_title">Mehr als ein Link</string>
-    <string name="onboarding_links_text">Zeige verlinkte Bilder, Posts von X und Bluesky oder YouTube-Videos als Vorschau im Chat. Chatter lädt die Vorschauen von den verlinkten Seiten.</string>
+    <string name="onboarding_links_text">Zeige verlinkte Bilder, Posts von X und Bluesky oder YouTube-Videos als Vorschau im Chat. Chatter lädt X-Posts über FxTwitter und alles andere von den verlinkten Seiten.</string>
     <string name="onboarding_post_preview">Chatter kann Posts von X und Bluesky, YouTube-Videos und Twitch-Clips direkt im Chat zeigen. Ein Tipp auf die Karte öffnet sie.</string>
     <string name="settings_developer">Entwickler</string>
     <string name="settings_developer_summary">Nur in Debug-Builds</string>
@@ -1978,6 +1984,8 @@
     <string name="live_channels_followed">Andere gefolgte Kanäle</string>
     <string name="live_channels_loading">Gefolgte Kanäle werden geladen …</string>
     <string name="live_channels_none">Keine weiteren gefolgten Kanäle</string>
+    <string name="live_channels_failed">Die gefolgten Kanäle konnten nicht geladen werden</string>
+    <string name="live_channels_retry">Erneut versuchen</string>
     <!-- Labs -->
     <string name="beta">Beta</string>
     <string name="badge_new">Neu</string>
@@ -2006,6 +2014,7 @@
     <string name="scheduled_menu">Geplant (%1$d)</string>
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Nicht gesendet · %1$s</string>
+    <string name="scheduled_sending">Wird gesendet… · %1$s</string>
     <string name="scheduled_drop">Nicht senden</string>
     <string name="scheduled_edit">Bearbeiten</string>
     <string name="scheduled_edit_blocked">Leere das Eingabefeld zum Bearbeiten</string>

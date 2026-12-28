@@ -1,0 +1,1 @@
+patch: Keep Twitch's login page open when the phone turns or switches to dark mode while you add an account

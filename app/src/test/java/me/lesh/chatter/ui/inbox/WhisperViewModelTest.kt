@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.chat.InboxWhisper
+import me.lesh.chatter.chat.OutgoingWhisper
 import me.lesh.chatter.chat.WhisperConversation
 import me.lesh.chatter.chat.WhisperOutbox
 import me.lesh.chatter.chat.WhisperPartner
@@ -111,6 +112,15 @@ class WhisperViewModelTest {
     }
 
     @Test
+    fun aDraftIsNotForWhoeverHasTheLoginNow() = runTest {
+        open(friend.copy(userId = null)).draft.onTextChange(typed("before the id was known"))
+        assertEquals("before the id was known", open().draft.text.text)
+        open().draft.onTextChange(typed("for 7"))
+        assertEquals("", open(friend.copy(userId = "8")).draft.text.text)
+        assertEquals("for 7", open().draft.text.text)
+    }
+
+    @Test
     fun whispersToOthersAndFromOtherAccountsStayOut() = runTest {
         val outbox = outbox()
         outbox.send("other", "friend", "7", "from the other account")
@@ -180,6 +190,22 @@ class WhisperViewModelTest {
         vm.delete()
         ViewModelStore().apply { put("whisper", vm) }.clear()
         runCurrent()
+        assertEquals(listOf("friend"), cleared)
+    }
+
+    @Test
+    fun deletingTakesTheWhispersTwitchRefusedAlong() = runTest {
+        conversations.value = listOf(conversation(whisper("old", at = 1)))
+        val outbox = outbox()
+        val vm = open(outbox = outbox)
+        vm.draft.onTextChange(typed("hello"))
+        vm.send()
+        twitch.complete(WhisperResult(sent = false, message = "Not allowed"))
+        runCurrent()
+        assertEquals(1, vm.conversation.value.unsent.size)
+        vm.delete()
+        runCurrent()
+        assertEquals(emptyList<OutgoingWhisper>(), vm.conversation.value.unsent)
         assertEquals(listOf("friend"), cleared)
     }
 

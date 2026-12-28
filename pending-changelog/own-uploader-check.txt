@@ -1,0 +1,1 @@
+patch: Say that an own uploader's address or headers can't work instead of failing at every upload

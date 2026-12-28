@@ -182,6 +182,7 @@ tasks.register<WriteProperties>("bumpVersion") {
     description = "Moves version.properties by the largest level among the pending entries."
     destinationFile = layout.projectDirectory.file("version.properties")
     comment = "Written by \"./gradlew releaseVersion\". Put the change in pending-changelog/, not here."
+    dependsOn("checkChangelog")
     property("version", nextVersion)
     property("versionCode", nextCode)
     val pending = hasPending
@@ -189,6 +190,7 @@ tasks.register<WriteProperties>("bumpVersion") {
 }
 
 tasks.named("commitChangelog") {
+    dependsOn("checkChangelog")
     // The plugin hands the task this one object, so filling it here is early enough.
     changelog.commit {
         prefix = "## $nextVersion — ${LocalDate.now()}"

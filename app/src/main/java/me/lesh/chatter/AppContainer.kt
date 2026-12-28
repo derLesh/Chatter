@@ -71,6 +71,7 @@ import me.lesh.chatter.chat.BotListFiles
 import me.lesh.chatter.chat.ChatRepository
 import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
+import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
@@ -126,6 +127,7 @@ import me.lesh.chatter.net.FxTwitterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ImageRedirects
 import me.lesh.chatter.net.ImageSizeLimit
+import me.lesh.chatter.net.NetworkLoss
 import me.lesh.chatter.net.PictureMemory
 import me.lesh.chatter.net.PictureMemoryLimit
 import me.lesh.chatter.net.ServiceTrouble
@@ -402,6 +404,8 @@ class AppContainer(
         scope,
     )
 
+    val deliveredSends = DeliveredSends(healthStore)
+
     /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(
         PreferencesScheduledStore(scheduledStore),
@@ -594,7 +598,15 @@ class AppContainer(
             chat.windows.anyVisible.collect { AppLog.i("App", if (it) "On screen" else "In the background") }
         }
         scope.launch {
-            auth.state.map { it.javaClass.simpleName }.distinctUntilChanged().collect { AppLog.i("Auth", "Account: $it") }
+            // Not the class names, which R8 changes in a release.
+            auth.state.map {
+                when (it) {
+                    AuthState.Loading -> "being read"
+                    AuthState.LoggedOut -> "none"
+                    AuthState.Guest -> "guest"
+                    is AuthState.LoggedIn -> "logged in"
+                }
+            }.distinctUntilChanged().collect { AppLog.i("Auth", "Account: $it") }
         }
         scope.launch {
             var before: Settings? = null
@@ -767,9 +779,9 @@ class AppContainer(
      * waits a moment for login and connection instead of failing right away.
      */
     suspend fun sendFromNotification(account: String?, channel: String, text: String): Boolean {
-        val loggedIn = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) { auth.state.first { it is AuthState.LoggedIn } } != null
+        withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) { auth.state.first { it != AuthState.Loading } }
         // Only as the account the notification was for.
-        if (!loggedIn || auth.account?.userId != account) return false
+        if (account == null || auth.account?.userId != account) return false
         connect()
         return chat.sendOnceConnected(channel, text, replyTo = null, account = account, maxWaitMs = NOTIFICATION_SEND_TIMEOUT_MS) == SendResult.Ok
     }
@@ -780,7 +792,7 @@ class AppContainer(
      */
     private suspend fun sendScheduled(message: ScheduledMessage, maxWaitMs: Long): SendResult {
         val loginTook = measureTime {
-            withTimeoutOrNull(maxWaitMs) { auth.state.first { it is AuthState.LoggedIn } }
+            withTimeoutOrNull(maxWaitMs) { auth.state.first { it != AuthState.Loading } }
         }.inWholeMilliseconds
         if (auth.account?.userId != message.account) return SendResult.NotConnected
         connect()
@@ -799,10 +811,8 @@ class AppContainer(
      * [sendFromNotification].
      */
     suspend fun whisperFromNotification(account: String?, login: String, userId: String?, text: String): WhisperResult {
-        val ready = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) {
-            auth.state.first { it is AuthState.LoggedIn }
-        } != null
-        if (!ready) return WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
+        val state = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) { auth.state.first { it != AuthState.Loading } }
+        if (state !is AuthState.LoggedIn) return WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
         // A whisper sent as another account would reveal that account to a stranger.
         if (auth.account?.userId != account) {
             return WhisperResult(sent = false, message = context.getString(R.string.notif_reply_other_account))
@@ -889,14 +899,16 @@ class AppContainer(
             eventSub.setNetwork(network?.networkHandle)
         }
         tellChat(cm.activeNetwork)
+        val loss = NetworkLoss(scope) {
+            tellChat(null)
+            dataSaving.networkChanged()
+        }
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = tellChat(network)
-            // A switch from Wi-Fi to mobile can report the loss after the new network, so the
-            // current state is read instead of trusting the callback order.
-            override fun onLost(network: Network) {
-                tellChat(cm.activeNetwork)
-                dataSaving.networkChanged()
+            override fun onAvailable(network: Network) {
+                loss.available()
+                tellChat(network)
             }
+            override fun onLost(network: Network) = loss.lost()
             // Validation, metering or hotspot state changed.
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 logNetwork(caps)

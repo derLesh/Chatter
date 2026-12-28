@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import me.lesh.chatter.R
 import me.lesh.chatter.net.AppJson
+import okhttp3.Headers.Companion.toHeaders
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * A site set up the way Chatterino sets one up: a form POST to [url] with the picture in [field].
@@ -24,9 +26,11 @@ data class UploadHost(
     val headers: Map<String, String> = emptyMap(),
 ) {
     val isValid: Boolean
-        get() = url.startsWith(HTTPS) && url.length > HTTPS.length && this.field.isNotBlank() &&
+        get() = url.startsWith(HTTPS) && url.toHttpUrlOrNull() != null && this.field.isNotBlank() &&
             // A header without its value is a key that could not be decrypted, see UploaderSecrets.
-            headers.values.none { it.isBlank() }
+            headers.values.none { it.isBlank() } &&
+            // OkHttp throws for one it cannot send, e.g. with an umlaut.
+            runCatching { headers.toHeaders() }.isSuccess
 
     /** The site's name: its address without "https://" and path. */
     val domain: String get() = url.removePrefix(HTTPS).substringBefore('/')
@@ -65,8 +69,8 @@ enum class PresetUploader(val id: String, val title: String, val favicon: Int, v
     Imgur("imgur.com", "Imgur", R.drawable.uploader_imgur, SiteKey.ImgurClientId, "https://api.imgur.com/3/image/…"),
 
     /** Chatterino's first uploader. Answers with nothing but the link and cannot delete. */
-    Nuuls("nuuls.com", "nuuls.com", R.drawable.uploader_nuuls, null, "");
-
+    Nuuls("nuuls.com", "nuuls.com", R.drawable.uploader_nuuls, null, ""),
+    ;
 
     companion object {
         fun byId(id: String): PresetUploader? = entries.firstOrNull { it.id == id }
@@ -121,12 +125,17 @@ data class UploadTarget(val id: String, val name: String, val favicon: Int?, val
             val host = when (preset) {
                 PresetUploader.KappaLol -> UploadHost("https://kappalol.com/api/upload", "file", "link")
                 PresetUploader.Catbox -> UploadHost(
-                    CATBOX_API, "fileToUpload", "",
+                    CATBOX_API,
+                    "fileToUpload",
+                    "",
                     extraFields = mapOf("reqtype" to "fileupload") + listOfNotNull(set?.let { "userhash" to it }),
                 )
                 PresetUploader.Nuuls -> UploadHost("https://i.nuuls.com/upload", "attachment", "")
                 PresetUploader.Imgur -> UploadHost(
-                    "https://api.imgur.com/3/image", "image", "data.link", "data.deletehash",
+                    "https://api.imgur.com/3/image",
+                    "image",
+                    "data.link",
+                    "data.deletehash",
                     extraFields = mapOf("type" to "file"),
                     headers = mapOf("Authorization" to "Client-ID $set"),
                 )

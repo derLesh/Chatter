@@ -1,0 +1,1 @@
+patch: Don't notify about a mention after you opened Chatter, and clear old mentions when you switch accounts

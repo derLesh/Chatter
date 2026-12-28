@@ -1,0 +1,1 @@
+patch: Tell about a stream that went live only once, also when you open Chatter at that moment

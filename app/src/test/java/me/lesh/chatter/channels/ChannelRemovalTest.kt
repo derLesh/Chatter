@@ -14,6 +14,7 @@ class ChannelRemovalTest {
         names = mapOf("forsen" to "Forsen!", "lirik" to "L"),
         muted = setOf("forsen", "lirik"),
         hiddenUnread = setOf("forsen"),
+        liveAlertsOff = setOf("forsen", "xqc"),
     )
 
     @Test
@@ -24,6 +25,7 @@ class ChannelRemovalTest {
         assertEquals(mapOf("lirik" to "L"), after.names)
         assertEquals(setOf("lirik"), after.muted)
         assertEquals(emptySet<String>(), after.hiddenUnread)
+        assertEquals(setOf("xqc"), after.liveAlertsOff)
     }
 
     @Test

@@ -8,9 +8,10 @@ import java.io.IOException
 
 /**
  * What a request is for, where its link does not say: the log shows [text] and the channel with the
- * Twitch id [channelId]. [text] is in the private log too, so it names nobody.
+ * Twitch id [channelId]. [text] is in the private log too, so it names nobody. [ownSite]: the
+ * request goes to a site of the user's own, whose name may say whose it is.
  */
-class LogNote(val text: String, val channelId: String? = null)
+class LogNote(val text: String, val channelId: String? = null, val ownSite: Boolean = false)
 
 /**
  * One log line per request: method, where to, what for, the answer, how it came (network, cache, checked
@@ -29,7 +30,10 @@ class HttpLog(private val tag: String, private val level: AppLog.Level = AppLog.
         val response = try {
             chain.proceed(request)
         } catch (e: IOException) {
-            AppLog.w(tag, "$what failed after ${millisSince(started)} ms", e)
+            val failed = "$what failed after ${millisSince(started)} ms"
+            // The error's message can name the site too.
+            if (request.tag(LogNote::class.java)?.ownSite == true) AppLog.w(tag, "$failed: ${AppLog.hidden(e.toString(), e.javaClass.simpleName)}")
+            else AppLog.w(tag, failed, e)
             throw e
         }
         val line = "$what → ${response.code}${details(response)} in ${millisSince(started)} ms"
@@ -93,7 +97,7 @@ class HttpLog(private val tag: String, private val level: AppLog.Level = AppLog.
         internal fun what(request: Request): String {
             val note = request.tag(LogNote::class.java)
             val about = note?.channelId?.let(AppLog::channelWithId) ?: channel(request.url) ?: users(request.url)
-            return "${request.method} ${AppLog.hidden(full(request.url), instead = shown(request.url))}" +
+            return "${request.method} ${AppLog.hidden(full(request.url), instead = if (note?.ownSite == true) "own site" else shown(request.url))}" +
                 note?.let { ", ${it.text}" }.orEmpty() + about?.let { " for $it" }.orEmpty()
         }
 

@@ -130,7 +130,10 @@ class IncomingMessages(
     }
 
     /** A sent message and when it went out, on the phone's clock. */
-    private class Pending(val item: ChatItem, val sentAt: Long)
+    private class Pending(val item: ChatItem, val sentAt: Long) {
+        /** The connection it went out on is gone, and with it Twitch's answer; [expire] gives up on it. */
+        var answerLost = false
+    }
 
     /**
      * The user's sent messages not yet confirmed by Twitch, oldest first, per channel. Twitch never
@@ -145,6 +148,9 @@ class IncomingMessages(
         buffers.add(item)
         unconfirmed.getOrPut(item.channel) { ArrayDeque() }.addLast(Pending(item, now()))
     }
+
+    /** Or the next message's answer, on the new connection, would be taken for theirs. */
+    fun connectionLost() = unconfirmed.values.forEach { waiting -> waiting.forEach { it.answerLost = true } }
 
     /** Whether the sent message [id] still waits for Twitch's answer. */
     fun isUnconfirmed(channel: String, id: String): Boolean = unconfirmed[channel]?.any { it.item.id == id } == true
@@ -169,11 +175,11 @@ class IncomingMessages(
     private fun answered(channel: String): ChatItem? {
         val waiting = unconfirmed[channel] ?: return null
         val at = now()
-        while (waiting.isNotEmpty()) {
-            val oldest = waiting.removeFirst()
+        while (true) {
+            val oldest = waiting.firstOrNull { !it.answerLost } ?: return null
+            waiting.remove(oldest)
             if (at - oldest.sentAt <= ECHO_TIMEOUT_MS) return oldest.item
         }
-        return null
     }
 
     fun clear() {
@@ -389,7 +395,8 @@ class IncomingMessages(
         val oldest = buffers.oldestWritten(channel) ?: return
         // Those shown already have the inbox's id, so merging leaves them out.
         val muted = current.filters.muted
-        val lines = stored.filter { it.timestamp >= oldest }
+        // Right after a switch the inbox can still hold the previous account's.
+        val lines = stored.filter { it.owner == current.owner && it.timestamp >= oldest }
             .filterNot { !it.outgoing && muted.mutes(it.login, it.displayName, it.text) }
             .map { whisperLine(channel, it, self, WHISPER_ID_PREFIX + it.id, it.timestamp, historical = true) }
         if (lines.isNotEmpty()) buffers.merge(channel, lines)

@@ -8,6 +8,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -156,9 +157,13 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
     val channels by vm.channels.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val choices by vm.liveAlerts.collectAsStateWithLifecycle()
-    // Null while loading; empty if Twitch did not answer or the account follows nobody.
+    var loading by remember { mutableStateOf(true) }
+    // Null until loaded, and when Twitch did not answer.
     var follows by remember { mutableStateOf<List<HelixFollowedChannel>?>(null) }
-    LaunchedEffect(Unit) { follows = vm.followed() }
+    if (loading) LaunchedEffect(Unit) {
+        follows = vm.followed()
+        loading = false
+    }
 
     val others = remember(follows, channels) {
         val inList = channels.toHashSet()
@@ -174,8 +179,15 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
         }
         group(R.string.live_channels_followed) {
             when {
-                others == null -> tile("loading") {
+                loading -> tile("loading") {
                     ListItem(headlineContent = { Text(stringResource(R.string.live_channels_loading)) }, colors = transparentItem())
+                }
+                others == null -> tile("failed") {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.live_channels_failed)) },
+                        trailingContent = { TextButton(onClick = { loading = true }) { Text(stringResource(R.string.live_channels_retry)) } },
+                        colors = transparentItem(),
+                    )
                 }
                 others.isEmpty() -> tile("none") {
                     ListItem(headlineContent = { Text(stringResource(R.string.live_channels_none)) }, colors = transparentItem())

@@ -84,7 +84,8 @@ internal class OutgoingMessages(
             // Mods, VIPs and the broadcaster may repeat themselves anyway.
             val varied = settings.value.sendRepeats && !rooms.isPrivileged(channel) &&
                 RepeatedMessages.isRepeat(text, previous, now - previousAt)
-            val outgoing = if (varied) RepeatedMessages.vary(text) else text
+            // At the full length Twitch would cut off what makes it different.
+            val outgoing = text.takeUnless { varied } ?: RepeatedMessages.vary(text).takeIf { SendLimits.length(it) <= SendLimits.MAX_LENGTH } ?: text
 
             val state = rooms.userState(channel)
             if (!rateLimiter.hasRoom(now, if (rooms.isPrivileged(channel)) 100 else 20)) {
@@ -147,7 +148,7 @@ internal class OutgoingMessages(
     }
 
     private fun wire(text: String): String =
-        if (text.startsWith("/me ")) "$CTCP_ACTION${text.substring(4)}$CTCP_END" else text
+        if (CommandParser.isAction(text)) "$CTCP_ACTION${text.substring(4)}$CTCP_END" else text
 
     /**
      * The command's result as a line in the chat. For a timeout, ban or clear that worked, IRC's
@@ -167,15 +168,15 @@ internal class OutgoingMessages(
             // IRC never tells of an unban or a warning, so without the scopes for EventSub the line
             // comes at once.
             is ChatCommand.Unban -> if (EventSubPlan.readsModeration(account()?.scopes)) {
-                { -> modLog.liftedSince(channel, command.user, since = asked) }
+                { modLog.liftedSince(channel, command.user, since = asked) }
             } else return say()
             is ChatCommand.Warn -> if (EventSubPlan.readsModeration(account()?.scopes)) {
-                { -> modLog.warnedSince(channel, command.user, since = asked) }
+                { modLog.warnedSince(channel, command.user, since = asked) }
             } else return say()
             // Struck through without a name, the message does not say the user deleted it. Without
             // the scopes for EventSub nothing will name them, so the line comes at once.
             is ChatCommand.Delete -> if (EventSubPlan.readsModeration(account()?.scopes)) {
-                { -> buffers.findLast(channel) { it.id == command.messageId }?.deletedBy != null }
+                { buffers.findLast(channel) { it.id == command.messageId }?.deletedBy != null }
             } else return say()
             else -> return say()
         }

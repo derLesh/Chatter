@@ -141,6 +141,7 @@ class MissedMessagesTest {
     fun allThatComesAfterAnEmptyFirstLoadIsNew() = runTest(dispatcher) {
         buffers.open("a")
         missed.firstLoaded("a", emptyList(), joined = false)
+        assertFalse("nothing was there to be trimmed", missed.hadMessages("a"))
         written!!["a"] = (1..3).toList()
 
         assertEquals(texts(1..3), missed.fill("a").map { it.text })

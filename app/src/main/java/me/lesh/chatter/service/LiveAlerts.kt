@@ -47,10 +47,20 @@ class LiveAlerts(
      */
     private val notified = ConcurrentHashMap.newKeySet<String>()
 
-    fun wasNotified(login: String): Boolean = login in notified
+    /**
+     * Whether a live notification for [login] can be ours. The notification outlives the process and
+     * [notified] does not, but outside the list only channels the user turned on notify.
+     */
+    suspend fun mayHaveNotified(login: String): Boolean = login in notified || channels.liveAlertTurnedOn(login)
 
     /** What the last look found live, or null before the first one for [alertsFor]. */
     private var live: Set<String>? = null
+
+    /** The channels of the list the last look asked about. */
+    private var askedList: Set<String> = emptySet()
+
+    /** Whether the last look asked about the followed channels. */
+    private var askedFollowed = false
 
     /** The account that is notified, or null while live notifications are off. */
     private var alertsFor: String? = null
@@ -85,8 +95,10 @@ class LiveAlerts(
                 // Coming to the screen or leaving it does not ask again before it is due.
                 delay(untilNextLook(lastLook, interval, clock()))
                 while (true) {
-                    lastLook = clock()
+                    val startedAt = clock()
                     look(userId, onScreen)
+                    // Not before: one called off by the app coming to the screen is due again at once.
+                    lastLook = startedAt
                     delay(interval)
                 }
             }
@@ -103,17 +115,25 @@ class LiveAlerts(
         }
         if (userId == null) return
         val followsReadable = TwitchScopes.allows(auth.account?.scopes, "user:read:follows")
-        val followed = if (!followsReadable || !followedWanted(choices, list)) emptyList() else {
+        val askFollowed = followsReadable && followedWanted(choices, list)
+        val followed = if (!askFollowed) emptyList() else {
             // Unknown is not offline: what was live still counts as live.
             ask("Followed streams") { helix.followedStreams(userId) } ?: return
         }
+        val followedNow = followed.mapTo(HashSet()) { it.userLogin }
         val streams = (followed + listStreams).filter { it.userId != userId }.associateBy { it.userLogin }
         for (login in wentLive(live, streams.keys)) {
+            // Added or turned on since the last look, it may have been live for hours.
+            if (login !in askedList && !(askedFollowed && login in followedNow)) continue
             if (!choices.wanted(login, inList = login in list)) continue
             notified += login
             notify(streams.getValue(login))
+            // At once, or a look called off here would have the next one tell it again.
+            live = live.orEmpty() + login
         }
         live = streams.keys
+        askedList = if (listWanted) list.toSet() else emptySet()
+        askedFollowed = askFollowed
     }
 
     private suspend fun ask(what: String, request: suspend () -> List<HelixStream>): List<HelixStream>? = try {

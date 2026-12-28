@@ -68,7 +68,8 @@ internal fun InboxButton(unread: Int, onClick: () -> Unit) {
 internal fun formatCount(n: Int): String = if (n > 999) "999+" else n.toString()
 
 fun formatViewers(n: Int): String = when {
-    n >= 1_000_000 -> String.format(java.util.Locale.getDefault(), "%.1fM", n / 1_000_000f)
+    // From here on the thousands would round up to "1000.0K".
+    n >= 999_950 -> String.format(java.util.Locale.getDefault(), "%.1fM", n / 1_000_000f)
     n >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fK", n / 1_000f)
     else -> n.toString()
 }

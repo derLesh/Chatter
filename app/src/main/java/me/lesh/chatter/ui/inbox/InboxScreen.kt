@@ -431,8 +431,9 @@ internal fun InboxContent(
         else -> false
     }
 
-    // The search covers the tabs, so it only ever belongs to the whispers.
-    val searching = whisperQuery != null && tab == INBOX_TAB_WHISPERS
+    // The search covers the tabs, so it only ever belongs to the whispers. Without one left there
+    // is nothing to search, and the bar would lock the empty tab.
+    val searching = whisperQuery != null && tab == INBOX_TAB_WHISPERS && conversations.isNotEmpty()
     // Back first closes the search, as in a messaging app, before it leaves the inbox.
     if (searching) {
         NavigationBackHandler(

@@ -51,6 +51,12 @@ class RuleEngineTest {
     }
 
     @Test
+    fun aRuleReadsAMessageOfManyEmojiToItsEnd() {
+        val engine = RuleEngine(listOf(rule("giveaway", color = RED)))
+        assertEquals(RED, engine.apply(message("\uD83D\uDE00".repeat(300) + " giveaway"))?.highlight)
+    }
+
+    @Test
     fun brokenRegexNeverMatches() {
         val engine = RuleEngine(listOf(rule("(unclosed", regex = true, color = RED)))
         assertTrue(engine.isEmpty)

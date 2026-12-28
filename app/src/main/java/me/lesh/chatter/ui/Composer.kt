@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -50,6 +49,8 @@ internal class Composer(
     private val scope: CoroutineScope,
     private val outbox: Outbox,
     private val onInputReplaced: () -> Unit = {},
+    /** Gets the id of a message [save] kept as a draft, once it went out and Twitch did not refuse it. */
+    private val onSavedDraftDelivered: suspend (sendId: String) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private var shownInput by mutableStateOf(TextFieldValue(""))
@@ -154,7 +155,18 @@ internal class Composer(
      * Pages with a message on its way, per account. A second tap there would send the same text
      * again; another account's draft on that page is a message of its own.
      */
-    private val sendingPages = mutableStateSetOf<Pair<String?, String>>()
+    private val sendingPages = mutableStateMapOf<Pair<String?, String>, OnItsWay>()
+
+    private class OnItsWay(val submitted: Draft, val sendId: String)
+
+    /** The ids of messages [save] kept as a draft while they were on their way. */
+    private val savedOnItsWay = HashSet<String>()
+
+    /** By send id, those that went out and may still be refused before [onSavedDraftDelivered]. */
+    private val awaitingRefusal = HashMap<String, Job>()
+
+    /** Where [restore] put the messages that were on their way, by send id: account and page. */
+    private val restoredOnItsWay = HashMap<String, Pair<String, String>>()
 
     /** Whether the input on screen is on its way, e.g. waiting for the connection to come back. */
     val sendingShown: Boolean get() = shownPage?.let { (account to it) in sendingPages } == true
@@ -248,12 +260,13 @@ internal class Composer(
         // The account on screen when Send was tapped, even if another one is active by the time the
         // chat takes the message.
         val writer = account
-        if (!sendingPages.add(writer to page)) return
+        if (writer to page in sendingPages) return
         takeOutSent()
         val submitted = Draft(input, replyTo)
         val text = submitted.input.text.trim()
         onItsWay = submitted.input.text.trimEnd().ifEmpty { null }
         val sendId = UUID.randomUUID().toString()
+        sendingPages[writer to page] = OnItsWay(submitted, sendId)
         scope.launch {
             try {
                 when (val result = outbox.send(channel, text, submitted.replyTo, sendId, writer)) {
@@ -266,12 +279,21 @@ internal class Composer(
                             if (slow > 0) slowWaits[writer to channel] = SlowWait(at, at + slow * 1000L)
                         }
                         clearSent(writer, page, submitted)
+                        if (savedOnItsWay.remove(sendId)) reportUnlessRefused(sendId)
                     }
                     else -> outbox.report(result)
                 }
             } finally {
                 sendingPages.remove(writer to page)
             }
+        }
+    }
+
+    private fun reportUnlessRefused(sendId: String) {
+        awaitingRefusal[sendId] = scope.launch {
+            delay(REFUSAL_WINDOW_MS)
+            awaitingRefusal.remove(sendId)
+            onSavedDraftDelivered(sendId)
         }
     }
 
@@ -348,6 +370,7 @@ internal class Composer(
      * waits in that account's draft.
      */
     fun onRefused(refusal: Refusal) {
+        awaitingRefusal.remove(refusal.sendId)?.cancel()
         val channel = refusal.channel
         val key = sent.entries.firstOrNull { (key, it) -> key.second == channel && it.sendId == refusal.sendId }?.key ?: return
         val refused = sent.remove(key) ?: return
@@ -357,7 +380,8 @@ internal class Composer(
         if (refused.account != account) {
             refused.account?.let { id -> updateOtherDraft(id, refused.page) { refused.takenBackInto(it) } }
         } else if (refused.page == shownPage) {
-            if (input.text.isNotBlank()) return
+            // An answer begun to another message is something new as well.
+            if (input.text.isNotBlank() || (replyTo != null && replyTo?.id != refused.replyTo?.id)) return
             selectSendChannel(channel)
             input = TextFieldValue(refused.text, TextRange(refused.text.length))
             if (replyTo == null) replyTo = refused.replyTo
@@ -416,10 +440,16 @@ internal class Composer(
     /** The drafts of every account and the chosen channels, as text; null if there is nothing. */
     fun save(): String? {
         val byAccount = HashMap<String, Map<String, SavedDraft>>()
-        otherAccounts.forEach { (id, pages) -> byAccount[id] = pages.mapValues { SavedDraft.of(it.value) } }
-        account?.let { id -> allDrafts().takeIf { it.isNotEmpty() }?.let { byAccount[id] = it.mapValues { SavedDraft.of(it.value) } } }
+        otherAccounts.forEach { (id, pages) -> byAccount[id] = saved(id, pages) }
+        account?.let { id -> allDrafts().takeIf { it.isNotEmpty() }?.let { byAccount[id] = saved(id, it) } }
         if (byAccount.isEmpty() && sendChannels.isEmpty()) return null
         return AppJson.encodeToString(SavedDrafts(byAccount, sendChannels))
+    }
+
+    private fun saved(account: String, pages: Map<String, Draft>): Map<String, SavedDraft> = pages.mapValues { (page, draft) ->
+        val onItsWay = sendingPages[account to page]?.takeIf { draft.afterSending(it.submitted).isEmpty }
+        onItsWay?.let { savedOnItsWay += it.sendId }
+        SavedDraft.of(draft, onItsWay?.sendId)
     }
 
     /**
@@ -430,7 +460,24 @@ internal class Composer(
         check(account == null) { "Drafts are restored before an account is known" }
         val restored = runCatching { AppJson.decodeFromString<SavedDrafts>(saved) }.getOrNull() ?: return
         sendChannels.putAll(restored.sendChannels)
-        restored.byAccount.forEach { (id, pages) -> otherAccounts[id] = pages.mapValues { it.value.toDraft() } }
+        restored.byAccount.forEach { (id, pages) ->
+            otherAccounts[id] = pages.mapValues { it.value.toDraft() }
+            pages.forEach { (page, draft) -> draft.sendId?.let { restoredOnItsWay[it] = id to page } }
+        }
+    }
+
+    /**
+     * Drops the restored drafts whose message went out after all, by the ids [delivered] names.
+     * Between [restore] and the first [useAccount], so none of them shows up.
+     */
+    suspend fun dropDelivered(delivered: suspend () -> Set<String>) {
+        if (restoredOnItsWay.isEmpty()) return
+        val sent = delivered()
+        restoredOnItsWay.filterKeys { it in sent }.values.forEach { (id, page) ->
+            val left = otherAccounts[id].orEmpty() - page
+            if (left.isEmpty()) otherAccounts.remove(id) else otherAccounts[id] = left
+        }
+        restoredOnItsWay.clear()
     }
 
     private companion object {
@@ -455,7 +502,7 @@ internal class SavedDrafts(
 /**
  * A [Draft] as text. Of an answered message only what the reply strip and Twitch need; of a planned
  * time either the minutes after sending or the moment, in ms since the epoch. Without a [channel]
- * the combined chat's chosen channel applies.
+ * the combined chat's chosen channel applies. [sendId] is set while exactly this was on its way.
  */
 @Serializable
 internal class SavedDraft(
@@ -466,6 +513,7 @@ internal class SavedDraft(
     val plannedInMinutes: Int? = null,
     val plannedAt: Long? = null,
     val channel: String? = null,
+    val sendId: String? = null,
 ) {
     fun toDraft() = Draft(
         TextFieldValue(text, TextRange(selectionStart.coerceIn(0, text.length), selectionEnd.coerceIn(0, text.length))),
@@ -475,7 +523,7 @@ internal class SavedDraft(
     )
 
     companion object {
-        fun of(draft: Draft) = SavedDraft(
+        fun of(draft: Draft, sendId: String? = null) = SavedDraft(
             text = draft.input.text,
             selectionStart = draft.input.selection.start,
             selectionEnd = draft.input.selection.end,
@@ -483,6 +531,7 @@ internal class SavedDraft(
             plannedInMinutes = (draft.plannedTime as? PlannedTime.In)?.minutes,
             plannedAt = (draft.plannedTime as? PlannedTime.At)?.time,
             channel = draft.channel,
+            sendId = sendId,
         )
     }
 }

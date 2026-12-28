@@ -41,7 +41,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -157,7 +159,8 @@ internal fun RecapPageContent(
     // Centred while it fits, scrolling when it does not, e.g. in landscape or with large text.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scroll = rememberScrollState()
-        val needsScrolling = scroll.maxValue > 0
+        // Int.MAX_VALUE until it was measured.
+        val needsScrolling = scroll.maxValue in 1..<Int.MAX_VALUE
         LaunchedEffect(needsScrolling) { onNeedsScrolling(needsScrolling) }
         Column(
             verticalArrangement = Arrangement.Center,
@@ -298,9 +301,12 @@ private fun ColumnScope.EmotesPage(stats: YearStats, imageLoader: ImageLoader, c
                 .clip(RoundedCornerShape(36.dp))
                 .background(colors.accent),
         ) {
+            // FFZ does not have every emote that large.
+            var larger by remember(first.url) { mutableStateOf(true) }
             AsyncImage(
-                model = largerEmote(first.url),
+                model = if (larger) largerEmote(first.url) else first.url,
                 contentDescription = name,
+                onError = { larger = false },
                 imageLoader = imageLoader,
                 modifier = Modifier
                     .size(112.dp)

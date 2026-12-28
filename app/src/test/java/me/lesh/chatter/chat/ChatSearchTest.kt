@@ -153,6 +153,8 @@ class ChatSearchTest {
         assertEquals(listOf("3", "1"), found(typed.narrowed(setOf(QuickFilter.Team), fromLogin = null)))
         assertEquals(listOf("3"), found(typed.narrowed(setOf(QuickFilter.Team, QuickFilter.Links), fromLogin = null)))
         assertEquals(listOf("2"), found(typed.narrowed(emptySet(), fromLogin = "ByteBaron")))
+        val nicknamed = searchChat(listOf("xqc" to listOf(mod, viewer)), typed.narrowed(emptySet(), fromLogin = "mila"), mapOf("bytebaron" to "Mila"))
+        assertEquals("not whoever has that name as a nickname", listOf("1"), nicknamed.map { it.item.id })
         assertFalse(ChatSearch.parse("").narrowed(setOf(QuickFilter.Mentions), fromLogin = null).isEmpty)
     }
 

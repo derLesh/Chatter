@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -306,6 +308,7 @@ internal class PictureSender(
             pictures = pictures.map { if (it.picture == picture) it.copy(uploaded = uploaded) else it }
             // A cancel right now must not lose a picture that is already online.
             withContext(NonCancellable) { outbox.remember(picture, uploaded, target) }
+            currentCoroutineContext().ensureActive()
         }
     }
 

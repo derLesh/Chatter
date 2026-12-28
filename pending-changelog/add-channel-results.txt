@@ -1,0 +1,1 @@
+patch: Stop offering results for another name while you type in Add channel

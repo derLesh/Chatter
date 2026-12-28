@@ -1,0 +1,1 @@
+patch: Don't announce a stream that was already live when you add the channel or turn its notification on

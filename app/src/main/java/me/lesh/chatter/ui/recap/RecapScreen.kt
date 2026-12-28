@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -98,7 +99,9 @@ fun RecapScreen(vm: MainViewModel, year: Int, onClose: () -> Unit) {
     // animation ends at once, and every page would rush past.
     var shownMs by remember(page) { mutableLongStateOf(0L) }
     // A page that has to be scrolled, in landscape or with large text, waits for a tap instead.
-    var pageScrolls by remember(page) { mutableStateOf(false) }
+    // By page: one the user comes back to while it still fades out does not say so again.
+    val scrollingPages = remember { mutableStateSetOf<Int>() }
+    val pageScrolls = page in scrollingPages
     LaunchedEffect(page, held, pageScrolls) {
         if (held || !autoAdvance || pageScrolls) return@LaunchedEffect
         var before = withFrameMillis { it }
@@ -171,7 +174,7 @@ fun RecapScreen(vm: MainViewModel, year: Int, onClose: () -> Unit) {
                             pictures = pictures,
                             me = me,
                             onReplay = { page = 0 },
-                            onNeedsScrolling = { if (shown == page) pageScrolls = it },
+                            onNeedsScrolling = { if (it) scrollingPages += shown else scrollingPages -= shown },
                         )
                     }
                 }

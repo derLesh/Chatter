@@ -42,7 +42,8 @@ internal class EmoteNameTyping(private val words: WordSuggestions) {
     fun changed(before: TextFieldValue, now: TextFieldValue, channel: String?): TextFieldValue {
         val after = now.keepingPicked(before)
         if (before.text == after.text) return after
-        if (after.text.isBlank()) keptAsTyped.clear()
+        // Sending empties the input past this class, so the next message starts from a blank one.
+        if (before.text.isBlank() || after.text.isBlank()) keptAsTyped.clear()
         val undo = lastTurned
         lastTurned = null
         if (undo != null && before.text == undo.into.text && before.selection == undo.into.selection) {

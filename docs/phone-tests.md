@@ -17,6 +17,17 @@ It runs against the `microbenchmark` build type: the debug build, not debuggable
 runs unoptimized and would measure nothing a user runs), with an application id of its own,
 because a connected test uninstalls what it tested afterwards.
 
+## Buttons in rows, the emote picker's tabs and the Tab key
+
+`RowButtonsTest` checks that the buttons of a row say whose row it is, `EmotePickerTabsTest` that no
+tab of the emote picker is cut off in any width, text size or language, and `TabKeyTest` that Tab on a
+real keyboard leaves the message field. Run the one that fits after a change to such a row, the
+picker's tabs or the input:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.RowButtonsTest,me.lesh.chatter.ui.chat.EmotePickerTabsTest,me.lesh.chatter.ui.chat.TabKeyTest
+```
+
 ## Smooth scrolling
 
 `SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they

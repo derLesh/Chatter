@@ -1,5 +1,14 @@
 package me.lesh.chatter.testing
 
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.net.HelixApi
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.Key
@@ -12,38 +21,32 @@ import java.util.Collections
 import java.util.Date
 import java.util.Enumeration
 import javax.crypto.spec.SecretKeySpec
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.net.HelixApi
-import okhttp3.Interceptor
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
  * The real login with a Twitch that never leaves the computer. The token of a user is
- * `token-<user id>`; requests other than the login's are answered by [answer], with 404 for null.
+ * `token-<user id>` and may do what [scopes] says; requests other than the login's are answered by
+ * [answer], with 404 for null.
  */
-class FakeTwitchLogin(private val answer: (Request) -> String? = { null }) {
+class FakeTwitchLogin(private val scopes: Set<String> = emptySet(), private val answer: (Request) -> String? = { null }) {
     /** Every request, in order, the login's own included. */
     val requests: MutableList<Request> = Collections.synchronizedList(mutableListOf())
 
-    val http: OkHttpClient = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
-        val request = chain.request()
-        requests += request
-        val body = if (request.url.encodedPath == "/oauth2/validate") {
-            val id = request.header("Authorization").orEmpty().substringAfter("token-")
-            """{"login":"${login(id)}","user_id":"$id","scopes":[]}"""
-        } else {
-            answer(request)
-        }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-            .code(if (body == null) 404 else 200).message("")
-            .body(body.orEmpty().toResponseBody("application/json".toMediaType()))
-            .build()
-    }).build()
+    val http: OkHttpClient = OkHttpClient.Builder().addInterceptor(
+        Interceptor { chain ->
+            val request = chain.request()
+            requests += request
+            val body = if (request.url.encodedPath == "/oauth2/validate") {
+                val id = request.header("Authorization").orEmpty().substringAfter("token-")
+                """{"login":"${login(id)}","user_id":"$id","scopes":[${scopes.joinToString { "\"$it\"" }}]}"""
+            } else {
+                answer(request)
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(if (body == null) 404 else 200).message("")
+                .body(body.orEmpty().toResponseBody("application/json".toMediaType()))
+                .build()
+        },
+    ).build()
 
     val auth: AuthRepository
     val helix: HelixApi

@@ -19,8 +19,8 @@ internal class ChannelActions(
     private val scope: CoroutineScope,
     private val channels: ChannelRepository,
     private val account: () -> Account?,
-    /** Whether Chatter posted a live notification for this channel. */
-    private val notifiedLive: (login: String) -> Boolean,
+    /** Whether a live notification for this channel can come from Chatter. */
+    private val mayHaveNotifiedLive: suspend (login: String) -> Boolean,
     private val open: (page: String) -> Unit,
     private val endSearch: (page: String) -> Unit,
     private val offerUndo: suspend (Removal) -> Unit,
@@ -75,7 +75,7 @@ internal class ChannelActions(
 
     /**
      * Opens a channel from a live notification. One that is not in the list is added, but only if
-     * Chatter notified about it: any app can start Chatter with this extra. A tap can start the app,
+     * Chatter may have notified about it: any app can start Chatter with this extra. A tap can start the app,
      * so the list is waited for.
      */
     fun openLive(login: String) {
@@ -83,7 +83,7 @@ internal class ChannelActions(
             val list = channels.savedChannels.filterNotNull().first()
             when {
                 login in list -> open(login)
-                notifiedLive(login) -> add(login)
+                mayHaveNotifiedLive(login) -> add(login)
             }
         }
     }

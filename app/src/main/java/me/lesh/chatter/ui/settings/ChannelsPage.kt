@@ -132,9 +132,11 @@ internal fun ChannelsPage(settings: Settings, vm: SettingsViewModel, list: Chann
 
 /** Both channel management and mention alerts open the same Android notification channel. */
 internal fun openMentionSettings(context: Context, login: String) {
-    context.startActivity(
-        Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-            .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
-            .putExtra(AndroidSettings.EXTRA_CHANNEL_ID, ChatNotifier.mentionChannelId(login)),
-    )
+    runCatching {
+        context.startActivity(
+            Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+                .putExtra(AndroidSettings.EXTRA_CHANNEL_ID, ChatNotifier.mentionChannelId(login)),
+        )
+    }
 }

@@ -1,0 +1,1 @@
+patch: Leave profile pictures out of notifications as soon as you turn them off

@@ -97,7 +97,8 @@ fun ChatSheets(
 
     sheets.actionItem?.let { item ->
         UserCardSheet(
-            item = item,
+            // As the account active now: the message may be from before a switch.
+            item = item.copy(isOwn = item.login != null && item.login.equals(vm.ownLogin, ignoreCase = true)),
             canModerate = item.channel in modChannels,
             // What Twitch said since the message, e.g. a mod restricted them meanwhile.
             suspicion = item.login?.let { suspiciousChatters[item.channel]?.get(it.lowercase()) } ?: item.suspicion,

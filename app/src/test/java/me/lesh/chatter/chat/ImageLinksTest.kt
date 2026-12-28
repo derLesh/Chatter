@@ -174,6 +174,7 @@ class ImageLinksTest {
     @Test
     fun aWholeUrlPastedAsAHostBecomesTheHost() {
         assertEquals("imgur.com", ImageLinks.cleanHost("https://www.Imgur.com/some/path?x=1"))
+        assertEquals("imgur.com", ImageLinks.cleanHost("WWW.Imgur.com"))
         assertEquals("i.nuuls.com", ImageLinks.cleanHost("  i.nuuls.com  "))
     }
     @Test

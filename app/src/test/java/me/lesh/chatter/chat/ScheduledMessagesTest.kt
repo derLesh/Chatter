@@ -15,7 +15,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
 /** Planned messages against a clock the test moves. */
@@ -306,6 +308,25 @@ class ScheduledMessagesTest {
             ZonedDateTime.of(2026, 11, 7, 21, 30, 0, 0, zone).toInstant().toEpochMilli(),
             ScheduledMessages.nextAt(21, 30, now, zone),
         )
+    }
+
+    @Test
+    fun aTimeTheClockShowsTwiceIsPickedTheSecondTimeToo() {
+        val zone = ZoneId.of("Europe/Berlin")
+        // 02:10 after the clocks went back.
+        val now = ZonedDateTime.ofLocal(LocalDateTime.of(2026, 10, 25, 2, 10), zone, ZoneOffset.ofHours(1)).toInstant().toEpochMilli()
+        assertEquals(now + 20 * 60_000, ScheduledMessages.nextAt(2, 30, now, zone))
+    }
+
+    @Test
+    fun aMessagePutBackGoesOutAsPlanned() = runTest {
+        val scheduled = scheduler()
+        scheduled.add("me", "forsen", "hello", replyTo = null, sendAt = 1_000)
+        runCurrent()
+        scheduled.putBack(scheduled.take(store.state.value.single().id)!!)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(listOf("hello"), delivered)
     }
 
     @Test

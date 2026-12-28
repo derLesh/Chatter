@@ -99,8 +99,8 @@ object ImageLinks {
         .substringBefore('?')
         .substringAfterLast('@')
         .substringBefore(':')
-        .removePrefix("www.")
         .lowercase()
+        .removePrefix("www.")
 
     /**
      * The site of the page at [pageUrl] to load images from, its host without a leading "www.",

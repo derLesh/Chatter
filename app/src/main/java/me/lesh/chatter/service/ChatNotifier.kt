@@ -1,5 +1,6 @@
 package me.lesh.chatter.service
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
@@ -12,6 +13,7 @@ import android.os.Bundle
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -247,8 +249,11 @@ class ChatNotifier(
     /** Removes that notice once the connection is back. */
     fun clearNotListening() = manager.cancel(NOT_LISTENING_ID)
 
-    /** Loads the pictures and posts [items], mentions in one channel, as one update. */
-    suspend fun notify(items: List<ChatItem>, owner: String) {
+    /**
+     * Loads the pictures and posts [items], mentions in one channel, as one update, unless they are
+     * [alreadySeen] once the pictures are there.
+     */
+    suspend fun notify(items: List<ChatItem>, owner: String, alreadySeen: () -> Boolean) {
         if (items.isEmpty()) return
         if (!manager.areNotificationsEnabled()) {
             AppLog.d(TAG, "${items.size} mention(s) not shown: notifications are blocked")
@@ -261,8 +266,11 @@ class ChatNotifier(
         withContext(worker) {
             // The pictures take a moment, and a switch in the meantime would answer as the other
             // account. Checked here, so [clearConversations] comes either before or after all of it.
-            if (activeAccount() == owner) post(items, icon, account = owner, alert = true)
-            else AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
+            when {
+                activeAccount() != owner -> AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
+                alreadySeen() -> AppLog.d(TAG, "${items.size} mention(s) not shown: the app was opened")
+                else -> post(items, icon, account = owner, alert = true)
+            }
         }
     }
 
@@ -277,8 +285,10 @@ class ChatNotifier(
     fun buzz(channelId: String) {
         AppLog.d(TAG, "Mention while on screen: a short vibration")
         if (!manager.areNotificationsEnabled()) return
-        val importance = nm.getNotificationChannel(channelId)?.importance ?: NotificationManager.IMPORTANCE_HIGH
-        if (importance < NotificationManager.IMPORTANCE_DEFAULT) return
+        val channel = nm.getNotificationChannel(channelId)
+        if ((channel?.importance ?: NotificationManager.IMPORTANCE_HIGH) < NotificationManager.IMPORTANCE_DEFAULT) return
+        // Turning off the whole group leaves the importance of its channels as it was.
+        if (channel?.group?.let(nm::getNotificationChannelGroup)?.isBlocked == true) return
         if (nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return
         if (context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_SILENT) return
         val vibrator = context.getSystemService(VibratorManager::class.java).defaultVibrator
@@ -359,7 +369,7 @@ class ChatNotifier(
             val from = if (m.isOwn) null else Person.Builder()
                 .setName(chatterName(m.displayName, m.login, settings.value.nameStyle, nicknameOf(m.login)).ifEmpty { "?" })
                 .setKey(m.login)
-                .setIcon(m.login?.lowercase()?.let { senderIcons[it] })
+                .setIcon(m.login?.let(::senderIcon))
                 .build()
             style.addMessage(m.text, m.timestamp, from)
         }
@@ -397,10 +407,13 @@ class ChatNotifier(
 
     private fun channelName(channel: String): String = channels.info.value[channel]?.displayName ?: channel
 
+    private fun senderIcon(login: String): IconCompat? =
+        if (settings.value.senderAvatars) senderIcons[login.lowercase()] else null
+
     /**
      * The senders' Twitch avatars, looked up once per chatter, all new ones in one request. Costs a
-     * download per new name, so it is a setting and skipped while saving data. Cached pictures are
-     * always used.
+     * download per new name, so it is a setting and skipped while saving data, which still shows
+     * the cached ones.
      */
     private suspend fun loadSenderIcons(logins: List<String>) {
         if (!settings.value.senderAvatars || saveData.value) return
@@ -530,6 +543,10 @@ class ChatNotifier(
     fun clearConversations() {
         scope.launch(worker) {
             recent.keys.toList().forEach(::clearNow)
+            // Those posted before the process last ended are not in [recent].
+            runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+                .filter { it.id == MENTION_NOTIFICATION_ID }
+                .forEach { manager.cancel(it.tag, MENTION_NOTIFICATION_ID) }
             clearWhispers()
         }
     }
@@ -546,13 +563,31 @@ class ChatNotifier(
             whisperShortcutLooks.clear()
             val setUp = conversations.toMap()
             conversations.clear()
-            val shown = runCatching { nm.activeNotifications }.getOrDefault(emptyArray()).mapNotNullTo(HashSet()) { it.tag }
-            setUp.forEach { (channel, look) ->
-                val lines = recent[channel]
-                if (lines != null && mentionTag(channel) in shown) show(channel, lines, look.second, activeAccount(), alert = false)
+            val up = runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+            val shown = up.mapNotNullTo(HashSet()) { it.tag }
+            val shownAgain = setUp.mapNotNullTo(HashSet()) { (channel, look) ->
+                val lines = recent[channel]?.takeIf { mentionTag(channel) in shown } ?: return@mapNotNullTo null
+                show(channel, lines, look.second, activeAccount(), alert = false)
+                mentionTag(channel)
             }
+            up.filter { it.id != WHISPER_NOTIFICATION_ID && it.tag !in shownAgain }.forEach(::openThroughNewIcon)
         }
         refreshWhispers(repost = true)
+    }
+
+    /** For what cannot be built again: its stream or lines are not kept, or were lost with the last process. */
+    private fun openThroughNewIcon(shown: StatusBarNotification) {
+        val open = when (shown.id) {
+            LIVE_NOTIFICATION_ID -> openLiveIntent(context, shown.tag.removePrefix(LIVE_TAG_PREFIX))
+            MENTION_NOTIFICATION_ID -> openChannelIntent(context, shown.tag.removePrefix(mentionTag("")))
+            NOT_LISTENING_ID, LOGIN_ENDED_ID -> openChannelIntent(context, null)
+            else -> return
+        }
+        nm.notify(
+            shown.tag,
+            shown.id,
+            Notification.Builder.recoverBuilder(context, shown.notification).setContentIntent(open).setOnlyAlertOnce(true).build(),
+        )
     }
 
     private fun clearWhispers() {
@@ -615,7 +650,7 @@ class ChatNotifier(
         val name = chatterName(theirs.displayName, login, settings.value.nameStyle, nicknameOf(login))
         val userId = partner.userId ?: whispers.firstNotNullOfOrNull { it.userId }
         val shortcutId = whisperShortcutId(owner, userId ?: login)
-        val picture = senderIcons[login]
+        val picture = senderIcon(login)
         // Again when the name or picture changed since; the picture is one object while cached.
         val looks = whisperShortcutLooks[shortcutId]
         if (looks == null || looks.first != name || looks.second !== picture) {

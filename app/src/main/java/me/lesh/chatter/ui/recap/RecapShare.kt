@@ -1,7 +1,5 @@
 package me.lesh.chatter.ui.recap
 
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -11,11 +9,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +21,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -67,7 +68,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.selection.toggleable
 import androidx.core.content.FileProvider
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -79,14 +79,15 @@ import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.stats.Streak
 import me.lesh.chatter.stats.YearStats
+import me.lesh.chatter.ui.channels.ChannelAvatar
+import me.lesh.chatter.util.runCatchingCancellable
+import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.TextStyle as DateTextStyle
 import java.time.temporal.WeekFields
-import me.lesh.chatter.ui.channels.ChannelAvatar
-import java.io.File
 import kotlin.math.roundToInt
+import java.time.format.TextStyle as DateTextStyle
 
 /** The user's name and picture for the card; [pictureUrl] is null without a picture of their own. */
 @Immutable
@@ -115,94 +116,94 @@ internal fun SummaryPage(year: Int, stats: YearStats, info: Map<String, ChannelI
     // The card takes what the controls leave, but never less than a readable size: in a short
     // window, e.g. split screen, the page scrolls instead of shrinking the card away.
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val cardArea = (maxHeight - CONTROLS_HEIGHT).coerceAtLeast(MIN_CARD_HEIGHT)
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-    ) {
-        BoxWithConstraints(Modifier.height(cardArea).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val width = min(maxWidth, maxHeight * CARD_WIDTH_DP / CARD_HEIGHT_DP)
-            val cardDensity = Density(LocalDensity.current.run { width.toPx() } / CARD_WIDTH_DP, fontScale = 1f)
-            Box(
-                Modifier
-                    .size(width, width * CARD_HEIGHT_DP / CARD_WIDTH_DP)
-                    .clip(RoundedCornerShape(20.dp)),
-            ) {
-                // The card is laid out at one fixed size and scaled, so the picture looks the same
-                // on every phone and at every text size.
-                CompositionLocalProvider(LocalDensity provides cardDensity) {
-                    Box(
-                        Modifier
-                            .size(CARD_WIDTH_DP.dp, CARD_HEIGHT_DP.dp)
-                            .drawWithContent {
-                                // Drawn into the picture at full size, and from there onto the screen.
-                                val factor = SHARE_WIDTH_PX / size.width
-                                picture.record(IntSize(SHARE_WIDTH_PX.roundToInt(), (SHARE_WIDTH_PX * CARD_HEIGHT_DP / CARD_WIDTH_DP).roundToInt())) {
-                                    scale(factor, Offset.Zero) { this@drawWithContent.drawContent() }
-                                }
-                                if (size.width > 0f) drawnWithChannels[0] = cardWithChannels
-                                scale(1 / factor, Offset.Zero) { drawLayer(picture) }
-                            },
-                    ) {
-                        ShareCard(year, stats, info.takeIf { cardWithChannels }, me, imageLoader)
+        val cardArea = (maxHeight - CONTROLS_HEIGHT).coerceAtLeast(MIN_CARD_HEIGHT)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+        ) {
+            BoxWithConstraints(Modifier.height(cardArea).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val width = min(maxWidth, maxHeight * CARD_WIDTH_DP / CARD_HEIGHT_DP)
+                val cardDensity = Density(LocalDensity.current.run { width.toPx() } / CARD_WIDTH_DP, fontScale = 1f)
+                Box(
+                    Modifier
+                        .size(width, width * CARD_HEIGHT_DP / CARD_WIDTH_DP)
+                        .clip(RoundedCornerShape(20.dp)),
+                ) {
+                    // The card is laid out at one fixed size and scaled, so the picture looks the same
+                    // on every phone and at every text size.
+                    CompositionLocalProvider(LocalDensity provides cardDensity) {
+                        Box(
+                            Modifier
+                                .size(CARD_WIDTH_DP.dp, CARD_HEIGHT_DP.dp)
+                                .drawWithContent {
+                                    // Drawn into the picture at full size, and from there onto the screen.
+                                    val factor = SHARE_WIDTH_PX / size.width
+                                    picture.record(IntSize(SHARE_WIDTH_PX.roundToInt(), (SHARE_WIDTH_PX * CARD_HEIGHT_DP / CARD_WIDTH_DP).roundToInt())) {
+                                        scale(factor, Offset.Zero) { this@drawWithContent.drawContent() }
+                                    }
+                                    if (size.width > 0f) drawnWithChannels[0] = cardWithChannels
+                                    scale(1 / factor, Offset.Zero) { drawLayer(picture) }
+                                },
+                        ) {
+                            ShareCard(year, stats, info.takeIf { cardWithChannels }, me, imageLoader)
+                        }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(value = withChannels, enabled = !sharing, role = Role.Switch, onValueChange = { if (!sharing) withChannels = it }),
-        ) {
-            Text(stringResource(R.string.recap_share_channels), color = colors.content, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Switch(
-                checked = withChannels,
-                onCheckedChange = null,
-                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = Ink),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = onReplay,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.content),
-                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-            ) { Text(stringResource(R.string.recap_replay)) }
-            Button(
-                onClick = onClick@{
-                    if (sharing) return@onClick
-                    val chosen = withChannels
-                    sharing = true
-                    scope.launch {
-                        // The switch may have changed a moment ago, and the picture is taken from
-                        // the card as drawn: it waits until the card was drawn the way it was chosen.
-                        // The switch stays locked meanwhile.
-                        withFrameNanos { }
-                        var frames = 0
-                        while (drawnWithChannels[0] != chosen && frames++ < MAX_FRAMES_TO_DRAW) withFrameNanos { }
-                        val shared = runCatching {
-                            check(drawnWithChannels[0] == chosen) { "The card was not drawn as chosen" }
-                            sharePicture(context, picture.toImageBitmap().asAndroidBitmap(), year)
+            Spacer(Modifier.height(16.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(value = withChannels, enabled = !sharing, role = Role.Switch, onValueChange = { if (!sharing) withChannels = it }),
+            ) {
+                Text(stringResource(R.string.recap_share_channels), color = colors.content, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = withChannels,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = Ink),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onReplay,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.content),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                ) { Text(stringResource(R.string.recap_replay)) }
+                Button(
+                    onClick = onClick@{
+                        if (sharing) return@onClick
+                        val chosen = withChannels
+                        sharing = true
+                        scope.launch {
+                            // The switch may have changed a moment ago, and the picture is taken from
+                            // the card as drawn: it waits until the card was drawn the way it was chosen.
+                            // The switch stays locked meanwhile.
+                            withFrameNanos { }
+                            var frames = 0
+                            while (drawnWithChannels[0] != chosen && frames++ < MAX_FRAMES_TO_DRAW) withFrameNanos { }
+                            val shared = runCatchingCancellable {
+                                check(drawnWithChannels[0] == chosen) { "The card was not drawn as chosen" }
+                                sharePicture(context, picture.toImageBitmap().asAndroidBitmap(), year)
+                            }
+                            shared.exceptionOrNull()?.let {
+                                AppLog.w(TAG, "Could not make the year in review picture", it)
+                                Toast.makeText(context, R.string.recap_share_failed, Toast.LENGTH_SHORT).show()
+                            }
+                            sharing = false
                         }
-                        shared.exceptionOrNull()?.let {
-                            AppLog.w(TAG, "Could not make the year in review picture", it)
-                            Toast.makeText(context, R.string.recap_share_failed, Toast.LENGTH_SHORT).show()
-                        }
-                        sharing = false
-                    }
-                },
-                enabled = !sharing,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Ink),
-                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-            ) { Text(stringResource(R.string.recap_share), fontWeight = FontWeight.Bold) }
+                    },
+                    enabled = !sharing,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Ink),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                ) { Text(stringResource(R.string.recap_share), fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(8.dp))
-    }
     }
 }
 

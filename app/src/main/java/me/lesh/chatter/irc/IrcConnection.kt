@@ -117,7 +117,9 @@ class IrcConnection(
             AppLog.i(TAG, if (login == ANONYMOUS_LOGIN) "Reading as a guest" else "Reading and writing with an account")
             closeSocket()
         }
-        if (socket == null) openSocket()
+        if (socket != null) return@synchronized
+        // setNetwork connects once the network is back.
+        if (networkUp) openSocket() else _state.value = ConnectionState.WaitingForNetwork
     }
 
     /** Reads without an account: Twitch accepts any justinfan name without password, read-only. */
@@ -339,7 +341,8 @@ class IrcConnection(
         AppLog.i(TAG, "Trying again in ${delayMs / 1000} s (attempt ${attempt + 1}${if (networkValidated) "" else ", internet not confirmed by Android, so waiting longer"})")
         reconnectJob = scope.launch {
             delay(delayMs)
-            synchronized(lock) { if (wanted && socket == null) openSocket() }
+            // Cancelling does not stop it any more once it waits for the lock.
+            synchronized(lock) { if (wanted && networkUp && socket == null) openSocket() }
         }
     }
 

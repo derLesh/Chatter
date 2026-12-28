@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -24,6 +23,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,8 +37,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -53,13 +51,13 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -233,8 +231,8 @@ fun UserCardSheet(
     val isUserMessage = item.login != null
     val textReplaced = style.deletedMessages.lookOf(item) == DeletedMessages.TextReplaced
     val canReply = !guest && onReply != null && style.deletedMessages.canAnswer(item)
-    // Only a message Twitch confirmed has the id to pin or delete it by.
-    val confirmed = !item.id.startsWith("local-") && !item.deleted
+    // Only a message Twitch confirmed and posted has the id to pin or delete it by.
+    val confirmed = !item.id.startsWith("local-") && !item.deleted && item.autoMod == null
     val pinIcon = ImageVector.vectorResource(R.drawable.ic_push_pin)
     val saveIcon = ImageVector.vectorResource(if (saved == true) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border)
     val copyIcon = ImageVector.vectorResource(R.drawable.ic_content_copy)
@@ -350,6 +348,7 @@ fun UserCardSheet(
             // A message opened from the history is shown on its own tab.
             LaunchedEffect(item.id) { if (pager.currentPage != 0) pager.animateScrollToPage(0) }
             // Per message, so one picked from the history starts at its quote, not where the last was scrolled.
+            val messageScroll = rememberSaveable(item.id, saver = ScrollState.Saver) { ScrollState(0) }
             val moderateScroll = rememberSaveable(item.id, saver = ScrollState.Saver) { ScrollState(0) }
             IconTabs(
                 tabs.map { IconTab(stringResource(it.label), it.icon, recent?.size?.takeIf { _ -> it == CardTab.History }) },
@@ -363,9 +362,10 @@ fun UserCardSheet(
             HorizontalPager(pager, Modifier.fillMaxWidth().height(pageHeight), verticalAlignment = Alignment.Top) { page ->
                 when (tabs[page]) {
                     CardTab.Message -> MessagePage(
+                        // Scrolls as the moderate tab does: a long message fills a low window.
                         Modifier
-                            .fillMaxWidth()
-                            .wrapContentHeight(Alignment.Top, unbounded = true)
+                            .fillMaxSize()
+                            .verticalScroll(messageScroll)
                             .onSizeChanged { messageHeight = maxOf(messageHeight, it.height) }
                             .padding(top = 8.dp, bottom = 16.dp),
                     )
@@ -486,6 +486,8 @@ internal fun ModeratePage(
     val timedOutUntil = (penalty as? Penalty.TimedOut)?.until ?: 0L
     // Ticks like the input's countdown, and the lengths come back once the timeout ran out.
     val timeoutLeft by produceState(secondsUntil(timedOutUntil), timedOutUntil) {
+        // Another mod can time them out while the card is open.
+        value = secondsUntil(timedOutUntil)
         while (value > 0) {
             delay(250)
             value = secondsUntil(timedOutUntil)
@@ -884,7 +886,7 @@ internal fun NoteRow(note: String, onClick: () -> Unit) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Icon(icon, contentDescription = stringResource(R.string.note_title), modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
-            Text(note, style = MaterialTheme.typography.bodyMedium)
+            Text(note, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
     }
 }

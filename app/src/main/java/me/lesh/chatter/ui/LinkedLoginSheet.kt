@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,36 +41,45 @@ fun LinkedLoginSheet(vm: MainViewModel) {
     if (state is LinkedLogin.Saving) return
     val context = LocalContext.current
 
-    FormSheet(
-        title = when (state) {
-            is LinkedLogin.Ready -> stringResource(R.string.login_link_ask, state.login)
-            else -> stringResource(R.string.login_link_title)
-        },
-        text = when (state) {
-            is LinkedLogin.Ready -> stringResource(R.string.login_link_hint)
-            is LinkedLogin.Failed -> tokenLoginError(context, state.error)
-            else -> null
-        },
-        confirmLabel = stringResource(if (state is LinkedLogin.Failed) R.string.ok else R.string.login_token_confirm),
-        confirmEnabled = state !is LinkedLogin.Checking,
-        onConfirm = { if (state is LinkedLogin.Failed) vm.linkedLogin.dismiss() else vm.linkedLogin.accept() },
-        // Not in onDismiss, which also runs before onConfirm: dismissing revokes the token.
-        onDismiss = {},
-        onCancel = vm.linkedLogin::dismiss,
-    ) {
-        if (state is LinkedLogin.Checking) {
-            item(key = "checking") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text(
-                        stringResource(R.string.login_link_checking),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    // A newer link gets a sheet of its own: this one may be sliding away with the user's answer.
+    key(state.token) {
+        FormSheet(
+            title = when (state) {
+                is LinkedLogin.Ready -> stringResource(R.string.login_link_ask, state.login)
+                else -> stringResource(R.string.login_link_title)
+            },
+            text = when (state) {
+                is LinkedLogin.Ready -> stringResource(R.string.login_link_hint)
+                is LinkedLogin.Failed -> tokenLoginError(context, state.error)
+                else -> null
+            },
+            confirmLabel = stringResource(if (state is LinkedLogin.Failed) R.string.ok else R.string.login_token_confirm),
+            confirmEnabled = state !is LinkedLogin.Checking,
+            onConfirm = {
+                when (state) {
+                    is LinkedLogin.Ready -> vm.linkedLogin.accept(state)
+                    is LinkedLogin.Failed -> vm.linkedLogin.dismiss()
+                    is LinkedLogin.Checking, is LinkedLogin.Saving -> Unit
+                }
+            },
+            // Not in onDismiss, which also runs before onConfirm: dismissing revokes the token.
+            onDismiss = {},
+            onCancel = vm.linkedLogin::dismiss,
+        ) {
+            if (state is LinkedLogin.Checking) {
+                item(key = "checking") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text(
+                            stringResource(R.string.login_link_checking),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

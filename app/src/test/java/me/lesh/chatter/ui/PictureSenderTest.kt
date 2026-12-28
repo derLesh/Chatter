@@ -41,6 +41,7 @@ class PictureSenderTest {
         val uploads = ArrayDeque<CompletableDeferred<UploadedPicture>>()
         val sends = ArrayDeque<Pair<String, CompletableDeferred<SendResult>>>()
         val remembered = mutableListOf<UploadedPicture>()
+        var whileRemembering = {}
         val reported = mutableListOf<SendResult>()
         val discarded = mutableListOf<Picture>()
         val sentAs = mutableListOf<String?>()
@@ -52,6 +53,7 @@ class PictureSenderTest {
 
         override suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget) {
             remembered += uploaded
+            whileRemembering()
         }
 
         override suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?): SendResult {
@@ -117,13 +119,15 @@ class PictureSenderTest {
     }
 
     @Test
-    fun aPictureGoesOutWithoutText() {
-        openAndType("")
+    fun closingWhileTheLastUploadIsKeptSendsNothing() {
+        openAndType()
+        outbox.whileRemembering = { sender.close() }
         sender.send()
         scope.runCurrent()
         outbox.uploads.removeFirst().complete(online)
         scope.runCurrent()
-        assertEquals("forsen: https://kappalol.com/AbCdE", outbox.sends.removeFirst().first)
+        assertEquals(listOf(online), outbox.remembered)
+        assertTrue(outbox.sends.isEmpty())
     }
 
     @Test

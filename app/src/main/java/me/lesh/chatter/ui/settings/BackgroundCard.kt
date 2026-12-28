@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -37,6 +36,7 @@ import me.lesh.chatter.service.BatteryRestrictions
 import me.lesh.chatter.service.StopReason
 import java.text.DateFormat
 import java.util.Date
+import android.provider.Settings as AndroidSettings
 
 /**
  * Tells the user that Android keeps mentions from arriving: restricted battery use, or the
@@ -111,7 +111,7 @@ private fun reasonText(reason: StopReason) = when (reason) {
  * The app's page in the system settings. There is no public intent for its battery page, which is
  * one tap from here.
  */
-private fun openAppSettings(context: Context) {
+internal fun openAppSettings(context: Context) {
     runCatching {
         context.startActivity(
             Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),

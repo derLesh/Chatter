@@ -33,11 +33,14 @@ internal class LinkedLoginOffer(
         }
     }
 
-    fun accept() {
-        val ready = _state.value as? LinkedLogin.Ready ?: return
-        _state.value = LinkedLogin.Saving(ready.token, ready.login)
+    /** Logs in with [ready], the login the user was asked about, unless a newer link has replaced it. */
+    fun accept(ready: LinkedLogin.Ready) {
+        if (_state.value != ready) return
+        val saving = LinkedLogin.Saving(ready.token, ready.login)
+        _state.value = saving
         scope.launch {
             val result = logIn(ready.token)
+            if (_state.value != saving) return@launch
             _state.value = result.exceptionOrNull()?.let { LinkedLogin.Failed(ready.token, it) }
         }
     }

@@ -70,4 +70,12 @@ class ChannelIdentitiesTest {
         runCurrent()
         assertEquals(listOf(listOf("forsen"), emptyList()), heard)
     }
+
+    @Test
+    fun aCustomNameShowsBeforeTwitchHasAnswered() = runTest {
+        val (channels, _) = heardFrom(MemoryStore(preferencesOf(stringPreferencesKey("channels") to "forsen")))
+        channels.rename("forsen", "Bajs")
+        runCurrent()
+        assertEquals("Bajs", channels.info.value["forsen"]?.displayName)
+    }
 }

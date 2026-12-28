@@ -62,6 +62,14 @@ class TypedEmotesTest {
         assertEquals("Kappa |", changed("kappa|", "kappa |"))
     }
 
+    @Test fun aWordBroughtBackIsTurnedAgainInTheNextMessage() {
+        changed("kappa|", "kappa |")
+        changed("Kappa |", "Kappa|")
+        // Sending empties the input without a change here.
+        assertEquals("k|", changed("|", "k|"))
+        assertEquals("Kappa |", changed("kappa|", "kappa |"))
+    }
+
     @Test fun sendingTurnsTheLastWord() {
         assertEquals("hi Kappa", typing.finished(at("hi kappa|"), "room").text)
         assertEquals("hi Kappa ", typing.finished(at("hi kappa |"), "room").text)

@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -258,6 +259,11 @@ internal enum class SettingsSubPage(val title: Int, val scrollsItself: Boolean =
  */
 private data class TwitchLogin(val url: String, val signedOut: Boolean)
 
+private val TwitchLoginSaver = listSaver<TwitchLogin?, Any>(
+    save = { listOfNotNull(it?.url, it?.signedOut) },
+    restore = { (url, signedOut) -> TwitchLogin(url as String, signedOut as Boolean) },
+)
+
 /** [SettingsPlace.rule] while a rule is being written that is not saved yet. */
 private const val NEW_RULE = ""
 
@@ -296,7 +302,11 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     // The setting a search result opened, highlighted until the page is left.
     var target by rememberSaveable { mutableStateOf<Int?>(null) }
     // Twitch's login page over the settings, while adding an account or logging in again.
-    var addAccount by remember { mutableStateOf<TwitchLogin?>(null) }
+    var addAccount by rememberSaveable(stateSaver = TwitchLoginSaver) { mutableStateOf(null) }
+    // Closes the page also when the phone turned while the login went through: the callback below then
+    // belongs to the screen from before.
+    val finishedLogin by login.finishedPage.collectAsStateWithLifecycle()
+    LaunchedEffect(finishedLogin) { if (addAccount?.url == finishedLogin) addAccount = null }
     var addFailed by remember { mutableStateOf<String?>(null) }
     var addWithToken by rememberSaveable { mutableStateOf(false) }
     // A login from the website takes over from the token screen.
@@ -417,6 +427,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     // One step up. From the category list, leaving the settings is animated by the parent screen.
     val backTo = when {
         rule != null -> place.copy(rule = null)
+        // Leaves the settings too.
+        subPage != null && subPage == openedFor -> null
         subPage != null && subPage == searchSubPage -> place.copy(page = null, subPage = null)
         subPage != null -> place.copy(subPage = null)
         page != null -> place.copy(page = null)
@@ -582,7 +594,13 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                                         PillContent(resources.getString(R.string.recap_hidden), PillTone.Plain),
                                                         actionLabel = resources.getString(R.string.open),
                                                     )
-                                                    if (result == SnackbarResult.ActionPerformed) page = SettingsPage.Stats
+                                                    // The pill stays up while the user goes on to other pages.
+                                                    if (result == SnackbarResult.ActionPerformed) {
+                                                        rule = null
+                                                        subPage = null
+                                                        searchSubPage = null
+                                                        page = SettingsPage.Stats
+                                                    }
                                                 }
                                             })
                                         }

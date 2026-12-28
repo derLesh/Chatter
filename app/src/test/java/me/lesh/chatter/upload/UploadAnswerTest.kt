@@ -97,6 +97,8 @@ class UploadAnswerTest {
         assertFalse(UploadHost.EMPTY.isValid)
         assertFalse(UploadHost("http://i.example.com/upload", "file", "link").isValid)
         assertFalse(UploadHost("https://i.example.com/upload", " ", "link").isValid)
+        assertFalse("no address", UploadHost("https://i example/upload", "file", "").isValid)
+        assertFalse("nothing HTTP can send", UploadHost("https://i.example.com/upload", "file", "", headers = mapOf("X-Key" to "schlüssel")).isValid)
         assertTrue(UploadHost("https://i.example.com/upload", "file", "").isValid)
         assertNull(UploadTarget.of(CustomUploader("1", UploadHost.EMPTY)))
     }

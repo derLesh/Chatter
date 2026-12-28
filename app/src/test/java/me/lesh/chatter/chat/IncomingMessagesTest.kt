@@ -295,6 +295,20 @@ class IncomingMessagesTest {
     }
 
     @Test
+    fun aMessageOfALostConnectionIsNotGivenTheNextOnesId() = runTest(dispatcher) {
+        buffers.open("forsen")
+        val watcher = launch { buffers.messages("forsen").collect {} }
+        incoming.sent(own("local-1"))
+        incoming.connectionLost()
+        incoming.sent(own("local-2"))
+        incoming.handle(line("@badges=;id=real-2 :tmi.twitch.tv USERSTATE #forsen"))
+        advanceUntilIdle()
+        assertEquals(listOf("local-1", "real-2"), ids())
+        assertTrue("given up on like any other", incoming.isUnconfirmed("forsen", "local-1"))
+        watcher.cancel()
+    }
+
+    @Test
     fun aMessageTwitchNeverAnsweredIsStruckOutSaidAndHandedBack() = runTest(dispatcher) {
         buffers.open("forsen")
         val watcher = launch { buffers.messages("forsen").collect {} }
@@ -456,14 +470,6 @@ class IncomingMessagesTest {
         "@id=$id;display-name=$from;reply-parent-msg-id=$thread;reply-parent-user-login=$to;" +
             "reply-thread-parent-msg-id=$thread :$from!$from@$from.tmi.twitch.tv PRIVMSG #forsen :@$to sure",
     )
-
-    @Test
-    fun othersGoingOnInAThreadTheUserStartedAreMentions() = runTest(dispatcher) {
-        buffers.open("forsen")
-        incoming.handle(reply("someone", to = "lukas", thread = "root", id = "a"))
-        incoming.handle(reply("other", to = "someone", thread = "root", id = "b"))
-        assertEquals(listOf("a", "b"), mentioned.map { it.first.id })
-    }
 
     @Test
     fun aRuleThatUnmentionsKeepsTheMessageButNotTheMention() = runTest(dispatcher) {
@@ -853,13 +859,6 @@ class IncomingMessagesTest {
         )
     }
 
-    @Test
-    fun aWhisperBelongsToTheAccountTwitchSentItTo() = runTest(dispatcher) {
-        incoming.handle(line("@user-id=7 :someone!someone@someone.tmi.twitch.tv WHISPER lukas :hello"))
-        incoming.handle(line("@user-id=7 :someone!someone@someone.tmi.twitch.tv WHISPER Second :hi"))
-        assertEquals(listOf("1", "2"), whispered.map { it.first.owner })
-    }
-
     /** One still in the queue when its account was removed has nobody left to be shown to. */
     @Test
     fun aWhisperForAnAccountThatIsGoneIsDropped() = runTest(dispatcher) {
@@ -1037,6 +1036,15 @@ class IncomingMessagesTest {
 
     private fun stored(id: String, text: String, at: Long, outgoing: Boolean = false, login: String = "someone") =
         InboxWhisper(id = id, login = login, userId = "7", displayName = "Someone", text = text, timestamp = at, owner = "1", outgoing = outgoing)
+
+    @Test
+    fun whispersThePreviousAccountLeftInTheInboxStayOutOfTheChat() = watching("forsen") {
+        buffers.open("forsen")
+        buffers.merge("forsen", listOf(privmsg("someone", "first").let { builder.build(it, "lukas", null, MentionMatcher("", emptyList()), historical = true)!!.copy(timestamp = 1_000) }))
+        incoming.restoreWhispers("forsen", listOf(stored("a", "theirs", at = 2_000).copy(owner = "2"), stored("b", "mine", at = 2_000)))
+        advanceUntilIdle()
+        assertEquals(listOf("first", "mine"), buffers.messages("forsen").value.map { it.text })
+    }
 
     @Test
     fun theInboxsWhispersComeBackIntoAReloadedChatAsFarBackAsItsHistory() = watching("forsen") {

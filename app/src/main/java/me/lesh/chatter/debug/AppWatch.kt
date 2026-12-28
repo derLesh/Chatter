@@ -95,6 +95,7 @@ object AppWatch {
             "process: ${importance(process.importance)}",
             memory(),
             "network: ${network(connectivity.activeNetwork?.let(connectivity::getNetworkCapabilities))}",
+            "data saver".takeIf { connectivity.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED },
         ).joinToString()
     }
 
@@ -126,7 +127,6 @@ object AppWatch {
             if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) "internet" else "no internet yet",
             if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) "unmetered" else "metered",
             "captive portal".takeIf { caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) },
-            "data saver".takeIf { !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED) },
             "${caps.linkDownstreamBandwidthKbps / 1000}/${caps.linkUpstreamBandwidthKbps / 1000} Mbit/s",
         ).joinToString()
     }

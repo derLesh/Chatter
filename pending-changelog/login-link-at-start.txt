@@ -1,0 +1,1 @@
+patch: Keep your accounts when a login link from the website starts Chatter

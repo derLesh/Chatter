@@ -1,9 +1,9 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.eventsub.EventSubEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import me.lesh.chatter.eventsub.EventSubEvent
 
 /**
  * Chatters a mod or Twitch flagged, where the user moderates. EventSub reports a monitored
@@ -50,12 +50,22 @@ class SuspiciousChatters(
     fun onChanged(channel: String, login: String, status: LowTrust) {
         val key = login.lowercase()
         val known = _flagged.value[channel]?.get(key)
-        remember(channel, login, known?.copy(status = status) ?: Suspicion(status, markedByMod = status != LowTrust.Off))
+        remember(channel, login, (known ?: Suspicion(status)).copy(status = status, markedByMod = status != LowTrust.Off))
     }
 
     fun forget(channel: String) = _flagged.update { it - channel }
 
-    fun keepOnly(channels: Set<String>) = _flagged.update { all -> if (all.keys.all { it in channels }) all else all.filterKeys { it in channels } }
+    /** A mod no more: the marks there go, and with them the messages only mods got. */
+    fun keepOnly(channels: Set<String>) {
+        _flagged.update { all -> if (all.keys.all { it in channels }) all else all.filterKeys { it in channels } }
+        buffers.changeAll { item ->
+            when {
+                item.suspicion == null || item.channel in channels -> item
+                item.suspicion.status == LowTrust.Restricted -> null
+                else -> item.copy(suspicion = null)
+            }
+        }
+    }
 
     fun clear() {
         _flagged.value = emptyMap()

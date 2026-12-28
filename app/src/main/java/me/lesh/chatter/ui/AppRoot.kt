@@ -50,7 +50,8 @@ fun AppRoot(vm: MainViewModel) {
     // to the tab. A guest has no mentions or whispers, so no inbox either.
     val requestedInbox by vm.inbox.requestedTab.collectAsStateWithLifecycle()
     LaunchedEffect(requestedInbox, auth) {
-        if (requestedInbox == null) return@LaunchedEffect
+        // Until the login is read, nobody is known to be a guest.
+        if (requestedInbox == null || auth == AuthState.Loading) return@LaunchedEffect
         if (auth !is AuthState.LoggedIn) {
             vm.inbox.requestedTab.value = null
             return@LaunchedEffect
@@ -88,7 +89,7 @@ fun AppRoot(vm: MainViewModel) {
             vm.openChatters.value = null
             vm.openUnbanRequests.value = null
         }
-        if (auth !is AuthState.LoggedIn) showInbox = false
+        if (auth !is AuthState.LoggedIn && auth != AuthState.Loading) showInbox = false
         if (auth is AuthState.LoggedOut) vm.closeRecap()
     }
     // The send screen's way to its uploader settings; back from there returns to the picture.
@@ -116,7 +117,7 @@ fun AppRoot(vm: MainViewModel) {
         vm.chatSearch.end()
         when (link) {
             is DevLink.Chat -> link.channel?.let { vm.requestedChannel.value = it }
-            is DevLink.Inbox -> vm.inbox.requestedTab.value = link.tab
+            is DevLink.Inbox -> vm.inbox.openTab(link.tab)
             is DevLink.Whisper -> vm.inbox.openWhisper(link.login, userId = null, displayName = null)
             is DevLink.Search -> vm.chatSearch.open(link.page)
             is DevLink.ChannelPage, is DevLink.ModActivity, is DevLink.Chatters,
@@ -127,6 +128,9 @@ fun AppRoot(vm: MainViewModel) {
         }
         vm.requestedDevLink.value = null
     }
+    // Kept while the page slides away, after it was closed.
+    var shownChannelPage by remember { mutableStateOf("") }
+    channelPage?.let { shownChannelPage = it }
     val recapYear by vm.openRecap.collectAsStateWithLifecycle()
     // Kept while the look back slides away, after the year was cleared.
     var shownRecapYear by remember { mutableIntStateOf(0) }
@@ -163,7 +167,7 @@ fun AppRoot(vm: MainViewModel) {
                     return
                 }
                 false -> {
-                    ScreenViewModels { OnboardingScreen(vm::tell, onDone = vm::finishOnboarding) }
+                    ScreenViewModels { OnboardingScreen(guest = auth == AuthState.Guest, vm::tell, onDone = vm::finishOnboarding) }
                     return
                 }
                 true -> Unit
@@ -209,7 +213,7 @@ fun AppRoot(vm: MainViewModel) {
             }
             val back: () -> Unit = when (screen) {
                 Screen.Recap -> vm::closeRecap
-                Screen.Settings -> if (picture) ({ showSettings = false }) else toChat
+                Screen.Settings -> if (picture || showInbox) ({ showSettings = false }) else toChat
                 Screen.Picture -> ({ if (vm.picture.isBusy) vm.picture.cancel() else vm.picture.close() })
                 Screen.Search -> vm.chatSearch::end
                 else -> toChat
@@ -284,18 +288,16 @@ fun AppRoot(vm: MainViewModel) {
                                 onBack = toChat,
                             )
                             Screen.UnbanRequests -> UnbanRequestsScreen(shownUnbanRequestsChannel, onBack = toChat)
-                            Screen.Channel -> channelPage?.let { page ->
-                                ChannelScreen(
-                                    vm,
-                                    page = page,
-                                    onOpenPage = { channelPage = it },
-                                    onJump = { posted ->
-                                        vm.openMessage(page, posted.messageId)
-                                        channelPage = null
-                                    },
-                                    onBack = { channelPage = null },
-                                )
-                            }
+                            Screen.Channel -> ChannelScreen(
+                                vm,
+                                page = shownChannelPage,
+                                onOpenPage = { channelPage = it },
+                                onJump = { posted ->
+                                    vm.openMessage(shownChannelPage, posted.messageId)
+                                    channelPage = null
+                                },
+                                onBack = { channelPage = null },
+                            )
                             Screen.Chat -> MainScreen(
                                 vm,
                                 onInbox = { showInbox = true },

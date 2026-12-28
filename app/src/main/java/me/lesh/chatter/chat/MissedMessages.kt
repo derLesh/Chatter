@@ -70,7 +70,7 @@ class MissedMessages(
 
     fun hasGap(channel: String): Boolean = channel in gaps
 
-    fun hadMessages(channel: String): Boolean = gaps[channel]?.since != null
+    fun hadMessages(channel: String): Boolean = (gaps[channel]?.since ?: 0L) > 0L
 
     /**
      * From when on messages of [channel] were missed, on the history service's clock. Null without a

@@ -1,5 +1,6 @@
 package me.lesh.chatter.chat
 
+import me.lesh.chatter.net.FxArticle
 import me.lesh.chatter.net.FxTweet
 import me.lesh.chatter.net.FxTwitterApi
 import okhttp3.HttpUrl
@@ -37,7 +38,7 @@ object XPosts {
             name = fx.author.name.ifBlank { fx.author.screenName },
             handle = fx.author.screenName,
             avatarUrl = PostLinks.picture(fx.author.avatarUrl, IMAGE_HOST)?.toString(),
-            text = text,
+            text = text.ifEmpty { fx.article?.let { "${it.title}\n${it.previewText}".trim() }.orEmpty() },
             replies = fx.replies,
             reposts = fx.retweets,
             likes = fx.likes,
@@ -49,18 +50,33 @@ object XPosts {
 
     private fun media(fx: FxTweet): PostMedia? {
         val all = fx.media?.all.orEmpty()
-        val first = all.firstOrNull() ?: return null
+        val first = all.firstOrNull() ?: return cover(fx.article)
         val video = first.type != "photo"
         val picture = if (video) PostLinks.picture(first.thumbnailUrl, IMAGE_HOST)
-        // The original can be several megabytes; "small" is 680 pixels wide at most.
-        else PostLinks.picture(first.url, IMAGE_HOST)?.newBuilder()?.setQueryParameter("name", "small")?.build()
+        else small(first.url)
         return PostMedia(
             pictureUrl = picture?.toString() ?: return null,
             video = video,
-            aspectRatio = if (first.width > 0 && first.height > 0) first.width.toFloat() / first.height else null,
+            aspectRatio = aspectRatio(first.width, first.height),
             more = all.size - 1,
         )
     }
+
+    private fun cover(article: FxArticle?): PostMedia? {
+        val picture = article?.coverMedia?.picture ?: return null
+        return PostMedia(
+            pictureUrl = small(picture.url)?.toString() ?: return null,
+            video = false,
+            aspectRatio = aspectRatio(picture.width, picture.height),
+            more = 0,
+        )
+    }
+
+    /** The original can be several megabytes; "small" is 680 pixels wide at most. */
+    private fun small(picture: String?): HttpUrl? =
+        PostLinks.picture(picture, IMAGE_HOST)?.newBuilder()?.setQueryParameter("name", "small")?.build()
+
+    private fun aspectRatio(width: Int, height: Int): Float? = if (width > 0 && height > 0) width.toFloat() / height else null
 }
 
 /** X has no free API for a post, so it is read through FxTwitter. */

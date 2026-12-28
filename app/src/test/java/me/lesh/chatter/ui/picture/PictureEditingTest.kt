@@ -3,6 +3,7 @@ package me.lesh.chatter.ui.picture
 import android.graphics.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -174,6 +175,15 @@ class PictureEditingTest {
         saveAs("drawn")
         assertEquals(1, sender.pictures.single().editedFrom!!.steps.last().marks.size)
         assertFalse(editing.isUnsaved)
+    }
+
+    @Test fun aTextStillBeingTypedIsUnsaved() {
+        sender.open(listOf(original), "forsen", null)
+        val editor = openEditor()
+        editor.pick(EditTool.Text)
+        assertFalse(editing.isUnsaved)
+        editor.typing = editor.typing!!.copy(value = TextFieldValue("hi"))
+        assertTrue(editing.isUnsaved)
     }
 
     @Test fun aFailedSaveKeepsTheEditorOpen() {

@@ -33,6 +33,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -61,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.Post
 import me.lesh.chatter.chat.PostEmote
@@ -75,8 +78,6 @@ import me.lesh.chatter.settings.PostPictureSize
 import me.lesh.chatter.settings.PostTextLines
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.postCard
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -222,13 +223,16 @@ internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loa
     val repository = LocalPosts.current
     // Starts from the cache, so a card scrolled back into view does not shrink to a link for a frame.
     // One due to be asked again stays on screen until the answer comes, and if none does.
-    val fetched by produceState(repository?.known(link), link, repository) {
-        if (repository != null && !repository.isFresh(link)) value = repository.post(link) ?: value
+    // Keyed, as the state would otherwise keep the post of the link that stood here before.
+    val fetched by key(link) {
+        produceState(repository?.known(link), repository) {
+            if (repository != null && !repository.isFresh(link)) value = repository.post(link) ?: value
+        }
     }
     val post = fetched
     if (post == null) {
         Text(
-            text = remember(link.url, style.linkColor, style.linkDecoration) { linkText(link.url, style) },
+            text = remember(link.url, style.linkColor, style.linkDecoration, style.shortLinks) { linkText(link.url, style) },
             fontSize = style.fontSize.sp,
             lineHeight = style.lineHeight,
         )
@@ -358,8 +362,12 @@ private fun ProfileCardContent(post: Post, site: PostSite, card: PostCardLook, s
                 )
                 if (post.handle.isNotEmpty()) {
                     Text(
-                        post.handle, color = style.secondaryText, fontSize = secondarySize, lineHeight = secondaryLineHeight,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        post.handle,
+                        color = style.secondaryText,
+                        fontSize = secondarySize,
+                        lineHeight = secondaryLineHeight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -491,8 +499,12 @@ private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, s
         val media = post.media?.takeIf { card.media }
         media?.let {
             PostMediaBox(
-                it, post.nsfw && card.blurNsfw, open, picture,
-                Modifier.width(card.thumbnailWidth).aspectRatio(COMPACT_PICTURE_ASPECT), compact = true,
+                it,
+                post.nsfw && card.blurNsfw,
+                open,
+                picture,
+                Modifier.width(card.thumbnailWidth).aspectRatio(COMPACT_PICTURE_ASPECT),
+                compact = true,
             )
         }
         val text = post.text.isNotEmpty() && card.textLines > 0

@@ -282,6 +282,33 @@ class MessageBuilderTest {
         assertEquals("rules by role see the same ones", "moderator/1,subscriber/12", item.badgesTag)
     }
 
+    /** Twitch sends `source-badges` empty or not at all for somebody who wears nothing there. */
+    @Test
+    fun whoWearsNoBadgeInThePartnersChannelWearsNoneOnTheCopy() {
+        for (nothing in listOf("", "source-badges=;source-badge-info=;")) {
+            val asked = mutableListOf<Pair<String?, String?>>()
+            val builder = MessageBuilder(emotes, { channelId, tag, _ -> asked += channelId to tag; emptyList() })
+            val tags = "room-id=1;source-room-id=2;source-id=shared;${nothing}badge-info=subscriber/27;badges=subscriber/24"
+            val message = builder.build(privmsg("hi", tags), "lukas", "1", mentions)!!
+            val notice = builder.build(
+                IrcMessage.parse("@id=n;login=sub;msg-id=sharedchatnotice;$tags :tmi.twitch.tv USERNOTICE #chan :hi")!!,
+                "lukas",
+                "1",
+                mentions,
+            )!!
+            for (item in listOf(message, notice)) {
+                item.body.prepare()
+                assertEquals("rules and the search by role", null, item.badgesTag)
+            }
+            assertEquals(listOf<Pair<String?, String?>>("2" to null, "2" to null), asked)
+        }
+    }
+
+    @Test
+    fun aMessageWrittenHereKeepsItsBadgesDuringASharedChat() {
+        assertEquals("subscriber/24", build(privmsg("hi", "room-id=1;source-room-id=1;source-id=x;badges=subscriber/24")).badgesTag)
+    }
+
     @Test
     fun sharedChatMessagesWrittenHereAreNotFromAPartner() {
         val item = build(privmsg("hi", "room-id=1;source-room-id=1;source-id=x;source-badges=vip/1"))
@@ -303,6 +330,18 @@ class MessageBuilderTest {
         assertEquals(MessageKind.UserNotice, item.kind)
         assertEquals("2", item.sourceRoomId)
         assertEquals("s", item.sharedId)
+    }
+
+    @Test
+    fun aSubMessageOfTheUserIsTheirOwn() {
+        fun resub(login: String) = builder.build(
+            IrcMessage.parse("@id=n;login=$login;msg-id=resub;room-id=1;system-msg=Resubscribed. :tmi.twitch.tv USERNOTICE #chan :hi all")!!,
+            "lukas",
+            "1",
+            mentions,
+        )!!
+        assertEquals(true, resub("lukas").isOwn)
+        assertEquals(false, resub("sub").isOwn)
     }
 
     @Test

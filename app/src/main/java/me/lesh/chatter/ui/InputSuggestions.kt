@@ -145,6 +145,12 @@ internal class InputSuggestions(
 
     private fun insert(value: String) {
         composer.input = words.insert(input, value)
+        refresh()
+    }
+
+    fun insertMention(name: String) {
+        composer.input = words.insertMention(input, name)
+        refresh()
     }
 
     /** Puts an emote or emoji into the message going with a picture. */

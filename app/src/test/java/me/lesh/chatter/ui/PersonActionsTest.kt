@@ -112,4 +112,13 @@ class PersonActionsTest {
         assertEquals(true, actions.find("viewer").isFailure)
         assertEquals(null, actions.profileOf("viewer"))
     }
+
+    @Test
+    fun aLookUpThatFailedIsNotAnUnknownName() = runTest {
+        twitchAnswers = false
+        actions().blockByLogin("viewer")
+        runCurrent()
+        assertEquals(emptyList<String>(), blocks)
+        assertEquals(listOf(R.string.error_block_failed), told)
+    }
 }

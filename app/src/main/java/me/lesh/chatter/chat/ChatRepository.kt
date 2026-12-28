@@ -148,7 +148,7 @@ class ChatRepository(
     private val modLog = ModLog(buffers, modNotices)
 
     /** The user's own messages AutoMod holds; see [OwnHolds]. */
-    private val ownHolds = OwnHolds(buffers, holdNotices)
+    private val ownHolds = OwnHolds(buffers, holdNotices, now = ::twitchTime)
 
     /** Monitored and restricted chatters where the user moderates; see [SuspiciousChatters]. */
     val suspicious = SuspiciousChatters(buffers, builder, addWithheld = ::addWithheld)
@@ -246,6 +246,9 @@ class ChatRepository(
         moderates = { it in rooms.moderated.value },
         now = now,
     )
+
+    /** Now on Twitch's clock, as the messages have it. */
+    private fun twitchTime(): Long = now().let { incoming.onTwitchClock(it) ?: it }
 
     /** What reconnects and late JOINs have to catch up on; see [MissedMessages]. */
     private val missed: MissedMessages = MissedMessages(
@@ -382,9 +385,11 @@ class ChatRepository(
                 known = moderated
             }
         }
-        // A mod no more: the held messages are not the user's to decide.
+        // A mod no more, or another account: what only mods may see goes.
         scope.launch(worker) {
             rooms.moderated.collect {
+                chatterRegistry.keepPresentOnly(it)
+                pins.keepOnly(it)
                 autoMod.keepOnly(it)
                 suspicious.keepOnly(it)
                 penalized.keepOnly(it)
@@ -449,6 +454,7 @@ class ChatRepository(
 
         scope.launch(worker) {
             irc.state.collect { state ->
+                if (state != ConnectionState.Connected) incoming.connectionLost()
                 if (state != ConnectionState.Connected && wasConnected) {
                     cancelCatchUps()
                     missed.connectionLost()
@@ -1135,12 +1141,15 @@ class ChatRepository(
         historyNotAsked.remove(channel)
         val lines = try {
             thirdParty.recentMessages(channel, MissedMessages.FIRST_LOAD).messages
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
             AppLog.w(TAG, "History for ${AppLog.channel(channel)} failed: ${e.message}")
-            if (channel in joinedChannels) {
-                historyMissing.add(channel)
-                _historyFailed.tryEmit(channel)
+            withContext(worker) {
+                if (channel in joinedChannels) {
+                    historyMissing.add(channel)
+                    _historyFailed.tryEmit(channel)
+                }
             }
             return null
         }

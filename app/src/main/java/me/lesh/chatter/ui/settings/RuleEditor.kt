@@ -219,7 +219,7 @@ internal fun RuleEditorPage(
 
             OutlinedTextField(
                 value = draft.channel.orEmpty(),
-                onValueChange = { draft = draft.copy(channel = it.trim().lowercase().ifBlank { null }) },
+                onValueChange = { draft = draft.copy(channel = ChatRule.channelLogin(it)) },
                 singleLine = true,
                 label = { Text(stringResource(R.string.rule_channel)) },
                 supportingText = { Text(stringResource(R.string.rule_channel_hint)) },

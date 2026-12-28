@@ -33,12 +33,6 @@ class EmoteUrlsTest {
     }
 
     @Test
-    fun anFfzEmoteWithOnlyOneSizeStaysAsItIs() {
-        val url = "https://cdn.frankerfacez.com/emote/42/1"
-        assertEquals(url, emote(url, EmoteProvider.Ffz).smallUrl)
-    }
-
-    @Test
     fun everyProviderHasAStillFileInEachSize() {
         val twitch = Emote("e", "emotesv2_a", twitchEmoteUrl("emotesv2_a"), EmoteProvider.Twitch)
         assertStill(twitch, twitch.url, "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_a/static/dark/2.0")

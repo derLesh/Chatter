@@ -69,6 +69,7 @@ internal class PictureEditor(val size: Size, steps: List<PictureEdit>) {
 
     val canUndo: Boolean get() = steps.size > 1
     val isChanged: Boolean get() = edit != before
+    val isTyping: Boolean get() = typing?.value?.text?.isNotBlank() == true
 
     private var strokeGap = 0f
     private var drawing = false
@@ -174,7 +175,9 @@ internal class PictureEditor(val size: Size, steps: List<PictureEdit>) {
 
     /** Moves the text [by] on the picture, and makes it [zoom] times as large and turns it by [degrees]. */
     fun moveText(id: Int, by: Offset, zoom: Float, degrees: Float) = changeText(id) {
-        val textSize = (it.size * zoom).coerceIn(size.maxDimension * SMALLEST_TEXT, size.maxDimension * LARGEST_TEXT)
+        // Typed zoomed in it can be smaller than that, and then only grows by zooming.
+        val smallest = minOf(it.size, size.maxDimension * SMALLEST_TEXT)
+        val textSize = (it.size * zoom).coerceIn(smallest, maxOf(it.size, size.maxDimension * LARGEST_TEXT))
         it.copy(
             // Kept on the picture, where a finger can get hold of it again.
             center = Offset((it.center.x + by.x).coerceIn(0f, size.width), (it.center.y + by.y).coerceIn(0f, size.height)),
@@ -273,18 +276,22 @@ internal fun Rect.dragged(handle: CropHandle, by: Offset, whole: Size, min: Floa
     )
 }
 
-/** The handle within [reach] of [point], corners before edges. */
+/**
+ * The handle within [reach] of [point], corners before edges. Inside a narrow [frame] the edges
+ * reach less far, so its middle still moves it.
+ */
 internal fun cropHandleAt(point: Offset, frame: Rect, reach: Float): CropHandle? {
     CropHandle.entries.take(CORNERS).firstOrNull { (it.on(frame) - point).getDistance() <= reach }?.let { return it }
     val alongX = point.x in frame.left..frame.right
     val alongY = point.y in frame.top..frame.bottom
-    fun near(a: Float, b: Float) = abs(a - b) <= reach
+    val inside = alongX && alongY
+    fun near(a: Float, b: Float, extent: Float) = abs(a - b) <= if (inside) minOf(reach, extent / 4) else reach
     return when {
-        alongY && near(point.x, frame.left) -> CropHandle.Left
-        alongY && near(point.x, frame.right) -> CropHandle.Right
-        alongX && near(point.y, frame.top) -> CropHandle.Top
-        alongX && near(point.y, frame.bottom) -> CropHandle.Bottom
-        alongX && alongY -> CropHandle.Inside
+        alongY && near(point.x, frame.left, frame.width) -> CropHandle.Left
+        alongY && near(point.x, frame.right, frame.width) -> CropHandle.Right
+        alongX && near(point.y, frame.top, frame.height) -> CropHandle.Top
+        alongX && near(point.y, frame.bottom, frame.height) -> CropHandle.Bottom
+        inside -> CropHandle.Inside
         else -> null
     }
 }

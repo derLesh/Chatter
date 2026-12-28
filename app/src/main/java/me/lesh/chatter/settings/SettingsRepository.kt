@@ -291,7 +291,7 @@ class SettingsRepository(
     suspend fun ownAppIcon(): String? = store.data.first()[OWN_APP_ICON]
     suspend fun setOwnAppIcon(name: String) = edit { it[OWN_APP_ICON] = name }
     suspend fun lastAutoAppIcon(): String? = store.data.first()[LAST_AUTO_APP_ICON]
-    suspend fun setLastAutoAppIcon(window: String) = edit { it[LAST_AUTO_APP_ICON] = window }
+    suspend fun setLastAutoAppIcon(window: String?) = edit { if (window == null) it.remove(LAST_AUTO_APP_ICON) else it[LAST_AUTO_APP_ICON] = window }
     suspend fun pendingAppIcon(): String? = store.data.first()[PENDING_APP_ICON]
     suspend fun setPendingAppIcon(name: String?) = edit { if (name == null) it.remove(PENDING_APP_ICON) else it[PENDING_APP_ICON] = name }
 

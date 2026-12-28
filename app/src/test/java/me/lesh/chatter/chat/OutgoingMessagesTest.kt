@@ -176,9 +176,19 @@ class OutgoingMessagesTest {
     }
 
     @Test
+    fun aRepeatAtTheFullLengthGoesOutAsItIs() = scope.runTest {
+        settings.value = Settings(sendRepeats = true)
+        val longest = "a".repeat(SendLimits.MAX_LENGTH)
+        send("forsen", longest, sendId = "a")
+        send("forsen", longest, sendId = "b")
+        assertEquals(listOf(longest, longest), connection.sent.map { it.substringAfter("forsen ") })
+    }
+
+    @Test
     fun meGoesOutAsAnAction() = scope.runTest {
         send("forsen", "/me waves")
-        assertEquals("0 forsen \u0001ACTION waves\u0001", connection.sent.single())
+        send("xqc", "/Me waves")
+        assertEquals(listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc \u0001ACTION waves\u0001"), connection.sent)
     }
 
     @Test

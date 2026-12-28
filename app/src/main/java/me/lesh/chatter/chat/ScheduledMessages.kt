@@ -174,6 +174,9 @@ class ScheduledMessages(
         return taken
     }
 
+    /** Plans [taken] again as it was, after [take]. */
+    suspend fun putBack(taken: ScheduledMessage) = store.update { it + taken }
+
     /** Drops everything the accounts in [userIds] planned; nobody could send it any more. */
     suspend fun forget(userIds: Set<String>) {
         synchronized(refusable) { refusable.values.removeAll { it.message.account in userIds } }
@@ -295,8 +298,11 @@ class ScheduledMessages(
         fun nextAt(hour: Int, minute: Int, now: Long, zone: ZoneId): Long {
             val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
             val time = LocalTime.of(hour, minute)
-            val atToday = today.atTime(time).atZone(zone).toInstant().toEpochMilli()
-            return if (atToday > now) atToday else today.plusDays(1).atTime(time).atZone(zone).toInstant().toEpochMilli()
+            val atToday = today.atTime(time).atZone(zone)
+            // When the clocks go back, the clock shows it twice.
+            return listOf(atToday, atToday.withLaterOffsetAtOverlap(), today.plusDays(1).atTime(time).atZone(zone))
+                .map { it.toInstant().toEpochMilli() }
+                .first { it > now }
         }
     }
 }

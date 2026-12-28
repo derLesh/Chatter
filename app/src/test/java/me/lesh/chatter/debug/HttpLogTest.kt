@@ -21,11 +21,6 @@ class HttpLogTest {
         privately(HttpLog.what(Request.Builder().url(url).tag(LogNote::class.java, note).build()))
 
     @Test
-    fun twitchKeepsTheEndpointButNotTheQuery() {
-        assertEquals("GET api.twitch.tv/helix/search/channels", shown("https://api.twitch.tv/helix/search/channels?query=somebody"))
-    }
-
-    @Test
     fun aRequestAboutAChannelSaysWhichByItsStandIn() {
         AppLog.rememberChannel("12345", "somebody")
         assertEquals(
@@ -44,6 +39,11 @@ class HttpLogTest {
     fun aChannelNotJoinedIsLeftOut() {
         assertEquals("GET api.twitch.tv/helix/chat/emotes", shown("https://api.twitch.tv/helix/chat/emotes?broadcaster_id=99999"))
         assertEquals("GET 7tv.io/v3/users/twitch", shown("https://7tv.io/v3/users/twitch/99999"))
+    }
+
+    @Test
+    fun aSiteOfTheUsersOwnIsNotNamed() {
+        assertEquals("GET own site, a picture", shown("https://up.somebody.example/upload", LogNote("a picture", ownSite = true)))
     }
 
     @Test

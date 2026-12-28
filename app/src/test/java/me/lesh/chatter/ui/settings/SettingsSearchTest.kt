@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.settings
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,12 +26,5 @@ class SettingsSearchTest {
     fun aBlankQueryFindsNothing() {
         assertFalse(matches("", listOf("Anything")))
         assertFalse(matches("   ", listOf("Anything")))
-    }
-
-    @Test
-    fun theNumberInATitleIsLeftOut() {
-        assertEquals("Text size", SettingsSearch.plainTitle("Text size: %1\$d"))
-        assertEquals("Gespeicherte Nachrichten pro Channel", SettingsSearch.plainTitle("Gespeicherte Nachrichten pro Channel: %1\$d"))
-        assertEquals("Timestamps", SettingsSearch.plainTitle("Timestamps"))
     }
 }

@@ -46,7 +46,7 @@ class ChannelActionsTest {
             scope = here,
             channels = channels,
             account = { account },
-            notifiedLive = { it == "lirik" },
+            mayHaveNotifiedLive = { it == "lirik" },
             open = opened::add,
             endSearch = searchesEnded::add,
             offerUndo = removals::add,

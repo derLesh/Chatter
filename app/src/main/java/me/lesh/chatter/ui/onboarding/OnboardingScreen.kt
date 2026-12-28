@@ -92,7 +92,7 @@ private enum class OnboardingStep { Welcome, Chat, Look, Highlights, Links }
  * before the first channel. Every choice is saved at once, so skipping keeps what was set so far.
  */
 @Composable
-internal fun OnboardingScreen(tell: suspend (UiMessage) -> Unit, onDone: () -> Unit) {
+internal fun OnboardingScreen(guest: Boolean, tell: suspend (UiMessage) -> Unit, onDone: () -> Unit) {
     val vm = settingsViewModel(tell)
     val settings by vm.settings.collectAsStateWithLifecycle()
     val steps = OnboardingStep.entries
@@ -126,7 +126,7 @@ internal fun OnboardingScreen(tell: suspend (UiMessage) -> Unit, onDone: () -> U
                 ) {
                     when (steps[page]) {
                         OnboardingStep.Welcome -> WelcomeStep()
-                        OnboardingStep.Chat -> ChatStep()
+                        OnboardingStep.Chat -> ChatStep(guest)
                         OnboardingStep.Look -> LookStep(settings, vm)
                         OnboardingStep.Highlights -> HighlightsStep(settings, vm)
                         OnboardingStep.Links -> LinksStep(settings, vm)
@@ -170,13 +170,15 @@ private fun WelcomeStep() {
 }
 
 @Composable
-private fun ChatStep() {
+private fun ChatStep(guest: Boolean) {
     StepHeader(R.string.onboarding_chat_title, R.string.onboarding_chat_text) { StepIcon(ImageVector.vectorResource(R.drawable.ic_chat)) }
     StepPoints {
         IntroPoint(Icons.Default.Add, R.string.onboarding_chat_add)
         IntroPoint(ImageVector.vectorResource(R.drawable.ic_swap_horiz), R.string.onboarding_chat_swipe)
-        IntroPoint(Icons.AutoMirrored.Filled.Send, R.string.onboarding_chat_tap)
-        IntroPoint(Icons.Default.MailOutline, R.string.onboarding_chat_inbox)
+        if (!guest) {
+            IntroPoint(Icons.AutoMirrored.Filled.Send, R.string.onboarding_chat_tap)
+            IntroPoint(Icons.Default.MailOutline, R.string.onboarding_chat_inbox)
+        }
         IntroPoint(Icons.Default.Settings, R.string.onboarding_chat_settings)
     }
 }

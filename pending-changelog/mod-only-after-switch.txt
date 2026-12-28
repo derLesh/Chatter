@@ -1,0 +1,1 @@
+patch: Stop showing another account's whispers and mod-only messages in chat after switching accounts

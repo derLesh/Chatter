@@ -4,11 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.eventsub.EventSubEvent
-import me.lesh.chatter.irc.IrcMessage
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +18,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.irc.IrcMessage
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.coroutines.CoroutineContext
@@ -223,7 +223,9 @@ class WhisperInboxRepository(
                     ?: list.firstOrNull { it.login.equals(sent.login, ignoreCase = true) && !it.outgoing }?.displayName
                     ?: sent.login
                 val whisper = InboxWhisper.from(sent, name)
-                bounded(listOf(whisper) + list, WhisperFiles.fileOf(whisper))
+                // One sent again after Twitch refused it keeps its time, and newer ones can have come since.
+                val (newer, older) = list.partition { it.timestamp > whisper.timestamp }
+                bounded(newer + whisper + older, WhisperFiles.fileOf(whisper))
             }
         }
     }
@@ -254,6 +256,10 @@ class WhisperInboxRepository(
             loaded.remove(account)
             unwritten.remove(account)
         }
+        // The old list stays while a file of it could not be written, and is moved in again later.
+        val old = readLegacy().orEmpty()
+        val rest = old.filterNot { it.owner in accounts }
+        if (rest.size < old.size) legacy.edit { it[LEGACY] = AppJson.encodeToString(rest) }
         publish()
     }
 
@@ -366,7 +372,7 @@ class WhisperInboxRepository(
     }
 
     /**
-     * Keeps [list], with a new whisper for [file] in front, within [perPerson] whispers in that file
+     * Keeps [list], with a new whisper for [file] in it, within [perPerson] whispers in that file
      * and [perAccount] in all, dropping the oldest.
      */
     private fun bounded(list: List<InboxWhisper>, file: String): List<InboxWhisper> {
@@ -400,17 +406,19 @@ class WhisperInboxRepository(
         decodeStored(legacy.data.first()[LEGACY], emptyList(), "whispers")
 
     /**
-     * Adds [whispers] from the old list to their accounts, without one already kept there. Older
-     * versions could give two sent whispers one id; the later ones get a new one. Returns whether
-     * every file was written.
+     * Adds [whispers] from the old list to their accounts, without one already kept there, e.g. by a
+     * move that was cut off. Older versions could give two sent whispers one id; the later ones get
+     * a new one. Returns whether every file was written.
      */
     private fun moveIn(whispers: List<InboxWhisper>): Boolean {
         var allWritten = true
         for ((owner, rows) in whispers.groupBy { it.owner!! }) {
             val before = account(owner)
             val ids = before.whispers.mapTo(HashSet()) { it.id }
+            val moved = before.whispers.filter { it.outgoing }.mapTo(HashSet()) { it.copy(id = "") }
             val added = rows.mapNotNull { row ->
                 when {
+                    row.outgoing && row.copy(id = "") in moved -> null
                     ids.add(row.id) -> row
                     row.outgoing -> generateSequence(2) { it + 1 }.map { "${row.id}-$it" }.first(ids::add).let { row.copy(id = it) }
                     else -> null

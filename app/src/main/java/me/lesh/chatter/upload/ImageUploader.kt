@@ -3,12 +3,16 @@ package me.lesh.chatter.upload
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.PorterDuff
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.debug.LogNote
 import me.lesh.chatter.net.fetch
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -47,6 +51,7 @@ internal interface PictureFiles {
     fun photoTarget(): File
     suspend fun copyPhoto(photo: File, removeInfo: Boolean, shrinkTooLarge: Boolean): Picture
     fun discardPhoto(photo: File)
+    fun discard(picture: Picture)
 }
 
 /**
@@ -180,9 +185,12 @@ class ImageUploader(
         type?.let { PictureCleaner.clean(bytes, it) }?.let { return it to type }
         val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = true
             decoder.setTargetSampleSize(sampleSizeFor(info.size.width, info.size.height))
         }
         try {
+            // JPEG has no see-through parts and would turn them black.
+            if (bitmap.hasAlpha()) Canvas(bitmap).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
             val out = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, REDRAWN_QUALITY, out)
             return out.toByteArray() to "image/jpeg"
@@ -192,7 +200,7 @@ class ImageUploader(
     }
 
     /** Forgets [picture] once it is sent, removed or the screen is closed. */
-    fun discard(picture: Picture) {
+    override fun discard(picture: Picture) {
         inUse -= picture.file
         picture.file.delete()
     }
@@ -227,7 +235,10 @@ class ImageUploader(
         // A site of the user's own is named only in the full log; it may say whose it is.
         val site = if (target.isCustom) AppLog.hidden(target.name, "own site") else target.name
         AppLog.i(TAG, "Uploading a picture of ${length / 1024} KB to $site")
-        val request = Request.Builder().url(host.url).post(body).apply { host.headers.forEach { (name, value) -> header(name, value) } }
+        val request = Request.Builder().url(host.url).post(body).apply {
+            host.headers.forEach { (name, value) -> header(name, value) }
+            if (target.isCustom) tag(LogNote::class.java, LogNote("a picture", ownSite = true))
+        }
         val answer = http.fetch(request.build())
         val link = UploadAnswer.link(answer, host.linkKey) ?: throw NoLinkException()
         AppLog.i(TAG, "Uploaded to $site")

@@ -79,4 +79,11 @@ class RoomsTest {
         assertTrue(rooms.userState("forsen").isEmpty())
         assertEquals(listOf("22484632"), rooms.knownIds())
     }
+
+    @Test
+    fun aLeadModeratorMayDoWhatAModeratorMay() {
+        rooms.onUserState("forsen", mapOf("badges" to "lead_moderator/1"))
+        assertTrue(rooms.isPrivileged("forsen"))
+        assertEquals(ChatRole.Moderator, rooms.roles.value["forsen"])
+    }
 }

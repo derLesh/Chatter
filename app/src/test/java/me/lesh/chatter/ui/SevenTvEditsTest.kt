@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -111,6 +112,22 @@ class SevenTvEditsTest {
 
         assertNull(edits.askLogin.value)
         assertEquals(switch, edits.loginPage.value?.then)
+    }
+
+    @Test
+    fun aSetSwitchedAfterTheLoginIsPassedOn() = runTest {
+        val edits = edits()
+        val switched = mutableListOf<PendingEmoteEdit.SwitchSet>()
+        backgroundScope.launch { edits.switchedSets.collect { switched += it } }
+        editor.outcome = EmoteEditOutcome.NeedsLogin
+        val switch = PendingEmoteEdit.SwitchSet("chan", ChannelEmoteSet("set", "Set", active = false), "lesh")
+        edits.edit(switch)
+        runCurrent()
+        assertEquals(emptyList<PendingEmoteEdit.SwitchSet>(), switched)
+        editor.outcome = EmoteEditOutcome.Done
+        edits.edit(switch)
+        runCurrent()
+        assertEquals(listOf(switch), switched)
     }
 
     @Test

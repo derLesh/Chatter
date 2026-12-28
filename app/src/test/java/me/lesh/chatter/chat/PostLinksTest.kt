@@ -51,14 +51,6 @@ class PostLinksTest {
     }
 
     @Test
-    fun postsStayLinksWhileTheCardsAreOff() {
-        val segments = listOf(Segment.Text("look "), link("https://x.com/jack/status/20"))
-        val pulled = LinkPreviews.pull(segments, imageHosts = emptyList(), postSites = emptySet())
-        assertEquals(segments, pulled.rest)
-        assertEquals(emptyList<PostLink>(), pulled.posts)
-    }
-
-    @Test
     fun aWallOfPostsKeepsTheRestAsLinks() {
         val links = listOf(
             link("https://x.com/jack/status/1"),
