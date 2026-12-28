@@ -298,8 +298,8 @@ fun ChannelScreen(
         settings?.takeIf { it.choosingLanguage }?.let { open ->
             LanguageSheet(
                 current = open.language,
-                onPick = { code -> settings?.language = code },
-                onDismiss = { settings?.choosingLanguage = false },
+                onPick = { code -> settings.language = code },
+                onDismiss = { settings.choosingLanguage = false },
             )
         }
     }
