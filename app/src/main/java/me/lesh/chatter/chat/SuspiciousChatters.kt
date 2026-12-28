@@ -1,9 +1,9 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.eventsub.EventSubEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import me.lesh.chatter.eventsub.EventSubEvent
 
 /**
  * Chatters a mod or Twitch flagged, where the user moderates. EventSub reports a monitored

@@ -1,7 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.eventsub.EventSubEvent
-import me.lesh.chatter.settings.Settings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -9,6 +7,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.settings.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -28,8 +28,14 @@ class SuspiciousChattersTest {
     private val monitored = Suspicion(LowTrust.Monitored, BanEvasion.Likely)
 
     private fun event(id: String, suspicion: Suspicion = monitored) = EventSubEvent.SuspiciousMessage(
-        channelId = "1", messageId = id, userId = "42", login = "Viewer", displayName = "Viewer",
-        text = "hello", fragments = emptyList(), suspicion = suspicion,
+        channelId = "1",
+        messageId = id,
+        userId = "42",
+        login = "Viewer",
+        displayName = "Viewer",
+        text = "hello",
+        fragments = emptyList(),
+        suspicion = suspicion,
     )
 
     private fun message(id: String) = ChatItem(id = id, channel = "forsen", kind = MessageKind.Chat, timestamp = 0, login = "viewer", text = "hello")

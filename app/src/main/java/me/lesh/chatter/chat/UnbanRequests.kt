@@ -1,6 +1,5 @@
 package me.lesh.chatter.chat
 
-import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +13,7 @@ import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBan
 import me.lesh.chatter.net.HelixUnbanRequest
+import java.time.Instant
 
 /**
  * A banned chatter's request to be unbanned. [askedAt] and [bannedAt] are epoch millis; the ban's
