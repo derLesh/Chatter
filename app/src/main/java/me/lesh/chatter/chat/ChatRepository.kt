@@ -461,6 +461,8 @@ class ChatRepository(
                 }
                 when (state) {
                     ConnectionState.Connected -> {
+                        // Twitch refuses them to a guest, who may have logged in now.
+                        if (auth.account != null) scope.launch { cheermotes.retryMissing() }
                         // Offline at the start, or the service was down: the network is back now.
                         val missing = historyMissing.toSet()
                         if (wasConnected) {

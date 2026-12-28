@@ -89,6 +89,9 @@ class ChatRepositoryTest {
     /** How many more times Twitch fails with a 503 for the chatter list or the unban requests. */
     private var modListFailures = 0
 
+    /** What Twitch's API is asked with; null for a guest. */
+    private var token: String? = "token"
+
     /** The channel ids asked for Twitch's chatter list. */
     private val chatterRequests = mutableListOf<String>()
 
@@ -225,7 +228,7 @@ class ChatRepositoryTest {
     private val connection = FakeConnection()
     private val context = ContextWrapper(null)
     // A token, so a request for ids would go out and be seen.
-    private val helix = HelixApi(http) { "token" }
+    private val helix = HelixApi(http) { token }
     private val thirdParty = ThirdPartyApi(http)
     private val auth: AuthRepository = AuthRepository(MemoryStore(), http).also { it.helix = helix }
     private val emotes: EmoteRepository = EmoteRepository(helix, thirdParty, onFfzRoom = { id, room -> badges.ffzRoom(id, room) })
@@ -638,6 +641,18 @@ class ChatRepositoryTest {
         val start = scope.currentTime
         logIn { settle(1_000) }
         assertEquals(start + 500, shownAt())
+    }
+
+    /** Twitch gives a guest no cheermotes. */
+    @Test
+    fun whoLogsInAfterReadingAsAGuestSeesCheers() {
+        token = null
+        logIn()
+        assertNull(cheermotes.lookup(FORSEN_ID, "Cheer"))
+        token = "token"
+        logInAsMod()
+        connect()
+        assertNotNull(cheermotes.lookup(FORSEN_ID, "Cheer"))
     }
 
     @Test
