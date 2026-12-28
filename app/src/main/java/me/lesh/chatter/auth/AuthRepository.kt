@@ -304,16 +304,25 @@ class AuthRepository(
     }
 
     /** Logs in with a token from a link, once the user said yes to [ownerOf]'s account. */
-    suspend fun addLinkedToken(token: String): Result<Unit> = addToken(token, requireClient = BuildConfig.TWITCH_CLIENT_ID)
+    suspend fun addLinkedToken(token: String): Result<Unit> {
+        awaitRestored()
+        return addToken(token, requireClient = BuildConfig.TWITCH_CLIENT_ID)
+    }
 
     /**
      * Revokes a token from a link the user said no to. A token an account here already uses
      * stays, since the same link may have been opened twice.
      */
     suspend fun discardLinkedToken(token: String) {
+        awaitRestored()
         if (_accounts.value.any { it.token == token }) return
         queueRevoke(listOf(token))
         revokePending()
+    }
+
+    /** A link can start the app, and be answered before the stored accounts are read. */
+    private suspend fun awaitRestored() {
+        state.first { it != AuthState.Loading }
     }
 
     /**
@@ -512,9 +521,10 @@ class AuthRepository(
      * one, and stores them. Only the active account's token may ask for its follows.
      */
     suspend fun refreshProfiles() {
-        val logins = _accounts.value.map { it.login }
-        if (logins.isEmpty()) return
-        val byId = runCatchingCancellable { helix.users(logins) }.getOrNull()?.associateBy { it.id } ?: return
+        // By id, which stays when an account is renamed on Twitch.
+        val ids = _accounts.value.map { it.userId }
+        if (ids.isEmpty()) return
+        val byId = runCatchingCancellable { helix.usersById(ids) }.getOrNull()?.associateBy { it.id } ?: return
         val activeUserId = account?.userId
         val following = activeUserId?.let { id -> runCatchingCancellable { helix.followedCount(id) }.getOrNull() }
         profilesRefreshedAt = System.currentTimeMillis()
@@ -522,6 +532,7 @@ class AuthRepository(
             val updated = _accounts.value.map { acc ->
                 val profiled = byId[acc.userId]?.let {
                     acc.copy(
+                        login = it.login,
                         displayName = it.displayName,
                         avatarUrl = it.profileImageUrl,
                         createdAt = it.createdAt,

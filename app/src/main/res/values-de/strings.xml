@@ -1596,7 +1596,7 @@
     <string name="recap_mentions_to">Wen du am häufigsten erwähnst</string>
     <string name="recap_type_kicker">Dein Chat-Typ</string>
     <string name="recap_type_night_owl">Nachteule</string>
-    <string name="recap_type_night_owl_hint">Die meisten deiner Nachrichten gingen spät in der Nacht raus.</string>
+    <string name="recap_type_night_owl_hint">Du hast oft spät in der Nacht Nachrichten gesendet.</string>
     <string name="recap_type_early_bird">Frühaufsteher</string>
     <string name="recap_type_early_bird_hint">Du hast oft früh am Morgen Nachrichten gesendet.</string>
     <string name="recap_type_emote_artist">Emote-Künstler</string>
@@ -1658,7 +1658,7 @@
     <string name="inbox_tab_whispers">Flüsternachrichten</string>
     <string name="inbox_tab_saved">Gespeichert</string>
     <string name="saved_title">Gespeichert</string>
-    <string name="saved_panel_none">Noch nichts gespeichert. Tippe auf eine Nachricht und wähle Speichern, oder lege unter Postfach → Gespeichert einen Textbaustein an.</string>
+    <string name="saved_panel_none">Noch nichts gespeichert. Halte eine Nachricht gedrückt und wähle Speichern, oder lege unter Postfach → Gespeichert einen Textbaustein an.</string>
     <string name="saved_panel_edit">Bearbeiten</string>
     <string name="saved_snippets">Textbausteine</string>
     <string name="saved_messages">Gespeicherte Nachrichten</string>
@@ -1666,7 +1666,7 @@
     <string name="saved_snippets_none">Noch keine Textbausteine. Tippe auf Neu, um einen anzulegen, z. B. einen Gruß.</string>
     <string name="saved_snippet_add">Neu</string>
     <string name="saved_messages_hint">Aus dem Chat gespeichert</string>
-    <string name="saved_messages_none">Noch keine gespeicherten Nachrichten. Tippe im Chat auf eine Nachricht und wähle Speichern.</string>
+    <string name="saved_messages_none">Noch keine gespeicherten Nachrichten. Halte im Chat eine Nachricht gedrückt und wähle Speichern.</string>
     <string name="saved_snippet_edit_action">Textbaustein bearbeiten</string>
     <string name="saved_message_options_action">Optionen zeigen</string>
     <string name="saved_in_channel">in %1$s · %2$s</string>
@@ -1979,6 +1979,8 @@
     <string name="live_channels_followed">Andere gefolgte Kanäle</string>
     <string name="live_channels_loading">Gefolgte Kanäle werden geladen …</string>
     <string name="live_channels_none">Keine weiteren gefolgten Kanäle</string>
+    <string name="live_channels_failed">Die gefolgten Kanäle konnten nicht geladen werden</string>
+    <string name="live_channels_retry">Erneut versuchen</string>
     <!-- Labs -->
     <string name="beta">Beta</string>
     <string name="badge_new">Neu</string>

@@ -1,23 +1,15 @@
 package me.lesh.chatter.service
 
-import java.util.TimeZone
-import java.util.Locale
-import java.util.Date
-import java.text.SimpleDateFormat
 import android.app.ActivityManager
-import android.app.ActivityManager.RunningAppProcessInfo
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
-import me.lesh.chatter.debug.AppLog
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -29,6 +21,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.util.runCatchingCancellable
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 /** Why the process was ended from outside while listening, as the card names it. */
 enum class StopReason {
@@ -210,15 +209,8 @@ class BackgroundHealth(
         else -> "reason $reason"
     }
 
-    /**
-     * The last [setListening] state. Processes from before the mark existed are judged by their
-     * importance: a foreground service only runs for this.
-     */
-    private fun wasListening(exit: ApplicationExitInfo): Boolean {
-        val summary = exit.processStateSummary
-        if (summary != null && summary.isNotEmpty()) return summary[0] == 1.toByte()
-        return exit.importance <= RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
-    }
+    /** The last [setListening] state; a process that never got to set one was not listening. */
+    private fun wasListening(exit: ApplicationExitInfo): Boolean = exit.processStateSummary?.firstOrNull() == 1.toByte()
 
     private fun readRestrictions() = BatteryRestrictions(
         restricted = activity.isBackgroundRestricted,

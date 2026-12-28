@@ -13,6 +13,7 @@ class CommandParserTest {
     fun normalMessagesAndMeAreNotCommands() {
         assertNull(CommandParser.parse("hello"))
         assertNull(CommandParser.parse("/me waves"))
+        assertNull("the keyboard capitalizes the first letter", CommandParser.parse("/Me waves"))
     }
 
     @Test

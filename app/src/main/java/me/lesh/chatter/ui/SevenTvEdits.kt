@@ -3,7 +3,9 @@ package me.lesh.chatter.ui
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
@@ -96,6 +98,10 @@ class SevenTvEdits(
 
     val loggedIn: StateFlow<Boolean> get() = editor.loggedIn
 
+    private val _switchedSets = MutableSharedFlow<PendingEmoteEdit.SwitchSet>()
+    /** Each switch as 7TV took it; one that needed the login comes long after the channel settings were saved. */
+    val switchedSets: SharedFlow<PendingEmoteEdit.SwitchSet> = _switchedSets
+
     private var loginStarting: Job? = null
     private val changesMade = MutableStateFlow(0)
 
@@ -152,6 +158,7 @@ class SevenTvEdits(
         when (outcome) {
             EmoteEditOutcome.Done -> {
                 changesMade.update { it + 1 }
+                if (edit is PendingEmoteEdit.SwitchSet) _switchedSets.emit(edit)
                 val done = when (edit) {
                     is PendingEmoteEdit.Add -> when {
                         edit.quiet -> null

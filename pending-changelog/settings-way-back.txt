@@ -1,0 +1,1 @@
+patch: Go back to the chat or page a settings page was opened from, and open your year in review from any settings page

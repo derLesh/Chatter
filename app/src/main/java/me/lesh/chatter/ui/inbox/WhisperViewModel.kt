@@ -140,6 +140,7 @@ internal class WhisperViewModel(
     }
 
     fun delete() {
+        conversation.value.unsent.forEach { deleteUnsent(it.id) }
         val kept = conversation.value.kept ?: return
         lastingScope.launchOnMain { clear(kept) }
     }

@@ -3,6 +3,7 @@ package me.lesh.chatter.debug
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.crash.CrashLog
 import java.io.File
@@ -149,7 +150,7 @@ object AppLog {
             synchronized(lock) {
                 earlier.takeLast(KEPT - entries.size).asReversed().forEach(entries::addFirst)
             }
-            _revision.value++
+            _revision.update { it + 1 }
         }
     }
 
@@ -175,7 +176,7 @@ object AppLog {
         cleanWaitingLines()
         synchronized(lock) { entries.clear() }
         file?.clear()
-        _revision.value++
+        _revision.update { it + 1 }
     }
 
     private fun write(level: Level, tag: String, message: String?, error: Throwable?, makeMessage: (() -> String)? = null) {
@@ -226,7 +227,7 @@ object AppLog {
         // Only the developer's own build tells logcat anything, names included. runCatching: a stub in unit tests.
         if (BuildConfig.DEBUG) added.forEach { runCatching { Log.println(it.level.priority, it.tag, it.full) } }
         file?.append(added, current = ::snapshot)
-        _revision.value++
+        _revision.update { it + 1 }
     }
 
     private fun snapshot(): List<Entry> = synchronized(lock) { entries.toList() }

@@ -267,6 +267,7 @@ class ChannelRepository(
         names = decodeNames(this[CUSTOM_NAMES]) ?: return null,
         muted = split(this[MUTED]).toSet(),
         hiddenUnread = split(this[NO_TITLE_BAR]).toSet(),
+        liveAlertsOff = split(this[LIVE_OFF]).toSet(),
     )
 
     private fun MutablePreferences.write(lists: ChannelLists) {
@@ -275,6 +276,7 @@ class ChannelRepository(
         this[CUSTOM_NAMES] = AppJson.encodeToString(lists.names)
         this[MUTED] = lists.muted.joinToString(",")
         this[NO_TITLE_BAR] = lists.hiddenUnread.joinToString(",")
+        this[LIVE_OFF] = lists.liveAlertsOff.joinToString(",")
     }
 
     /**

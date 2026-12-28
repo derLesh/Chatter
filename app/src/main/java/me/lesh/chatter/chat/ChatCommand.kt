@@ -52,10 +52,13 @@ object CommandParser {
     /** Twitch's longest timeout, two weeks, in seconds. */
     const val MAX_TIMEOUT_SECONDS = 1_209_600
 
-    /** Null for normal messages and `/me`, which is sent as a chat message. */
+    /** Whether [text] is a `/me` message, which goes out as a chat message. */
+    fun isAction(text: String): Boolean = text.startsWith("/me ", ignoreCase = true)
+
+    /** Null for normal messages and `/me`; see [isAction]. */
     fun parse(input: String): ChatCommand? {
         val text = input.trim()
-        if (!text.startsWith("/") || text.startsWith("/me ")) return null
+        if (!text.startsWith("/") || isAction(text)) return null
         val parts = text.substring(1).split(Regex("\\s+"), limit = 2)
         val name = parts[0].lowercase()
         val rest = parts.getOrNull(1)?.trim().orEmpty()

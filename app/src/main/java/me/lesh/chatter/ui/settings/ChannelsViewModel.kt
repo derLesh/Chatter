@@ -52,11 +52,11 @@ internal class ChannelsViewModel(
         lastingScope.launchOnMain { repository.setLiveAlert(login, enabled) }
     }
 
-    /** Who the account follows, by name; empty for a guest and when Twitch does not answer. */
-    suspend fun followed(): List<HelixFollowedChannel> {
+    /** Who the account follows, by name; empty for a guest, null when Twitch does not answer. */
+    suspend fun followed(): List<HelixFollowedChannel>? {
         val userId = ownId() ?: return emptyList()
-        return runCatchingCancellable { follows(userId) }.getOrDefault(emptyList())
-            .sortedBy { it.displayName.lowercase() }
+        return runCatchingCancellable { follows(userId) }.getOrNull()
+            ?.sortedBy { it.displayName.lowercase() }
     }
 }
 

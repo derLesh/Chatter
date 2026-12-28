@@ -39,11 +39,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -619,7 +619,7 @@ internal fun SavedPanel(saved: SavedTexts, onPick: (String) -> Unit, onEdit: () 
             )
         }
         // Lazy: up to 600 lines would all be laid out on every opening.
-        LazyColumn(Modifier.heightIn(max = 196.dp)) {
+        LazyColumn(Modifier.heightIn(max = 180.dp)) {
             items(saved.snippets, key = { "s-" + it.id }) { snippet -> PanelLine(AnnotatedString(snippet.text)) { onPick(snippet.text) } }
             items(saved.messages, key = { "m-" + it.id }) { message ->
                 val line = remember(message) {

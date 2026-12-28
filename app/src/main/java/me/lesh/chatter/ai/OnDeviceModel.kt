@@ -1,7 +1,6 @@
 package me.lesh.chatter.ai
 
 import android.content.Context
-import me.lesh.chatter.debug.AppLog
 import com.google.mlkit.common.MlKit
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
@@ -11,14 +10,16 @@ import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
-import me.lesh.chatter.chat.ChatItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.debug.AppLog
 
 /** What Gemini Nano can do on this phone right now. */
 enum class ModelState { Unknown, Unsupported, Downloadable, Downloading, Ready }
@@ -54,6 +55,11 @@ class OnDeviceModel(private val context: Context) {
     /** Asks AICore again, and fetches the model if the phone can run it but does not have it. */
     suspend fun prepare() {
         _state.value = check()
+        // One started before this process, which AICore tells it nothing about.
+        while (_state.value == ModelState.Downloading) {
+            delay(DOWNLOAD_CHECK_MS)
+            _state.value = check()
+        }
         if (_state.value == ModelState.Downloadable) download()
     }
 
@@ -128,29 +134,31 @@ class OnDeviceModel(private val context: Context) {
     private suspend fun refusedIn(lines: List<String>, prompt: String): Set<Int> =
         CatchUp.refused(lines.size) { from, to -> passes(lines.subList(from, to), prompt) }
 
-    private suspend fun passes(lines: List<String>, prompt: String): Boolean = attempt {
-        model.generateContent(request(prompt, lines, CatchUp.BUDGET, maxTokens = 1))
+    private suspend fun passes(lines: List<String>, prompt: String): Boolean = fitting { budget ->
+        model.generateContent(request(prompt, lines, budget, maxTokens = 1))
     } != null
 
     /**
      * Has the model write about [lines] after [prompt], passing on the text so far. Null when the
-     * safety check refused it. A prompt the model finds too long is tried once more with half the
-     * chat.
+     * safety check refused it.
      */
-    private suspend fun write(lines: List<String>, prompt: String, onText: suspend (String) -> Unit): String? {
+    private suspend fun write(lines: List<String>, prompt: String, onText: suspend (String) -> Unit): String? = fitting { budget ->
+        val text = StringBuilder()
+        model.generateContentStream(request(prompt, lines, budget, MAX_OUTPUT_TOKENS)).collect { chunk ->
+            chunk.candidates.firstOrNull()?.text?.let {
+                text.append(it)
+                onText(text.toString())
+            }
+        }
+        text.toString()
+    }
+
+    /** [attempt]s [block], once more with half the chat if the model finds the prompt too long. */
+    private suspend fun <T> fitting(block: suspend (budget: Int) -> T): T? {
         var budget = CatchUp.BUDGET
         while (true) {
             try {
-                return attempt {
-                    val text = StringBuilder()
-                    model.generateContentStream(request(prompt, lines, budget, MAX_OUTPUT_TOKENS)).collect { chunk ->
-                        chunk.candidates.firstOrNull()?.text?.let {
-                            text.append(it)
-                            onText(text.toString())
-                        }
-                    }
-                    text.toString()
-                }
+                return attempt { block(budget) }
             } catch (e: TooLarge) {
                 if (budget != CatchUp.BUDGET) throw ModelFailure(ModelTrouble.Other, e)
                 budget /= 2
@@ -195,7 +203,8 @@ class OnDeviceModel(private val context: Context) {
         GenAiException.ErrorCode.BUSY -> ModelTrouble.Busy
         GenAiException.ErrorCode.PER_APP_BATTERY_USE_QUOTA_EXCEEDED -> ModelTrouble.Quota
         GenAiException.ErrorCode.NOT_AVAILABLE, GenAiException.ErrorCode.NOT_SUPPORTED,
-        GenAiException.ErrorCode.AICORE_INCOMPATIBLE, GenAiException.ErrorCode.NEEDS_SYSTEM_UPDATE -> ModelTrouble.Unsupported
+        GenAiException.ErrorCode.AICORE_INCOMPATIBLE, GenAiException.ErrorCode.NEEDS_SYSTEM_UPDATE,
+        -> ModelTrouble.Unsupported
         else -> ModelTrouble.Other
     }
 
@@ -203,5 +212,7 @@ class OnDeviceModel(private val context: Context) {
         const val TAG = "OnDeviceModel"
         /** Three short bullet points; also keeps a model that rambles from running on. */
         const val MAX_OUTPUT_TOKENS = 256
+
+        const val DOWNLOAD_CHECK_MS = 30_000L
     }
 }

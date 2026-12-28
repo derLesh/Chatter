@@ -1,5 +1,6 @@
 package me.lesh.chatter.util
 
+import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.TwitchSmileys
 
@@ -25,7 +26,7 @@ object Autocomplete {
     }
 
     /** Whether [text] is a command, whose words are names and numbers; /me is a message. */
-    fun isCommand(text: String): Boolean = text.startsWith("/") && !text.startsWith("/me ", ignoreCase = true)
+    fun isCommand(text: String): Boolean = text.startsWith("/") && !CommandParser.isAction(text)
 
     /**
      * Exact-case prefix, then case-insensitive prefix, then substring; shorter names first within

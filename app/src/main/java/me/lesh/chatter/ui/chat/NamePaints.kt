@@ -256,8 +256,11 @@ internal class NamePaintBrush(private val paint: NamePaint, private val image: P
     /** CSS's radial-gradient from the centre out to the farthest corner. */
     private fun radial(bounds: Rect): Shader {
         val stretch = stretch()
-        val radius = (hypot(bounds.width / 2, bounds.height / 2) * stretch.to).coerceAtLeast(1f)
-        return RadialGradientShader(bounds.center, radius, colors, stretch.positions, tileMode)
+        val length = stretch.to - stretch.from
+        val radius = (hypot(bounds.width / 2, bounds.height / 2) * length).coerceAtLeast(1f)
+        // Android's always starts in the centre, so there the pattern has to begin partway through.
+        val (positions, colors) = repeatedFrom(stretch.from / length, stretch.positions, colors)
+        return RadialGradientShader(bounds.center, radius, colors, positions, tileMode)
     }
 
     /**
@@ -282,4 +285,30 @@ internal class NamePaintBrush(private val paint: NamePaint, private val image: P
         val grey = Color(dimming, dimming, dimming)
         return ComposeShader(picture, LinearGradientShader(Offset.Zero, Offset(1f, 0f), listOf(grey, grey)), BlendMode.MODULATE)
     }
+}
+
+/**
+ * A pattern of [positions] from 0 to 1 and their [colors] that repeats, as it looks between 0 and 1
+ * when a repetition starts at [start] instead of at 0.
+ */
+internal fun repeatedFrom(start: Float, positions: List<Float>, colors: List<Color>): Pair<List<Float>, List<Color>> {
+    val shift = start - floor(start)
+    if (shift == 0f) return positions to colors
+    val stops = listOf(shift - 1f, shift).flatMap { by -> positions.map { it + by }.zip(colors) }
+    fun colorAt(at: Float): Color {
+        val after = stops.indexOfFirst { it.first > at }
+        if (after < 0) return stops.last().second
+        val (from, before) = stops[after - 1]
+        val (to, next) = stops[after]
+        val share = (at - from) / (to - from)
+        // Mixed the way Android draws gradients; Compose's lerp mixes in another color space.
+        return Color(
+            red = before.red + (next.red - before.red) * share,
+            green = before.green + (next.green - before.green) * share,
+            blue = before.blue + (next.blue - before.blue) * share,
+            alpha = before.alpha + (next.alpha - before.alpha) * share,
+        )
+    }
+    val within = stops.filter { it.first > 0f && it.first < 1f }
+    return (listOf(0f) + within.map { it.first } + 1f) to (listOf(colorAt(0f)) + within.map { it.second } + colorAt(1f))
 }

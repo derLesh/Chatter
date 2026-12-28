@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -132,6 +133,18 @@ private fun siteSummary(site: PostSite, settings: Settings): Int = when {
     else -> R.string.settings_post_site_on
 }
 
+/** What the parts of a card are called for [site], where that differs from site to site. */
+internal class PostPartNames(site: PostSite) {
+    val avatar = if (site.videos) R.string.settings_post_channel_picture else R.string.settings_post_avatar
+    val text = if (site.videos) R.string.settings_post_title else R.string.settings_post_text
+    val media = if (site.videos) R.string.settings_post_thumbnail else R.string.settings_post_media
+    val counts = when (site) {
+        PostSite.YouTube -> R.string.settings_post_views
+        PostSite.Twitch -> R.string.settings_post_twitch_counts
+        else -> R.string.settings_post_counts
+    }
+}
+
 /** One site: whether its links become cards, and what its cards show, with a preview of one. */
 @Composable
 internal fun PostSitePage(site: PostSite, settings: Settings, vm: SettingsViewModel) {
@@ -142,6 +155,7 @@ internal fun PostSitePage(site: PostSite, settings: Settings, vm: SettingsViewMo
     val update = { change: (PostCardSettings) -> PostCardSettings -> vm.updatePostCard(site, change) }
     PostPreview(settings, vm, site = site)
     if (site == PostSite.SevenTv) return
+    val names = PostPartNames(site)
     SettingsGroup(R.string.settings_group_post_parts) {
         item(R.string.settings_post_compact) {
             SwitchItem(
@@ -151,24 +165,16 @@ internal fun PostSitePage(site: PostSite, settings: Settings, vm: SettingsViewMo
                 R.string.settings_post_compact_hint,
             )
         }
-        val avatar = if (site.videos) R.string.settings_post_channel_picture else R.string.settings_post_avatar
-        item(avatar) { SwitchItem(avatar, card.avatar, { v -> update { it.copy(avatar = v) } }) }
+        item(names.avatar) { SwitchItem(names.avatar, card.avatar, { v -> update { it.copy(avatar = v) } }) }
         item(R.string.settings_post_date) { SwitchItem(R.string.settings_post_date, card.date, { v -> update { it.copy(date = v) } }) }
-        val text = if (site.videos) R.string.settings_post_title else R.string.settings_post_text
-        item(text) { TextLinesItem(text, card.textLines) { lines -> update { it.copy(textLines = lines) } } }
-        val media = if (site.videos) R.string.settings_post_thumbnail else R.string.settings_post_media
-        item(media) { SwitchItem(media, card.media, { v -> update { it.copy(media = v) } }) }
+        item(names.text) { TextLinesItem(names.text, card.textLines) { lines -> update { it.copy(textLines = lines) } } }
+        item(names.media) { SwitchItem(names.media, card.media, { v -> update { it.copy(media = v) } }) }
         if (card.media) {
             item(R.string.settings_post_picture_size) {
                 PictureSizeItem(card.pictureSize) { size -> update { it.copy(pictureSize = size) } }
             }
         }
-        val counts = when (site) {
-            PostSite.YouTube -> R.string.settings_post_views
-            PostSite.Twitch -> R.string.settings_post_twitch_counts
-            else -> R.string.settings_post_counts
-        }
-        item(counts) { SwitchItem(counts, card.counts, { v -> update { it.copy(counts = v) } }) }
+        item(names.counts) { SwitchItem(names.counts, card.counts, { v -> update { it.copy(counts = v) } }) }
     }
 }
 
@@ -187,6 +193,8 @@ internal fun SiteItem(site: PostSite, on: Boolean, onChange: (Boolean) -> Unit) 
 @Composable
 private fun TextLinesItem(title: Int, lines: Int, onChange: (Int) -> Unit) {
     var value by remember(lines) { mutableFloatStateOf(lines.toFloat()) }
+    // [lines] follows only once a step is stored, and the thumb may be back by then.
+    var saved by remember(lines) { mutableIntStateOf(lines) }
     val shown = value.roundToInt()
     val valueLabel = when (shown) {
         PostTextLines.NONE -> stringResource(R.string.settings_post_text_none)
@@ -199,7 +207,10 @@ private fun TextLinesItem(title: Int, lines: Int, onChange: (Int) -> Unit) {
         value = value,
         onChange = {
             value = it
-            if (it.roundToInt() != lines) onChange(it.roundToInt())
+            if (it.roundToInt() != saved) {
+                saved = it.roundToInt()
+                onChange(saved)
+            }
         },
         onDone = {},
         range = PostTextLines.NONE.toFloat()..PostTextLines.ALL.toFloat(),

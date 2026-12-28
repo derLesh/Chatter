@@ -1,0 +1,1 @@
+patch: Mark a message lost with the connection as not sent instead of the one written after it

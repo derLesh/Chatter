@@ -33,6 +33,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -222,8 +223,11 @@ internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loa
     val repository = LocalPosts.current
     // Starts from the cache, so a card scrolled back into view does not shrink to a link for a frame.
     // One due to be asked again stays on screen until the answer comes, and if none does.
-    val fetched by produceState(repository?.known(link), link, repository) {
-        if (repository != null && !repository.isFresh(link)) value = repository.post(link) ?: value
+    // Keyed, as the state would otherwise keep the post of the link that stood here before.
+    val fetched by key(link) {
+        produceState(repository?.known(link), repository) {
+            if (repository != null && !repository.isFresh(link)) value = repository.post(link) ?: value
+        }
     }
     val post = fetched
     if (post == null) {

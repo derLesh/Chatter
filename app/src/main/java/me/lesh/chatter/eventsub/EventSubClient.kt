@@ -193,6 +193,9 @@ class EventSubClient(
     }
 
     private fun open(url: String) {
+        // It may be what opens this one and still be finishing when the socket fails at once, and
+        // scheduleReconnect would take it for a wait that still runs.
+        reconnectJob?.cancel()
         AppLog.i(TAG, "Connecting (attempt ${attempt + 1})")
         sessionId = null
         active.clear()

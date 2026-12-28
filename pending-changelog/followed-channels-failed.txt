@@ -1,0 +1,1 @@
+patch: Say so when followed channels couldn't be loaded for live notifications, and let you try again

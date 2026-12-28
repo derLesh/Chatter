@@ -295,6 +295,20 @@ class IncomingMessagesTest {
     }
 
     @Test
+    fun aMessageOfALostConnectionIsNotGivenTheNextOnesId() = runTest(dispatcher) {
+        buffers.open("forsen")
+        val watcher = launch { buffers.messages("forsen").collect {} }
+        incoming.sent(own("local-1"))
+        incoming.connectionLost()
+        incoming.sent(own("local-2"))
+        incoming.handle(line("@badges=;id=real-2 :tmi.twitch.tv USERSTATE #forsen"))
+        advanceUntilIdle()
+        assertEquals(listOf("local-1", "real-2"), ids())
+        assertTrue("given up on like any other", incoming.isUnconfirmed("forsen", "local-1"))
+        watcher.cancel()
+    }
+
+    @Test
     fun aMessageTwitchNeverAnsweredIsStruckOutSaidAndHandedBack() = runTest(dispatcher) {
         buffers.open("forsen")
         val watcher = launch { buffers.messages("forsen").collect {} }

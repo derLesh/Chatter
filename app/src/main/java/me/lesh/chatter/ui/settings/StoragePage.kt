@@ -184,7 +184,8 @@ internal fun MobileDataGroup(selected: MobileData, saving: Boolean, onPick: (Mob
                 options = MOBILE_DATA.map { it.first },
                 label = { choice ->
                     val name = stringResource(MOBILE_DATA.first { it.first == choice }.second)
-                    if (saving && choice == MobileData.Normal) stringResource(R.string.mobile_data_saver_on, name) else name
+                    // With Save data chosen, that is why data is saved, whatever Android's Data Saver says.
+                    if (saving && choice == MobileData.Normal && selected == MobileData.Normal) stringResource(R.string.mobile_data_saver_on, name) else name
                 },
                 onPick = onPick,
                 hint = R.string.settings_mobile_data_hint,

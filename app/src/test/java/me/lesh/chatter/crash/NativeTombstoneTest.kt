@@ -67,5 +67,6 @@ class NativeTombstoneTest {
     @Test
     fun somethingElseIsNotATombstone() {
         assertNull(NativeTombstone.describe(byteArrayOf(0x0a, 0x7f, 0x01)))
+        assertNull(NativeTombstone.describe(byteArrayOf()))
     }
 }

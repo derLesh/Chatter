@@ -108,11 +108,20 @@ internal class ShownWhen(
 private val unlessReadOnly = ShownWhen(R.string.settings_read_only, onParent = true) { s, _ -> !s.readOnly }
 
 /** What each site's page sets; a search for one finds the sites, whose pages have it. */
-private val POST_PART_TERMS = listOf(
-    R.string.settings_post_compact, R.string.settings_post_avatar, R.string.settings_post_channel_picture,
-    R.string.settings_post_date, R.string.settings_post_text, R.string.settings_post_title, R.string.settings_post_media,
-    R.string.settings_post_thumbnail, R.string.settings_post_picture_size, R.string.settings_post_counts, R.string.settings_post_views,
-)
+/** What [site]'s own page has besides its switch; the 7TV page has nothing more. */
+private fun postPartTerms(site: PostSite): List<Int> {
+    if (site == PostSite.SevenTv) return emptyList()
+    val names = PostPartNames(site)
+    return listOf(
+        R.string.settings_post_compact,
+        names.avatar,
+        R.string.settings_post_date,
+        names.text,
+        names.media,
+        R.string.settings_post_picture_size,
+        names.counts,
+    )
+}
 
 /**
  * Everything the search finds, in page order. A setting is found by its tile key
@@ -235,7 +244,8 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         val sevenTv = onPageOf(Provider.SevenTv)
         add(SearchEntry(R.string.settings_seventv_login, sevenTv, R.string.settings_seventv_login_hint, also = listOf(R.string.settings_seventv_logout)))
         val badgesOn = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.SevenTv in s.badgeProviders }
-        val emotesOn = ShownWhen(R.string.settings_provider_emotes) { s, _ -> EmoteProvider.SevenTv in s.emoteProvidersOn }
+        val anyEmotes = ShownWhen(R.string.settings_emotes_enabled, onParent = true) { s, _ -> s.emotesEnabled }
+        val emotesOn = ShownWhen(R.string.settings_provider_emotes, requires = anyEmotes) { s, _ -> EmoteProvider.SevenTv in s.emoteProviders }
         add(SearchEntry(R.string.settings_unlisted_7tv, sevenTv, shownWhen = emotesOn))
         add(SearchEntry(R.string.settings_seventv_events, sevenTv, R.string.settings_seventv_events_hint, shownWhen = emotesOn))
         add(SearchEntry(R.string.settings_seventv_paints, sevenTv, R.string.settings_seventv_paints_hint, shownWhen = badgesOn))
@@ -273,7 +283,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_remove_picture_info, sendPictures, R.string.settings_remove_picture_info_hint, also = listOf(R.string.search_also_exif)))
         add(SearchEntry(R.string.settings_shrink_pictures, sendPictures, R.string.settings_shrink_pictures_hint, also = listOf(R.string.search_also_shrink)))
         PostSite.entries.forEach { site ->
-            add(SearchEntry(siteName(site), SearchPlace(SettingsPage.Posts, subPage = postSitePage(site)), also = POST_PART_TERMS))
+            add(SearchEntry(siteName(site), SearchPlace(SettingsPage.Posts, subPage = postSitePage(site)), also = postPartTerms(site)))
         }
         add(SearchEntry(R.string.settings_blur_nsfw_posts, SearchPlace(SettingsPage.Posts, R.string.settings_group_post_all), R.string.settings_blur_nsfw_posts_hint))
         val browser = SearchPlace(SettingsPage.Browser, R.string.settings_group_open_links)

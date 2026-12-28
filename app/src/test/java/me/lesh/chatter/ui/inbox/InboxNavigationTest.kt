@@ -47,4 +47,20 @@ class InboxNavigationTest {
         inbox.useAccount("me")
         assertEquals("someone", inbox.whisperTarget.value?.login)
     }
+
+    @Test
+    fun `a notification for the open conversation keeps it as it is`() {
+        inbox.openWhisper("someone", userId = "1", displayName = "Some One")
+        val open = inbox.whisperTarget.value
+        inbox.openWhisper("Someone", userId = null, displayName = null, at = "w1")
+        assertEquals(open, inbox.whisperTarget.value)
+        assertEquals("w1", inbox.requestedWhisper.value)
+    }
+
+    @Test
+    fun `somebody who took over the login is another person`() {
+        inbox.openWhisper("someone", userId = "1", displayName = null)
+        inbox.openWhisper("someone", userId = "2", displayName = null)
+        assertEquals("2", inbox.whisperTarget.value?.userId)
+    }
 }

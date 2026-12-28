@@ -84,7 +84,7 @@ class SuspiciousChattersTest {
         chatters.onMessage("forsen", event("a"))
         assertEquals(monitored, chatters.flagged.value["forsen"]?.get("viewer"))
         chatters.onChanged("forsen", "VIEWER", LowTrust.Restricted)
-        assertEquals(monitored.copy(status = LowTrust.Restricted), chatters.flagged.value["forsen"]?.get("viewer"))
+        assertEquals(monitored.copy(status = LowTrust.Restricted, markedByMod = true), chatters.flagged.value["forsen"]?.get("viewer"))
         chatters.onChanged("forsen", "someone", LowTrust.Monitored)
         assertEquals(Suspicion(LowTrust.Monitored, markedByMod = true), chatters.flagged.value["forsen"]?.get("someone"))
         chatters.keepOnly(emptySet())

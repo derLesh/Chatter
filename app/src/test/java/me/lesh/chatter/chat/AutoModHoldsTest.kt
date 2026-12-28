@@ -144,4 +144,12 @@ class AutoModHoldsTest {
         buffers.add(ChatItem(id = "a", channel = "forsen", kind = MessageKind.Chat, timestamp = clock, login = "viewer", text = "some text"))
         assertEquals(2, shown("forsen").size)
     }
+
+    @Test
+    fun aPhoneWithASlowClockKeepsAHoldAsLongAsTheOthers() = chat { shown ->
+        holds.onHeld(held("a", at = clock + 60_000), owner = "me")
+        clock += AutoModHolds.LIFETIME_MS
+        holds.expireLost()
+        assertEquals(listOf(AutoModHold.State.Expired), shown("forsen").states())
+    }
 }

@@ -72,7 +72,7 @@ class LinkedLoginOfferTest {
         owners.getOrPut("a") { CompletableDeferred() }.complete(Result.success("lesh"))
         runCurrent()
 
-        offer.accept()
+        offer.accept(offer.state.value as LinkedLogin.Ready)
         assertEquals(LinkedLogin.Saving("a", "lesh"), offer.state.value)
         runCurrent()
         assertEquals(listOf("a"), loggedIn)
@@ -89,7 +89,7 @@ class LinkedLoginOfferTest {
         owners.getOrPut("a") { CompletableDeferred() }.complete(Result.success("lesh"))
         runCurrent()
 
-        offer.accept()
+        offer.accept(offer.state.value as LinkedLogin.Ready)
         runCurrent()
         assertEquals(LinkedLogin.Failed("a", error), offer.state.value)
     }
@@ -99,9 +99,39 @@ class LinkedLoginOfferTest {
         val offer = offer()
         offer.offer("a")
         runCurrent()
-        offer.accept()
+        offer.accept(LinkedLogin.Ready("a", "lesh"))
         runCurrent()
         assertEquals(emptyList<String>(), loggedIn)
         assertEquals(LinkedLogin.Checking("a"), offer.state.value)
+    }
+
+    @Test
+    fun aLinkOpenedWhileTheLastLoginIsSavedIsStillAskedAbout() = runTest {
+        val offer = offer()
+        offer.offer("a")
+        owners.getOrPut("a") { CompletableDeferred() }.complete(Result.success("lesh"))
+        runCurrent()
+        offer.accept(offer.state.value as LinkedLogin.Ready)
+        offer.offer("b")
+        runCurrent()
+        assertEquals(listOf("a"), loggedIn)
+        assertEquals(LinkedLogin.Checking("b"), offer.state.value)
+    }
+
+    @Test
+    fun aYesIsForTheLoginTheUserSaw() = runTest {
+        val offer = offer()
+        offer.offer("a")
+        owners.getOrPut("a") { CompletableDeferred() }.complete(Result.success("lesh"))
+        runCurrent()
+        val shown = offer.state.value as LinkedLogin.Ready
+        offer.offer("b")
+        owners.getOrPut("b") { CompletableDeferred() }.complete(Result.success("stranger"))
+        runCurrent()
+
+        offer.accept(shown)
+        runCurrent()
+        assertEquals(emptyList<String>(), loggedIn)
+        assertEquals(LinkedLogin.Ready("b", "stranger"), offer.state.value)
     }
 }

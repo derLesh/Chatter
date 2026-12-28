@@ -293,6 +293,22 @@ class WhisperInboxTest {
         assertEquals(listOf("2"), inbox.whispers.value.map { it.id })
     }
 
+    /** The app ended after the files were written and before the old list was. */
+    @Test
+    fun anOldListMovedTwiceBringsItsWhispersOnce() = runTest {
+        val old = listOf(
+            whisper("sent-5-500", owner = "b", at = 5).copy(outgoing = true, text = "ok"),
+            whisper("sent-5-500", owner = "b", at = 4).copy(outgoing = true, text = "ok"),
+            whisper("1", owner = "b", at = 3),
+        )
+        fun legacy() = MemoryStore(mutablePreferencesOf(legacyKey to AppJson.encodeToString(old)))
+        inbox(backgroundScope, legacy())
+        runCurrent()
+        val again = inbox(backgroundScope, legacy())
+        runCurrent()
+        assertEquals(listOf("sent-5-500", "sent-5-500-2", "1"), again.whispers.value.map { it.id })
+    }
+
     @Test
     fun aSentWhisperForAnAccountNoLongerOnThePhoneIsDropped() = runTest {
         val inbox = inbox(backgroundScope)

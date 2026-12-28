@@ -3,6 +3,7 @@ package me.lesh.chatter.settings
 import kotlinx.serialization.json.jsonObject
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.HiddenBadge
+import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.chat.AuthorRole
 import me.lesh.chatter.chat.ChatRule
@@ -86,6 +87,15 @@ class BackupCheckTest {
         assertEquals(SettingsRepository.MAX_KEYWORDS, s.muteKeywords.size)
         val rules = BackupCheck.clean(SettingsBackup(rules = List(RuleRepository.MAX_RULES + 1) { ChatRule("r$it", "p$it") })).rules!!
         assertEquals(RuleRepository.MAX_RULES, rules.size)
+    }
+
+    @Test
+    fun aCombinedChatPastTheLimitIsLeftOut() {
+        val logins = List(ChannelRepository.MAX_PAGES - 1) { "chan$it" }
+        val groups = listOf("a", "b").map { ChannelGroup(it, "", listOf("chan1", "chan2")) }
+        val channels = BackupCheck.clean(SettingsBackup(channels = ChannelBackup(logins = logins + groups.map { it.key }, groups = groups))).channels!!
+        assertEquals(logins + "+a", channels.logins)
+        assertEquals(listOf("a"), channels.groups.map { it.id })
     }
 
     @Test

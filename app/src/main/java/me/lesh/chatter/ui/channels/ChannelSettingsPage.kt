@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -69,6 +70,7 @@ import me.lesh.chatter.channels.StreamTags
 import me.lesh.chatter.channels.settingsChange
 import me.lesh.chatter.emotes.ChannelEmoteSet
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.util.takeWhole
 import java.util.Locale
 
 /** Twitch's limit for a stream title, in characters. */
@@ -150,6 +152,23 @@ class ChannelSettingsState(val form: ChannelSettingsForm) {
     }
 }
 
+/** Keeps the channel page's Settings tab while the phone is turned, for the page and account it was opened with. */
+internal class ChannelSettingsDraft : ViewModel() {
+    private var openFor by mutableStateOf<Pair<String, String?>?>(null)
+    private var state by mutableStateOf<ChannelSettingsState?>(null)
+
+    fun of(page: String, account: String?): ChannelSettingsState? = state.takeIf { openFor == page to account }
+
+    fun keep(page: String, account: String?, opened: ChannelSettingsState?) {
+        openFor = page to account
+        state = opened
+    }
+
+    fun saved(page: String, account: String?, change: ChannelSettingsChange) {
+        of(page, account)?.let { state = it.saved(change) }
+    }
+}
+
 /**
  * The Settings tab: what the user may change about the channel. The title, category, tags and
  * language of their own channel, and its active 7TV emote set where they are the streamer or a 7TV
@@ -190,7 +209,7 @@ fun LazyListScope.channelSettingsItems(
             item(key = "stream-title") {
                 OutlinedTextField(
                     value = state.title,
-                    onValueChange = { state.title = it.replace('\n', ' ').take(TITLE_MAX) },
+                    onValueChange = { state.title = it.replace('\n', ' ').takeWhole(TITLE_MAX) },
                     label = { Text(stringResource(R.string.channel_settings_title)) },
                     supportingText = { Text("${state.title.length}/$TITLE_MAX") },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
@@ -404,11 +423,13 @@ private fun TagsPart(state: ChannelSettingsState) {
                 placeholder = { Text(stringResource(R.string.channel_tag_placeholder)) },
                 isError = !valid,
                 supportingText = { Text(stringResource(R.string.channel_tag_rules)) },
-                trailingIcon = if (state.tagInput.isNotBlank() && valid) ({
-                    IconButton(onClick = { state.addTag() }) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.channel_tag_add))
+                trailingIcon = if (state.tagInput.isNotBlank() && valid) (
+                    {
+                        IconButton(onClick = { state.addTag() }) {
+                            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.channel_tag_add))
+                        }
                     }
-                }) else null,
+                    ) else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { state.addTag() }),
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),

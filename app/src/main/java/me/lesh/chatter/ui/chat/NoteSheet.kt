@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.NoteRepository
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.util.takeWhole
 
 /** Writes or changes the private note on a chatter. An empty field deletes it. */
 @Composable
@@ -46,9 +47,8 @@ fun NoteSheet(
             OutlinedTextField(
                 value = note,
                 onValueChange = { value ->
-                    note = if (value.text.length <= NoteRepository.MAX_LENGTH) value else {
-                        TextFieldValue(value.text.take(NoteRepository.MAX_LENGTH), TextRange(NoteRepository.MAX_LENGTH))
-                    }
+                    val fitting = value.text.takeWhole(NoteRepository.MAX_LENGTH)
+                    note = if (fitting == value.text) value else TextFieldValue(fitting, TextRange(fitting.length))
                 },
                 minLines = 3,
                 maxLines = 6,

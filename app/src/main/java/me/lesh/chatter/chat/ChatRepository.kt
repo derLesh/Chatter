@@ -454,6 +454,7 @@ class ChatRepository(
 
         scope.launch(worker) {
             irc.state.collect { state ->
+                if (state != ConnectionState.Connected) incoming.connectionLost()
                 if (state != ConnectionState.Connected && wasConnected) {
                     cancelCatchUps()
                     missed.connectionLost()

@@ -29,7 +29,11 @@ internal class InboxNavigation {
      * whisper; [at] is the id of a whisper to scroll to.
      */
     fun openWhisper(login: String, userId: String?, displayName: String?, at: String? = null) {
-        whisperTarget.value = WhisperTarget(login.lowercase(), userId, displayName ?: login)
+        val open = whisperTarget.value
+        // A notification knows less about the person than their row; the open conversation would
+        // slide in over itself and then count as closed.
+        val alreadyOpen = open?.login == login.lowercase() && (userId == null || open.userId == null || userId == open.userId)
+        if (!alreadyOpen) whisperTarget.value = WhisperTarget(login.lowercase(), userId, displayName ?: login)
         requestedWhisper.value = at
         requestedTab.value = INBOX_TAB_WHISPERS
     }

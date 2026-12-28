@@ -10,6 +10,8 @@ import androidx.appfunctions.AppFunctionInvalidArgumentException
 import androidx.appfunctions.AppFunctionSerializable
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import me.lesh.chatter.AppContainer
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.auth.AuthState
@@ -73,10 +75,11 @@ abstract class ChatterFunctions : AppFunctionService() {
     @AppFunctionDeclaration(isDescribedByKDoc = true, isEnabled = false)
     suspend fun listChannels(): List<ChatterChannel> {
         val c = container
+        val list = savedChannels()
         val info = c.channels.info.value
         val unreadMessages = c.chat.unreadMessages.value
         val unreadMentions = c.chat.unreadMentions.value
-        return c.channels.channels.value.map { login ->
+        return list.map { login ->
             val i = info[login]
             ChatterChannel(
                 login = login,
@@ -157,16 +160,19 @@ abstract class ChatterFunctions : AppFunctionService() {
         val login = knownChannel(channel)
         val c = container
         if (c.settings.settings.value.readOnly) throw AppFunctionDeniedException("Chatter is set to only read chats")
-        val account = (c.auth.state.value as? AuthState.LoggedIn)?.account
+        val account = (c.auth.state.first { it != AuthState.Loading } as? AuthState.LoggedIn)?.account
             ?: throw AppFunctionDeniedException("Nobody is logged in to Chatter")
         if (!c.sendFromNotification(account.userId, login, text)) {
             throw AppFunctionAppUnknownException("The message could not be sent to Twitch")
         }
     }
 
-    private fun knownChannel(channel: String): String {
+    /** The call may have started the process, before the list is read. */
+    private suspend fun savedChannels(): List<String> = container.channels.savedChannels.filterNotNull().first()
+
+    private suspend fun knownChannel(channel: String): String {
         val login = channel.trim().removePrefix("#").removePrefix("@").lowercase()
-        if (login !in container.channels.channels.value) throw AppFunctionElementNotFoundException("$channel is not in Chatter's channel list")
+        if (login !in savedChannels()) throw AppFunctionElementNotFoundException("$channel is not in Chatter's channel list")
         return login
     }
 

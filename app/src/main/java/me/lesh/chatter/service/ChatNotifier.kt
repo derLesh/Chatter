@@ -1,5 +1,6 @@
 package me.lesh.chatter.service
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
@@ -12,6 +13,7 @@ import android.os.Bundle
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -561,13 +563,31 @@ class ChatNotifier(
             whisperShortcutLooks.clear()
             val setUp = conversations.toMap()
             conversations.clear()
-            val shown = runCatching { nm.activeNotifications }.getOrDefault(emptyArray()).mapNotNullTo(HashSet()) { it.tag }
-            setUp.forEach { (channel, look) ->
-                val lines = recent[channel]
-                if (lines != null && mentionTag(channel) in shown) show(channel, lines, look.second, activeAccount(), alert = false)
+            val up = runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+            val shown = up.mapNotNullTo(HashSet()) { it.tag }
+            val shownAgain = setUp.mapNotNullTo(HashSet()) { (channel, look) ->
+                val lines = recent[channel]?.takeIf { mentionTag(channel) in shown } ?: return@mapNotNullTo null
+                show(channel, lines, look.second, activeAccount(), alert = false)
+                mentionTag(channel)
             }
+            up.filter { it.id != WHISPER_NOTIFICATION_ID && it.tag !in shownAgain }.forEach(::openThroughNewIcon)
         }
         refreshWhispers(repost = true)
+    }
+
+    /** For what cannot be built again: its stream or lines are not kept, or were lost with the last process. */
+    private fun openThroughNewIcon(shown: StatusBarNotification) {
+        val open = when (shown.id) {
+            LIVE_NOTIFICATION_ID -> openLiveIntent(context, shown.tag.removePrefix(LIVE_TAG_PREFIX))
+            MENTION_NOTIFICATION_ID -> openChannelIntent(context, shown.tag.removePrefix(mentionTag("")))
+            NOT_LISTENING_ID, LOGIN_ENDED_ID -> openChannelIntent(context, null)
+            else -> return
+        }
+        nm.notify(
+            shown.tag,
+            shown.id,
+            Notification.Builder.recoverBuilder(context, shown.notification).setContentIntent(open).setOnlyAlertOnce(true).build(),
+        )
     }
 
     private fun clearWhispers() {
