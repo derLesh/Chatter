@@ -433,6 +433,7 @@
     <string name="bot_hint_show">Hinweis zeigen</string>
     <string name="bot_hint_hide">Hinweis ausblenden</string>
     <string name="automod_holds">Von AutoMod zurückgehalten: %1$s</string>
+    <string name="automod_holds_message">Von AutoMod zurückgehalten</string>
     <string name="automod_allowed_by">Erlaubt von %1$s</string>
     <string name="automod_allowed">Erlaubt</string>
     <string name="automod_denied_by">Abgelehnt von %1$s</string>
@@ -441,6 +442,7 @@
     <string name="automod_allow">Erlauben</string>
     <string name="automod_deny">Ablehnen</string>
     <string name="automod_blocked_term">Gesperrtes Wort</string>
+    <string name="automod_blocked_link">Blockierter Link</string>
     <string name="automod_reason_level">%1$s, Stufe %2$d</string>
     <string name="automod_aggression">Aggression</string>
     <string name="automod_bullying">Mobbing</string>
