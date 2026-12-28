@@ -25,6 +25,14 @@ class ChannelSuggestionsTest {
     }
 
     @Test
+    fun whatWasFoundForAnotherNameGoesAtOnce() {
+        val results = listOf(channel("illojuan"), channel("ilyosha"))
+
+        assertEquals(listOf("illojuan"), channelSuggestions("illo", emptyList(), results, resultsFor = "il").logins())
+        assertTrue(channelSuggestions("xqc", emptyList(), results, resultsFor = "il").isEmpty())
+    }
+
+    @Test
     fun nothingShowsBeforeTyping() {
         assertTrue(channelSuggestions("  ", moderated, emptyList()).isEmpty())
     }

@@ -282,11 +282,11 @@ internal object BotCommandLists {
             .mapNotNull { c ->
                 val name = c.name?.takeIf { it.isNotBlank() && ' ' !in it } ?: return@mapNotNull null
                 val typed = when {
-                    name.startsWith(POTAT_ANY_PREFIX) -> prefixes.first() + name.removePrefix(POTAT_ANY_PREFIX)
-                    name.first().isLetterOrDigit() -> prefixes.first() + name
-                    else -> name
+                    name.startsWith(POTAT_ANY_PREFIX) -> prefixes.map { it + name.removePrefix(POTAT_ANY_PREFIX) }
+                    name.first().isLetterOrDigit() -> prefixes.map { it + name }
+                    else -> listOf(name)
                 }
-                command(typed, emptyList(), c.help ?: c.response.takeIf { c.type == "RESPONSE" }.orEmpty())
+                command(typed.first(), typed.drop(1), c.help ?: c.response.takeIf { c.type == "RESPONSE" }.orEmpty())
             }
         return ChannelBot(prefixes, commands.filter { BotCommands.startsLikeCommand(it.name) })
     }

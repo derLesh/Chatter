@@ -59,6 +59,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import java.text.NumberFormat
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,12 +85,9 @@ import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.rememberPredictiveTransition
+import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.theme.LiveRed
-import java.text.NumberFormat
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** Media tiles beside each other on the channel page; the rest are a tap away. */
 private const val MEDIA_PREVIEW = 4
@@ -131,7 +132,8 @@ fun ChannelScreen(
 
     var about by remember(page) { mutableStateOf<ChannelAbout?>(null) }
     var shared by remember(page) { mutableStateOf<SharedItems?>(null) }
-    var settings by remember(page) { mutableStateOf<ChannelSettingsState?>(null) }
+    val draft = screenViewModel { ChannelSettingsDraft() }
+    val settings = draft.of(page, account)
     // Parts arriving one by one would make the page jump, so it shows once all are there, in one
     // step. The hold menu started the requests, so most are there already; a slow answer gets a
     // spinner, and one that never comes is given up on.
@@ -150,12 +152,13 @@ fun ChannelScreen(
         // Only after giving up does a late answer fill in.
         val (found, form) = answer ?: load.await()
         about = found
-        settings = form?.let(::ChannelSettingsState)
+        // Turning the phone asks again and must not undo what was typed.
+        if (draft.of(page, account) == null) draft.keep(page, account, form?.let(::ChannelSettingsState))
     }
     // A set whose switch had to wait for the 7TV login.
     LaunchedEffect(page) {
         vm.sevenTv.switchedSets.collect { switch ->
-            if (switch.channel == page && switch.account == account) settings = settings?.saved(ChannelSettingsChange(emoteSet = switch.set))
+            if (switch.channel == page && switch.account == account) draft.saved(page, account, ChannelSettingsChange(emoteSet = switch.set))
         }
     }
     // Asked again when Battery Saver or data saving changes, which decide what is a preview.
@@ -239,7 +242,7 @@ fun ChannelScreen(
                                     // What did not go through stays as typed, to try again.
                                     val applied = result.await()
                                     if (applied != ChannelSettingsChange()) {
-                                        settings = settings?.saved(applied)
+                                        draft.saved(page, account, applied)
                                         about = vm.channelPages.load(page).first ?: about
                                     }
                                     saving = false

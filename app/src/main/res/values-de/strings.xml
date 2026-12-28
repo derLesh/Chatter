@@ -1978,6 +1978,8 @@
     <string name="live_channels_followed">Andere gefolgte Kanäle</string>
     <string name="live_channels_loading">Gefolgte Kanäle werden geladen …</string>
     <string name="live_channels_none">Keine weiteren gefolgten Kanäle</string>
+    <string name="live_channels_failed">Die gefolgten Kanäle konnten nicht geladen werden</string>
+    <string name="live_channels_retry">Erneut versuchen</string>
     <!-- Labs -->
     <string name="beta">Beta</string>
     <string name="badge_new">Neu</string>

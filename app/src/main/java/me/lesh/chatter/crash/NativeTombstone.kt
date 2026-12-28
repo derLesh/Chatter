@@ -18,6 +18,8 @@ internal object NativeTombstone {
         val thread = tombstone.messages(TOMBSTONE_THREADS)
             .mapNotNull { it.message(MAP_VALUE) }
             .firstOrNull { it.varint(THREAD_ID) == crashingTid }
+        // An empty file reads as a message without fields.
+        if (signal == null && thread == null) return@runCatching null
         buildString {
             append("signal ${signal?.varint(SIGNAL_NUMBER) ?: "?"} (${signal?.string(SIGNAL_NAME) ?: "?"})")
             // A field holding 0 is left out of the bytes, so a missing number is 0.

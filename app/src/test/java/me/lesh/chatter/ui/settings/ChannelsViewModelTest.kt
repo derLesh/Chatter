@@ -3,6 +3,7 @@ package me.lesh.chatter.ui.settings
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.ViewModelStore
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -14,9 +15,9 @@ import me.lesh.chatter.testing.MainDispatcher
 import me.lesh.chatter.testing.MemoryStore
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
-import java.io.IOException
 
 /** What is set on each channel, and the followed channels the live page lists. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -66,13 +67,13 @@ class ChannelsViewModelTest {
     fun followedChannelsAreSortedByNameWhateverTheirCase() = runTest {
         follows = listOf("xqc" to "xQc", "forsen" to "Forsen", "lirik" to "lirik")
             .map { (login, name) -> HelixFollowedChannel(login = login, displayName = name) }
-        assertEquals(listOf("forsen", "lirik", "xqc"), viewModel().followed().map { it.login })
+        assertEquals(listOf("forsen", "lirik", "xqc"), viewModel().followed()?.map { it.login })
     }
 
     @Test
-    fun withoutAnAnswerOrALoginNobodyIsFollowed() = runTest {
+    fun noAnswerIsToldApartFromFollowingNobody() = runTest {
         follows = null
-        assertEquals(emptyList<HelixFollowedChannel>(), viewModel().followed())
+        assertNull(viewModel().followed())
         follows = listOf(HelixFollowedChannel(login = "xqc"))
         ownId = null
         assertEquals(emptyList<HelixFollowedChannel>(), viewModel().followed())

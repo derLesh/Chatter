@@ -1,6 +1,7 @@
 package me.lesh.chatter.ui.channels
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.channels.ChannelAbout
 import me.lesh.chatter.channels.ChannelSettingsForm
@@ -28,6 +29,15 @@ class ChannelPageCacheTest {
         account.value = "two"
         cache.load("room")
         assertEquals(4, fetched.size)
+    }
+
+    @Test fun whatFailedForTheMenuIsAskedAgainForThePage() = runTest {
+        var online = false
+        val cache = ChannelPageCache(this, account, { if (online) ChannelAbout() else null }, { null }) { 0L }
+        cache.prepare("room")
+        runCurrent()
+        online = true
+        assertEquals(ChannelAbout(), cache.load("room").first)
     }
 
     @Test fun partialFailuresAreRetriedButReadOnlyPagesAreKeptUntilExpiry() = runTest {

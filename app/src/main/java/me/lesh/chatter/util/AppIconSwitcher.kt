@@ -184,6 +184,8 @@ class AppIconSwitcher(
 
     /** Turning the switch off takes a seasonal icon away again. */
     private suspend fun giveSeasonWay() = changing.withLock {
+        // Turning it on again asks for the season's icon again.
+        settings.setLastAutoAppIcon(null)
         val chosen = _chosen.value ?: return@withLock
         if (chosen.season == null) return@withLock
         val own = own(chosen)

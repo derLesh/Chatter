@@ -244,7 +244,8 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         val sevenTv = onPageOf(Provider.SevenTv)
         add(SearchEntry(R.string.settings_seventv_login, sevenTv, R.string.settings_seventv_login_hint, also = listOf(R.string.settings_seventv_logout)))
         val badgesOn = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.SevenTv in s.badgeProviders }
-        val emotesOn = ShownWhen(R.string.settings_provider_emotes) { s, _ -> EmoteProvider.SevenTv in s.emoteProvidersOn }
+        val anyEmotes = ShownWhen(R.string.settings_emotes_enabled, onParent = true) { s, _ -> s.emotesEnabled }
+        val emotesOn = ShownWhen(R.string.settings_provider_emotes, requires = anyEmotes) { s, _ -> EmoteProvider.SevenTv in s.emoteProviders }
         add(SearchEntry(R.string.settings_unlisted_7tv, sevenTv, shownWhen = emotesOn))
         add(SearchEntry(R.string.settings_seventv_events, sevenTv, R.string.settings_seventv_events_hint, shownWhen = emotesOn))
         add(SearchEntry(R.string.settings_seventv_paints, sevenTv, R.string.settings_seventv_paints_hint, shownWhen = badgesOn))

@@ -55,8 +55,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import java.util.Locale
 import kotlinx.coroutines.delay
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelSettingsChange
@@ -70,7 +72,6 @@ import me.lesh.chatter.channels.settingsChange
 import me.lesh.chatter.emotes.ChannelEmoteSet
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.util.takeWhole
-import java.util.Locale
 
 /** Twitch's limit for a stream title, in characters. */
 private const val TITLE_MAX = 140
@@ -148,6 +149,23 @@ class ChannelSettingsState(val form: ChannelSettingsForm) {
         tags = added
         tagInput = ""
         return true
+    }
+}
+
+/** Keeps the channel page's Settings tab while the phone is turned, for the page and account it was opened with. */
+internal class ChannelSettingsDraft : ViewModel() {
+    private var openFor by mutableStateOf<Pair<String, String?>?>(null)
+    private var state by mutableStateOf<ChannelSettingsState?>(null)
+
+    fun of(page: String, account: String?): ChannelSettingsState? = state.takeIf { openFor == page to account }
+
+    fun keep(page: String, account: String?, opened: ChannelSettingsState?) {
+        openFor = page to account
+        state = opened
+    }
+
+    fun saved(page: String, account: String?, change: ChannelSettingsChange) {
+        of(page, account)?.let { state = it.saved(change) }
     }
 }
 

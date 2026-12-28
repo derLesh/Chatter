@@ -150,12 +150,14 @@ object BackupCheck {
             // Invalid ones are dropped together with their place in the list.
             val groups = c.groups.filter { ChannelGroup.isValidId(it.id) }
             val keys = groups.map { it.key }.toSet()
+            val pages = c.logins
+                .mapNotNull { if (ChannelGroup.isKey(it)) it.takeIf(keys::contains) else ChannelRepository.normalize(it) }
+                .distinct()
+            val tooMany = pages.drop(ChannelRepository.MAX_PAGES).toSet()
             c.copy(
-                logins = c.logins
-                    .mapNotNull { if (ChannelGroup.isKey(it)) it.takeIf(keys::contains) else ChannelRepository.normalize(it) }
-                    .distinct()
-                    .take(ChannelRepository.MAX_PAGES),
-                groups = groups,
+                logins = pages - tooMany,
+                // Restoring puts one without a place in the list at its end.
+                groups = groups.filter { it.key !in tooMany },
                 liveAlertsOn = c.liveAlertsOn?.let(::liveAlertLogins),
                 liveAlertsOff = c.liveAlertsOff?.let(::liveAlertLogins),
             )

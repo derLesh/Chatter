@@ -113,7 +113,12 @@ internal class ChannelPageCache(
      * a few minutes, so the page shows complete at once. [settings] holds null where the user may
      * change nothing, and fails where that could not be found out. Touched on the main thread only.
      */
-    private class PageLoad(val at: Long, val about: Deferred<ChannelAbout?>, val settings: Deferred<Result<ChannelSettingsForm?>>)
+    private class PageLoad(val at: Long, val about: Deferred<ChannelAbout?>, val settings: Deferred<Result<ChannelSettingsForm?>>) {
+        suspend fun failed(): Boolean {
+            val form = settings.await().getOrElse { return true }
+            return about.await() == null || form != null && (form.stream == SettingsPart.Failed || form.emoteSets == SettingsPart.Failed)
+        }
+    }
 
     /** By page and the account it was loaded for; holds only the last pages held or opened. */
     private val pageLoads = LinkedHashMap<Pair<String, String?>, PageLoad>()
@@ -135,21 +140,17 @@ internal class ChannelPageCache(
             settings = scope.async {
                 runCatchingCancellable { loadSettings(page) }
             },
-        ).also { pageLoads[key] = it }
+        ).also { load ->
+            pageLoads[key] = load
+            // Not kept, so opening the page after its menu tries again, as does the next visit.
+            scope.launch { if (load.failed()) pageLoads.values.remove(load) }
+        }
     }
 
-    /**
-     * What Twitch says about [page] and, where the user may change it, its settings. What failed
-     * is not kept, so the next visit tries again.
-     */
+    /** What Twitch says about [page] and, where the user may change it, its settings. */
     suspend fun load(page: String): Pair<ChannelAbout?, ChannelSettingsForm?> {
         val load = pageLoad(page)
-        val about = load.about.await()
-        val settings = load.settings.await()
-        val form = settings.getOrNull()
-        val partFailed = form != null && (form.stream == SettingsPart.Failed || form.emoteSets == SettingsPart.Failed)
-        if (about == null || settings.isFailure || partFailed) pageLoads.values.remove(load)
-        return about to form
+        return load.about.await() to load.settings.await().getOrNull()
     }
 
     private companion object {

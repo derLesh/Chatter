@@ -58,7 +58,7 @@ fun AddChannelSheet(
     // The query the results belong to; until they arrive, "nothing found" would be a lie.
     var resultsFor by remember { mutableStateOf<String?>(null) }
     var moderated by remember { mutableStateOf<List<HelixChannelSearch>>(emptyList()) }
-    val suggestions = remember(query, moderated, results) { channelSuggestions(query, moderated, results) }
+    val suggestions = remember(query, moderated, results, resultsFor) { channelSuggestions(query, moderated, results, resultsFor) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { moderated = loadModerated() }

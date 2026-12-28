@@ -185,6 +185,10 @@ class BotCommands(
         @Volatile private var read = false
         private var failedAt: Long? = null
         private var downloading: Deferred<Unit>? = null
+        private var dropped = false
+
+        /** Keeps a download still on its way from writing the list again after it was deleted. */
+        fun drop() = synchronized(this) { dropped = true }
 
         /** The copy that is kept, however old, without downloading one. */
         suspend fun kept(): T? {
@@ -221,7 +225,11 @@ class BotCommands(
                         outdated = false
                         failedAt = null
                     }
-                    withContext(io) { store.write(key, AppJson.encodeToString(serializer, downloaded)) }
+                    withContext(io) {
+                        synchronized(this@KeptList) {
+                            if (!dropped) store.write(key, AppJson.encodeToString(serializer, downloaded))
+                        }
+                    }
                 }
                 .onFailure { synchronized(this@KeptList) { failedAt = now() } }
             Unit
@@ -255,19 +263,23 @@ class BotCommands(
             bots.map { bot -> async { channelList(bot, login).get()?.let { bot to it } } }.awaitAll().filterNotNull()
         }
         return here.flatMap { (bot, inChannel) ->
-            val prefix = inChannel.prefixes.firstOrNull { typed.startsWith(it, ignoreCase = true) }
-            listOfNotNull(
-                Offered(bot, "", inChannel.commands),
-                // Not before its prefix is typed: PotatBot's list is half a megabyte.
-                prefix?.let { Offered(bot, it, sharedList(bot).get().orEmpty()) },
-            )
+            // More than one fits where a channel has both "#" and "##".
+            val prefixes = inChannel.prefixes.filter { typed.startsWith(it, ignoreCase = true) }
+            // Not before its prefix is typed: PotatBot's list is half a megabyte.
+            val shared = if (prefixes.isEmpty()) emptyList() else sharedList(bot).get().orEmpty()
+            listOf(Offered(bot, "", inChannel.commands)) + prefixes.map { Offered(bot, it, shared) }
         }
     }
 
     /** Drops what is kept for the channel [login], which the user removed. */
     suspend fun forgetChannel(login: String) {
-        synchronized(this) { channelLists.keys.removeAll { it.endsWith("/$login") } }
-        withContext(io) { store.deleteChannel(login) }
+        val gone = synchronized(this) {
+            channelLists.filterKeys { it.endsWith("/$login") }.also { channelLists -= it.keys }.values
+        }
+        withContext(io) {
+            gone.forEach { it.drop() }
+            store.deleteChannel(login)
+        }
     }
 
     /** Bytes kept on the phone. */
@@ -275,12 +287,17 @@ class BotCommands(
 
     /** Drops every kept list, so that each is downloaded again when it is next needed. */
     suspend fun forget() {
-        synchronized(this) {
-            channelLists.clear()
-            sharedLists.clear()
-            helpLists.clear()
+        val gone = synchronized(this) {
+            (channelLists.values + sharedLists.values + helpLists.values).also {
+                channelLists.clear()
+                sharedLists.clear()
+                helpLists.clear()
+            }
         }
-        withContext(io) { store.clear() }
+        withContext(io) {
+            gone.forEach { it.drop() }
+            store.clear()
+        }
     }
 
     private fun channelList(bot: Bot, login: String): KeptList<ChannelBot?> = synchronized(this) {
@@ -360,11 +377,11 @@ class BotCommands(
             findCommand(typed, offered)?.let { (bot, command) -> suggestion(bot, command) }
 
         private fun findCommand(typed: String, offered: List<Offered>): Pair<Offered, BotCommand>? {
-            for (bot in offered) for (command in bot.commands) {
-                val names = listOf(command.name) + command.aliases
-                if (names.any { (bot.prefix + it).equals(typed, ignoreCase = true) }) return bot to command
+            fun first(names: (BotCommand) -> List<String>) = offered.firstNotNullOfOrNull { bot ->
+                bot.commands.firstOrNull { command -> names(command).any { (bot.prefix + it).equals(typed, ignoreCase = true) } }?.let { bot to it }
             }
-            return null
+            // Names before aliases, as in the suggestions.
+            return first { listOf(it.name) } ?: first { it.aliases }
         }
 
         /**
