@@ -447,7 +447,10 @@
     <string name="automod_deny">Deny</string>
     <string name="automod_blocked_term">Blocked term</string>
     <string name="automod_blocked_link">Blocked link</string>
-    <string name="automod_reason_level">%1$s, level %2$d</string>
+    <string name="automod_severity_very_high">%1$s, very high severity</string>
+    <string name="automod_severity_high">%1$s, high severity</string>
+    <string name="automod_severity_medium">%1$s, medium severity</string>
+    <string name="automod_severity_low">%1$s, low severity</string>
     <string name="automod_aggression">Aggression</string>
     <string name="automod_bullying">Bullying</string>
     <string name="automod_disability">Disability</string>

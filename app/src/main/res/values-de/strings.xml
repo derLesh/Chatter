@@ -443,7 +443,10 @@
     <string name="automod_deny">Ablehnen</string>
     <string name="automod_blocked_term">Gesperrtes Wort</string>
     <string name="automod_blocked_link">Blockierter Link</string>
-    <string name="automod_reason_level">%1$s, Stufe %2$d</string>
+    <string name="automod_severity_very_high">%1$s, Schweregrad sehr hoch</string>
+    <string name="automod_severity_high">%1$s, Schweregrad hoch</string>
+    <string name="automod_severity_medium">%1$s, Schweregrad mittel</string>
+    <string name="automod_severity_low">%1$s, Schweregrad niedrig</string>
     <string name="automod_aggression">Aggression</string>
     <string name="automod_bullying">Mobbing</string>
     <string name="automod_disability">Behinderung</string>
