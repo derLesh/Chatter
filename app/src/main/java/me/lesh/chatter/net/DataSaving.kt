@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
-import me.lesh.chatter.settings.MobileData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import me.lesh.chatter.settings.MobileData
 
 /**
  * Whether Chatter should save data right now: on a metered network with Android's Data Saver on, or
@@ -42,10 +42,7 @@ class DataSaving(context: Context, mobileData: Flow<MobileData>, scope: Coroutin
         )
     }
 
-    /**
-     * The default network or its cost changed. Asks the system for the current state instead of
-     * trusting the callback's network, like the chat connection does.
-     */
+    /** For when the default network or its cost changed. */
     fun networkChanged() {
         metered.value = connectivity.isActiveNetworkMetered
         dataSaver.value = readDataSaver()

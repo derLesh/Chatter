@@ -126,6 +126,7 @@ import me.lesh.chatter.net.FxTwitterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ImageRedirects
 import me.lesh.chatter.net.ImageSizeLimit
+import me.lesh.chatter.net.NetworkLoss
 import me.lesh.chatter.net.PictureMemory
 import me.lesh.chatter.net.PictureMemoryLimit
 import me.lesh.chatter.net.ServiceTrouble
@@ -889,14 +890,16 @@ class AppContainer(
             eventSub.setNetwork(network?.networkHandle)
         }
         tellChat(cm.activeNetwork)
+        val loss = NetworkLoss(scope) {
+            tellChat(null)
+            dataSaving.networkChanged()
+        }
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = tellChat(network)
-            // A switch from Wi-Fi to mobile can report the loss after the new network, so the
-            // current state is read instead of trusting the callback order.
-            override fun onLost(network: Network) {
-                tellChat(cm.activeNetwork)
-                dataSaving.networkChanged()
+            override fun onAvailable(network: Network) {
+                loss.available()
+                tellChat(network)
             }
+            override fun onLost(network: Network) = loss.lost()
             // Validation, metering or hotspot state changed.
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 logNetwork(caps)
