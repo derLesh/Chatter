@@ -6,16 +6,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.chat.ChatStats
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
@@ -24,6 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.chat.ChatStats
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -96,7 +95,11 @@ data class Stats(
         val sinceThisYear = since > 0 && sinceDay.year == today.year
         val seeded = if (sinceThisYear) {
             YearStats(
-                sent = sent, mentions = mentions, received = received, sentPerChannel = sentPerChannel, sentPerDay = days,
+                sent = sent,
+                mentions = mentions,
+                received = received,
+                sentPerChannel = sentPerChannel,
+                sentPerDay = days,
                 countedFrom = sinceDay.toString(),
             )
         } else YearStats(sentPerDay = days, countedFrom = today.toString())
@@ -178,9 +181,17 @@ data class Traffic(val open: Long = 0, val background: Long = 0) {
  * Keeps [Stats] up to date while the chat runs. Counting only touches memory; the stats are written
  * on a slow timer that does nothing when nothing was counted.
  */
-class StatsRepository(private val store: DataStore<Preferences>, private val scope: CoroutineScope) : ChatStats {
+class StatsRepository(
+    private val store: DataStore<Preferences>,
+    private val scope: CoroutineScope,
+    private val now: () -> Long = System::currentTimeMillis,
+) : ChatStats {
     private val _stats = MutableStateFlow(Stats())
     val stats: StateFlow<Stats> = _stats
+
+    /** What was counted before the stored stats were read, to add to them; null once they are. */
+    private var early: List<(Stats) -> Stats>? = emptyList()
+    private val earlyLock = Any()
 
     /**
      * Counted but not yet folded into [stats]. Plain counters instead of a new [Stats] per message,
@@ -190,6 +201,19 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
 
     /** The same for background messages, one counter per channel. */
     private val backgroundDelta = ConcurrentHashMap<String, AtomicLong>()
+
+    /** The day [receivedDelta] and [backgroundDelta] are from. */
+    private var deltaDay = today()
+
+    /** When [deltaDay] ends. Compared for every message, which is far cheaper than asking for the date. */
+    @Volatile
+    private var deltaDayEnds = deltaDay.end()
+
+    private fun localNow(): LocalDateTime = Instant.ofEpochMilli(now()).atZone(ZoneId.systemDefault()).toLocalDateTime()
+
+    private fun today(): LocalDate = localNow().toLocalDate()
+
+    private fun LocalDate.end(): Long = plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     /** Set by [start]; on screen until then. */
     private var inFront: StateFlow<Boolean> = MutableStateFlow(true)
@@ -224,12 +248,15 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
             saving.withLock {
                 val loaded = load()
                 // Unreadable, today's counts are only kept in memory, until a reset starts over.
-                _stats.value = loaded ?: Stats()
+                synchronized(earlyLock) {
+                    _stats.value = early.orEmpty().fold(loaded ?: Stats()) { stats, change -> change(stats) }
+                    early = null
+                }
                 saved = loaded
             }
             // Fold on every change, so traffic is attributed to the side it happened on.
             launch {
-                inFront.drop(1).collect { flush() }
+                inFront.collect { flush() }
             }
             while (isActive) {
                 // Wait for a count, then let more pile up.
@@ -259,12 +286,19 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
         }
     }
 
+    private fun count(change: (Stats) -> Stats) {
+        synchronized(earlyLock) {
+            val waiting = early
+            if (waiting != null) early = waiting + change else _stats.update(change)
+        }
+    }
+
     /** Counts a sent message, the emotes in it and who it speaks to, and marks today as active. */
     override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) {
-        val now = LocalDateTime.now()
+        val now = localNow()
         val today = now.toLocalDate()
         val day = today.toString()
-        _stats.update {
+        count {
             val seeded = it.withYearSeeded(today)
             seeded.copy(
                 sent = it.sent + 1,
@@ -278,6 +312,8 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
 
     /** Counts a live message; history loaded on join does not count. */
     override fun countReceived(channel: String) {
+        // Before the first message of a new day joins those of the last one.
+        if (now() >= deltaDayEnds) fold()
         receivedDelta.incrementAndGet()
         if (!inFront.value) backgroundDelta.computeIfAbsent(channel) { AtomicLong() }.incrementAndGet()
         counted.trySend(Unit)
@@ -285,8 +321,8 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
 
     /** Counts a mention and who wrote it. Folded at once, unlike received messages: mentions are few. */
     override fun countMention(by: TalkedTo?) {
-        val today = LocalDate.now()
-        _stats.update {
+        val today = today()
+        count {
             val seeded = it.withYearSeeded(today)
             val year = seeded.year(today.year).let { y -> y.copy(mentions = y.mentions + 1) }
             seeded.copy(
@@ -303,29 +339,32 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
      */
     @Synchronized
     private fun fold() {
+        val today = today()
+        val countedDay = deltaDay
+        deltaDay = today
+        deltaDayEnds = today.end()
         val received = receivedDelta.getAndSet(0)
         val background = HashMap<String, Long>()
         backgroundDelta.forEach { (channel, n) -> n.getAndSet(0).takeIf { it > 0 }?.let { background[channel] = it } }
         val moved = readTraffic()
         if (received == 0L && background.isEmpty() && moved == Traffic()) return
-        val today = LocalDate.now()
         val day = today.toString()
         val oldest = today.minusDays(Stats.KEEP_DAYS - 1L).toString()
-        _stats.update { s ->
+        count { s ->
             val counts = if (background.isEmpty()) s.backgroundReceived else {
-                val todays = s.backgroundReceived[day].orEmpty().toMutableMap()
-                background.forEach { (channel, n) -> todays[channel] = (todays[channel] ?: 0) + n }
-                s.backgroundReceived + (day to todays)
+                val ofDay = s.backgroundReceived[countedDay.toString()].orEmpty().toMutableMap()
+                background.forEach { (channel, n) -> ofDay[channel] = (ofDay[channel] ?: 0) + n }
+                s.backgroundReceived + (countedDay.toString() to ofDay)
             }
             val traffic = if (moved == Traffic()) s.traffic else s.traffic + (day to (s.traffic[day] ?: Traffic()) + moved)
-            val seeded = s.withYearSeeded(today)
-            val year = seeded.year(today.year)
+            val seeded = s.withYearSeeded(countedDay)
+            val year = seeded.year(countedDay.year)
             seeded.copy(
                 received = s.received + received,
                 backgroundReceived = counts.filterKeys { it >= oldest },
                 traffic = traffic.filterKeys { it >= oldest },
                 years = if (received == 0L) seeded.years else keptYears(
-                    seeded.years + (today.year to year.copy(received = year.received + received)),
+                    seeded.years + (countedDay.year to year.copy(received = year.received + received)),
                     today,
                 ),
             )
@@ -363,10 +402,12 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
 
     /** Discards everything and starts counting from now. */
     suspend fun reset() {
-        val fresh = Stats(since = System.currentTimeMillis()).withYearSeeded()
+        val fresh = Stats(since = now()).withYearSeeded(today())
         saving.withLock {
             receivedDelta.set(0)
             backgroundDelta.clear()
+            deltaDay = today()
+            deltaDayEnds = deltaDay.end()
             _stats.value = fresh
             save(fresh)
             saved = fresh
@@ -378,9 +419,9 @@ class StatsRepository(private val store: DataStore<Preferences>, private val sco
      * Null when the stored ones cannot be read; see [decodeStored].
      */
     private suspend fun load(): Stats? {
-        val raw = store.data.first()[STATS] ?: return Stats(since = System.currentTimeMillis()).withYearSeeded().also { save(it) }
+        val raw = store.data.first()[STATS] ?: return Stats(since = now()).withYearSeeded(today()).also { save(it) }
         val stored = decodeStored(raw, Stats(), "stats") ?: return null
-        val today = LocalDate.now()
+        val today = today()
         val current = stored.withYearSeeded(today).let { it.copy(years = keptYears(it.years, today)) }
         // Stored at once: seeded from the totals, the year must not depend on a later count to be
         // kept, or a quiet December would lose it to January's seeding.
