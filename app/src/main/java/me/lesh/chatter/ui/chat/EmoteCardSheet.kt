@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -142,13 +143,14 @@ fun EmoteCardSheet(
     var step by remember { mutableStateOf(CardStep.Card) }
 
     // Starts empty for each emote, so a layer just picked never offers what the one before allowed.
-    var access by remember(channel, emote.id) { mutableStateOf<EmoteAccess?>(null) }
+    // By name too: a set can hold one emote under two.
+    var access by remember(channel, emote.id, emote.name) { mutableStateOf<EmoteAccess?>(null) }
     if (editing != null && emote.provider == EmoteProvider.SevenTv) {
         // Null until the first revision, which comes at once; asking before it would start twice.
         val revision by editing.revision.collectAsState(null)
         // Live updates come often; only the first ask after opening goes to 7TV, the rest use its cache.
-        var asked by remember(channel, emote.id) { mutableStateOf(false) }
-        LaunchedEffect(channel, emote.id, revision) {
+        var asked by remember(channel, emote.id, emote.name) { mutableStateOf(false) }
+        LaunchedEffect(channel, emote.id, emote.name, revision) {
             if (revision == null) return@LaunchedEffect
             access = editing.access(channel, emote.id, emote.name, fresh = !asked)
             asked = true
@@ -267,7 +269,7 @@ private fun CardContent(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 emotes.forEachIndexed { i, e ->
                     AsyncImage(
                         model = emoteRequest(e),

@@ -111,7 +111,9 @@ class SevenTvEdits(
             editor.button(channel, sourceRoomId, emoteId)
 
         override suspend fun add(channel: String, sourceRoomId: String?, emoteId: String, name: String) {
-            edit(PendingEmoteEdit.Add(channel, sourceRoomId, null, emoteId, name, activeAccount.value, quiet = true))
+            val add = PendingEmoteEdit.Add(channel, sourceRoomId, null, emoteId, name, activeAccount.value, quiet = true)
+            // The card may scroll away meanwhile, which only ends the wait.
+            scope.launch { edit(add) }.join()
         }
     }
 
