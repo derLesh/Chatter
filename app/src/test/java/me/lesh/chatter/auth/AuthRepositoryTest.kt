@@ -12,6 +12,7 @@ import kotlinx.coroutines.yield
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.MemoryStore
+import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -30,6 +31,10 @@ class AuthRepositoryTest {
     /** Twitch's answer per token; null when it cannot be reached. Unknown tokens are refused. */
     private val validate = mutableMapOf<String, Int?>()
     private var refreshAnswer = 400
+    private val revoked = mutableListOf<String>()
+
+    /** While false, the keystore answers for nothing, as it can right after the phone started. */
+    private var keystoreAnswers = true
 
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
@@ -39,6 +44,11 @@ class AuthRepositoryTest {
                 val code = if (token in validate) validate[token] ?: throw IOException("offline") else 401
                 val name = token.substringBefore('-')
                 code to """{"login":"$name","user_id":"id-$name","client_id":"${BuildConfig.TWITCH_CLIENT_ID}","scopes":[],"expires_in":0}"""
+            }
+            "/oauth2/revoke" -> {
+                val form = request.body as FormBody
+                revoked += (0 until form.size).first { form.name(it) == "token" }.let(form::value)
+                200 to ""
             }
             "/oauth2/token" -> refreshAnswer to """{"access_token":"lesh-renewed","expires_in":14400}"""
             "/helix/users" -> {
@@ -57,7 +67,13 @@ class AuthRepositoryTest {
         store,
         http,
         encrypt = { "enc:$it" },
-        decrypt = { if (it.startsWith("enc:")) Decrypted.Plain(it.removePrefix("enc:")) else Decrypted.Lost },
+        decrypt = {
+            when {
+                !keystoreAnswers -> Decrypted.Unavailable
+                it.startsWith("enc:") -> Decrypted.Plain(it.removePrefix("enc:"))
+                else -> Decrypted.Lost
+            }
+        },
         clearWebSession = {},
     ).also { auth -> auth.helix = HelixApi(http) { auth.freshToken() } }
 
