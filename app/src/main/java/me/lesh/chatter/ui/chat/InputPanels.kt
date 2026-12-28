@@ -53,12 +53,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +70,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -82,6 +89,10 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
@@ -207,6 +218,35 @@ internal class MenuAnchor {
     }
 }
 
+/** Marks the text field in a [FromBottomUp]. */
+internal const val INPUT_FIELD = "field"
+
+/**
+ * A column that gives the [INPUT_FIELD] its height first and then the others from the lowest up, so
+ * what opens above the field gets the rest. The field comes before the emote panel below it, which
+ * takes a keyboard's height even where there is less.
+ */
+@Composable
+internal fun FromBottomUp(content: @Composable () -> Unit) {
+    Layout(content) { measurables, constraints ->
+        var taken = 0
+        val fieldFirst = measurables.withIndex().reversed().sortedByDescending { it.value.layoutId == INPUT_FIELD }
+        val placeables = fieldFirst.map { (place, measurable) ->
+            val left = if (constraints.hasBoundedHeight) (constraints.maxHeight - taken).coerceAtLeast(0) else Constraints.Infinity
+            val placeable = measurable.measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = left))
+            taken += placeable.height
+            IndexedValue(place, placeable)
+        }.sortedBy { it.index }.map { it.value }
+        layout(constraints.constrainWidth(placeables.maxOfOrNull { it.width } ?: 0), constraints.constrainHeight(taken)) {
+            var y = 0
+            placeables.forEach {
+                it.placeRelative(0, y)
+                y += it.height
+            }
+        }
+    }
+}
+
 /**
  * The menu growing out of the dots and back into them. [dots] is their middle from the input's top
  * left corner, below which the menu ends, so a reply or planned messages between the two are
@@ -266,6 +306,7 @@ internal fun InputMenu(
     onUnbanRequests: (() -> Unit)? = null,
     unbanRequests: Int = 0,
     onSearch: (() -> Unit)? = null,
+    onCutOff: () -> Unit = {},
 ) {
     val entries = listOfNotNull(
         onPickPicture?.let { MenuItem(R.drawable.ic_image, stringResource(R.string.input_pick_picture), it) },
@@ -282,7 +323,7 @@ internal fun InputMenu(
         onChatters?.let { MenuItem(R.drawable.ic_group, stringResource(R.string.chatters_menu), it) },
         onUnbanRequests?.let { MenuItem(R.drawable.ic_lock_open, stringResource(R.string.unban_requests_menu), it, unbanRequests) },
     )
-    InputPanelSurface(title = null, onClose = null, modifier) {
+    InputPanelSurface(title = null, onClose = null, modifier, onCutOff) {
         BoxWithConstraints(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             val fit = (maxWidth / MENU_ENTRY_MIN_WIDTH).toInt().coerceAtLeast(1)
             val modRows = menuRows(modEntries, fit)
@@ -446,9 +487,15 @@ internal fun ChatModesPanel(modes: RoomState, onChange: (RoomState) -> Unit, onC
     }
 }
 
+@Composable
+internal fun UnfoldingPanel(open: Boolean, panel: @Composable () -> Unit) {
+    AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { panel() }
+}
+
 /**
  * A panel above the input with, if given, a [title]. With [onClose] it has a handle: dragged down
- * it follows the finger and closes once pulled far or flung; a short pull springs back.
+ * it follows the finger and closes once pulled far or flung; a short pull springs back. What does not
+ * fit in the height it gets scrolls, and [onCutOff] is told.
  */
 @Composable
 private fun InputPanelSurface(
@@ -456,6 +503,7 @@ private fun InputPanelSurface(
     onClose: (() -> Unit)?,
     // After the margin, so it sees the panel as far as it takes touches.
     modifier: Modifier = Modifier,
+    onCutOff: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var pulled by remember { mutableFloatStateOf(0f) }
@@ -513,9 +561,32 @@ private fun InputPanelSurface(
             } else {
                 Spacer(Modifier.height(if (onClose != null) 4.dp else 8.dp))
             }
-            content()
+            val scroll = rememberScrollState()
+            // Not measured yet, the scroll has the highest number there is.
+            val cutOff = scroll.maxValue in 1..<Int.MAX_VALUE
+            val currentOnCutOff by rememberUpdatedState(onCutOff)
+            LaunchedEffect(cutOff) { if (cutOff) currentOnCutOff() }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    // Scrolling needs a limit, and the preview in the settings gives none.
+                    .heightIn(max = PANEL_MAX_HEIGHT)
+                    .nestedScroll(KeepsLeftoverScroll)
+                    // While everything fits, a drag stays the panel's.
+                    .verticalScroll(scroll, enabled = cutOff),
+                content = content,
+            )
         }
     }
+}
+
+/** Higher than any panel gets, even at the largest font. */
+private val PANEL_MAX_HEIGHT = 1000.dp
+
+/** In the conversation's sheet, scrolling on past the panel's end would pull the sheet down. */
+private object KeepsLeftoverScroll : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = available
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available
 }
 
 @Composable

@@ -1,0 +1,1 @@
+patch: Reach every entry of the message field's menu on a phone held sideways, even with a reply open

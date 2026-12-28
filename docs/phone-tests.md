@@ -114,6 +114,16 @@ site. Run them after a change to `upload/PictureDrawing.kt` or `upload/PictureSh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=me.lesh.chatter.upload
 ```
 
+## The input's menu in little room
+
+`InputMenuRoomTest` taps every entry of a mod's input menu with the height of an upright phone, one
+on its side and a small split screen, with and without a reply, at the usual and the largest font
+size. Run it after a change to the menu or to what lies around the message field:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.InputMenuRoomTest
+```
+
 ## What a screen reader gets
 
 `NamedControlsTest` walks through every settings page and checks that each switch, check box, option

@@ -11,7 +11,10 @@ import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 
-/* The input's menu, for a viewer and for a mod, whose own entries follow below a line. */
+/*
+ * The input's menu, for a viewer and for a mod, whose own entries follow below a line. And cut off
+ * where the room above the input is lower than its two rows.
+ */
 
 @Composable
 private fun Menu(dark: Boolean, mod: Boolean) {
@@ -42,6 +45,9 @@ private fun Menu(dark: Boolean, mod: Boolean) {
 
 @PreviewTest @Preview(widthDp = 411)
 @Composable fun InputMenuMod() = Menu(dark = false, mod = true)
+
+@PreviewTest @Preview(widthDp = 891, heightDp = 160)
+@Composable fun InputMenuModSideways() = Menu(dark = false, mod = true)
 
 @PreviewTest @Preview(widthDp = 411, locale = "de")
 @Composable fun InputMenuModDark() = Menu(dark = true, mod = true)

@@ -127,6 +127,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -493,11 +494,11 @@ internal fun InputBar(
     // Read by the gap the suggestions leave for them, which this measures again on a change.
     val panelsAndReplyHeight = remember { mutableIntStateOf(0) }
     val panelsAndReply = @Composable {
-        Column {
-            AnimatedVisibility(panels.open == InputPanel.RecentlySent) {
+        FromBottomUp {
+            UnfoldingPanel(panels.open == InputPanel.RecentlySent) {
                 RecentlySentPanel(panels.recent, onPick = { panels.close(); onReuseSent(it) }, onClose = panels::close)
             }
-            AnimatedVisibility(panels.open == InputPanel.Saved) {
+            UnfoldingPanel(panels.open == InputPanel.Saved) {
                 saved?.let {
                     SavedPanel(
                         it,
@@ -507,10 +508,10 @@ internal fun InputBar(
                     )
                 }
             }
-            AnimatedVisibility(panels.open == InputPanel.ChatModes) {
+            UnfoldingPanel(panels.open == InputPanel.ChatModes) {
                 ChatModesPanel(chatModes ?: RoomState(), onChatModes, onClose = panels::close)
             }
-            AnimatedVisibility(panels.open == InputPanel.Scheduled) {
+            UnfoldingPanel(panels.open == InputPanel.Scheduled) {
                 ScheduledPanel(
                     waiting,
                     canTakeBack = value.text.isBlank(),
@@ -551,7 +552,7 @@ internal fun InputBar(
     // Around the whole input, so the field can lie over a chip growing into the hint, whose lower
     // edge runs on behind it.
     SharedTransitionLayout(modifier.then(covered).onGloballyPositioned { menuAnchor.input = it }) {
-        Column {
+        FromBottomUp {
             GrowingFromDots(panels.menuOpen, menuOrigin, menuOverChat) {
                 InputMenu(
                     onPickPicture = onPickPicture?.let { pick -> { panels.fromMenu(pick) } }.takeIf { !typed && enabled },
@@ -568,6 +569,11 @@ internal fun InputBar(
                     onUnbanRequests = onUnbanRequests?.let { open -> { panels.fromMenu(open) } }.takeIf { offersModes && !typed },
                     unbanRequests = unbanRequests,
                     onSearch = onSearch?.let { open -> { panels.fromMenu(open) } }.takeIf { !typed },
+                    // On a phone on its side, not even a row fits between the tabs and the keyboard.
+                    onCutOff = {
+                        keyboard?.hide()
+                        emotesOpen = false
+                    },
                 )
             }
             if (suggestionsOverChat) {
@@ -825,7 +831,8 @@ internal fun InputBar(
                         },
                     )
                     .focusRequester(focus)
-                    .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f),
+                    .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f)
+                    .layoutId(INPUT_FIELD),
             )
             if (emotePicker != null) EmotePanel(emotesOpen, onClose = { emotesOpen = false }, content = emotePicker)
         }
