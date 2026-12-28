@@ -216,7 +216,7 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onDrop, enabled = !message.sending) {
-            if (!message.sending) Icon(Icons.Default.Close, contentDescription = stringResource(R.string.scheduled_drop), tint = content)
+            if (!message.sending) Icon(Icons.Default.Close, contentDescription = stringResource(R.string.scheduled_drop, message.text), tint = content)
         }
     }
 }

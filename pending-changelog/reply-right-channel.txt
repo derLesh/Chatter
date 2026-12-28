@@ -1,0 +1,1 @@
+patch: Keep a reply in its own channel, and show the message, when you open a notification over a conversation

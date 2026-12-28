@@ -87,7 +87,7 @@ internal fun HighlightColorPicker(selected: Int, onSelect: (Int) -> Unit) {
                                     val label = when (option) {
                                         Settings.HIGHLIGHT_DEFAULT -> stringResource(R.string.highlight_default)
                                         Settings.HIGHLIGHT_ACCENT -> stringResource(R.string.highlight_accent)
-                                        else -> stringResource(R.string.highlight_color_value, colorHex(color))
+                                        else -> colorName(option)
                                     }
                                     Swatch(color, selected == option, label, { onSelect(option) }) {
                                         if (option == selected) Icon(Icons.Default.Check, null, tint = contentColorOn(color))
@@ -135,6 +135,19 @@ private fun Swatch(color: Color, selected: Boolean, label: String, onClick: () -
     }
 }
 
+@Composable
+internal fun colorName(color: Int): String = when (color) {
+    0xFFFF9800.toInt() -> stringResource(R.string.app_icon_orange)
+    0xFFFFC107.toInt() -> stringResource(R.string.app_icon_yellow)
+    0xFF4CAF50.toInt() -> stringResource(R.string.app_icon_green)
+    0xFF00BCD4.toInt() -> stringResource(R.string.color_turquoise)
+    0xFF2196F3.toInt() -> stringResource(R.string.app_icon_blue)
+    0xFF9C27B0.toInt() -> stringResource(R.string.app_icon_purple)
+    0xFFE91E63.toInt() -> stringResource(R.string.app_icon_pink)
+    0xFFF44336.toInt() -> stringResource(R.string.app_icon_red)
+    else -> stringResource(R.string.highlight_color_value, colorHex(Color(color)))
+}
+
 private fun contentColorOn(color: Color) = if (color.luminance() > 0.179f) Color.Black else Color.White
 
 /** Keep the draft separate so dismissing the sheet leaves the saved color untouched. */
@@ -156,21 +169,32 @@ private fun CustomHighlightSheet(initialColor: Color, onDismiss: () -> Unit, onS
         item(key = "color") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(color)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(color)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                    )
                     Text(colorHex(color), style = MaterialTheme.typography.titleMedium)
                 }
                 HighlightPreview(color.toArgb())
                 ColorSlider(
-                    R.string.highlight_hue, hue, 0f..360f, { hue = it },
+                    R.string.highlight_hue,
+                    hue,
+                    0f..360f,
+                    { hue = it },
                     (0..6).map { Color.hsv(it * 60f, 1f, 1f) },
                 )
                 ColorSlider(
-                    R.string.highlight_saturation, saturation, 0f..1f, { saturation = it },
+                    R.string.highlight_saturation,
+                    saturation,
+                    0f..1f,
+                    { saturation = it },
                     listOf(Color.hsv(hue, 0f, brightness), Color.hsv(hue, 1f, brightness)),
                 )
                 ColorSlider(
-                    R.string.highlight_brightness, brightness, 0f..1f, { brightness = it },
+                    R.string.highlight_brightness,
+                    brightness,
+                    0f..1f,
+                    { brightness = it },
                     listOf(Color.Black, Color.hsv(hue, saturation, 1f)),
                 )
             }
@@ -186,11 +210,15 @@ private fun ColorSlider(label: Int, value: Float, range: ClosedFloatingPointRang
     Column {
         Text("$name · $amount", style = MaterialTheme.typography.labelLarge)
         Box(contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape)
-                .background(Brush.horizontalGradient(colors))
-                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+            Box(
+                Modifier.fillMaxWidth().height(12.dp).clip(CircleShape)
+                    .background(Brush.horizontalGradient(colors))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+            )
             Slider(
-                value = value, onValueChange = onChange, valueRange = range,
+                value = value,
+                onValueChange = onChange,
+                valueRange = range,
                 colors = SliderDefaults.colors(activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent),
                 modifier = Modifier.semantics { contentDescription = name },
             )

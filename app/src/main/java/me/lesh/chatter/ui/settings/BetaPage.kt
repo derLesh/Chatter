@@ -63,9 +63,9 @@ internal fun BetaSwitchItem(res: Int, checked: Boolean, onChange: (Boolean) -> U
     ListItem(
         headlineContent = { BadgedTitle(stringResource(res)) { BetaBadge() } },
         supportingContent = { Text(stringResource(hint)) },
-        trailingContent = { SettingsSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
+        trailingContent = { SettingsSwitch(checked = checked, onCheckedChange = null, enabled = enabled) },
         colors = transparentItem(),
-        modifier = Modifier.tileClickable(enabled = enabled) { onChange(!checked) },
+        modifier = Modifier.tileToggleable(checked, enabled, onChange),
     )
 }
 

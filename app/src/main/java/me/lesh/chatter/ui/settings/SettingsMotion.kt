@@ -5,12 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -31,6 +35,18 @@ internal val LocalTilePresses = compositionLocalOf<MutableInteractionSource?> { 
 internal fun Modifier.tileClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
     val presses = LocalTilePresses.current ?: remember { MutableInteractionSource() }
     clickable(interactionSource = presses, indication = ripple(), enabled = enabled, onClick = onClick)
+}
+
+/** [tileClickable] for a row that is a switch as a whole, so a screen reader reads its title with on or off. */
+internal fun Modifier.tileToggleable(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit): Modifier = composed {
+    val presses = LocalTilePresses.current ?: remember { MutableInteractionSource() }
+    toggleable(checked, presses, ripple(), enabled, Role.Switch, onChange)
+}
+
+/** [tileClickable] for a row that is one of several options, as [tileToggleable] is for a switch. */
+internal fun Modifier.tileSelectable(selected: Boolean, onClick: () -> Unit): Modifier = composed {
+    val presses = LocalTilePresses.current ?: remember { MutableInteractionSource() }
+    selectable(selected, presses, ripple(), role = Role.RadioButton, onClick = onClick)
 }
 
 /**
@@ -69,12 +85,18 @@ internal fun EnterInOrder(modifier: Modifier = Modifier, content: @Composable ()
     ) { content() }
 }
 
-/** A switch whose thumb shows a check while on, so on and off differ by more than colour. */
+/**
+ * A switch whose thumb shows a check while on, so on and off differ by more than colour. A row that
+ * is the switch as a whole passes null for [onCheckedChange]; only a switch beside something else to
+ * tap takes its own taps, and then needs a name through [modifier].
+ */
 @Composable
-internal fun SettingsSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
+internal fun SettingsSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
+        // Material only adds this to switches that take taps; without it the rows would be lower.
+        modifier = modifier.minimumInteractiveComponentSize(),
         enabled = enabled,
         thumbContent = if (checked) {
             { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }

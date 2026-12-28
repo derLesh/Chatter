@@ -221,10 +221,10 @@ internal fun ChannelAlertSwitch(
                         Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_channel_sound, name))
                     }
                 }
-                SettingsSwitch(checked = on, onCheckedChange = onChange)
+                SettingsSwitch(checked = on, onCheckedChange = null)
             }
         },
         colors = transparentItem(),
-        modifier = Modifier.tileClickable { onChange(!on) },
+        modifier = Modifier.tileToggleable(on, onChange = onChange),
     )
 }

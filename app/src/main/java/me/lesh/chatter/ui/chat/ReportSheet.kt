@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -66,10 +69,10 @@ fun ReportSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp)
-                        .clickable { alsoBlock = !alsoBlock }
+                        .toggleable(alsoBlock, role = Role.Checkbox, onValueChange = { alsoBlock = it })
                         .padding(vertical = 4.dp),
                 ) {
-                    Checkbox(checked = alsoBlock, onCheckedChange = { alsoBlock = it })
+                    Checkbox(checked = alsoBlock, onCheckedChange = null, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.report_also_block), style = MaterialTheme.typography.bodyMedium)
                 }

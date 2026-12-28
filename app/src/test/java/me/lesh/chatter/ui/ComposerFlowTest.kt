@@ -202,6 +202,59 @@ class ComposerFlowTest {
         assertEquals(Fixture.FORSEN, composer.sendChannel)
     }
 
+    /** A user card or conversation can still be open for a moment after its channel left the screen. */
+    @Test
+    fun aMessageOfAChannelNotOnScreenCannotBeAnswered() {
+        showChannel(Fixture.FORSEN)
+        composer.startReply(Fixture.joke)
+        type("who is there?")
+        composer.startReply(Fixture.answer)
+
+        val sent = send()
+        assertEquals(Fixture.FORSEN, sent.channel)
+        assertEquals(Fixture.joke, sent.replyTo)
+        assertEquals("who is there?", sent.text)
+    }
+
+    @Test
+    fun anAnswerTypedInAConversationWaitsWithItsPageWhenAnotherChatIsAskedFor() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.answer)
+        type("me too")
+        composer.leaveConversation()
+        showChannel(Fixture.FORSEN)
+        assertEquals("", composer.input.text)
+        assertNull(composer.replyTo)
+
+        showChannel(Fixture.XQC)
+        val sent = send()
+        assertEquals("me too", sent.text)
+        assertEquals(Fixture.answer, sent.replyTo)
+    }
+
+    @Test
+    fun aConversationOnlyReadLeavesNoDraft() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.answer)
+        composer.leaveConversation()
+        showChannel(Fixture.FORSEN)
+        assertEquals(emptySet<String>(), composer.draftPages)
+    }
+
+    @Test
+    fun aRefusedAnswerComesBackAsTextOnceItsChannelLeftTheCombinedChat() {
+        showBoth()
+        composer.startReply(Fixture.question)
+        type("me")
+        val sending = send()
+        sending.finish()
+        composer.show(Fixture.BOTH, listOf(Fixture.FORSEN, "other"))
+        composer.onRefused(Refusal(Fixture.XQC, sending.sendId))
+
+        assertEquals("me", composer.input.text)
+        assertNull(composer.replyTo)
+    }
+
     @Test
     fun aConversationAnswersInPlaceAndClosingItLeavesTheDraft() {
         // The conversation sheet starts a reply to the message it was opened on and closes with

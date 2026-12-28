@@ -92,6 +92,17 @@ touches, and after a Compose update:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
 ```
 
+## New messages in conversations
+
+`NewestInViewTest` opens the sheet of a reply conversation and a whisper conversation, both longer
+than the screen: a new message comes into view for whoever is at the newest, and nobody reading
+further up is moved. Run it after a change to `FollowNewest` or `ChatFollow` and after a Compose
+update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.NewestInViewTest
+```
+
 ## Edited and shrunk pictures
 
 `PictureRendererTest` reads back the files the editor writes for an upload: that what was pixelated
@@ -101,6 +112,17 @@ site. Run them after a change to `upload/PictureDrawing.kt` or `upload/PictureSh
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=me.lesh.chatter.upload
+```
+
+## What a screen reader gets
+
+`NamedControlsTest` walks through every settings page and checks that each switch, check box, option
+and slider says what it is for, and that the buttons in a list name their row. TalkBack need not be
+installed. Run it after a change to the rows in `ui/settings/SettingsRows.kt`, and when a screen gets
+a switch of its own:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.settings.NamedControlsTest
 ```
 
 ## The baseline profile
