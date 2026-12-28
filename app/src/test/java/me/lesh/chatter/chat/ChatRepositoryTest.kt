@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -30,6 +29,9 @@ import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
+import me.lesh.chatter.eventsub.EventSubDelivery
+import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.eventsub.HoldReason
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
@@ -100,6 +102,8 @@ class ChatRepositoryTest {
 
     /** Whether forsen's history holds a message with a cheer. */
     private var cheerInHistory = false
+
+    private val events = MutableSharedFlow<EventSubDelivery>(extraBufferCapacity = 1)
 
     private val requests = RightHere()
 
@@ -248,7 +252,7 @@ class ChatRepositoryTest {
         channels,
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
         { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
-        MutableStateFlow(emptyList()), settings, emptyFlow(), scope, onWrote = { _, _ -> },
+        MutableStateFlow(emptyList()), settings, events, scope, onWrote = { _, _ -> },
         worker = dispatcher, io = dispatcher,
     )
 
@@ -998,7 +1002,32 @@ class ChatRepositoryTest {
         assertEquals(listOf("You are banned."), shown())
     }
 
+    /** Moderates forsen on a phone that is [PHONE_AHEAD_MS] ahead of Twitch, and returns Twitch's time. */
+    private fun modOnAFastPhone(): Long {
+        logInAsMod()
+        joined("forsen", FORSEN_ID, "moderator/1")
+        scope.launch { chat.messages("forsen").collect {} }
+        val twitchTime = System.currentTimeMillis() - PHONE_AHEAD_MS
+        connection.messages.tryEmit(IrcMessage.parse("@id=live;tmi-sent-ts=$twitchTime;user-id=6 :b!b@b PRIVMSG #forsen :live")!!)
+        settle()
+        return twitchTime
+    }
+
+    @Test
+    fun aModOnAFastPhoneSeesAHeldMessage() {
+        val twitchTime = modOnAFastPhone()
+        val held = EventSubEvent.AutoModHeld(
+            channelId = FORSEN_ID, messageId = "held", userId = "7", login = "viewer", displayName = "Viewer", text = "some text",
+            fragments = emptyList(), reason = HoldReason.BlockedTerm, heldAt = twitchTime,
+        )
+        events.tryEmit(EventSubDelivery(owner = "9", held))
+        settle()
+        assertEquals(listOf("held"), chat.messages("forsen").value.mapNotNull { it.autoMod?.messageId })
+    }
+
     private companion object {
+        const val PHONE_AHEAD_MS = 11 * 60_000L
+
         /** Forsen is on screen: asked for at once, and for what was written until its JOIN. */
         val ON_CONNECT = listOf("forsen", "forsen", "xqc")
 

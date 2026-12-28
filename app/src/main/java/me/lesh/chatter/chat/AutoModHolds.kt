@@ -34,9 +34,10 @@ class AutoModHolds(
     private val buffers: MessageBuffers,
     private val builder: MessageBuilder,
     private val rooms: Rooms,
+    /** The time on Twitch's clock, as the holds come with it. */
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    /** [heldAt] is by the phone's clock where that is behind Twitch's, or [expireLost] would come too early for it. */
+    /** [heldAt] is by [now] where that is behind Twitch's time, or [expireLost] would come too early for it. */
     private class Undecided(val channel: String, val heldAt: Long)
 
     /** Held messages no one decided yet, by Twitch's id, oldest first. */

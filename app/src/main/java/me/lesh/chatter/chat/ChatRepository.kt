@@ -144,7 +144,7 @@ class ChatRepository(
     val threads = FollowedThreads(account = { auth.account?.userId })
 
     /** Messages AutoMod holds where the user moderates; see [AutoModHolds]. */
-    private val autoMod = AutoModHolds(buffers, builder, rooms)
+    private val autoMod = AutoModHolds(buffers, builder, rooms, now = ::twitchTime)
 
     /** Who moderated what, where the user moderates; see [ModLog]. */
     private val modLog = ModLog(buffers, modNotices)
@@ -1312,7 +1312,8 @@ class ChatRepository(
             is EventSubEvent.AutoModHeld -> {
                 autoMod.onHeld(event, delivery.owner)
                 scope.launch(worker) {
-                    delay(AutoModHolds.LIFETIME_MS)
+                    // Twitch's clock is an estimate that late messages can put back a little meanwhile.
+                    delay(AutoModHolds.LIFETIME_MS + CLOCK_DRIFT_MS)
                     autoMod.expireLost()
                 }
             }
@@ -1412,6 +1413,9 @@ class ChatRepository(
 
         /** Twitch answers a JOIN within a second; the rest is for a slow connection or login. */
         const val JOIN_ANSWER_MS = 20_000L
+
+        /** How far the estimate of Twitch's clock may fall back while a message is held. */
+        const val CLOCK_DRIFT_MS = 10_000L
 
         /** Twitch takes 20 JOINs in ten seconds. */
         const val MS_PER_JOIN = 500L
