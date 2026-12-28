@@ -192,11 +192,11 @@ class MainViewModel(
     /** The channel whose chatter list is open over the chat; null while none is. */
     val openChatters = MutableStateFlow<String?>(null)
 
-    /** Puts @[name] into the input, to write in [channel]. */
-    fun mentionName(channel: String, name: String) {
+    /** Puts the "@" of someone into the input, to write in [channel]. */
+    fun mentionName(channel: String, displayName: String, login: String) {
         if (settings.value.readOnly) return
         selectSendChannel(channel)
-        autocomplete.insertMention(name)
+        autocomplete.insertMention(displayName, login)
     }
 
     /** Open unban requests where the user moderates, per channel, oldest first. */
@@ -432,6 +432,7 @@ class MainViewModel(
             emoji = pickerEmotes.emoji,
             rememberEmote = { name -> saveSetting { addRecentEmote(name) } },
         ),
+        chattersIn = c.chat::people,
         botCommands = c.botCommands,
         twitchCommands = c.twitchCommands,
         roleIn = ::roleIn,
@@ -784,7 +785,7 @@ class MainViewModel(
     fun mention(item: ChatItem): Boolean {
         if (c.auth.account == null || settings.value.readOnly) return false
         val name = item.displayName ?: item.login ?: return false
-        mentionName(item.channel, name)
+        mentionName(item.channel, name, item.login ?: name)
         return true
     }
 

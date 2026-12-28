@@ -1346,7 +1346,7 @@ private fun SuggestionRow(
                     is Suggestion.BotCommandSuggestion -> s.command.let { command ->
                         CommandChip(command.typed, command.arguments, command.description, stringResource(botName(command.bot)))
                     }
-                    is Suggestion.ArgumentSuggestion -> Text(s.value, style = MaterialTheme.typography.bodyMedium)
+                    is Suggestion.ArgumentSuggestion -> Text(s.shown, style = MaterialTheme.typography.bodyMedium)
                     is Suggestion.EmojiSuggestion -> {
                         Text(s.emoji.value, fontSize = 20.sp)
                         Spacer(Modifier.width(6.dp))

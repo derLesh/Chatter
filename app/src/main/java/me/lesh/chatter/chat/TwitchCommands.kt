@@ -108,7 +108,7 @@ class TwitchCommands(private val describe: (Int) -> String) {
             TwitchCommand("unvip", listOf(USER), R.string.cmd_about_unvip, OWNER),
             TwitchCommand("mods", emptyList(), R.string.cmd_about_mods, OWNER),
             TwitchCommand("vips", emptyList(), R.string.cmd_about_vips, OWNER),
-            TwitchCommand("raid", listOf(BotArgument("<channel>")), R.string.cmd_about_raid, OWNER),
+            TwitchCommand("raid", listOf(BotArgument("<channel>", namesSomeone = true)), R.string.cmd_about_raid, OWNER),
             TwitchCommand("unraid", emptyList(), R.string.cmd_about_unraid, OWNER),
             TwitchCommand(
                 "commercial",

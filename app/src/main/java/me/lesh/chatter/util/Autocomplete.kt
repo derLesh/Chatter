@@ -49,12 +49,14 @@ object Autocomplete {
     }
 
     /** Keeps recency order (most recently active first), prefix matches first. */
-    fun rankUsers(query: String, users: List<String>, limit: Int = 30): List<String> {
+    fun rankUsers(query: String, users: List<String>, limit: Int = 30): List<String> = rankUsers(query, users, limit) { listOf(it) }
+
+    /** Like the other [rankUsers], for users who can be found by any of [namesOf]. */
+    fun <T> rankUsers(query: String, users: List<T>, limit: Int, namesOf: (T) -> List<String>): List<T> {
         val q = query.removePrefix("@")
         if (q.isEmpty()) return users.take(limit)
-        val prefix = users.filter { it.startsWith(q, ignoreCase = true) }
-        val contains = users.filter { !it.startsWith(q, ignoreCase = true) && it.contains(q, ignoreCase = true) }
-        return (prefix + contains).take(limit)
+        val (prefix, rest) = users.partition { user -> namesOf(user).any { it.startsWith(q, ignoreCase = true) } }
+        return (prefix + rest.filter { user -> namesOf(user).any { it.contains(q, ignoreCase = true) } }).take(limit)
     }
 
     /** Replaces [word] with [replacement] and a space. Returns the new text and cursor position. */

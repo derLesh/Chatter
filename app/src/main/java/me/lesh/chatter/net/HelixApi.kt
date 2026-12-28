@@ -102,7 +102,8 @@ class HelixApi(
         mapOf("Client-Id" to BuildConfig.TWITCH_CLIENT_ID, "Authorization" to "Bearer $accessToken"),
     ).data.firstOrNull()
 
-    suspend fun users(logins: List<String>): List<HelixUser> = logins.chunked(100).flatMap { batch ->
+    /** Without those of [logins] that cannot be one: Twitch refuses the whole request for a name like "다니엘". */
+    suspend fun users(logins: List<String>): List<HelixUser> = logins.filter(LOGIN::matches).chunked(100).flatMap { batch ->
         val u = "https://api.twitch.tv/helix/users".toHttpUrl().newBuilder()
             .apply { batch.forEach { addQueryParameter("login", it) } }.build().toString()
         http.getJson<HelixList<HelixUser>>(u, headers()).data
@@ -498,6 +499,8 @@ class HelixApi(
             .firstOrNull { it.status == "enabled" && it.transport.sessionId == sessionId && it.condition == condition }?.id
 
     companion object {
+        private val LOGIN = Regex("[A-Za-z0-9_]{1,25}")
+
         /** The body of [updateChannel]: only what is not null, and empty [tags] as an empty list. */
         internal fun channelUpdate(title: String?, categoryId: String?, tags: List<String>?, language: String?): JsonObject =
             buildJsonObject {
