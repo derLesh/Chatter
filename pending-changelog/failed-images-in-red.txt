@@ -1,0 +1,1 @@
+minor: See when a linked image fails to load: its link turns red, with an error sign in front
