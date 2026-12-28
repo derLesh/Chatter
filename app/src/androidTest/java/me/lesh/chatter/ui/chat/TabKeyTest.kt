@@ -60,12 +60,13 @@ class TabKeyTest {
 
     @Test
     fun tabReachesTheButtonsAfterTheField() = withTheFieldFocused {
-        val reached = List(6) {
+        val reached = List(4) {
             press(KeyEvent.KEYCODE_TAB)
             focused()?.said
         }
         assertEquals("hello", draft.text)
-        assertEquals("Reached $reached", true, "Below" in reached)
+        // After the last one it starts over at the top.
+        assertEquals(listOf("Emotes", "Send", "Below", "Above"), reached)
     }
 
     private fun withTheFieldFocused(test: () -> Unit) = showing({
@@ -98,12 +99,13 @@ class TabKeyTest {
 
     private val SemanticsNode.typed: String? get() = config.getOrNull(SemanticsProperties.EditableText)?.text
 
+    /** Presses the key and waits for the focus to move, which takes a slow emulator seconds. */
     private fun press(key: Int, held: Int = 0) {
+        val before = focused()?.id
         val now = SystemClock.uptimeMillis()
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
             instrumentation.sendKeySync(KeyEvent(now, SystemClock.uptimeMillis(), action, key, 0, held))
         }
-        instrumentation.waitForIdleSync()
-        SystemClock.sleep(300)
+        while (focused().let { it == null || it.id == before } && SystemClock.uptimeMillis() < now + 15_000) SystemClock.sleep(50)
     }
 }
