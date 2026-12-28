@@ -133,6 +133,8 @@
     <string name="unban_requests_banned">Banned %1$s</string>
     <string name="unban_requests_unban">Unban</string>
     <string name="unban_requests_deny">Deny request</string>
+    <string name="unban_requests_unban_one">Unban %1$s</string>
+    <string name="unban_requests_deny_one">Deny %1$s\'s unban request</string>
     <string name="unban_requests_unban_title">Unban %1$s?</string>
     <string name="unban_requests_deny_title">Deny %1$s\'s unban request?</string>
     <string name="unban_requests_deny_text">%1$s stays banned.</string>
@@ -242,6 +244,7 @@
     <string name="status_live">Live · %1$s</string>
     <string name="unread_in_channel">Unread messages in %1$s</string>
     <string name="channel_options">Channel options</string>
+    <string name="channel_options_one">Options for %1$s</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="move_left">Move left</string>
@@ -434,6 +437,7 @@
     <string name="bot_hint_show">Show hint</string>
     <string name="bot_hint_hide">Hide hint</string>
     <string name="automod_holds">Held by AutoMod: %1$s</string>
+    <string name="automod_holds_message">Held by AutoMod</string>
     <string name="automod_allowed_by">Allowed by %1$s</string>
     <string name="automod_allowed">Allowed</string>
     <string name="automod_denied_by">Denied by %1$s</string>
@@ -442,6 +446,7 @@
     <string name="automod_allow">Allow</string>
     <string name="automod_deny">Deny</string>
     <string name="automod_blocked_term">Blocked term</string>
+    <string name="automod_blocked_link">Blocked link</string>
     <string name="automod_reason_level">%1$s, level %2$d</string>
     <string name="automod_aggression">Aggression</string>
     <string name="automod_bullying">Bullying</string>
@@ -659,8 +664,7 @@
     <string name="settings_channels">Channels</string>
     <string name="settings_channels_summary">Order, names, tabs</string>
     <string name="reorder_channel">Drag to reorder</string>
-    <string name="channel_notify_on">Mention alerts on</string>
-    <string name="channel_notify_off">Mention alerts off</string>
+    <string name="channel_notify">Mention alerts in %1$s</string>
     <string name="channel_notification_settings">Sound &amp; vibration</string>
     <string name="channel_in_title_bar">Show unread</string>
     <string name="settings_channel_tabs">Channels as tabs</string>
@@ -837,8 +841,9 @@
     <string name="uploads_keep_fewer_remove">Remove</string>
     <string name="uploads_show_more">Show more</string>
     <string name="uploads_empty">Images you upload appear here.</string>
-    <string name="upload_copy">Copy link</string>
+    <string name="upload_copy">Copy link %1$s</string>
     <string name="upload_delete">Delete</string>
+    <string name="upload_delete_one">Delete image %1$s</string>
     <string name="upload_delete_title">Delete image?</string>
     <string name="upload_delete_in_browser">Delete in browser</string>
     <string name="upload_delete_failed">Couldn\'t delete the image</string>
@@ -1033,6 +1038,7 @@
     <string name="highlight_default">Red (default)</string>
     <string name="highlight_accent">Theme color</string>
     <string name="highlight_color_value">Color %1$s</string>
+    <string name="color_turquoise">Turquoise</string>
     <string name="highlight_hue">Hue</string>
     <string name="highlight_saturation">Saturation</string>
     <string name="highlight_brightness">Brightness</string>
@@ -1045,6 +1051,7 @@
     <string name="account_scopes_title">Log in again to use everything</string>
     <string name="account_scopes_text">Your login is from an older version of Chatter. Log in again.</string>
     <string name="account_reauthorize">Log in again</string>
+    <string name="account_reauthorize_one">Log in as %1$s again</string>
     <string name="account_id">%1$s</string>
     <string name="account_copy_id">Copy Twitch ID</string>
     <string name="account_active">Chatting with this account</string>
@@ -1362,6 +1369,7 @@
     <string name="action_unblock">Unblock</string>
     <string name="settings_blocked_users">Blocked users</string>
     <string name="settings_blocked_none">Nobody blocked</string>
+    <string name="settings_blocked_unblock">Unblock %1$s</string>
     <string name="settings_blocked_hint">Blocking applies in Chatter and on Twitch</string>
     <plurals name="settings_blocked_count">
         <item quantity="one">%d blocked user</item>
@@ -1655,7 +1663,9 @@
     <string name="whisper_sending">Sending</string>
     <string name="whisper_not_sent">Not sent</string>
     <string name="whisper_try_again">Try again</string>
+    <string name="whisper_try_again_one">Try again: %1$s</string>
     <string name="whisper_unsent_delete">Delete</string>
+    <string name="whisper_unsent_delete_one">Delete whisper: %1$s</string>
     <string name="action_whisper">Whisper</string>
     <string name="action_open_on_twitch">Open on Twitch</string>
     <string name="action_open_channel">Open channel</string>
@@ -1745,7 +1755,7 @@
     <string name="rules_empty_hint">Highlights or hides messages by word, name or role, or notifies you about them</string>
     <string name="rule_new">New rule</string>
     <string name="rule_edit">Edit rule</string>
-    <string name="rule_delete">Delete rule</string>
+    <string name="rule_delete">Delete rule %1$s</string>
     <string name="rule_pattern">Looks for</string>
     <string name="rule_pattern_hint">Matches whole words, ignoring case</string>
     <string name="rule_pattern_regex_hint">A regular expression</string>
@@ -2031,7 +2041,7 @@
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Not sent · %1$s</string>
     <string name="scheduled_sending">Sending… · %1$s</string>
-    <string name="scheduled_drop">Don\'t send</string>
+    <string name="scheduled_drop">Don\'t send: %1$s</string>
     <string name="scheduled_edit">Edit</string>
     <string name="scheduled_edit_blocked">Clear the message field to edit</string>
     <string name="error_scheduled_failed">Couldn\'t send a scheduled message in %1$s</string>

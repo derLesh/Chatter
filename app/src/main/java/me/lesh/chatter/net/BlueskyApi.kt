@@ -55,6 +55,8 @@ data class BskyLabel(@SerialName("val") val value: String = "")
 data class BskyEmbed(
     @SerialName("\$type") val type: String = "",
     val images: List<BskyImage> = emptyList(),
+    /** The pictures of a gallery, which holds more than [images] can. */
+    val items: List<BskyGalleryItem> = emptyList(),
     /** A video's still. */
     val thumbnail: String? = null,
     val aspectRatio: BskyAspectRatio? = null,
@@ -66,6 +68,9 @@ data class BskyEmbed(
 
 @Serializable
 data class BskyImage(val thumb: String = "", val aspectRatio: BskyAspectRatio? = null)
+
+@Serializable
+data class BskyGalleryItem(val thumbnail: String = "", val aspectRatio: BskyAspectRatio? = null)
 
 @Serializable
 data class BskyAspectRatio(val width: Int = 0, val height: Int = 0)

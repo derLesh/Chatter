@@ -330,6 +330,7 @@ class MainViewModel(
             override suspend fun report(result: SendResult) = reportSendResult(result)
         },
         onInputReplaced = { autocomplete.refresh() },
+        onSavedDraftDelivered = c.deliveredSends::add,
     )
 
     private suspend fun reportSendResult(result: SendResult) {
@@ -568,12 +569,18 @@ class MainViewModel(
 
         // Android may end the process while Chatter is in the background; the drafts come back
         // with the window.
-        savedState.get<Bundle>(DRAFTS_KEY)?.getString(DRAFTS_KEY)?.let(composer::restore)
-        savedState.setSavedStateProvider(DRAFTS_KEY) { Bundle().apply { putString(DRAFTS_KEY, composer.save()) } }
-        savedState.get<Bundle>(PICTURE_KEY)?.getString(PICTURE_KEY)?.let { picture.restore(it, ::uploaderOrDefault) }
-        savedState.setSavedStateProvider(PICTURE_KEY) { Bundle().apply { putString(PICTURE_KEY, picture.save(pictureEditing.isUnsaved)) } }
+        savedState.keep(DRAFTS_KEY, composer::save, composer::restore)
+        savedState.keep(PICTURE_KEY, { picture.save(pictureEditing.isUnsaved) }) { picture.restore(it, ::uploaderOrDefault) }
+        savedState.keep(WHISPER_DRAFTS_KEY, whisperDrafts::save, whisperDrafts::restore)
+        savedState.keep(CONVERSATION_KEY, inbox::save, inbox::restore)
+        viewModelScope.launch {
+            combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
+                if (state != AuthState.Loading) whisperDrafts.keepAccounts(known)
+            }
+        }
         viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }
         viewModelScope.launch {
+            composer.dropDelivered(c.deliveredSends::all)
             combine(c.auth.state, c.auth.accounts, ::Pair).collect { (state, accounts) ->
                 if (state == AuthState.Loading) return@collect
                 val active = (state as? AuthState.LoggedIn)?.account?.userId
@@ -862,18 +869,20 @@ class MainViewModel(
     // ---- Writing -------------------------------------------------------------------------------
 
     /**
-     * Answers [item] with the next message. False if it cannot be answered, see [canAnswer], and
-     * for a guest or while the input is hidden.
+     * Answers [item] with the next message. False if it cannot be answered, see [canAnswer] and
+     * [Composer.startReply], and for a guest or while the input is hidden.
      */
     fun startReply(item: ChatItem): Boolean {
         if (c.auth.account == null || settings.value.readOnly) return false
         if (!settings.value.deletedMessages.canAnswer(item)) return false
-        composer.startReply(item)
+        if (!composer.startReply(item)) return false
         autocomplete.refresh()
         return true
     }
 
     fun cancelReply() = composer.cancelReply()
+
+    fun leaveConversation() = composer.leaveConversation()
 
     /** Cancels the reply on the send screen and in the chat's input, which it came from. */
     fun cancelPictureReply() {
@@ -1050,6 +1059,8 @@ class MainViewModel(
         /** Where the drafts are kept when Android saves the window. */
         const val DRAFTS_KEY = "drafts"
         const val PICTURE_KEY = "picture"
+        const val WHISPER_DRAFTS_KEY = "whisperDrafts"
+        const val CONVERSATION_KEY = "conversation"
 
         /**
          * How long a message sent while the chat reconnects waits for it. Long enough for a network
@@ -1064,3 +1075,9 @@ data class FeaturedRecap(val year: Int, val opened: Boolean, val hidden: Boolean
 
 /** The active account's answer about its own 7TV style; see [MainViewModel.ownSevenTvStyle]. */
 data class OwnSevenTvStyleAnswer(val userId: String, val allowed: Boolean, val asked: Boolean)
+
+/** Gives [restore] what [save] wrote before Android ended the process, and has it saved again from now on. */
+private fun SavedStateHandle.keep(key: String, save: () -> String?, restore: (String) -> Unit) {
+    get<Bundle>(key)?.getString(key)?.let(restore)
+    setSavedStateProvider(key) { Bundle().apply { putString(key, save()) } }
+}

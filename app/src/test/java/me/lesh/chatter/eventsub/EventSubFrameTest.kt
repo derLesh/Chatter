@@ -13,7 +13,7 @@ class EventSubFrameTest {
         {"metadata":{"message_id":"m1","message_type":"notification","message_timestamp":"2026-11-03T20:00:00Z",
           "subscription_type":"$type","subscription_version":"2"},
          "payload":{"subscription":{"id":"s1","type":"$type"},"event":$event}}
-        """
+        """,
     ) as EventSubFrame.Notification
 
     @Test
@@ -22,7 +22,7 @@ class EventSubFrameTest {
             """
             {"metadata":{"message_id":"w","message_type":"session_welcome","message_timestamp":"2026-11-03T20:00:00Z"},
              "payload":{"session":{"id":"AQoQexAWVYKSTIu4ec_2VAxyuhAB","status":"connected","keepalive_timeout_seconds":300,"reconnect_url":null}}}
-            """
+            """,
         )
         assertEquals(EventSubFrame.Welcome("AQoQexAWVYKSTIu4ec_2VAxyuhAB", 300), frame)
     }
@@ -37,14 +37,14 @@ class EventSubFrameTest {
             EventSubFrame.Reconnect("wss://eventsub.wss.twitch.tv/ws?id=abc"),
             EventSubFrame.parse(
                 """{"metadata":{"message_id":"r","message_type":"session_reconnect"},
-                   "payload":{"session":{"id":"x","status":"reconnecting","reconnect_url":"wss://eventsub.wss.twitch.tv/ws?id=abc"}}}"""
+                   "payload":{"session":{"id":"x","status":"reconnecting","reconnect_url":"wss://eventsub.wss.twitch.tv/ws?id=abc"}}}""",
             ),
         )
         assertEquals(
             EventSubFrame.Revocation("sub-9"),
             EventSubFrame.parse(
                 """{"metadata":{"message_id":"v","message_type":"revocation","subscription_type":"automod.message.hold"},
-                   "payload":{"subscription":{"id":"sub-9","status":"authorization_revoked"}}}"""
+                   "payload":{"subscription":{"id":"sub-9","status":"authorization_revoked"}}}""",
             ),
         )
     }
@@ -100,6 +100,32 @@ class EventSubFrameTest {
         assertEquals(HoldReason.BlockedTerm, event.reason)
         // Without a display name the login stands in.
         assertEquals("viewer", event.displayName)
+    }
+
+    private fun heldFor(reason: String) = notification(
+        "automod.message.hold",
+        """
+        {"automod":null,"blocked_term":null,"broadcaster_user_id":"1337","broadcaster_user_login":"streamer",
+         "broadcaster_user_name":"Streamer","held_at":"2026-11-03T19:59:59.008668809Z",
+         "message":{"fragments":[{"cheermote":null,"emote":null,"text":"https://example.com","type":"text"}],
+          "text":"https://example.com"},
+         "message_id":"19d067ff-89b5-4790-a720-97599894eb6b","reason":"$reason",
+         "user_id":"42","user_login":"viewer","user_name":"Viewer"}
+        """,
+    ).event as EventSubEvent.AutoModHeld?
+
+    /** Recorded by Chatterino as `automod-message-hold/blocked-link.json`, with other names. */
+    @Test
+    fun aMessageHeldForItsLinkReachesTheMods() {
+        val event = heldFor("blocked_link")
+        assertEquals("https://example.com", event?.text)
+        assertEquals(HoldReason.BlockedLink, event?.reason)
+    }
+
+    @Test
+    fun aMessageHeldForAnotherReasonReachesTheModsToo() {
+        assertEquals(HoldReason.Other, heldFor("unknown")?.reason)
+        assertEquals("one Twitch adds later", HoldReason.Other, heldFor("something_new")?.reason)
     }
 
     @Test

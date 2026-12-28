@@ -31,6 +31,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
@@ -64,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,8 +74,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import coil3.DrawableImage
 import coil3.ImageLoader
@@ -215,6 +219,8 @@ fun EmotePicker(
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(SMALLEST_TAB_LABEL, MaterialTheme.typography.labelMedium.fontSize, 0.5.sp),
+                            modifier = Modifier.intoTabPadding(),
                         )
                     },
                 )
@@ -302,6 +308,16 @@ internal class PickerLists private constructor(
             last?.takeIf { it.emotes == emotes && it.owners == owners && it.emoji == emoji }
                 ?: PickerLists(emotes, owners, emoji).also { last = it }
     }
+}
+
+/** At twice the text size still as large as the label at the usual one. */
+private val SMALLEST_TAB_LABEL = 6.sp
+
+/** A tab keeps 16dp free on both sides of its label, half of a sixth of the row. This leaves 2dp. */
+private fun Modifier.intoTabPadding(): Modifier = layout { measurable, constraints ->
+    val label = measurable.measure(constraints.offset(horizontal = 28.dp.roundToPx()))
+    val width = constraints.constrainWidth(label.width)
+    layout(width, label.height) { label.place((width - label.width) / 2, 0) }
 }
 
 /**

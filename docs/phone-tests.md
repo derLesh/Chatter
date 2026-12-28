@@ -17,6 +17,17 @@ It runs against the `microbenchmark` build type: the debug build, not debuggable
 runs unoptimized and would measure nothing a user runs), with an application id of its own,
 because a connected test uninstalls what it tested afterwards.
 
+## Buttons in rows, the emote picker's tabs and the Tab key
+
+`RowButtonsTest` checks that the buttons of a row say whose row it is, `EmotePickerTabsTest` that no
+tab of the emote picker is cut off in any width, text size or language, and `TabKeyTest` that Tab on a
+real keyboard leaves the message field. Run the one that fits after a change to such a row, the
+picker's tabs or the input:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.RowButtonsTest,me.lesh.chatter.ui.chat.EmotePickerTabsTest,me.lesh.chatter.ui.chat.TabKeyTest
+```
+
 ## Smooth scrolling
 
 `SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they
@@ -60,6 +71,16 @@ into them, five a second, while it scrolls up, switches tabs, opens the settings
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
 
+## Lists with the newest on top
+
+`NewestOnTopTest` lets entries arrive in the mentions, the whispers and the mod activity: at the top
+the new one is seen, further down nothing moves. Run it after a change to these lists and after a
+Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.inbox.NewestOnTopTest
+```
+
 ## Touches in a moving chat
 
 `MovingChatTouchTest` puts fingers on a chat while messages arrive: a hold, a tap and a tap on a
@@ -69,6 +90,17 @@ touches, and after a Compose update:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
+```
+
+## New messages in conversations
+
+`NewestInViewTest` opens the sheet of a reply conversation and a whisper conversation, both longer
+than the screen: a new message comes into view for whoever is at the newest, and nobody reading
+further up is moved. Run it after a change to `FollowNewest` or `ChatFollow` and after a Compose
+update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.NewestInViewTest
 ```
 
 ## Edited and shrunk pictures
@@ -90,6 +122,17 @@ size. Run it after a change to the menu or to what lies around the message field
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.InputMenuRoomTest
+```
+
+## What a screen reader gets
+
+`NamedControlsTest` walks through every settings page and checks that each switch, check box, option
+and slider says what it is for, and that the buttons in a list name their row. TalkBack need not be
+installed. Run it after a change to the rows in `ui/settings/SettingsRows.kt`, and when a screen gets
+a switch of its own:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.settings.NamedControlsTest
 ```
 
 ## The baseline profile

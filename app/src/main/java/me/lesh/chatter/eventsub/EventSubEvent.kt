@@ -1,10 +1,5 @@
 package me.lesh.chatter.eventsub
 
-import me.lesh.chatter.chat.BanEvasion
-import me.lesh.chatter.chat.LowTrust
-import me.lesh.chatter.chat.Suspicion
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.HelixFragment
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,6 +7,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import me.lesh.chatter.chat.BanEvasion
+import me.lesh.chatter.chat.LowTrust
+import me.lesh.chatter.chat.Suspicion
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.HelixFragment
 import java.time.Instant
 
 /** Something EventSub reported, as the chat uses it. */
@@ -104,6 +104,11 @@ sealed interface HoldReason {
 
     /** A word on the channel's list of blocked terms. */
     data object BlockedTerm : HoldReason
+
+    data object BlockedLink : HoldReason
+
+    /** Twitch names no reason, or one Chatter does not know. */
+    data object Other : HoldReason
 }
 
 enum class HoldStatus { Approved, Denied, Expired, Invalid }
@@ -198,9 +203,10 @@ internal sealed interface EventSubFrame {
             val message = e.obj("message") ?: return null
             val reason = when (e.str("reason")) {
                 "blocked_term" -> HoldReason.BlockedTerm
+                "blocked_link" -> HoldReason.BlockedLink
                 else -> e.obj("automod")?.let {
                     HoldReason.AutoMod(it.str("category").orEmpty(), it["level"]?.jsonPrimitive?.intOrNull ?: 0)
-                } ?: return null
+                } ?: HoldReason.Other
             }
             val login = e.str("user_login") ?: return null
             return EventSubEvent.AutoModHeld(

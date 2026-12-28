@@ -183,9 +183,9 @@ internal fun SiteItem(site: PostSite, on: Boolean, onChange: (Boolean) -> Unit) 
     ListItem(
         headlineContent = { Text(siteTitle(site)) },
         supportingContent = { Text(stringResource(siteHint(site))) },
-        trailingContent = { SettingsSwitch(checked = on, onCheckedChange = onChange) },
+        trailingContent = { SettingsSwitch(checked = on, onCheckedChange = null) },
         colors = transparentItem(),
-        modifier = Modifier.tileClickable { onChange(!on) },
+        modifier = Modifier.tileToggleable(on, onChange = onChange),
     )
 }
 

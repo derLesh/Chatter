@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -236,7 +238,7 @@ private fun GroupRow(
         }
         var menu by remember { mutableStateOf(false) }
         Box {
-            RowAction(Icons.Default.MoreVert, R.string.channel_options, { menu = true })
+            RowAction(Icons.Default.MoreVert, stringResource(R.string.channel_options_one, group.displayName(info)), { menu = true })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.edit)) },
@@ -281,8 +283,8 @@ private fun ChannelRow(
         )
         ChannelAvatar(info, imageLoader, 36.dp)
         Spacer(Modifier.width(12.dp))
+        val name = info?.displayName ?: login
         Column(Modifier.weight(1f)) {
-            val name = info?.displayName ?: login
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1)
             // The login is only shown when a custom name hides it.
             if (!name.equals(login, ignoreCase = true)) {
@@ -297,16 +299,17 @@ private fun ChannelRow(
         // Lit: mentions here notify. Dimmed: they only count towards the badge.
         RowAction(
             icon = Icons.Default.Notifications,
-            label = if (notify) R.string.channel_notify_on else R.string.channel_notify_off,
+            label = stringResource(R.string.channel_notify, name),
             tint = if (notify) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
             onClick = { onNotify(!notify) },
+            on = notify,
         )
         // Rename, remove and the title bar option share a menu; four icons would leave no room for
         // the name.
         var menu by remember { mutableStateOf(false) }
         Box {
-            RowAction(Icons.Default.MoreVert, R.string.channel_options, { menu = true })
+            RowAction(Icons.Default.MoreVert, stringResource(R.string.channel_options_one, name), { menu = true })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.rename_channel)) },
@@ -333,21 +336,23 @@ private fun ChannelRow(
     }
 }
 
+/** [on] is only set for a button that turns something on and off; a screen reader then says which it is. */
 @Composable
 private fun RowAction(
     icon: ImageVector,
-    label: Int,
+    label: String,
     onClick: () -> Unit,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    on: Boolean? = null,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(40.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
+            .then(if (on == null) Modifier.clickable(onClick = onClick) else Modifier.toggleable(on, role = Role.Switch) { onClick() }),
     ) {
-        Icon(icon, contentDescription = stringResource(label), tint = tint)
+        Icon(icon, contentDescription = label, tint = tint)
     }
 }
 

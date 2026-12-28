@@ -322,9 +322,9 @@ private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, 
                             modifier = Modifier.size(24.dp).badgeBackground(row.background),
                         )
                     },
-                    trailingContent = { SettingsSwitch(checked = shown, onCheckedChange = change) },
+                    trailingContent = { SettingsSwitch(checked = shown, onCheckedChange = null) },
                     colors = transparentItem(),
-                    modifier = Modifier.tileClickable { change(!shown) },
+                    modifier = Modifier.tileToggleable(shown, onChange = change),
                 )
             }
         }

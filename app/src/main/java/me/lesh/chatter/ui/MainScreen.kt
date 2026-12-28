@@ -200,6 +200,12 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     }
 
     val sheets = remember { ChatSheetState() }
+    // Called before the page changes, as the conversation shares the input of the page it was opened on.
+    val uncoverChat = {
+        if (sheets.threadOf != null) vm.leaveConversation()
+        sheets.closeMessageSheets()
+        vm.closeCatchUp()
+    }
 
     val modelState by vm.onDeviceModel.collectAsStateWithLifecycle()
     val canCatchUp = settings.catchUpSummary && modelState == ModelState.Ready
@@ -319,13 +325,19 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     LaunchedEffect(pagerState, pageKeys, groups, restored, pages) {
         if (!restored) return@LaunchedEffect
         snapshotFlow { pages.channelAt(pagerState.currentPage) }
-            .collect { vm.selectChannel(it?.let(pageKeys::getOrNull)) }
+            .collect { index ->
+                val page = index?.let(pageKeys::getOrNull)
+                // Also when the page left by itself, like a removed channel.
+                if (page != vm.shownPage) uncoverChat()
+                vm.selectChannel(page)
+            }
     }
     // Scrolls to a page requested by a notification, or just added or combined.
     LaunchedEffect(pageKeys, pages) {
         vm.requestedChannel.filterNotNull().collect { ch ->
             val index = pageKeys.indexOf(ch)
             if (index >= 0) {
+                uncoverChat()
                 pagerState.scrollToPage(pages.pageOf(index, pagerState.currentPage))
                 vm.requestedChannel.value = null
             }

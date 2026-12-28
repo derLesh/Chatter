@@ -105,6 +105,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -117,6 +118,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -127,6 +131,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -771,6 +776,9 @@ internal fun InputBar(
             val keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send)
             val sendable = if (planning) canPlan else canSend
             val keyboardActions = KeyboardActions(onSend = { if (sendable) send() })
+            // Not state: only read when a key comes. False while a button inside the field has the
+            // focus, which then takes Enter as its tap.
+            val textFocused = remember { booleanArrayOf(false) }
             InputField(
                 value = value,
                 onValueChange = onValueChange,
@@ -798,6 +806,14 @@ internal fun InputBar(
                 stripe = stripe,
                 outlined = planning,
                 modifier = Modifier
+                    // Before the text field, which would break the line.
+                    .onPreviewKeyEvent { event ->
+                        val enter = enterKey(event.key, event.type, event.nativeKeyEvent.repeatCount)
+                        if (enter == null || !textFocused[0]) return@onPreviewKeyEvent false
+                        if (enter == EnterKey.Send && sendable) send()
+                        true
+                    }
+                    .onFocusChanged { textFocused[0] = it.isFocused }
                     .padding(horizontal = 8.dp, vertical = FIELD_GAP)
                     // The hint's edge is too thin to grab well: a swipe on the field moves the hint
                     // too. Taps still go to the field, and a draft long enough to scroll hands over
@@ -1018,7 +1034,7 @@ private fun InputField(
         maxLines = if (emotes == null) MAX_LINES else Int.MAX_VALUE,
         visualTransformation = emotes?.transformation ?: VisualTransformation.None,
         onTextLayout = { emotes?.textLayout = it },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.tabMovesFocus(LocalFocusManager.current).fillMaxWidth(),
         decorationBox = { innerTextField ->
             // At the bottom, so the buttons stay by the thumb while a long message grows upwards.
             Row(

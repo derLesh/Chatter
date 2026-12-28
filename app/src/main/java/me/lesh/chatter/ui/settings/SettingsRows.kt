@@ -8,15 +8,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -49,6 +50,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -143,10 +148,10 @@ internal fun <T> ChoiceSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { pick(option) }
+                        .selectable(selected = option == value, role = Role.RadioButton, onClick = { pick(option) })
                         .padding(vertical = 4.dp),
                 ) {
-                    RadioButton(selected = option == value, onClick = { pick(option) })
+                    RadioButton(selected = option == value, onClick = null, modifier = Modifier.size(48.dp))
                     Text(label(option), style = MaterialTheme.typography.bodyLarge)
                     preview?.let {
                         Spacer(Modifier.width(12.dp))
@@ -163,9 +168,9 @@ internal fun SwitchItem(res: Int, checked: Boolean, onChange: (Boolean) -> Unit,
     ListItem(
         headlineContent = { Text(stringResource(res)) },
         supportingContent = hint?.let { { Text(stringResource(it)) } },
-        trailingContent = { SettingsSwitch(checked = checked, onCheckedChange = onChange) },
+        trailingContent = { SettingsSwitch(checked = checked, onCheckedChange = null) },
         colors = transparentItem(),
-        modifier = Modifier.tileClickable { onChange(!checked) },
+        modifier = Modifier.tileToggleable(checked, onChange = onChange),
     )
 }
 
@@ -309,6 +314,7 @@ internal fun SliderItem(
             }
         },
         supportingContent = {
+            val name = stringResource(title)
             Column {
                 val state = remember(range, steps) { SliderState(value, steps, range) }
                 LaunchedEffect(value) { if (state.value != value) state.value = value }
@@ -320,6 +326,10 @@ internal fun SliderItem(
                         onChange(state.value)
                     },
                     onValueChangeFinished = onDone,
+                    modifier = Modifier.semantics {
+                        contentDescription = name
+                        stateDescription = valueLabel
+                    },
                     track = { SliderDefaults.Track(sliderState = it, drawStopIndicator = null) },
                 )
                 below()

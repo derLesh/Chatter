@@ -323,7 +323,7 @@ class MessageBuilder(
         val isOwn = login.equals(selfLogin, ignoreCase = true)
         val roomId = channelId ?: msg.tag("room-id")
         val partner = partnerRoom(msg, roomId)
-        val badgesTag = badgesOf(msg)
+        val badgesTag = badgesOf(msg, partner)
         val bits = msg.tagLong("bits")?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
         return ChatItem(
             id = msg.tag("id") ?: UUID.randomUUID().toString(),
@@ -376,7 +376,7 @@ class MessageBuilder(
         val userId = userIdOf(msg)
         val roomId = channelId ?: msg.tag("room-id")
         val partner = partnerRoom(msg, roomId)
-        val badgesTag = badgesOf(msg)
+        val badgesTag = badgesOf(msg, partner)
         return ChatItem(
             id = msg.tag("id") ?: UUID.randomUUID().toString(),
             channel = channel,
@@ -425,9 +425,11 @@ class MessageBuilder(
 
     /**
      * The badges where the sender wrote. In Shared Chat `badges` refers to the channel the copy
-     * arrived in, not where a sub or moderator badge was earned.
+     * arrived in, not where a sub or moderator badge was earned. A [partner]'s message without
+     * `source-badges` is from somebody who wears none there.
      */
-    private fun badgesOf(msg: IrcMessage): String? = msg.tag("source-badges") ?: msg.tag("badges")
+    private fun badgesOf(msg: IrcMessage, partner: String?): String? =
+        msg.tag(if (partner == null) "badges" else "source-badges")
 
     internal data class EmoteRange(val start: Int, val end: Int, val id: String, val name: String)
 

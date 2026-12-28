@@ -133,6 +133,8 @@
     <string name="unban_requests_banned">%1$s gebannt</string>
     <string name="unban_requests_unban">Entbannen</string>
     <string name="unban_requests_deny">Ablehnen</string>
+    <string name="unban_requests_unban_one">%1$s entbannen</string>
+    <string name="unban_requests_deny_one">Anfrage von %1$s ablehnen</string>
     <string name="unban_requests_unban_title">%1$s entbannen?</string>
     <string name="unban_requests_deny_title">Anfrage von %1$s ablehnen?</string>
     <string name="unban_requests_deny_text">%1$s bleibt gebannt.</string>
@@ -238,6 +240,7 @@
     <string name="status_live">Live · %1$s</string>
     <string name="unread_in_channel">Ungelesene Nachrichten in %1$s</string>
     <string name="channel_options">Kanal-Optionen</string>
+    <string name="channel_options_one">Optionen für %1$s</string>
     <string name="move_up">Nach oben</string>
     <string name="move_down">Nach unten</string>
     <string name="move_left">Nach links</string>
@@ -430,6 +433,7 @@
     <string name="bot_hint_show">Hinweis zeigen</string>
     <string name="bot_hint_hide">Hinweis ausblenden</string>
     <string name="automod_holds">Von AutoMod zurückgehalten: %1$s</string>
+    <string name="automod_holds_message">Von AutoMod zurückgehalten</string>
     <string name="automod_allowed_by">Erlaubt von %1$s</string>
     <string name="automod_allowed">Erlaubt</string>
     <string name="automod_denied_by">Abgelehnt von %1$s</string>
@@ -438,6 +442,7 @@
     <string name="automod_allow">Erlauben</string>
     <string name="automod_deny">Ablehnen</string>
     <string name="automod_blocked_term">Gesperrtes Wort</string>
+    <string name="automod_blocked_link">Blockierter Link</string>
     <string name="automod_reason_level">%1$s, Stufe %2$d</string>
     <string name="automod_aggression">Aggression</string>
     <string name="automod_bullying">Mobbing</string>
@@ -655,8 +660,7 @@
     <string name="settings_channels">Kanäle</string>
     <string name="settings_channels_summary">Reihenfolge, Namen, Tabs</string>
     <string name="reorder_channel">Zum Sortieren ziehen</string>
-    <string name="channel_notify_on">Benachrichtigungen bei Erwähnungen an</string>
-    <string name="channel_notify_off">Benachrichtigungen bei Erwähnungen aus</string>
+    <string name="channel_notify">Benachrichtigungen bei Erwähnungen in %1$s</string>
     <string name="channel_notification_settings">Ton &amp; Vibration</string>
     <string name="channel_in_title_bar">Ungelesene anzeigen</string>
     <string name="settings_channel_tabs">Kanäle als Tabs</string>
@@ -833,8 +837,9 @@
     <string name="uploads_keep_fewer_remove">Entfernen</string>
     <string name="uploads_show_more">Mehr anzeigen</string>
     <string name="uploads_empty">Hochgeladene Bilder erscheinen hier.</string>
-    <string name="upload_copy">Link kopieren</string>
+    <string name="upload_copy">Link %1$s kopieren</string>
     <string name="upload_delete">Löschen</string>
+    <string name="upload_delete_one">Bild %1$s löschen</string>
     <string name="upload_delete_title">Bild löschen?</string>
     <string name="upload_delete_in_browser">Im Browser löschen</string>
     <string name="upload_delete_failed">Das Bild ließ sich nicht löschen</string>
@@ -1016,6 +1021,7 @@
     <string name="highlight_default">Rot (Standard)</string>
     <string name="highlight_accent">Designfarbe</string>
     <string name="highlight_color_value">Farbe %1$s</string>
+    <string name="color_turquoise">Türkis</string>
     <string name="highlight_hue">Farbton</string>
     <string name="highlight_saturation">Sättigung</string>
     <string name="highlight_brightness">Helligkeit</string>
@@ -1028,6 +1034,7 @@
     <string name="account_scopes_title">Melde dich neu an, um alles zu nutzen</string>
     <string name="account_scopes_text">Deine Anmeldung stammt aus einer älteren Version von Chatter. Melde dich neu an.</string>
     <string name="account_reauthorize">Erneut anmelden</string>
+    <string name="account_reauthorize_one">Erneut als %1$s anmelden</string>
     <string name="account_id">%1$s</string>
     <string name="account_copy_id">Twitch-ID kopieren</string>
     <string name="account_active">Du chattest mit diesem Konto</string>
@@ -1345,6 +1352,7 @@
     <string name="action_unblock">Blockierung aufheben</string>
     <string name="settings_blocked_users">Blockierte Nutzer</string>
     <string name="settings_blocked_none">Niemand blockiert</string>
+    <string name="settings_blocked_unblock">Blockierung von %1$s aufheben</string>
     <string name="settings_blocked_hint">Gilt in Chatter und auf Twitch</string>
     <plurals name="settings_blocked_count">
         <item quantity="one">%d blockierter Nutzer</item>
@@ -1636,7 +1644,9 @@
     <string name="whisper_sending">Wird gesendet</string>
     <string name="whisper_not_sent">Nicht gesendet</string>
     <string name="whisper_try_again">Erneut versuchen</string>
+    <string name="whisper_try_again_one">Erneut versuchen: %1$s</string>
     <string name="whisper_unsent_delete">Löschen</string>
+    <string name="whisper_unsent_delete_one">Flüsternachricht löschen: %1$s</string>
     <string name="action_whisper">Flüstern</string>
     <string name="action_open_on_twitch">Auf Twitch öffnen</string>
     <string name="action_open_channel">Kanal öffnen</string>
@@ -1725,7 +1735,7 @@
     <string name="rules_empty_hint">Hebt Nachrichten nach Wort, Name oder Rolle hervor, blendet sie aus oder benachrichtigt dich</string>
     <string name="rule_new">Neue Regel</string>
     <string name="rule_edit">Regel bearbeiten</string>
-    <string name="rule_delete">Regel löschen</string>
+    <string name="rule_delete">Regel %1$s löschen</string>
     <string name="rule_pattern">Sucht nach</string>
     <string name="rule_pattern_hint">Sucht ganze Wörter, unabhängig von Groß- und Kleinschreibung</string>
     <string name="rule_pattern_regex_hint">Ein regulärer Ausdruck</string>
@@ -2010,7 +2020,7 @@
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Nicht gesendet · %1$s</string>
     <string name="scheduled_sending">Wird gesendet… · %1$s</string>
-    <string name="scheduled_drop">Nicht senden</string>
+    <string name="scheduled_drop">Nicht senden: %1$s</string>
     <string name="scheduled_edit">Bearbeiten</string>
     <string name="scheduled_edit_blocked">Leere das Eingabefeld zum Bearbeiten</string>
     <string name="error_scheduled_failed">Eine geplante Nachricht in %1$s konnte nicht gesendet werden</string>

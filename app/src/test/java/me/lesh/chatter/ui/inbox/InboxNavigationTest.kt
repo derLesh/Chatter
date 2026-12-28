@@ -63,4 +63,60 @@ class InboxNavigationTest {
         inbox.openWhisper("someone", userId = "2", displayName = null)
         assertEquals("2", inbox.whisperTarget.value?.userId)
     }
+
+    /** The inbox after Android ended the process while [inbox] was in the background. */
+    private fun restarted() = InboxNavigation().apply { inbox.save()?.let(::restore) }
+
+    @Test
+    fun `the open conversation is open again after a restart`() {
+        inbox.useAccount("me")
+        inbox.openWhisper("someone", userId = "1", displayName = "Some One")
+        val after = restarted()
+        assertNull("the account is not known yet", after.whisperTarget.value)
+        after.useAccount("me")
+        assertEquals(WhisperTarget("someone", "1", "Some One"), after.whisperTarget.value)
+    }
+
+    @Test
+    fun `a restart before the account is known loses nothing`() {
+        inbox.useAccount("me")
+        inbox.openWhisper("someone", userId = "1", displayName = null)
+        val again = InboxNavigation().apply { restore(restarted().save()!!) }
+        again.useAccount("me")
+        assertEquals("someone", again.whisperTarget.value?.login)
+    }
+
+    @Test
+    fun `after a restart as another account the conversation stays closed`() {
+        inbox.useAccount("me")
+        inbox.openWhisper("someone", userId = "1", displayName = null)
+        val after = restarted()
+        after.useAccount("other")
+        after.useAccount("me")
+        assertNull(after.whisperTarget.value)
+    }
+
+    @Test
+    fun `a notification wins over the conversation from before the restart`() {
+        inbox.useAccount("me")
+        inbox.openWhisper("someone", userId = "1", displayName = null)
+
+        val whisper = restarted()
+        whisper.openWhisper("friend", userId = "2", displayName = null)
+        whisper.useAccount("me")
+        assertEquals("friend", whisper.whisperTarget.value?.login)
+
+        val tab = restarted()
+        tab.openTab(INBOX_TAB_MENTIONS)
+        tab.useAccount("me")
+        assertNull(tab.whisperTarget.value)
+    }
+
+    @Test
+    fun `a closed conversation stays closed after a restart`() {
+        inbox.useAccount("me")
+        inbox.openWhisper("someone", userId = "1", displayName = null)
+        inbox.closeWhisper()
+        assertNull(inbox.save())
+    }
 }

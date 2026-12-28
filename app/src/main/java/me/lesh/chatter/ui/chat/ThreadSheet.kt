@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ButtonDefaults
@@ -16,8 +17,8 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -34,11 +35,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.settings.TimestampFormat
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filter
 
 /**
  * One conversation: its first message and all answers still in the channel, oldest at the top. Read
@@ -104,9 +105,11 @@ fun ThreadSheet(
                     )
                     following?.let { FollowButton(it, onFollow) }
                 }
-                // Reversed like the chat, so the list stays at the newest end.
+                val list = rememberLazyListState()
+                FollowNewest(list, remember(thread) { thread.asReversed() }, key = { it.listKey }, isOwn = { it.isOwn })
+                // Reversed like the chat, so it opens at the newest end.
                 val sheetStyle = style.over(MaterialTheme.colorScheme.surfaceContainerLow)
-                LazyColumn(reverseLayout = true, modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                LazyColumn(state = list, reverseLayout = true, modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
                     val count = thread.size
                     items(count = count, key = { thread[count - 1 - it].listKey }) { index ->
                         val item = thread[count - 1 - index]
