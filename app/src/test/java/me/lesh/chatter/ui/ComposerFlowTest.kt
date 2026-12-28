@@ -431,6 +431,18 @@ class ComposerFlowTest {
     }
 
     @Test
+    fun aRefusedMessageDoesNotFillAnAnswerBegunSince() {
+        showChannel(Fixture.FORSEN)
+        type("hello")
+        val sending = send()
+        sending.finish()
+        composer.startReply(Fixture.joke)
+        composer.onRefused(Refusal(Fixture.FORSEN, sending.sendId))
+        assertEquals("", composer.input.text)
+        assertEquals(Fixture.joke, composer.replyTo)
+    }
+
+    @Test
     fun aRefusalIsNotLostToTheNextAccountWritingInTheSameChannel() {
         showChannel(Fixture.FORSEN)
         type("as me")

@@ -310,7 +310,13 @@ internal fun InputBar(
         onBackCompleted = { emotesOpen = false },
     )
     // Starting a reply opens the keyboard, so one tap on a message is enough to start typing.
-    LaunchedEffect(replyStarts) { if (replyTo != null && enabled) focus.requestFocus() }
+    LaunchedEffect(replyStarts) {
+        if (replyTo != null && enabled) {
+            focus.requestFocus()
+            // The emote picker takes the keyboard away, but not the focus.
+            keyboard?.show()
+        }
+    }
     // Set at once rather than on the first tick, so the button never shows Send for a frame.
     var waitLeft by remember(slowWait) { mutableIntStateOf(slowWait?.secondsLeft(clock()) ?: 0) }
     LaunchedEffect(slowWait) {
@@ -323,13 +329,12 @@ internal fun InputBar(
         }
     }
     val timedOutUntil = (penalty as? Penalty.TimedOut)?.until ?: 0L
-    var timeoutLeft by remember { mutableLongStateOf(0L) }
+    val secondsTimedOut = { ((timedOutUntil - clock() + 999) / 1000).coerceAtLeast(0) }
+    var timeoutLeft by remember(timedOutUntil) { mutableLongStateOf(secondsTimedOut()) }
     LaunchedEffect(timedOutUntil) {
-        while (true) {
-            val left = ((timedOutUntil - clock() + 999) / 1000).coerceAtLeast(0)
-            timeoutLeft = left
-            if (left == 0L) break
+        while (timeoutLeft > 0) {
             delay(250)
+            timeoutLeft = secondsTimedOut()
         }
     }
     val length = remember(value.text, attachedLength) { SendLimits.length(value.text) + attachedLength }

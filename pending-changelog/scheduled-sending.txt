@@ -1,0 +1,1 @@
+patch: Show when a scheduled message is being sent instead of still offering to edit it

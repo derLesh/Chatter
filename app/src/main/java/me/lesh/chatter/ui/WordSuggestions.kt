@@ -114,4 +114,10 @@ internal class WordSuggestions(
         // The cursor is behind the space after it.
         return TextFieldValue(text, TextRange(cursor)).keepingPicked(typed).withPicked(value, cursor - 1 - value.length)
     }
+
+    /** [typed] with @[name] put in at the cursor. */
+    fun insertMention(typed: TextFieldValue, name: String): TextFieldValue {
+        val (text, cursor) = Autocomplete.insert(typed.text, typed.selection.start, "@$name")
+        return TextFieldValue(text, TextRange(cursor)).keepingPicked(typed)
+    }
 }

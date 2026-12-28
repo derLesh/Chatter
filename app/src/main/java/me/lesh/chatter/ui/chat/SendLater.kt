@@ -168,7 +168,7 @@ private fun SheetHeading(text: String) {
 /**
  * One planned message above the input: when it goes out, or that it did not. A tap takes it back
  * into the input, or, while something else is typed there, says so in its place for a moment:
- * the snackbar would be under the keyboard.
+ * the snackbar would be under the keyboard. One going out right now can do neither.
  */
 @Composable
 internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTakeBack: () -> Unit, onDrop: () -> Unit) {
@@ -183,6 +183,7 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
     val label = when {
         explaining && !canTakeBack -> blocked
         message.failed -> stringResource(R.string.scheduled_failed, message.text)
+        message.sending -> stringResource(R.string.scheduled_sending, message.text)
         else -> stringResource(R.string.scheduled_at, sendTime(message.sendAt), message.text)
     }
     val content = if (message.failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
@@ -191,7 +192,7 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
         modifier = Modifier
             .fillMaxWidth()
             .background(if (message.failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClickLabel = stringResource(R.string.scheduled_edit)) { if (canTakeBack) onTakeBack() else explaining = true }
+            .clickable(enabled = !message.sending, onClickLabel = stringResource(R.string.scheduled_edit)) { if (canTakeBack) onTakeBack() else explaining = true }
             .semantics {
                 if (!canTakeBack) stateDescription = blocked
                 // TalkBack reads the reason out where it appears, as the eye finds it there.
@@ -214,8 +215,8 @@ internal fun ScheduledBar(message: ScheduledMessage, canTakeBack: Boolean, onTak
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onDrop) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.scheduled_drop), tint = content)
+        IconButton(onClick = onDrop, enabled = !message.sending) {
+            if (!message.sending) Icon(Icons.Default.Close, contentDescription = stringResource(R.string.scheduled_drop), tint = content)
         }
     }
 }

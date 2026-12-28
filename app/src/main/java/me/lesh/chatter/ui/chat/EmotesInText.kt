@@ -141,7 +141,8 @@ internal fun rememberEmotesInText(
     style: TextStyle,
 ): EmotesInText {
     val emotes = remember(value.annotatedString, value.selection, drawn) { emotesIn(value, drawn) }
-    val loaded = remember { mutableStateSetOf<String>() }
+    // One loader may only have the still of an animated emote.
+    val loaded = remember(imageLoader) { mutableStateSetOf<String>() }
     val textLayout = remember { mutableStateOf<TextLayoutResult?>(null) }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current

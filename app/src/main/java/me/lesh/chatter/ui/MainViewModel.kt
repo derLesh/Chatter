@@ -197,9 +197,7 @@ class MainViewModel(
     fun mentionName(channel: String, name: String) {
         if (settings.value.readOnly) return
         selectSendChannel(channel)
-        val (text, cursor) = Autocomplete.insert(input.text, input.selection.start, "@$name")
-        composer.input = TextFieldValue(text, TextRange(cursor))
-        autocomplete.refresh()
+        autocomplete.insertMention(name)
     }
 
     /** Open unban requests where the user moderates, per channel, oldest first. */
@@ -775,10 +773,10 @@ class MainViewModel(
 
     /**
      * Mentions the author of [item], in the channel it was written in on a combined chat. False if
-     * there is no name or no input to put it in.
+     * there is no name or no input to put it in, as for a guest.
      */
     fun mention(item: ChatItem): Boolean {
-        if (settings.value.readOnly) return false
+        if (c.auth.account == null || settings.value.readOnly) return false
         val name = item.displayName ?: item.login ?: return false
         mentionName(item.channel, name)
         return true
@@ -936,8 +934,11 @@ class MainViewModel(
     /** Puts a planned message back into the input to change it; only into an empty one, so nothing typed is lost. */
     fun takeBackScheduled(message: ScheduledMessage) {
         if (composer.input.text.isNotBlank()) return
+        val shown = composer.draftShown
         viewModelScope.launch {
             val taken = c.scheduled.take(message.id) ?: return@launch
+            // Something else was typed, taken back or brought on screen while the list was saved.
+            if (composer.input.text.isNotBlank() || composer.draftShown != shown) return@launch c.scheduled.putBack(taken)
             composer.selectSendChannel(taken.channel)
             composer.input = TextFieldValue(taken.text, TextRange(taken.text.length))
             // Back with its time, so sending it again keeps it planned; a failed one goes out now. A

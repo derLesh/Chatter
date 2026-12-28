@@ -1,0 +1,1 @@
+patch: Keep what you typed meanwhile when you take back a scheduled message

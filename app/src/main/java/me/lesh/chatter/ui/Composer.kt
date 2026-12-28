@@ -303,7 +303,8 @@ internal class Composer(
         if (refused.account != account) {
             refused.account?.let { id -> updateOtherDraft(id, refused.page) { refused.takenBackInto(it) } }
         } else if (refused.page == shownPage) {
-            if (input.text.isNotBlank()) return
+            // An answer begun to another message is something new as well.
+            if (input.text.isNotBlank() || (replyTo != null && replyTo?.id != refused.replyTo?.id)) return
             selectSendChannel(channel)
             input = TextFieldValue(refused.text, TextRange(refused.text.length))
             if (replyTo == null) replyTo = refused.replyTo

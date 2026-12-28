@@ -2009,6 +2009,7 @@
     <string name="scheduled_menu">Geplant (%1$d)</string>
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Nicht gesendet · %1$s</string>
+    <string name="scheduled_sending">Wird gesendet… · %1$s</string>
     <string name="scheduled_drop">Nicht senden</string>
     <string name="scheduled_edit">Bearbeiten</string>
     <string name="scheduled_edit_blocked">Leere das Eingabefeld zum Bearbeiten</string>
