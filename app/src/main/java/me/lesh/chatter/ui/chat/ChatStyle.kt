@@ -13,27 +13,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import me.lesh.chatter.chat.SiteIconSource
 import me.lesh.chatter.R
-import me.lesh.chatter.emotes.HiddenEmotes
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBuilder
+import me.lesh.chatter.chat.SiteIconSource
 import me.lesh.chatter.chat.chatterName
+import me.lesh.chatter.emotes.HiddenEmotes
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.EmoteSize
-import me.lesh.chatter.settings.NameStyle
 import me.lesh.chatter.settings.LineSpacing
+import me.lesh.chatter.settings.NameStyle
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.settings.TimestampFormat
 import me.lesh.chatter.settings.siteIconsAskedFrom
-import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.ui.theme.MAX_LUMA_ON_LIGHT
+import me.lesh.chatter.ui.theme.NameColorPalette
 import me.lesh.chatter.ui.theme.chatColor
-import me.lesh.chatter.ui.theme.maxLumaOnLight
 import me.lesh.chatter.ui.theme.highlightBackground
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.theme.isPureBlack
+import me.lesh.chatter.ui.theme.maxLumaOnLight
 
 /** What a message row needs besides the message. Changes rarely. */
 @Immutable
@@ -44,6 +44,7 @@ data class ChatStyle(
     val secondaryText: Color,
     val linkColor: Color,
     val linkDecoration: TextDecoration = TextDecoration.Underline,
+    val failedImageLinkColor: Color = linkColor,
     val mentionBackground: Color,
     /** Background of every other message, or null when alternating backgrounds are off. */
     val alternateBackground: Color?,
@@ -122,6 +123,9 @@ data class ChatStyle(
     val searchMarks: List<String> = emptyList(),
     val searchMarkBackground: Color = Color.Unspecified,
 )
+
+/** The error color of a dark theme is so pale that a link in it looks pink. */
+private val FAILED_IMAGE_LINK_ON_DARK = Color(0xFFFF5449)
 
 val ChatStyle.lineHeight: TextUnit get() = (fontSize * lineSpacing).sp
 
@@ -205,6 +209,7 @@ fun rememberChatStyle(
             dark = dark,
             secondaryText = colors.onSurfaceVariant,
             linkColor = colors.primary,
+            failedImageLinkColor = if (dark) FAILED_IMAGE_LINK_ON_DARK else colors.error,
             mentionBackground = highlightBackground(settings.highlightColor, colors),
             // Every other row slightly lighter; stronger on black, where the usual shade is too
             // faint.
@@ -278,6 +283,7 @@ private fun ChatStyle.tintedFor(item: ChatItem): ChatStyle {
     return copy(
         textBackground = behind,
         linkColor = chatColor(linkColor.toArgb(), dark = false, background = behind),
+        failedImageLinkColor = chatColor(failedImageLinkColor.toArgb(), dark = false, background = behind),
         accent = chatColor(accent.toArgb(), dark = false, background = behind),
         warning = if (warning.isUnspecified) warning else chatColor(warning.toArgb(), dark = false, background = behind),
     )

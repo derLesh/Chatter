@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -156,6 +157,9 @@ private val IMAGE_GAP = 4.dp
  * the cache arrive well within it, so scrolling back does not flash the link.
  */
 private const val IMAGE_LOADING_HINT_DELAY_MS = 300L
+
+/** Between an image's link and the spinner or error sign in front of it. */
+private val LINK_SIGN_GAP = 6.dp
 
 /**
  * How a message was touched; the screen decides what each does. [Thread] is a tap on the reply
@@ -599,8 +603,8 @@ private fun Modifier.openLinksOnTap(text: AnnotatedString, layout: TextLayoutHol
 
 /**
  * A linked image or GIF shown in place of its URL. Tapping shows it full screen in [LocalImageViewer],
- * or opens the link where there is none. The link is also the fallback when the image fails to load,
- * written as [title] if there is one, and stands in with a spinner while a slow image loads.
+ * or opens the link where there is none. The link, written as [title] if there is one, stands in
+ * with a spinner while a slow image loads, and in red after an error sign when it fails to load.
  * [alone]: the only picture in the message, which may use more width.
  */
 @Composable
@@ -613,11 +617,7 @@ private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alon
         slow = true
     }
     if (failed) {
-        Text(
-            text = remember(url, title, style.linkColor, style.linkDecoration) { linkText(url, style, title) },
-            fontSize = style.fontSize.sp,
-            lineHeight = style.lineHeight,
-        )
+        FailedLink(url, title, style)
         return
     }
     val uriHandler = LocalUriHandler.current
@@ -650,13 +650,36 @@ private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alon
     }
 }
 
+/** The link of an image that failed to load, whole, with the error sign on its first line. */
+@Composable
+private fun FailedLink(url: String, title: String?, style: ChatStyle) {
+    val density = LocalDensity.current
+    val signSize = with(density) { style.fontSize.sp.toDp() }
+    val firstLineHeight = with(density) { style.lineHeight.toDp() }
+    Row(horizontalArrangement = Arrangement.spacedBy(LINK_SIGN_GAP)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.height(firstLineHeight)) {
+            Icon(
+                ImageVector.vectorResource(R.drawable.ic_error),
+                contentDescription = stringResource(R.string.image_viewer_failed),
+                tint = style.failedImageLinkColor,
+                modifier = Modifier.size(signSize),
+            )
+        }
+        Text(
+            text = remember(url, title, style) { linkText(url, style.copy(linkColor = style.failedImageLinkColor), title) },
+            fontSize = style.fontSize.sp,
+            lineHeight = style.lineHeight,
+        )
+    }
+}
+
 /** The link of an image that is still loading, after a spinner and cut to [maxWidth]. */
 @Composable
 private fun LoadingLink(url: String, title: String?, style: ChatStyle, maxWidth: Dp) {
     val spinnerSize = with(LocalDensity.current) { style.fontSize.sp.toDp() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LINK_SIGN_GAP),
         modifier = Modifier.widthIn(max = maxWidth),
     ) {
         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(spinnerSize))
