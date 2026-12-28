@@ -30,7 +30,7 @@ class WholeTextFile(private val file: File, private val unsaved: UnsavedChanges)
         } catch (e: IOException) {
             partial.delete()
             waiting = text
-            unsaved.failed(file.name, e, tellUser, ::writeWaiting)
+            unsaved.failed(file.name, e, tellUser, retry = ::writeWaiting)
         }
     }
 

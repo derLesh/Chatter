@@ -117,7 +117,7 @@ fun AppRoot(vm: MainViewModel) {
         vm.chatSearch.end()
         when (link) {
             is DevLink.Chat -> link.channel?.let { vm.requestedChannel.value = it }
-            is DevLink.Inbox -> vm.inbox.requestedTab.value = link.tab
+            is DevLink.Inbox -> vm.inbox.openTab(link.tab)
             is DevLink.Whisper -> vm.inbox.openWhisper(link.login, userId = null, displayName = null)
             is DevLink.Search -> vm.chatSearch.open(link.page)
             is DevLink.ChannelPage, is DevLink.ModActivity, is DevLink.Chatters,

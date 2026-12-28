@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.chat.WhisperPartner
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.ui.EmoteNameTyping
 import me.lesh.chatter.ui.Suggestion
@@ -25,12 +26,20 @@ internal class WhisperDrafts {
 
     val isEmpty: Boolean get() = texts.isEmpty()
 
-    operator fun get(account: String?, login: String): TextFieldValue = texts[account to login.lowercase()] ?: TextFieldValue("")
+    /** Also one begun before their user id was known. */
+    operator fun get(account: String?, partner: WhisperPartner): TextFieldValue =
+        partner.userId?.let { texts[account to idKey(it)] } ?: texts[account to loginKey(partner)] ?: TextFieldValue("")
 
-    operator fun set(account: String?, login: String, text: TextFieldValue) {
-        val key = account to login.lowercase()
+    operator fun set(account: String?, partner: WhisperPartner, text: TextFieldValue) {
+        texts.remove(account to loginKey(partner))
+        val key = account to (partner.userId?.let(::idKey) ?: loginKey(partner))
         if (text.text.isBlank()) texts.remove(key) else texts[key] = text
     }
+
+    /** By id, as two people can have had the same login one after the other. */
+    private fun idKey(userId: String) = "id:$userId"
+
+    private fun loginKey(partner: WhisperPartner) = "login:${partner.login.lowercase()}"
 }
 
 /**

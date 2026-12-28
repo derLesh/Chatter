@@ -111,6 +111,15 @@ class WhisperViewModelTest {
     }
 
     @Test
+    fun aDraftIsNotForWhoeverHasTheLoginNow() = runTest {
+        open(friend.copy(userId = null)).draft.onTextChange(typed("before the id was known"))
+        assertEquals("before the id was known", open().draft.text.text)
+        open().draft.onTextChange(typed("for 7"))
+        assertEquals("", open(friend.copy(userId = "8")).draft.text.text)
+        assertEquals("for 7", open().draft.text.text)
+    }
+
+    @Test
     fun whispersToOthersAndFromOtherAccountsStayOut() = runTest {
         val outbox = outbox()
         outbox.send("other", "friend", "7", "from the other account")

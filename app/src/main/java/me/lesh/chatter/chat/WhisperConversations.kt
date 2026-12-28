@@ -64,8 +64,11 @@ data class WhisperPartner(val login: String, val userId: String?) {
  * The conversation with the person behind [login] and [userId]. An older login still finds them,
  * as from a notification posted before they changed their name.
  */
-fun List<WhisperConversation>.conversationWith(login: String, userId: String?): WhisperConversation? =
-    userId?.let { id -> firstOrNull { it.userId == id } }
-        ?: firstOrNull { it.login.equals(login, ignoreCase = true) }
+fun List<WhisperConversation>.conversationWith(login: String, userId: String?): WhisperConversation? {
+    userId?.let { id -> firstOrNull { it.userId == id } }?.let { return it }
+    // Twitch gives a login that became free to someone else: with another id, it is another person.
+    val candidates = if (userId == null) this else filter { it.userId == null }
+    return candidates.firstOrNull { it.login.equals(login, ignoreCase = true) }
         // Under a name they had before: their whispers keep the login they were sent under.
-        ?: firstOrNull { conversation -> conversation.whispers.any { it.login.equals(login, ignoreCase = true) } }
+        ?: candidates.firstOrNull { conversation -> conversation.whispers.any { it.login.equals(login, ignoreCase = true) } }
+}

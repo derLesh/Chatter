@@ -58,6 +58,16 @@ class WhisperConversationsTest {
     }
 
     @Test
+    fun aLoginTakenOverBySomeoneElseDoesNotFindTheirPredecessor() {
+        val conversations = conversationsOf(listOf(received("1", "mila", userId = "7")))
+        assertEquals("1", conversations.conversationWith("mila", userId = null)?.latest?.id)
+        assertEquals("1", conversations.conversationWith("mila_new", userId = "7")?.latest?.id)
+        assertEquals(null, conversations.conversationWith("mila", userId = "8"))
+        val withoutId = conversationsOf(listOf(sent("2", "mila")))
+        assertEquals("2", withoutId.conversationWith("mila", userId = "7")?.latest?.id)
+    }
+
+    @Test
     fun countsOnlyTheirUnreadWhispers() {
         val conversation = conversationsOf(listOf(sent("3", "mila"), received("2", "mila"), received("1", "mila", read = true))).single()
         assertEquals(1, conversation.unread)

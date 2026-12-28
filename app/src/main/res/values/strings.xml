@@ -1347,6 +1347,7 @@
     <string name="action_report">Report</string>
     <string name="report_title">Report %1$s</string>
     <string name="report_body">Twitch handles reports. This opens %1$s\'s channel on Twitch and copies the message. Open the … menu there to find the report form.</string>
+    <string name="report_body_no_message">Twitch handles reports. This opens %1$s\'s channel on Twitch. Open the … menu there to find the report form.</string>
     <string name="report_also_block">Also block on Twitch</string>
     <string name="report_open_twitch">Report on Twitch</string>
     <string name="report_help">How reporting on Twitch works</string>
@@ -1662,7 +1663,7 @@
     <string name="user_avatar">Profile picture of %1$s</string>
     <string name="whisper_error_empty">Nothing to whisper</string>
     <string name="whisper_error_self">You can\'t whisper yourself.</string>
-    <string name="whisper_error_login">Chatter can\'t send whispers with this login. Log out and log in again.</string>
+    <string name="whisper_error_login">Chatter can\'t send whispers with this login. Log in again under Settings → Account.</string>
     <string name="whisper_error_phone">Whispers need a verified phone number on your Twitch account. Add and verify one in Twitch\'s settings under Security and Privacy.</string>
     <string name="whisper_error_restricted">Your Twitch account can\'t send whispers while it is suspended or restricted.</string>
     <string name="whisper_error_not_accepted">%1$s doesn\'t accept whispers from you.</string>

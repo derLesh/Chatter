@@ -72,4 +72,15 @@ class WhisperOutboxTest {
         outbox.delete(refused.id)
         assertEquals(emptyList<OutgoingWhisper>(), outbox.whispers.value)
     }
+
+    @Test
+    fun aRemovedAccountTakesTheWhisperBeingSentAlong() = runTest {
+        val outbox = outbox(backgroundScope)
+        outbox.send("me", "mila", "7", "hi")
+        runCurrent()
+        outbox.forget(listOf("me"))
+        answer(sent = false, message = "refused")
+        runCurrent()
+        assertEquals(emptyList<OutgoingWhisper>(), outbox.whispers.value)
+    }
 }
