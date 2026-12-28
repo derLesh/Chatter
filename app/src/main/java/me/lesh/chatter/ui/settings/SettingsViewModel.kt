@@ -86,7 +86,7 @@ internal fun settingsViewModel(tell: suspend (UiMessage) -> Unit): SettingsViewM
     SettingsViewModel(
         repository = c.settings,
         images = { c.imageLoader },
-        appIcon = c.appIcons.current,
+        appIcon = c.appIcons.chosen,
         changeAppIcon = c.appIcons::pick,
         onDeviceModel = c.onDeviceModel.state,
         prepareModel = c.onDeviceModel::prepare,

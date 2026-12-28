@@ -477,7 +477,13 @@ class AppContainer(
         { auth.account?.userId },
         scope,
     )
-    val appIcons = AppIconSwitcher(LauncherIcon.of(context), settings, scope)
+    val appIcons = AppIconSwitcher(
+        LauncherIcon.of(context),
+        settings,
+        chat.windows.appVisible,
+        hasUnfinished = { withContext(Dispatchers.Main) { chat.windows.hasUnfinished() } },
+        scope,
+    )
     private val shortcuts = ChannelShortcuts(
         context,
         channels.identities,
@@ -685,7 +691,7 @@ class AppContainer(
                         notifier.notifyNotListening(R.string.notif_not_listening_login)
                     }
                     // In the app LoginEndedSheet says it.
-                    !chat.windows.appVisible -> notifier.notifyLoginEnded(ended.name, active.name)
+                    !chat.windows.appVisible.value -> notifier.notifyLoginEnded(ended.name, active.name)
                 }
             }
         }

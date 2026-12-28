@@ -537,6 +537,8 @@ class MainViewModel(
     val unreachable: StateFlow<List<String>> = _unreachable
 
     init {
+        // A bubble stays open when the app is closed.
+        c.chat.windows.watchUnfinished(this) { !inBubble && (composer.hasUnsent || picture.isOpen || !whisperDrafts.isEmpty) }
         // Each new one keeps the pill up a little longer, so an outage of several shows them together.
         viewModelScope.launch {
             c.trouble.unreachable.collectLatest { service ->
@@ -758,6 +760,7 @@ class MainViewModel(
     /** The window is gone; it reads nothing any more. */
     override fun onCleared() {
         c.chat.windows.setVisible(this, visible = false, channels = emptySet())
+        c.chat.windows.forgetUnfinished(this)
         super.onCleared()
     }
 
