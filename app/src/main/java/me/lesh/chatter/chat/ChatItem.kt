@@ -176,6 +176,8 @@ data class ReplyInfo(
     val threadId: String = parentId,
     /** The parent's chat color, if known here when the answer arrived; Twitch's tags carry none. */
     val parentColor: Int? = null,
+    /** Whether the parent was deleted, as far as the chat still held it then. */
+    val parentDeleted: Boolean = false,
 )
 
 /** An immutable, render-ready chat line. */
@@ -280,6 +282,7 @@ data class ChatItem(
             color = it.parentColor,
             body = MessageBody.of(quote),
             text = it.parentBody,
+            deleted = it.parentDeleted,
         )
     }
 

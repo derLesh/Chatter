@@ -398,7 +398,7 @@ class MessageBuilder(
                     badgeChannelId = partner ?: roomId,
                 ),
             ),
-            systemText = msg.tag("system-msg"),
+            systemText = systemText(msg, msg.tag("display-name") ?: login),
             text = body,
             isMention = body.isNotEmpty() && !isOwn && mentions.matches(body),
             isOwn = isOwn,
@@ -411,6 +411,13 @@ class MessageBuilder(
             } else null,
             userId = userId,
         )
+    }
+
+    /** What Twitch says about the notice. Only a mod's anniversary comes without the [name] it is about. */
+    private fun systemText(msg: IrcMessage, name: String?): String? {
+        val text = msg.tag("system-msg")
+        if (text == null || name == null || !msg.tagIs("msg-id", "modiversary")) return text
+        return if (text.startsWith(name, ignoreCase = true)) text else "$name $text"
     }
 
     /**

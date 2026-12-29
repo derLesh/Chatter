@@ -102,6 +102,20 @@ class PictureSenderTest {
         sender.text = TextFieldValue(text)
     }
 
+    private fun messageOf(typed: String): String {
+        openAndType(typed)
+        return sender.messageWith(listOf("https://kappa.lol/a"))
+    }
+
+    @Test
+    fun aTextThatStartsLikeACommandGoesOutAsAMessage() {
+        assertEquals("https://kappa.lol/a /ban troll", messageOf("/ban troll"))
+        assertEquals("https://kappa.lol/a /shrug", messageOf("/shrug"))
+        assertEquals("try /ban https://kappa.lol/a", messageOf("try /ban"))
+        assertEquals("/me waves https://kappa.lol/a", messageOf("/me waves"))
+        assertEquals("/me https://kappa.lol/a", messageOf("/me"))
+    }
+
     @Test
     fun sendUploadsThenSendsTheTextWithTheLinkAndCloses() {
         openAndType()

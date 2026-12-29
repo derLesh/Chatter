@@ -259,7 +259,7 @@ fun ChatSheets(
             emotes = tap.seg.all,
             channel = tap.channel,
             imageLoader = loader,
-            onInsert = { vm.autocomplete.insertEmote(it) },
+            onInsert = if (guest || settings.readOnly) null else vm.autocomplete::insertEmote,
             onHide = vm::hideEmote,
             onDismiss = { sheets.emoteCard = null },
             editing = vm.sevenTv.editing,
