@@ -373,7 +373,18 @@ private fun EmoteHeader(emote: Emote, imageLoader: ImageLoader) {
     }
 }
 
-/** The provider's logo and name, and whether the emote is the channel's or global. */
+/**
+ * Whether the emote is a channel's or global; null where that is not known. A message names only the
+ * id of a Twitch emote, so a subscriber's looks the same as a global one.
+ */
+internal val Emote.origin: Int?
+    get() = when {
+        isChannel -> R.string.emote_channel
+        provider == EmoteProvider.Twitch -> null
+        else -> R.string.emote_global
+    }
+
+/** The provider's logo and name, and the emote's [origin]. */
 @Composable
 private fun ProviderLine(emote: Emote) {
     val provider = Provider.entries.firstOrNull { it.emotes == emote.provider }
@@ -386,9 +397,8 @@ private fun ProviderLine(emote: Emote) {
                 modifier = Modifier.size(16.dp),
             )
         }
-        val scope = stringResource(if (emote.isChannel) R.string.emote_channel else R.string.emote_global)
         Text(
-            "${emote.provider.label} · $scope",
+            listOfNotNull(emote.provider.label, emote.origin?.let { stringResource(it) }).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
