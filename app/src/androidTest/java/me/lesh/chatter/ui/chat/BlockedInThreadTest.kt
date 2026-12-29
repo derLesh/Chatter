@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.R
+import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBody
 import me.lesh.chatter.chat.MessageKind
@@ -56,8 +57,9 @@ class BlockedInThreadTest {
     }
 
     private fun assertUncovered() {
+        val said = screenReaderStops().map { it.said }
         // As the first message, and above the reply to it.
-        assertEquals(2, screenReaderStops().count { NAME in it.said && WORDS in it.said })
+        assertEquals("Read out: $said", 2, said.count { NAME in it && WORDS in it })
         assertEquals("Answered instead of only showing it", 0, answered)
     }
 
@@ -88,7 +90,11 @@ class BlockedInThreadTest {
         login = "chatter",
         displayName = "Chatter",
         text = "the answer",
-        body = MessageBody.of(listOf(Segment.Text("the answer")), emptyList()),
+        body = MessageBody.from(object : MessageBody.Source {
+            override fun segments() = listOf(Segment.Text("the answer"))
+            override fun badges() = emptyList<Badge>()
+            override fun quote() = listOf(Segment.Text(WORDS))
+        }),
         reply = ReplyInfo(ROOT, NAME.lowercase(), NAME, WORDS, threadId = ROOT),
     )
 
