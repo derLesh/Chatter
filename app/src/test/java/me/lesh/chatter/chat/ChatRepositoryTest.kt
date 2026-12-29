@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -30,9 +29,13 @@ import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
+import me.lesh.chatter.eventsub.EventSubClient
+import me.lesh.chatter.eventsub.EventSubDelivery
+import me.lesh.chatter.eventsub.EventSubSubscription
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
+import me.lesh.chatter.net.EventSubApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
@@ -262,12 +265,13 @@ class ChatRepositoryTest {
         scope,
     )
     private val settings = MutableStateFlow(Settings())
+    private val events = MutableSharedFlow<EventSubDelivery>(extraBufferCapacity = 64)
     private val chat = ChatRepository(
         context, connection, MessageBuilder(emotes, badges, cheers = cheermotes), emotes, badges, cheermotes,
         channels,
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
         { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
-        MutableStateFlow(emptyList()), settings, emptyFlow(), scope, onWrote = { _, _ -> },
+        MutableStateFlow(emptyList()), settings, events, scope, onWrote = { _, _ -> },
         worker = dispatcher, io = dispatcher,
     )
 
@@ -905,6 +909,79 @@ class ChatRepositoryTest {
         settle(20_000)
         connect { settle(120_000) }
         assertEquals(listOf("r1", "r2"), chat.unbanRequests.pending.value["forsen"]?.map { it.id })
+    }
+
+    /** Twitch's side of a real [EventSubClient], subscribed to the unban requests of forsen. */
+    private inner class EventSubServer {
+        private val sockets = FakeWebSockets()
+        private val api = object : EventSubApi {
+            override suspend fun subscribe(type: String, version: String, condition: Map<String, String>, sessionId: String) = "$type@$sessionId"
+            override suspend fun unsubscribe(subscriptionId: String) = Unit
+            override suspend fun findSubscription(type: String, condition: Map<String, String>, sessionId: String): String? = null
+        }
+
+        init {
+            // As after a phone's start, not at the time of day.
+            val client = EventSubClient(sockets, { api }, scope, clock = { scope.currentTime + 1_000 })
+            scope.launch { client.events.collect(events::emit) }
+            client.update("9", listOf(EventSubSubscription("channel.unban_request.create", "1", mapOf("broadcaster_user_id" to FORSEN_ID, "moderator_user_id" to "9"))))
+            welcome()
+        }
+
+        private fun welcome() {
+            val session = "s${sockets.opened.size}"
+            sockets.opened.last().receive(
+                """{"metadata":{"message_id":"w-$session","message_type":"session_welcome"},
+                   "payload":{"session":{"id":"$session","keepalive_timeout_seconds":600}}}""",
+            )
+            settle()
+        }
+
+        fun lose() = sockets.opened.last().fail()
+
+        fun comeBack() {
+            settle(5_000)
+            assertEquals(2, sockets.opened.size)
+            welcome()
+        }
+    }
+
+    private fun waitingInForsen() = chat.unbanRequests.pending.value["forsen"]?.map { it.id }
+
+    /** Twitch drops EventSub's connection alone too, and what happens until it is back is not told later. */
+    @Test
+    fun unbanRequestsThatCameInOrWereAnsweredWithoutEventSubAreRightOnceItIsBack() {
+        openUnbanRequests = listOf("r1", "r2")
+        logInAsMod(UNBAN_TOKEN) { settle(5_000) }
+        joined("forsen", FORSEN_ID, "moderator/1")
+        val eventSub = EventSubServer()
+        unbanRequestsAsked.clear()
+        settle(180_000)
+        assertEquals("the first session has missed nothing", emptyList<Pair<Long, String?>>(), unbanRequestsAsked)
+        assertEquals(listOf("r1", "r2"), waitingInForsen())
+
+        eventSub.lose()
+        openUnbanRequests = listOf("r2", "r3")
+        eventSub.comeBack()
+        settle(120_000)
+        assertEquals(listOf("r2", "r3"), waitingInForsen())
+        assertEquals(1, unbanRequestsAsked.size)
+    }
+
+    @Test
+    fun whereBothConnectionsComeBackTheUnbanRequestsAreAskedForOnce() {
+        logInAsMod(UNBAN_TOKEN) { settle(5_000) }
+        joined("forsen", FORSEN_ID, "moderator/1")
+        joined("xqc", XQC_ID, "moderator/1")
+        val eventSub = EventSubServer()
+        unbanRequestsAsked.clear()
+
+        eventSub.lose()
+        connection.state.value = ConnectionState.WaitingForNetwork
+        connect { settle(5_000) }
+        eventSub.comeBack()
+        settle(600_000)
+        assertEquals(listOf(FORSEN_ID, XQC_ID).sorted(), unbanRequestsAsked.map { it.second.orEmpty() }.sorted())
     }
 
     @Test

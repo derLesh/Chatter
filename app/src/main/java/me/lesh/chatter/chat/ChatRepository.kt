@@ -1088,8 +1088,9 @@ class ChatRepository(
     }
 
     /**
-     * EventSub doesn't tell of the unban requests that came in while the connection was down. A
-     * connection that keeps dropping asks for none until it holds, and by then EventSub is back too.
+     * EventSub doesn't tell of the unban requests that came in or were answered while it was gone,
+     * alone or with the chat connection. One that keeps dropping asks for none until it holds, and
+     * where both are back within that time, each channel is asked for once.
      */
     private fun reloadUnbanRequests() {
         unbanReload?.cancel()
@@ -1320,6 +1321,8 @@ class ChatRepository(
         // Delivered just before an account switch.
         if (delivery.owner != auth.account?.userId) return
         when (event) {
+            // Without the chat connection its own return asks for them.
+            EventSubEvent.GapEnded -> if (irc.state.value == ConnectionState.Connected) reloadUnbanRequests()
             is EventSubEvent.AutoModHeld -> {
                 autoMod.onHeld(event, delivery.owner)
                 scope.launch(worker) {

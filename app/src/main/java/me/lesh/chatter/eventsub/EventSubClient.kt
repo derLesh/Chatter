@@ -68,6 +68,8 @@ class EventSubClient(
     /** Twitch said no, e.g. the user is no longer a mod there; not asked again while wanted. */
     private val refused = HashSet<EventSubSubscription>()
     private val seenMessages = LinkedHashSet<String>()
+    /** Subscriptions that ended with a lost session and are not back yet. */
+    private val interrupted = HashSet<EventSubSubscription>()
     private var networkUp = true
     /** Android's handle of the default network, null while there is none or it is not known. */
     private var network: Long? = null
@@ -107,6 +109,7 @@ class EventSubClient(
             wanted = next
             idle = false
             refused.retainAll(next.toHashSet())
+            interrupted.retainAll(next.toHashSet())
         }
         when {
             owner == null || wanted.isEmpty() -> closeSockets()
@@ -129,6 +132,7 @@ class EventSubClient(
             return@synchronized
         }
         closeSockets()
+        interrupted.clear()
         refused.clear()
         idle = false
         wanted = emptyList()
@@ -188,7 +192,12 @@ class EventSubClient(
         movingTo?.close(NORMAL_CLOSE, null)
         socket = null
         movingTo = null
+        forgetSession()
+    }
+
+    private fun forgetSession() {
         sessionId = null
+        interrupted += active.keys
         active.clear()
     }
 
@@ -228,8 +237,7 @@ class EventSubClient(
         movingTo?.cancel()
         socket = null
         movingTo = null
-        sessionId = null
-        active.clear()
+        forgetSession()
         watchdogJob?.cancel()
         stopSyncLoop()
         if (owner == null || wanted.isEmpty() || !networkUp || idle || reconnectJob?.isActive == true) return
@@ -283,6 +291,7 @@ class EventSubClient(
         var added = 0
         var refusedNow = 0
         var failed = 0
+        var gapEnded = false
         coroutineScope {
             toDrop.forEach { (subscription, id) ->
                 // Without its id it cannot be ended early; it ends with the socket.
@@ -310,6 +319,7 @@ class EventSubClient(
                                 sessionId != session -> Unit
                                 outcome is Subscribed -> {
                                     active[subscription] = outcome.id
+                                    if (interrupted.remove(subscription)) gapEnded = true
                                     added++
                                     // The session works, so the next lost one starts over with short waits.
                                     attempt = 0
@@ -324,6 +334,7 @@ class EventSubClient(
                 }
             }
         }
+        if (gapEnded) synchronized(lock) { owner?.let { _events.tryEmit(EventSubDelivery(it, EventSubEvent.GapEnded)) } }
         AppLog.d(TAG, "Subscribed to $added, refused $refusedNow, failed $failed, dropped ${toDrop.size}")
         if (failed == 0) {
             synchronized(lock) { retryMs = FIRST_RETRY_MS }
