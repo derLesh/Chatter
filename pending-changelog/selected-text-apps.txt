@@ -1,0 +1,1 @@
+patch: Find translators and other apps in the menu when you select text

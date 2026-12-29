@@ -27,6 +27,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.ui.rememberSaveableFor
 
 /**
  * The user card of someone the user whispers with: who they are, without what belongs to a
@@ -59,7 +60,7 @@ fun PersonCardSheet(
     var user by remember(login) { mutableStateOf<HelixUser?>(null) }
     var profileWaited by remember(login) { mutableStateOf(false) }
     var avatarOpen by remember(login) { mutableStateOf(false) }
-    var reporting by remember(login) { mutableStateOf(false) }
+    var reporting by rememberSaveableFor(login) { mutableStateOf(false) }
     LaunchedEffect(login) {
         // As on the user card: waits a moment, so the header does not jump once the bio arrives.
         val loading = async { profile() }

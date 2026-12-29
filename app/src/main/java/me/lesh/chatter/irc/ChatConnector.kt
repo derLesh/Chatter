@@ -17,6 +17,9 @@ class ChatConnector(
     private val lock = Any()
     private var closedByUser = false
 
+    /** Whose login was followed last; null for a guest or nobody. */
+    private var following: String? = null
+
     /** Opens the connection for the account or guest, also after the user closed it. Safe to call repeatedly. */
     fun connect(): Unit = synchronized(lock) {
         closedByUser = false
@@ -30,11 +33,15 @@ class ChatConnector(
 
     /**
      * Follows the login, called with every state in order: a renewed token is only used on the next
-     * reconnect, another account replaces the socket, and logging out closes it.
+     * reconnect and opens nothing that was closed, another account replaces the socket, and logging
+     * out closes it.
      */
     fun follow(state: AuthState): Unit = synchronized(lock) {
+        val before = following
+        following = (state as? AuthState.LoggedIn)?.account?.userId
+        val closedMeanwhile = following != null && following == before && irc.state.value == ConnectionState.Disconnected
         when (state) {
-            is AuthState.LoggedIn, AuthState.Guest -> if (!closedByUser) open(state)
+            is AuthState.LoggedIn, AuthState.Guest -> if (!closedByUser && !closedMeanwhile) open(state)
             AuthState.LoggedOut -> irc.disconnect()
             AuthState.Loading -> Unit
         }

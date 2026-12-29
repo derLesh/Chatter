@@ -1,0 +1,1 @@
+patch: Read in words how severe AutoMod finds a held message; the level shown before read backwards

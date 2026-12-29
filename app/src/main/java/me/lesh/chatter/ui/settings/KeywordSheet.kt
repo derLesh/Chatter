@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -23,6 +22,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.rememberSaveableFor
 
 /**
  * Asks for one list entry; [title] and [hint] name the list (highlight words, muted words, image
@@ -39,7 +39,7 @@ fun KeywordSheet(
     confirmLabel: Int = R.string.add,
 ) {
     // Cursor at the end, to continue typing.
-    var word by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+    var word by rememberSaveableFor(initial, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
     }
     val focus = remember { FocusRequester() }

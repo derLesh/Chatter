@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -55,6 +58,7 @@ import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.ui.chat.ReadMark
 import me.lesh.chatter.ui.chat.ReadingPlaces
 import me.lesh.chatter.ui.chat.canAnswer
+import me.lesh.chatter.ui.chat.leftBehind
 import me.lesh.chatter.ui.inbox.InboxNavigation
 import me.lesh.chatter.ui.inbox.WhisperDrafts
 import me.lesh.chatter.ui.picture.PictureEditing
@@ -115,6 +119,9 @@ class MainViewModel(
 
     /** Accounts whose login ended on its own; they can be logged in again or removed. */
     val endedLogins = c.auth.ended
+
+    /** Accounts whose login ends within a week; see [me.lesh.chatter.auth.LoginTimes.endsSoon]. */
+    val endingLogins = c.endingLogins
     val channels = c.channels.channels
     /** Channels and combined chats in the user's own order. */
     val pages = c.channels.pages
@@ -165,9 +172,8 @@ class MainViewModel(
     /** What the user does as a mod from a user card or a pin. */
     internal val moderation = ChatModeration(
         scope = viewModelScope,
-        account = { c.auth.account },
         run = c.chat::runCommand,
-        setStatus = { channel, login, status -> c.chat.setLowTrust(channel, login, status) },
+        setStatus = { channel, login, status, account -> c.chat.setLowTrust(channel, login, status, account) },
         offerUndo = { offerUndo(ModerationOffer(it)) },
         tell = ::tell,
     )
@@ -559,6 +565,7 @@ class MainViewModel(
             c.chat.historyLoading.collect { loading -> historyFailed.update { it - loading } }
         }
         viewModelScope.launch { c.chat.refused.collect(composer::onRefused) }
+        viewModelScope.launch { dropUnopenable(requestedChannel, requestedMessage, c.channels, ::tell) }
         viewModelScope.launch {
             c.scheduledFailures.collect {
                 // Not on screen, a bubble would only say it when opened again; another window or a notification already did.
@@ -578,14 +585,20 @@ class MainViewModel(
                 if (state != AuthState.Loading) whisperDrafts.keepAccounts(known)
             }
         }
+        viewModelScope.launch {
+            c.auth.state.filter { it != AuthState.Loading }.map { (it as? AuthState.LoggedIn)?.account?.userId }.distinctUntilChanged().drop(1).collect {
+                // An answer given there was meant to come from the account before.
+                openUnbanRequests.value = null
+            }
+        }
         viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }
         viewModelScope.launch {
             composer.dropDelivered(c.deliveredSends::all)
-            combine(c.auth.state, c.auth.accounts, ::Pair).collect { (state, accounts) ->
+            combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
                 if (state == AuthState.Loading) return@collect
                 val active = (state as? AuthState.LoggedIn)?.account?.userId
                 val shownBefore = composer.draftShown
-                composer.useAccount(active, accounts.mapTo(HashSet()) { it.userId })
+                composer.useAccount(active, known.toSet())
                 inbox.useAccount(active)
                 // As on a page change: what was suggested belongs to the other account's draft.
                 autocomplete.refresh(reset = composer.draftShown != shownBefore)
@@ -909,6 +922,11 @@ class MainViewModel(
         all.filter { it.account == account }.sortedBy { it.sendAt }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Those of [scheduled] that failed in a channel removed since. */
+    val scheduledLeftBehind: StateFlow<List<ScheduledMessage>> = combine(scheduled, c.channels.savedChannels) { messages, channels ->
+        messages.leftBehind(channels)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val plannedTime: PlannedTime? get() = composer.plannedTime
 
     /** Writes the input for later, at [time]; null sends it right away again. */
@@ -993,13 +1011,17 @@ class MainViewModel(
         }
     }
 
-    /** Opens the login for an account whose login ended. */
-    fun logInAgain() {
-        requestedLogin.value = true
+    /** Opens the login for an account whose login ended, or for [userId], whose login is about to. */
+    fun logInAgain(userId: String? = null) {
+        requestedLogin.value = RequestedLogin(userId)
     }
 
     fun markEndedSeen(userId: String) {
         viewModelScope.launch { c.auth.markEndedSeen(userId) }
+    }
+
+    fun markEndingSeen(userId: String) {
+        viewModelScope.launch { c.auth.markEndingSeen(userId) }
     }
 
     // ---- The rest ------------------------------------------------------------------------------
@@ -1027,8 +1049,11 @@ class MainViewModel(
     /** A settings page to open over the current screen, cleared by the settings once open. */
     internal val requestedSettingsPage = MutableStateFlow<SettingsSubPage?>(null)
 
-    /** True while Twitch's login page is to open over the settings, which clear it. */
-    internal val requestedLogin = MutableStateFlow(false)
+    /** The login to open over the settings, which clear it. */
+    internal val requestedLogin = MutableStateFlow<RequestedLogin?>(null)
+
+    /** Twitch's login page or the token login covers the settings; a sheet over it would get in the way of logging in. */
+    internal val loginPageOpen = MutableStateFlow(false)
 
     /** The screen a debug link asked for; AppRoot clears it, or the settings for one of theirs. */
     internal val requestedDevLink = MutableStateFlow<DevLink?>(null)
@@ -1081,3 +1106,6 @@ private fun SavedStateHandle.keep(key: String, save: () -> String?, restore: (St
     get<Bundle>(key)?.getString(key)?.let(restore)
     setSavedStateProvider(key) { Bundle().apply { putString(key, save()) } }
 }
+
+/** Twitch's login page, to log the account with the user id [again] in once more, or for anyone when null. */
+internal data class RequestedLogin(val again: String?)

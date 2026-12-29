@@ -27,7 +27,6 @@ class ChatModerationTest {
 
     private val mod = Account(login = "mod", userId = "1", token = "token-1", refreshToken = null, expiresAt = 0)
     private val other = Account(login = "other", userId = "2", token = "token-2", refreshToken = null, expiresAt = 0)
-    private var active = mod
     private val runs = mutableListOf<Run>()
     private val offers = mutableListOf<ModerationUndo>()
     private val told = mutableListOf<UiMessage>()
@@ -38,12 +37,11 @@ class ChatModerationTest {
 
     private fun TestScope.moderation() = ChatModeration(
         scope = backgroundScope,
-        account = { active },
         run = { channel, command, account -> Run(channel, command, account).also { runs += it }.outcome },
-        setStatus = { channel, login, status -> statuses += "$channel $login $status" },
+        setStatus = { channel, login, status, account -> statuses += "$channel $login $status as ${account?.login}" },
         offerUndo = { offers += it },
         tell = { told += it },
-    )
+    ).apply { account = mod }
 
     @Test
     fun offersToTakeATimeoutBackOnceTwitchTookIt() = runTest {
@@ -72,7 +70,7 @@ class ChatModerationTest {
         val moderation = moderation()
         moderation.ban(message, reason = null)
         runCurrent()
-        active = other
+        moderation.account = other
         runs.single().outcome.complete(worked)
         runCurrent()
 
@@ -102,7 +100,8 @@ class ChatModerationTest {
             runs.map { it.command },
         )
         assertEquals(listOf("forsen"), runs.map { it.channel }.distinct())
-        assertEquals(listOf("forsen viewer Monitored"), statuses)
+        assertEquals(listOf(mod), runs.map { it.account }.distinct())
+        assertEquals(listOf("forsen viewer Monitored as mod"), statuses)
         assertEquals(0, offers.size)
     }
 

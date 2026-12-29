@@ -12,6 +12,7 @@ import me.lesh.chatter.net.FfzRoom
 import me.lesh.chatter.net.FfzSet
 import me.lesh.chatter.net.HelixEmote
 import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvActiveEmote
 import me.lesh.chatter.net.SevenTvEmoteData
@@ -164,20 +165,24 @@ class EmoteRepositoryTest {
         }
 
         var followerAsked = 0
+        var followerFails: IOException? = null
 
         /** While set, a channel's emotes wait for it. */
         var channelEmotesGate: CompletableDeferred<Unit>? = null
 
         override suspend fun channelEmotes(channelId: String): List<HelixEmote> {
             followerAsked++
+            followerFails?.let { throw it }
             channelEmotesGate?.await()
             return follower.map { HelixEmote(id = "follower-$it", name = it, emoteType = "follower") }
         }
 
-        var followsFails = false
+        var followsFails: IOException? = null
 
-        override suspend fun isFollowing(userId: String, channelId: String) =
-            if (followsFails) throw IOException("Twitch is down") else follows
+        override suspend fun isFollowing(userId: String, channelId: String): Boolean {
+            followsFails?.let { throw it }
+            return follows
+        }
     }
 
     // ---- what a name means ------------------------------------------------------------------
@@ -889,6 +894,53 @@ class EmoteRepositoryTest {
         emotes.retryMissing()
         assertEquals(asked, twitch.followerAsked)
         assertEquals("what the first load brought stays", EmoteProvider.Twitch, emotes.lookupOwnTwitch(channel, "channelSmile")?.provider)
+    }
+
+    @Test
+    fun followerEmotesTwitchDidNotAnswerForAreAskedForAgain() = runTest {
+        twitch.follower = listOf("channelSmile")
+        twitch.followerFails = IOException("Unable to resolve host")
+        emotes.loadChannel(channel, userId = "me")
+        val askedAgainWhileOnScreen = emotes.waitingForProvider.value
+
+        twitch.followerFails = null
+        val providerCalls = providers.calls
+        emotes.retryMissing()
+        assertEquals(EmoteProvider.Twitch, emotes.lookupOwnTwitch(channel, "channelSmile")?.provider)
+        assertTrue(askedAgainWhileOnScreen)
+        assertEquals("the others answered and are left alone", providerCalls, providers.calls)
+        assertFalse(emotes.waitingForProvider.value)
+
+        val asked = twitch.followerAsked
+        emotes.retryMissing()
+        assertEquals(asked, twitch.followerAsked)
+    }
+
+    /** An older login lacks the permission to tell whom the user follows. */
+    @Test
+    fun followerEmotesTwitchRefusesAreNotAskedForAgain() = runTest {
+        twitch.follower = listOf("channelSmile")
+        twitch.followsFails = HttpException(401, """{"message":"Missing scope: user:read:follows"}""")
+        emotes.loadChannel(channel, userId = "me")
+
+        val asked = twitch.followerAsked
+        emotes.retryMissing()
+        assertEquals(asked, twitch.followerAsked)
+        assertFalse(emotes.waitingForProvider.value)
+    }
+
+    @Test
+    fun missingFollowerEmotesAreNotAskedForOnceTheAccountOrTheChannelIsGone() = runTest {
+        twitch.followerFails = IOException("Unable to resolve host")
+        emotes.loadChannel(channel, userId = "me")
+        emotes.clearAccountEmotes()
+        emotes.loadChannel("2", userId = "other")
+        emotes.removeChannel("2")
+
+        val asked = twitch.followerAsked
+        emotes.retryMissing()
+        assertEquals(asked, twitch.followerAsked)
+        assertFalse(emotes.waitingForProvider.value)
     }
 
     @Test
@@ -1782,7 +1834,7 @@ class EmoteRepositoryTest {
     fun followerEmotesStayWhenTwitchDoesNotAnswer() = runTest {
         twitch.follower = listOf("channelSmile")
         emotes.loadChannel(channel, userId = "1001")
-        twitch.followsFails = true
+        twitch.followsFails = IOException("Twitch is down")
         emotes.loadFollowerEmotes(channel, userId = "1001", emotes.accountChanges)
         assertTrue(emotes.lookupOwnTwitch(channel, "channelSmile") != null)
     }

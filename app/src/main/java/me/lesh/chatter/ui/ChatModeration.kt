@@ -19,29 +19,35 @@ import me.lesh.chatter.chat.PinnedMessage
  */
 internal class ChatModeration(
     private val scope: CoroutineScope,
-    private val account: () -> Account?,
     private val run: (channel: String, command: ChatCommand, account: Account?) -> Deferred<CommandOutcome>,
-    private val setStatus: (channel: String, login: String, status: LowTrust) -> Unit,
+    private val setStatus: (channel: String, login: String, status: LowTrust, account: Account?) -> Unit,
     private val offerUndo: suspend (ModerationUndo) -> Unit,
     private val tell: suspend (UiMessage) -> Unit,
 ) {
+    /**
+     * The account the open card was opened as, which changes only together with closing it; see
+     * [ChatSheetState.useAccount]. Once another account is active, Chatter refuses what is still
+     * tapped as this one.
+     */
+    var account: Account? = null
+
     fun delete(item: ChatItem) {
-        run(item.channel, ChatCommand.Delete(item.id), account())
+        run(item.channel, ChatCommand.Delete(item.id), account)
     }
 
     /** [seconds] null pins until the stream ends. */
     fun pin(item: ChatItem, seconds: Int?) {
-        run(item.channel, ChatCommand.Pin(item.id, seconds), account())
+        run(item.channel, ChatCommand.Pin(item.id, seconds), account)
     }
 
     fun unpin(pin: PinnedMessage) {
-        run(pin.item.channel, ChatCommand.Unpin(pin.item.id), account())
+        run(pin.item.channel, ChatCommand.Unpin(pin.item.id), account)
     }
 
     /** Sets the author of [item] to monitored or restricted, or back. */
     fun setLowTrust(item: ChatItem, status: LowTrust) {
         val login = item.login ?: return
-        setStatus(item.channel, login, status)
+        setStatus(item.channel, login, status, account)
     }
 
     /** [reason] is shown to the chatter; null gives none. */
@@ -59,12 +65,12 @@ internal class ChatModeration(
     /** Ends the timeout or ban of [item]'s author. */
     fun liftPenalty(item: ChatItem) {
         val login = item.login ?: return
-        run(item.channel, ChatCommand.Unban(login, item.userId), account())
+        run(item.channel, ChatCommand.Unban(login, item.userId), account)
     }
 
     /** Runs [command] on the author of [item] and, once Twitch took it, offers to take it back. */
     private fun runWithUndo(item: ChatItem, command: ChatCommand) {
-        val account = account()
+        val account = account
         val name = item.displayName ?: item.login ?: return
         scope.launch {
             val outcome = run(item.channel, command, account).await()
