@@ -62,6 +62,7 @@ class ChannelCacheTest {
     fun aStreamsStartIsKeptWhileItRunsAndNeverStored() {
         val started = "2026-12-29T18:00:00Z"
         channels.applyLive(listOf("forsen", "xqc"), listOf(HelixStream(userLogin = "xqc", startedAt = started)))
+        scope.advanceUntilIdle()
         assertEquals(1_798_567_200_000, channels.info.value.getValue("xqc").liveSince)
         assertNull(channels.info.value.getValue("forsen").liveSince)
 
@@ -70,12 +71,14 @@ class ChannelCacheTest {
         assertTrue(AppJson.decodeFromString<List<ChannelInfo>>(stored).none { it.liveSince != null })
 
         channels.applyLive(listOf("xqc"), emptyList())
+        scope.advanceUntilIdle()
         assertNull(channels.info.value.getValue("xqc").liveSince)
     }
 
     @Test
     fun aStreamWithoutAStartIsLiveAllTheSame() {
         channels.applyLive(listOf("xqc"), listOf(HelixStream(userLogin = "xqc", viewerCount = 5)))
+        scope.advanceUntilIdle()
         val xqc = channels.info.value.getValue("xqc")
         assertTrue(xqc.isLive)
         assertNull(xqc.liveSince)
