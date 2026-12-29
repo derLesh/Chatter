@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -84,12 +85,12 @@ import me.lesh.chatter.stats.PersonCount
 import me.lesh.chatter.stats.Streak
 import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.channels.ChannelAvatar
+import me.lesh.chatter.ui.chat.clockFormat
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.Month
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -357,7 +358,7 @@ private fun ColumnScope.RhythmPage(stats: YearStats, colors: RecapColors) {
     Rise(0) { Kicker(stringResource(R.string.recap_rhythm_kicker), colors.content) }
     Spacer(Modifier.height(20.dp))
     if (peak != null) {
-        Rise(1) { Headline(stringResource(R.string.recap_rhythm_peak, formatHour(peak, locale)), colors.accent, maxSize = 52.sp, minSize = 24.sp) }
+        Rise(1) { Headline(stringResource(R.string.recap_rhythm_peak, formatHour(peak)), colors.accent, maxSize = 52.sp, minSize = 24.sp) }
         Spacer(Modifier.height(12.dp))
         Rise(2) {
             Column {
@@ -366,7 +367,7 @@ private fun ColumnScope.RhythmPage(stats: YearStats, colors: RecapColors) {
                 Bars(stats.sentPerHour, highlight = peak, colors = colors, height = 96.dp)
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     listOf(0, 6, 12, 18).forEach { h ->
-                        Text(formatHour(h, locale), color = colors.content.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text(formatHour(h), color = colors.content.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -858,8 +859,8 @@ private fun formatCompact(n: Long): String =
     if (n < 1_000_000) formatCount(n)
     else CompactDecimalFormat.getInstance(Locale.getDefault(), CompactDecimalFormat.CompactStyle.LONG).format(n)
 
-private fun formatHour(hour: Int, locale: Locale): String =
-    LocalTime.of(hour, 0).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+@Composable
+private fun formatHour(hour: Int): String = LocalTime.of(hour, 0).format(clockFormat(LocalContext.current, "hm"))
 
 /** [skeleton] as Android's best pattern for the locale, e.g. "dMMMM" gives "14 March" or "March 14". */
 private fun formatDay(day: LocalDate, locale: Locale, skeleton: String): String =

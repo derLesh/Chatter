@@ -46,6 +46,7 @@ class IncomingMessagesTest {
         override fun notConfirmed() = "Not confirmed."
         override fun messagesMissing() = "Missing."
         override fun messagesMaybeMissing() = "Maybe missing."
+        override fun chatNotOpened(channel: String) = ""
     }
 
     private class CountedStats : ChatStats {

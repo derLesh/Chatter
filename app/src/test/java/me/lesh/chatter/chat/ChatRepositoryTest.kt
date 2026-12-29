@@ -31,7 +31,9 @@ import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
 import me.lesh.chatter.eventsub.EventSubClient
 import me.lesh.chatter.eventsub.EventSubDelivery
+import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.eventsub.EventSubSubscription
+import me.lesh.chatter.eventsub.HoldReason
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
@@ -63,6 +65,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.time.Instant
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
 
@@ -115,6 +118,11 @@ class ChatRepositoryTest {
     /** Whether forsen's history holds a message with a cheer. */
     private var cheerInHistory = false
 
+    /** What Twitch answers about the pin of a channel; empty for a 404. */
+    private var pinAnswer = ""
+
+    private val events = MutableSharedFlow<EventSubDelivery>(extraBufferCapacity = 1)
+
     private val requests = RightHere()
 
     private val forsenEmotes: (Request) -> Boolean =
@@ -166,7 +174,8 @@ class ChatRepositoryTest {
                 url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(OTHER_TOKEN) ->
                     """{"login":"other","user_id":"10","scopes":["moderator:read:chatters"]}"""
                 url.encodedPath == "/oauth2/validate" ->
-                    """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters"]}"""
+                    """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters","moderator:manage:chat_messages"]}"""
+                url.encodedPath == "/helix/chat/pins" -> pinAnswer
                 url.encodedPath == "/helix/users/blocks" -> """{"data":[{"user_id":"6","user_login":"b","display_name":"B"}]}"""
                 url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
                 url.encodedPath == "/helix/chat/chatters" -> "listed-for-${url.queryParameter("moderator_id")}".let { name ->
@@ -212,7 +221,7 @@ class ChatRepositoryTest {
         override val state = MutableStateFlow(ConnectionState.Disconnected)
         override val confirmedJoins = MutableStateFlow(emptySet<String>())
         override fun join(channel: String) {
-            if (state.value == ConnectionState.Connected) confirmedJoins.value += channel
+            if (state.value == ConnectionState.Connected && channel != MISTYPED) confirmedJoins.value += channel
         }
         override fun part(channel: String) {
             confirmedJoins.value -= channel
@@ -229,6 +238,7 @@ class ChatRepositoryTest {
         override fun notConfirmed() = ""
         override fun messagesMissing() = ""
         override fun messagesMaybeMissing() = ""
+        override fun chatNotOpened(channel: String) = "Not opened."
     }
 
     private val stats = object : ChatStats {
@@ -265,7 +275,6 @@ class ChatRepositoryTest {
         scope,
     )
     private val settings = MutableStateFlow(Settings())
-    private val events = MutableSharedFlow<EventSubDelivery>(extraBufferCapacity = 64)
     private val chat = ChatRepository(
         context, connection, MessageBuilder(emotes, badges, cheers = cheermotes), emotes, badges, cheermotes,
         channels,
@@ -411,6 +420,49 @@ class ChatRepositoryTest {
         settle(1_000)
         assertEquals(SendResult.NotConnected, result())
         assertEquals(emptyList<String>(), connection.sent)
+    }
+
+    /** Answers a notification; null while nothing is known about it yet. */
+    private fun answerNotification(maxWaitMs: Long = 15_000): () -> TwitchAnswer? {
+        logInAsMod()
+        confirmForsen()
+        var answer: TwitchAnswer? = null
+        scope.launch { answer = chat.sendAndHearBack("forsen", "hi", account = "9", maxWaitMs = maxWaitMs) }
+        settle()
+        assertEquals(listOf("hi"), connection.sent)
+        return { answer }
+    }
+
+    @Test
+    fun aNotificationsReplyCountsAsSentOnceTwitchTookIt() {
+        val answer = answerNotification()
+        settle(5_000)
+        assertEquals("a slow answer is neither sent nor failed yet", null, answer())
+        receive("@id=real :tmi.twitch.tv USERSTATE #forsen")
+        assertEquals(TwitchAnswer.Taken, answer())
+    }
+
+    @Test
+    fun aNotificationsReplyTwitchRefusesDoesNotCountAsSent() {
+        val answer = answerNotification()
+        receive("@msg-id=msg_followersonly :tmi.twitch.tv NOTICE #forsen :This room is in followers-only mode")
+        assertEquals(TwitchAnswer.Refused, answer())
+    }
+
+    /** As in a lift: the message went out into a connection that was already dead. */
+    @Test
+    fun aNotificationsReplyLostWithTheConnectionIsUnconfirmed() {
+        val answer = answerNotification()
+        connection.state.value = ConnectionState.Connecting
+        settle(9_000)
+        assertEquals(TwitchAnswer.None, answer())
+    }
+
+    @Test
+    fun aNotificationsReplyIsUnconfirmedWhenItsTimeIsUp() {
+        val answer = answerNotification(maxWaitMs = 2_000)
+        settle(2_000)
+        assertEquals(TwitchAnswer.None, answer())
     }
 
     /** The last of several planned messages may find the time to wait used up by those before it. */
@@ -1126,12 +1178,102 @@ class ChatRepositoryTest {
         assertEquals(listOf("fine"), shownInForsen())
     }
 
+    /** Adds [channel] while connected, where the history has nothing, and returns the texts in its chat. */
+    private fun textsIn(channel: String): () -> List<String?> {
+        settings.value = Settings(loadHistory = false)
+        logIn()
+        scope.launch { chat.messages(channel).collect {} }
+        scope.launch { channels.add(channel) }
+        settle(10_000)
+        return { chat.messages(channel).value.map { it.text } }
+    }
+
+    @Test
+    fun aChannelTwitchNeverAnswersForSaysSoOnce() {
+        val shown = textsIn(MISTYPED)
+        assertEquals("a slow answer is waited for", emptyList<String>(), shown())
+        settle(20_000)
+        assertEquals(listOf("Not opened."), shown())
+        connect()
+        settle(60_000)
+        assertEquals(listOf("Not opened."), shown())
+    }
+
+    @Test
+    fun timeWithoutAConnectionDoesNotCountAsNoAnswer() {
+        val shown = textsIn(MISTYPED)
+        connection.state.value = ConnectionState.WaitingForNetwork
+        settle(60_000)
+        assertEquals(emptyList<String>(), shown())
+        connection.state.value = ConnectionState.Connected
+        settle(30_000)
+        assertEquals(listOf("Not opened."), shown())
+    }
+
+    @Test
+    fun aQuietChannelIsNotTakenForAMissingOne() {
+        val shown = textsIn("lirik")
+        settle(60_000)
+        assertEquals(emptyList<String>(), shown())
+    }
+
+    @Test
+    fun whatTwitchSaysAboutTheChannelIsEnough() {
+        val shown = textsIn(MISTYPED)
+        connection.messages.tryEmit(IrcMessage.parse("@msg-id=msg_banned :tmi.twitch.tv NOTICE #$MISTYPED :You are banned.")!!)
+        settle(60_000)
+        assertEquals(listOf("You are banned."), shown())
+    }
+
+    /** Moderates forsen on a phone that is [PHONE_AHEAD_MS] ahead of Twitch, and returns Twitch's time. */
+    private fun modOnAFastPhone(): Long {
+        logInAsMod()
+        joined("forsen", FORSEN_ID, "moderator/1")
+        scope.launch { chat.messages("forsen").collect {} }
+        val twitchTime = System.currentTimeMillis() - PHONE_AHEAD_MS
+        connection.messages.tryEmit(IrcMessage.parse("@id=live;tmi-sent-ts=$twitchTime;user-id=6 :b!b@b PRIVMSG #forsen :live")!!)
+        settle()
+        return twitchTime
+    }
+
+    @Test
+    fun aModOnAFastPhoneSeesAHeldMessage() {
+        val twitchTime = modOnAFastPhone()
+        val held = EventSubEvent.AutoModHeld(
+            channelId = FORSEN_ID, messageId = "held", userId = "7", login = "viewer", displayName = "Viewer", text = "some text",
+            fragments = emptyList(), reason = HoldReason.BlockedTerm, heldAt = twitchTime,
+        )
+        events.tryEmit(EventSubDelivery(owner = "9", held))
+        settle()
+        assertEquals(listOf("held"), chat.messages("forsen").value.mapNotNull { it.autoMod?.messageId })
+    }
+
+    @Test
+    fun aModOnAFastPhoneSeesAPinUntilTwitchEndsIt() {
+        val twitchTime = modOnAFastPhone()
+        fun pinnedUntil(end: Long): String? {
+            pinAnswer = """{"data":[{"broadcaster_user_id":"$FORSEN_ID","message_id":"p","sender_user_id":"7","sender_user_login":"viewer",""" +
+                """"sender_user_name":"Viewer","pinned_by_user_name":"Mod","message":{"text":"read the rules","fragments":[]},""" +
+                """"starts_at":"${Instant.ofEpochMilli(twitchTime - 60_000)}","ends_at":"${Instant.ofEpochMilli(end)}"}]}"""
+            scope.launch { chat.pins.refresh("forsen") }
+            settle()
+            return chat.pins.pins.value["forsen"]?.item?.text
+        }
+        assertEquals("read the rules", pinnedUntil(twitchTime + 4 * 60_000))
+        assertNull(pinnedUntil(twitchTime - 1_000))
+    }
+
     private companion object {
+        const val PHONE_AHEAD_MS = 11 * 60_000L
+
         /** Forsen is on screen: asked for at once, and for what was written until its JOIN. */
         val ON_CONNECT = listOf("forsen", "forsen", "xqc")
 
         const val OTHER_TOKEN = "other"
         const val UNBAN_TOKEN = "unban-token"
+
+        /** A name Twitch never answers the JOIN of. */
+        const val MISTYPED = "forsenn"
 
         const val FORSEN_ID = "22484632"
         const val XQC_ID = "71092938"

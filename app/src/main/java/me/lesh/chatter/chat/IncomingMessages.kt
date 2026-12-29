@@ -1,5 +1,7 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.stats.TalkedTo
@@ -133,6 +135,7 @@ class IncomingMessages(
     private class Pending(val item: ChatItem, val sentAt: Long) {
         /** The connection it went out on is gone, and with it Twitch's answer; [expire] gives up on it. */
         var answerLost = false
+        val answer = CompletableDeferred<TwitchAnswer>()
     }
 
     /**
@@ -142,11 +145,13 @@ class IncomingMessages(
      */
     private val unconfirmed = HashMap<String, ArrayDeque<Pending>>()
 
-    /** A message the user just sent, shown under a temporary id until Twitch confirms it. */
-    fun sent(item: ChatItem) {
+    /** A message the user just sent, shown under a temporary id until Twitch confirms it. The answer always completes. */
+    fun sent(item: ChatItem): Deferred<TwitchAnswer> {
         item.reply?.let { threads.wroteIn(it.threadId, by = item.login?.let(accountOf)) }
         buffers.add(item)
-        unconfirmed.getOrPut(item.channel) { ArrayDeque() }.addLast(Pending(item, now()))
+        val pending = Pending(item, now())
+        unconfirmed.getOrPut(item.channel) { ArrayDeque() }.addLast(pending)
+        return pending.answer
     }
 
     /** Or the next message's answer, on the new connection, would be taken for theirs. */
@@ -162,7 +167,9 @@ class IncomingMessages(
      */
     fun expire(channel: String, id: String) {
         val waiting = unconfirmed[channel] ?: return
-        if (!waiting.removeAll { it.item.id == id }) return
+        val pending = waiting.firstOrNull { it.item.id == id } ?: return
+        waiting.remove(pending)
+        pending.answer.complete(TwitchAnswer.None)
         buffers.markDeleted(channel) { it.id == id }
         system(channel, notices.notConfirmed())
         onRefused(channel, id)
@@ -172,13 +179,15 @@ class IncomingMessages(
      * The sent message an answer arriving now refers to. Twitch answers within a second; one still
      * waiting after [ECHO_TIMEOUT_MS] lost its answer to a dropped connection.
      */
-    private fun answered(channel: String): ChatItem? {
+    private fun answered(channel: String, answer: TwitchAnswer): ChatItem? {
         val waiting = unconfirmed[channel] ?: return null
         val at = now()
         while (true) {
             val oldest = waiting.firstOrNull { !it.answerLost } ?: return null
             waiting.remove(oldest)
-            if (at - oldest.sentAt <= ECHO_TIMEOUT_MS) return oldest.item
+            val inTime = at - oldest.sentAt <= ECHO_TIMEOUT_MS
+            oldest.answer.complete(if (inTime) answer else TwitchAnswer.None)
+            if (inTime) return oldest.item
         }
     }
 
@@ -187,6 +196,7 @@ class IncomingMessages(
         twitchAhead = 0L
         twitchAheadKnown = false
         // Answers from the previous connection will not come any more.
+        unconfirmed.values.forEach { waiting -> waiting.forEach { it.answer.complete(TwitchAnswer.None) } }
         unconfirmed.clear()
         mentionedShared.clear()
     }
@@ -209,7 +219,7 @@ class IncomingMessages(
             "NOTICE" -> if (channel != null) {
                 // Every refusal of a sent message has a msg-id of this form. The message was never
                 // delivered, so it is struck out and the notice says why.
-                if (msg.tag("msg-id")?.startsWith("msg_") == true) answered(channel)?.let { refused ->
+                if (msg.tag("msg-id")?.startsWith("msg_") == true) answered(channel, TwitchAnswer.Refused)?.let { refused ->
                     buffers.markDeleted(channel) { it.id == refused.id }
                     onRefused(channel, refused.id)
                 }
@@ -231,7 +241,7 @@ class IncomingMessages(
                 rooms.onUserState(channel, msg.tags)
                 // Only the USERSTATE answering a PRIVMSG carries an id: the message's.
                 msg.tag("id")?.let { id ->
-                    answered(channel)?.let { buffers.rename(channel, it.id, id) }
+                    answered(channel, TwitchAnswer.Taken)?.let { buffers.rename(channel, it.id, id) }
                     // Twitch took a message, so whatever kept the user out is over.
                     rooms.lift(channel)
                 }

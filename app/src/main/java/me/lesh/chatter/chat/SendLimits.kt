@@ -30,7 +30,11 @@ data class SlowWait(val from: Long, val until: Long) {
         if (until <= from) 0f else ((until - now).toFloat() / (until - from)).coerceIn(0f, 1f)
 
     /** Whole seconds left at [now], rounded up, so the last second shows as 1 rather than 0. */
-    fun secondsLeft(now: Long): Int = ((until - now + 999) / 1000).toInt().coerceAtLeast(0)
+    fun secondsLeft(now: Long): Int = when {
+        // The phone's clock was set back. Twitch refuses a message that is still too early.
+        now < from -> 0
+        else -> ((until - now + 999) / 1000).toInt().coerceAtLeast(0)
+    }
 }
 
 /**

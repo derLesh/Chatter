@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -74,8 +76,19 @@ data class Refusal(val channel: String, val sendId: String)
  */
 data class MentionEvent(val item: ChatItem, val seen: Boolean, val owner: String?)
 
+/** What Twitch says to a message that went out. */
+enum class TwitchAnswer {
+    Taken,
+    Refused,
+
+    /** No answer in time: Twitch may have the message or not. */
+    None,
+}
+
 enum class SendResult {
-    Ok, Empty, NotConnected, RateLimited,
+    /** A message went out, which is no promise that it arrives; see [TwitchAnswer]. A command worked. */
+    Ok,
+    Empty, NotConnected, RateLimited,
     /** A command did not work (unknown, wrong usage or refused); the chat says why. */
     CommandError,
 }
@@ -133,7 +146,7 @@ class ChatRepository(
     val sharedChats = SharedChats()
 
     /** Pinned messages where the user moderates; see [PinnedMessages]. */
-    val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker)
+    val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker, now = ::twitchTime)
 
     /** Reward titles in the user's own channel; see [RewardNames]. */
     val rewards = RewardNames(helix, auth, scope)
@@ -142,7 +155,7 @@ class ChatRepository(
     val threads = FollowedThreads(account = { auth.account?.userId })
 
     /** Messages AutoMod holds where the user moderates; see [AutoModHolds]. */
-    private val autoMod = AutoModHolds(buffers, builder, rooms)
+    private val autoMod = AutoModHolds(buffers, builder, rooms, now = ::twitchTime)
 
     /** Who moderated what, where the user moderates; see [ModLog]. */
     private val modLog = ModLog(buffers, modNotices)
@@ -693,12 +706,32 @@ class ChatRepository(
         sendId: String = UUID.randomUUID().toString(),
         account: String?,
         maxWaitMs: Long,
+        onSent: (Deferred<TwitchAnswer>) -> Unit = {},
     ): SendResult {
         fun writable(state: ConnectionState, ready: Set<String>) = state == ConnectionState.Connected && channel in ready
         // Looked at first: with no time left to wait, it still goes out if nothing is in its way.
         val connected = writable(irc.state.value, rooms.ready.value) ||
             withTimeoutOrNull(maxWaitMs) { combine(irc.state, rooms.ready, ::writable).first { it } } != null
-        return if (connected) send(channel, input, replyTo, sendId, account) else SendResult.NotConnected
+        return if (connected) outgoing.send(channel, input, replyTo, sendId, account, onSent) else SendResult.NotConnected
+    }
+
+    /**
+     * Like [sendOnceConnected], and waits for Twitch's answer too, both together up to [maxWaitMs].
+     * A message that could not go out counts as refused.
+     */
+    suspend fun sendAndHearBack(channel: String, input: String, account: String?, maxWaitMs: Long): TwitchAnswer = coroutineScope {
+        // Not a timeout around it all: without time left, a message that can go out at once still does.
+        val timeUp = launch { delay(maxWaitMs) }
+        // Stays null for a command, which comes back with its result.
+        var answer: Deferred<TwitchAnswer>? = null
+        val result = sendOnceConnected(channel, input, replyTo = null, account = account, maxWaitMs = maxWaitMs, onSent = { answer = it })
+        val heard = if (result == SendResult.Ok) {
+            answer?.let { select { it.onAwait { answer -> answer }; timeUp.onJoin { TwitchAnswer.None } } } ?: TwitchAnswer.Taken
+        } else {
+            TwitchAnswer.Refused
+        }
+        timeUp.cancel()
+        heard
     }
 
     /** See [OutgoingMessages.runCommand]. */
@@ -740,16 +773,16 @@ class ChatRepository(
     }
 
     /**
-     * Sets [login] to monitored or restricted in [channel], or back, as the user. The card shows the
+     * Sets [login] to monitored or restricted in [channel], or back, as [account]. The card shows the
      * new status once Twitch took it, also where EventSub does not report it.
      */
-    fun setLowTrust(channel: String, login: String, status: LowTrust): Deferred<CommandOutcome> {
+    fun setLowTrust(channel: String, login: String, status: LowTrust, account: Account?): Deferred<CommandOutcome> {
         val known = suspicious.flagged.value[channel]?.get(login.lowercase())?.status
         val command = when (status) {
             LowTrust.Off -> ChatCommand.Unmonitor(login, restricted = known == LowTrust.Restricted)
             else -> ChatCommand.Monitor(login, restricted = status == LowTrust.Restricted)
         }
-        val outcome = runCommand(channel, command)
+        val outcome = runCommand(channel, command, account)
         scope.launch(worker) { if (outcome.await().worked) suspicious.onChanged(channel, login, status) }
         return outcome
     }
@@ -926,12 +959,31 @@ class ChatRepository(
         added.forEach { ch ->
             irc.join(ch)
             buffers.open(ch)
+            tellIfNotOpened(ch)
         }
         if (toLoad.isNotEmpty()) {
             val loads = toLoad.associateWith(firstLoads::getValue)
             scope.launch { startLoads(loads) }
         }
     }
+
+    /**
+     * Twitch does not say that a channel does not exist or is suspended, it only never answers the
+     * JOIN: without a line the chat would stay empty for no reason. Where it does say something,
+     * like that the user is banned, or the history has messages, the chat is not empty.
+     */
+    private fun tellIfNotOpened(channel: String) = scope.launch(worker) {
+        val opened = openedAt[channel]
+        val answered = irc.state.mapLatest { state ->
+            if (state != ConnectionState.Connected) awaitCancellation()
+            withTimeoutOrNull(joinAnswerMs()) { irc.confirmedJoins.first { channel in it } } != null
+        }.first()
+        if (answered || channel !in joinedChannels || openedAt[channel] != opened) return@launch
+        if (buffers.findLast(channel) { it.whisper == null } == null) system(channel, notices.chatNotOpened(channel))
+    }
+
+    /** The time all JOINs take. */
+    private fun joinAnswerMs() = JOIN_ANSWER_MS + channelRepo.channels.value.size * MS_PER_JOIN
 
     /**
      * Loads channels in the order of [priority], each group with a head start on the next: a request
@@ -1153,8 +1205,7 @@ class ChatRepository(
      */
     private suspend fun awaitJoinUnlessUrgent(channel: String): Boolean {
         if (priority(channel) == 0) return false
-        val longest = JOIN_ANSWER_MS + channelRepo.channels.value.size * MS_PER_JOIN
-        return withTimeoutOrNull(longest) {
+        return withTimeoutOrNull(joinAnswerMs()) {
             val joined = async { awaitJoin(channel) }
             val onScreen = launch { combine(windows.watched, channelRepo.lastChannel) { _, _ -> priority(channel) == 0 }.first { it } }
             select {
@@ -1326,7 +1377,8 @@ class ChatRepository(
             is EventSubEvent.AutoModHeld -> {
                 autoMod.onHeld(event, delivery.owner)
                 scope.launch(worker) {
-                    delay(AutoModHolds.LIFETIME_MS)
+                    // Twitch's clock is an estimate that late messages can put back a little meanwhile.
+                    delay(AutoModHolds.LIFETIME_MS + CLOCK_DRIFT_MS)
                     autoMod.expireLost()
                 }
             }
@@ -1426,6 +1478,9 @@ class ChatRepository(
 
         /** Twitch answers a JOIN within a second; the rest is for a slow connection or login. */
         const val JOIN_ANSWER_MS = 20_000L
+
+        /** How far the estimate of Twitch's clock may fall back while a message is held. */
+        const val CLOCK_DRIFT_MS = 10_000L
 
         /** Twitch takes 20 JOINs in ten seconds. */
         const val MS_PER_JOIN = 500L

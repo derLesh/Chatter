@@ -70,6 +70,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -207,17 +208,20 @@ fun UserCardSheet(
     // keeps what is loaded.
     val author = item.login ?: item.id
     var recent by remember(author) { mutableStateOf<List<ChatItem>?>(null) }
-    var user by remember(author) { mutableStateOf<HelixUser?>(null) }
-    var reporting by remember(item.id) { mutableStateOf(false) }
-    var avatarOpen by remember(item.id) { mutableStateOf(false) }
-    var askingTimeout by remember(item.id) { mutableStateOf(false) }
-    var askingBan by remember(item.id) { mutableStateOf(false) }
-    var profileWaited by remember(author) { mutableStateOf(false) }
+    // Retained like the message the card is about: saved, they would outlive it in a restart and open
+    // a sheet over a later card.
+    var user by retain(author) { mutableStateOf<HelixUser?>(null) }
+    var reporting by retain(item.id) { mutableStateOf(false) }
+    var avatarOpen by retain(item.id) { mutableStateOf(false) }
+    var askingTimeout by retain(item.id) { mutableStateOf(false) }
+    var askingBan by retain(item.id) { mutableStateOf(false) }
+    var profileWaited by retain(author) { mutableStateOf(false) }
     // Height of the message tab's content in px, the largest of the messages opened on this card.
     var messageHeight by remember(author) { mutableIntStateOf(0) }
     var moderateHeight by remember(author) { mutableIntStateOf(0) }
     LaunchedEffect(author) { recent = recentMessages() }
     LaunchedEffect(author) {
+        if (user != null) return@LaunchedEffect
         // Bio and partner status make the header taller; opened without them, the sheet would
         // jump once they arrive. A slow profile still comes in later.
         val loading = async { profile() }

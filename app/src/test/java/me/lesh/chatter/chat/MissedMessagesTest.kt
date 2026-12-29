@@ -40,6 +40,7 @@ class MissedMessagesTest {
         override fun notConfirmed() = ""
         override fun messagesMissing() = "missing"
         override fun messagesMaybeMissing() = "maybe missing"
+        override fun chatNotOpened(channel: String) = ""
     }
 
     /** Everything written per channel, as the history service has it; null while it is down. */

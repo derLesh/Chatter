@@ -105,7 +105,7 @@ sealed interface EventSubEvent {
 
 /** Why AutoMod held a message. */
 sealed interface HoldReason {
-    /** Twitch's own filter; [level] runs from 1 (mild) to 4. */
+    /** Twitch's own filter; [level] runs from 1, the most severe, to 4. 0 stands for none. */
     data class AutoMod(val category: String, val level: Int) : HoldReason
 
     /** A word on the channel's list of blocked terms. */

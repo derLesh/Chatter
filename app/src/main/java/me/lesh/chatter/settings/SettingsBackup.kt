@@ -89,7 +89,11 @@ data class SettingsBackup(
             var file = written
             require(file["app"].let { it == null || it == JsonPrimitive(APP) }) { "from another app" }
             val version = (file["version"] as? JsonPrimitive)?.intOrNull ?: VERSION
-            (file["settings"] as? JsonObject)?.let { file = JsonObject(file + ("settings" to upgraded(it, version))) }
+            (file["settings"] as? JsonObject)?.let { settings ->
+                // Up to 0.8.0 they were one of the settings.
+                val recentEmotes = settings["recentEmotes"]?.takeIf { "recentEmotes" !in file }
+                file = JsonObject(file + ("settings" to upgraded(settings, version)) + listOfNotNull(recentEmotes?.let { "recentEmotes" to it }))
+            }
             val backup = json.decodeFromJsonElement<SettingsBackup>(file.readableAs(serializer().descriptor)!!)
             return backup.copy(
                 settings = backup.settings?.let {

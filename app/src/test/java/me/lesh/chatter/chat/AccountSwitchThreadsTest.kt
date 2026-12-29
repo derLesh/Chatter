@@ -104,6 +104,7 @@ class AccountSwitchThreadsTest {
         override fun notConfirmed() = ""
         override fun messagesMissing() = ""
         override fun messagesMaybeMissing() = ""
+        override fun chatNotOpened(channel: String) = ""
     }
 
     private val stats = object : ChatStats {
