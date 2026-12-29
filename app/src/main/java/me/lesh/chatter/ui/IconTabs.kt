@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,8 +108,9 @@ fun IconTabs(tabs: List<IconTab>, selected: Int, onPick: (Int) -> Unit, modifier
             val density = LocalDensity.current
             Box(
                 Modifier
-                    .align(Alignment.BottomStart)
-                    .offset { IntOffset(x.roundToInt(), 0) }
+                    // Measured from the left, also where the tabs run from right to left.
+                    .align(AbsoluteAlignment.BottomLeft)
+                    .absoluteOffset { IntOffset(x.roundToInt(), 0) }
                     .width(with(density) { w.toDp() })
                     .height(3.dp)
                     .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))

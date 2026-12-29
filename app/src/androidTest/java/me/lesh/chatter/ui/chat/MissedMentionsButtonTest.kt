@@ -1,0 +1,261 @@
+package me.lesh.chatter.ui.chat
+
+import android.content.Intent
+import android.os.SystemClock
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.UiDevice
+import coil3.ImageLoader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import me.lesh.chatter.MainActivity
+import me.lesh.chatter.R
+import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.MessageBody
+import me.lesh.chatter.chat.MessageKind
+import me.lesh.chatter.chat.MissedMentions
+import me.lesh.chatter.chat.Segment
+import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.theme.ChatterTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The button for missed mentions counts what was never on screen and goes through it, the oldest
+ * first, and each tap lands on it again without moving the finger.
+ */
+@RunWith(AndroidJUnit4::class)
+class MissedMentionsButtonTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
+    private val scope = CoroutineScope(Dispatchers.Default)
+    private var missed = MissedMentions(MutableStateFlow(null), scope)
+    private val messages = MutableStateFlow(List(LOADED) { message(it) })
+    private lateinit var activity: MainActivity
+
+    private fun message(number: Int, mention: Boolean = false): ChatItem {
+        val text = if (mention) "@you mention $number." else "message $number."
+        return ChatItem(
+            id = "$number", channel = "channel", kind = MessageKind.Chat, timestamp = number.toLong(), login = "chatter",
+            displayName = "Chatter", text = text, body = MessageBody.of(listOf(Segment.Text(text))), isMention = mention,
+        )
+    }
+
+    @Before
+    fun openTheWindow() {
+        Configurator.getInstance().waitForIdleTimeout = 0
+        activity = instrumentation.startActivitySync(
+            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        ) as MainActivity
+    }
+
+    @After
+    fun closeTheWindow() {
+        scope.cancel()
+        instrumentation.runOnMainSync { activity.finish() }
+        // The benchmark runner brings back its own activity before the next test, and waits 45
+        // seconds for nothing while this one is still closing.
+        waitFor { activity.isDestroyed }
+    }
+
+    @Test
+    fun eachTapGoesToTheNextOne() {
+        miss(100, 200, 300)
+        show()
+        assertCount(3)
+        val place = device.findObject(By.desc(label(3))).visibleCenter
+        listOf(100 to 2, 200 to 1, 300 to 0).forEach { (mention, left) ->
+            device.click(place.x, place.y)
+            assertOnScreen("@you mention $mention.")
+            assertCount(left)
+        }
+    }
+
+    /** With less than a screen of messages above it, a mention cannot get down to the input first. */
+    @Test
+    fun theOldestMessagesOfAShortChatAreReached() {
+        listOf(false, true).forEach { smooth ->
+            missed = MissedMentions(MutableStateFlow(null), scope)
+            messages.value = List(SHORT) { message(it) }
+            miss(1, 6)
+            show(smoothScrolling = smooth)
+            assertCount(2)
+            device.findObject(By.desc(label(2))).click()
+            assertOnScreen("@you mention 1.")
+            assertCount(0)
+        }
+    }
+
+    @Test
+    fun theLineAboveTheNewMessagesIsReachedInAShortChat() {
+        messages.value = List(SHORT) { message(it) }
+        show(readMark = ReadMark("5", 5))
+        val chip = activity.resources.getQuantityString(R.plurals.unseen_messages, SHORT - 6, SHORT - 6)
+        device.findObject(By.text(chip)).click()
+        assertOnScreen(activity.getString(R.string.unseen_line))
+    }
+
+    /** With the keyboard open and the phone on its side, little of the chat is left above the input. */
+    @Test
+    fun eachTapGoesToTheNextOneInLittleRoomWithLargeText() {
+        miss(100, 200, 300)
+        val height = activity.resources.displayMetrics.run { heightPixels / density }.dp
+        show(fontScale = 2f, covered = height - 260.dp)
+        assertCount(3)
+        listOf(100 to 2, 200 to 1, 300 to 0).forEach { (mention, left) ->
+            device.findObject(By.desc(label(left + 1))).click()
+            assertOnScreen("@you mention $mention.")
+            assertCount(left)
+        }
+    }
+
+    @Test
+    fun oneThatArrivesAtTheNewestMessageIsSeen() {
+        show()
+        arrive(message(LOADED, mention = true))
+        assertOnScreen("@you mention $LOADED.")
+        repeat(20) {
+            assertCount(0)
+            SystemClock.sleep(50)
+        }
+    }
+
+    @Test
+    fun oneThatArrivesFurtherDownIsMissedUntilItIsScrolledTo() {
+        show()
+        repeat(3) { swipe(toOlder = true) }
+        arrive(message(LOADED, mention = true))
+        assertCount(1)
+        assertTrue(
+            "Never scrolled to it",
+            waitFor {
+                swipe(toOlder = false)
+                device.hasObject(By.textContains("@you mention $LOADED."))
+            },
+        )
+        assertCount(0)
+    }
+
+    @Test
+    fun oneTrimmedAwayLeavesTheCount() {
+        miss(100, 300)
+        show()
+        assertCount(2)
+        messages.value = messages.value.drop(150)
+        assertCount(1)
+    }
+
+    @Test
+    fun oneBehindTheInputIsNotSeen() {
+        miss(LOADED - 1)
+        val before = messages.value[LOADED - 2]
+        show(covered = 200.dp, place = ReadingPlace(before.listKey, before.timestamp, offset = 0, newestWhenLeft = null))
+        assertOnScreen("message ${LOADED - 2}.")
+        assertCount(1)
+        device.findObject(By.desc(label(1))).click()
+        assertCount(0)
+    }
+
+    private fun miss(vararg numbers: Int) {
+        messages.value = messages.value.map { if (it.id.toInt() in numbers) message(it.id.toInt(), mention = true) else it }
+        missed.add(numbers.map { "$it" }, null)
+    }
+
+    private fun arrive(item: ChatItem) {
+        missed.add(listOf(item.mentionKey), null)
+        messages.value += item
+    }
+
+    private fun show(
+        fontScale: Float = 1f,
+        covered: Dp = 0.dp,
+        place: ReadingPlace? = null,
+        smoothScrolling: Boolean = false,
+        readMark: ReadMark? = null,
+    ) {
+        val imageLoader = ImageLoader(activity)
+        val missed = missed
+        instrumentation.runOnMainSync {
+            activity.setContent {
+                // A chat of its own each time.
+                key(missed) {
+                    val keys by missed.keys.collectAsState()
+                    ChatterTheme {
+                        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                            ChatList(
+                                messages = messages,
+                                style = rememberChatStyle(Settings(), emptyMap()),
+                                imageLoader = imageLoader,
+                                onGesture = { _, _ -> },
+                                // Without it the bottom of the chat and the button are behind the navigation bar.
+                                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                                missedMentions = keys,
+                                onMentionsSeen = missed::onSeen,
+                                place = place,
+                                smoothScrolling = smoothScrolling,
+                                readMark = readMark,
+                                bottomInset = { covered },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        SystemClock.sleep(SETTLED_MS)
+    }
+
+    private fun swipe(toOlder: Boolean) {
+        val x = device.displayWidth / 2
+        val high = device.displayHeight * 3 / 10
+        val low = device.displayHeight * 7 / 10
+        if (toOlder) device.swipe(x, high, x, low, 12) else device.swipe(x, low, x, high, 12)
+        SystemClock.sleep(SETTLED_MS)
+    }
+
+    private fun label(count: Int) = activity.resources.getQuantityString(R.plurals.missed_mentions_open, count, "$count")
+
+    private fun assertCount(expected: Int) {
+        fun shown() = (1..5).firstOrNull { device.hasObject(By.desc(label(it))) } ?: 0
+        waitFor { shown() == expected }
+        assertEquals(expected, shown())
+    }
+
+    private fun assertOnScreen(text: String) = assertTrue("Not on screen: $text", waitFor { device.hasObject(By.textContains(text)) })
+
+    private fun waitFor(condition: () -> Boolean): Boolean {
+        val until = SystemClock.uptimeMillis() + TIMEOUT_MS
+        while (SystemClock.uptimeMillis() < until) {
+            if (condition()) return true
+            SystemClock.sleep(50)
+        }
+        return false
+    }
+
+    private companion object {
+        const val LOADED = 400
+        /** A little more than fits on the screen. */
+        const val SHORT = 50
+        const val SETTLED_MS = 800L
+        const val TIMEOUT_MS = 5_000L
+    }
+}

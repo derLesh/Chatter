@@ -59,6 +59,18 @@ class ChatterRegistry {
             ?: present[channel]?.get(key)?.let { Chatter(it, null) }
     }
 
+    /**
+     * The login of the one chatter known in this channel who shows [name], which is the only name most
+     * people see of someone who writes it in another script. Null if several share it. Looks at all of
+     * them, so it is for names that are no login.
+     */
+    fun loginShownAs(channel: String, name: String): String? {
+        val recent = perChannel[channel].orEmpty()
+        val logins = recent.entries.asSequence().filter { it.value.displayName.equals(name, ignoreCase = true) }.map { it.key } +
+            present[channel].orEmpty().entries.asSequence().filter { it.key !in recent && it.value.equals(name, ignoreCase = true) }.map { it.key }
+        return logins.take(2).toList().singleOrNull()
+    }
+
     /** [login]'s chat color, from any open channel they wrote in. */
     fun colorOf(login: String): Int? {
         val key = login.lowercase()

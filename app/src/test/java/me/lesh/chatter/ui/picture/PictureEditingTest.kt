@@ -48,11 +48,11 @@ class PictureEditingTest {
             override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit): UploadedPicture = awaitCancellation()
             override suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget) = Unit
             override val account: String? = "me"
-            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?) = SendResult.Ok
+            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = SendResult.Ok
             override suspend fun report(result: SendResult) = Unit
             override fun discard(picture: Picture) { discarded += picture }
         },
-        onSent = { _, _ -> },
+        onSent = { },
     )
     private val editing = PictureEditing(
         scope,

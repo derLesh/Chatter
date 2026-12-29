@@ -184,11 +184,12 @@ open class JoinGapSetup protected constructor() {
         scope,
     )
     protected val settings = MutableStateFlow(Settings())
+    protected val rules = MutableStateFlow(emptyList<ChatRule>())
     protected val chat: ChatRepository = ChatRepository(
         context, connection, MessageBuilder(emotes, badges, cheers = cheermotes), emotes, badges, cheermotes, channels,
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
         { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
-        MutableStateFlow(emptyList()), settings, emptyFlow(), scope, onWrote = { _, _ -> },
+        rules, settings, emptyFlow(), scope, onWrote = { _, _ -> },
         onAnsweredElsewhere = { answered += it },
         now = ::phoneTime, worker = dispatcher, io = dispatcher,
     )

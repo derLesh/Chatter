@@ -29,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveAlertsTest {
@@ -90,18 +91,29 @@ class LiveAlertsTest {
             set(value) {
                 liveFor = { value }
             }
+        /** Each channel's current stream; ending it and going live again makes the next. */
+        val ended = HashMap<String, Int>()
         val asked = mutableListOf<List<String>>()
         var beforeAnswer: suspend () -> Unit = {}
 
         override suspend fun liveStreams(logins: List<String>): List<HelixStream> {
             asked += logins
             beforeAnswer()
-            return logins.filter { it in live }.map { HelixStream(userId = "id-$it", userLogin = it) }
+            return logins.filter { it in live }.map { stream(it) }
+        }
+
+        private fun stream(login: String) =
+            HelixStream(id = "$login-${ended[login] ?: 0}", userId = "id-$login", userLogin = login)
+
+        fun end(login: String) {
+            live -= login
+            followedLive -= login
+            ended.merge(login, 1, Int::plus)
         }
 
         var followedLive = emptySet<String>()
 
-        override suspend fun followedStreams(userId: String) = followedLive.map { HelixStream(userId = "id-$it", userLogin = it) }
+        override suspend fun followedStreams(userId: String) = followedLive.map { stream(it) }
     }
 
     /** Answers with the channel list only once [read] is completed, as the real store after the start. */
@@ -157,7 +169,7 @@ class LiveAlertsTest {
         assertEquals(listOf("forsen", "xqc"), streams.asked.first())
         assertEquals(emptyList<String>(), notified)
 
-        streams.live = setOf("xqc")
+        streams.end("forsen")
         advanceTimeBy(3 * 60_000L)
         streams.live = setOf("forsen", "xqc")
         advanceTimeBy(3 * 60_000L)
@@ -244,7 +256,7 @@ class LiveAlertsTest {
         assertTrue("asked about by now", "lirik" in streams.asked.last())
         assertEquals(emptyList<String>(), notified)
 
-        streams.live = emptySet()
+        streams.end("lirik")
         advanceTimeBy(3 * 60_000L)
         streams.live = setOf("lirik")
         advanceTimeBy(3 * 60_000L)
@@ -261,11 +273,71 @@ class LiveAlertsTest {
         advanceTimeBy(5 * 60_000L)
         assertEquals(emptyList<String>(), notified)
 
-        streams.followedLive = emptySet()
+        streams.end("lirik")
         advanceTimeBy(3 * 60_000L)
         streams.followedLive = setOf("lirik")
         advanceTimeBy(3 * 60_000L)
         assertEquals("its next stream is told", listOf("lirik"), notified)
+    }
+
+    @Test
+    fun aStreamMissingFromOneLookIsNotToldAgain() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        start()
+        advanceTimeBy(4 * 60_000L)
+        streams.live = setOf("forsen")
+        advanceTimeBy(3 * 60_000L)
+        assertEquals(listOf("forsen"), notified)
+
+        streams.live = emptySet()
+        advanceTimeBy(3 * 60_000L)
+        streams.live = setOf("forsen")
+        advanceTimeBy(3 * 60_000L)
+        assertEquals("still the same stream", listOf("forsen"), notified)
+    }
+
+    @Test
+    fun theNextStreamIsToldAfterANightWithoutANetwork() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        streams.live = setOf("forsen", "xqc")
+        start()
+        advanceTimeBy(60 * 60_000L)
+
+        withoutNetwork(8 * 60 * 60_000L) {
+            streams.end("forsen")
+            streams.live = setOf("forsen", "xqc")
+        }
+        advanceTimeBy(60 * 60_000L)
+        assertEquals("xqc's stream ran through the night", listOf("forsen"), notified)
+    }
+
+    @Test
+    fun aStreamThatRestartsBetweenTwoLooksIsNotToldAgain() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        streams.live = setOf("forsen")
+        start()
+        advanceTimeBy(10 * 60_000L)
+        streams.end("forsen")
+        streams.live = setOf("forsen")
+        advanceTimeBy(10 * 60_000L)
+        assertEquals(emptyList<String>(), notified)
+
+        withoutNetwork(4 * 60_000L) {
+            streams.end("forsen")
+            streams.live = setOf("forsen")
+        }
+        advanceTimeBy(10 * 60_000L)
+        assertEquals("one missed look is no night", emptyList<String>(), notified)
+    }
+
+    private fun TestScope.withoutNetwork(ms: Long, meanwhile: () -> Unit) {
+        streams.beforeAnswer = { throw IOException("no network") }
+        advanceTimeBy(ms)
+        meanwhile()
+        streams.beforeAnswer = {}
     }
 
     @Test

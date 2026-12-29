@@ -35,7 +35,8 @@ import me.lesh.chatter.ui.theme.ChatterTheme
  * lies between the names and the hint, out or pulled down, and right on the input before anything
  * is typed. And while the chat reconnects: the send button with its cloud, and with a message
  * waiting for the connection. In slow mode, the send button's seconds in their ring, two thirds
- * left; and the characters left, counted from the first one.
+ * left; and the characters left, counted from the first one. In a combined chat that lost the
+ * channel a text was written for, the card asking for another, also narrow and in German.
  */
 
 private val REMIND_HINT = ArgumentHint(
@@ -72,6 +73,7 @@ private fun Typing(
     sending: Boolean = false,
     slowWait: SlowWait? = null,
     alwaysCountCharacters: Boolean = false,
+    lostChannel: String? = null,
 ) {
     ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
         val context = LocalContext.current
@@ -98,6 +100,8 @@ private fun Typing(
                     sending = sending,
                     slowWait = slowWait,
                     alwaysCountCharacters = alwaysCountCharacters,
+                    sendChannels = if (lostChannel == null) emptyList() else listOf("northlight", "coffeecat", "mila"),
+                    lostChannel = lostChannel,
                     // A fixed time, so the ring is drawn alike on every run.
                     clock = { NOW },
                 )
@@ -202,6 +206,17 @@ fun SlowModeLight() = Typing("gg that was close", emptyList(), null, dark = fals
 @Preview(widthDp = 400)
 @Composable
 fun SlowModeDark() = Typing("gg that was close", emptyList(), null, dark = true, slowWait = slowWait())
+
+@PreviewTest
+@Preview(widthDp = 400)
+@Composable
+fun LostChannelLight() = Typing("gg that was close", emptyList(), null, dark = false, lostChannel = "raffle_evening")
+
+@PreviewTest
+@Preview(widthDp = 320, locale = "de")
+@Composable
+fun LostChannelAnsweringDark() =
+    Typing("gg that was close", emptyList(), null, dark = true, replyTo = ANSWERED, lostChannel = "a_long_name_of_25_letters")
 
 @PreviewTest
 @Preview(widthDp = 400)

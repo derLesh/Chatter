@@ -1,0 +1,1 @@
+patch: Get your text and the image links back in the message field when Twitch refuses the message

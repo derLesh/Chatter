@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -107,6 +108,8 @@ data class ChatStyle(
     /** Kinds of badges left out; see [me.lesh.chatter.badges.Badge.kind]. */
     val hiddenBadges: Set<String> = emptySet(),
     val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
+    /** Channels that show deleted messages in spite of [DeletedMessages.Hidden]; see [showingDeletedIn]. */
+    val deletedShownIn: Set<String> = emptySet(),
     /** What stands in for the text under [DeletedMessages.TextReplaced]. */
     val deletedText: String = "",
     /** [deletedText] with the mod who deleted it, `%1$s`. */
@@ -142,12 +145,38 @@ fun DeletedMessages.lookOf(item: ChatItem): DeletedMessages? = when {
     else -> this
 }
 
+/** Whether the words [item] quotes were deleted and are not to be seen. */
+fun ChatStyle.hidesQuoteOf(item: ChatItem): Boolean = item.reply?.parentDeleted == true && when (deletedMessages) {
+    DeletedMessages.TextReplaced -> true
+    DeletedMessages.Hidden -> item.channel !in deletedShownIn
+    DeletedMessages.StruckThrough, DeletedMessages.GrayedOut -> false
+}
+
+/** This style with deleted messages shown in the [moderated] channels, where the [settings] ask for it. */
+@Composable
+fun ChatStyle.showingDeletedIn(moderated: Set<String>, settings: Settings): ChatStyle =
+    remember(this, moderated, settings.showDeletedWhereMod) {
+        if (settings.showDeletedWhereMod) copy(deletedShownIn = moderated) else this
+    }
+
 /**
  * Whether [item] can be answered: not a notice, not the user's own message before Twitch confirmed
  * it, and not one whose text a deletion took away, as the input would quote it.
  */
 fun DeletedMessages.canAnswer(item: ChatItem): Boolean =
     item.canReply && !item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && lookOf(item) != DeletedMessages.TextReplaced
+
+/**
+ * What a screen reader says of [item] where only its look shows that it is gone. Null for the
+ * others, and where its line says it in words already.
+ */
+@StringRes
+internal fun DeletedMessages.spokenState(item: ChatItem): Int? = when {
+    !item.deleted -> null
+    item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) -> R.string.whisper_not_sent
+    item.deletedBy != null || lookOf(item) == DeletedMessages.TextReplaced -> null
+    else -> R.string.message_deleted
+}
 
 /**
  * This style with the links of a message that looks like [look]. A link's own color and decoration

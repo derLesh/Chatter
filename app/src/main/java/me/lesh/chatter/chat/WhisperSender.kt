@@ -1,13 +1,15 @@
 package me.lesh.chatter.chat
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.AnswerLostException
+import me.lesh.chatter.net.Departure
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.NotLoggedInException
-import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 /** Result of sending a whisper; [message] is always worth showing. */
@@ -51,6 +53,7 @@ class WhisperSender(
         account: String? = auth.account?.userId,
         id: String = newId(),
         timestamp: Long = System.currentTimeMillis(),
+        departure: Departure = Departure(),
     ): WhisperResult {
         val me = account ?: return failed(R.string.error_not_connected)
         val helix = helix.onlyWhile { auth.account?.userId == me }
@@ -60,7 +63,7 @@ class WhisperSender(
             val found = if (userId == null) helix.users(listOf(login)).firstOrNull() else null
             val target = userId ?: found?.id ?: return failed(R.string.cmd_error_no_user, login)
             if (target == me) return failed(R.string.whisper_error_self)
-            helix.sendWhisper(me, target, text)
+            helix.sendWhisper(me, target, text, departure)
             onSent(SentWhisper(id, me, login.lowercase(), target, found?.displayName, text, timestamp))
             WhisperResult(sent = true, message = context.getString(R.string.whisper_sent, login))
         } catch (e: HttpException) {
@@ -69,6 +72,8 @@ class WhisperSender(
             failed(R.string.notif_reply_other_account)
         } catch (e: CancellationException) {
             throw e
+        } catch (_: AnswerLostException) {
+            failed(R.string.chat_not_confirmed)
         } catch (e: Exception) {
             failed(R.string.cmd_error_generic, e.message ?: e.toString())
         }
@@ -112,7 +117,8 @@ internal enum class WhisperRefusal {
     RECIPIENT_GONE,
     BLOCKED_WORDS,
     TOO_MANY,
-    OTHER;
+    OTHER,
+    ;
 
     companion object {
         fun of(code: Int, apiMessage: String?): WhisperRefusal {

@@ -48,6 +48,29 @@ class ChatWindowsTest {
     }
 
     @Test
+    fun aCoveredChatIsNotWatchedUntilItIsBack() {
+        windows.setVisible(app, visible = true, channels = setOf("forsen"))
+        windows.setCovered(app, true)
+        assertFalse(windows.isWatching("forsen"))
+        assertTrue("the app itself is still in front", windows.anyVisible.value)
+
+        windows.setVisible(app, visible = false, channels = setOf("forsen"))
+        windows.setVisible(app, visible = true, channels = setOf("forsen"))
+        assertFalse("back in the settings", windows.isWatching("forsen"))
+
+        windows.setCovered(app, false)
+        assertTrue(windows.isWatching("forsen"))
+    }
+
+    @Test
+    fun aBubbleKeepsWatchingWhileTheAppShowsItsSettings() {
+        windows.setVisible(app, visible = true, channels = setOf("forsen"))
+        windows.setVisible(bubble, visible = true, channels = setOf("forsen"))
+        windows.setCovered(app, true)
+        assertTrue(windows.isWatching("forsen"))
+    }
+
+    @Test
     fun theOtherWindowKeepsItsChannelWhenOneMovesOn() {
         windows.setVisible(app, visible = true, channels = setOf("forsen"))
         windows.setVisible(bubble, visible = true, channels = setOf("moondye7"))

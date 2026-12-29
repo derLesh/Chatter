@@ -102,7 +102,8 @@ class HelixApi(
         mapOf("Client-Id" to BuildConfig.TWITCH_CLIENT_ID, "Authorization" to "Bearer $accessToken"),
     ).data.firstOrNull()
 
-    suspend fun users(logins: List<String>): List<HelixUser> = logins.chunked(100).flatMap { batch ->
+    /** Without those of [logins] that cannot be one: Twitch refuses the whole request for a name like "다니엘". */
+    suspend fun users(logins: List<String>): List<HelixUser> = logins.filter(LOGIN::matches).chunked(100).flatMap { batch ->
         val u = "https://api.twitch.tv/helix/users".toHttpUrl().newBuilder()
             .apply { batch.forEach { addQueryParameter("login", it) } }.build().toString()
         http.getJson<HelixList<HelixUser>>(u, headers()).data
@@ -453,9 +454,10 @@ class HelixApi(
      * Whispers can only be sent through Helix, and only by accounts with a verified phone number; a
      * 403 usually means that.
      */
-    suspend fun sendWhisper(fromUserId: String, toUserId: String, message: String) {
+    suspend fun sendWhisper(fromUserId: String, toUserId: String, message: String, departure: Departure = Departure()) {
         val body = buildJsonObject { put("message", message) }
-        http.send("POST", url("whispers", "from_user_id" to fromUserId, "to_user_id" to toUserId), headers(), body.toString())
+        val url = url("whispers", "from_user_id" to fromUserId, "to_user_id" to toUserId)
+        http.send("POST", url, headers(), body.toString(), departure = departure)
     }
 
     /** [color] is a named Twitch color (e.g. "blue_violet") or "#RRGGBB" (Turbo/Prime only). */
@@ -484,7 +486,8 @@ class HelixApi(
             }
         }
         val note = LogNote(type, channelId = condition["broadcaster_user_id"])
-        val answer = http.send("POST", url("eventsub/subscriptions"), headers(), body.toString(), note)
+        // Twitch refuses a second one with a 409, which counts as subscribed.
+        val answer = http.send("POST", url("eventsub/subscriptions"), headers(), body.toString(), note, repeatable = true)
         return AppJson.decodeFromString<HelixList<HelixSubscription>>(answer).data.firstOrNull()?.id.orEmpty()
     }
 
@@ -498,6 +501,8 @@ class HelixApi(
             .firstOrNull { it.status == "enabled" && it.transport.sessionId == sessionId && it.condition == condition }?.id
 
     companion object {
+        private val LOGIN = Regex("[A-Za-z0-9_]{1,25}")
+
         /** The body of [updateChannel]: only what is not null, and empty [tags] as an empty list. */
         internal fun channelUpdate(title: String?, categoryId: String?, tags: List<String>?, language: String?): JsonObject =
             buildJsonObject {
@@ -565,6 +570,8 @@ data class HelixSharedChatParticipant(@SerialName("broadcaster_id") val broadcas
 
 @Serializable
 data class HelixStream(
+    /** The stream's own: the channel's next one has another. */
+    val id: String = "",
     @SerialName("user_id") val userId: String = "",
     @SerialName("user_login") val userLogin: String,
     @SerialName("user_name") val userName: String = "",

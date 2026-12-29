@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.settings.Settings
@@ -35,7 +36,8 @@ class OutgoingMessagesTest {
     private val builder = MessageBuilder(
         object : EmoteSource {
             override fun lookup(channelId: String?, word: String): Emote? = null
-            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
+            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? =
+                if (word == "Kappa") Emote("Kappa", "25", "k", EmoteProvider.Twitch) else null
         },
         { _, _, _ -> emptyList() },
         chatters,
@@ -123,6 +125,17 @@ class OutgoingMessagesTest {
     private suspend fun send(channel: String, text: String, account: String? = "1", sendId: String = text) =
         outgoing.send(channel, text, replyTo = null, sendId = sendId, asAccount = account)
 
+    /** IRC has no line breaks: the connection sends a space for each, which is what everybody else reads. */
+    @Test
+    fun severalLinesShowAsTheyWentOut() = scope.runTest {
+        buffers.open("forsen")
+        send("forsen", "Rules:\nKappa\nhttps://example.com\nbe nice")
+        val shown = buffers.newest(1).single()
+        assertEquals(1, shown.segments.filterIsInstance<Segment.EmoteSeg>().size)
+        assertEquals(listOf("https://example.com"), shown.segments.filterIsInstance<Segment.Link>().map { it.url })
+        assertEquals("Rules: Kappa https://example.com be nice", shown.text)
+    }
+
     @Test
     fun aMessageGoesOutOnlyAsTheAccountItWasWrittenAs() = scope.runTest {
         assertEquals(SendResult.NotConnected, send("forsen", "hello", account = "2"))
@@ -190,6 +203,54 @@ class OutgoingMessagesTest {
         send("forsen", "/me waves")
         send("xqc", "/Me waves")
         assertEquals(listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc \u0001ACTION waves\u0001"), connection.sent)
+    }
+
+    @Test
+    fun aCommandFromAJapaneseKeyboardStaysOutOfTheChat() = scope.runTest {
+        for (command in listOf("／ban　troll　spam", "／w friend see you", "／timeout　troll")) {
+            try {
+                send("forsen", command)
+            } catch (_: NullPointerException) {
+                // It ran as a command: without a phone there is no text for its answer.
+            }
+        }
+        assertEquals(emptyList<String>(), connection.sent)
+
+        send("forsen", "／me　waves")
+        send("xqc", "／(^o^)＼")
+        assertEquals(listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc ／(^o^)＼"), connection.sent)
+    }
+
+    @Test
+    fun aLineBreakEndsACommandsNameToo() = scope.runTest {
+        for (command in listOf("／ban\ntroll", "／ban\r\ntroll", "／w\nfriend see you", "/ban\ntroll")) {
+            try {
+                send("forsen", command)
+            } catch (_: NullPointerException) {
+                // It ran as a command: without a phone there is no text for its answer.
+            }
+        }
+        assertEquals(emptyList<String>(), connection.sent)
+
+        send("forsen", "/me\nwaves")
+        send("xqc", "／me\nwaves")
+        send("nymn", "／(^o^)＼\nhi")
+        assertEquals(
+            listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc \u0001ACTION waves\u0001", "0 nymn ／(^o^)＼ hi"),
+            // IRC has no line breaks: everybody else reads a space.
+            connection.sent.map { it.replace('\n', ' ') },
+        )
+    }
+
+    @Test
+    fun aRepeatedActionFromAJapaneseKeyboardIsChangedInItsText() = scope.runTest {
+        settings.value = Settings(sendRepeats = true)
+        send("forsen", "／me　waves hello", sendId = "a")
+        send("forsen", "／me　waves hello", sendId = "b")
+        assertEquals(
+            listOf("\u0001ACTION waves hello\u0001", "\u0001ACTION waves  hello\u0001"),
+            connection.sent.map { it.substringAfter("forsen ") },
+        )
     }
 
     @Test

@@ -72,12 +72,12 @@ data class PotatCommand(
     val availablePlatforms: List<String>? = null,
 )
 
-/** An unknown name comes back as one entry without a channel, not as a 404. */
+/** [data] is empty for a channel PotatBot is not in. */
 @Serializable
-data class PotatUsers(val data: List<PotatUser> = emptyList())
+data class PotatChannels(val data: List<PotatChannelEntry> = emptyList())
 
 @Serializable
-data class PotatUser(val channel: PotatChannel? = null)
+data class PotatChannelEntry(val channel: PotatChannel? = null)
 
 @Serializable
 data class PotatChannel(
@@ -270,8 +270,8 @@ internal object BotCommandLists {
      * Null where PotatBot is not. A command the channel added is typed after the prefix, unless
      * its name starts with a sign of its own: "!obliterate" is typed just so.
      */
-    fun potatBotIn(users: PotatUsers): ChannelBot? {
-        val channel = users.data.firstOrNull()?.channel?.takeIf { it.state == "JOINED" } ?: return null
+    fun potatBotIn(channels: PotatChannels): ChannelBot? {
+        val channel = channels.data.firstOrNull()?.channel?.takeIf { it.state == "JOINED" } ?: return null
         val prefix = channel.settings.prefix
         val prefixes = (if (prefix is JsonArray) prefix.toList() else listOfNotNull(prefix))
             .mapNotNull { text -> (text as? JsonPrimitive)?.takeIf { it.isString }?.content }
@@ -429,7 +429,7 @@ class BotApi(private val http: OkHttpClient) : BotLists {
 
     override suspend fun inChannel(bot: Bot, login: String): ChannelBot? = when (bot) {
         Bot.Supibot -> BotCommandLists.supibotIn(http.getJson("https://supinic.com/api/bot/channel/previousList?username=$login"))
-        Bot.PotatBot -> BotCommandLists.potatBotIn(http.getJson("https://api.potat.app/users/$login"))
+        Bot.PotatBot -> BotCommandLists.potatBotIn(http.getJsonOrNull("https://api.potat.app/channels/$login") ?: PotatChannels())
         Bot.ChronophylosBot -> BotCommandLists.chronophylosBotIn(http.getJson("https://twitch.chronophylos.com/commands.json"), login)
         Bot.Fossabot -> fossabot(login)
         Bot.Moobot -> moobot(login)

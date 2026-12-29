@@ -191,6 +191,11 @@ class PictureInputTest {
         assertEquals(question, answered.single())
     }
 
+    @Test fun aReplyCancelledWhileThePictureIsCopiedStaysCancelled() {
+        whileCopying({ input.openPicked(listOf(Uri.EMPTY)) }) { reply = null }
+        assertEquals(listOf<ChatItem?>(null), answered)
+    }
+
     @Test fun aPictureGoesToTheChatOnScreenWhenItsOwnIsRemovedMeanwhile() {
         whileCopying({ input.openPicked(listOf(Uri.EMPTY)) }) {
             swipeOn()

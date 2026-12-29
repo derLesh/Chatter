@@ -97,7 +97,8 @@ object BotUsage {
      * Null unless the input starts with something like a bot's command or Twitch's, like "/ban",
      * and the cursor is past it. A space between quotes stays in its word: on:"tomorrow 10am" is one.
      */
-    fun typed(text: String, cursor: Int): TypedArguments? {
+    fun typed(input: String, cursor: Int): TypedArguments? {
+        val text = CommandParser.plain(input)
         val end = text.indexOf(' ')
         if (end <= 0 || cursor <= end || cursor > text.length) return null
         val command = text.substring(0, end)
@@ -107,7 +108,7 @@ object BotUsage {
         var quoted = false
         for (char in text.substring(end, cursor)) {
             if (char == '"') quoted = !quoted
-            if (char == ' ' && !quoted) {
+            if ((char == ' ' || char == '\u3000') && !quoted) {
                 if (word.isNotEmpty()) words += word.toString()
                 word.clear()
             } else {

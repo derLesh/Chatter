@@ -1,0 +1,1 @@
+patch: Add the right channel from any pasted Twitch address, such as that of a popped-out chat

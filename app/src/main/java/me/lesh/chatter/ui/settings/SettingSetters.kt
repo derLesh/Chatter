@@ -125,6 +125,7 @@ internal fun SettingsViewModel.setSiteIconSource(source: SiteIconSource, on: Boo
 internal fun SettingsViewModel.moveSiteIconSource(source: SiteIconSource, by: Int) = save { moveSiteIconSource(source, by) }
 internal fun SettingsViewModel.setUserCardAttachments(v: Boolean) = save { setUserCardAttachments(v) }
 internal fun SettingsViewModel.setWhispersInChat(v: Boolean) = save { setWhispersInChat(v) }
+internal fun SettingsViewModel.setMissedMentionsButton(v: Boolean) = save { setMissedMentionsButton(v) }
 
 /** Turns whatever was pasted into bare hosts. */
 internal fun SettingsViewModel.addImageHost(input: String) {

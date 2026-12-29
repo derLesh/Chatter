@@ -176,6 +176,8 @@ data class ReplyInfo(
     val threadId: String = parentId,
     /** The parent's chat color, if known here when the answer arrived; Twitch's tags carry none. */
     val parentColor: Int? = null,
+    /** Whether the parent was deleted, as far as the chat still held it then. */
+    val parentDeleted: Boolean = false,
 )
 
 /** An immutable, render-ready chat line. */
@@ -246,6 +248,9 @@ data class ChatItem(
      */
     val userId: String? = null,
 ) {
+    /** The same in every Shared Chat copy: a mention seen in one channel is seen in the others too. */
+    val mentionKey: String get() = sharedId ?: id
+
     val canReply: Boolean get() = (kind == MessageKind.Chat || kind == MessageKind.Action) && autoMod == null && whisper == null
 
     /**
@@ -253,6 +258,9 @@ data class ChatItem(
      * temporary one; a new key would make the list drop the row and fade it in again.
      */
     val listKey: String get() = sentAs ?: id
+
+    /** [text], or what the notice itself says where nobody wrote anything, as with a plain sub or a raid. */
+    val textOrNotice: String get() = text.ifEmpty { systemText.orEmpty() }
 
     val segments: List<Segment> get() = body.segments
     val badges: List<Badge> get() = body.badges
@@ -277,6 +285,7 @@ data class ChatItem(
             color = it.parentColor,
             body = MessageBody.of(quote),
             text = it.parentBody,
+            deleted = it.parentDeleted,
         )
     }
 

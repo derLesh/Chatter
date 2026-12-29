@@ -127,6 +127,19 @@ class WrittenElsewhereTest : JoinGapSetup() {
         assertEquals(listOf("c2"), answered)
     }
 
+    /** c3 shares its chat with the muted c2, whose copy of the mention comes first. */
+    @Test
+    fun aSharedMentionThatReachesTheChannelAfterwardsStillNotifies() {
+        scope.launch { channels.setNotify("c2", false) }
+        pass(100)
+        val copyOfMention = "source-room-id=1;source-id=original :a!a@a PRIVMSG"
+        transmit("c2", "@id=first;tmi-sent-ts=${phoneTime()};user-id=5;room-id=1;$copyOfMention #c2 :hello me")
+        writeElsewhere(channel = "c3")
+        transmit("c3", "@id=second;tmi-sent-ts=${phoneTime()};user-id=5;room-id=2;$copyOfMention #c3 :hello me")
+        pass(1_000)
+        assertEquals(listOf("second" to false), events.map { it.item.id to chat.isAnsweredElsewhere(it) })
+    }
+
     /** Chatter sends it through Twitch's API, which brings it back to Chatter's own connection. */
     @Test
     fun anAnnouncementClearsNothing() {

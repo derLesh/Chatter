@@ -51,6 +51,8 @@ class IncomingMessages(
      * for (null when that account is gone).
      */
     private val onMention: (item: ChatItem, watched: Boolean, owner: String?) -> Unit,
+    /** Notifies about a mention not on screen; false where its channel or a rule keeps it quiet. */
+    private val alert: (item: ChatItem, owner: String?) -> Boolean = { _, _ -> true },
     /**
      * A whisper with its [InboxWhisper.owner] set, and whether the whisper tab was in front.
      */
@@ -88,10 +90,11 @@ class IncomingMessages(
     private val whisperCopies = WhisperCopies(now)
 
     /**
-     * Shared ids of recently reported mentions. A Shared Chat message arrives in every channel of
-     * the session and would otherwise notify once per open channel.
+     * Recently reported mentions by shared id, and whether the user was alerted or saw one. A
+     * Shared Chat message arrives in every channel of the session and would otherwise notify once
+     * per open channel, but a quiet channel's copy must not silence the others.
      */
-    private val mentionedShared = LinkedHashSet<String>()
+    private val mentionedShared = LinkedHashMap<String, Boolean>()
 
     /** The [ChatSnapshot.account] that [mentionedShared] belongs to. */
     private var mentionedAccount: String? = null
@@ -293,22 +296,37 @@ class IncomingMessages(
 
     /**
      * Merges history into [channel] and returns what was not there yet. What was written from
-     * [missedFrom] on counts like a live message: it can mention the user or belong to a followed
-     * thread. Null for history that is simply old. [current] is the snapshot the items were built with.
+     * [missedFrom] on counts like a live message: it is unread, can mention the user or belong to a
+     * followed thread. Null for history that is simply old. [current] is the snapshot the items were built with.
      */
     fun addHistory(channel: String, items: List<ChatItem>, missedFrom: Long?, current: ChatSnapshot): List<ChatItem> {
         if (missedFrom == null) return buffers.merge(channel, items)
         val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it, current) else it })
         val watched = windows.isWatching(channel)
-        fresh.forEach { if (it.isMention && !it.deleted && it.timestamp >= missedFrom) reportMention(it, watched, current) }
+        for (item in fresh) {
+            if (item.deleted || item.timestamp < missedFrom) continue
+            if (!item.isOwn && !watched) buffers.countUnread(channel)
+            if (item.isMention) reportMention(item, watched, current)
+        }
         return fresh
     }
 
     private fun reportMention(item: ChatItem, watched: Boolean, current: ChatSnapshot) {
-        if (!firstSighting(item, current)) return
-        stats.countMention(item.login?.let { TalkedTo(it.lowercase(), item.displayName ?: it) })
+        if (current.account != mentionedAccount) {
+            mentionedShared.clear()
+            mentionedAccount = current.account
+        }
+        val noticed = item.sharedId?.let(mentionedShared::get)
+        if (noticed == true) return
         // Null once the account was removed while this ran: its inbox is gone.
-        onMention(item, watched, accountOf(current.login))
+        val owner = accountOf(current.login)
+        if (noticed == null) {
+            stats.countMention(item.login?.let { TalkedTo(it.lowercase(), item.displayName ?: it) })
+            onMention(item, watched, owner)
+        }
+        val noticedNow = watched || alert(item, owner)
+        item.sharedId?.let { mentionedShared[it] = noticedNow }
+        if (mentionedShared.size > MENTIONS_REMEMBERED) mentionedShared.remove(mentionedShared.keys.first())
     }
 
     /**
@@ -325,18 +343,6 @@ class IncomingMessages(
         }
         val followed = !item.isMention && item.silenced != Silenced.Mention && threads.replied(reply.threadId, current.owner)
         return if (followed) item.copy(isMention = true) else item
-    }
-
-    /** False for a Shared Chat message already reported for this account through another channel. */
-    private fun firstSighting(item: ChatItem, current: ChatSnapshot): Boolean {
-        val shared = item.sharedId ?: return true
-        if (current.account != mentionedAccount) {
-            mentionedShared.clear()
-            mentionedAccount = current.account
-        }
-        if (!mentionedShared.add(shared)) return false
-        if (mentionedShared.size > MENTIONS_REMEMBERED) mentionedShared.remove(mentionedShared.first())
-        return true
     }
 
     /**
@@ -467,7 +473,7 @@ class IncomingMessages(
         val duration = msg.tag("ban-duration")
         if (target.equals(state().login, ignoreCase = true)) {
             val seconds = duration?.toLongOrNull()
-            rooms.penalize(channel, if (seconds == null) Penalty.Banned else Penalty.TimedOut(now() + seconds * 1000))
+            rooms.penalize(channel, if (seconds == null) Penalty.Banned else Penalty.TimedOut.startingAt(now(), seconds))
         }
         if (penalized != null && moderates(channel)) {
             if (duration != null) penalized.timedOut(channel, target, duration.toLongOrNull() ?: 0) else penalized.banned(channel, target)
@@ -483,7 +489,7 @@ class IncomingMessages(
      */
     private fun penaltyOf(msg: IrcMessage): Penalty? = when (msg.tag("msg-id")) {
         // "You are timed out for 297 more seconds."
-        "msg_timedout" -> msg.trailing?.let { SECONDS.find(it) }?.value?.toLongOrNull()?.let { Penalty.TimedOut(now() + it * 1000) }
+        "msg_timedout" -> msg.trailing?.let { SECONDS.find(it) }?.value?.toLongOrNull()?.let { Penalty.TimedOut.startingAt(now(), it) }
         "msg_banned" -> Penalty.Banned
         else -> null
     }

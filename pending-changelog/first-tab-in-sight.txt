@@ -1,0 +1,1 @@
+patch: See the tab of your first channel right away when you open it from the inbox or the settings

@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.TimestampFormat
 
 /**
@@ -64,9 +65,11 @@ fun ThreadSheet(
     val all by messages.collectAsStateWithLifecycle()
     val thread = remember(all, threadId) { all.filter { it.id == threadId || it.reply?.threadId == threadId } }
     // The first message may have left the buffer; every direct answer still quotes it.
-    val lostRoot = remember(thread, threadId) {
+    val lostRoot = remember(thread, threadId, style) {
         if (thread.firstOrNull()?.id == threadId) null
-        else thread.firstOrNull { it.reply?.parentId == threadId }?.answered()
+        else thread.firstOrNull { it.reply?.parentId == threadId }
+            ?.takeUnless { style.deletedMessages == DeletedMessages.Hidden && style.hidesQuoteOf(it) }
+            ?.answered()
     }
     val gesture = remember(onAnswer) { { item: ChatItem, _: MessageGesture -> onAnswer(item) } }
 

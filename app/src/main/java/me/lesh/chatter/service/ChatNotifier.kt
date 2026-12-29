@@ -63,6 +63,7 @@ import me.lesh.chatter.util.appLaunchIntent
 import me.lesh.chatter.util.channelShortcut
 import me.lesh.chatter.util.channelShortcutId
 import me.lesh.chatter.util.isWhisperShortcut
+import me.lesh.chatter.util.longDay
 import me.lesh.chatter.util.moveShortcutsToLauncherIcon
 import me.lesh.chatter.util.runCatchingCancellable
 import me.lesh.chatter.util.whisperShortcut
@@ -208,8 +209,27 @@ class ChatNotifier(
 
     fun clearLoginEnded() = manager.cancel(LOGIN_ENDED_ID)
 
-    private fun notifyProblem(id: Int, title: String, text: String) {
-        if (!manager.areNotificationsEnabled()) return
+    /**
+     * The login of the account [userId], shown as [name], ends at [endsAt] in epoch milliseconds and
+     * cannot renew itself. False if notifications are off.
+     */
+    fun notifyLoginEnding(userId: String, name: String, endsAt: Long): Boolean = notifyProblem(
+        LOGIN_ENDING_ID,
+        context.getString(R.string.login_ending_title, name),
+        context.getString(R.string.notif_login_ending, longDay(context, endsAt)),
+        tag = userId,
+    )
+
+    /** Removes the reminders of all accounts but [userIds]. */
+    fun keepLoginEnding(userIds: Set<String>) {
+        runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+            .filter { it.id == LOGIN_ENDING_ID && it.tag !in userIds }
+            .forEach { manager.cancel(it.tag, it.id) }
+    }
+
+    /** False if notifications are off. */
+    private fun notifyProblem(id: Int, title: String, text: String, tag: String? = null): Boolean {
+        if (!manager.areNotificationsEnabled()) return false
         val notification = NotificationCompat.Builder(context, CHANNEL_PROBLEMS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -219,10 +239,12 @@ class ChatNotifier(
             .setAutoCancel(true)
             .setContentIntent(openChannelIntent(context, null))
             .build()
-        try {
-            manager.notify(id, notification)
+        return try {
+            manager.notify(tag, id, notification)
+            true
         } catch (e: SecurityException) {
             // Permission revoked in the meantime.
+            false
         }
     }
 
@@ -243,11 +265,34 @@ class ChatNotifier(
             .setAutoCancel(true)
             .setContentIntent(openLiveIntent(context, stream.userLogin))
             .build()
-        try {
-            manager.notify(LIVE_TAG_PREFIX + stream.userLogin, LIVE_NOTIFICATION_ID, notification)
-        } catch (e: SecurityException) {
-            // Permission revoked in the meantime.
+        val tag = LIVE_TAG_PREFIX + stream.userLogin
+        withContext(worker) {
+            makeRoom(LIVE_NOTIFICATION_ID, tag)
+            try {
+                manager.notify(tag, LIVE_NOTIFICATION_ID, notification)
+            } catch (e: SecurityException) {
+                // Permission revoked in the meantime.
+            }
         }
+    }
+
+    /** Before posting [id] with [tag]; see [NotificationRoom]. On [worker] only. */
+    private fun makeRoom(id: Int, tag: String) {
+        val shown = runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+            .map { NotificationRoom.Shown(it.id, it.tag, kindOf(it), it.postTime) }
+        val kind = if (id == LIVE_NOTIFICATION_ID) NotificationRoom.Kind.Live else NotificationRoom.Kind.Conversation
+        val removed = NotificationRoom.toRemove(shown, kind, id, tag)
+        if (removed.isEmpty()) return
+        AppLog.d(TAG, "Removing the oldest ${removed.size} of ${shown.size} notifications")
+        removed.forEach { manager.cancel(it.tag, it.id) }
+    }
+
+    private fun kindOf(shown: StatusBarNotification): NotificationRoom.Kind = when {
+        shown.id == LIVE_NOTIFICATION_ID -> NotificationRoom.Kind.Live
+        // Removing it would close the bubble.
+        shown.notification.flags and Notification.FLAG_BUBBLE != 0 -> NotificationRoom.Kind.Other
+        shown.id == MENTION_NOTIFICATION_ID || shown.id == WHISPER_NOTIFICATION_ID -> NotificationRoom.Kind.Conversation
+        else -> NotificationRoom.Kind.Other
     }
 
     /** Removes that notice once the connection is back. */
@@ -286,8 +331,9 @@ class ChatNotifier(
      * banner over the chat.
      *
      * It respects the user's choices for that notification: no vibration for a silenced channel, on
-     * a silent phone or in Do Not Disturb. It is sent as a notification vibration, so the system's
-     * vibration switch for notifications applies too.
+     * a silent phone or in Do Not Disturb. It is sent as touch feedback, though: while a watch takes
+     * over the notifications, Android drops their vibrations on the phone, and the watch gets
+     * nothing from this one.
      */
     fun buzz(channelId: String) {
         AppLog.d(TAG, "Mention while on screen: a short vibration")
@@ -302,7 +348,7 @@ class ChatNotifier(
         if (!vibrator.hasVibrator()) return
         vibrator.vibrate(
             VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK),
-            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION),
+            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH),
         )
     }
 
@@ -378,7 +424,7 @@ class ChatNotifier(
                 .setKey(m.login)
                 .setIcon(m.login?.let(::senderIcon))
                 .build()
-            style.addMessage(m.text, m.timestamp, from)
+            style.addMessage(m.textOrNotice, m.timestamp, from)
         }
 
         val notification = NotificationCompat.Builder(context, mentionChannelId(channel))
@@ -394,6 +440,7 @@ class ChatNotifier(
             .setOnlyAlertOnce(!alert)
             .apply { if (settings.value.bubbles) setBubbleMetadata(bubbleMetadata(channel, icon, jumpTo)) }
             .build()
+        makeRoom(MENTION_NOTIFICATION_ID, mentionTag(channel))
         try {
             manager.notify(mentionTag(channel), MENTION_NOTIFICATION_ID, notification)
         } catch (e: SecurityException) {
@@ -488,10 +535,11 @@ class ChatNotifier(
 
     /**
      * Shows in the conversation the answer [text] that was not sent and why, as a line from Chatter.
-     * Twitch refuses whispers for reasons the app cannot predict.
+     * Twitch refuses whispers for reasons the app cannot predict. Both go once the inbox has a
+     * whisper with [id]: one not confirmed in time can still turn out sent.
      */
-    suspend fun showWhisperFailed(account: String?, login: String, userId: String?, text: String, reason: String) {
-        val failure = WhisperFailure(text, reason, System.currentTimeMillis())
+    suspend fun showWhisperFailed(account: String?, login: String, userId: String?, id: String, text: String, reason: String) {
+        val failure = WhisperFailure(text, reason, System.currentTimeMillis(), id)
         postWhisper(account ?: return, WhisperPartner(login.lowercase(), userId), failure = failure)
     }
 
@@ -605,7 +653,7 @@ class ChatNotifier(
         val open = when (shown.id) {
             LIVE_NOTIFICATION_ID -> openLiveIntent(context, shown.tag.removePrefix(LIVE_TAG_PREFIX))
             MENTION_NOTIFICATION_ID -> openChannelIntent(context, shown.tag.removePrefix(mentionTag("")))
-            NOT_LISTENING_ID, LOGIN_ENDED_ID -> openChannelIntent(context, null)
+            NOT_LISTENING_ID, LOGIN_ENDED_ID, LOGIN_ENDING_ID -> openChannelIntent(context, null)
             else -> return
         }
         nm.notify(
@@ -651,7 +699,9 @@ class ChatNotifier(
                     if (before != null) manager.cancel(tag, WHISPER_NOTIFICATION_ID)
                     return@withContext null
                 }
-                val failures = (before?.let(WhisperFailure::from).orEmpty() + listOfNotNull(failure)).takeLast(MAX_WHISPER_FAILURES)
+                val failures = (before?.let(WhisperFailure::from).orEmpty() + listOfNotNull(failure))
+                    .filter { failed -> whispers.none { it.id == failed.id } }
+                    .takeLast(MAX_WHISPER_FAILURES)
                 val content = lines.joinToString(",") { it.id } + "|" + failures.lastOrNull()?.timestamp
                 if (!alert && !repost && before?.getString(EXTRA_WHISPER_CONTENT) == content) return@withContext shown?.notification?.shortcutId
                 notifyWhisperConversation(owner, partner, tag, whispers, lines, failures, content, alert)
@@ -731,6 +781,7 @@ class ChatNotifier(
                     .build(),
             )
             .build()
+        makeRoom(WHISPER_NOTIFICATION_ID, tag)
         return try {
             // One notification per person, told apart from the mentions, which have no tag.
             manager.notify(tag, WHISPER_NOTIFICATION_ID, notification)
@@ -754,6 +805,8 @@ class ChatNotifier(
         val reason: String,
         /** Milliseconds since the epoch, by the phone's clock. */
         val timestamp: Long,
+        /** Null in a notification an older version posted. */
+        val id: String? = null,
     ) {
         companion object {
             fun from(extras: Bundle): List<WhisperFailure> =
@@ -891,6 +944,8 @@ class ChatNotifier(
         private const val NOT_LISTENING_ID = 3
         private const val LOGIN_ENDED_ID = 5
         private const val MENTION_NOTIFICATION_ID = 6
+        /** One reminder per account, told apart by its user id as the tag. */
+        private const val LOGIN_ENDING_ID = 7
         /** The data URI distinguishes content intents; their request code stays stable. */
         private const val CONTENT_REQUEST_CODE = 0
 

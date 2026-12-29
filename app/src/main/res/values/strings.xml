@@ -154,6 +154,10 @@
         <item quantity="one">%s new message</item>
         <item quantity="other">%s new messages</item>
     </plurals>
+    <plurals name="missed_mentions_open">
+        <item quantity="one">Go to the missed mention</item>
+        <item quantity="other">Go to the oldest of %s missed mentions</item>
+    </plurals>
     <string name="unseen_line">New</string>
     <string name="draft_waiting">Unsent message</string>
     <plurals name="unseen_messages">
@@ -332,6 +336,7 @@
     <string name="edit">Edit</string>
     <string name="input_hint_in">Message in %1$s</string>
     <string name="send_in_channel">Write in</string>
+    <string name="send_channel_lost">%1$s is no longer in this combined chat. Write in:</string>
     <plurals name="combined_chat_live">
         <item quantity="one">%d channel live</item>
         <item quantity="other">%d channels live</item>
@@ -344,6 +349,10 @@
     <string name="login_session_expired">Your Twitch login has expired. Log in again.</string>
     <string name="login_ended_title">%1$s\'s login has ended</string>
     <string name="login_ended_text">You now chat as %1$s. Log in again to get the other account and its whispers back.</string>
+    <string name="login_ending_title">%1$s\'s login ends soon</string>
+    <string name="login_ending_text">Twitch ends this login on %1$s. Log in again, and Chatter renews it by itself as long as you use the app.</string>
+    <string name="login_ending_later">Not now</string>
+    <string name="login_other_account">You logged in as %1$s. Log in as %2$s instead.</string>
     <string name="login_failed">Login failed: %1$s</string>
     <string name="login_guest">Continue without logging in</string>
     <string name="login_token_title">Log in with a token</string>
@@ -517,6 +526,7 @@
     <string name="cmd_error_scope">Chatter needs permission for this action. Log in again under Settings → Account.</string>
     <string name="cmd_error_permission">Not allowed: %1$s</string>
     <string name="cmd_error_generic">Command failed: %1$s</string>
+    <string name="cmd_error_not_confirmed">Twitch didn\'t confirm this. It may still have gone through.</string>
     <string name="cmd_error_no_user">User %1$s not found</string>
     <string name="cmd_error_no_channel">The channel is not ready yet. Try again in a moment.</string>
     <string name="cmd_error_own_channel">Twitch shows this list only in your own channel.</string>
@@ -780,6 +790,7 @@
     <string name="picture_uploading_several_spoken">Uploading image %1$d of %2$d…</string>
     <string name="picture_sending">Sending…</string>
     <string name="picture_failed_connection">No connection to %1$s</string>
+    <string name="picture_failed_not_confirmed">%1$s didn\'t confirm the upload. The image may still be online.</string>
     <string name="picture_failed_site">Couldn\'t upload the image to %1$s</string>
     <string name="picture_failed_too_large">Image too large. The limit is 20 MB.</string>
     <string name="picture_not_sent">Uploaded, but not sent</string>
@@ -1061,6 +1072,9 @@
     <string name="account_reauthorize_one">Log in as %1$s again</string>
     <string name="account_id">%1$s</string>
     <string name="account_copy_id">Copy Twitch ID</string>
+    <string name="account_login_renews">Login renews itself</string>
+    <string name="account_login_ends">Login ends on %1$s</string>
+    <string name="account_login_renews_not">Login doesn\'t renew itself</string>
     <string name="account_active">Chatting with this account</string>
     <string name="account_switch_to">Chat as %1$s</string>
     <string name="account_add_short">Add</string>
@@ -1280,6 +1294,8 @@
     <string name="settings_special_messages_examples">Giant emotes, effects, rewards</string>
     <string name="settings_special_messages_on">%1$d of %2$d on</string>
     <string name="settings_whispers_in_chat">Whispers in chat</string>
+    <string name="settings_missed_mentions_button">Missed mentions</string>
+    <string name="settings_missed_mentions_button_hint">An @ at the bottom of the chat goes to each of them</string>
     <string name="special_giant_emotes">Giant emotes</string>
     <string name="special_giant_emotes_hint">Emotes enlarged with Bits</string>
     <string name="special_highlighted">Highlighted messages</string>
@@ -1654,6 +1670,7 @@
     <string name="notif_not_listening">Disconnected from Twitch</string>
     <string name="notif_not_listening_service">Open Chatter to get mentions again.</string>
     <string name="notif_login_ended">You now chat as %1$s. Open Chatter to log in again.</string>
+    <string name="notif_login_ending">It ends on %1$s. Open Chatter to log in again.</string>
     <string name="notif_not_listening_login">Your login has expired. Log in again.</string>
     <string name="whisper_sent">Whisper sent to %1$s</string>
     <string name="whisper_reply_title">Whisper to %1$s</string>

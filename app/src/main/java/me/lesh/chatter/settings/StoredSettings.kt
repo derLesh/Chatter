@@ -86,6 +86,7 @@ internal object StoredSettings {
         chatAboveLinks = p[CHAT_ABOVE_LINKS] ?: true,
         userCardAttachments = p[USER_CARD_ATTACHMENTS] ?: true,
         whispersInChat = p[WHISPERS_IN_CHAT] ?: true,
+        missedMentionsButton = p[MISSED_MENTIONS_BUTTON] ?: true,
         mobileData = p[MOBILE_DATA]?.let { v -> MobileData.entries.firstOrNull { it.name == v } } ?: MobileData.Normal,
         carouselChannels = p[CAROUSEL_CHANNELS] ?: false,
         channelOrder = p[CHANNEL_ORDER]?.let { v -> ChannelOrder.entries.firstOrNull { it.name == v } } ?: ChannelOrder.Own,
@@ -174,6 +175,7 @@ internal object StoredSettings {
         p[CHAT_ABOVE_LINKS] = s.chatAboveLinks
         p[USER_CARD_ATTACHMENTS] = s.userCardAttachments
         p[WHISPERS_IN_CHAT] = s.whispersInChat
+        p[MISSED_MENTIONS_BUTTON] = s.missedMentionsButton
         p[MOBILE_DATA] = s.mobileData.name
         p[CAROUSEL_CHANNELS] = s.carouselChannels
         p[CHANNEL_ORDER] = s.channelOrder.name
@@ -317,6 +319,7 @@ internal object StoredSettings {
     val CHAT_ABOVE_LINKS = booleanPreferencesKey("chat_above_links")
     val USER_CARD_ATTACHMENTS = booleanPreferencesKey("user_card_attachments")
     val WHISPERS_IN_CHAT = booleanPreferencesKey("whispers_in_chat")
+    val MISSED_MENTIONS_BUTTON = booleanPreferencesKey("missed_mentions_button")
     val MOBILE_DATA = stringPreferencesKey("mobile_data")
     val IMAGE_HOSTS = stringPreferencesKey("image_hosts")
     val UPLOADER = stringPreferencesKey("uploader")

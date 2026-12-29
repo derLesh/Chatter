@@ -16,15 +16,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -61,7 +66,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -145,9 +150,10 @@ private fun SendPicture(vm: MainViewModel) {
     val saveData by vm.saveData.collectAsStateWithLifecycle()
     // As in the chat: the setting, battery saver and data saving all still the emotes.
     val emoteLoader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
-    var choosingChannel by rememberSaveable { mutableStateOf(false) }
-    var choosingUploader by rememberSaveable { mutableStateOf(false) }
-    var addingChannel by rememberSaveable { mutableStateOf(false) }
+    // Not saved: once Android ended the app the picture is gone, and they would open over the next one.
+    var choosingChannel by retain { mutableStateOf(false) }
+    var choosingUploader by retain { mutableStateOf(false) }
+    var addingChannel by retain { mutableStateOf(false) }
 
     // A channel closed meanwhile, or none known yet when the picture came in on a cold start.
     LaunchedEffect(channels, sender.channel) {
@@ -206,7 +212,10 @@ private fun SendPicture(vm: MainViewModel) {
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
             ) {
                 IconButton(onClick = { if (sender.isBusy) sender.cancel() else sender.close() }) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.picture_close), tint = Color.White)
@@ -442,6 +451,9 @@ private fun uploadPill(step: PictureStep, site: String, pictures: Int): PillCont
     is PictureStep.UploadFailed -> when (step.reason) {
         UploadFailure.NoConnection -> LocalResources.current.let { resources ->
             PillContent.filled(site, PillTone.Offline) { resources.getString(R.string.picture_failed_connection, it) }
+        }
+        UploadFailure.NotConfirmed -> LocalResources.current.let { resources ->
+            PillContent.filled(site, PillTone.Error) { resources.getString(R.string.picture_failed_not_confirmed, it) }
         }
         UploadFailure.SiteError -> LocalResources.current.let { resources ->
             PillContent.filled(site, PillTone.Error) { resources.getString(R.string.picture_failed_site, it) }
