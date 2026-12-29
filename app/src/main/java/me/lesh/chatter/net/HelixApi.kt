@@ -565,6 +565,8 @@ data class HelixSharedChatParticipant(@SerialName("broadcaster_id") val broadcas
 
 @Serializable
 data class HelixStream(
+    /** The stream's own: the channel's next one has another. */
+    val id: String = "",
     @SerialName("user_id") val userId: String = "",
     @SerialName("user_login") val userLogin: String,
     @SerialName("user_name") val userName: String = "",

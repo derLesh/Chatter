@@ -56,6 +56,9 @@ class LiveAlerts(
     /** What the last look found live, or null before the first one for [alertsFor]. */
     private var live: Set<String>? = null
 
+    /** The id of the last stream seen per channel. */
+    private val lastStreams = HashMap<String, String>()
+
     /** The channels of the list the last look asked about. */
     private var askedList: Set<String> = emptySet()
 
@@ -126,11 +129,15 @@ class LiveAlerts(
             // Added or turned on since the last look, it may have been live for hours.
             if (login !in askedList && !(askedFollowed && login in followedNow)) continue
             if (!choices.wanted(login, inList = login in list)) continue
+            // Twitch's list can leave out a stream that is still running.
+            if (lastStreams[login] == streams.getValue(login).id) continue
             notified += login
             notify(streams.getValue(login))
             // At once, or a look called off here would have the next one tell it again.
             live = live.orEmpty() + login
+            lastStreams[login] = streams.getValue(login).id
         }
+        streams.forEach { (login, stream) -> lastStreams[login] = stream.id }
         live = streams.keys
         askedList = if (listWanted) list.toSet() else emptySet()
         askedFollowed = askFollowed
