@@ -49,7 +49,7 @@ class InputSuggestionsTest {
         picture,
         words = WordSuggestions(
             settings = MutableStateFlow(settings),
-            emotesFor = { emotes.map { Emote(it, it, "", EmoteProvider.SevenTv) } },
+            emotesFor = { emotes.map { name -> Emote(name, name, "", EmoteProvider.SevenTv) } },
             namesIn = { channel -> chatters(channel!!) },
             emoji = { emptyList() },
             rememberEmote = {},
