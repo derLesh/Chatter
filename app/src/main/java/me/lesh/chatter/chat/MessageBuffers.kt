@@ -465,7 +465,7 @@ class MessageBuffers(
 
     private fun trim(channel: String, buffer: ArrayDeque<ChatItem>, limit: Int = settings.value.messageLimit) {
         val known = ids[channel]
-        while (buffer.size > limit) known?.remove(buffer.removeFirst().id)
+        while (buffer.size > limit) known?.remove(buffer.removeAt(buffer.nextToTrim { it }).id)
     }
 
     private fun snapshot(channel: String): List<ChatItem> {
@@ -641,7 +641,7 @@ class MessageBuffers(
 
         fun trimTo(limit: Int) {
             while (rows.size > limit) {
-                val row = rows.removeFirst()
+                val row = rows.removeAt(rows.nextToTrim { it.source })
                 byId.remove(row.source.id)
                 row.source.sharedId?.let { shared -= it }
             }

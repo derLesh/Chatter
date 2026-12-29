@@ -1,5 +1,7 @@
 package me.lesh.chatter.ui.chat
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.PluralsRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -11,7 +13,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -44,9 +48,9 @@ import me.lesh.chatter.R
 import me.lesh.chatter.ui.channels.formatCount
 
 /**
- * The buttons over the bottom of the chat: back to the newest message in the middle, the missed
- * mentions at the end. That one keeps its place when the other appears, which the first tap on it
- * causes, so the next tap lands on it again.
+ * The buttons over the bottom of the chat: back to the newest message in the middle, at the end the
+ * missed mentions and above them the messages AutoMod holds. Those keep their place when the one in
+ * the middle appears, which the first tap on them causes, so the next tap lands on them again.
  */
 @Composable
 internal fun ChatButtons(
@@ -55,30 +59,30 @@ internal fun ChatButtons(
     onNewest: () -> Unit,
     missedMentions: Int,
     onMissedMention: () -> Unit,
+    heldMessages: Int,
+    onHeldMessage: () -> Unit,
 ) {
-    // A mention that arrives at the bottom counts as missed until it is drawn a moment later.
-    var missed by remember { mutableIntStateOf(0) }
-    LaunchedEffect(missedMentions) {
-        if (missedMentions > missed) delay(DRAWN_BY_MS)
-        missed = missedMentions
-    }
-    // Kept while the button leaves.
-    var lastMissed by remember { mutableIntStateOf(0) }
-    if (missed > 0) lastMissed = missed
-
+    val missed = onceDrawn(missedMentions)
+    val held = onceDrawn(heldMessages)
     val newest = remember { MutableTransitionState(false) }.apply { targetState = leftNewest }
     val mentions = remember { MutableTransitionState(false) }.apply { targetState = missed > 0 }
+    val holds = remember { MutableTransitionState(false) }.apply { targetState = held > 0 }
     // Without a button the pills above take its place.
-    if (newest.isGone && mentions.isGone) return
+    if (newest.isGone && mentions.isGone && holds.isGone) return
     Layout(
         modifier = Modifier.padding(horizontal = 16.dp),
         content = {
             Box { ChatButton(newest) { NewMessagesButton(newMessages, onNewest) } }
-            Box { ChatButton(mentions) { MissedMentionsButton(lastMissed, onMissedMention) } }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!holds.isGone) ChatButton(holds) { CountingButton(R.drawable.ic_shield, R.plurals.held_messages_open, held, onHeldMessage) }
+                if (!mentions.isGone) ChatButton(mentions) {
+                    CountingButton(R.drawable.ic_alternate_email, R.plurals.missed_mentions_open, missed, onMissedMention)
+                }
+            }
         },
-    ) { (newestButton, mentionsButton), constraints ->
+    ) { (newestButton, endButtons), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val end = mentionsButton.measure(loose)
+        val end = endButtons.measure(loose)
         val middle = newestButton.measure(loose)
         val gap = 12.dp.roundToPx()
         val room = if (end.width == 0) constraints.maxWidth else constraints.maxWidth - end.width - gap
@@ -100,6 +104,17 @@ internal fun ChatButtons(
 }
 
 private const val DRAWN_BY_MS = 300L
+
+/** [count] without what only just arrived at the bottom: that counts as off screen until it is drawn a moment later. */
+@Composable
+private fun onceDrawn(count: Int): Int {
+    var drawn by remember { mutableIntStateOf(0) }
+    LaunchedEffect(count) {
+        if (count > drawn) delay(DRAWN_BY_MS)
+        drawn = count
+    }
+    return drawn
+}
 
 private val MutableTransitionState<Boolean>.isGone get() = isIdle && !currentState
 
@@ -144,14 +159,17 @@ private fun NewMessagesButton(count: Int, onClick: () -> Unit) {
     )
 }
 
-/** Goes through the [count] mentions that were never on screen, the oldest first. */
+/** Goes through [count] messages further up or down, one with each tap; [label] says which. */
 @Composable
-private fun MissedMentionsButton(count: Int, onClick: () -> Unit) {
+private fun CountingButton(@DrawableRes icon: Int, @PluralsRes label: Int, count: Int, onClick: () -> Unit) {
+    // The last number stays while the button leaves.
+    var shown by remember { mutableIntStateOf(count) }
+    if (count > 0) shown = count
     Box {
         FloatingActionButton(onClick = onClick, shape = CircleShape) {
             Icon(
-                ImageVector.vectorResource(R.drawable.ic_alternate_email),
-                contentDescription = pluralStringResource(R.plurals.missed_mentions_open, count, formatCount(count)),
+                ImageVector.vectorResource(icon),
+                contentDescription = pluralStringResource(label, shown, formatCount(shown)),
             )
         }
         // Unlike in a BadgedBox it grows inwards and up: the edge of the screen is right beside the button,
@@ -166,6 +184,6 @@ private fun MissedMentionsButton(count: Int, onClick: () -> Unit) {
                 }
                 // The button's own label says the number.
                 .clearAndSetSemantics {},
-        ) { Text(formatCount(count)) }
+        ) { Text(formatCount(shown)) }
     }
 }

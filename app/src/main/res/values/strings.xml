@@ -156,6 +156,10 @@
         <item quantity="one">Go to the missed mention</item>
         <item quantity="other">Go to the oldest of %s missed mentions</item>
     </plurals>
+    <plurals name="held_messages_open">
+        <item quantity="one">Go to the message held by AutoMod</item>
+        <item quantity="other">Go to the next of %s messages held by AutoMod</item>
+    </plurals>
     <string name="unseen_line">New</string>
     <string name="draft_waiting">Unsent message</string>
     <plurals name="unseen_messages">
