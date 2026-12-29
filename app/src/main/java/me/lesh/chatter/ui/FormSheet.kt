@@ -70,8 +70,9 @@ import me.lesh.chatter.R
  * [focusOnOpen] takes the focus and the keyboard once the sheet is open. [content] gets `finish`,
  * which slides the sheet away and then runs its action, like the confirm button does.
  * [titleAction] sits right of the title, such as a button that deletes what the sheet edits.
- * [onCancel] runs, after [onDismiss], when the sheet closes without an action: Cancel, back, or a
- * tap or swipe outside it.
+ * [onCancel] runs, after [onDismiss], when the sheet closes without an action: Cancel, back, a tap
+ * or swipe outside it, or because it makes way for a chat asked for from outside. Only then what was
+ * typed into [draft] is kept.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,6 +87,7 @@ fun FormSheet(
     text: String? = null,
     focusOnOpen: FocusRequester? = null,
     onCancel: () -> Unit = {},
+    draft: FormDraft? = null,
     titleAction: (@Composable (finish: (() -> Unit) -> Unit) -> Unit)? = null,
     content: LazyListScope.(finish: (() -> Unit) -> Unit) -> Unit = {},
 ) {
@@ -99,8 +101,16 @@ fun FormSheet(
     val dismissed: () -> Unit = {
         val action = pendingAction ?: onCancel
         pendingAction = null
+        draft?.forget()
         onDismiss()
         action()
+    }
+    MakesWay {
+        // Already closing for an action, which still has to run.
+        if (pendingAction == null) {
+            onDismiss()
+            onCancel()
+        }
     }
 
     ModalBottomSheet(

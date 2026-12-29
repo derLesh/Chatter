@@ -20,7 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +36,9 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixChannelSearch
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.ui.theme.LiveRed
 
 /**
@@ -53,7 +54,8 @@ fun AddChannelSheet(
     onAdd: (login: String, found: HelixChannelSearch?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val draft = rememberFormDraft(Form.AddChannel)
+    var query by draft.field("name", "")
     var results by remember { mutableStateOf<List<HelixChannelSearch>>(emptyList()) }
     // The query the results belong to; until they arrive, "nothing found" would be a lie.
     var resultsFor by remember { mutableStateOf<String?>(null) }
@@ -73,6 +75,7 @@ fun AddChannelSheet(
         confirmLabel = stringResource(R.string.add),
         onConfirm = { onAdd(query, null) },
         onDismiss = onDismiss,
+        draft = draft,
         confirmEnabled = query.isNotBlank(),
         focusOnOpen = focus,
     ) { finish ->

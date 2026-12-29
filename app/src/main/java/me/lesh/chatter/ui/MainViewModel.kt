@@ -523,6 +523,13 @@ class MainViewModel(
     /** Whispers not sent yet; the inbox's own view model is gone whenever another screen covers it. */
     internal val whisperDrafts = WhisperDrafts()
 
+    internal val formDrafts = FormDrafts(account = { c.auth.account?.userId }, tellKept = {
+        viewModelScope.launch {
+            delay(SCREEN_CHANGE_MS)
+            tell(UiMessage(R.string.form_entry_kept, tone = PillTone.Info))
+        }
+    })
+
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)
     /** One-off feedback for the snackbar. */
     val messages = _messages.receiveAsFlow()
@@ -559,7 +566,7 @@ class MainViewModel(
 
     init {
         // A bubble stays open when the app is closed.
-        c.chat.windows.watchUnfinished(this) { !inBubble && (composer.hasUnsent || picture.isOpen || !whisperDrafts.isEmpty) }
+        c.chat.windows.watchUnfinished(this) { !inBubble && (composer.hasUnsent || picture.isOpen || !whisperDrafts.isEmpty || !formDrafts.isEmpty) }
         // Each new one keeps the pill up a little longer, so an outage of several shows them together.
         viewModelScope.launch {
             c.trouble.unreachable.collectLatest { service ->
@@ -600,9 +607,12 @@ class MainViewModel(
         savedState.keep(CONVERSATION_KEY, inbox::save, inbox::restore)
         viewModelScope.launch {
             combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
-                if (state != AuthState.Loading) whisperDrafts.keepAccounts(known)
+                if (state == AuthState.Loading) return@collect
+                whisperDrafts.keepAccounts(known)
+                formDrafts.keepAccounts(known)
             }
         }
+        viewModelScope.launch { pages.collect(formDrafts::keepPages) }
         viewModelScope.launch {
             c.auth.state.filter { it != AuthState.Loading }.map { (it as? AuthState.LoggedIn)?.account?.userId }.distinctUntilChanged().drop(1).collect {
                 // An answer given there was meant to come from the account before.
@@ -1147,6 +1157,9 @@ class MainViewModel(
 
         /** How long the pill shows a warning. */
         const val NOTICE_SHOWN_MS = 4_000L
+
+        /** Until the page a form was on has slid away, as it still takes messages itself until then. */
+        const val SCREEN_CHANGE_MS = 700L
 
         /** Where the drafts are kept when Android saves the window. */
         const val DRAFTS_KEY = "drafts"

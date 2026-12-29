@@ -160,6 +160,7 @@
     </plurals>
     <string name="unseen_line">New</string>
     <string name="draft_waiting">Unsent message</string>
+    <string name="form_entry_kept">What you entered is kept</string>
     <plurals name="unseen_messages">
         <item quantity="one">%d new message</item>
         <item quantity="other">%d new messages</item>

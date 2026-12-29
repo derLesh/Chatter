@@ -49,10 +49,12 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.UploaderIcon
 import me.lesh.chatter.ui.chat.openLink
+import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.upload.CustomUploader
 import me.lesh.chatter.upload.PresetUploader
 import me.lesh.chatter.upload.RecentUpload
@@ -221,7 +223,8 @@ private fun UploaderRow(target: UploadTarget?, favicon: Int?, name: String, sele
 /** What a site Chatter knows does with a picture, and the field for its key if it takes one. */
 @Composable
 private fun PresetUploaderSheet(preset: PresetUploader, key: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var entered by rememberSaveable { mutableStateOf(key) }
+    val draft = rememberFormDraft(Form.UploaderKey, preset.title)
+    var entered by draft.field("key", key)
     val target = UploadTarget.of(preset, entered)
     val siteKey = preset.key
     FormSheet(
@@ -229,6 +232,7 @@ private fun PresetUploaderSheet(preset: PresetUploader, key: String, onSave: (St
         confirmLabel = stringResource(if (siteKey != null) R.string.save else R.string.ok),
         onConfirm = { if (siteKey != null) onSave(entered) },
         onDismiss = onDismiss,
+        draft = draft,
     ) {
         // Asked with a stand-in key, so the address shows before a needed key is entered.
         UploadTarget.of(preset, "key")?.let { item(key = "address") { InfoRow(R.string.uploader_info_address, it.host.url) } }
@@ -283,11 +287,12 @@ private fun InfoRow(label: Int, value: String) {
 @Composable
 private fun CustomUploaderSheet(existing: CustomUploader?, onSave: (UploadHost) -> Unit, onRemove: (() -> Unit)?, onDismiss: () -> Unit) {
     val start = existing?.host ?: UploadHost.EMPTY
-    var url by rememberSaveable { mutableStateOf(start.url) }
-    var field by rememberSaveable { mutableStateOf(start.field) }
-    var link by rememberSaveable { mutableStateOf(start.linkKey) }
-    var delete by rememberSaveable { mutableStateOf(start.deleteKey) }
-    var header by rememberSaveable { mutableStateOf(start.headers.entries.firstOrNull()?.let { "${it.key}: ${it.value}" }.orEmpty()) }
+    val draft = rememberFormDraft(Form.OwnUploader, existing?.id.orEmpty())
+    var url by draft.field("url", start.url)
+    var field by draft.field("field", start.field)
+    var link by draft.field("link", start.linkKey)
+    var delete by draft.field("delete", start.deleteKey)
+    var header by draft.field("header", start.headers.entries.firstOrNull()?.let { "${it.key}: ${it.value}" }.orEmpty())
     val parsedHeader = UploadAnswer.header(header)
     val headerWrong = header.isNotBlank() && parsedHeader == null
     val host = UploadHost(
@@ -304,6 +309,7 @@ private fun CustomUploaderSheet(existing: CustomUploader?, onSave: (UploadHost) 
         confirmEnabled = host.isValid && !headerWrong,
         onConfirm = { onSave(host) },
         onDismiss = onDismiss,
+        draft = draft,
         titleAction = onRemove?.let { remove ->
             { finish ->
                 IconButton(onClick = { finish(remove) }) {

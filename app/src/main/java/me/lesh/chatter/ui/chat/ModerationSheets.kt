@@ -20,7 +20,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,8 +34,9 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.SendLimits
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.rememberSaveableFor
+import me.lesh.chatter.ui.rememberFormDraft
 
 /** Lengths offered as chips in [TimeoutSheet], in seconds: the ones the card's row does not have. */
 private val QUICK_LENGTHS = listOf(1_800, 10_800, 43_200, 259_200, 604_800, CommandParser.MAX_TIMEOUT_SECONDS)
@@ -56,8 +56,9 @@ fun TimeoutSheet(
     onDismiss: () -> Unit,
 ) {
     val name = item.displayName ?: item.login.orEmpty()
-    var typed by rememberSaveableFor(item.id) { mutableStateOf("") }
-    var reason by rememberSaveableFor(item.id) { mutableStateOf("") }
+    val draft = rememberFormDraft(Form.Timeout, item.id, page = item.channel)
+    var typed by draft.field("length", "")
+    var reason by draft.field("reason", "")
     val seconds = CommandParser.parseTimeoutLength(typed)
     val valid = seconds != null && seconds <= CommandParser.MAX_TIMEOUT_SECONDS
 
@@ -71,6 +72,7 @@ fun TimeoutSheet(
         confirmEnabled = valid,
         onConfirm = { if (valid) onTimeout(seconds!!, reason.trim().ifEmpty { null }) },
         onDismiss = onDismiss,
+        draft = draft,
     ) {
         item(key = "message") { QuotedMessage(item, style, imageLoader, Modifier.padding(top = 12.dp)) }
         item(key = "length") {
@@ -133,7 +135,8 @@ fun BanSheet(
     onDismiss: () -> Unit,
 ) {
     val name = item.displayName ?: item.login.orEmpty()
-    var reason by rememberSaveableFor(item.id) { mutableStateOf("") }
+    val draft = rememberFormDraft(Form.Ban, item.id, page = item.channel)
+    var reason by draft.field("reason", "")
 
     FormSheet(
         title = stringResource(R.string.ban_sheet_title, name),
@@ -142,6 +145,7 @@ fun BanSheet(
         destructive = true,
         onConfirm = { onBan(reason.trim().ifEmpty { null }) },
         onDismiss = onDismiss,
+        draft = draft,
     ) {
         item(key = "message") { QuotedMessage(item, style, imageLoader, Modifier.padding(top = 12.dp)) }
         item(key = "reason") { ReasonField(reason, onChange = { reason = it }, name = name) }

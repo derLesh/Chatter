@@ -340,6 +340,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
             val index = pageKeys.indexOf(ch)
             if (index >= 0) {
                 uncoverChat()
+                // For a form Android brought back after the notification was tapped.
+                vm.formDrafts.makeWay()
                 pagerState.scrollToPage(pages.pageOf(index, pagerState.currentPage))
                 vm.requestedChannel.value = null
             }

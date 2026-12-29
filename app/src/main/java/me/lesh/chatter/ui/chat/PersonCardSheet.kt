@@ -27,6 +27,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.ui.MakesWay
 import me.lesh.chatter.ui.rememberSaveableFor
 
 /**
@@ -68,6 +69,8 @@ fun PersonCardSheet(
         profileWaited = true
         if (user == null) user = loading.await()
     }
+    // A form opened from the card makes way by itself; the card would stay over the whisper.
+    MakesWay(onDismiss)
     if (!profileWaited) return
 
     ModalBottomSheet(
