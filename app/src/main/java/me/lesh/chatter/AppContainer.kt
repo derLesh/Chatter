@@ -75,6 +75,7 @@ import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
 import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
+import me.lesh.chatter.chat.InboxChange
 import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
@@ -671,20 +672,7 @@ class AppContainer(
                 before = now
             }
         }
-        // Every mention goes into the inbox of the account it was matched for, which may no longer
-        // be the active one. Guests have no inbox.
-        scope.launch {
-            chat.inboxChanges.collect { change ->
-                when (change) {
-                    is MentionEvent -> {
-                        AppLog.d("Chat", "Mention in ${AppLog.channel(change.item.channel)}${if (change.seen) ", seen on screen" else ""}")
-                        // Not for an account removed while the mention was on its way.
-                        change.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(change.item, read = change.seen, account = it) }
-                    }
-                    is AnsweredElsewhere -> inbox.markChannelRead(change.channel, change.owner)
-                }
-            }
-        }
+        scope.launch { chat.inboxChanges.collect(::applyToInbox) }
         // A whisper already names its account; the active one may have changed since it arrived.
         scope.launch {
             chat.whispers.collect { (whisper, emotesOnly, announce) ->
@@ -778,6 +766,18 @@ class AppContainer(
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
+    }
+
+    /** A change belongs to the account it was matched for, which may no longer be the active one. */
+    private suspend fun applyToInbox(change: InboxChange) {
+        when (change) {
+            is MentionEvent -> {
+                AppLog.d("Chat", "Mention in ${AppLog.channel(change.item.channel)}${if (change.seen) ", seen on screen" else ""}")
+                // Guests have no inbox, nor has an account removed while the mention was on its way.
+                change.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(change.item, read = change.seen, account = it) }
+            }
+            is AnsweredElsewhere -> inbox.markChannelRead(change.channel, change.owner)
+        }
     }
 
     private suspend fun refreshOwnTwitchEmotes() {
