@@ -1,5 +1,6 @@
 package me.lesh.chatter.auth
 
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -8,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import me.lesh.chatter.irc.ChatConnector
@@ -59,6 +61,8 @@ internal class AccountLifecycle(
     private val scope: CoroutineScope,
     /** Epoch milliseconds, like [Account.expiresAt]. */
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Milliseconds that count on while the phone sleeps. */
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
 ) {
     fun start() {
         scope.launch { followLogin() }
@@ -74,6 +78,7 @@ internal class AccountLifecycle(
                 auth.dataDeleted(gone)
             }
         }
+        scope.launch { checkLogins() }
     }
 
     /**
@@ -82,6 +87,26 @@ internal class AccountLifecycle(
      */
     suspend fun adoptOwnerlessData() {
         auth.knownUserIds.collect { bound.adoptOwnerless(it) }
+    }
+
+    /**
+     * Asks Twitch about every login at start and every hour, which it demands of apps that keep one:
+     * https://dev.twitch.tv/docs/authentication/validate-tokens/. The chat stays connected after a
+     * login was disconnected on twitch.tv, so nothing else would notice.
+     */
+    private suspend fun checkLogins() {
+        val askedAt = HashMap<String, Long>()
+        while (true) {
+            val accounts = auth.accounts.first { it.isNotEmpty() }
+            askedAt.keys.retainAll(accounts.mapTo(HashSet()) { it.token })
+            for (account in accounts) {
+                val now = elapsed()
+                if (askedAt[account.token]?.let { now - it < CHECK_EVERY_MS } == true) continue
+                if (auth.check(account)) askedAt[account.token] = now
+            }
+            // In steps, as the wait stands still while the phone sleeps.
+            delay(CHECK_STEP_MS)
+        }
     }
 
     /** Logs the active account out. */
@@ -152,5 +177,7 @@ internal class AccountLifecycle(
 
     private companion object {
         const val RENEW_BEFORE_MS = 10 * 60_000L
+        const val CHECK_EVERY_MS = 60 * 60_000L
+        const val CHECK_STEP_MS = 10 * 60_000L
     }
 }

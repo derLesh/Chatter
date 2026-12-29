@@ -568,15 +568,25 @@ class AuthRepository(
     }
 
     /**
-     * Gets a working token now: a new one with the refresh token, otherwise the old one if Twitch
-     * still accepts it. False when the login is over, which moves the account to [ended].
+     * Asks Twitch whether it still accepts the login of [acc], active or not. If not, the login is
+     * renewed or ends; see [refresh]. False when that is still open, e.g. offline.
+     */
+    suspend fun check(acc: Account): Boolean {
+        val failure = runCatchingCancellable { helix.validate(acc.token) }.exceptionOrNull() ?: return true
+        if ((failure as? HttpException)?.code != 401) return false
+        refresh(acc)
+        return _accounts.value.none { it.token == acc.token }
+    }
+
+    /**
+     * Gets a working token for [expected] now, active or not: a new one with the refresh token,
+     * otherwise the old one if Twitch still accepts it. False when the login is over, which moves the
+     * account to [ended].
      */
     suspend fun refresh(expected: Account? = account): Boolean = refreshLock.withLock {
-        val acc = account ?: return false
+        val acc = _accounts.value.firstOrNull { it.userId == expected?.userId } ?: return false
         // Another caller refreshed while we waited for the lock.
-        if (expected != null && acc.token != expected.token) return true
-        // The user may switch accounts while Twitch answers, so every outcome names this account
-        // rather than whichever is active by then.
+        if (acc.token != expected?.token) return true
         val refreshToken = acc.refreshToken ?: return !endIfRefused(acc)
         AppLog.d(TAG, "Renewing the login, ${(acc.expiresAt - System.currentTimeMillis()) / 60_000} min left on it")
         try {

@@ -1,0 +1,1 @@
+patch: End a login within the hour once you disconnect Chatter on twitch.tv, for every account
