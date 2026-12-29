@@ -129,7 +129,8 @@ fun EmoteCardSheet(
     emotes: List<Emote>,
     channel: String,
     imageLoader: ImageLoader,
-    onInsert: (Emote) -> Unit,
+    /** Null where there is no message field to put it into. */
+    onInsert: ((Emote) -> Unit)?,
     /** Hides the emote in the given channel, or everywhere for null. */
     onHide: (Emote, String?) -> Unit,
     onDismiss: () -> Unit,
@@ -240,7 +241,7 @@ private fun CardContent(
     onSelect: (Int) -> Unit,
     channel: String,
     imageLoader: ImageLoader,
-    onInsert: (Emote) -> Unit,
+    onInsert: ((Emote) -> Unit)?,
     onHide: (Emote, String?) -> Unit,
     onDismiss: () -> Unit,
     editorButtons: @Composable () -> Unit,
@@ -288,7 +289,7 @@ private fun CardContent(
 
         Spacer(Modifier.height(20.dp))
         val actions = listOfNotNull(
-            ButtonAction(R.string.emote_insert) { onInsert(emote); onDismiss() },
+            onInsert?.let { insert -> ButtonAction(R.string.emote_insert) { insert(emote); onDismiss() } },
             ButtonAction(R.string.emote_copy_name) { clipboard.setText(AnnotatedString(emote.name)) },
             emote.pageUrl?.let { url ->
                 ButtonAction(R.string.emote_open_page) { uriHandler.openUri(url) }

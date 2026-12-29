@@ -246,7 +246,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
             emotes = tap.seg.all,
             channel = tap.channel,
             imageLoader = loader,
-            onInsert = { vm.autocomplete.insertEmote(it) },
+            onInsert = if (settings.readOnly) null else vm.autocomplete::insertEmote,
             onHide = vm::hideEmote,
             onDismiss = { emoteCard = null },
         )
