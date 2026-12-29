@@ -19,8 +19,9 @@ object RepeatedMessages {
     fun isRepeat(text: String, previous: String?, sinceMs: Long): Boolean =
         previous == text && sinceMs < WINDOW_MS
 
-    /** [text] with its first space doubled, or [SUFFIX] added when it has none. */
-    fun vary(text: String): String {
+    /** [typed] with its first space doubled, or [SUFFIX] added when it has none. */
+    fun vary(typed: String): String {
+        val text = CommandParser.plain(typed)
         // Twitch reads "/me" or ".me" up to the first space as the command; that space is not in the message.
         val first = text.indexOf(' ')
         val command = text.startsWith('/') || text.startsWith('.')

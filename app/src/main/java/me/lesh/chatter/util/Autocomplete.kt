@@ -9,8 +9,10 @@ object Autocomplete {
     /** The word the cursor is in, from its start to the next space; [finished] if the cursor is past that space. */
     data class Word(val start: Int, val end: Int, val text: String, val finished: Boolean = false)
 
-    fun currentWord(text: String, cursor: Int): Word? {
-        if (cursor < 0 || cursor > text.length) return null
+    fun currentWord(typed: String, cursor: Int): Word? {
+        if (cursor < 0 || cursor > typed.length) return null
+        // Twitch finds no emote next to a full-width space, but Chatter takes one between a command's words.
+        val text = if (isCommand(typed)) typed.replace('\u3000', ' ') else typed
         var start = cursor
         while (start > 0 && text[start - 1] != ' ') start--
         var end = cursor
@@ -26,7 +28,7 @@ object Autocomplete {
     }
 
     /** Whether [text] is a command, whose words are names and numbers; /me is a message. */
-    fun isCommand(text: String): Boolean = text.startsWith("/") && !CommandParser.isAction(text)
+    fun isCommand(text: String): Boolean = CommandParser.plain(text).startsWith("/") && !CommandParser.isAction(text)
 
     /**
      * Exact-case prefix, then case-insensitive prefix, then substring; shorter names first within

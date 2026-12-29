@@ -193,6 +193,33 @@ class OutgoingMessagesTest {
     }
 
     @Test
+    fun aCommandFromAJapaneseKeyboardStaysOutOfTheChat() = scope.runTest {
+        for (command in listOf("／ban　troll　spam", "／w friend see you", "／timeout　troll")) {
+            try {
+                send("forsen", command)
+            } catch (_: NullPointerException) {
+                // It ran as a command: without a phone there is no text for its answer.
+            }
+        }
+        assertEquals(emptyList<String>(), connection.sent)
+
+        send("forsen", "／me　waves")
+        send("xqc", "／(^o^)＼")
+        assertEquals(listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc ／(^o^)＼"), connection.sent)
+    }
+
+    @Test
+    fun aRepeatedActionFromAJapaneseKeyboardIsChangedInItsText() = scope.runTest {
+        settings.value = Settings(sendRepeats = true)
+        send("forsen", "／me　waves hello", sendId = "a")
+        send("forsen", "／me　waves hello", sendId = "b")
+        assertEquals(
+            listOf("\u0001ACTION waves hello\u0001", "\u0001ACTION waves  hello\u0001"),
+            connection.sent.map { it.substringAfter("forsen ") },
+        )
+    }
+
+    @Test
     fun aMessageTwitchDoesNotAnswerIsCheckedOnAndThenGivenUp() = scope.runTest {
         send("forsen", "hello", sendId = "hello-id")
         advanceTimeBy(OutgoingMessages.PROBE_AFTER_MS - 1)
