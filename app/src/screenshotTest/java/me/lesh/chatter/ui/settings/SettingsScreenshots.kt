@@ -102,7 +102,7 @@ private fun RuleEditor(rule: ChatRule) = ChatterTheme(themeMode = ThemeMode.Dark
 @PreviewTest @Preview(widthDp = 360, heightDp = 840, locale = "de")
 @Composable fun RestrictedBatteryGerman() = SettingsSubmenu(R.string.settings_notifications) {
     BackgroundCard(stop = null, battery = BatteryRestrictions(restricted = true)) {}
-    MentionSettings(Settings(), open = {}, onSenderAvatars = {}, onBubbles = {})
+    MentionSettings(Settings(), open = {}, onReadWhenWritingElsewhere = {}, onSenderAvatars = {}, onBubbles = {})
 }
 
 @PreviewTest @Preview(widthDp = 360, locale = "de")

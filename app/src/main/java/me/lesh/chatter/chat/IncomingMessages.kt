@@ -73,6 +73,8 @@ class IncomingMessages(
     private val onReward: (rewardId: String, channelId: String?) -> Unit = { _, _ -> },
     /** Twitch took a message of the user's, with the Twitch ids of the account it went out as and of the channel. */
     private val onWrote: (userId: String, channelId: String) -> Unit = { _, _ -> },
+    /** The account [owner] just wrote in [channel] on another device. */
+    private val onWroteElsewhere: (channel: String, owner: String?) -> Unit = { _, _ -> },
     private val threads: FollowedThreads = FollowedThreads(),
     /** Where the user moderates, timeouts, bans, clears and deletions go through it; see [ModLog]. */
     private val modLog: ModLog? = null,
@@ -264,6 +266,8 @@ class IncomingMessages(
         built.sourceRoomId?.let { partner ->
             sharedChats.unknown(listOf(partner)).takeIf { it.isNotEmpty() }?.let(onPartnersFound)
         }
+        // Before the mute list and the rules, which can hide the user's own messages too.
+        if (isFromAnotherDevice(built)) onWroteElsewhere(channel, accountOf(current.login))
         // A partner's message says nothing about this channel's bans.
         if (built.sourceRoomId == null) built.login?.let { penalized?.lifted(channel, it) }
         if (current.filters.hides(built)) return
@@ -278,6 +282,14 @@ class IncomingMessages(
         if (!item.isOwn && !watched) buffers.countUnread(channel)
         if (item.isMention) reportMention(item, watched, current)
     }
+
+    /**
+     * Twitch sends a message to all connections of its author but the one it was written on, and
+     * Chatter has only one. That is no rule for notices such as an announcement: Chatter sends those
+     * through Twitch's API, and they come back.
+     */
+    private fun isFromAnotherDevice(live: ChatItem): Boolean =
+        live.isOwn && live.kind != MessageKind.UserNotice && live.sourceRoomId == null && !buffers.wasSentHere(live)
 
     /**
      * Merges history into [channel] and returns what was not there yet. What was written from

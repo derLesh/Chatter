@@ -243,6 +243,8 @@ data class Settings(
     val bubbles: Boolean = false,
     /** Swiping Chatter out of the recent apps ends the connection, and with it mentions. */
     val closeWithApp: Boolean = false,
+    /** A message the user writes on another device makes that channel's mentions read here. */
+    val readWhenWritingElsewhere: Boolean = false,
     /** The sender's Twitch avatar in notifications. */
     val senderAvatars: Boolean = true,
     /** Which special messages are shown the way Twitch shows them; see [SpecialMessage]. */

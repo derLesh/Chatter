@@ -65,6 +65,7 @@ import me.lesh.chatter.channels.ChannelAboutSource
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.ChannelSettings
 import me.lesh.chatter.channels.ChannelSorting
+import me.lesh.chatter.chat.AnsweredElsewhere
 import me.lesh.chatter.chat.AppChatNotices
 import me.lesh.chatter.chat.BlueskyPostSource
 import me.lesh.chatter.chat.BotCommands
@@ -74,6 +75,7 @@ import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
 import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
+import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.NicknameRepository
@@ -386,6 +388,7 @@ class AppContainer(
         CommandExecutor(context, helix, auth, whisperSender, blocked), chatNotices, chatNotices, chatNotices, chatters, blocked, stats,
         rules.rules, settings.settings, eventSub.events, scope,
         onWrote = sevenTvPresence::wrote,
+        onAnsweredElsewhere = { channel -> notifier.clearAnswered(channel) },
         storedWhispers = { whisperInbox.whispers.value },
     )
     val channelSorting = ChannelSorting(
@@ -671,10 +674,15 @@ class AppContainer(
         // Every mention goes into the inbox of the account it was matched for, which may no longer
         // be the active one. Guests have no inbox.
         scope.launch {
-            chat.inboxMentions.collect { m ->
-                AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
-                // Not for an account removed while the mention was on its way.
-                m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
+            chat.inboxChanges.collect { change ->
+                when (change) {
+                    is MentionEvent -> {
+                        AppLog.d("Chat", "Mention in ${AppLog.channel(change.item.channel)}${if (change.seen) ", seen on screen" else ""}")
+                        // Not for an account removed while the mention was on its way.
+                        change.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(change.item, read = change.seen, account = it) }
+                    }
+                    is AnsweredElsewhere -> inbox.markChannelRead(change.channel, change.owner)
+                }
             }
         }
         // A whisper already names its account; the active one may have changed since it arrived.

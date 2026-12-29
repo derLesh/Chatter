@@ -4,8 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -22,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 
 /** One mention, kept after the message has left the buffer. */
 @Serializable
@@ -102,9 +102,9 @@ class MentionInboxRepository(
         else list.map { if (it.id in ids) it.copy(read = true) else it }
     }
 
-    /** Called when a channel is opened; its mentions count as seen. */
-    suspend fun markChannelRead(channel: String) = update { list ->
-        val me = owner.value
+    /** The mentions of [channel] count as seen, for the active account unless another [account] is named. */
+    suspend fun markChannelRead(channel: String, account: String? = null) = update { list ->
+        val me = account ?: owner.value
         if (list.none { it.owner == me && it.channel == channel && !it.read }) list
         else list.map { if (it.owner == me && it.channel == channel) it.copy(read = true) else it }
     }

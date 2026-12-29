@@ -16,6 +16,8 @@
     <string name="notif_reply_other_account">Not sent: Chatter now uses a different account</string>
     <string name="notif_whisper_public">New whisper</string>
 
+    <string name="settings_read_elsewhere">Mark as read when you write elsewhere</string>
+    <string name="settings_read_elsewhere_hint">When you write in a channel on your PC, for example, its mentions count as read here. Only reading there isn\'t enough.</string>
     <string name="settings_sender_avatars">Profile pictures</string>
     <string name="settings_sender_avatars_hint">Shows the sender\'s picture in the notification</string>
 
@@ -1513,6 +1515,7 @@
     <string name="search_also_mute_keywords">Mute, ignore</string>
     <string name="search_also_rules">Regex</string>
     <string name="search_also_typed_emote_names">Autocorrect, convert names, lowercase, uppercase</string>
+    <string name="search_also_read_elsewhere">Other device, computer, sync, seen</string>
     <string name="search_also_channel_order">Sort, sorting</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_stats_sent">Sent</string>
