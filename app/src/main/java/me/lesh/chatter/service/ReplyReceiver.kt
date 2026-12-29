@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.core.app.RemoteInput
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.chat.TwitchAnswer
+import me.lesh.chatter.chat.WhisperSender
 import me.lesh.chatter.util.EXTRA_ACCOUNT
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_WHISPER
@@ -34,11 +35,12 @@ class ReplyReceiver : BroadcastReceiver() {
         container.notificationAnswers.send(closeBroadcast = goAsync()::finish) { maxWaitMs ->
             if (whisperTo != null) {
                 val userId = intent.getStringExtra(EXTRA_WHISPER_USER_ID)
-                val result = container.whisperFromNotification(account, whisperTo, userId, text, maxWaitMs)
+                val id = WhisperSender.newId()
+                val result = container.whisperFromNotification(account, whisperTo, userId, text, id, maxWaitMs)
                 // Twitch refuses whispers for various reasons; its message is the only
                 // explanation.
                 if (result.sent) container.notifier.showWhisperSent(account, whisperTo, userId)
-                else container.notifier.showWhisperFailed(account, whisperTo, userId, text, result.message)
+                else container.notifier.showWhisperFailed(account, whisperTo, userId, id, text, result.message)
             } else if (channel != null) {
                 when (container.sendFromNotification(account, channel, text, maxWaitMs)) {
                     TwitchAnswer.Taken -> container.notifier.showSent(channel, text)

@@ -1,0 +1,1 @@
+patch: Stay in the combined chat after sending an image from it instead of ending up in one channel's own chat

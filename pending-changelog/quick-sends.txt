@@ -1,0 +1,1 @@
+patch: Keep a message sent right after another from repeating the text or emotes of the one before

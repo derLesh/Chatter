@@ -18,6 +18,7 @@ import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.ui.Draft
 import me.lesh.chatter.ui.EmoteNameTyping
 import me.lesh.chatter.ui.SavedDraft
+import me.lesh.chatter.ui.SavedRoom
 import me.lesh.chatter.ui.Suggestion
 import me.lesh.chatter.ui.WordSuggestions
 
@@ -47,14 +48,12 @@ internal class WhisperDrafts {
         texts.keys.removeAll { (account, _) -> account != null && account !in known }
     }
 
-    /** Android closes an app that saves too much, so the oldest beyond [MAX_SAVED_CHARS] are left out. */
-    fun save(): String? {
-        var room = MAX_SAVED_CHARS
+    /** The oldest without [room] are left out. */
+    fun save(room: SavedRoom = SavedRoom()): String? {
         val newestFirst = texts.entries.toList().asReversed().mapNotNull { (key, text) ->
             val (account, person) = key
-            if (account == null || text.text.length > room) return@mapNotNull null
-            room -= text.text.length
-            SavedWhisperDraft(account, person, SavedDraft.of(Draft(text, replyTo = null)))
+            if (account == null) return@mapNotNull null
+            SavedWhisperDraft(account, person, SavedDraft.of(Draft(text, replyTo = null))).takeIf { room.take(AppJson.encodeToString(it)) }
         }
         return if (newestFirst.isEmpty()) null else AppJson.encodeToString(newestFirst.asReversed())
     }
@@ -68,11 +67,6 @@ internal class WhisperDrafts {
     private fun idKey(userId: String) = "id:$userId"
 
     private fun loginKey(partner: WhisperPartner) = "login:${partner.login.lowercase()}"
-
-    internal companion object {
-        /** Five of the longest whispers Twitch takes. */
-        const val MAX_SAVED_CHARS = 50_000
-    }
 }
 
 /** [person] is the key [WhisperDrafts] has them under. */

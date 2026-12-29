@@ -3,13 +3,13 @@ package me.lesh.chatter.chat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.testing.MemoryStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,6 +83,20 @@ class MentionInboxTest {
         val other = MentionInboxRepository(store, MutableStateFlow("2"), backgroundScope)
         runCurrent()
         assertEquals(listOf("n"), other.mentions.value.map { it.id })
+    }
+
+    @Test
+    fun onlyTheNamedAccountsMentionsOfAChannelAreMarkedRead() = runTest {
+        val active = MutableStateFlow("1")
+        val inbox = MentionInboxRepository(MemoryStore(), active, backgroundScope)
+        inbox.add(mention("one"), read = false, account = "1")
+        inbox.add(mention("two"), read = false, account = "2")
+        inbox.markChannelRead("forsen", account = "2")
+        runCurrent()
+        assertEquals(listOf(false), inbox.mentions.value.map { it.read })
+        active.value = "2"
+        runCurrent()
+        assertEquals("read, but still there", listOf(true), inbox.mentions.value.map { it.read })
     }
 
     @Test

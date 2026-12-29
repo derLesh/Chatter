@@ -48,11 +48,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.ai.OnDeviceModel
 import me.lesh.chatter.assistant.AssistantAccess
+import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AccountBound
 import me.lesh.chatter.auth.AccountLifecycle
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.DevLogin
+import me.lesh.chatter.auth.LoginEndingReminder
+import me.lesh.chatter.auth.LoginTimes
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.badges.HiddenBadgeRepository
@@ -65,6 +68,7 @@ import me.lesh.chatter.channels.ChannelAboutSource
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.ChannelSettings
 import me.lesh.chatter.channels.ChannelSorting
+import me.lesh.chatter.chat.AnsweredElsewhere
 import me.lesh.chatter.chat.AppChatNotices
 import me.lesh.chatter.chat.BlueskyPostSource
 import me.lesh.chatter.chat.BotCommands
@@ -74,8 +78,11 @@ import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
 import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
+import me.lesh.chatter.chat.InboxChange
+import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
+import me.lesh.chatter.chat.MissedMentions
 import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
 import me.lesh.chatter.chat.PostRepository
@@ -132,10 +139,12 @@ import me.lesh.chatter.net.ImageSizeLimit
 import me.lesh.chatter.net.NetworkLoss
 import me.lesh.chatter.net.PictureMemory
 import me.lesh.chatter.net.PictureMemoryLimit
+import me.lesh.chatter.net.SentOnce
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.net.YouTubeApi
+import me.lesh.chatter.net.sendWithin
 import me.lesh.chatter.service.BackgroundHealth
 import me.lesh.chatter.service.ChatNotifier
 import me.lesh.chatter.service.LiveAlerts
@@ -216,7 +225,7 @@ class AppContainer(
         .cache(Cache(context.cacheDir.resolve("http"), HTTP_CACHE_BYTES))
         .build()
 
-    val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).build()
+    val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).addNetworkInterceptor(SentOnce).build()
 
     // Same pool, no read timeout: the chat socket may be silent for minutes.
     private val socketHttp: OkHttpClient = baseHttp.newBuilder()
@@ -256,6 +265,9 @@ class AppContainer(
     val settingsSaved: Boolean get() = settingsStore.saved
     val auth = AuthRepository(authStore, http)
     val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
+    /** Logins that end within a week and cannot renew themselves. */
+    val endingLogins: StateFlow<List<Account>> =
+        LoginTimes.endingSoon(auth.accounts).stateIn(scope, SharingStarted.Eagerly, emptyList())
     val thirdParty = ThirdPartyApi(http)
     /** The picture being sent sits in the cache; what was uploaded is listed in files, not backed up. */
     val imageUploader = ImageUploader(
@@ -324,6 +336,7 @@ class AppContainer(
         cosmeticsFile = SevenTvCosmeticsFile(context.cacheDir.resolve("seventv-names.json.gz")),
         twitchFiles = twitchBadgeFiles,
         online = ::internetConfirmed,
+        switchedOn = { settings.stored().badgeProviders },
     )
     private val cheermotes = CheermoteRepository(helix, trouble, cheermoteFiles)
     val channels = ChannelRepository(channelStore, helix, scope)
@@ -342,6 +355,7 @@ class AppContainer(
     private val activeUserId: StateFlow<String?> =
         auth.state.map { (it as? AuthState.LoggedIn)?.account?.userId }.stateIn(scope, SharingStarted.Eagerly, null)
     val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
+    val missedMentions = MissedMentions(activeUserId, scope)
     val whisperInbox = WhisperInboxRepository(WhisperFiles(context.filesDir.resolve("whispers"), unsaved), inboxStore, activeUserId, auth.knownUserIds, scope)
     val sevenTvEditing = SevenTvEditing(
         authStore,
@@ -386,6 +400,7 @@ class AppContainer(
         CommandExecutor(context, helix, auth, whisperSender, blocked), chatNotices, chatNotices, chatNotices, chatters, blocked, stats,
         rules.rules, settings.settings, eventSub.events, scope,
         onWrote = sevenTvPresence::wrote,
+        onAnsweredElsewhere = { channel -> notifier.clearAnswered(channel) },
         storedWhispers = { whisperInbox.whispers.value },
     )
     val channelSorting = ChannelSorting(
@@ -590,6 +605,9 @@ class AppContainer(
         scope.launch {
             settings.settings.map { it.emoteProvidersOn }.distinctUntilChanged().drop(1).collect { emotes.retryMissing() }
         }
+        scope.launch {
+            settings.settings.map { it.badgeProviders }.distinctUntilChanged().drop(1).collect { badges.retryMissing() }
+        }
         // Only once the beta is on; until then ML Kit is not touched at all.
         scope.launch {
             settings.settings.map { it.catchUpSummary }.distinctUntilChanged().filter { it }.collect { onDeviceModel.prepare() }
@@ -668,15 +686,7 @@ class AppContainer(
                 before = now
             }
         }
-        // Every mention goes into the inbox of the account it was matched for, which may no longer
-        // be the active one. Guests have no inbox.
-        scope.launch {
-            chat.inboxMentions.collect { m ->
-                AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
-                // Not for an account removed while the mention was on its way.
-                m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
-            }
-        }
+        scope.launch { chat.inboxChanges.collect(::applyToInbox) }
         // A whisper already names its account; the active one may have changed since it arrived.
         scope.launch {
             chat.whispers.collect { (whisper, emotesOnly, announce) ->
@@ -716,12 +726,22 @@ class AppContainer(
             auth.ended.map { list -> list.any { !it.seen } }.distinctUntilChanged().drop(1).filter { !it }
                 .collect { notifier.clearLoginEnded() }
         }
+        scope.launch {
+            // Before, there would seem to be nothing to remind of, and the notification from before the start would go.
+            auth.state.first { it != AuthState.Loading }
+            LoginEndingReminder(
+                keep = notifier::keepLoginEnding,
+                notify = { notifier.notifyLoginEnding(it.userId, it.name, it.expiresAt) },
+                markNotified = auth::markEndingNotified,
+            ).watch(LoginTimes.endingSoon(auth.accounts), chat.windows.appVisible)
+        }
         // Connected means the network is back, even one Android never confirms. What failed without
         // it is fetched now instead of when the app is next opened.
         scope.launch {
             irc.state.collect {
                 if (it != ConnectionState.Connected) return@collect
                 launch { badges.retryMissing() }
+                launch { channels.retryMissing() }
                 emotes.networkIsBack()
                 if (chat.windows.anyVisible.value) launch { refreshOwnTwitchEmotes() }
             }
@@ -744,6 +764,7 @@ class AppContainer(
                 if (visible && auth.account != null) {
                     // On its own: with twenty requests and more it would hold up the saving above.
                     launch { refreshOwnTwitchEmotes() }
+                    launch { channels.retryMissing() }
                     badges.retryMissing()
                     cheermotes.retryMissing()
                     emotes.retryMissing()
@@ -770,6 +791,23 @@ class AppContainer(
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
+    }
+
+    /** A change belongs to the account it was matched for, which may no longer be the active one. */
+    private suspend fun applyToInbox(change: InboxChange) {
+        when (change) {
+            is MentionEvent -> keepMention(change)
+            is AnsweredElsewhere -> inbox.markChannelRead(change.channel, change.owner)
+        }
+    }
+
+    private suspend fun keepMention(m: MentionEvent) {
+        AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
+        // Guests have no inbox, nor has an account removed while the mention was on its way.
+        m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
+        // The rest are found unread in the inbox when their chat is opened, except a guest's. After
+        // adding, or one whose chat opens right now would be missed by both.
+        if (m.owner == null || m.seen || chat.windows.isWatching(m.item.channel)) missedMentions.add(listOf(m.item.mentionKey), m.owner)
     }
 
     private suspend fun refreshOwnTwitchEmotes() {
@@ -832,17 +870,29 @@ class AppContainer(
 
     /**
      * Sends a whisper typed into a notification. The stored login and Twitch's answer together get
-     * up to [maxWaitMs]: a dead network can hold up a request for much longer.
+     * up to [maxWaitMs]: a dead network can hold up a request for much longer. The whisper is kept
+     * under [id] once Twitch accepts it, which can be after this returned.
      */
-    suspend fun whisperFromNotification(account: String?, login: String, userId: String?, text: String, maxWaitMs: Long): WhisperResult =
-        withTimeoutOrNull(maxWaitMs) {
+    suspend fun whisperFromNotification(
+        account: String?,
+        login: String,
+        userId: String?,
+        text: String,
+        id: String,
+        maxWaitMs: Long,
+    ): WhisperResult {
+        val notConnected = whisperNotSent(R.string.error_not_connected)
+        return scope.sendWithin(maxWaitMs, notSent = notConnected, onItsWay = whisperNotSent(R.string.chat_not_confirmed)) { departure ->
             when {
-                auth.state.first { it != AuthState.Loading } !is AuthState.LoggedIn -> null
+                auth.state.first { it != AuthState.Loading } !is AuthState.LoggedIn -> notConnected
                 // A whisper sent as another account would reveal that account to a stranger.
-                auth.account?.userId != account -> WhisperResult(sent = false, message = context.getString(R.string.notif_reply_other_account))
-                else -> whisperSender.send(login, userId, text, account)
+                auth.account?.userId != account -> whisperNotSent(R.string.notif_reply_other_account)
+                else -> whisperSender.send(login, userId, text, account, id, departure = departure)
             }
-        } ?: WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
+        }
+    }
+
+    private fun whisperNotSent(why: Int) = WhisperResult(sent = false, message = context.getString(why))
 
     /** Like [connect], but leaves the connection closed when the user closed it. */
     fun connectUnlessClosedByUser() = connector.connectUnlessClosedByUser()

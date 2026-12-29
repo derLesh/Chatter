@@ -211,6 +211,8 @@ data class Settings(
     val chatAboveLinks: Boolean = true,
     /** Whispers of the active account also show in every open chat, besides the inbox. */
     val whispersInChat: Boolean = true,
+    /** The @ button in the chat that goes through the mentions never on screen. */
+    val missedMentionsButton: Boolean = true,
     /** Pictures, GIFs and post cards in the messages of the user card; off leaves them links. */
     val userCardAttachments: Boolean = true,
     /** Leave out linked images, animation and sharp emotes on metered networks. */
@@ -243,6 +245,8 @@ data class Settings(
     val bubbles: Boolean = false,
     /** Swiping Chatter out of the recent apps ends the connection, and with it mentions. */
     val closeWithApp: Boolean = false,
+    /** A message the user writes on another device makes that channel's mentions read here. */
+    val readWhenWritingElsewhere: Boolean = false,
     /** The sender's Twitch avatar in notifications. */
     val senderAvatars: Boolean = true,
     /** Which special messages are shown the way Twitch shows them; see [SpecialMessage]. */

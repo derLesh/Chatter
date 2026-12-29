@@ -117,8 +117,9 @@ internal class PictureInput(
                 if (session != null) {
                     add(copied, session)
                 } else {
-                    // No chat was open yet when the picture started the app; one is by now.
-                    val answer = if (cameInFor == null) replyTo() else answered
+                    // In the same chat the reply may have been cancelled meanwhile. When the picture
+                    // started the app, no chat was open yet; one is by now.
+                    val answer = if (cameInFor == null || cameInFor == sendChannel()) replyTo() else answered
                     open(copied, pictureChannel(cameInFor), defaultUploader(), answer.takeUnless { startOver })
                 }
                 _opened.value = true

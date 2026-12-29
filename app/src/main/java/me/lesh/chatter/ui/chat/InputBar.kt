@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
@@ -31,6 +32,7 @@ import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +66,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
@@ -171,6 +174,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
@@ -203,10 +207,13 @@ import kotlin.math.roundToInt
  * does not take frames from the slide. Without it the button does nothing, as in a preview.
  *
  * On a combined chat [sendChannels] are its channels, and a picture in front of the input shows
- * [sendChannel]; tapping it picks another. Without [onCancelReply] the reply strip cannot be
- * closed, as in a conversation. Each increment of [replyStarts] opens the keyboard; the reply
- * itself cannot signal that, since it also returns with a page's draft. The reply shows as a card
- * with [replyPictureUrl], the picture of the person answered, if known.
+ * [sendChannel]; tapping it picks another. A text written for a [lostChannel], which is no longer
+ * one of them, waits until the user picks one from a card above the input.
+ *
+ * Without [onCancelReply] the reply strip cannot be closed, as in a conversation. Each increment
+ * of [replyStarts] opens the keyboard; the reply itself cannot signal that, since it also returns
+ * with a page's draft. The reply shows as a card with [replyPictureUrl], the picture of the person
+ * answered, if known.
  * [onCoveredHeight] gets the input's height without the reply, which floats over the chat instead
  * of pushing it up.
  *
@@ -273,6 +280,7 @@ internal fun InputBar(
     penalty: Penalty? = null,
     sendChannels: List<String> = emptyList(),
     sendChannel: String? = null,
+    lostChannel: String? = null,
     channelInfo: Map<String, ChannelInfo> = emptyMap(),
     onSendChannel: (String) -> Unit = {},
     chatModes: RoomState? = null,
@@ -334,10 +342,10 @@ internal fun InputBar(
             delay((ahead - 1) % 1000 + 1)
         }
     }
-    val timedOutUntil = (penalty as? Penalty.TimedOut)?.until ?: 0L
-    val secondsTimedOut = { ((timedOutUntil - clock() + 999) / 1000).coerceAtLeast(0) }
-    var timeoutLeft by remember(timedOutUntil) { mutableLongStateOf(secondsTimedOut()) }
-    LaunchedEffect(timedOutUntil) {
+    val timeout = penalty as? Penalty.TimedOut
+    val secondsTimedOut = { timeout?.secondsLeft(clock()) ?: 0L }
+    var timeoutLeft by remember(timeout) { mutableLongStateOf(secondsTimedOut()) }
+    LaunchedEffect(timeout) {
         while (timeoutLeft > 0) {
             delay(250)
             timeoutLeft = secondsTimedOut()
@@ -345,11 +353,11 @@ internal fun InputBar(
     }
     val length = remember(value.text, attachedLength) { SendLimits.length(value.text) + attachedLength }
     val tooLong = length > maxLength
-    val canSend = enabled && (value.text.isNotBlank() || attachedLength > 0) && !tooLong && waitLeft == 0 && timeoutLeft == 0L
+    val canSend = enabled && lostChannel == null && (value.text.isNotBlank() || attachedLength > 0) && !tooLong && waitLeft == 0 && timeoutLeft == 0L
     val plannedTime = sendLater?.plannedTime
     val planning = plannedTime != null
     // Slow mode and a timeout end, so a message can be planned for after them.
-    val canPlan = planning && enabled && value.text.isNotBlank() && !tooLong
+    val canPlan = planning && enabled && lostChannel == null && value.text.isNotBlank() && !tooLong
     // The page and channel the time is being picked for: a change of either meanwhile closes the
     // picker, so the time never lands on another message.
     val pickingFor = "${sendLater?.page}/$sendChannel"
@@ -546,6 +554,9 @@ internal fun InputBar(
                     }
                     RisingFromInput(replyTo) { item ->
                         ReplyCard(item, replyPictureUrl, imageLoader, onCancelReply)
+                    }
+                    RisingFromInput(lostChannel) { lost ->
+                        LostChannelCard(lost, sendChannels, channelInfo, imageLoader, onSendChannel)
                     }
                 }
             }
@@ -875,6 +886,20 @@ private const val PANEL_SHARE_UPRIGHT = 0.35f
 private const val PANEL_SHARE_SIDEWAYS = 0.5f
 
 /**
+ * Below this it is no keyboard, only the strip of suggestions above a connected one, or what
+ * split screen leaves of it. The picker would have no room for its emotes.
+ */
+private val LOWEST_KEYBOARD = 120.dp
+
+/** How high the emote panel is, in px: as the [keyboard] was, or a share of the [window] if that was none. */
+internal fun Density.panelHeight(keyboard: Int, window: IntSize): Int =
+    if (keyboard >= LOWEST_KEYBOARD.roundToPx()) {
+        keyboard
+    } else {
+        (window.height * if (window.width > window.height) PANEL_SHARE_SIDEWAYS else PANEL_SHARE_UPRIGHT).roundToInt()
+    }
+
+/**
  * The emote picker where the keyboard was. It takes exactly the room the keyboard gives up, so the
  * input above stays put: it grows while the keyboard slides down and shrinks under it when the
  * keyboard comes back (its button, or a tap in the input), and then calls [onClose]. Opened
@@ -899,10 +924,19 @@ private fun EmotePanel(
     fun sideways() = window.containerSize.run { width > height }
     // What the keyboard lifts the input by: the screen edge padding already covers the bar.
     fun lift(insets: WindowInsets) = (insets.getBottom(density) - navigationBar.getBottom(density)).coerceAtLeast(0)
-    fun fullHeight() = KeyboardHeight.of(sideways()).takeIf { it > 0 }
-        ?: (window.containerSize.height * if (sideways()) PANEL_SHARE_SIDEWAYS else PANEL_SHARE_UPRIGHT).roundToInt()
+    val activity = LocalActivity.current
+    fun sharesScreen() = activity?.isInMultiWindowMode == true
+    // In split screen Android moves the lower app up and the keyboard covers only the rest of it,
+    // so what it lifts there says nothing about the full screen.
+    var liftBesideOthers by remember { mutableIntStateOf(0) }
+    fun fullHeight() = density.panelHeight(
+        keyboard = if (sharesScreen()) liftBesideOthers else KeyboardHeight.of(sideways()),
+        window = window.containerSize,
+    )
     LaunchedEffect(Unit) {
-        snapshotFlow { lift(imeTarget) }.collect { if (it > 0) KeyboardHeight.record(sideways(), it) }
+        snapshotFlow { lift(imeTarget) }
+            .filter { it >= with(density) { LOWEST_KEYBOARD.roundToPx() } }
+            .collect { if (sharesScreen()) liftBesideOthers = it else KeyboardHeight.record(sideways(), it) }
     }
     val reveal = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(false) }
@@ -1244,6 +1278,43 @@ private fun SendChannelPicker(
     }
 }
 
+/** Says why the text cannot go out: its channel [lost] is no longer one of the combined chat's [channels]. */
+@Composable
+private fun LostChannelCard(
+    lost: String,
+    channels: List<String>,
+    info: Map<String, ChannelInfo>,
+    imageLoader: ImageLoader,
+    onSelect: (String) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(top = 12.dp, bottom = 4.dp),
+    ) {
+        Text(
+            stringResource(R.string.send_channel_lost, info[lost]?.displayName ?: lost),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        ) {
+            channels.forEach { login ->
+                AssistChip(
+                    onClick = { onSelect(login) },
+                    label = { Text(info[login]?.displayName ?: login, maxLines = 1) },
+                    leadingIcon = { ChannelAvatar(info[login], imageLoader, 20.dp) },
+                )
+            }
+        }
+    }
+}
+
 /**
  * Places a menu right on top of its anchor. Material keeps menus 48dp from the window edges, which
  * would float the send picker's menu far above the input.
@@ -1350,7 +1421,7 @@ private fun SuggestionRow(
                     is Suggestion.BotCommandSuggestion -> s.command.let { command ->
                         CommandChip(command.typed, command.arguments, command.description, stringResource(botName(command.bot)))
                     }
-                    is Suggestion.ArgumentSuggestion -> Text(s.value, style = MaterialTheme.typography.bodyMedium)
+                    is Suggestion.ArgumentSuggestion -> Text(s.shown, style = MaterialTheme.typography.bodyMedium)
                     is Suggestion.EmojiSuggestion -> {
                         Text(s.emoji.value, fontSize = 20.sp)
                         Spacer(Modifier.width(6.dp))

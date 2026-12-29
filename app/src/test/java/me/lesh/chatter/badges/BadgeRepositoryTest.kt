@@ -41,9 +41,10 @@ class BadgeRepositoryTest {
     private val trouble = ServiceTrouble()
     private var clock = 1_789_992_000_000L
     private var online = true
+    private var switchedOn = BadgeProvider.entries.toSet()
 
     @get:Rule val folder = TemporaryFolder()
-    private val badges = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble, online = { online }) { clock }
+    private val badges = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble, online = { online }, switchedOn = { switchedOn }) { clock }
 
     // ---- the fakes --------------------------------------------------------------------------
 
@@ -231,6 +232,19 @@ class BadgeRepositoryTest {
 
         badges.enabled = setOf(BadgeProvider.Twitch)
         assertEquals(listOf(BadgeProvider.Twitch), badges.resolve(null, "subscriber/0", userId = "42").map { it.provider })
+    }
+
+    @Test
+    fun aListIsAskedForOnlyOnceItsBadgesAreSwitchedOn() = runTest {
+        switchedOn = setOf(BadgeProvider.Twitch)
+        badges.retryMissing()
+        assertEquals(listOf(0, 0, 0, 0), listOf(others.chatterinoCalls, others.ffzCalls, chatter.supporterCalls, chatter.contributorCalls))
+
+        switchedOn += BadgeProvider.Chatterino
+        badges.retryMissing()
+        assertEquals("a list that is switched off is not one that failed", 1, others.chatterinoCalls)
+        assertEquals(listOf("Chatterino Fan"), badges.resolve(null, null, userId = "42").map { it.title })
+        assertEquals(0, others.ffzCalls)
     }
 
     // ---- kinds of badges ----------------------------------------------------------------------

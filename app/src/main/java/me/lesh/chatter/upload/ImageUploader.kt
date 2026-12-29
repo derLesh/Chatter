@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.LogNote
+import me.lesh.chatter.net.SentOnce.once
 import me.lesh.chatter.net.fetch
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -238,6 +239,10 @@ class ImageUploader(
         val request = Request.Builder().url(host.url).post(body).apply {
             host.headers.forEach { (name, value) -> header(name, value) }
             if (target.isCustom) tag(LogNote::class.java, LogNote("a picture", ownSite = true))
+            once()
+            // Some sites end a quiet connection after five seconds, OkHttp checks it only after ten: the
+            // next picture would fail on it.
+            header("Connection", "close")
         }
         val answer = http.fetch(request.build())
         val link = UploadAnswer.link(answer, host.linkKey) ?: throw NoLinkException()

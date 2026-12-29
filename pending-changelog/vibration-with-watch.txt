@@ -1,0 +1,1 @@
+patch: Feel mentions and whispers in an open Chatter also while your watch silences the phone's notifications

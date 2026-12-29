@@ -71,6 +71,9 @@ class EventSubClientTest {
 
     private fun keepalive(id: String) = """{"metadata":{"message_id":"$id","message_type":"session_keepalive"},"payload":{}}"""
 
+    private fun revoked(subscription: String) =
+        """{"metadata":{"message_id":"r-$subscription","message_type":"revocation"},"payload":{"subscription":{"id":"$subscription"}}}"""
+
     private fun cleared(messageId: String) =
         """{"metadata":{"message_id":"$messageId","message_type":"notification","message_timestamp":"2026-11-03T20:00:00Z",
              "subscription_type":"channel.moderate","subscription_version":"2"},
@@ -121,6 +124,42 @@ class EventSubClientTest {
     }
 
     @Test
+    fun aGapIsReportedOnceAllItsSubscriptionsHaveHadTheirTurnAgain() = runTest {
+        val client = client()
+        val events = mutableListOf<EventSubDelivery>()
+        backgroundScope.launch { client.events.collect { events += it } }
+        runCurrent()
+        client.update("me", listOf(sub("channel.moderate"), sub("automod.message.hold")))
+        val first = sockets.opened.single()
+        first.receive(welcome("s1"))
+        runCurrent()
+        client.update("me", listOf(sub("channel.moderate"), sub("automod.message.hold"), sub("channel.moderate", "2")))
+        runCurrent()
+        assertEquals("nothing was missed yet", emptyList<EventSubDelivery>(), events)
+
+        first.fail()
+        pass(2_000)
+        assertEquals("not subscribed yet", emptyList<EventSubDelivery>(), events)
+        sockets.opened.last().receive(welcome("s2"))
+        runCurrent()
+        assertEquals(listOf(EventSubDelivery("me", EventSubEvent.GapEnded)), events)
+    }
+
+    @Test
+    fun aSessionOfAnotherAccountIsNoGap() = runTest {
+        val client = client()
+        val events = mutableListOf<EventSubDelivery>()
+        backgroundScope.launch { client.events.collect { events += it } }
+        runCurrent()
+        for (owner in listOf("me", "other", "me")) {
+            client.update(owner, listOf(sub("channel.moderate")))
+            sockets.opened.last().receive(welcome("of-$owner-${sockets.opened.size}"))
+            runCurrent()
+        }
+        assertEquals(emptyList<EventSubDelivery>(), events)
+    }
+
+    @Test
     fun anOverdueKeepaliveReplacesTheSocket() = runTest {
         val client = client()
         client.update("me", listOf(sub("channel.moderate")))
@@ -153,19 +192,20 @@ class EventSubClientTest {
     }
 
     @Test
-    fun aRefusedSubscriptionIsNotAskedForAgain() = runTest {
+    fun aRefusedSubscriptionIsAskedForOncePerSession() = runTest {
         val client = client()
         client.update("me", listOf(sub("automod.message.hold"), sub("channel.moderate")))
         apis.getValue("me").refuse += "automod.message.hold"
         val first = sockets.opened.single()
         first.receive(welcome("s1"))
-        runCurrent()
+        pass(4 * 60_000)
+        assertEquals(1, apis.getValue("me").attempts.count { it == "automod.message.hold" })
         first.listener.onFailure(first, RuntimeException("gone"), null)
         pass(2_000)
         sockets.opened.last().receive(welcome("s2"))
         runCurrent()
         assertEquals(listOf("channel.moderate" to "s1", "channel.moderate" to "s2"), apis.getValue("me").subscribed)
-        assertEquals(1, apis.getValue("me").attempts.count { it == "automod.message.hold" })
+        assertEquals(2, apis.getValue("me").attempts.count { it == "automod.message.hold" })
     }
 
     @Test
@@ -336,6 +376,25 @@ class EventSubClientTest {
         sockets.opened.single().receive(welcome("s1"))
         runCurrent()
         assertEquals(listOf("channel.moderate" to "s1"), api.subscribed)
+    }
+
+    /** Logging in again revokes the old login once the new one is in use. */
+    @Test
+    fun whatEndsWithTheOldLoginIsAskedForWithTheNewOne() = runTest {
+        val client = client()
+        client.switchOwner("me", "old")
+        client.update("me", listOf(sub("channel.moderate")))
+        val api = apis.getValue("me")
+        sockets.opened.single().receive(welcome("s1"))
+        runCurrent()
+        client.switchOwner("me", "new")
+        sockets.opened.single().receive(revoked("channel.moderate@s1"))
+        runCurrent()
+        assertEquals(2, api.subscribed.size)
+
+        sockets.opened.single().receive(revoked("channel.moderate@s1"))
+        pass(4 * 60_000)
+        assertEquals("the new login may not either", 2, api.subscribed.size)
     }
 
     @Test

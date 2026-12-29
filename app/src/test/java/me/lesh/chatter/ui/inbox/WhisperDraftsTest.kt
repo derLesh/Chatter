@@ -3,6 +3,7 @@ package me.lesh.chatter.ui.inbox
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import me.lesh.chatter.chat.WhisperPartner
+import me.lesh.chatter.ui.SavedRoom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,7 +16,7 @@ class WhisperDraftsTest {
     private fun text(text: String) = TextFieldValue(text, TextRange(text.length))
 
     /** The drafts after Android ended the process in the background. */
-    private fun restarted() = WhisperDrafts().apply { drafts.save()?.let(::restore) }
+    private fun restarted(room: SavedRoom = SavedRoom()) = WhisperDrafts().apply { drafts.save(room)?.let(::restore) }
 
     @Test
     fun aWhisperBegunIsThereAgainAfterTheProcessEnded() {
@@ -63,7 +64,7 @@ class WhisperDraftsTest {
         repeat(7) { drafts["me", WhisperPartner("user$it", "$it")] = text(long) }
         drafts["me", WhisperPartner("user0", "0")] = text(long + "y")
         drafts["me", friend] = text("newest")
-        val after = restarted()
+        val after = restarted(SavedRoom(50_000))
         val kept = (0..6).filter { after["me", WhisperPartner("user$it", "$it")].text.isNotEmpty() }
         assertEquals(listOf(0, 4, 5, 6), kept)
         assertEquals("newest", after["me", friend].text)
@@ -72,7 +73,7 @@ class WhisperDraftsTest {
     @Test
     fun aTextTooLongToSaveDoesNotTakeTheOthersAlong() {
         drafts["me", friend] = text("hello")
-        drafts["me", WhisperPartner("other", "8")] = text("x".repeat(WhisperDrafts.MAX_SAVED_CHARS + 1))
+        drafts["me", WhisperPartner("other", "8")] = text("x".repeat(SavedRoom.CHARS + 1))
         assertTrue(drafts.save()!!.length < 1_000)
         assertEquals("hello", restarted()["me", friend].text)
     }

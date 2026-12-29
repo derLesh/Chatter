@@ -17,6 +17,7 @@ import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -197,6 +198,23 @@ class MessageBuffersTest {
         buffers.merge("forsen", listOf(message("forsen", "old").copy(timestamp = 100)))
         advanceUntilIdle()
         assertEquals(listOf(false, true), shown("forsen").map { it.alternate })
+    }
+
+    private fun answer(id: String, parent: String) =
+        message("forsen", id).copy(reply = ReplyInfo(parentId = parent, parentLogin = "troll", parentDisplayName = "troll", parentBody = "awful"))
+
+    @Test
+    fun answersKnowThatWhatTheyQuoteWasDeleted() = watching("forsen") { shown ->
+        settings.value = Settings(messageLimit = 10, deletedMessages = DeletedMessages.Hidden)
+        listOf(message("forsen", "root"), message("forsen", "other"), answer("before", "root"), answer("kept", "other")).forEach(buffers::add)
+        buffers.markDeleted("forsen") { it.id == "root" }
+        buffers.add(answer("after", "root"))
+        buffers.merge("forsen", listOf(answer("missed", "root")))
+        advanceUntilIdle()
+        val answers = shown("forsen").filter { it.reply != null }
+        assertEquals(setOf("before", "after", "missed"), answers.filter { it.reply!!.parentDeleted }.map { it.id }.toSet())
+        assertTrue(answers.first { it.id == "before" }.answered()!!.deleted)
+        assertFalse(answers.first { it.id == "kept" }.answered()!!.deleted)
     }
 
     @Test

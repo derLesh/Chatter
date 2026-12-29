@@ -16,6 +16,12 @@ import java.time.Instant
 
 /** Something EventSub reported, as the chat uses it. */
 sealed interface EventSubEvent {
+    /**
+     * What a lost session was subscribed to is reported again. Twitch does not tell later what
+     * happened in between.
+     */
+    data object GapEnded : EventSubEvent
+
     /** AutoMod held a message back until a mod allows or denies it. */
     data class AutoModHeld(
         val channelId: String,

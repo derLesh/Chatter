@@ -26,12 +26,14 @@ internal class FiltersViewModel(
     private val newestMessages: suspend (Int) -> List<ChatItem>,
     val searchChannels: suspend (String) -> List<HelixChannelSearch>,
     private val login: () -> String,
+    private val shownName: () -> String,
     private val images: () -> ImageLoader,
     private val tell: suspend (UiMessage) -> Unit,
     private val lastingScope: CoroutineScope,
 ) : ViewModel() {
     val rules: StateFlow<List<ChatRule>> = ruleStore.rules
     val ownLogin: String get() = login()
+    val ownShownName: String get() = shownName()
     val imageLoader: ImageLoader get() = images()
 
     /** For trying a rule on them in the editor. */
@@ -64,6 +66,7 @@ internal fun filtersViewModel(tell: suspend (UiMessage) -> Unit): FiltersViewMod
         newestMessages = c.chat::newestMessages,
         searchChannels = c.channels::search,
         login = { c.auth.account?.login.orEmpty() },
+        shownName = { c.auth.account?.name.orEmpty() },
         images = { c.imageLoader },
         tell = tell,
         lastingScope = c.scope,

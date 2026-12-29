@@ -1,6 +1,8 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import me.lesh.chatter.debug.AppLog
@@ -32,6 +34,13 @@ class Rooms {
     private val _moderated = MutableStateFlow<Set<String>>(emptySet())
     /** Channels where the user is moderator or broadcaster. */
     val moderated: StateFlow<Set<String>> = _moderated
+
+    private val _modSeen = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    /**
+     * A channel each time Twitch says the user moderates it, after a join and every sent message.
+     * [moderated] stays the same when the role was gone only between two of these.
+     */
+    val modSeen: SharedFlow<String> = _modSeen
 
     private val _subscribed = MutableStateFlow<Set<String>>(emptySet())
     /** Channels the user is subscribed to, judging by their badges there. */
@@ -90,6 +99,7 @@ class Rooms {
         val role = ChatRole.fromBadges(tags["badges"].orEmpty())
         val moderates = role == ChatRole.Moderator || role == ChatRole.Broadcaster
         _moderated.update { if (moderates) it + channel else it - channel }
+        if (moderates) _modSeen.tryEmit(channel)
         _roles.update { if (it[channel] == role) it else it + (channel to role) }
         // Founders count as subscribers while they wear the badge.
         val subscriber = tags["badges"].orEmpty().split(',').any { it.startsWith("subscriber/") || it.startsWith("founder/") }

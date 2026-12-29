@@ -55,6 +55,7 @@ import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
+import me.lesh.chatter.ui.chat.showingDeletedIn
 import me.lesh.chatter.ui.drawnTypedEmotes
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
@@ -206,7 +207,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                 )
                 ChatList(
                     messages = remember(channel) { vm.chat(channel) },
-                    style = style,
+                    style = style.showingDeletedIn(modChannels, settings),
                     imageLoader = loader,
                     // No user card: a bubble is too small for the sheet, and answering is what one
                     // does there.
@@ -226,6 +227,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     place = vm.readingPlaces.of(channel),
                     onLeave = { vm.readingPlaces.keep(channel, it) },
                     onMentionsSeen = vm::onMentionsSeen,
+                    missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                     status = vm.chatStatuses.shownFor(channel),
                     unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
                     jumpTo = jump?.takeIf { it.channel == channel }?.id,
@@ -245,7 +247,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
             emotes = tap.seg.all,
             channel = tap.channel,
             imageLoader = loader,
-            onInsert = { vm.autocomplete.insertEmote(it) },
+            onInsert = if (settings.readOnly) null else vm.autocomplete::insertEmote,
             onHide = vm::hideEmote,
             onDismiss = { emoteCard = null },
         )

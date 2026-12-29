@@ -38,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,7 +73,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import kotlinx.coroutines.launch
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
@@ -82,31 +80,32 @@ import me.lesh.chatter.ui.theme.readableNameColor
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Login through Twitch's page in a WebView; the token comes from the redirect. */
+/** Login through Twitch's page in a WebView; the redirect brings the code for it. */
 @Composable
 internal fun LoginScreen(vm: LoginViewModel, linked: LinkedLoginOffer) {
-    var webLoginUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var loginPage by rememberSaveable(stateSaver = LoginPageSaver) { mutableStateOf(null) }
     var webError by remember { mutableStateOf<String?>(null) }
     var tokenLogin by rememberSaveable { mutableStateOf(false) }
     // A login from the website replaces the pasted one.
     val linkedLogin by linked.state.collectAsStateWithLifecycle()
     LaunchedEffect(linkedLogin != null) { if (linkedLogin != null) tokenLogin = false }
     val sessionExpired by vm.sessionExpired.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val answer by vm.answer.collectAsStateWithLifecycle()
+    LaunchedEffect(answer) {
+        val given = answer ?: return@LaunchedEffect
+        val result = given.result ?: return@LaunchedEffect
+        if (loginPage == given.page) loginPage = null
+        webError = result.exceptionOrNull()?.let { it.message ?: it.toString() }
+        vm.answerSeen(given)
+    }
 
-    val url = webLoginUrl
-    if (url != null) {
+    val page = loginPage
+    if (page != null) {
         NavigationBackHandler(
             state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-            onBackCompleted = { webLoginUrl = null },
+            onBackCompleted = { loginPage = null },
         )
-        LoginWebView(url, Modifier.fillMaxSize().safeDrawingPadding()) { redirect ->
-            scope.launch {
-                val result = vm.handleRedirect(redirect, url) ?: return@launch
-                webLoginUrl = null
-                webError = result.exceptionOrNull()?.let { it.message ?: it.toString() }
-            }
-        }
+        TwitchLogin(page, answer) { redirect -> vm.handleRedirect(redirect, page) }
         return
     }
 
@@ -172,7 +171,7 @@ internal fun LoginScreen(vm: LoginViewModel, linked: LinkedLoginOffer) {
 
                     else -> {
                         Button(
-                            onClick = { webError = null; webLoginUrl = vm.loginUrl() },
+                            onClick = { webError = null; loginPage = vm.loginPage() },
                             shape = CircleShape,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         ) {

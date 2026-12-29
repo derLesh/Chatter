@@ -1,0 +1,1 @@
+patch: Mark channels as unread when messages came only while you had no network
