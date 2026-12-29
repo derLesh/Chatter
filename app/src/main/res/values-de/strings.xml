@@ -1274,6 +1274,8 @@
     <string name="settings_special_messages_examples">Riesige Emotes, Effekte, Belohnungen</string>
     <string name="settings_special_messages_on">%1$d von %2$d an</string>
     <string name="settings_whispers_in_chat">Flüsternachrichten im Chat</string>
+    <string name="settings_missed_mentions_button">Verpasste Erwähnungen</string>
+    <string name="settings_missed_mentions_button_hint">Ein @ unten im Chat springt nacheinander zu ihnen</string>
     <string name="special_giant_emotes">Riesige Emotes</string>
     <string name="special_giant_emotes_hint">Mit Bits vergrößerte Emotes</string>
     <string name="special_highlighted">Hervorgehobene Nachrichten</string>
