@@ -975,6 +975,7 @@ class MainViewModel(
         val channel = sendChannel ?: return true
         val account = c.auth.account?.userId ?: return true
         autocomplete.finishInput()
+        composer.takeOutSent()
         val text = composer.input.text.trim()
         if (text.isEmpty()) return true
         val replyTo = composer.replyTo
