@@ -74,6 +74,7 @@ import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
 import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
+import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.MissedMentions
@@ -673,14 +674,7 @@ class AppContainer(
         // Every mention goes into the inbox of the account it was matched for, which may no longer
         // be the active one. Guests have no inbox.
         scope.launch {
-            chat.inboxMentions.collect { m ->
-                AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
-                // Not for an account removed while the mention was on its way.
-                m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
-                // The rest are found unread in the inbox when their chat is opened, except a guest's. After
-                // adding, or one whose chat opens right now would be missed by both.
-                if (m.owner == null || m.seen || chat.windows.isWatching(m.item.channel)) missedMentions.add(listOf(m.item.mentionKey), m.owner)
-            }
+            chat.inboxMentions.collect { keepMention(it) }
         }
         // A whisper already names its account; the active one may have changed since it arrived.
         scope.launch {
@@ -775,6 +769,15 @@ class AppContainer(
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
+    }
+
+    private suspend fun keepMention(m: MentionEvent) {
+        AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
+        // Not for an account removed while the mention was on its way.
+        m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
+        // The rest are found unread in the inbox when their chat is opened, except a guest's. After
+        // adding, or one whose chat opens right now would be missed by both.
+        if (m.owner == null || m.seen || chat.windows.isWatching(m.item.channel)) missedMentions.add(listOf(m.item.mentionKey), m.owner)
     }
 
     private suspend fun refreshOwnTwitchEmotes() {
