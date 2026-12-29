@@ -171,6 +171,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
             ),
         )
         add(SearchEntry(R.string.settings_special_messages, inChat.copy(subPage = SettingsSubPage.SpecialMessages), also = SPECIAL_MESSAGE_TITLES.map { it.second }))
+        add(SearchEntry(R.string.settings_gifts_in_one_line, inChat, R.string.settings_gifts_in_one_line_hint))
         add(SearchEntry(R.string.settings_whispers_in_chat, inChat))
         val history = SearchPlace(SettingsPage.Messages, R.string.settings_group_history)
         add(SearchEntry(R.string.settings_message_limit, history))

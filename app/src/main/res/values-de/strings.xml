@@ -1260,6 +1260,8 @@
     <string name="settings_special_messages">Besondere Nachrichten</string>
     <string name="settings_special_messages_examples">Riesige Emotes, Effekte, Belohnungen</string>
     <string name="settings_special_messages_on">%1$d von %2$d an</string>
+    <string name="settings_gifts_in_one_line">Verschenkte Subs in einer Zeile</string>
+    <string name="settings_gifts_in_one_line_hint">Lässt weg, wer sie bekommen hat.\nIn deinem eigenen Kanal bleiben alle Namen.</string>
     <string name="settings_whispers_in_chat">Flüsternachrichten im Chat</string>
     <string name="special_giant_emotes">Riesige Emotes</string>
     <string name="special_giant_emotes_hint">Mit Bits vergrößerte Emotes</string>

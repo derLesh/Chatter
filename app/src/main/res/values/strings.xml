@@ -1277,6 +1277,8 @@
     <string name="settings_special_messages">Special messages</string>
     <string name="settings_special_messages_examples">Giant emotes, effects, rewards</string>
     <string name="settings_special_messages_on">%1$d of %2$d on</string>
+    <string name="settings_gifts_in_one_line">Gifted subs in one line</string>
+    <string name="settings_gifts_in_one_line_hint">Leaves out who got them.\nYour own channel still shows every name.</string>
     <string name="settings_whispers_in_chat">Whispers in chat</string>
     <string name="special_giant_emotes">Giant emotes</string>
     <string name="special_giant_emotes_hint">Emotes enlarged with Bits</string>

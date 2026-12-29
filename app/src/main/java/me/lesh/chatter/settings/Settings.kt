@@ -211,6 +211,8 @@ data class Settings(
     val chatAboveLinks: Boolean = true,
     /** Whispers of the active account also show in every open chat, besides the inbox. */
     val whispersInChat: Boolean = true,
+    /** Leaves out the line for each person who got a sub from a gift of many. */
+    val giftsInOneLine: Boolean = false,
     /** Pictures, GIFs and post cards in the messages of the user card; off leaves them links. */
     val userCardAttachments: Boolean = true,
     /** Leave out linked images, animation and sharp emotes on metered networks. */

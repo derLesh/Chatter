@@ -109,6 +109,9 @@ class ChatRepositoryTest {
 
     private val events = MutableSharedFlow<EventSubDelivery>(extraBufferCapacity = 1)
 
+    /** Whether forsen's history holds a gift of two subs to the channel. */
+    private var giftInHistory = false
+
     private val requests = RightHere()
 
     private val forsenEmotes: (Request) -> Boolean =
@@ -141,6 +144,7 @@ class ChatRepositoryTest {
                 isHistory && xqcInHistory && url.pathSegments.last() == "forsen" -> """{"messages":["${sharedMessage("h1", XQC_ID)}"]}"""
                 isHistory && cheerInHistory && url.pathSegments.last() == "forsen" ->
                     """{"messages":["@id=cheer;bits=100;tmi-sent-ts=1000;user-id=5 :a!a@a PRIVMSG #forsen :Cheer100"]}"""
+                isHistory && giftInHistory && url.pathSegments.last() == "forsen" -> GIFT_HISTORY
                 isHistory -> url.pathSegments.last().let { channel ->
                     """{"messages":["@id=old-$channel;tmi-sent-ts=1000;user-id=5 :a!a@a PRIVMSG #$channel :old"]}"""
                 }
@@ -764,6 +768,15 @@ class ChatRepositoryTest {
     }
 
     @Test
+    fun aGiftOfManySubsInTheHistoryIsOneLineToo() {
+        giftInHistory = true
+        settings.value = Settings(giftsInOneLine = true)
+        logIn()
+        watchForsenAndWrite()
+        assertEquals(listOf("gift", "live"), shownInForsen())
+    }
+
+    @Test
     fun aPartnerThatIsNotOpenWearsItsOwnFfzBadges() {
         logInAsMod()
         scope.launch { badges.loadGlobal() }
@@ -1107,6 +1120,11 @@ class ChatRepositoryTest {
 
         /** A Shared Chat partner that is not open. */
         const val PARTNER_ID = "555"
+
+        const val GIFT_HISTORY =
+            """{"messages":["@id=gift;msg-id=submysterygift;msg-param-community-gift-id=7;tmi-sent-ts=1000 :tmi.twitch.tv USERNOTICE #forsen",""" +
+                """"@id=a;msg-id=subgift;msg-param-community-gift-id=7;msg-param-recipient-user-name=a;tmi-sent-ts=1001 :tmi.twitch.tv USERNOTICE #forsen",""" +
+                """"@id=b;msg-id=subgift;msg-param-community-gift-id=7;msg-param-recipient-user-name=b;tmi-sent-ts=1002 :tmi.twitch.tv USERNOTICE #forsen"]}"""
 
         const val CHEERMOTES =
             """{"data":[{"prefix":"Cheer","tiers":[{"min_bits":1,"color":"#979797","images":{"dark":{"animated":""" +

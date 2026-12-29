@@ -234,6 +234,7 @@ data class ChatItem(
     val rewardId: String? = null,
     /** Streams in a row of a watch streak notice; Twitch's own text is English only. */
     val watchStreak: Int? = null,
+    val communityGift: CommunityGift? = null,
     /** Set on a message AutoMod holds back, shown to the mods deciding on it; see [AutoModHolds]. */
     val autoMod: AutoModHold? = null,
     /** The temporary id the user's own message was shown under until Twitch confirmed it. */

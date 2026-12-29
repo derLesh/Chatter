@@ -15,6 +15,8 @@ data class ChatFilters(
     val watchStreaks: Boolean = true,
     /** Whether the active account's whispers also show in every open chat. */
     val whispersInChat: Boolean = true,
+    /** Whether a gift of many subs is one line; see [CommunityGifts]. */
+    val giftsInOneLine: Boolean = false,
 ) {
     /** Whether [item] is left out of the chat, before rules see it. */
     fun hides(item: ChatItem): Boolean = muted.mutes(item) || (item.watchStreak != null && !watchStreaks)
@@ -84,6 +86,7 @@ class IncomingMessages(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val whisperCopies = WhisperCopies(now)
+    private val gifts = CommunityGifts()
 
     /**
      * Shared ids of recently reported mentions. A Shared Chat message arrives in every channel of
@@ -266,7 +269,7 @@ class IncomingMessages(
         }
         // A partner's message says nothing about this channel's bans.
         if (built.sourceRoomId == null) built.login?.let { penalized?.lifted(channel, it) }
-        if (current.filters.hides(built)) return
+        if (leavesOut(built, current)) return
         built.rewardId?.let { onReward(it, rooms.id(channel)) }
         val marked = suspicious?.marked(built) ?: built
         val item = rules.apply(marked)?.let { followThread(it, current) } ?: return
@@ -278,6 +281,13 @@ class IncomingMessages(
         if (!item.isOwn && !watched) buffers.countUnread(channel)
         if (item.isMention) reportMention(item, watched, current)
     }
+
+    /**
+     * Whether [item], live or from the history, does not reach the chat at all. Asked for each message
+     * in the order they were written.
+     */
+    fun leavesOut(item: ChatItem, current: ChatSnapshot): Boolean =
+        current.filters.hides(item) || (gifts.isCovered(item, current.login) && current.filters.giftsInOneLine)
 
     /**
      * Merges history into [channel] and returns what was not there yet. What was written from

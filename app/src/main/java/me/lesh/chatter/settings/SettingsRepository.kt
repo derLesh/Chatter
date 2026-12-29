@@ -168,6 +168,7 @@ class SettingsRepository(
     suspend fun setChatAboveLinks(v: Boolean) = edit { it[CHAT_ABOVE_LINKS] = v }
     suspend fun setUserCardAttachments(v: Boolean) = edit { it[USER_CARD_ATTACHMENTS] = v }
     suspend fun setWhispersInChat(v: Boolean) = edit { it[WHISPERS_IN_CHAT] = v }
+    suspend fun setGiftsInOneLine(v: Boolean) = edit { it[GIFTS_IN_ONE_LINE] = v }
     suspend fun setMobileData(v: MobileData) = edit { it[MOBILE_DATA] = v.name }
     suspend fun setCarouselChannels(v: Boolean) = edit { it[CAROUSEL_CHANNELS] = v }
     suspend fun setChannelOrder(v: ChannelOrder) = edit { it[CHANNEL_ORDER] = v.name }

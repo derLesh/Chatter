@@ -66,6 +66,9 @@ internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (Sett
                 modifier = Modifier.tileClickable { open(SettingsSubPage.SpecialMessages) },
             )
         }
+        item(R.string.settings_gifts_in_one_line) {
+            SwitchItem(R.string.settings_gifts_in_one_line, settings.giftsInOneLine, vm::setGiftsInOneLine, R.string.settings_gifts_in_one_line_hint)
+        }
         item(R.string.settings_whispers_in_chat) {
             SwitchItem(R.string.settings_whispers_in_chat, settings.whispersInChat, vm::setWhispersInChat)
         }
