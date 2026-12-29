@@ -233,6 +233,15 @@ class MessageBuffers(
         if (removed) reshape(channel)
     }
 
+    /**
+     * Whether the user's own [message] went out from this phone. Twitch can still send one back: when a
+     * mod lets through what AutoMod held, or when the connection changed while it was on its way.
+     */
+    fun wasSentHere(message: ChatItem): Boolean = buffers[message.channel].orEmpty().any {
+        it.isOwn && !it.historical &&
+            (it.id == message.id || it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && sameWords(it.text, message.text))
+    }
+
     /** Equal but for spacing: a repeated line went out with an extra space; see [RepeatedMessages]. */
     private fun sameWords(a: String, b: String): Boolean {
         fun String.words() = filterNot { it.isWhitespace() || it == RepeatedMessages.SUFFIX.last() }

@@ -83,10 +83,10 @@ class ChatService : Service() {
         // calls into the system.
         scope.launch(Dispatchers.Default) {
             container.chat.mentionEvents.inBursts(MENTION_BURST_MS).collect { burst ->
-                burst.groupBy { it.item.channel to it.owner }.forEach { (key, mentions) ->
+                burst.filterNot(container.chat::isAnsweredElsewhere).groupBy { it.item.channel to it.owner }.forEach { (key, mentions) ->
                     val (channel, owner) = key
                     if (appInFront.value) container.notifier.buzz(ChatNotifier.mentionChannelId(channel))
-                    else if (owner != null) container.notifier.notify(mentions.map { it.item }, owner, alreadySeen = { appInFront.value })
+                    else if (owner != null) container.notifier.notify(mentions, owner, alreadySeen = { appInFront.value || container.chat.isAnsweredElsewhere(it) })
                 }
             }
         }

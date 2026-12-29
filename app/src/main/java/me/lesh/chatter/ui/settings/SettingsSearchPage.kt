@@ -260,6 +260,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_highlight_color, SearchPlace(SettingsPage.Filters, R.string.settings_group_mentions), R.string.settings_highlight_color_hint, also = listOf(R.string.search_also_highlight_color)))
         val mentions = SearchPlace(SettingsPage.Notifications, R.string.settings_group_mentions)
         add(SearchEntry(R.string.settings_mention_channels, mentions.copy(subPage = SettingsSubPage.MentionChannels), R.string.settings_mention_channels_hint, also = listOf(R.string.channel_notification_settings)))
+        add(SearchEntry(R.string.settings_read_elsewhere, mentions, R.string.settings_read_elsewhere_hint, also = listOf(R.string.search_also_read_elsewhere)))
         add(SearchEntry(R.string.settings_sender_avatars, mentions, R.string.settings_sender_avatars_hint))
         add(SearchEntry(R.string.settings_bubbles, mentions, R.string.settings_bubbles_hint))
         val live = SearchPlace(SettingsPage.Notifications, R.string.settings_group_live)

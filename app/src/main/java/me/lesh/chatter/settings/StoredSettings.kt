@@ -97,6 +97,7 @@ internal object StoredSettings {
         bubbles = p[BUBBLES] ?: false,
         closeWithApp = p[CLOSE_WITH_APP] ?: false,
         liveNotifications = p[LIVE_NOTIFICATIONS] ?: true,
+        readWhenWritingElsewhere = p[READ_WHEN_WRITING_ELSEWHERE] ?: false,
         senderAvatars = p[SENDER_AVATARS] ?: true,
         specialMessages = SpecialMessage.entries.toSet() - specialMessagesOff(p),
         nameColors = p[NAME_COLORS]?.let { v -> NameColorPalette.entries.firstOrNull { it.name == v } }
@@ -185,6 +186,7 @@ internal object StoredSettings {
         p[BUBBLES] = s.bubbles
         p[CLOSE_WITH_APP] = s.closeWithApp
         p[LIVE_NOTIFICATIONS] = s.liveNotifications
+        p[READ_WHEN_WRITING_ELSEWHERE] = s.readWhenWritingElsewhere
         p[SENDER_AVATARS] = s.senderAvatars
         p.remove(FIRST_MESSAGES)
         p[SPECIAL_MESSAGES_OFF] = (SpecialMessage.entries - s.specialMessages).joinToString(",") { it.name }
@@ -333,6 +335,7 @@ internal object StoredSettings {
     val BUBBLES = booleanPreferencesKey("chat_bubbles")
     val CLOSE_WITH_APP = booleanPreferencesKey("close_with_app")
     val LIVE_NOTIFICATIONS = booleanPreferencesKey("live_notifications")
+    val READ_WHEN_WRITING_ELSEWHERE = booleanPreferencesKey("read_when_writing_elsewhere")
     val SENDER_AVATARS = booleanPreferencesKey("notification_sender_avatars")
     val EMOTE_PROVIDERS = stringPreferencesKey("emote_providers")
     val GLOBAL_EMOTES_OFF = stringPreferencesKey("global_emotes_off")

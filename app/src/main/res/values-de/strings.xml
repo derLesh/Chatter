@@ -16,6 +16,8 @@
     <string name="notif_reply_other_account">Nicht gesendet: Chatter nutzt inzwischen ein anderes Konto</string>
     <string name="notif_whisper_public">Neue Flüsternachricht</string>
 
+    <string name="settings_read_elsewhere">Woanders beantwortet</string>
+    <string name="settings_read_elsewhere_hint">Als gelesen markiert, wenn du z. B. am PC im Kanal schreibst</string>
     <string name="settings_sender_avatars">Profilbilder</string>
     <string name="settings_sender_avatars_hint">Zeigt das Bild des Absenders in der Benachrichtigung</string>
 
@@ -1518,6 +1520,7 @@
     <string name="search_also_mute_keywords">Stummschalten, ignorieren</string>
     <string name="search_also_rules">Regex</string>
     <string name="search_also_typed_emote_names">Autokorrektur, Namen umwandeln, Kleinschreibung, Großschreibung</string>
+    <string name="search_also_read_elsewhere">Anderes Gerät, Computer, synchronisieren, gesehen</string>
     <string name="search_also_channel_order">Sortieren, Sortierung</string>
     <string name="settings_theme">Design</string>
     <string name="settings_stats_sent">Gesendet</string>

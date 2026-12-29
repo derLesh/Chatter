@@ -35,6 +35,7 @@ internal fun SettingsViewModel.setSeasonalAppIcons(v: Boolean) = save { setSeaso
 internal fun SettingsViewModel.setBubbles(v: Boolean) = save { setBubbles(v) }
 internal fun SettingsViewModel.setCloseWithApp(v: Boolean) = save { setCloseWithApp(v) }
 internal fun SettingsViewModel.setLiveNotifications(v: Boolean) = save { setLiveNotifications(v) }
+internal fun SettingsViewModel.setReadWhenWritingElsewhere(v: Boolean) = save { setReadWhenWritingElsewhere(v) }
 internal fun SettingsViewModel.setSenderAvatars(v: Boolean) = save { setSenderAvatars(v) }
 
 internal fun SettingsViewModel.setBadgeProvider(provider: BadgeProvider, enabled: Boolean) {

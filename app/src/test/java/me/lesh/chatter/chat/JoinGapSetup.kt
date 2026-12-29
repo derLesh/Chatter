@@ -190,11 +190,15 @@ open class JoinGapSetup protected constructor() {
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
         { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
         rules, settings, emptyFlow(), scope, onWrote = { _, _ -> },
+        onAnsweredElsewhere = { answered += it },
         now = ::phoneTime, worker = dispatcher, io = dispatcher,
     )
 
+    protected val inboxChanges = mutableListOf<InboxChange>()
     protected val mentions = mutableListOf<String>()
     protected val notified = mutableListOf<String>()
+    /** Channels whose mentions were answered on another device. */
+    protected val answered = mutableListOf<String>()
     protected val gaps = mutableListOf<GapFilled>()
 
     protected fun phoneTime() = START + scope.currentTime
@@ -208,7 +212,12 @@ open class JoinGapSetup protected constructor() {
             auth.state.map { auth.account?.userId }.distinctUntilChanged().collectLatest { if (it != null) blocked.load(it) }
         }
         chat.windows.setVisible(this, visible = true, channels = setOf("c1"))
-        scope.launch { chat.inboxMentions.collect { mentions += it.item.id } }
+        scope.launch {
+            chat.inboxChanges.collect {
+                inboxChanges += it
+                if (it is MentionEvent) mentions += it.item.id
+            }
+        }
         scope.launch { chat.mentionEvents.collect { notified += it.item.id } }
         scope.launch { chat.gapsFilled.collect { gaps += it } }
     }

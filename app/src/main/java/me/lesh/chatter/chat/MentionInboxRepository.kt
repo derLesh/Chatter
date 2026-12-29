@@ -114,11 +114,14 @@ class MentionInboxRepository(
         else list.map { if (it.id in ids) it.copy(read = true) else it }
     }
 
-    /** Called when a channel is opened, which reads its mentions. Returns those unread until now. */
-    suspend fun markChannelRead(channel: String): List<InboxMention> {
+    /**
+     * The mentions of [channel] count as seen, for the active account unless another [account] is
+     * named. Returns those unread until now.
+     */
+    suspend fun markChannelRead(channel: String, account: String? = null): List<InboxMention> {
         var unread = emptyList<InboxMention>()
         update { list ->
-            val me = owner.value
+            val me = account ?: owner.value
             unread = list.filter { it.owner == me && it.channel == channel && !it.read }
             if (unread.isEmpty()) list
             else list.map { if (it.owner == me && it.channel == channel) it.copy(read = true) else it }

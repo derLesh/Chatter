@@ -179,6 +179,7 @@ class SettingsRepository(
     suspend fun setBubbles(v: Boolean) = edit { it[BUBBLES] = v }
     suspend fun setCloseWithApp(v: Boolean) = edit { it[CLOSE_WITH_APP] = v }
     suspend fun setLiveNotifications(v: Boolean) = edit { it[LIVE_NOTIFICATIONS] = v }
+    suspend fun setReadWhenWritingElsewhere(v: Boolean) = edit { it[READ_WHEN_WRITING_ELSEWHERE] = v }
     suspend fun setSenderAvatars(v: Boolean) = edit { it[SENDER_AVATARS] = v }
     suspend fun setSpecialMessage(kind: SpecialMessage, on: Boolean) = edit { p ->
         val off = specialMessagesOff(p)

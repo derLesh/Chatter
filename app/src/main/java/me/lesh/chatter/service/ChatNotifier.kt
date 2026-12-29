@@ -37,6 +37,7 @@ import me.lesh.chatter.channels.ChannelIdentity
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.InboxWhisper
+import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.WhisperConversation
 import me.lesh.chatter.chat.WhisperPartner
@@ -298,11 +299,12 @@ class ChatNotifier(
     fun clearNotListening() = manager.cancel(NOT_LISTENING_ID)
 
     /**
-     * Loads the pictures and posts [items], mentions in one channel, as one update, unless they are
-     * [alreadySeen] once the pictures are there.
+     * Loads the pictures and posts [mentions], all in one channel, as one update, without those that
+     * are [alreadySeen] once the pictures are there.
      */
-    suspend fun notify(items: List<ChatItem>, owner: String, alreadySeen: () -> Boolean) {
-        if (items.isEmpty()) return
+    suspend fun notify(mentions: List<MentionEvent>, owner: String, alreadySeen: (MentionEvent) -> Boolean) {
+        if (mentions.isEmpty()) return
+        val items = mentions.map { it.item }
         if (!manager.areNotificationsEnabled()) {
             AppLog.d(TAG, "${items.size} mention(s) not shown: notifications are blocked")
             return
@@ -314,11 +316,13 @@ class ChatNotifier(
         withContext(worker) {
             // The pictures take a moment, and a switch in the meantime would answer as the other
             // account. Checked here, so [clearConversations] comes either before or after all of it.
-            when {
-                activeAccount() != owner -> AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
-                alreadySeen() -> AppLog.d(TAG, "${items.size} mention(s) not shown: the app was opened")
-                else -> post(items, icon, account = owner, alert = true)
+            if (activeAccount() != owner) {
+                AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
+                return@withContext
             }
+            val unseen = mentions.filterNot(alreadySeen).map { it.item }
+            if (unseen.size < items.size) AppLog.d(TAG, "${items.size - unseen.size} mention(s) not shown: already seen")
+            if (unseen.isNotEmpty()) post(unseen, icon, account = owner, alert = true)
         }
     }
 
@@ -394,6 +398,8 @@ class ChatNotifier(
      */
     private fun post(items: List<ChatItem>, icon: IconCompat, account: String?, alert: Boolean) {
         val item = items.last()
+        // An answer that was still on its way when the notification went must not bring it back.
+        if (items.all { it.isOwn } && !isShown(item.channel)) return
         val lines = recent.getOrPut(item.channel) { ArrayDeque() }
         lines.addAll(items)
         // A mention missed while the connection was down can come after newer ones. Otherwise the
@@ -446,6 +452,24 @@ class ChatNotifier(
     fun clear(channel: String) {
         scope.launch(worker) { clearNow(channel) }
     }
+
+    /**
+     * Removes the notification of a [channel] whose mentions were answered on another device. That
+     * something was not sent is told nowhere else, so with such a line only the mentions go.
+     */
+    fun clearAnswered(channel: String) {
+        scope.launch(worker) {
+            val left = notSentLines(recent[channel].orEmpty())
+            val icon = conversations[channel]?.second
+            if (left.isEmpty() || icon == null || !isShown(channel)) return@launch clearNow(channel)
+            jumpTargets.remove(channel)
+            recent[channel] = ArrayDeque(left)
+            show(channel, left, icon, activeAccount(), alert = false)
+        }
+    }
+
+    private fun isShown(channel: String): Boolean =
+        runCatching { nm.activeNotifications }.getOrDefault(emptyArray()).any { it.tag == mentionTag(channel) }
 
     private fun clearNow(channel: String) {
         recent.remove(channel)
