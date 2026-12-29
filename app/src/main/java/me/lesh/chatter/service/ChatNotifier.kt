@@ -304,8 +304,9 @@ class ChatNotifier(
      * banner over the chat.
      *
      * It respects the user's choices for that notification: no vibration for a silenced channel, on
-     * a silent phone or in Do Not Disturb. It is sent as a notification vibration, so the system's
-     * vibration switch for notifications applies too.
+     * a silent phone or in Do Not Disturb. It is sent as touch feedback, though: while a watch takes
+     * over the notifications, Android drops their vibrations on the phone, and the watch gets
+     * nothing from this one.
      */
     fun buzz(channelId: String) {
         AppLog.d(TAG, "Mention while on screen: a short vibration")
@@ -320,7 +321,7 @@ class ChatNotifier(
         if (!vibrator.hasVibrator()) return
         vibrator.vibrate(
             VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK),
-            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION),
+            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH),
         )
     }
 
