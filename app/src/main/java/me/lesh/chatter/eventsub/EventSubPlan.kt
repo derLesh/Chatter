@@ -95,8 +95,13 @@ object EventSubPlan {
 
     /** `channel.moderate` reports every kind of action, so Twitch wants a scope to read each. */
     private val MOD_LOG_SCOPES = listOf(
-        "moderator:manage:banned_users", "moderator:manage:chat_messages", "moderator:manage:chat_settings",
-        "moderator:manage:blocked_terms", "moderator:manage:unban_requests", "moderator:manage:warnings",
-        "moderator:read:moderators", "moderator:read:vips",
+        "moderator:manage:banned_users",
+        "moderator:manage:chat_messages",
+        "moderator:manage:chat_settings",
+        "moderator:manage:blocked_terms",
+        "moderator:manage:unban_requests",
+        "moderator:manage:warnings",
+        "moderator:read:moderators",
+        "moderator:read:vips",
     )
 }
