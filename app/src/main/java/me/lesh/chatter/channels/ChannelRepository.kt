@@ -244,7 +244,7 @@ class ChannelRepository(
         }
         if (!room) return Added.NoRoom
         // Not waited for, so that the channel opens right after the tap.
-        scope.launch { if (found != null) saveCache() else refreshUsers(listOf(login)) }
+        scope.launch { if (found?.thumbnailUrl.isNullOrEmpty()) refreshUsers(listOf(login)) else saveCache() }
         return Added.Channel(login)
     }
 

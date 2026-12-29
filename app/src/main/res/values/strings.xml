@@ -241,6 +241,12 @@
     <!-- Channels -->
     <string name="no_channels_title">No channels</string>
     <string name="no_channels_text">Add a channel</string>
+    <string name="no_channels_followed">Channels you follow</string>
+    <string name="no_channels_select">Select %1$s</string>
+    <plurals name="no_channels_add_selected">
+        <item quantity="one">Add %1$d channel</item>
+        <item quantity="other">Add %1$d channels</item>
+    </plurals>
     <string name="channels">Channels</string>
     <string name="status_live">Live · %1$s</string>
     <string name="unread_in_channel">Unread messages in %1$s</string>

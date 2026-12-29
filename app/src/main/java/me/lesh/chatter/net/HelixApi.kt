@@ -44,6 +44,17 @@ interface LiveStreamsApi {
     suspend fun followedStreams(userId: String): List<HelixStream>
 }
 
+/** Who a user follows, a few at a time, as the empty chat window needs it. Both need user:read:follows. */
+interface FollowsApi {
+    /** The followed channels that are live, the most watched first; at most 100. */
+    suspend fun mostWatchedFollowed(userId: String, count: Int): List<HelixStream>
+
+    /** The followed channels, the last one followed first; at most 100. */
+    suspend fun lastFollowed(userId: String, count: Int): List<HelixFollowedChannel>
+
+    suspend fun usersById(ids: List<String>): List<HelixUser>
+}
+
 /** EventSub subscriptions, as the EventSub socket needs them. */
 interface EventSubApi {
     /** Subscribes [sessionId] and returns the subscription's id. */
@@ -60,7 +71,7 @@ class HelixApi(
     private val http: OkHttpClient,
     /** A currently valid access token, refreshed if needed. */
     private val token: suspend () -> String?,
-) : TwitchEmoteApi, TwitchBadgeApi, TwitchCheermoteApi, EventSubApi, LiveStreamsApi {
+) : TwitchEmoteApi, TwitchBadgeApi, TwitchCheermoteApi, EventSubApi, LiveStreamsApi, FollowsApi {
     /**
      * The same API for something done as one account: once [stillLoggedIn] says no, its requests
      * throw [NotLoggedInException] instead of going out with the next account's token. Checked after
@@ -134,6 +145,12 @@ class HelixApi(
     /** Every channel [userId] follows. Paginated; needs user:read:follows. */
     suspend fun followedChannels(userId: String): List<HelixFollowedChannel> =
         allPages("channels/followed", "user_id" to userId, "first" to "100")
+
+    override suspend fun mostWatchedFollowed(userId: String, count: Int): List<HelixStream> =
+        http.getJson<HelixList<HelixStream>>(url("streams/followed", "user_id" to userId, "first" to "$count"), headers()).data
+
+    override suspend fun lastFollowed(userId: String, count: Int): List<HelixFollowedChannel> =
+        http.getJson<HelixList<HelixFollowedChannel>>(url("channels/followed", "user_id" to userId, "first" to "$count"), headers()).data
 
     suspend fun searchChannels(query: String): List<HelixChannelSearch> =
         http.getJson<HelixList<HelixChannelSearch>>(url("search/channels", "query" to query, "first" to "10"), headers()).data
@@ -607,6 +624,7 @@ data class HelixVideo(
 data class HelixFollowedChannel(
     @SerialName("broadcaster_login") val login: String,
     @SerialName("broadcaster_name") val displayName: String = "",
+    @SerialName("broadcaster_id") val id: String = "",
 )
 
 @Serializable
