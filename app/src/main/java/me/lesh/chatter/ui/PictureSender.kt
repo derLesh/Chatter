@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.SavedReply
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SendResult
@@ -329,7 +330,13 @@ internal class PictureSender(
     private fun uploading(index: Int, progress: Float) = PictureStep.Uploading(index + 1, pictures.size, progress)
 
     /** The typed text with the [links] after it. */
-    fun messageWith(links: List<String>): String = (listOf(text.text.trim()) + links).filter { it.isNotEmpty() }.joinToString(" ")
+    fun messageWith(links: List<String>): String {
+        fun joined(parts: List<String>) = parts.filter { it.isNotEmpty() }.joinToString(" ")
+        val typed = text.text.trim()
+        val message = joined(listOf(typed) + links)
+        // The chat would run "/ban name" as a command, and Twitch drops a message that starts like one.
+        return if (CommandParser.parse(message) == null) message else joined(links + typed)
+    }
 
     /** Stops an upload or send on its way; what was uploaded stays, for Send to use. */
     fun cancel() {
