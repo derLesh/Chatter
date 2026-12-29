@@ -215,6 +215,8 @@ class AccountSwitchThreadsTest {
 
     @Test
     fun mentionsReadInTheirNotificationLeaveTheOtherNewMessagesUnread() {
+        // The number of new messages goes out only while someone watches a chat.
+        scope.launch { chat.messages("forsen").collect {} }
         reply("someone", to = "lesh", id = "a")
         receive("@id=b;display-name=other :other!other@other.tmi.twitch.tv PRIVMSG #forsen :hello")
         val unread = chat.unreadMessages.value
