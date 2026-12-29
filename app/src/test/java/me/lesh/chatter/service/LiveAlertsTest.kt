@@ -23,16 +23,21 @@ import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.LiveStreamsApi
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.testing.FakeTwitchLogin
+import me.lesh.chatter.testing.MainDispatcher
 import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveAlertsTest {
+    @get:Rule
+    val main = MainDispatcher()
+
     @Test
     fun channelsInTheListNotifyUntilTurnedOff() {
         val choices = LiveAlertChoices()
@@ -131,21 +136,36 @@ class LiveAlertsTest {
     private val notified = mutableListOf<String>()
     private var afterNotify: suspend () -> Unit = {}
 
+    /** The phone's own list, which outlives [LiveAlerts]. */
+    private val phone = object : LiveNotifications {
+        var shown = emptySet<String>()
+
+        override suspend fun notifyLive(stream: HelixStream) {
+            notified += stream.userLogin
+            shown += stream.userLogin
+            afterNotify()
+        }
+
+        override suspend fun shownLive() = shown
+
+        override suspend fun clearLive(logins: Collection<String>) {
+            shown -= logins.toSet()
+        }
+    }
+
     private lateinit var channels: ChannelRepository
 
     private fun TestScope.alerts(
         store: DataStore<Preferences> = MemoryStore(LIST),
         settingsStore: DataStore<Preferences> = MemoryStore(),
+        login: FakeTwitchLogin = twitch,
     ) = LiveAlerts(
         streams,
-        twitch.auth,
-        ChannelRepository(store, twitch.helix, backgroundScope).also { channels = it },
+        login.auth,
+        ChannelRepository(store, login.helix, backgroundScope).also { channels = it },
         SettingsRepository(settingsStore, backgroundScope).liveNotifications,
         visible,
-        notify = {
-            notified += it.userLogin
-            afterNotify()
-        },
+        phone,
         backgroundScope,
         clock = { testScheduler.currentTime + 5_000 },
     )
@@ -383,6 +403,166 @@ class LiveAlertsTest {
         val alerts = alerts(store)
         assertTrue(alerts.mayHaveNotified("lirik"))
         assertFalse(alerts.mayHaveNotified("somebody"))
+    }
+
+    /** In the background, with a notification for a stream of forsen's that just began. */
+    private suspend fun TestScope.startWithForsenShown() {
+        twitch.logIn("1")
+        visible.value = false
+        start()
+        advanceTimeBy(10_000)
+        streams.live = setOf("forsen")
+        nextLook()
+        assertEquals(setOf("forsen"), phone.shown)
+    }
+
+    private fun TestScope.nextLook() = advanceTimeBy(3 * 60_000L)
+
+    @Test
+    fun theNotificationGoesOnceTheStreamHasEnded() = runTest {
+        startWithForsenShown()
+        repeat(20) { nextLook() }
+        assertEquals("for as long as the stream runs", setOf("forsen"), phone.shown)
+
+        streams.end("forsen")
+        nextLook()
+        assertEquals("one look can miss a running stream", setOf("forsen"), phone.shown)
+        nextLook()
+        assertEquals(emptySet<String>(), phone.shown)
+
+        streams.live = setOf("forsen")
+        nextLook()
+        assertEquals("the next stream is told", listOf("forsen", "forsen"), notified)
+        assertEquals(setOf("forsen"), phone.shown)
+    }
+
+    @Test
+    fun aStreamMissingFromSingleLooksKeepsItsNotification() = runTest {
+        startWithForsenShown()
+        repeat(5) {
+            streams.live = emptySet()
+            nextLook()
+            streams.live = setOf("forsen")
+            nextLook()
+        }
+        assertEquals(setOf("forsen"), phone.shown)
+        assertEquals("nor is it told again", listOf("forsen"), notified)
+    }
+
+    @Test
+    fun noAnswerFromTwitchDoesNotCountAsTheEnd() = runTest {
+        startWithForsenShown()
+        streams.live = emptySet()
+        nextLook()
+        withoutNetwork(60 * 60_000L) { streams.live = setOf("forsen") }
+        nextLook()
+        assertEquals(setOf("forsen"), phone.shown)
+
+        withoutNetwork(60 * 60_000L) { streams.end("forsen") }
+        nextLook()
+        assertEquals(setOf("forsen"), phone.shown)
+        nextLook()
+        assertEquals(emptySet<String>(), phone.shown)
+    }
+
+    @Test
+    fun aStreamThatStartsAgainAMomentLaterIsShownAsTheNewOne() = runTest {
+        startWithForsenShown()
+        streams.end("forsen")
+        nextLook()
+        streams.live = setOf("forsen")
+        repeat(5) { nextLook() }
+        assertEquals(setOf("forsen"), phone.shown)
+        assertEquals(listOf("forsen", "forsen"), notified)
+    }
+
+    @Test
+    fun notificationsFromBeforeARestartGoToo() = runTest {
+        phone.shown = setOf("forsen", "xqc", "lirik")
+        twitch.logIn("1")
+        visible.value = false
+        val store = MemoryStore(LIST)
+        ChannelRepository(store, twitch.helix, backgroundScope).setLiveAlert("lirik", enabled = true)
+        streams.live = setOf("xqc")
+        start(store)
+        advanceTimeBy(1_000)
+        assertEquals("after one look", setOf("forsen", "xqc", "lirik"), phone.shown)
+        nextLook()
+        assertEquals("a followed channel's as well", setOf("xqc"), phone.shown)
+        assertEquals(emptyList<String>(), notified)
+    }
+
+    @Test
+    fun aFollowedChannelKeepsItsNotificationWhileItIsLive() = runTest {
+        phone.shown = setOf("lirik")
+        twitch.logIn("1")
+        val store = MemoryStore(LIST)
+        ChannelRepository(store, twitch.helix, backgroundScope).setLiveAlert("lirik", enabled = true)
+        streams.followedLive = setOf("lirik")
+        start(store)
+        repeat(5) { nextLook() }
+        assertEquals(setOf("lirik"), phone.shown)
+    }
+
+    @Test
+    fun aChannelTwitchCouldNotBeAskedAboutKeepsItsNotification() = runTest {
+        phone.shown = setOf("lirik")
+        val withoutFollows = FakeTwitchLogin(scopes = emptySet())
+        withoutFollows.logIn("1")
+        val store = MemoryStore(LIST)
+        ChannelRepository(store, withoutFollows.helix, backgroundScope).setLiveAlert("lirik", enabled = true)
+        alerts(store, login = withoutFollows).start()
+        repeat(5) { nextLook() }
+        assertTrue("it looked", streams.asked.isNotEmpty())
+        assertEquals(setOf("lirik"), phone.shown)
+    }
+
+    @Test
+    fun aChannelThatNoLongerNotifiesTakesItsNotificationAlong() = runTest {
+        startWithForsenShown()
+        streams.live = setOf("forsen", "xqc")
+        nextLook()
+        assertEquals(setOf("forsen", "xqc"), phone.shown)
+        channels.remove("forsen")
+        channels.setLiveAlert("xqc", enabled = false)
+        repeat(3) { nextLook() }
+        assertEquals(emptySet<String>(), phone.shown)
+        val asked = streams.asked.size
+        repeat(3) { nextLook() }
+        assertEquals("nothing left to ask about", asked, streams.asked.size)
+    }
+
+    @Test
+    fun turnedOffLiveNotificationsGoAtOnce() = runTest {
+        phone.shown = setOf("forsen", "lirik")
+        twitch.logIn("1")
+        visible.value = false
+        streams.live = setOf("forsen")
+        val saved = MemoryStore()
+        val settings = SettingsRepository(saved, backgroundScope)
+        start(settingsStore = saved)
+        advanceTimeBy(1_000)
+        assertEquals(setOf("forsen", "lirik"), phone.shown)
+        settings.setLiveNotifications(false)
+        advanceTimeBy(1_000)
+        assertEquals("nobody would look whether they end", emptySet<String>(), phone.shown)
+    }
+
+    @Test
+    fun loggedOutTheyGoAsWellAndAnotherAccountKeepsThoseOfTheList() = runTest {
+        twitch.logIn("2")
+        twitch.logIn("1")
+        phone.shown = setOf("forsen")
+        streams.live = setOf("forsen")
+        start()
+        nextLook()
+        twitch.auth.switchTo("2")
+        repeat(3) { nextLook() }
+        assertEquals("still live", setOf("forsen"), phone.shown)
+        // The other account takes over first.
+        repeat(2) { twitch.auth.logout() }
+        advanceTimeBy(1_000)
+        assertEquals(emptySet<String>(), phone.shown)
     }
 
     private companion object {
