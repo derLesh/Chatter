@@ -31,6 +31,7 @@ import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
 import me.lesh.chatter.util.runCatchingCancellable
+import java.time.Instant
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -44,6 +45,8 @@ data class ChannelInfo(
     val viewers: Int = 0,
     val title: String = "",
     val game: String = "",
+    /** Milliseconds since the epoch, by Twitch's clock; null while offline. */
+    val liveSince: Long? = null,
 )
 
 /**
@@ -443,6 +446,7 @@ class ChannelRepository(
                     viewers = s?.viewerCount ?: 0,
                     title = s?.title.orEmpty(),
                     game = s?.gameName.orEmpty(),
+                    liveSince = s?.startedAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() },
                 )
             }
         }
@@ -481,7 +485,7 @@ class ChannelRepository(
         loadCache()
         // A removed channel stays in memory, so undoing the removal keeps its picture, but not on disk.
         val kept = currentChannels().toSet()
-        val list = _info.value.values.filter { it.login in kept }.map { it.copy(isLive = false, viewers = 0, title = "", game = "") }
+        val list = _info.value.values.filter { it.login in kept }.map { it.copy(isLive = false, viewers = 0, title = "", game = "", liveSince = null) }
         store.edit { it[INFO_CACHE] = AppJson.encodeToString(list) }
     }
 

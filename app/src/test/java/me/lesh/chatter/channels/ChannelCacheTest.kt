@@ -18,6 +18,7 @@ import me.lesh.chatter.testing.MemoryStore
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,6 +56,29 @@ class ChannelCacheTest {
         assertEquals("https://xqc.png", xqc.avatarUrl)
         assertTrue(xqc.isLive)
         assertEquals(50_000, xqc.viewers)
+    }
+
+    @Test
+    fun aStreamsStartIsKeptWhileItRunsAndNeverStored() {
+        val started = "2026-12-29T18:00:00Z"
+        channels.applyLive(listOf("forsen", "xqc"), listOf(HelixStream(userLogin = "xqc", startedAt = started)))
+        assertEquals(1_798_567_200_000, channels.info.value.getValue("xqc").liveSince)
+        assertNull(channels.info.value.getValue("forsen").liveSince)
+
+        runBlocking { channels.rememberId("forsen", "1") }
+        val stored = runBlocking { store.data.first()[stringPreferencesKey("channel_info")]!! }
+        assertTrue(AppJson.decodeFromString<List<ChannelInfo>>(stored).none { it.liveSince != null })
+
+        channels.applyLive(listOf("xqc"), emptyList())
+        assertNull(channels.info.value.getValue("xqc").liveSince)
+    }
+
+    @Test
+    fun aStreamWithoutAStartIsLiveAllTheSame() {
+        channels.applyLive(listOf("xqc"), listOf(HelixStream(userLogin = "xqc", viewerCount = 5)))
+        val xqc = channels.info.value.getValue("xqc")
+        assertTrue(xqc.isLive)
+        assertNull(xqc.liveSince)
     }
 
     @Test

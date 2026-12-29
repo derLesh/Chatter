@@ -239,6 +239,8 @@
     <string name="no_channels_text">Füge einen Kanal hinzu</string>
     <string name="channels">Kanäle</string>
     <string name="status_live">Live · %1$s</string>
+    <string name="live_for_minutes">seit %1$d Min.</string>
+    <string name="live_for_hours">seit %1$d Std. %2$d Min.</string>
     <string name="unread_in_channel">Ungelesene Nachrichten in %1$s</string>
     <string name="channel_options">Kanal-Optionen</string>
     <string name="channel_options_one">Optionen für %1$s</string>

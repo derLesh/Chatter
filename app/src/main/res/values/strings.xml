@@ -243,6 +243,8 @@
     <string name="no_channels_text">Add a channel</string>
     <string name="channels">Channels</string>
     <string name="status_live">Live · %1$s</string>
+    <string name="live_for_minutes">for %1$d min</string>
+    <string name="live_for_hours">for %1$d h %2$d min</string>
     <string name="unread_in_channel">Unread messages in %1$s</string>
     <string name="channel_options">Channel options</string>
     <string name="channel_options_one">Options for %1$s</string>

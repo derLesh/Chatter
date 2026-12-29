@@ -333,7 +333,7 @@ private fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (facts.isNotEmpty()) Text(facts, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (info?.isLive == true) LiveLine(info.viewers, Modifier.padding(top = 4.dp))
+                if (info?.isLive == true) LiveLine(info.viewers, info.liveSince, Modifier.padding(top = 4.dp))
             }
         }
         if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
@@ -358,18 +358,28 @@ private fun PageBar(onBack: () -> Unit, onTwitch: (() -> Unit)?, title: String =
     )
 }
 
-/** "Live · 12,431 watching" on Twitch's red. */
+/** "Live · 12,431 watching" on Twitch's red, and how long for. */
 @Composable
-private fun LiveLine(viewers: Int, modifier: Modifier = Modifier) {
-    Text(
-        pluralStringResource(R.plurals.channel_watching, viewers, NumberFormat.getIntegerInstance().format(viewers)),
-        style = MaterialTheme.typography.labelLarge,
-        color = Color.White,
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(LiveRed)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+private fun LiveLine(viewers: Int, since: Long?, modifier: Modifier = Modifier) {
+    // The time goes below where a small screen or a large font leaves it no room beside.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        Text(
+            pluralStringResource(R.plurals.channel_watching, viewers, NumberFormat.getIntegerInstance().format(viewers)),
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(LiveRed)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+        since?.let { liveFor(it) }?.let {
+            Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
