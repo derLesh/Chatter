@@ -42,6 +42,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * What an account loads and leaves behind as the real login moves through its states: logins,
@@ -396,8 +398,17 @@ class AccountLifecycleTest {
             StoredAccount("other", "id-other", "enc:other-1", refreshToken = "enc:s", expiresAt = start + 20 * 60_000L),
         )
         auth.restore()
-        onRenewal = { connection.value = ConnectionState.WaitingForNetwork }
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        onRenewal = {
+            asked.countDown()
+            answer.await(10, TimeUnit.SECONDS)
+        }
         startAt(start, connection)
+        waitFor("the request") { asked.count == 0L }
+        connection.value = ConnectionState.WaitingForNetwork
+        runCurrent()
+        answer.countDown()
         waitFor("the first renewal") { auth.token == "lesh-renewed" }
         takeInTheAnswer()
         assertEquals(listOf("r"), renewals)
