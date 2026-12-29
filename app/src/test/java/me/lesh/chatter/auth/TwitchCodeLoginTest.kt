@@ -48,6 +48,7 @@ class TwitchCodeLoginTest {
     private var user = "lesh"
     private var beforeAnswer: () -> Unit = {}
     private var serverError = false
+    private var scopes = "\"chat:read\""
     private var validateErrors = 0
     private var validateError = 503 to ""
 
@@ -78,7 +79,7 @@ class TwitchCodeLoginTest {
     private fun validate(token: String): Pair<Int, String> {
         val name = token.substringBefore('-')
         if (validateErrors > 0) return validateError.also { validateErrors-- }
-        return if (token in accepted) 200 to """{"login":"$name","user_id":"id-$name","scopes":["chat:read"],"expires_in":$secondsLeft}"""
+        return if (token in accepted) 200 to """{"login":"$name","user_id":"id-$name","scopes":[$scopes],"expires_in":$secondsLeft}"""
         else 401 to """{"status":401,"message":"invalid access token"}"""
     }
 
@@ -269,6 +270,32 @@ class TwitchCodeLoginTest {
         assertEquals("other", auth.account?.login)
         assertEquals("in its old place", listOf("lesh", "other"), auth.accounts.value.map { it.login })
         assertTrue("the old token is given back", "lesh-0-1" in revoked)
+    }
+
+    /** From the website or pasted, such a token only lasts some weeks. */
+    @Test
+    fun aTokenThatEndsDoesNotReplaceALoginThatRenewsItself() = runBlocking {
+        logIn("lesh")
+        logIn("other")
+        logInWithPastedToken("lesh")
+        assertTrue(account("lesh").renewsItself)
+        assertEquals("the one asked for is used", "lesh", auth.account?.login)
+        assertEquals("may log in another phone", emptyList<String>(), revoked)
+    }
+
+    @Test
+    fun aTokenReplacesALoginThatIsOverOrMayDoLess() = runBlocking {
+        logIn("lesh")
+        accepted.clear()
+        usedRefreshTokens += "lesh-1-1"
+        logInWithPastedToken("lesh")
+        assertEquals("lesh-0-1", auth.token)
+        assertEquals(emptyList<EndedLogin>(), auth.ended.value)
+
+        logIn("other")
+        scopes = """"chat:read","chat:edit""""
+        logInWithPastedToken("other")
+        assertEquals("other-0-1", auth.token)
     }
 
     @Test

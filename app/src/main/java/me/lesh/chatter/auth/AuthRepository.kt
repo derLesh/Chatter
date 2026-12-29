@@ -436,11 +436,27 @@ class AuthRepository(
         }.getOrElse { return Result.failure(it) }
         // Once the account is there, the page that logged it in closes and takes its coroutine along.
         return withContext(NonCancellable) {
+            if (hasBetterLogin(account)) {
+                AppLog.i(TAG, "Keeping the login that renews itself instead of one that ends")
+                switchTo(account.userId)
+                return@withContext Result.success(Unit)
+            }
             val saved = runCatchingCancellable { saveAccount(account, keepActive = onlyFor != null) }
             // Afterwards, so a failed picture download cannot fail the login.
             if (saved.isSuccess) refreshProfiles()
             saved
         }
+    }
+
+    /**
+     * Whether the account is here with a login that renews itself, still works and may do all that
+     * [new] may, which would only end after some weeks. The token of [new] stays valid: it may log in
+     * another phone.
+     */
+    private suspend fun hasBetterLogin(new: Account): Boolean {
+        val current = _accounts.value.firstOrNull { it.userId == new.userId } ?: return false
+        return !new.renewsItself && current.renewsItself &&
+            current.scopes.orEmpty().containsAll(new.scopes.orEmpty()) && refresh(current)
     }
 
     /** Asks more than once, as the user would have to log in at Twitch again; given up on, the login is revoked. */

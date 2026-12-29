@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -353,7 +354,7 @@ private fun broadcasterType(type: String): String? = when (type) {
  * the row scrolls when it does not fit.
  */
 @Composable
-private fun AccountsGroup(
+internal fun AccountsGroup(
     accounts: List<Account>,
     active: Account,
     imageLoader: ImageLoader,
@@ -454,17 +455,20 @@ private fun AccountFace(
             .padding(8.dp)
             .widthIn(max = 88.dp),
     ) {
-        Avatar(
-            avatarUrl = account.avatarUrl,
-            imageLoader = imageLoader,
-            size = 64.dp,
-            contentDescription = if (selected) stringResource(R.string.account_active) else null,
-            modifier = Modifier.border(
-                if (selected) 3.dp else 1.dp,
-                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                CircleShape,
-            ),
-        )
+        Box {
+            Avatar(
+                avatarUrl = account.avatarUrl,
+                imageLoader = imageLoader,
+                size = 64.dp,
+                contentDescription = if (selected) stringResource(R.string.account_active) else null,
+                modifier = Modifier.border(
+                    if (selected) 3.dp else 1.dp,
+                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    CircleShape,
+                ),
+            )
+            LoginBadge(account, Modifier.align(Alignment.BottomEnd))
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             account.name,
@@ -476,6 +480,26 @@ private fun AccountFace(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** On the avatar: arrows for a login that renews itself, a clock for one that ends. */
+@Composable
+private fun LoginBadge(account: Account, modifier: Modifier) {
+    val ends = account.expiresAt.takeIf { it != 0L && it != Long.MAX_VALUE }
+    Icon(
+        painterResource(if (account.renewsItself) R.drawable.ic_autorenew else R.drawable.ic_schedule),
+        contentDescription = when {
+            account.renewsItself -> stringResource(R.string.account_login_renews)
+            ends != null -> stringResource(R.string.account_login_ends, longDay(LocalContext.current, ends, LocalTimeZone.current))
+            else -> stringResource(R.string.account_login_renews_not)
+        },
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+            .size(22.dp)
+            // In the group's color, which sets the badge off from the picture.
+            .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape)
+            .padding(3.dp),
+    )
 }
 
 /** The last entry in the row: add another Twitch login. */

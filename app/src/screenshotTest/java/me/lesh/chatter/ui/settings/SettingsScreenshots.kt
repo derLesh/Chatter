@@ -180,6 +180,29 @@ private fun EndingLogin(dark: Boolean) = Page(dark) {
 @PreviewTest @Preview(widthDp = 360, locale = "de")
 @Composable fun EndingLoginDarkGerman() = EndingLogin(dark = true)
 
+/** One login that renews itself and one that ends. */
+@Composable
+private fun Accounts(dark: Boolean) = Page(dark) {
+    val context = LocalContext.current
+    val renewed = Account("chatter", "1", token = "", refreshToken = "", expiresAt = 1_799_150_400_000, displayName = "Chatter")
+    val ending = Account("second", "2", token = "", refreshToken = null, expiresAt = 1_799_150_400_000, displayName = "Second")
+    AccountsGroup(
+        listOf(renewed, ending),
+        active = renewed,
+        imageLoader = remember { ImageLoader(context) },
+        onSwitch = {},
+        onAdd = {},
+        onAddWithToken = {},
+        onLogout = {},
+    )
+}
+
+@PreviewTest @Preview(widthDp = 411)
+@Composable fun AccountsLight() = Accounts(dark = false)
+
+@PreviewTest @Preview(widthDp = 360, locale = "de")
+@Composable fun AccountsDarkGerman() = Accounts(dark = true)
+
 @PreviewTest @Preview(widthDp = 411)
 @Composable fun NoteBelowGroup() = Page(dark = false) {
     SettingsGroup(note = R.string.settings_media_note) {

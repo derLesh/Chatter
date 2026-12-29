@@ -1063,6 +1063,9 @@
     <string name="account_reauthorize_one">Log in as %1$s again</string>
     <string name="account_id">%1$s</string>
     <string name="account_copy_id">Copy Twitch ID</string>
+    <string name="account_login_renews">Login renews itself</string>
+    <string name="account_login_ends">Login ends on %1$s</string>
+    <string name="account_login_renews_not">Login doesn\'t renew itself</string>
     <string name="account_active">Chatting with this account</string>
     <string name="account_switch_to">Chat as %1$s</string>
     <string name="account_add_short">Add</string>
