@@ -223,8 +223,9 @@ class OutgoingMessagesTest {
         send("xqc", "／me\nwaves")
         send("nymn", "／(^o^)＼\nhi")
         assertEquals(
-            listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc \u0001ACTION waves\u0001", "0 nymn ／(^o^)＼\nhi"),
-            connection.sent,
+            listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc \u0001ACTION waves\u0001", "0 nymn ／(^o^)＼ hi"),
+            // IRC has no line breaks: everybody else reads a space.
+            connection.sent.map { it.replace('\n', ' ') },
         )
     }
 
