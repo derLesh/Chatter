@@ -77,7 +77,8 @@ there stays unread.
 ## The button for missed mentions
 
 `MissedMentionsButtonTest` opens a chat with mentions further up: the button counts them, each tap
-goes to the next one, also in little room with large text, and scrolling to one counts as seeing it.
+goes to the next one, also in little room with large text and in a short chat, and scrolling to one
+counts as seeing it.
 Run it after a change to how `ChatList` jumps, to what counts as on screen or to `ChatButtons`:
 
 ```sh

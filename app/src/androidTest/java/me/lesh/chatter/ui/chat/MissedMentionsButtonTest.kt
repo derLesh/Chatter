@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -48,7 +49,7 @@ class MissedMentionsButtonTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
     private val scope = CoroutineScope(Dispatchers.Default)
-    private val missed = MissedMentions(MutableStateFlow(null), scope)
+    private var missed = MissedMentions(MutableStateFlow(null), scope)
     private val messages = MutableStateFlow(List(LOADED) { message(it) })
     private lateinit var activity: MainActivity
 
@@ -88,6 +89,30 @@ class MissedMentionsButtonTest {
             assertOnScreen("@you mention $mention.")
             assertCount(left)
         }
+    }
+
+    /** With less than a screen of messages above it, a mention cannot get down to the input first. */
+    @Test
+    fun theOldestMessagesOfAShortChatAreReached() {
+        listOf(false, true).forEach { smooth ->
+            missed = MissedMentions(MutableStateFlow(null), scope)
+            messages.value = List(SHORT) { message(it) }
+            miss(1, 6)
+            show(smoothScrolling = smooth)
+            assertCount(2)
+            device.findObject(By.desc(label(2))).click()
+            assertOnScreen("@you mention 1.")
+            assertCount(0)
+        }
+    }
+
+    @Test
+    fun theLineAboveTheNewMessagesIsReachedInAShortChat() {
+        messages.value = List(SHORT) { message(it) }
+        show(readMark = ReadMark("5", 5))
+        val chip = activity.resources.getQuantityString(R.plurals.unseen_messages, SHORT - 6, SHORT - 6)
+        device.findObject(By.text(chip)).click()
+        assertOnScreen(activity.getString(R.string.unseen_line))
     }
 
     /** With the keyboard open and the phone on its side, little of the chat is left above the input. */
@@ -161,25 +186,37 @@ class MissedMentionsButtonTest {
         messages.value += item
     }
 
-    private fun show(fontScale: Float = 1f, covered: Dp = 0.dp, place: ReadingPlace? = null) {
+    private fun show(
+        fontScale: Float = 1f,
+        covered: Dp = 0.dp,
+        place: ReadingPlace? = null,
+        smoothScrolling: Boolean = false,
+        readMark: ReadMark? = null,
+    ) {
         val imageLoader = ImageLoader(activity)
+        val missed = missed
         instrumentation.runOnMainSync {
             activity.setContent {
-                val keys by missed.keys.collectAsState()
-                ChatterTheme {
-                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                        ChatList(
-                            messages = messages,
-                            style = rememberChatStyle(Settings(), emptyMap()),
-                            imageLoader = imageLoader,
-                            onGesture = { _, _ -> },
-                            // Without it the bottom of the chat and the button are behind the navigation bar.
-                            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                            missedMentions = keys,
-                            onMentionsSeen = missed::onSeen,
-                            place = place,
-                            bottomInset = { covered },
-                        )
+                // A chat of its own each time.
+                key(missed) {
+                    val keys by missed.keys.collectAsState()
+                    ChatterTheme {
+                        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                            ChatList(
+                                messages = messages,
+                                style = rememberChatStyle(Settings(), emptyMap()),
+                                imageLoader = imageLoader,
+                                onGesture = { _, _ -> },
+                                // Without it the bottom of the chat and the button are behind the navigation bar.
+                                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                                missedMentions = keys,
+                                onMentionsSeen = missed::onSeen,
+                                place = place,
+                                smoothScrolling = smoothScrolling,
+                                readMark = readMark,
+                                bottomInset = { covered },
+                            )
+                        }
                     }
                 }
             }
@@ -216,6 +253,8 @@ class MissedMentionsButtonTest {
 
     private companion object {
         const val LOADED = 400
+        /** A little more than fits on the screen. */
+        const val SHORT = 50
         const val SETTLED_MS = 800L
         const val TIMEOUT_MS = 5_000L
     }

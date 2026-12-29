@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -267,10 +266,7 @@ fun ChatList(
         val index = rows.size - 1 - rows.indexOfLast { it.id == target }
         follow.leave()
         glide?.end()
-        // reverseLayout puts the target row at the bottom. Scrolled back by half the room above it,
-        // it is in the middle.
-        listState.scrollToItem(index)
-        listState.scrollBy(-(listState.roomAbove(index) / 2f))
+        listState.scrollToRow(index, below = 0.5f)
         // A message among the newest cannot move up; then the list stays at the bottom and follows.
         followsFromHere()
         chipDoneFor = currentMark
@@ -358,10 +354,7 @@ fun ChatList(
                         scope.launch {
                             follow.leave()
                             glide?.end()
-                            // reverseLayout puts the target row at the bottom; scrolled back a
-                            // screen, the line is at the top with the new messages below.
-                            listState.scrollToItem(lineIndex)
-                            listState.scrollBy(-listState.roomAbove(lineIndex).toFloat())
+                            listState.scrollToRow(lineIndex, below = 1f)
                             chipDoneFor = currentMark
                         }
                     },
@@ -411,12 +404,6 @@ fun ChatList(
 
 /** Whether the middle of [row] is above the input and below the top edge. The rows count from the input up. */
 private fun LazyListLayoutInfo.showsMiddleOf(row: LazyListItemInfo): Boolean = row.offset + row.size / 2 in 0..viewportEndOffset
-
-/** The pixels left above the row at [index] once it is at the bottom, right above the input. */
-private fun LazyListState.roomAbove(index: Int): Int {
-    val row = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
-    return (layoutInfo.viewportEndOffset - row).coerceAtLeast(0)
-}
 
 /** The key of the lowest row on screen. */
 internal val LazyListState.bottomKey: String?
