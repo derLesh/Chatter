@@ -143,6 +143,8 @@ class ChatRepository(
     private val onAnsweredElsewhere: (channel: String) -> Unit = {},
     /** The active account's whispers as the inbox keeps them, to put back into a reloaded chat. */
     private val storedWhispers: () -> List<InboxWhisper> = { emptyList() },
+    /** Returns once [settings] holds what is stored: by default the history is on. */
+    private val awaitSettings: suspend () -> Unit = {},
     /** The phone's time of day. */
     private val now: () -> Long = System::currentTimeMillis,
     /** Injected for tests. */
@@ -1251,10 +1253,12 @@ class ChatRepository(
     /**
      * The recent messages of [channel], or null when the service failed. It is often unavailable,
      * and an empty channel looks broken, so a failure is reported to [historyFailed] and tried again
-     * on the next connect.
+     * on the next connect. Null as well when the history turns out to be switched off.
      */
     private suspend fun requestHistory(channel: String): List<String>? {
         historyNotAsked.remove(channel)
+        awaitSettings()
+        if (!settings.value.loadHistory) return null
         val lines = try {
             thirdParty.recentMessages(channel, MissedMessages.FIRST_LOAD).messages
         } catch (e: CancellationException) {
