@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -35,6 +36,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -51,27 +53,31 @@ import coil3.ImageLoader
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.ui.ChannelActions
-import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.theme.LiveRed
 
 /** The chat window while no channel is open: the way to add one, and a few followed channels to start with. */
 @Composable
-internal fun NoChannels(actions: ChannelActions, imageLoader: ImageLoader, onAdd: () -> Unit, modifier: Modifier = Modifier) {
-    val vm = screenViewModel { c -> NoChannelsViewModel(c.auth.state, c.channels.savedChannels, c.helix, actions::removedPages) }
+internal fun NoChannels(
+    followed: FollowedChannelOffers,
+    actions: ChannelActions,
+    imageLoader: ImageLoader,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(vm, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.keepOffering() }
+    LaunchedEffect(followed, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { followed.keepOffering() }
     }
-    val offers by vm.offers.collectAsStateWithLifecycle()
-    val selected by vm.selectedLogins.collectAsStateWithLifecycle()
+    val offers by followed.offers.collectAsStateWithLifecycle()
+    val selected by followed.selectedLogins.collectAsStateWithLifecycle()
     NoChannelsContent(
         offers = offers,
         selected = selected,
         imageLoader = imageLoader,
         onAdd = onAdd,
         onAddOffer = { actions.add(it.channel.login, it.channel) },
-        onToggle = { vm.toggle(it.channel.login) },
-        onAddSelected = { actions.addAll(vm.selectedChannels()) },
+        onToggle = { followed.toggle(it.channel.login) },
+        onAddSelected = { actions.addAll(followed.selectedChannels()) },
         modifier = modifier,
     )
 }
@@ -102,7 +108,10 @@ internal fun NoChannelsContent(
         if (sideBySide) Row(Modifier.fillMaxSize()) {
             CenteredPane(Modifier.weight(1f)) { intro() }
             CenteredPane(Modifier.weight(1f)) { list() }
-        } else CenteredWithMoreBelow(maxHeight, Modifier.fillMaxSize().verticalScroll(rememberScrollState()), centered = intro, below = list)
+        } else CenteredWithMoreBelow(maxHeight, Modifier.fillMaxSize().verticalScroll(rememberScrollState()), centered = intro) {
+            // Room to scroll the last one out from under the pill that offers to undo a removal.
+            Box(Modifier.padding(bottom = 64.dp)) { list() }
+        }
     }
 }
 
@@ -142,7 +151,7 @@ private fun CenteredWithMoreBelow(
 @Composable
 private fun Intro(selectedCount: Int, onAdd: () -> Unit, onAddSelected: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-        Text(stringResource(R.string.no_channels_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.no_channels_title), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
         Text(
             stringResource(R.string.no_channels_text),
@@ -207,9 +216,9 @@ private fun OfferRow(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(
-                    onClickLabel = if (selecting) select else stringResource(R.string.add_channel_named, channel.displayName),
-                    onClick = if (selecting) onToggle else onAdd,
+                .then(
+                    if (selecting) Modifier.toggleable(selected, role = Role.Checkbox, onValueChange = { onToggle() })
+                    else Modifier.clickable(onClickLabel = stringResource(R.string.add_channel_named, channel.displayName), onClick = onAdd),
                 )
                 .heightIn(min = 60.dp)
                 .padding(horizontal = 12.dp, vertical = 8.dp),

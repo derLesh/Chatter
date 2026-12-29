@@ -44,7 +44,7 @@ interface LiveStreamsApi {
     suspend fun followedStreams(userId: String): List<HelixStream>
 }
 
-/** Who a user follows, a few at a time, as the empty chat window needs it. Both need user:read:follows. */
+/** Who a user follows, a few at a time, as the empty chat window needs it. The two lists need user:read:follows. */
 interface FollowsApi {
     /** The followed channels that are live, the most watched first; at most 100. */
     suspend fun mostWatchedFollowed(userId: String, count: Int): List<HelixStream>

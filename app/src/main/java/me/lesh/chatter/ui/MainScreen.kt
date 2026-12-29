@@ -448,10 +448,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                     onCoveredHeight = { floatingInputHeight = it },
                 )
                 if (pageKeys.isEmpty()) {
-                    // Of its own, so what it found is gone once a channel is open.
-                    ScreenViewModels {
-                        NoChannels(vm.channelActions, vm.imageLoader, onAdd = { sheets.showAdd = true }, modifier = Modifier.fillMaxSize())
-                    }
+                    NoChannels(
+                        vm.followedChannelOffers,
+                        vm.channelActions,
+                        vm.imageLoader,
+                        onAdd = { sheets.showAdd = true },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     // Undoing the removal of the last channel lands here.
                     MessagePillHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
                 } else {

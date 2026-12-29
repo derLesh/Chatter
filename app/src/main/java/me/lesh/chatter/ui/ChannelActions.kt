@@ -29,7 +29,7 @@ internal class ChannelActions(
     private val removed = mutableSetOf<String>()
 
     /** What was removed since the app started and not put back, so it is not offered right away again. */
-    val removedPages: Set<String> get() = removed
+    val removedPages: Set<String> get() = removed.toSet()
 
     /** [found] as in [ChannelRepository.add]. */
     fun add(name: String, found: HelixChannelSearch? = null) {

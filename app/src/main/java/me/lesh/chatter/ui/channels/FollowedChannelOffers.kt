@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.channels
 
 import android.os.SystemClock
-import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -20,16 +19,19 @@ import me.lesh.chatter.util.runCatchingCancellable
 
 internal data class ChannelOffer(val channel: HelixChannelSearch, val category: String = "")
 
-/** The followed channels the chat window offers to add while no channel is open. */
-internal class NoChannelsViewModel(
+/**
+ * The followed channels the chat window offers to add while no channel is open, and which of them
+ * are ticked. It outlives that window, so a look at the settings neither unticks them nor asks again.
+ */
+internal class FollowedChannelOffers(
     private val auth: StateFlow<AuthState>,
     /** The channels in the list; null until it is read. */
     private val openChannels: StateFlow<List<String>?>,
-    private val api: FollowsApi,
+    private val apiFor: (userId: String) -> FollowsApi,
     private val removedPages: () -> Set<String>,
     /** Milliseconds; not the phone's own clock, which can be set back. */
     private val clock: () -> Long = SystemClock::elapsedRealtime,
-) : ViewModel() {
+) {
     private val _offers = MutableStateFlow(if (followsReadableBy(auth.value) == null) emptyList<ChannelOffer>() else null)
 
     /** Null while Twitch is asked; empty when there is nothing to offer. */
@@ -39,6 +41,7 @@ internal class NoChannelsViewModel(
     val selectedLogins: StateFlow<Set<String>> = _selectedLogins
 
     private var askedFor: String? = null
+    private var askedWithout = emptySet<String>()
 
     /** By [clock]; null until Twitch answered. */
     private var answeredAt: Long? = null
@@ -56,32 +59,35 @@ internal class NoChannelsViewModel(
     }
 
     private suspend fun offerTo(userId: String?) {
+        val leftOut = removedPages()
         val fresh = answeredAt?.let { clock() - it < FRESH_MILLIS } == true
-        if (userId == askedFor && fresh) return
+        if (userId == askedFor && leftOut == askedWithout && fresh) return
         askedFor = userId
+        askedWithout = leftOut
         answeredAt = null
         // Taken away before asking, so no other channel takes a row's place under a finger.
         _offers.value = if (userId == null) emptyList() else null
         _selectedLogins.value = emptySet()
         if (userId == null) return
-        val found = runCatchingCancellable { lookFor(userId) }
+        val found = runCatchingCancellable { apiFor(userId).lookFor(userId, leftOut) }
             .onFailure { AppLog.w(TAG, "Followed channels: ${it.message}") }
             .getOrNull()
         if (found != null) answeredAt = clock()
         _offers.value = found.orEmpty()
     }
 
-    private suspend fun lookFor(userId: String): List<ChannelOffer> {
-        val leftOut = removedPages()
-        // More than needed, as just removed and doubled ones drop out again.
-        val live = api.mostWatchedFollowed(userId, (MAX_OFFERS + leftOut.size).coerceAtMost(MAX_PER_REQUEST))
-        val recent = if (channelsToOffer(live, emptyList(), leftOut).size == MAX_OFFERS) emptyList() else {
-            runCatchingCancellable { api.lastFollowed(userId, (MAX_OFFERS + leftOut.size + live.size).coerceAtMost(MAX_PER_REQUEST)) }
-                .getOrElse { if (live.isEmpty()) throw it else emptyList() }
+    private suspend fun FollowsApi.lookFor(userId: String, leftOut: Set<String>): List<ChannelOffer> {
+        // More than needed, as just removed ones drop out again.
+        val count = (MAX_OFFERS + leftOut.size).coerceAtMost(MAX_PER_REQUEST)
+        val live = mostWatchedFollowed(userId, count)
+        val liveOffers = channelsToOffer(live, emptyList(), leftOut)
+        val recent = if (liveOffers.size == MAX_OFFERS) emptyList() else {
+            runCatchingCancellable { lastFollowed(userId, count) }
+                .getOrElse { if (liveOffers.isEmpty()) throw it else emptyList() }
         }
         val offers = channelsToOffer(live, recent, leftOut)
         if (offers.isEmpty()) return offers
-        val pictures = runCatchingCancellable { api.usersById(offers.map { it.channel.id }) }
+        val pictures = runCatchingCancellable { usersById(offers.map { it.channel.id }) }
             .getOrDefault(emptyList()).associate { it.id to it.profileImageUrl }
         return offers.map { it.copy(channel = it.channel.copy(thumbnailUrl = pictures[it.channel.id].orEmpty())) }
     }
@@ -90,7 +96,7 @@ internal class NoChannelsViewModel(
         const val MAX_OFFERS = 3
         private const val MAX_PER_REQUEST = 100
         private const val FRESH_MILLIS = 5 * 60_000L
-        private const val TAG = "NoChannels"
+        private const val TAG = "ChannelOffers"
 
         /** The user whose follows Twitch would list; null for a guest and a login without that permission. */
         private fun followsReadableBy(state: AuthState): String? =
@@ -113,5 +119,5 @@ internal fun channelsToOffer(live: List<HelixStream>, recent: List<HelixFollowed
     return (liveOffers + recentOffers)
         .filter { it.channel.login !in leftOut }
         .distinctBy { it.channel.login }
-        .take(NoChannelsViewModel.MAX_OFFERS)
+        .take(FollowedChannelOffers.MAX_OFFERS)
 }

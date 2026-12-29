@@ -55,6 +55,7 @@ import me.lesh.chatter.irc.awaitConnected
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.channels.ChannelPageController
+import me.lesh.chatter.ui.channels.FollowedChannelOffers
 import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.ui.chat.ReadMark
 import me.lesh.chatter.ui.chat.ReadingPlaces
@@ -503,6 +504,15 @@ class MainViewModel(
         offerUndo = ::offerUndo,
         tell = ::tell,
     )
+
+    internal val followedChannelOffers by lazy {
+        FollowedChannelOffers(
+            c.auth.state,
+            c.channels.savedChannels,
+            apiFor = { userId -> c.helix.onlyWhile { c.auth.account?.userId == userId } },
+            channelActions::removedPages,
+        )
+    }
 
     /** What [search] finds on [pages] right now; see [me.lesh.chatter.chat.MessageBuffers.search]. */
     suspend fun searchChat(pages: List<String>, search: ChatSearch, nicknames: Map<String, String>): List<SearchHit> =

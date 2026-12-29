@@ -21,7 +21,7 @@ import java.io.IOException
 
 /** Which followed channels the empty chat window offers, and when it asks Twitch for them. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class NoChannelsViewModelTest {
+class FollowedChannelOffersTest {
     private class FakeFollows : FollowsApi {
         var live = emptyList<String>()
         var recent = emptyList<String>()
@@ -39,7 +39,7 @@ class NoChannelsViewModelTest {
 
         override suspend fun mostWatchedFollowed(userId: String, count: Int): List<HelixStream> {
             answer("live $userId")
-            return live.take(count).map { HelixStream("id-$it", it, it.uppercase(), gameName = "Chess") }
+            return live.take(count).map { HelixStream(userId = "id-$it", userLogin = it, userName = it.uppercase(), gameName = "Chess") }
         }
 
         override suspend fun lastFollowed(userId: String, count: Int): List<HelixFollowedChannel> {
@@ -62,22 +62,22 @@ class NoChannelsViewModelTest {
     private fun loggedIn(userId: String, scopes: Set<String> = setOf("user:read:follows")) =
         AuthState.LoggedIn(Account("me", userId, "token", refreshToken = null, expiresAt = Long.MAX_VALUE, scopes = scopes))
 
-    private fun viewModel() = NoChannelsViewModel(auth, open, follows, { removed }, { now })
+    private fun newOffers() = FollowedChannelOffers(auth, open, { follows }, { removed }, { now })
 
-    private fun TestScope.show(vm: NoChannelsViewModel): Job = backgroundScope.launch { vm.keepOffering() }.also { runCurrent() }
+    private fun TestScope.show(followed: FollowedChannelOffers): Job = backgroundScope.launch { followed.keepOffering() }.also { runCurrent() }
 
-    private fun TestScope.shown() = viewModel().also { show(it) }
+    private fun TestScope.shown() = newOffers().also { show(it) }
 
-    private fun NoChannelsViewModel.logins() = offers.value?.map { it.channel.login }
+    private fun FollowedChannelOffers.logins() = offers.value?.map { it.channel.login }
 
     @Test
     fun theThreeMostWatchedLiveChannelsAreEnough() = runTest {
         follows.live = listOf("a", "b", "c", "d")
         follows.recent = listOf("x")
-        val vm = shown()
-        assertEquals(listOf("a", "b", "c"), vm.logins())
+        val followed = shown()
+        assertEquals(listOf("a", "b", "c"), followed.logins())
         assertEquals(listOf("live 1", "users 3"), follows.asked)
-        val first = vm.offers.value.orEmpty().first()
+        val first = followed.offers.value.orEmpty().first()
         assertEquals("Chess", first.category)
         assertEquals(true, first.channel.isLive)
         assertEquals("https://id-a", first.channel.thumbnailUrl)
@@ -87,9 +87,9 @@ class NoChannelsViewModelTest {
     fun theOnesFollowedLastFillUpWhatIsNotLive() = runTest {
         follows.live = listOf("a")
         follows.recent = listOf("x", "a", "y", "z")
-        val vm = shown()
-        assertEquals(listOf("a", "x", "y"), vm.logins())
-        assertEquals(listOf(true, false, false), vm.offers.value?.map { it.channel.isLive })
+        val followed = shown()
+        assertEquals(listOf("a", "x", "y"), followed.logins())
+        assertEquals(listOf(true, false, false), followed.offers.value?.map { it.channel.isLive })
     }
 
     @Test
@@ -104,10 +104,10 @@ class NoChannelsViewModelTest {
     fun guestsAndLoginsWithoutThePermissionAreOfferedNothingFromTheStart() = runTest {
         for (state in listOf(AuthState.Guest, loggedIn("1", scopes = setOf("chat:read")))) {
             auth.value = state
-            val vm = viewModel()
-            assertEquals(emptyList<String>(), vm.logins())
-            show(vm)
-            assertEquals(emptyList<String>(), vm.logins())
+            val followed = newOffers()
+            assertEquals(emptyList<String>(), followed.logins())
+            show(followed)
+            assertEquals(emptyList<String>(), followed.logins())
         }
         assertEquals(emptyList<String>(), follows.asked)
     }
@@ -122,14 +122,14 @@ class NoChannelsViewModelTest {
     fun withoutNetworkNothingIsOfferedUntilTheWindowIsBackOnScreen() = runTest {
         follows.live = listOf("a", "b", "c")
         follows.online = false
-        val vm = viewModel()
-        val onScreen = show(vm)
-        assertEquals(emptyList<String>(), vm.logins())
+        val followed = newOffers()
+        val onScreen = show(followed)
+        assertEquals(emptyList<String>(), followed.logins())
 
         onScreen.cancel()
         follows.online = true
-        show(vm)
-        assertEquals(listOf("a", "b", "c"), vm.logins())
+        show(followed)
+        assertEquals(listOf("a", "b", "c"), followed.logins())
     }
 
     @Test
@@ -137,20 +137,35 @@ class NoChannelsViewModelTest {
         follows.live = listOf("a")
         follows.recentFails = true
         follows.picturesFail = true
-        val vm = shown()
-        assertEquals(listOf("a"), vm.logins())
-        assertEquals("", vm.offers.value?.single()?.channel?.thumbnailUrl)
+        val followed = shown()
+        assertEquals(listOf("a"), followed.logins())
+        assertEquals("", followed.offers.value?.single()?.channel?.thumbnailUrl)
+    }
+
+    @Test
+    fun aFailedLookIsRepeatedWhenTheOnlyLiveChannelWasJustRemoved() = runTest {
+        removed = setOf("a")
+        follows.live = listOf("a")
+        follows.recent = listOf("x")
+        follows.recentFails = true
+        val followed = newOffers()
+        show(followed).cancel()
+        assertEquals(emptyList<String>(), followed.logins())
+
+        follows.recentFails = false
+        show(followed)
+        assertEquals(listOf("x"), followed.logins())
     }
 
     @Test
     fun nothingIsAskedWhileChannelsAreOpenOrTheListIsNotRead() = runTest {
         open.value = null
-        val vm = shown()
+        val followed = shown()
         assertEquals(emptyList<String>(), follows.asked)
         open.value = listOf("forsen")
         runCurrent()
         assertEquals(emptyList<String>(), follows.asked)
-        assertNull(vm.offers.value)
+        assertNull(followed.offers.value)
     }
 
     @Test
@@ -169,34 +184,64 @@ class NoChannelsViewModelTest {
     @Test
     fun comingBackAsksAgainOnlyOnceTheAnswerIsOld() = runTest {
         follows.live = listOf("a", "b", "c")
-        val vm = viewModel()
-        show(vm).cancel()
+        val followed = newOffers()
+        show(followed).cancel()
         now += 4 * 60_000L
-        show(vm).cancel()
+        show(followed).cancel()
         assertEquals(2, follows.asked.size)
 
         now += 2 * 60_000L
         follows.live = listOf("d", "e", "f")
-        show(vm)
-        assertEquals(listOf("d", "e", "f"), vm.logins())
+        show(followed)
+        assertEquals(listOf("d", "e", "f"), followed.logins())
+    }
+
+    @Test
+    fun lookingElsewhereKeepsTheTicksUntilAChannelIsRemoved() = runTest {
+        follows.live = listOf("a", "b", "c", "d")
+        val followed = newOffers()
+        show(followed).cancel()
+        followed.toggle("b")
+        show(followed).cancel()
+        assertEquals(setOf("b"), followed.selectedLogins.value)
+
+        // Added, and removed again soon after.
+        removed = setOf("b")
+        show(followed)
+        assertEquals(listOf("a", "c", "d"), followed.logins())
+        assertEquals(emptySet<String>(), followed.selectedLogins.value)
+    }
+
+    @Test
+    fun aSwitchOfAccountEndsTheRunningLook() = runTest {
+        follows.live = listOf("a", "b", "c")
+        val answer = CompletableDeferred<Unit>()
+        follows.beforeAnswer = { answer.await() }
+        val followed = shown()
+        auth.value = loggedIn("2")
+        runCurrent()
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("live 1", "live 2", "users 3"), follows.asked)
+        assertEquals(listOf("a", "b", "c"), followed.logins())
     }
 
     @Test
     fun anotherAccountGetsItsOwnOffersAndNoTicks() = runTest {
         follows.live = listOf("a", "b", "c")
-        val vm = shown()
-        vm.toggle("a")
+        val followed = shown()
+        followed.toggle("a")
         auth.value = loggedIn("2")
         runCurrent()
         assertEquals(listOf("live 1", "users 3", "live 2", "users 3"), follows.asked)
-        assertEquals(emptySet<String>(), vm.selectedLogins.value)
+        assertEquals(emptySet<String>(), followed.selectedLogins.value)
     }
 
     @Test
     fun tickedChannelsAreAddedInTheOrderShown() = runTest {
         follows.live = listOf("a", "b", "c")
-        val vm = shown()
-        listOf("c", "b", "a", "b").forEach(vm::toggle)
-        assertEquals(listOf("a", "c"), vm.selectedChannels().map { it.login })
+        val followed = shown()
+        listOf("c", "b", "a", "b").forEach(followed::toggle)
+        assertEquals(listOf("a", "c"), followed.selectedChannels().map { it.login })
     }
 }
