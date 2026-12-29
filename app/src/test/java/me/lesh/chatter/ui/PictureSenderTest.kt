@@ -92,6 +92,11 @@ class PictureSenderTest {
         text = "who is winning?",
     )
 
+    internal fun captioned(text: String): PictureSender {
+        openAndType(text)
+        return sender
+    }
+
     private fun openAndType(text: String = "look at this") {
         sender.open(listOf(picture), "forsen", kappa)
         sender.text = TextFieldValue(text)
