@@ -264,11 +264,34 @@ class ChatNotifier(
             .setAutoCancel(true)
             .setContentIntent(openLiveIntent(context, stream.userLogin))
             .build()
-        try {
-            manager.notify(LIVE_TAG_PREFIX + stream.userLogin, LIVE_NOTIFICATION_ID, notification)
-        } catch (e: SecurityException) {
-            // Permission revoked in the meantime.
+        val tag = LIVE_TAG_PREFIX + stream.userLogin
+        withContext(worker) {
+            makeRoom(LIVE_NOTIFICATION_ID, tag)
+            try {
+                manager.notify(tag, LIVE_NOTIFICATION_ID, notification)
+            } catch (e: SecurityException) {
+                // Permission revoked in the meantime.
+            }
         }
+    }
+
+    /** Before posting [id] with [tag]; see [NotificationRoom]. On [worker] only. */
+    private fun makeRoom(id: Int, tag: String) {
+        val shown = runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+            .map { NotificationRoom.Shown(it.id, it.tag, kindOf(it), it.postTime) }
+        val kind = if (id == LIVE_NOTIFICATION_ID) NotificationRoom.Kind.Live else NotificationRoom.Kind.Conversation
+        val removed = NotificationRoom.toRemove(shown, kind, id, tag)
+        if (removed.isEmpty()) return
+        AppLog.d(TAG, "Removing the oldest ${removed.size} of ${shown.size} notifications")
+        removed.forEach { manager.cancel(it.tag, it.id) }
+    }
+
+    private fun kindOf(shown: StatusBarNotification): NotificationRoom.Kind = when {
+        shown.id == LIVE_NOTIFICATION_ID -> NotificationRoom.Kind.Live
+        // Removing it would close the bubble.
+        shown.notification.flags and Notification.FLAG_BUBBLE != 0 -> NotificationRoom.Kind.Other
+        shown.id == MENTION_NOTIFICATION_ID || shown.id == WHISPER_NOTIFICATION_ID -> NotificationRoom.Kind.Conversation
+        else -> NotificationRoom.Kind.Other
     }
 
     /** Removes that notice once the connection is back. */
@@ -410,6 +433,7 @@ class ChatNotifier(
             .setOnlyAlertOnce(!alert)
             .apply { if (settings.value.bubbles) setBubbleMetadata(bubbleMetadata(channel, icon, jumpTo)) }
             .build()
+        makeRoom(MENTION_NOTIFICATION_ID, mentionTag(channel))
         try {
             manager.notify(mentionTag(channel), MENTION_NOTIFICATION_ID, notification)
         } catch (e: SecurityException) {
@@ -729,6 +753,7 @@ class ChatNotifier(
                     .build(),
             )
             .build()
+        makeRoom(WHISPER_NOTIFICATION_ID, tag)
         return try {
             // One notification per person, told apart from the mentions, which have no tag.
             manager.notify(tag, WHISPER_NOTIFICATION_ID, notification)
