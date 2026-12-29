@@ -35,7 +35,12 @@ data class InboxMention(
     val read: Boolean = false,
     /** The mentioned account's user id; null for rows from before owners were stored. */
     val owner: String? = null,
-)
+    /** See [ChatItem.sharedId]. */
+    val sharedId: String? = null,
+) {
+    /** See [ChatItem.mentionKey]. */
+    val mentionKey: String get() = sharedId ?: id
+}
 
 /**
  * Every mention received, across channels, kept across restarts.
@@ -85,6 +90,7 @@ class MentionInboxRepository(
             timestamp = item.timestamp,
             read = read,
             owner = account,
+            sharedId = item.sharedId,
         )
         update { list ->
             if (list.any { it.id == mention.id }) return@update list
@@ -108,11 +114,16 @@ class MentionInboxRepository(
         else list.map { if (it.id in ids) it.copy(read = true) else it }
     }
 
-    /** Called when a channel is opened; its mentions count as seen. */
-    suspend fun markChannelRead(channel: String) = update { list ->
-        val me = owner.value
-        if (list.none { it.owner == me && it.channel == channel && !it.read }) list
-        else list.map { if (it.owner == me && it.channel == channel) it.copy(read = true) else it }
+    /** Called when a channel is opened, which reads its mentions. Returns those unread until now. */
+    suspend fun markChannelRead(channel: String): List<InboxMention> {
+        var unread = emptyList<InboxMention>()
+        update { list ->
+            val me = owner.value
+            unread = list.filter { it.owner == me && it.channel == channel && !it.read }
+            if (unread.isEmpty()) list
+            else list.map { if (it.owner == me && it.channel == channel) it.copy(read = true) else it }
+        }
+        return unread
     }
 
     suspend fun markAllRead() = update { list ->

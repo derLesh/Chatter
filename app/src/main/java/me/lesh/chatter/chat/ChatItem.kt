@@ -248,6 +248,9 @@ data class ChatItem(
      */
     val userId: String? = null,
 ) {
+    /** The same in every Shared Chat copy: a mention seen in one channel is seen in the others too. */
+    val mentionKey: String get() = sharedId ?: id
+
     val canReply: Boolean get() = (kind == MessageKind.Chat || kind == MessageKind.Action) && autoMod == null && whisper == null
 
     /**

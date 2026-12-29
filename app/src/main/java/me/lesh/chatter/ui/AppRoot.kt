@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -208,6 +209,11 @@ fun AppRoot(vm: MainViewModel) {
                 channelPage != null -> Screen.Channel
                 search?.shown == true -> Screen.Search
                 else -> Screen.Chat
+            }
+            // The disposal is for the introduction screens above, which take all of this away.
+            DisposableEffect(screen == Screen.Chat) {
+                vm.setChatCovered(screen != Screen.Chat)
+                onDispose { vm.setChatCovered(true) }
             }
             val toChat = {
                 showSettings = false

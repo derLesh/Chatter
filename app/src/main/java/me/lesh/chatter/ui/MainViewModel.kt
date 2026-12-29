@@ -267,6 +267,7 @@ class MainViewModel(
 
     fun hideRecapCard(year: Int) = saveSetting { setRecapHiddenYear(year) }
 
+    val missedMentions = c.missedMentions.keys
     /** Every mention as it arrives, for feedback while the chat screen is open. */
     val mentions = c.chat.allMentions
     /** Releases not read yet, shown once after an update. */
@@ -738,8 +739,7 @@ class MainViewModel(
         channels.forEach {
             if (!inBubble) c.notifier.clear(it)
             c.chat.clearUnread(it)
-            // Reading a channel reads its mentions.
-            viewModelScope.launch { c.inbox.markChannelRead(it) }
+            readMentionsOf(it)
         }
         // Remembered for after a restart: the chat screen's page, not a bubble's channel.
         if (page != null && !inBubble) rememberLastChannel(page)
@@ -786,16 +786,31 @@ class MainViewModel(
         }
         if (visible) {
             c.connect()
-            composer.shownChannels.forEach {
-                c.chat.clearUnread(it)
-                if (!inBubble) c.notifier.clear(it)
-            }
+            if (!chatCovered) clearShownUnread()
         }
+    }
+
+    private var chatCovered = false
+
+    /** Another screen covers the chat or no longer does; what arrives behind it was not seen. */
+    fun setChatCovered(covered: Boolean) {
+        if (covered == chatCovered) return
+        chatCovered = covered
+        c.chat.windows.setCovered(this, covered)
+        if (covered) return
+        clearShownUnread()
+        readShownChannels()
+    }
+
+    private fun clearShownUnread() = composer.shownChannels.forEach {
+        c.chat.clearUnread(it)
+        if (!inBubble) c.notifier.clear(it)
     }
 
     /** The window is gone; it reads nothing any more. */
     override fun onCleared() {
         c.chat.windows.setVisible(this, visible = false, channels = emptySet())
+        c.chat.windows.setCovered(this, false)
         c.chat.windows.forgetUnfinished(this)
         super.onCleared()
     }
@@ -854,11 +869,21 @@ class MainViewModel(
 
     /** Reads the mentions of the channels on screen, as opening them does. */
     fun readShownChannels() {
-        composer.shownChannels.forEach { viewModelScope.launch { c.inbox.markChannelRead(it) } }
+        // A back gesture held halfway shows a bit of the chat, and can still be called off.
+        if (!chatCovered) composer.shownChannels.forEach(::readMentionsOf)
+    }
+
+    /** Opening a chat reads its mentions in the inbox; the button in the chat keeps those not on screen. */
+    private fun readMentionsOf(channel: String) {
+        viewModelScope.launch {
+            val unread = c.inbox.markChannelRead(channel)
+            c.missedMentions.add(unread.map { it.mentionKey }, account = unread.firstOrNull()?.owner)
+        }
     }
 
     /** Mentions currently on screen; one on screen is read, however it came to be unread. */
     fun onMentionsSeen(ids: Set<String>) {
+        c.missedMentions.onSeen(ids)
         // Called on every scroll that changes visible mentions, almost always read ones; only
         // unread ones are worth a write.
         if (c.inbox.mentions.value.none { !it.read && it.id in ids }) return

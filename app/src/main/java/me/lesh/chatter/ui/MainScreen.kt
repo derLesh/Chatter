@@ -485,6 +485,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
                                 onMentionsSeen = if (channel == active) vm::onMentionsSeen else null,
+                                missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value,
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
                                 status = vm.chatStatuses.shownFor(channel),
                                 unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
