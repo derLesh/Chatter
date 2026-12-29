@@ -721,16 +721,7 @@ class AppContainer(
             auth.ended.map { list -> list.any { !it.seen } }.distinctUntilChanged().drop(1).filter { !it }
                 .collect { notifier.clearLoginEnded() }
         }
-        scope.launch {
-            combine(endingLogins, chat.windows.appVisible, ::Pair).collect { (ending, visible) ->
-                val unanswered = ending.filter { !it.endingSeen }
-                notifier.keepLoginEnding(unanswered.mapTo(HashSet()) { it.userId })
-                // In the app LoginEndingSheet says it. One at a time: marking it brings this back for the next.
-                val next = unanswered.firstOrNull { !it.endingNotified }.takeIf { !visible } ?: return@collect
-                notifier.notifyLoginEnding(next.userId, next.name, next.expiresAt)
-                auth.markEndingNotified(next.userId)
-            }
-        }
+        scope.launch { remindOfEndingLogins() }
         // Connected means the network is back, even one Android never confirms. What failed without
         // it is fetched now instead of when the app is next opened.
         scope.launch {
@@ -785,6 +776,17 @@ class AppContainer(
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
+    }
+
+    private suspend fun remindOfEndingLogins() {
+        combine(endingLogins, chat.windows.appVisible, ::Pair).collect { (ending, visible) ->
+            val unanswered = ending.filter { !it.endingSeen }
+            notifier.keepLoginEnding(unanswered.mapTo(HashSet()) { it.userId })
+            // In the app LoginEndingSheet says it. One at a time: marking it brings this back for the next.
+            val next = unanswered.firstOrNull { !it.endingNotified }.takeIf { !visible } ?: return@collect
+            notifier.notifyLoginEnding(next.userId, next.name, next.expiresAt)
+            auth.markEndingNotified(next.userId)
+        }
     }
 
     private suspend fun refreshOwnTwitchEmotes() {

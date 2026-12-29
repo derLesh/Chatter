@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.R
-import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.Account
+import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.changelog.ChangelogParser
 import me.lesh.chatter.chat.AuthorRole

@@ -4,8 +4,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -27,8 +28,12 @@ class PostFormOnceTest {
             val url = "http://127.0.0.1:${server.localPort}/"
             val http = OkHttpClient()
             http.getJson<JsonObject>(url)
-            val sent = runCatching { http.postFormOnce<JsonObject>(url, mapOf("refresh_token" to "r")) }
-            assertTrue(sent.isFailure)
+            try {
+                http.postFormOnce<JsonObject>(url, mapOf("refresh_token" to "r"))
+                fail("The answer never came")
+            } catch (_: IOException) {
+                // Lost, as it should be.
+            }
             assertEquals(1, posts.get())
         }
     }

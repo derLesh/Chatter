@@ -146,11 +146,15 @@ class TwitchCodeLoginTest {
         assertEquals(null, auth.account)
     }
 
+    /** Done once Twitch was asked, which leaves time to cancel before it answers. */
+    private fun twitchTakesItsTime() = CompletableDeferred<Unit>().also { asked ->
+        beforeAnswer = { asked.complete(Unit); Thread.sleep(100) }
+    }
+
     /** Turning the phone ends the page's coroutine while Twitch answers. */
     @Test
     fun aLoginGoesThroughWhenThePhoneTurnsMeanwhile() = runBlocking {
-        val asked = CompletableDeferred<Unit>()
-        beforeAnswer = { asked.complete(Unit); Thread.sleep(100) }
+        val asked = twitchTakesItsTime()
         val login = launch(Dispatchers.Default) { answer(auth.loginPage()) }
         asked.await()
         login.cancelAndJoin()
@@ -181,8 +185,7 @@ class TwitchCodeLoginTest {
     @Test
     fun aRenewalOutlivesTheScreenThatAskedForIt() = runBlocking {
         logIn("lesh")
-        val asked = CompletableDeferred<Unit>()
-        beforeAnswer = { asked.complete(Unit); Thread.sleep(100) }
+        val asked = twitchTakesItsTime()
         val screen = launch(Dispatchers.Default) { auth.refresh() }
         asked.await()
         screen.cancelAndJoin()
