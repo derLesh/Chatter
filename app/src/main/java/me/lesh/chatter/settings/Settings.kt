@@ -167,6 +167,8 @@ data class Settings(
     val buildStripe: Boolean = true,
     /** Characters left shown in the input from the first one typed, not only near Twitch's limit. */
     val alwaysCountCharacters: Boolean = false,
+    /** The chat makes room for the message being answered too, which otherwise lies over its newest lines. */
+    val chatAboveReply: Boolean = false,
     val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
     /** Under [DeletedMessages.Hidden], strike them through in channels the user moderates instead. */
     val showDeletedWhereMod: Boolean = false,

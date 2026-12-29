@@ -994,6 +994,8 @@
     <string name="settings_group_sending">Senden</string>
     <string name="settings_always_count_characters">Zeichenzähler</string>
     <string name="settings_always_count_characters_hint">Ab dem ersten Zeichen statt ab 400</string>
+    <string name="settings_chat_above_reply">Chat beim Antworten nach oben schieben</string>
+    <string name="settings_chat_above_reply_hint">Neue Nachrichten bleiben über der Nachricht sichtbar, auf die du antwortest</string>
     <string name="settings_build_stripe">Build-Streifen</string>
     <string name="settings_build_stripe_hint">Zeigt links im Eingabefeld einen Streifen passend zum App-Icon</string>
     <string-array name="input_preview_sent">

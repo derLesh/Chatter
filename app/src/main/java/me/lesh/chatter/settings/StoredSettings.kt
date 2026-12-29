@@ -61,6 +61,7 @@ internal object StoredSettings {
         mentionWithAt = p[MENTION_WITH_AT] ?: true,
         buildStripe = p[BUILD_STRIPE] ?: true,
         alwaysCountCharacters = p[ALWAYS_COUNT_CHARACTERS] ?: false,
+        chatAboveReply = p[CHAT_ABOVE_REPLY] ?: false,
         // Falls back to the old on/off switch.
         deletedMessages = p[DELETED_MESSAGES]?.let { v -> DeletedMessages.entries.firstOrNull { it.name == v } }
             ?: if (p[SHOW_DELETED] == false) DeletedMessages.Hidden else DeletedMessages.StruckThrough,
@@ -151,6 +152,7 @@ internal object StoredSettings {
         p[MENTION_WITH_AT] = s.mentionWithAt
         p[BUILD_STRIPE] = s.buildStripe
         p[ALWAYS_COUNT_CHARACTERS] = s.alwaysCountCharacters
+        p[CHAT_ABOVE_REPLY] = s.chatAboveReply
         p[READ_ONLY] = s.readOnly
         p[DELETED_MESSAGES] = s.deletedMessages.name
         p[SHOW_DELETED_WHERE_MOD] = s.showDeletedWhereMod
@@ -300,6 +302,7 @@ internal object StoredSettings {
     val MENTION_WITH_AT = booleanPreferencesKey("mention_with_at")
     val BUILD_STRIPE = booleanPreferencesKey("build_stripe")
     val ALWAYS_COUNT_CHARACTERS = booleanPreferencesKey("always_count_characters")
+    val CHAT_ABOVE_REPLY = booleanPreferencesKey("chat_above_reply")
     val READ_ONLY = booleanPreferencesKey("read_only")
     val SHOW_DELETED = booleanPreferencesKey("show_deleted")
     val DELETED_MESSAGES = stringPreferencesKey("deleted_messages")

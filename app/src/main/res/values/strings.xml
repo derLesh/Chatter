@@ -1011,6 +1011,8 @@
     <string name="settings_group_sending">Sending</string>
     <string name="settings_always_count_characters">Character counter</string>
     <string name="settings_always_count_characters_hint">From the first character instead of from 400</string>
+    <string name="settings_chat_above_reply">Move the chat up for replies</string>
+    <string name="settings_chat_above_reply_hint">New messages stay visible above the message you reply to</string>
     <string name="settings_build_stripe">Build stripe</string>
     <string name="settings_build_stripe_hint">Shows a stripe on the left of the message field, matching this app\'s icon</string>
     <string-array name="input_preview_sent">
