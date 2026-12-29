@@ -7,7 +7,7 @@ import me.lesh.chatter.chat.ChatterList
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 
-/* Who is in the chat: a short list, one Twitch lists more of than were fetched, and a failed load. */
+/* Who is in the chat: a short list, one Twitch lists more of than were fetched, a failed load, and for someone who only reads. */
 
 private val few = ChatterList(
     listOf(
@@ -20,11 +20,11 @@ private val few = ChatterList(
 )
 
 @Composable
-private fun Chatters(dark: Boolean, list: ChatterList?, failed: Boolean = false) {
+private fun Chatters(dark: Boolean, list: ChatterList?, failed: Boolean = false, readOnly: Boolean = false) {
     ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
         ChattersPage(
             channelName = "Channel", list = list, loading = false, failed = failed, allowed = true,
-            onRefresh = {}, onPick = {}, onBack = {},
+            onRefresh = {}, onPick = if (readOnly) null else ({}), onBack = {},
         )
     }
 }
@@ -37,3 +37,6 @@ private fun Chatters(dark: Boolean, list: ChatterList?, failed: Boolean = false)
 
 @PreviewTest @Preview(widthDp = 411, heightDp = 400)
 @Composable fun ChattersFailed() = Chatters(dark = false, list = null, failed = true)
+
+@PreviewTest @Preview(widthDp = 411, heightDp = 400)
+@Composable fun ChattersReadOnly() = Chatters(dark = true, list = few, readOnly = true)

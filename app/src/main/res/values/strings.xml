@@ -990,7 +990,7 @@
     <string name="channels_own_order">Your own order</string>
     <string name="channels_own_order_hint">Decides between channels that are otherwise tied</string>
     <string name="settings_read_only">Read only</string>
-    <string name="settings_read_only_hint">Hides the message field</string>
+    <string name="settings_read_only_hint">Hides the message field.\nSearch moves to the channel\'s menu.</string>
     <string name="settings_emote_suggestions">Emote suggestions</string>
     <string name="settings_emote_suggestions_hint">Also suggests emoji after a colon, e.g. :smile</string>
     <string name="settings_typed_emote_names">Emotes as you type</string>

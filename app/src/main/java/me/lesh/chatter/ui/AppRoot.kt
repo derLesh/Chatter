@@ -310,7 +310,8 @@ fun AppRoot(vm: MainViewModel) {
                             Screen.Chatters -> key(shownChattersChannel) {
                                 ChattersScreen(
                                     shownChattersChannel,
-                                    onMention = { name -> vm.mentionName(shownChattersChannel, name) },
+                                    onMention = if (vm.settings.collectAsStateWithLifecycle().value.readOnly) null
+                                    else ({ name -> vm.mentionName(shownChattersChannel, name) }),
                                     onBack = toChat,
                                 )
                             }

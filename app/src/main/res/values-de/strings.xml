@@ -981,7 +981,7 @@
     <string name="channels_own_order">Deine eigene Reihenfolge</string>
     <string name="channels_own_order_hint">Entscheidet zwischen Kanälen, die sonst gleichauf wären</string>
     <string name="settings_read_only">Nur lesen</string>
-    <string name="settings_read_only_hint">Blendet das Eingabefeld aus</string>
+    <string name="settings_read_only_hint">Blendet das Eingabefeld aus.\nDie Suche ist dann im Kanalmenü.</string>
     <string name="settings_emote_suggestions">Emote-Vorschläge</string>
     <string name="settings_emote_suggestions_hint">Schlägt nach einem Doppelpunkt auch Emoji vor, z. B. :smile</string>
     <string name="settings_typed_emote_names">Emotes beim Tippen</string>

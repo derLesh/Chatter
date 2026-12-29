@@ -78,6 +78,7 @@ import me.lesh.chatter.ui.channels.ChannelPages
 import me.lesh.chatter.ui.channels.ChannelTabBar
 import me.lesh.chatter.ui.channels.ChannelTopBar
 import me.lesh.chatter.ui.channels.NoChannels
+import me.lesh.chatter.ui.channels.readingEntries
 import me.lesh.chatter.ui.chat.ChannelMark
 import me.lesh.chatter.ui.chat.ChatActivity
 import me.lesh.chatter.ui.chat.ChatList
@@ -362,6 +363,15 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
             val role = activeChannel?.let { roles[it] }
             // The tabs show the role as the color of the tab's underline, the menu bar as its badge.
             val roleBadge = activeChannel?.let { ch -> role?.let { vm.roleBadge(ch, it) } }
+            val reading = { page: String ->
+                if (!settings.readOnly) emptyList() else readingEntries(
+                    moderates = page in modChannels,
+                    listsChatters = vm.listsChatters,
+                    onSearch = { vm.chatSearch.open(page) },
+                    onModActivity = { vm.openModActivity.value = page },
+                    onChatters = { vm.openChatters.value = page },
+                )
+            }
             if (settings.channelTabs) ChannelTabBar(
                 pages = pageKeys,
                 groups = groups,
@@ -385,6 +395,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onMove = onMove,
                 onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
+                reading = reading,
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
                 onSettings = onSettings,
@@ -415,6 +426,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onMove = onMove,
                 onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
+                reading = reading,
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
                 onSettings = onSettings,

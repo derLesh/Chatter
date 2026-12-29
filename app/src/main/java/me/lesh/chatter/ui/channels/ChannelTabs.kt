@@ -119,6 +119,7 @@ fun ChannelTabBar(
     /** A tab's menu opened; the place to find out early whether its page will have a Settings tab. */
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
     /** Null for a guest, who has no inbox. */
     onInbox: (() -> Unit)?,
     inboxUnread: Int,
@@ -154,6 +155,7 @@ fun ChannelTabBar(
                     onMove = onMove,
                     onMenuOpen = onMenuOpen,
                     onOpenChannel = onOpenChannel,
+                    reading = reading,
                     modifier = Modifier.weight(1f),
                 )
                 if (onInbox != null) InboxButton(inboxUnread, onInbox)
@@ -196,6 +198,7 @@ private fun ChannelTabs(
     onMove: ((String, Int) -> Unit)?,
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
     modifier: Modifier,
 ) {
     // A combined chat's channels are unknown for a moment after start; its tab would have neither
@@ -260,7 +263,7 @@ private fun ChannelTabs(
                         status = pageStatus(group, info[page], info),
                         onMoveLeft = onMove?.let { move -> { move(page, -1) } }.takeIf { position > 0 },
                         onMoveRight = onMove?.let { move -> { move(page, 1) } }.takeIf { position < pages.lastIndex },
-                        actions = if (group != null) listOf(
+                        actions = reading(page).map { TabAction(stringResource(it.label), { Icon(painterResource(it.icon), null) }, it.onClick) } + if (group != null) listOf(
                             TabAction(stringResource(R.string.edit), { Icon(Icons.Default.Edit, null) }) { onEditGroup(page) },
                         ) else listOfNotNull(
                             // Combining needs at least two channels.
