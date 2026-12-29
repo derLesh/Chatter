@@ -19,7 +19,7 @@ class PenalizedChattersTest {
     @Test
     fun aTimeoutEndsSecondsFromNow() {
         chatters.timedOut("forsen", "Spammer", 600)
-        assertEquals(Penalty.TimedOut(clock + 600_000), penaltyOf("spammer"))
+        assertEquals(Penalty.TimedOut(clock, clock + 600_000), penaltyOf("spammer"))
     }
 
     @Test
@@ -32,7 +32,7 @@ class PenalizedChattersTest {
     @Test
     fun eventSubReportsPenaltiesAndTheirEnd() {
         chatters.onModAction("forsen", ModAction.Timeout(spammer, 60, reason = null))
-        assertEquals(Penalty.TimedOut(clock + 60_000), penaltyOf("spammer"))
+        assertEquals(Penalty.TimedOut(clock, clock + 60_000), penaltyOf("spammer"))
         chatters.onModAction("forsen", ModAction.Untimeout(spammer))
         assertNull(penaltyOf("spammer"))
 

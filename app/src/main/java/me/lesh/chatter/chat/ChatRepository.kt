@@ -208,6 +208,7 @@ class ChatRepository(
     private var joinedChannels: List<String> = emptyList()
     /** Takes [ChatStatus.LoadingMissed] back once the channels on screen have their answers. */
     private var missedPill: Job? = null
+    private var unbanReload: Job? = null
 
     /**
      * Messages of channels just joined whose emotes are not there yet. Shown at once, their words
@@ -394,8 +395,8 @@ class ChatRepository(
             var known = emptySet<String>()
             combine(rooms.moderated, rooms.ready) { moderated, ready -> moderated intersect ready }.collect { moderated ->
                 (moderated - known).forEach { channel ->
-                    launch { unbanRequests.load(channel) }
-                    launch { chattersIn(channel) }
+                    launch { askUntilAnswered(channel) { !unbanRequests.allowed || unbanRequests.load(channel) } }
+                    launch { askUntilAnswered(channel) { !listsChatters || chattersIn(channel) != null } }
                 }
                 known = moderated
             }
@@ -473,9 +474,12 @@ class ChatRepository(
                 if (state != ConnectionState.Connected && wasConnected) {
                     cancelCatchUps()
                     missed.connectionLost()
+                    unbanReload?.cancel()
                 }
                 when (state) {
                     ConnectionState.Connected -> {
+                        // Twitch refuses them to a guest, who may have logged in now.
+                        if (auth.account != null) scope.launch { cheermotes.retryMissing() }
                         // Offline at the start, or the service was down: the network is back now.
                         val missing = historyMissing.toSet()
                         if (wasConnected) {
@@ -486,6 +490,7 @@ class ChatRepository(
                             // A first load covers a channel where nothing was seen yet.
                             (missing + historyNotAsked).filterNot(missed::hadMessages).forEach(missed::forget)
                             _connectionStatus.value = ChatStatus.LoadingMissed
+                            reloadUnbanRequests()
                         }
                         // The channel on screen first.
                         val channels = (missing + missed.channels().takeIf { wasConnected }.orEmpty()).sortedBy(::priority)
@@ -1132,6 +1137,33 @@ class ChatRepository(
         return ChatterList(names.map { (login, name) -> ChatterList.Entry(login, name) }, fetched.total)
     }
 
+    /** For lists of a moderated [channel] that nothing else would ask for again until a restart. */
+    private suspend fun askUntilAnswered(channel: String, ask: suspend () -> Boolean) {
+        for (wait in MOD_LIST_RETRIES_MS) {
+            if (ask()) return
+            delay(wait)
+            if (channel !in rooms.moderated.value) return
+        }
+        ask()
+    }
+
+    /**
+     * EventSub doesn't tell of the unban requests that came in or were answered while it was gone,
+     * alone or with the chat connection. One that keeps dropping asks for none until it holds, and
+     * where both are back within that time, each channel is asked for once.
+     */
+    private fun reloadUnbanRequests() {
+        unbanReload?.cancel()
+        unbanReload = scope.launch {
+            delay(CONNECTION_HOLDS_MS)
+            if (!unbanRequests.allowed) return@launch
+            rooms.moderated.value.sortedBy(::priority).forEach { channel ->
+                launch { askUntilAnswered(channel) { unbanRequests.load(channel) } }
+                delay(BETWEEN_UNBAN_LOADS_MS)
+            }
+        }
+    }
+
     /** Whether the login lets Chatter list who is in a chat; older logins do not. */
     val listsChatters: Boolean get() = TwitchScopes.allows(auth.account?.scopes, CHATTERS_SCOPE)
 
@@ -1348,6 +1380,8 @@ class ChatRepository(
         // Delivered just before an account switch.
         if (delivery.owner != auth.account?.userId) return
         when (event) {
+            // Without the chat connection its own return asks for them.
+            EventSubEvent.GapEnded -> if (irc.state.value == ConnectionState.Connected) reloadUnbanRequests()
             is EventSubEvent.AutoModHeld -> {
                 autoMod.onHeld(event, delivery.owner)
                 scope.launch(worker) {
@@ -1465,6 +1499,14 @@ class ChatRepository(
 
         /** How long a channel new to the app waits for its id when Twitch's API cannot tell it. */
         const val ROOM_ID_WAIT_MS = 2_000L
+
+        /** The waits before a list only mods may see is asked for again. */
+        val MOD_LIST_RETRIES_MS = listOf(10_000L, 60_000L, 600_000L)
+
+        const val CONNECTION_HOLDS_MS = 60_000L
+
+        /** So that many moderated channels are not all asked for at once. */
+        const val BETWEEN_UNBAN_LOADS_MS = 500L
 
         /** Longer than a list takes to load from the phone at worst. */
         const val BLOCK_LIST_WAIT_MS = 3_000L

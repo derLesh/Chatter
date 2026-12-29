@@ -457,7 +457,7 @@ class IncomingMessages(
         val duration = msg.tag("ban-duration")
         if (target.equals(state().login, ignoreCase = true)) {
             val seconds = duration?.toLongOrNull()
-            rooms.penalize(channel, if (seconds == null) Penalty.Banned else Penalty.TimedOut(now() + seconds * 1000))
+            rooms.penalize(channel, if (seconds == null) Penalty.Banned else Penalty.TimedOut.startingAt(now(), seconds))
         }
         if (penalized != null && moderates(channel)) {
             if (duration != null) penalized.timedOut(channel, target, duration.toLongOrNull() ?: 0) else penalized.banned(channel, target)
@@ -473,7 +473,7 @@ class IncomingMessages(
      */
     private fun penaltyOf(msg: IrcMessage): Penalty? = when (msg.tag("msg-id")) {
         // "You are timed out for 297 more seconds."
-        "msg_timedout" -> msg.trailing?.let { SECONDS.find(it) }?.value?.toLongOrNull()?.let { Penalty.TimedOut(now() + it * 1000) }
+        "msg_timedout" -> msg.trailing?.let { SECONDS.find(it) }?.value?.toLongOrNull()?.let { Penalty.TimedOut.startingAt(now(), it) }
         "msg_banned" -> Penalty.Banned
         else -> null
     }
