@@ -1,1 +1,2 @@
 patch: Tell about a stream that went live only once, also when Twitch misses it for a moment or you open Chatter then
+patch: Tell about a stream that began while you had no network, also when the channel was live before that

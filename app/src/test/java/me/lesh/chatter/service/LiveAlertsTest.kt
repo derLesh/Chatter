@@ -29,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveAlertsTest {
@@ -294,6 +295,49 @@ class LiveAlertsTest {
         streams.live = setOf("forsen")
         advanceTimeBy(3 * 60_000L)
         assertEquals("still the same stream", listOf("forsen"), notified)
+    }
+
+    @Test
+    fun theNextStreamIsToldAfterANightWithoutANetwork() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        streams.live = setOf("forsen", "xqc")
+        start()
+        advanceTimeBy(60 * 60_000L)
+
+        withoutNetwork(8 * 60 * 60_000L) {
+            streams.end("forsen")
+            streams.live = setOf("forsen", "xqc")
+        }
+        advanceTimeBy(60 * 60_000L)
+        assertEquals("xqc's stream ran through the night", listOf("forsen"), notified)
+    }
+
+    @Test
+    fun aStreamThatRestartsBetweenTwoLooksIsNotToldAgain() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        streams.live = setOf("forsen")
+        start()
+        advanceTimeBy(10 * 60_000L)
+        streams.end("forsen")
+        streams.live = setOf("forsen")
+        advanceTimeBy(10 * 60_000L)
+        assertEquals(emptyList<String>(), notified)
+
+        withoutNetwork(4 * 60_000L) {
+            streams.end("forsen")
+            streams.live = setOf("forsen")
+        }
+        advanceTimeBy(10 * 60_000L)
+        assertEquals("one missed look is no night", emptyList<String>(), notified)
+    }
+
+    private fun TestScope.withoutNetwork(ms: Long, meanwhile: () -> Unit) {
+        streams.beforeAnswer = { throw IOException("no network") }
+        advanceTimeBy(ms)
+        meanwhile()
+        streams.beforeAnswer = {}
     }
 
     @Test

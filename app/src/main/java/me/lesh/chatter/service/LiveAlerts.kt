@@ -59,6 +59,9 @@ class LiveAlerts(
     /** The id of the last stream seen per channel. */
     private val lastStreams = HashMap<String, String>()
 
+    /** By [clock], when Twitch last answered for [live]. */
+    private var answeredAt = 0L
+
     /** The channels of the list the last look asked about. */
     private var askedList: Set<String> = emptySet()
 
@@ -125,7 +128,10 @@ class LiveAlerts(
         }
         val followedNow = followed.mapTo(HashSet()) { it.userLogin }
         val streams = (followed + listStreams).filter { it.userId != userId }.associateBy { it.userLogin }
-        for (login in wentLive(live, streams.keys)) {
+        // Without a network for hours, one stream can have ended and the next begun. A stream that
+        // only restarts between two looks stays quiet.
+        val before = if (clock() - answeredAt < OLD_ANSWER_MS) live else live?.filterTo(HashSet()) { lastStreams[it] == streams[it]?.id }
+        for (login in wentLive(before, streams.keys)) {
             // Added or turned on since the last look, it may have been live for hours.
             if (login !in askedList && !(askedFollowed && login in followedNow)) continue
             if (!choices.wanted(login, inList = login in list)) continue
@@ -139,6 +145,7 @@ class LiveAlerts(
         }
         streams.forEach { (login, stream) -> lastStreams[login] = stream.id }
         live = streams.keys
+        answeredAt = clock()
         askedList = if (listWanted) list.toSet() else emptySet()
         askedFollowed = askFollowed
     }
@@ -156,6 +163,7 @@ class LiveAlerts(
         private const val TAG = "LiveAlerts"
         private const val POLL_MS = 3 * 60_000L
         private const val ON_SCREEN_POLL_MS = 2 * 60_000L
+        private const val OLD_ANSWER_MS = 10 * 60_000L
 
         /** Nothing before the first look, however recently the phone, and with it the clock, started. */
         fun untilNextLook(lastLook: Long?, interval: Long, now: Long): Long =
