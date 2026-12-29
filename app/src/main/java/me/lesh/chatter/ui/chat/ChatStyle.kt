@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -164,6 +165,18 @@ fun ChatStyle.showingDeletedIn(moderated: Set<String>, settings: Settings): Chat
  */
 fun DeletedMessages.canAnswer(item: ChatItem): Boolean =
     item.canReply && !item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && lookOf(item) != DeletedMessages.TextReplaced
+
+/**
+ * What a screen reader says of [item] where only its look shows that it is gone. Null for the
+ * others, and where its line says it in words already.
+ */
+@StringRes
+internal fun DeletedMessages.spokenState(item: ChatItem): Int? = when {
+    !item.deleted -> null
+    item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) -> R.string.whisper_not_sent
+    item.deletedBy != null || lookOf(item) == DeletedMessages.TextReplaced -> null
+    else -> R.string.message_deleted
+}
 
 /**
  * This style with the links of a message that looks like [look]. A link's own color and decoration

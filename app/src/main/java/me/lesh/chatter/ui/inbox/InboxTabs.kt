@@ -81,8 +81,8 @@ private fun InboxTabRow(selected: Int, modifier: Modifier, tabs: @Composable () 
                     .map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
 
                 layout(width, height) {
-                    placeables.forEachIndexed { i, placeable -> placeable.place(lefts[i], 0) }
-                    indicator.forEach { it.place(0, height - it.height) }
+                    placeables.forEachIndexed { i, placeable -> placeable.placeRelative(lefts[i], 0) }
+                    indicator.forEach { it.placeRelative(0, height - it.height) }
                 }
             }
         }
@@ -96,7 +96,7 @@ private fun Indicator(left: Dp, width: Dp) {
     TabRowDefaults.PrimaryIndicator(Modifier.offset { IntOffset(animatedLeft.roundToPx(), 0) }, width = animatedWidth)
 }
 
-/** Where the tabs were last placed, in px, for scrolling the selected one into view. */
+/** Where the tabs were last placed, in px from the side reading starts at, for scrolling the selected one into view. */
 private class TabSpans {
     var lefts: List<Int> = emptyList()
     var widths: List<Int> = emptyList()
