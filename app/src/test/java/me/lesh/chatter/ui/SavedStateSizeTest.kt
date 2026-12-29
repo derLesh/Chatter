@@ -7,13 +7,9 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.WhisperPartner
 import me.lesh.chatter.ui.inbox.WhisperDrafts
-import me.lesh.chatter.upload.Picture
-import me.lesh.chatter.upload.UploadTarget
-import me.lesh.chatter.upload.UploadedPicture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * What the window hands to Android on leaving, with a long text pasted into each input. Android closes
@@ -28,15 +24,6 @@ class SavedStateSizeTest {
         override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = SendResult.Ok
         override fun slowSeconds(channel: String) = 0
         override suspend fun report(result: SendResult) = Unit
-    }
-
-    private val pictures = object : PictureOutbox {
-        override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit) = UploadedPicture("https://example.com/a", null)
-        override suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget) = Unit
-        override val account = "me"
-        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?) = SendResult.Ok
-        override suspend fun report(result: SendResult) = Unit
-        override fun discard(picture: Picture) = Unit
     }
 
     private fun assertFits(what: String, vararg saved: String?) {
@@ -58,10 +45,7 @@ class SavedStateSizeTest {
         return channels.associateWith { after.show(it, listOf(it)); after.input.text }.filterValues { it.isNotEmpty() }
     }
 
-    private fun captioned(text: String) = PictureSender(TestScope(), pictures) { _, _ -> }.apply {
-        open(listOf(Picture(File("a.png"), "image/png")), "one", uploader = null)
-        this.text = TextFieldValue(text)
-    }
+    private fun captioned(text: String) = PictureSenderTest().captioned(text)
 
     @Test
     fun hugeTextsInEveryInputFitTogether() {
