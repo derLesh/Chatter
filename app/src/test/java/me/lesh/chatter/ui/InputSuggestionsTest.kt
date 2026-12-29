@@ -84,6 +84,26 @@ class InputSuggestionsTest {
         assertEquals("Hi @Alice there", composer.input.text)
     }
 
+    @Test fun aJapaneseKeyboardGetsCommandsAndTheirArguments() {
+        val input = suggestions { emptyList() }
+        input.onInputChange(typed("／timeo"))
+        scope.runCurrent()
+        assertEquals(listOf("timeout"), input.suggestions.map { (it as Suggestion.CommandSuggestion).command.name })
+
+        input.onInputChange(typed("／timeout　alice　1"))
+        scope.runCurrent()
+        assertTrue(input.argumentHint != null)
+        input.applySuggestion(input.suggestions.first { it == Suggestion.ArgumentSuggestion("1h") })
+        assertEquals("／timeout　alice　1h ", composer.input.text)
+    }
+
+    @Test fun aWideSlashInAMessageStillOffersNames() {
+        val input = suggestions { listOf("／Alice") }
+        input.onInputChange(typed("／al"))
+        scope.runCurrent()
+        assertEquals(listOf(Suggestion.UserSuggestion("／Alice")), input.suggestions)
+    }
+
     @Test fun anInsertedWordTakesTheOldSuggestionsAway() {
         val input = suggestions { listOf("Alice") }
         input.onInputChange(typed("@al"))

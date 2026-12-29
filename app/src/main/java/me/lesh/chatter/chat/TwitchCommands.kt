@@ -30,9 +30,9 @@ data class TwitchCommand(
  * are typed. [describe] gives the text of a command's [TwitchCommand.about].
  */
 class TwitchCommands(private val describe: (Int) -> String) {
-    /** The commands [role] can run whose name starts like [typed], e.g. "/ti" for /timeout. */
+    /** The commands [role] can run whose name starts like [typed], e.g. "/ti" or "／ti" for /timeout. */
     fun suggest(typed: String, role: ChatRole): List<TwitchCommand> {
-        if (!typed.startsWith('/')) return emptyList()
+        if (!typed.startsWith('/') && !typed.startsWith('／')) return emptyList()
         val start = typed.substring(1)
         return ALL.filter { it.name.startsWith(start, ignoreCase = true) && it.access.allows(role) }
     }

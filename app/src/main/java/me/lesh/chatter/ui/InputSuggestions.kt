@@ -127,8 +127,9 @@ internal class InputSuggestions(
             val commands = botCommands.suggest(channel, word.text)
             if (commands.isNotEmpty()) return commands.map { Suggestion.BotCommandSuggestion(it) }
         }
-        if (word.start == 0 && word.text.startsWith("/")) {
-            return twitchCommands.suggest(word.text, roleIn(channel)).map { Suggestion.CommandSuggestion(it) }
+        if (word.start == 0) {
+            val commands = twitchCommands.suggest(word.text, roleIn(channel))
+            if (commands.isNotEmpty() || word.text.startsWith("/")) return commands.map { Suggestion.CommandSuggestion(it) }
         }
         return words.rank(channel, word)
     }
