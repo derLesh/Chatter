@@ -474,6 +474,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                         val marks = remember(members, info) {
                             members?.associateWith { ChannelMark(info[it]?.avatarUrl, info[it]?.displayName ?: it) }
                         }
+                        var floatingTopHeight by remember { mutableIntStateOf(0) }
                         // The pin floats over the chat, which keeps its full height behind it.
                         Box(Modifier.fillMaxSize()) {
                             ChatList(
@@ -544,10 +545,11 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 onBadgeHold = { sheets.badgeToHide = it },
                                 bottomInset = { if (floatingInput) with(density) { floatingInputHeight.toDp() } else 0.dp },
                                 overlayInset = { if (floatingInput) with(density) { floatingOverlayHeight.toDp() } else 0.dp },
+                                topInset = { with(density) { floatingTopHeight.toDp() } },
                                 // The page, not the channel: a wrapping pager may show the channel twice.
                                 snackbar = snackbar.takeIf { page == pagerState.currentPage },
                             )
-                            Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
+                            Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).onSizeChanged { floatingTopHeight = it.height }) {
                                 PinnedBar(
                                     pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
                                     style = chatStyle,
