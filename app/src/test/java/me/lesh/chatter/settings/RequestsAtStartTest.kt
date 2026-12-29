@@ -246,10 +246,10 @@ class RequestsAtStartTest {
         }
         val app = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler) + CoroutineExceptionHandler { _, _ -> })
         val settings = SettingsRepository(broken, app)
-        val waiting = app.async { runCatching { settings.stored() }.exceptionOrNull() }
+        val waiting = app.async { settings.stored() }
         advanceUntilIdle()
         assertTrue(waiting.isCompleted)
-        assertTrue(waiting.await() is IOException)
+        assertTrue(waiting.getCompletionExceptionOrNull() is IOException)
     }
 
     private companion object {

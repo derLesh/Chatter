@@ -48,16 +48,13 @@ class SettingsRepository(
 
     init {
         scope.launch {
-            try {
-                storedSettings.collect {
-                    current.value = it
-                    read.complete(Unit)
-                }
-            } catch (e: Throwable) {
-                // Nobody may wait for ever for a file that cannot be read.
-                read.completeExceptionally(e)
-                throw e
+            storedSettings.collect {
+                current.value = it
+                read.complete(Unit)
             }
+        }.invokeOnCompletion { e ->
+            // Nobody may wait for ever for a file that cannot be read.
+            if (e != null) read.completeExceptionally(e)
         }
     }
 
