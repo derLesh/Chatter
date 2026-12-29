@@ -148,7 +148,7 @@ fun ThreadSheet(
 /** Stands in for a message of someone the user blocked. */
 @Composable
 private fun BlockedMessage(onShow: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Text(
             stringResource(R.string.thread_blocked_message),
             style = MaterialTheme.typography.bodyMedium,
