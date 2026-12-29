@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
@@ -171,6 +172,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
@@ -875,6 +877,20 @@ private const val PANEL_SHARE_UPRIGHT = 0.35f
 private const val PANEL_SHARE_SIDEWAYS = 0.5f
 
 /**
+ * Below this it is no keyboard, only the strip of suggestions above a connected one, or what
+ * split screen leaves of it. The picker would have no room for its emotes.
+ */
+private val LOWEST_KEYBOARD = 120.dp
+
+/** How high the emote panel is, in px: as the [keyboard] was, or a share of the [window] if that was none. */
+internal fun Density.panelHeight(keyboard: Int, window: IntSize): Int =
+    if (keyboard >= LOWEST_KEYBOARD.roundToPx()) {
+        keyboard
+    } else {
+        (window.height * if (window.width > window.height) PANEL_SHARE_SIDEWAYS else PANEL_SHARE_UPRIGHT).roundToInt()
+    }
+
+/**
  * The emote picker where the keyboard was. It takes exactly the room the keyboard gives up, so the
  * input above stays put: it grows while the keyboard slides down and shrinks under it when the
  * keyboard comes back (its button, or a tap in the input), and then calls [onClose]. Opened
@@ -899,10 +915,19 @@ private fun EmotePanel(
     fun sideways() = window.containerSize.run { width > height }
     // What the keyboard lifts the input by: the screen edge padding already covers the bar.
     fun lift(insets: WindowInsets) = (insets.getBottom(density) - navigationBar.getBottom(density)).coerceAtLeast(0)
-    fun fullHeight() = KeyboardHeight.of(sideways()).takeIf { it > 0 }
-        ?: (window.containerSize.height * if (sideways()) PANEL_SHARE_SIDEWAYS else PANEL_SHARE_UPRIGHT).roundToInt()
+    val activity = LocalActivity.current
+    fun sharesScreen() = activity?.isInMultiWindowMode == true
+    // In split screen Android moves the lower app up and the keyboard covers only the rest of it,
+    // so what it lifts there says nothing about the full screen.
+    var liftBesideOthers by remember { mutableIntStateOf(0) }
+    fun fullHeight() = density.panelHeight(
+        keyboard = if (sharesScreen()) liftBesideOthers else KeyboardHeight.of(sideways()),
+        window = window.containerSize,
+    )
     LaunchedEffect(Unit) {
-        snapshotFlow { lift(imeTarget) }.collect { if (it > 0) KeyboardHeight.record(sideways(), it) }
+        snapshotFlow { lift(imeTarget) }
+            .filter { it >= with(density) { LOWEST_KEYBOARD.roundToPx() } }
+            .collect { if (sharesScreen()) liftBesideOthers = it else KeyboardHeight.record(sideways(), it) }
     }
     val reveal = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(false) }
