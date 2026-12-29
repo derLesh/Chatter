@@ -510,7 +510,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                             // keyboard back when it closes.
                                             focusManager.clearFocus()
                                             sheets.threadOf = item
-                                            vm.startReply(item)
+                                            vm.openConversation(item)
                                             return@ChatList
                                         }
                                     }

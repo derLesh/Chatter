@@ -111,6 +111,12 @@ internal class Composer(
      */
     private val drafts = HashMap<String, Draft>()
 
+    /**
+     * What the input held when a conversation opened, which shares the input but answers its own
+     * message. Null while none is open.
+     */
+    private var beforeConversation: Draft? = null
+
     /** The account [drafts] and the input belong to; null for a guest, who cannot write. */
     private var account: String? = null
 
@@ -194,9 +200,10 @@ internal class Composer(
     /** Stores the input under [from] and restores the draft of [to], which it returns. */
     private fun swapDraft(from: String?, to: String?): Draft? {
         if (from != null) {
-            val left = currentDraft()
+            val left = draftToKeep()
             if (left.isEmpty) drafts.remove(from) else drafts[from] = left
         }
+        beforeConversation = null
         val draft = to?.let(drafts::remove)
         input = draft?.input ?: TextFieldValue("")
         replyTo = draft?.replyTo
@@ -208,6 +215,15 @@ internal class Composer(
     }
 
     private fun currentDraft() = Draft(input, replyTo, plannedTime, tuckedHint, sendChannel)
+
+    /** The draft from before the open conversation, as long as its text was neither changed nor sent there. */
+    private fun untouchedByConversation(): Draft? = beforeConversation?.takeIf { it.input.text == input.text && !sendingShown }
+
+    /** The input on screen, for when the page or the app goes away; an open conversation goes with it. */
+    private fun draftToKeep(): Draft {
+        val before = untouchedByConversation() ?: return currentDraft()
+        return currentDraft().copy(replyTo = before.replyTo, channel = before.channel)
+    }
 
     /** Writes in [channel] from now on; it must be one of the page's channels. */
     fun selectSendChannel(channel: String) {
@@ -234,13 +250,40 @@ internal class Composer(
         replyTo = null
     }
 
-    /** The conversation closes for another chat. An answer already typed keeps its message, unlike when the user closes it. */
+    /** Call before the conversation starts its own reply. */
+    fun openConversation() {
+        beforeConversation = draftToKeep()
+    }
+
+    /** Goes on with what was written before. Text from the conversation stays, but answers nobody. */
+    fun closeConversation() {
+        if (!returnFromConversation()) cancelReply()
+    }
+
+    /** The conversation went away without being closed. Text written in it keeps its message. */
     fun leaveConversation() {
-        if (input.text.isBlank()) cancelReply()
+        if (beforeConversation == null) return
+        if (!returnFromConversation() && input.text.isBlank()) cancelReply()
+    }
+
+    private fun returnFromConversation(): Boolean {
+        val before = untouchedByConversation()
+        beforeConversation = null
+        if (before == null) return false
+        // With nothing begun before, a combined chat stays on the channel last answered in.
+        if (!before.isEmpty) before.channel?.let(::selectSendChannel)
+        replyTo = before.replyTo?.takeIf { it.channel == sendChannel }
+        return true
+    }
+
+    /** Closing the conversation must not start an answer again that went out from it. */
+    private fun forgetAnswered(item: ChatItem) {
+        beforeConversation = beforeConversation?.let { if (it.replyTo?.id == item.id) it.copy(replyTo = null) else it }
     }
 
     /** Stops answering [item], here or in the draft of a page not on screen; what was typed stays. */
     fun dropReply(item: ChatItem) {
+        forgetAnswered(item)
         if (replyTo?.id == item.id) replyTo = null
         drafts.filterValues { it.replyTo?.id == item.id }.forEach { (page, draft) -> keepDraft(page, draft.copy(replyTo = null)) }
     }
@@ -289,6 +332,7 @@ internal class Composer(
                             if (slow > 0) slowWaits[writer to channel] = SlowWait(at, at + slow * 1000L)
                         }
                         clearSent(writer, page, submitted)
+                        submitted.replyTo?.let(::forgetAnswered)
                         if (savedOnItsWay.remove(sendId)) reportUnlessRefused(sendId)
                     }
                     else -> outbox.report(result)
@@ -393,6 +437,7 @@ internal class Composer(
             drafts.clear()
             active?.let(otherAccounts::remove)?.let(drafts::putAll)
             account = active
+            beforeConversation = null
             val draft = shownPage?.let(drafts::remove)
             input = draft?.input ?: TextFieldValue("")
             replyTo = draft?.replyTo?.takeIf { it.channel in shownChannels }
@@ -410,7 +455,7 @@ internal class Composer(
     /** The drafts of [account], the input on screen included. */
     private fun allDrafts(): Map<String, Draft> {
         val all = HashMap(drafts)
-        val current = currentDraft()
+        val current = draftToKeep()
         shownPage?.let { if (!current.isEmpty) all[it] = current }
         return all
     }

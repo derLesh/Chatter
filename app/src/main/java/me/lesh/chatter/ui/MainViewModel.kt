@@ -912,6 +912,18 @@ class MainViewModel(
 
     fun cancelReply() = composer.cancelReply()
 
+    /** Before the conversation of [item] shows, whose input answers it. */
+    fun openConversation(item: ChatItem) {
+        composer.openConversation()
+        startReply(item)
+    }
+
+    fun closeConversation() {
+        composer.closeConversation()
+        // A combined chat may be back on another channel, with other emotes.
+        autocomplete.refresh()
+    }
+
     fun leaveConversation() = composer.leaveConversation()
 
     /** Cancels the reply on the send screen and in the chat's input, which it came from. */

@@ -219,7 +219,7 @@ class ComposerFlowTest {
     @Test
     fun anAnswerTypedInAConversationWaitsWithItsPageWhenAnotherChatIsAskedFor() {
         showChannel(Fixture.XQC)
-        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
         type("me too")
         composer.leaveConversation()
         showChannel(Fixture.FORSEN)
@@ -235,7 +235,7 @@ class ComposerFlowTest {
     @Test
     fun aConversationOnlyReadLeavesNoDraft() {
         showChannel(Fixture.XQC)
-        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
         composer.leaveConversation()
         showChannel(Fixture.FORSEN)
         assertEquals(emptySet<String>(), composer.draftPages)
@@ -257,21 +257,233 @@ class ComposerFlowTest {
 
     @Test
     fun aConversationAnswersInPlaceAndClosingItLeavesTheDraft() {
-        // The conversation sheet starts a reply to the message it was opened on and closes with
-        // cancelReply; its input is the page's input.
+        // The conversation's input is the page's input.
         showBoth()
         composer.selectSendChannel(Fixture.FORSEN)
-        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
         type("thanks")
         send().finish()
         assertNull(composer.replyTo)
 
         composer.startReply(Fixture.answer)
         type("one more")
-        composer.cancelReply()
+        composer.closeConversation()
         assertEquals("one more", composer.input.text)
         assertNull(composer.replyTo)
         assertEquals(Fixture.XQC, composer.sendChannel)
+    }
+
+    /** As the chat does when a reply line is tapped. */
+    private fun openConversation(item: ChatItem) {
+        composer.openConversation()
+        composer.startReply(item)
+    }
+
+    @Test
+    fun aHalfWrittenAnswerGoesOnAfterLookingAtAnotherConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("forsen is")
+        openConversation(Fixture.answer)
+        composer.closeConversation()
+
+        val sent = send()
+        assertEquals("forsen is", sent.text)
+        assertEquals("q1", sent.replyTo?.id)
+        assertEquals("the keyboard stays closed", 2, composer.replyStarts)
+    }
+
+    @Test
+    fun anAnswerWithNothingTypedYetGoesOnAfterAConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        openConversation(Fixture.answer)
+        composer.closeConversation()
+        assertEquals("q1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun anAnswerGoesOnAfterItsOwnConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.answer)
+        type("me too")
+        openConversation(Fixture.answer)
+        composer.closeConversation()
+        assertEquals("a1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun anAnswerInACombinedChatKeepsItsChannelAfterAConversationInAnother() {
+        showBoth()
+        composer.startReply(Fixture.joke)
+        type("who is there?")
+        openConversation(Fixture.answer)
+        assertEquals(Fixture.XQC, composer.sendChannel)
+        composer.closeConversation()
+
+        val sent = send()
+        assertEquals(Fixture.FORSEN, sent.channel)
+        assertEquals("j1", sent.replyTo?.id)
+    }
+
+    @Test
+    fun aHalfWrittenMessageKeepsItsChannelAfterAConversationInAnother() {
+        showBoth()
+        composer.selectSendChannel(Fixture.FORSEN)
+        type("hello forsen")
+        openConversation(Fixture.answer)
+        composer.closeConversation()
+
+        val sent = send()
+        assertEquals(Fixture.FORSEN, sent.channel)
+        assertNull(sent.replyTo)
+    }
+
+    @Test
+    fun anAnswerIsNotBroughtBackOnceItsChannelLeftTheCombinedChat() {
+        showBoth()
+        composer.startReply(Fixture.joke)
+        type("who is there?")
+        openConversation(Fixture.answer)
+        composer.show(Fixture.BOTH, listOf(Fixture.XQC, "other"))
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+        assertEquals(Fixture.XQC, composer.sendChannel)
+    }
+
+    @Test
+    fun anAnswerGoesOnAfterWritingInAnotherConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        openConversation(Fixture.answer)
+        type("thanks")
+        send().finish()
+        composer.closeConversation()
+        assertEquals("q1", composer.replyTo?.id)
+        assertEquals("", composer.input.text)
+    }
+
+    @Test
+    fun anAnswerSentFromAConversationIsNotStartedAgain() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
+        type("thanks")
+        send().finish()
+        composer.startReply(Fixture.answer)
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+    }
+
+    @Test
+    fun aPictureSentAsTheAnswerFromAConversationIsNotAnsweredAgain() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
+        composer.dropReply(Fixture.answer)
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+    }
+
+    /** It was written for the conversation, so it must not go to whoever was being answered before. */
+    @Test
+    fun textWrittenInAConversationAnswersNobodyOnceItCloses() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        openConversation(Fixture.answer)
+        type("thanks")
+        composer.closeConversation()
+        assertEquals("thanks", composer.input.text)
+        assertNull(composer.replyTo)
+    }
+
+    @Test
+    fun textStillOnItsWayFromAConversationIsNotPutBehindTheOldAnswer() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("nobody")
+        openConversation(Fixture.answer)
+        val sending = send()
+        composer.closeConversation()
+        sending.finish(SendResult.NotConnected)
+        assertEquals("nobody", composer.input.text)
+        assertNull(composer.replyTo)
+    }
+
+    @Test
+    fun anAnswerWaitsWithItsPageWhenThePageChangesUnderAConversation() {
+        showBoth()
+        composer.startReply(Fixture.joke)
+        type("who is there?")
+        openConversation(Fixture.answer)
+        showChannel(Fixture.XQC)
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+        assertEquals("", composer.input.text)
+
+        showBoth()
+        assertEquals("who is there?", composer.input.text)
+        assertEquals("j1", composer.replyTo?.id)
+        assertEquals(Fixture.FORSEN, composer.sendChannel)
+    }
+
+    @Test
+    fun anAnswerWaitsWithItsAccountWhenItChangesUnderAConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("nobody")
+        openConversation(Fixture.answer)
+        composer.useAccount("other", setOf("me", "other"))
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+
+        composer.useAccount("me", setOf("me", "other"))
+        assertEquals("nobody", composer.input.text)
+        assertEquals("q1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun anAnswerSurvivesTheProcessEndingUnderAConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("nobody")
+        openConversation(Fixture.answer)
+        val saved = composer.save()!!
+
+        val after = Composer(scope, outbox)
+        after.restore(saved)
+        after.show(Fixture.XQC, listOf(Fixture.XQC))
+        after.useAccount("me", setOf("me"))
+        assertEquals("nobody", after.input.text)
+        assertEquals("q1", after.replyTo?.id)
+    }
+
+    /** Turning the phone takes the conversation away without closing it. */
+    @Test
+    fun aConversationThatVanishesGivesTheOldAnswerBack() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("nobody")
+        openConversation(Fixture.answer)
+        composer.leaveConversation()
+        assertEquals("q1", composer.replyTo?.id)
+
+        // Leaving once more, as a screen that starts without one does, changes nothing.
+        type("")
+        composer.startReply(Fixture.answer)
+        composer.leaveConversation()
+        assertEquals("a1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun textWrittenInAConversationThatVanishesKeepsItsMessage() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        openConversation(Fixture.answer)
+        type("thanks")
+        composer.leaveConversation()
+        assertEquals("a1", composer.replyTo?.id)
+        assertEquals("thanks", composer.input.text)
     }
 
     @Test
