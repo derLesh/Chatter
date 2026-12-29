@@ -99,6 +99,9 @@ internal class Composer(
     var shownChannels: List<String> = emptyList()
         private set
 
+    /** The page on screen if it shows [channel], as a combined chat can, else the channel's own. */
+    fun pageShowing(channel: String): String = shownPage?.takeIf { channel in shownChannels } ?: channel
+
     /** The channel last written in per combined chat. */
     private val sendChannels = HashMap<String, String>()
 
@@ -242,6 +245,24 @@ internal class Composer(
         drafts.filterValues { it.replyTo?.id == item.id }.forEach { (page, draft) -> keepDraft(page, draft.copy(replyTo = null)) }
     }
 
+    /**
+     * The picture screen sent [message], and [pageShowing] its channel opens next. That page gets
+     * the text back if Twitch refuses it, as the screen has closed by then.
+     */
+    fun sentPictures(message: SentPictures) {
+        message.replyTo?.let(::dropReply)
+        if (CommandParser.parse(message.text) != null) return
+        sent[message.account to message.channel] = Sent(
+            message.text,
+            message.account,
+            message.channel,
+            page = pageShowing(message.channel),
+            message.replyTo,
+            now(),
+            message.sendId,
+        )
+    }
+
     fun send() {
         // A message written for later only goes out through planning, even if a tap raced the page
         // that carries the time onto the screen.
@@ -333,8 +354,8 @@ internal class Composer(
         val key = sent.entries.firstOrNull { (key, it) -> key.second == channel && it.sendId == refusal.sendId }?.key ?: return
         val refused = sent.remove(key) ?: return
         if (now() - refused.at > REFUSAL_WINDOW_MS) return
-        // A refused message started no slow mode.
-        slowWaits.remove(refused.account to channel)
+        // A refused message started no slow mode; one refused because of it leaves the wait running.
+        if (slowWaits[refused.account to channel]?.from == refused.at) slowWaits.remove(refused.account to channel)
         if (refused.account != account) {
             refused.account?.let { id -> updateOtherDraft(id, refused.page) { refused.takenBackInto(it) } }
         } else if (refused.page == shownPage) {
