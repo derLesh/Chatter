@@ -152,6 +152,10 @@
         <item quantity="one">%s neue Nachricht</item>
         <item quantity="other">%s neue Nachrichten</item>
     </plurals>
+    <plurals name="missed_mentions_open">
+        <item quantity="one">Zur verpassten Erwähnung springen</item>
+        <item quantity="other">Zur ältesten von %s verpassten Erwähnungen springen</item>
+    </plurals>
     <string name="unseen_line">Neu</string>
     <string name="draft_waiting">Nicht gesendete Nachricht</string>
     <plurals name="unseen_messages">
@@ -339,6 +343,10 @@
     <string name="login_session_expired">Deine Anmeldung bei Twitch ist abgelaufen. Melde dich erneut an.</string>
     <string name="login_ended_title">Die Anmeldung von %1$s wurde beendet</string>
     <string name="login_ended_text">Du chattest jetzt als %1$s. Melde dich neu an, um das andere Konto und seine Flüsternachrichten zurückzubekommen.</string>
+    <string name="login_ending_title">Die Anmeldung von %1$s endet bald</string>
+    <string name="login_ending_text">Twitch beendet diese Anmeldung am %1$s. Melde dich neu an, dann erneuert Chatter sie, solange du die App nutzt.</string>
+    <string name="login_ending_later">Nicht jetzt</string>
+    <string name="login_other_account">Du hast dich als %1$s angemeldet. Melde dich stattdessen als %2$s an.</string>
     <string name="login_failed">Anmeldung fehlgeschlagen: %1$s</string>
     <string name="login_guest">Ohne Anmeldung weiter</string>
     <string name="login_token_title">Mit Token anmelden</string>
@@ -512,6 +520,7 @@
     <string name="cmd_error_scope">Chatter braucht eine Berechtigung für diese Aktion. Melde dich unter Einstellungen → Konto erneut an.</string>
     <string name="cmd_error_permission">Nicht erlaubt: %1$s</string>
     <string name="cmd_error_generic">Befehl fehlgeschlagen: %1$s</string>
+    <string name="cmd_error_not_confirmed">Twitch hat das nicht bestätigt. Möglicherweise hat es trotzdem geklappt.</string>
     <string name="cmd_error_no_user">Nutzer %1$s nicht gefunden</string>
     <string name="cmd_error_no_channel">Der Kanal ist noch nicht bereit. Versuch es gleich noch mal.</string>
     <string name="cmd_error_own_channel">Diese Liste zeigt Twitch nur in deinem eigenen Kanal.</string>
@@ -775,6 +784,7 @@
     <string name="picture_uploading_several_spoken">Bild %1$d von %2$d wird hochgeladen …</string>
     <string name="picture_sending">Wird gesendet …</string>
     <string name="picture_failed_connection">Keine Verbindung zu %1$s</string>
+    <string name="picture_failed_not_confirmed">%1$s hat das Hochladen nicht bestätigt. Das Bild ist möglicherweise trotzdem online.</string>
     <string name="picture_failed_site">Das Bild konnte nicht zu %1$s hochgeladen werden</string>
     <string name="picture_failed_too_large">Das Bild ist zu groß. Erlaubt sind höchstens 20 MB.</string>
     <string name="picture_not_sent">Hochgeladen, aber nicht gesendet</string>
@@ -1043,6 +1053,9 @@
     <string name="account_reauthorize_one">Erneut als %1$s anmelden</string>
     <string name="account_id">%1$s</string>
     <string name="account_copy_id">Twitch-ID kopieren</string>
+    <string name="account_login_renews">Anmeldung erneuert sich selbst</string>
+    <string name="account_login_ends">Anmeldung endet am %1$s</string>
+    <string name="account_login_renews_not">Anmeldung erneuert sich nicht selbst</string>
     <string name="account_active">Du chattest mit diesem Konto</string>
     <string name="account_switch_to">Als %1$s chatten</string>
     <string name="account_add_short">Hinzufügen</string>
@@ -1476,6 +1489,7 @@
     <string name="notif_not_listening">Von Twitch getrennt</string>
     <string name="notif_not_listening_service">Öffne Chatter, um wieder Erwähnungen zu bekommen.</string>
     <string name="notif_login_ended">Du chattest jetzt als %1$s. Öffne Chatter, um dich neu anzumelden.</string>
+    <string name="notif_login_ending">Sie endet am %1$s. Öffne Chatter, um dich neu anzumelden.</string>
     <string name="notif_not_listening_login">Deine Anmeldung ist abgelaufen. Melde dich erneut an.</string>
     <!-- Statistik -->
     <string name="settings_stats">Statistik</string>

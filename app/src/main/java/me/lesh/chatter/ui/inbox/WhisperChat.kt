@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,14 +80,15 @@ import me.lesh.chatter.chat.OutgoingWhisper
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.LocalTimeZone
+import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.chat.ChatStyle
 import me.lesh.chatter.ui.chat.FollowNewest
 import me.lesh.chatter.ui.chat.MessageText
+import me.lesh.chatter.ui.chat.scrollToRow
 import me.lesh.chatter.ui.phoneTimeFormat
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import java.time.Instant
-import java.time.LocalDate
 import java.util.Date
 import kotlin.math.ceil
 
@@ -296,10 +296,7 @@ private fun Bubbles(
         val index = messages.indexOfFirst { it.id == target }
         currentOnJumped()
         if (index < 0) return@LaunchedEffect
-        // reverseLayout puts the target at the bottom; half a screen back puts it in the middle.
-        list.scrollToItem(index)
-        val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
-        list.scrollBy(-((list.layoutInfo.viewportSize.height - row) / 2).coerceAtLeast(0).toFloat())
+        list.scrollToRow(index, below = 0.5f)
         // Its own coroutine: clearing jumpTo restarts this effect, which must not cut the flash short.
         scope.launch {
             flashing = target
@@ -318,7 +315,7 @@ private fun Bubbles(
     val selectLabel = stringResource(R.string.whisper_select)
     val unselectLabel = stringResource(R.string.whisper_unselect)
     val zone = LocalTimeZone.current
-    val today = LocalDate.now(zone)
+    val today = LocalToday.current
     // Once per list, not several times for each row on every frame of a scroll.
     val days = remember(messages, zone) { messages.map { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() } }
     val context = LocalContext.current

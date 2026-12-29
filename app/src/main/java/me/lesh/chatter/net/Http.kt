@@ -3,23 +3,29 @@ package me.lesh.chatter.net
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.LogNote
+import me.lesh.chatter.net.SentOnce.once
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import java.io.IOException
 import java.io.InputStream
 import java.security.cert.CertificateException
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -136,23 +142,52 @@ suspend inline fun <reified T> OkHttpClient.getJsonOrNull(url: String, headers: 
         if (e.code == 404) null else throw e
     }
 
-suspend inline fun <reified T> OkHttpClient.postForm(url: String, fields: Map<String, String>): T {
-    val body = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
-    return AppJson.decodeFromString(fetch(Request.Builder().url(url).post(body).build()))
+/**
+ * Posts [fields] a single time. OkHttp would send them again by itself when the connection breaks
+ * before the answer, although the first one may have arrived. For the same reason a slow answer gets
+ * more time than elsewhere.
+ */
+suspend inline fun <reified T> OkHttpClient.postFormOnce(url: String, fields: Map<String, String>): T {
+    val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
+    val patient = newBuilder().readTimeout(ANSWER_WAIT_S, TimeUnit.SECONDS).build()
+    val answer = patient.fetch(Request.Builder().url(url).post(OneShotBody(form)).build())
+    return try {
+        AppJson.decodeFromString(answer)
+    } catch (_: SerializationException) {
+        // Its message quotes the answer, which holds tokens here.
+        throw IOException("Unexpected answer from ${url.toHttpUrl().host}")
+    }
 }
 
-/** POST/PUT/PATCH/DELETE with an optional JSON body. Returns the response body text. */
+@PublishedApi
+internal const val ANSWER_WAIT_S = 60L
+
+@PublishedApi
+internal class OneShotBody(private val body: RequestBody) : RequestBody() {
+    override fun contentType() = body.contentType()
+    override fun contentLength() = body.contentLength()
+    override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+    override fun isOneShot() = true
+}
+
+/**
+ * POST/PUT/PATCH/DELETE with an optional JSON body. Returns the response body text. [repeatable] is
+ * whether it does no harm twice, see [SentOnce]; one that is not says through [departure] when it leaves.
+ */
 suspend fun OkHttpClient.send(
     method: String,
     url: String,
     headers: Map<String, String>,
     json: String? = null,
     note: LogNote? = null,
+    repeatable: Boolean = method != "POST",
+    departure: Departure = Departure(),
 ): String {
     val body = json?.toRequestBody("application/json".toMediaType())
         ?: if (method == "DELETE") null else ByteArray(0).toRequestBody()
     val request = Request.Builder().url(url).method(method, body).tag(LogNote::class.java, note)
         .apply { headers.forEach { (k, v) -> header(k, v) } }
+        .apply { if (!repeatable) once(departure) }
         .build()
     return fetch(request)
 }

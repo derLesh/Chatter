@@ -9,6 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -82,6 +83,9 @@ class EmoteRepository(
     private val channelLifetimes = HashMap<String, Any>()
     /** Twitch follower emotes the user may use, by channel id. */
     private val channelTwitch = ConcurrentHashMap<String, Map<String, Emote>>()
+
+    /** User ids by the channel whose follower emotes Twitch still owes them. Changed under [channelLock]. */
+    private val followerEmotesMissing = ConcurrentHashMap<String, String>()
 
     /**
      * Goes up whenever another account may take over, so follower emotes still on their way for the
@@ -166,7 +170,7 @@ class EmoteRepository(
     val globalVersion: StateFlow<Int> = _globalVersion
 
     private val _waitingForProvider = MutableStateFlow(false)
-    /** True while a provider still owes emotes. */
+    /** True while a provider still owes emotes, or Twitch a channel's follower emotes. */
     val waitingForProvider: StateFlow<Boolean> = _waitingForProvider
 
     private val changes = AssetChanges()
@@ -589,8 +593,8 @@ class EmoteRepository(
 
     /**
      * Asks only the providers that did not answer, and those just switched on. Returns true if one
-     * of them is back; [arrived] tells the chat too. The follower emotes are not asked again: they
-     * were not what was missing.
+     * of them is back; [arrived] tells the chat too. Twitch is asked for a channel's follower emotes
+     * only where it did not answer.
      */
     suspend fun retryMissing(): Boolean {
         // A provider switched off since is no longer waited for.
@@ -609,6 +613,10 @@ class EmoteRepository(
             if (missing.thatAreOn().isEmpty()) return@forEach
             loadChannel(channelId, userId = null, wanted = missing, expectedLifetime = lifetime)
             if (channelMissing[channelId].orEmpty() != missing) recovered = true
+        }
+        val account = accountChanges
+        coroutineScope {
+            followerEmotesMissing.forEach { (channelId, userId) -> launch { loadFollowerEmotes(channelId, userId, account) } }
         }
         return recovered
     }
@@ -682,12 +690,25 @@ class EmoteRepository(
     /** Returns whether the channel's follower emotes changed. */
     private suspend fun loadFollowerEmotes(channelId: String, userId: String, account: Int, lifetime: Any): Boolean {
         if (accountChanges != account) return false
-        val emotes = safe("Twitch channel emotes") { helix.channelEmotes(channelId) }?.filter { it.emoteType == "follower" } ?: return false
-        // The broadcaster can always use their own emotes. Without an answer what is there stays.
-        val usable = emotes.isNotEmpty() &&
-            (userId == channelId || safe("follow status") { helix.isFollowing(userId, channelId) } ?: return false)
+        val (emotes, usable) = try {
+            val emotes = helix.channelEmotes(channelId).filter { it.emoteType == "follower" }
+            // The broadcaster can always use their own emotes.
+            emotes to (emotes.isNotEmpty() && (userId == channelId || helix.isFollowing(userId, channelId)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Loading Twitch follower emotes failed: ${e.message}")
+            // Without an answer what is there stays.
+            synchronized(channelLock) {
+                if (channelLifetimes[channelId] !== lifetime || accountChanges != account) return false
+                if (mayAnswerLater(e)) followerEmotesMissing[channelId] = userId else followerEmotesMissing.remove(channelId)
+                updateWaiting()
+            }
+            return false
+        }
         return synchronized(channelLock) {
             if (channelLifetimes[channelId] !== lifetime || accountChanges != account) return false
+            if (followerEmotesMissing.remove(channelId) != null) updateWaiting()
             if (usable) {
                 val now = emotes.associate { it.name to Emote(it.name, it.id, twitchEmoteUrl(it.id), EmoteProvider.Twitch, isChannel = true, ownerId = channelId) }
                 channelTwitch.put(channelId, now) != now
@@ -696,6 +717,10 @@ class EmoteRepository(
             }
         }
     }
+
+    /** Not when Twitch refuses, as for a login without the permission: it would each time. */
+    private fun mayAnswerLater(e: Exception): Boolean =
+        e !is HttpException || e.code == 401 && !e.missesScope || e.code == 429 || e.code >= 500
 
     /** EventAPI subscriptions: set changes and set switches of every channel. */
     fun sevenTvSubscriptions(): Set<SevenTvSubscription> {
@@ -763,6 +788,7 @@ class EmoteRepository(
         channelLifetimes.remove(channelId)
         channels.remove(channelId)
         channelTwitch.remove(channelId)
+        followerEmotesMissing.remove(channelId)
         channelMissing.remove(channelId)
         changes.forget(channelId)
         answered.remove(channelId)
@@ -801,6 +827,8 @@ class EmoteRepository(
     fun clearAccountEmotes() = synchronized(channelLock) {
         accountChanges++
         channelTwitch.clear()
+        followerEmotesMissing.clear()
+        updateWaiting()
         synchronized(twitchFileLock) {
             twitchUserForgotten++
             twitchUser = emptyMap()
@@ -966,7 +994,7 @@ class EmoteRepository(
 
     private fun updateWaiting() {
         _waitingForProvider.value = (globalAsked && globalMissing.thatAreOn().isNotEmpty()) ||
-            channelMissing.values.any { it.thatAreOn().isNotEmpty() }
+            channelMissing.values.any { it.thatAreOn().isNotEmpty() } || followerEmotesMissing.isNotEmpty()
     }
 
     private fun Set<EmoteProvider>.thatAreOn(): Set<EmoteProvider> = this intersect providersOn()

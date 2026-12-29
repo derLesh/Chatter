@@ -1,0 +1,1 @@
+patch: Keep Chatter from closing when you leave it with a very long text in a message field

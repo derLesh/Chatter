@@ -129,7 +129,8 @@ fun EmoteCardSheet(
     emotes: List<Emote>,
     channel: String,
     imageLoader: ImageLoader,
-    onInsert: (Emote) -> Unit,
+    /** Null where there is no message field to put it into. */
+    onInsert: ((Emote) -> Unit)?,
     /** Hides the emote in the given channel, or everywhere for null. */
     onHide: (Emote, String?) -> Unit,
     onDismiss: () -> Unit,
@@ -240,7 +241,7 @@ private fun CardContent(
     onSelect: (Int) -> Unit,
     channel: String,
     imageLoader: ImageLoader,
-    onInsert: (Emote) -> Unit,
+    onInsert: ((Emote) -> Unit)?,
     onHide: (Emote, String?) -> Unit,
     onDismiss: () -> Unit,
     editorButtons: @Composable () -> Unit,
@@ -288,7 +289,7 @@ private fun CardContent(
 
         Spacer(Modifier.height(20.dp))
         val actions = listOfNotNull(
-            ButtonAction(R.string.emote_insert) { onInsert(emote); onDismiss() },
+            onInsert?.let { insert -> ButtonAction(R.string.emote_insert) { insert(emote); onDismiss() } },
             ButtonAction(R.string.emote_copy_name) { clipboard.setText(AnnotatedString(emote.name)) },
             emote.pageUrl?.let { url ->
                 ButtonAction(R.string.emote_open_page) { uriHandler.openUri(url) }
@@ -373,7 +374,18 @@ private fun EmoteHeader(emote: Emote, imageLoader: ImageLoader) {
     }
 }
 
-/** The provider's logo and name, and whether the emote is the channel's or global. */
+/**
+ * Whether the emote is a channel's or global; null where that is not known. A message names only the
+ * id of a Twitch emote, so a subscriber's looks the same as a global one.
+ */
+internal val Emote.origin: Int?
+    get() = when {
+        isChannel -> R.string.emote_channel
+        provider == EmoteProvider.Twitch -> null
+        else -> R.string.emote_global
+    }
+
+/** The provider's logo and name, and the emote's [origin]. */
 @Composable
 private fun ProviderLine(emote: Emote) {
     val provider = Provider.entries.firstOrNull { it.emotes == emote.provider }
@@ -386,9 +398,8 @@ private fun ProviderLine(emote: Emote) {
                 modifier = Modifier.size(16.dp),
             )
         }
-        val scope = stringResource(if (emote.isChannel) R.string.emote_channel else R.string.emote_global)
         Text(
-            "${emote.provider.label} · $scope",
+            listOfNotNull(emote.provider.label, emote.origin?.let { stringResource(it) }).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

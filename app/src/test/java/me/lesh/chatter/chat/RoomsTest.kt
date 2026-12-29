@@ -1,11 +1,16 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class RoomsTest {
     private val rooms = Rooms()
 
@@ -44,6 +49,17 @@ class RoomsTest {
         rooms.onUserState("forsen", mapOf("badges" to ""))
         assertEquals(ChatRole.Viewer, rooms.roles.value["forsen"])
         assertEquals(emptySet<String>(), rooms.moderated.value)
+    }
+
+    /** The role may have been gone in between, without a word from Twitch. */
+    @Test
+    fun theModBadgeIsReportedEveryTimeItComes() = runTest(UnconfinedTestDispatcher()) {
+        val seen = mutableListOf<String>()
+        backgroundScope.launch { rooms.modSeen.collect(seen::add) }
+        rooms.onUserState("forsen", mapOf("badges" to "moderator/1"))
+        rooms.onUserState("xqc", mapOf("badges" to "vip/1"))
+        rooms.onUserState("forsen", mapOf("badges" to "moderator/1"))
+        assertEquals(listOf("forsen", "forsen"), seen)
     }
 
     @Test

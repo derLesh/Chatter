@@ -398,7 +398,7 @@ class MessageBuilder(
                     badgeChannelId = partner ?: roomId,
                 ),
             ),
-            systemText = msg.tag("system-msg"),
+            systemText = systemText(msg, msg.tag("display-name") ?: login),
             text = body,
             isMention = body.isNotEmpty() && !isOwn && mentions.matches(body),
             isOwn = isOwn,
@@ -411,6 +411,13 @@ class MessageBuilder(
             } else null,
             userId = userId,
         )
+    }
+
+    /** What Twitch says about the notice. Only a mod's anniversary comes without the [name] it is about. */
+    private fun systemText(msg: IrcMessage, name: String?): String? {
+        val text = msg.tag("system-msg")
+        if (text == null || name == null || !msg.tagIs("msg-id", "modiversary")) return text
+        return if (text.startsWith(name, ignoreCase = true)) text else "$name $text"
     }
 
     /**
@@ -566,11 +573,15 @@ class MessageBuilder(
                     ?.takeIf { it.isChannel || it.provider !in opts.globalsOff }
                     ?.takeIf { opts.showUnlisted || !it.unlisted }
             }
+            val link = if (emote == null) linkIn(word) else null
             when {
                 emote != null -> addEmote(emote)
-                isLink(word) -> {
+                link != null -> {
+                    buf.append(word, 0, link.first)
                     flush()
-                    out += Segment.Link(word, linkTarget(word))
+                    val address = word.substring(link)
+                    out += Segment.Link(address, linkTarget(address))
+                    buf.append(word, link.last + 1, word.length)
                 }
                 word.length > 1 && word[0] == '@' -> {
                     flush()
@@ -600,11 +611,14 @@ class MessageBuilder(
 
     /**
      * "@name" with the mentioned user's chat color, only while they chat in this channel. Trailing
-     * punctuation ("@name," / "@name?") is ignored for the lookup.
+     * punctuation ("@name," / "@name?") is ignored for the lookup. Only what cannot be a login is
+     * looked up as a display name, which takes longer.
      */
     private fun mention(channel: String, word: String): Segment.Mention {
-        val login = word.drop(1).trimEnd { !it.isLetterOrDigit() && it != '_' }
-        val chatter = login.takeIf { it.isNotEmpty() }?.let { chatters.find(channel, it) }
+        val name = word.drop(1).trimEnd { !it.isLetterOrDigit() && it != '_' }
+        if (name.isEmpty()) return Segment.Mention(word)
+        val login = if (name.all { it.code < 0x80 }) name else chatters.loginShownAs(channel, name)
+        val chatter = login?.let { chatters.find(channel, it) }
             ?: return Segment.Mention(word)
         return Segment.Mention(word, login = login, color = chatter.color)
     }
@@ -640,14 +654,35 @@ class MessageBuilder(
 
         private val DOMAIN = Regex("^[\\w-]+(\\.[\\w-]+)*\\.[a-zA-Z]{2,24}(/\\S*)?$")
 
-        fun isLink(word: String): Boolean =
-            word.startsWith("https://", ignoreCase = true) || word.startsWith("http://", ignoreCase = true) ||
-                (word.contains('.') && DOMAIN.matches(word))
+        /** What people put around an address or behind it without meaning it as part of it. */
+        private const val BEFORE_LINK = "([{<\"'"
+        private const val AFTER_LINK = ",.!?:;)]}>\"'"
+
+        /**
+         * Where [word] has a link, without the brackets and punctuation around it. A bracket opened in
+         * the address closes there too: Wikipedia has pages like "Kappa_(folklore)".
+         */
+        private fun linkIn(word: String): IntRange? {
+            if ('.' !in word && "://" !in word) return null
+            val start = word.indexOfFirst { it !in BEFORE_LINK }
+            var end = word.length
+            while (end > start + 1 && word[end - 1] in AFTER_LINK) {
+                if (word[end - 1] == ')' && word.count(start, end, '(') >= word.count(start, end, ')')) break
+                end--
+            }
+            return if (start >= 0 && isLink(word.substring(start, end))) start until end else null
+        }
+
+        private fun String.count(from: Int, until: Int, char: Char): Int = (from until until).count { this[it] == char }
+
+        private fun isLink(address: String): Boolean =
+            address.startsWith("https://", ignoreCase = true) || address.startsWith("http://", ignoreCase = true) ||
+                (address.contains('.') && DOMAIN.matches(address))
 
         /** Whether [text] has a link among its words, without building its segments. */
         fun hasLink(text: String): Boolean =
             // Most messages have neither, and so no link.
-            ('.' in text || "://" in text) && text.splitToSequence(' ').any(::isLink)
+            ('.' in text || "://" in text) && text.splitToSequence(' ').any { linkIn(it) != null }
 
         /**
          * Where a link word leads: "example.com" gets "https://", and "Https://" becomes

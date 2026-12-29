@@ -61,6 +61,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** What the mention and mute filters are built from. */
 private data class FilterWords(
     val login: String,
+    val shownName: String,
     val owner: String?,
     val mention: List<String>,
     val mute: List<String>,
@@ -143,7 +144,7 @@ class ChatRepository(
     val windows = ChatWindows()
 
     /** Shared Chat sessions; see [SharedChats]. */
-    val sharedChats = SharedChats()
+    val sharedChats = SharedChats(now)
 
     /** Pinned messages where the user moderates; see [PinnedMessages]. */
     val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker, now = ::twitchTime)
@@ -207,6 +208,7 @@ class ChatRepository(
     private var joinedChannels: List<String> = emptyList()
     /** Takes [ChatStatus.LoadingMissed] back once the channels on screen have their answers. */
     private var missedPill: Job? = null
+    private var unbanReload: Job? = null
 
     /**
      * Messages of channels just joined whose emotes are not there yet. Shown at once, their words
@@ -243,6 +245,7 @@ class ChatRepository(
         state = { state },
         accountOf = { login -> auth.accounts.value.firstOrNull { it.login.equals(login, ignoreCase = true) }?.userId },
         onMention = ::onMention,
+        alert = ::alert,
         onWhisper = ::onWhisper,
         onWhisperEmotes = { _whispers.trySend(WhisperForInbox(it, emotesOnly = true)) },
         onRoomFound = { channelId -> loadEmotesAndBadges(channelId) },
@@ -392,8 +395,8 @@ class ChatRepository(
             var known = emptySet<String>()
             combine(rooms.moderated, rooms.ready) { moderated, ready -> moderated intersect ready }.collect { moderated ->
                 (moderated - known).forEach { channel ->
-                    launch { unbanRequests.load(channel) }
-                    launch { chattersIn(channel) }
+                    launch { askUntilAnswered(channel) { !unbanRequests.allowed || unbanRequests.load(channel) } }
+                    launch { askUntilAnswered(channel) { !listsChatters || chattersIn(channel) != null } }
                 }
                 known = moderated
             }
@@ -471,9 +474,12 @@ class ChatRepository(
                 if (state != ConnectionState.Connected && wasConnected) {
                     cancelCatchUps()
                     missed.connectionLost()
+                    unbanReload?.cancel()
                 }
                 when (state) {
                     ConnectionState.Connected -> {
+                        // Twitch refuses them to a guest, who may have logged in now.
+                        if (auth.account != null) scope.launch { cheermotes.retryMissing() }
                         // Offline at the start, or the service was down: the network is back now.
                         val missing = historyMissing.toSet()
                         if (wasConnected) {
@@ -484,6 +490,7 @@ class ChatRepository(
                             // A first load covers a channel where nothing was seen yet.
                             (missing + historyNotAsked).filterNot(missed::hadMessages).forEach(missed::forget)
                             _connectionStatus.value = ChatStatus.LoadingMissed
+                            reloadUnbanRequests()
                         }
                         // The channel on screen first.
                         val channels = (missing + missed.channels().takeIf { wasConnected }.orEmpty()).sortedBy(::priority)
@@ -500,10 +507,11 @@ class ChatRepository(
                             _connectionStatus.value = null
                         }
                     }
-                    ConnectionState.Connecting ->
+                    // A refused login is renewed, or the next account takes over.
+                    ConnectionState.Connecting, ConnectionState.AuthFailed ->
                         _connectionStatus.value = if (wasConnected) ChatStatus.Reconnecting else ChatStatus.Connecting
                     ConnectionState.WaitingForNetwork -> _connectionStatus.value = ChatStatus.WaitingForNetwork
-                    ConnectionState.Disconnected, ConnectionState.AuthFailed -> _connectionStatus.value = null
+                    ConnectionState.Disconnected -> _connectionStatus.value = null
                 }
             }
         }
@@ -513,7 +521,7 @@ class ChatRepository(
     private fun updateFilters() {
         val account = auth.account
         val s = settings.value
-        val words = FilterWords(account?.login.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blocked.list.value)
+        val words = FilterWords(account?.login.orEmpty(), account?.name.orEmpty(), account?.userId, s.mentionKeywords, s.muteKeywords, blocked.list.value)
         // Another setting or a token refresh must not send every message in memory through them again.
         if (words == filterWords) return
         filterWords = words
@@ -522,7 +530,7 @@ class ChatRepository(
         state = current.copy(
             login = words.login,
             owner = words.owner,
-            filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention), muted = muted),
+            filters = current.filters.copy(mentions = MentionMatcher(words.login, words.mention, words.shownName), muted = muted),
         )
         buffers.dropMuted(muted)
     }
@@ -668,6 +676,11 @@ class ChatRepository(
     /** Display names of recently active chatters, most recent first. */
     suspend fun chatters(channel: String): List<String> = withContext(worker) {
         chatterRegistry.names(channel)
+    }
+
+    /** Like [chatters], each person with their login. */
+    suspend fun people(channel: String): List<KnownChatter> = withContext(worker) {
+        chatterRegistry.people(channel)
     }
 
     /** [chatters] of every open channel, each name once. */
@@ -1124,6 +1137,33 @@ class ChatRepository(
         return ChatterList(names.map { (login, name) -> ChatterList.Entry(login, name) }, fetched.total)
     }
 
+    /** For lists of a moderated [channel] that nothing else would ask for again until a restart. */
+    private suspend fun askUntilAnswered(channel: String, ask: suspend () -> Boolean) {
+        for (wait in MOD_LIST_RETRIES_MS) {
+            if (ask()) return
+            delay(wait)
+            if (channel !in rooms.moderated.value) return
+        }
+        ask()
+    }
+
+    /**
+     * EventSub doesn't tell of the unban requests that came in or were answered while it was gone,
+     * alone or with the chat connection. One that keeps dropping asks for none until it holds, and
+     * where both are back within that time, each channel is asked for once.
+     */
+    private fun reloadUnbanRequests() {
+        unbanReload?.cancel()
+        unbanReload = scope.launch {
+            delay(CONNECTION_HOLDS_MS)
+            if (!unbanRequests.allowed) return@launch
+            rooms.moderated.value.sortedBy(::priority).forEach { channel ->
+                launch { askUntilAnswered(channel) { unbanRequests.load(channel) } }
+                delay(BETWEEN_UNBAN_LOADS_MS)
+            }
+        }
+    }
+
     /** Whether the login lets Chatter list who is in a chat; older logins do not. */
     val listsChatters: Boolean get() = TwitchScopes.allows(auth.account?.scopes, CHATTERS_SCOPE)
 
@@ -1340,6 +1380,8 @@ class ChatRepository(
         // Delivered just before an account switch.
         if (delivery.owner != auth.account?.userId) return
         when (event) {
+            // Without the chat connection its own return asks for them.
+            EventSubEvent.GapEnded -> if (irc.state.value == ConnectionState.Connected) reloadUnbanRequests()
             is EventSubEvent.AutoModHeld -> {
                 autoMod.onHeld(event, delivery.owner)
                 scope.launch(worker) {
@@ -1375,7 +1417,7 @@ class ChatRepository(
         }
     }
 
-    /** A built mention: inbox, unread count and notification. */
+    /** A built mention: inbox and unread count. */
     private fun onMention(item: ChatItem, watched: Boolean, owner: String?) {
         // The inbox gets every mention; one seen arriving is already read. A missed one can be far up
         // in the open chat, so it stays unread until it is on screen.
@@ -1389,9 +1431,13 @@ class ChatRepository(
         if (owner == null || owner != auth.account?.userId) return
         countUnreadFor(owner)
         _unreadMentions.update { it + (item.channel to (it[item.channel] ?: 0) + 1) }
+    }
+
+    private fun alert(item: ChatItem, owner: String?): Boolean {
+        if (owner == null || owner != auth.account?.userId) return false
         // Muted channels and rules that silence still count mentions, without notifying.
-        if (item.channel in channelRepo.mutedChannels.value || item.silenced != null) return
-        _mentionEvents.tryEmit(MentionEvent(item, seen = false, owner = owner))
+        if (item.channel in channelRepo.mutedChannels.value || item.silenced != null) return false
+        return _mentionEvents.tryEmit(MentionEvent(item, seen = false, owner = owner))
     }
 
     private fun onWhisper(whisper: InboxWhisper, watched: Boolean) {
@@ -1453,6 +1499,14 @@ class ChatRepository(
 
         /** How long a channel new to the app waits for its id when Twitch's API cannot tell it. */
         const val ROOM_ID_WAIT_MS = 2_000L
+
+        /** The waits before a list only mods may see is asked for again. */
+        val MOD_LIST_RETRIES_MS = listOf(10_000L, 60_000L, 600_000L)
+
+        const val CONNECTION_HOLDS_MS = 60_000L
+
+        /** So that many moderated channels are not all asked for at once. */
+        const val BETWEEN_UNBAN_LOADS_MS = 500L
 
         /** Longer than a list takes to load from the phone at worst. */
         const val BLOCK_LIST_WAIT_MS = 3_000L

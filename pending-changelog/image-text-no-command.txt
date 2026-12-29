@@ -1,0 +1,1 @@
+patch: Send an image whose text starts with a command like /ban instead of running the command

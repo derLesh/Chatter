@@ -1,15 +1,27 @@
 package me.lesh.chatter.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,12 +44,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -46,7 +62,8 @@ import me.lesh.chatter.R
 /**
  * A bottom sheet for one short task: a title, an optional line about it, the items of [content],
  * and [cancelLabel] and [confirmLabel] fixed at the bottom, in reach of the thumb and above the keyboard.
- * The rest scrolls, so the buttons stay in view in landscape or with large text.
+ * The rest scrolls, so the buttons stay in view in landscape or with large text. Where the keyboard
+ * leaves too little height for that, they stand beside the rest.
  *
  * Every way out slides the sheet down before [onDismiss], and the chosen action runs only after
  * that: logging out the last account would otherwise take the screen away mid-slide.
@@ -92,6 +109,7 @@ fun FormSheet(
         // Dragged back up, the sheet would stay open with its buttons waiting for the close.
         sheetGesturesEnabled = pendingAction == null,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { if (lowAboveKeyboard()) LowDragHandle() else BottomSheetDefaults.DragHandle() },
     ) {
         // Read inside the sheet's window; outside they would be the screen's.
         val keyboard = LocalSoftwareKeyboardController.current
@@ -126,50 +144,104 @@ fun FormSheet(
                 keyboard?.show()
             }
         }
-        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                modifier = Modifier.weight(1f, fill = false),
-            ) {
-                item(key = OwnRow.Title) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f).semantics { heading() },
-                        )
-                        titleAction?.invoke(close)
+        val low = lowAboveKeyboard()
+        // Beside the content a long label wraps.
+        val labelAlign = TextAlign.Center.takeIf { low }
+        val cancelButton: @Composable (Modifier) -> Unit = { modifier ->
+            OutlinedButton(
+                onClick = { close(onCancel) },
+                // The default outline nearly vanishes on the sheet's surface.
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = modifier.heightIn(min = 48.dp),
+            ) { Text(cancelLabel, textAlign = labelAlign) }
+        }
+        val confirmButton: @Composable (Modifier) -> Unit = { modifier ->
+            Button(
+                onClick = { close(onConfirm) },
+                enabled = confirmEnabled,
+                // Disabled, the default grey on grey hardly reads as a button with a label.
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    contentColor = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                modifier = modifier.heightIn(min = 48.dp),
+            ) { Text(confirmLabel, textAlign = labelAlign) }
+        }
+        Row(Modifier.padding(bottom = if (low) 8.dp else 24.dp)) {
+            // The list keeps its place in here either way, so the field in it keeps the focus.
+            Column(Modifier.weight(1f)) {
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    modifier = Modifier.weight(1f, fill = false),
+                ) {
+                    item(key = OwnRow.Title) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f).semantics { heading() },
+                            )
+                            titleAction?.invoke(close)
+                        }
+                    }
+                    text?.let { item(key = OwnRow.Text) { SheetText(it) } }
+                    content(close)
+                }
+                if (!low) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp),
+                    ) {
+                        cancelButton(Modifier.weight(1f))
+                        confirmButton(Modifier.weight(1f))
                     }
                 }
-                text?.let { item(key = OwnRow.Text) { SheetText(it) } }
-                content(close)
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp),
-            ) {
-                OutlinedButton(
-                    onClick = { close(onCancel) },
-                    // The default outline nearly vanishes on the sheet's surface.
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { Text(cancelLabel) }
-                Button(
-                    onClick = { close(onConfirm) },
-                    enabled = confirmEnabled,
-                    // Disabled, the default grey on grey hardly reads as a button with a label.
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        contentColor = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { Text(confirmLabel) }
+            if (low) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(end = 20.dp)
+                        .widthIn(max = 200.dp)
+                        .width(IntrinsicSize.Max),
+                ) {
+                    confirmButton(Modifier.fillMaxWidth())
+                    cancelButton(Modifier.fillMaxWidth())
+                }
             }
         }
     }
+}
+
+/**
+ * Whether the keyboard leaves the sheet so little height, as on a phone held sideways, that buttons
+ * below the content would leave no room for the field being typed in.
+ */
+@Composable
+private fun lowAboveKeyboard(): Boolean {
+    val window = LocalWindowInfo.current
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    val low by remember(window, keyboard, density) {
+        derivedStateOf { window.containerSize.height - keyboard.getBottom(density) < with(density) { LOW_SHEET.roundToPx() } }
+    }
+    return low
+}
+
+private val LOW_SHEET = 300.dp
+
+@Composable
+private fun LowDragHandle() {
+    Box(
+        Modifier
+            .padding(vertical = 8.dp)
+            .size(width = 32.dp, height = 4.dp)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
+    )
 }
 
 /** A paragraph in a [FormSheet] below its title, such as what a confirmation is about. */

@@ -295,8 +295,13 @@ class SettingsRepository(
     suspend fun pendingAppIcon(): String? = store.data.first()[PENDING_APP_ICON]
     suspend fun setPendingAppIcon(name: String?) = edit { if (name == null) it.remove(PENDING_APP_ICON) else it[PENDING_APP_ICON] = name }
 
-    /** Writes every setting, for restoring a backup. */
-    suspend fun replaceAll(s: Settings) = edit { writeAll(it, s) }
+    /**
+     * Writes every setting, for restoring a backup. The number of uploads to keep only goes up: the
+     * next upload would drop the older ones with their deletion links, which no backup brings back.
+     */
+    suspend fun replaceAll(s: Settings) = edit { p ->
+        writeAll(p, s.copy(recentUploadsKept = maxOf(s.recentUploadsKept, read(p).recentUploadsKept)))
+    }
 
     /**
      * Names of the most recently used emotes, newest first. Not part of [settings]: they change with

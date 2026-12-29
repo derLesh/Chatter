@@ -7,7 +7,8 @@ import org.junit.Test
 
 /** Shared Chat sessions and partners, derived from messages and Helix alone. */
 class SharedChatsTest {
-    private val shared = SharedChats()
+    private var clock = 0L
+    private val shared = SharedChats { clock }
 
     @Test
     fun theFirstTaggedMessageStartsASessionAndAnUntaggedOneEndsIt() {
@@ -52,9 +53,34 @@ class SharedChatsTest {
         assertEquals(emptyList<String>(), shared.unknown(listOf("2")))
 
         shared.failed(listOf("3"))
+        clock += 30_000
         assertEquals(listOf("3"), shared.unknown(listOf("2", "3")))
 
         shared.described(listOf(ChatPartner("4", "four", "Four", null)))
         assertEquals(emptyList<String>(), shared.unknown(listOf("4")))
+    }
+
+    /** Twitch's API is down for ten minutes while a busy partner writes twice a second. */
+    @Test
+    fun aPartnerWhoseLookupFailsIsNotAskedForWithEveryMessage() {
+        val askedAt = mutableListOf<Long>()
+        repeat(1_200) {
+            if (shared.unknown(listOf("2")).isNotEmpty()) {
+                askedAt += clock / 1_000
+                shared.failed(listOf("2"))
+            }
+            clock += 500
+        }
+        assertEquals(listOf<Long>(0, 30, 90, 210, 450), askedAt)
+        assertEquals("another partner does not wait", listOf("3"), shared.unknown(listOf("3")))
+    }
+
+    @Test
+    fun aClockSetBackDoesNotHoldUpTheNextLookup() {
+        clock = 3_600_000
+        shared.unknown(listOf("2"))
+        shared.failed(listOf("2"))
+        clock = 0
+        assertEquals(listOf("2"), shared.unknown(listOf("2")))
     }
 }

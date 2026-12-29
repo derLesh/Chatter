@@ -131,6 +131,7 @@ import me.lesh.chatter.chat.searchWhispers
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.LocalTimeZone
+import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.ScreenViewModels
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.channels.ChannelAvatar
@@ -875,7 +876,7 @@ private fun <T> DayList(
         if (!byDay && newest != null && first?.key == newest) list.requestScrollToItem(first.index, list.firstVisibleItemScrollOffset)
         onDispose { }
     }
-    val today = LocalDate.now(zone)
+    val today = LocalToday.current
     // Back on screen, a list looks for the row it showed first. By then something new can be above
     // the one at the top, and a conversation can have moved up there with a new whisper.
     DisposableEffect(list) {
@@ -919,7 +920,7 @@ internal fun shortWhen(timestamp: Long): String {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val zone = LocalTimeZone.current
-    val today = LocalDate.now(zone)
+    val today = LocalToday.current
     val yesterday = stringResource(R.string.inbox_yesterday)
     return remember(timestamp, today, zone, locale, yesterday) {
         val day = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()

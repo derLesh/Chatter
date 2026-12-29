@@ -1,0 +1,1 @@
+patch: Show cheers as images right after you log in, also when you were reading as a guest before

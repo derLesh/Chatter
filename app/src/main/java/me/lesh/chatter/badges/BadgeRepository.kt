@@ -76,6 +76,8 @@ class BadgeRepository(
     private val twitchFiles: TwitchBadgeFiles? = null,
     /** Whether the phone reaches the internet. Without it a failed fetch says nothing about the provider. */
     private val online: () -> Boolean = { true },
+    /** Whose lists to ask for. As stored, since [enabled] still holds every provider right after the start. */
+    private val switchedOn: suspend () -> Set<BadgeProvider> = { BadgeProvider.entries.toSet() },
     /** Injected for tests. */
     private val now: () -> Long = System::currentTimeMillis,
 ) : BadgeSource {
@@ -515,13 +517,14 @@ class BadgeRepository(
     /**
      * Chatterino's and FFZ's badge lists and Chatter's supporters and contributors. One request
      * each for all users, then looked up by user id. Only missing lists are fetched, so one that
-     * failed at start is picked up later. 7TV badges arrive over the EventAPI. False if one is still
-     * missing.
+     * failed at start is picked up later, and none whose badges are switched off. 7TV badges arrive
+     * over the EventAPI. False if one did not answer.
      */
     suspend fun loadThirdParty(): Boolean {
+        val wanted = switchedOn().filter(::isMissing)
         var changed = false
 
-        if (chatterinoBadges == null) {
+        if (BadgeProvider.Chatterino in wanted) {
             runCatchingCancellable { thirdParty.chatterinoBadges() }
                 .onSuccess { list ->
                     val byUser = HashMap<String, MutableList<Badge>>()
@@ -541,7 +544,7 @@ class BadgeRepository(
                 }
         }
 
-        if (ffzBadges == null) {
+        if (BadgeProvider.Ffz in wanted) {
             runCatchingCancellable { thirdParty.ffzBadges() }
                 .onSuccess { list ->
                     ffzBadges = list.badges.mapNotNull { badge ->
@@ -567,7 +570,7 @@ class BadgeRepository(
                 }
         }
 
-        if (supporterBadges == null || contributorBadges == null) {
+        if (BadgeProvider.Chatter in wanted) {
             // Both lists need the badge pictures; asked for once between them.
             var chatterBadgeList: List<ChatterBadge>? = null
             suspend fun chatterBadges() = chatterBadgeList ?: chatter.badges().badges.also { chatterBadgeList = it }
@@ -600,7 +603,14 @@ class BadgeRepository(
             thirdPartyBadges = mergeThirdParty()
             changes.changed()
         }
-        return chatterinoBadges != null && ffzBadges != null && supporterBadges != null && contributorBadges != null
+        return wanted.none(::isMissing)
+    }
+
+    private fun isMissing(provider: BadgeProvider): Boolean = when (provider) {
+        BadgeProvider.Chatterino -> chatterinoBadges == null
+        BadgeProvider.Ffz -> ffzBadges == null
+        BadgeProvider.Chatter -> supporterBadges == null || contributorBadges == null
+        BadgeProvider.Twitch, BadgeProvider.SevenTv -> false
     }
 
     /** [wearers] by Twitch user id, each wearing the badge [badgeId] from Chatter's [badges]. */

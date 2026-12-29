@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -203,6 +206,10 @@ private fun ChannelTabs(
     // whenever its index changes, so falling back to the first tab would leave it at the start.
     val lastSelected = remember { SelectedTab() }
     if (selected >= 0) lastSelected.index = selected
+    val scroll = rememberScrollState()
+    // The row starts no scroll to where it stands already, but lets one to the tab before run on:
+    // back from the inbox to the first channel, that would leave its tab out of sight.
+    LaunchedEffect(selected) { if (scroll.isScrollInProgress) scroll.stopScroll() }
     val channelCount = pages.count { !ChannelGroup.isKey(it) }
     // Moving a tab slides it and its neighbour into their new places instead of jumping there.
     LookaheadScope {
@@ -210,6 +217,7 @@ private fun ChannelTabs(
         PrimaryScrollableTabRow(
             // The row cannot show "no tab selected" (briefly after start, after a removal, or with no
             // channels); it draws no indicator then.
+            scrollState = scroll,
             selectedTabIndex = lastSelected.index.coerceIn(0, shown.lastIndex.coerceAtLeast(0)),
             containerColor = MaterialTheme.colorScheme.barColor,
             edgePadding = 4.dp,

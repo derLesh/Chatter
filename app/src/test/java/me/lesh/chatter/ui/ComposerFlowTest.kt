@@ -4,15 +4,18 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Refusal
 import me.lesh.chatter.chat.ReplyInfo
 import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.chat.PlannedTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +76,7 @@ class ComposerFlowTest {
 
     private val scope = TestScope()
     private val outbox = ControlledOutbox()
+    private val words = WordSuggestions(MutableStateFlow(Settings()), { emptyList() }, { emptyList() }, { emptyList() }, {})
     private val composer = Composer(scope, outbox).apply { useAccount("me", setOf("me")) }
 
     private fun showChannel(channel: String) = composer.show(channel, listOf(channel))
@@ -82,12 +86,19 @@ class ComposerFlowTest {
         composer.input = TextFieldValue(text, TextRange(text.length))
     }
 
+    /** Puts [emote] in at the cursor, as the emote picker does. */
+    private fun pick(emote: String) {
+        composer.input = words.insert(composer.input, emote)
+    }
+
     /** Sends and returns what reached the chat; the send has not finished yet. */
     private fun send(): ControlledOutbox.Sending {
         composer.send()
         scope.runCurrent()
         return outbox.sending.removeFirst()
     }
+
+    private fun pauseTyping() = scope.advanceUntilIdle()
 
     private fun ControlledOutbox.Sending.finish(result: SendResult = SendResult.Ok) {
         this.result.complete(result)
@@ -219,7 +230,7 @@ class ComposerFlowTest {
     @Test
     fun anAnswerTypedInAConversationWaitsWithItsPageWhenAnotherChatIsAskedFor() {
         showChannel(Fixture.XQC)
-        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
         type("me too")
         composer.leaveConversation()
         showChannel(Fixture.FORSEN)
@@ -235,7 +246,7 @@ class ComposerFlowTest {
     @Test
     fun aConversationOnlyReadLeavesNoDraft() {
         showChannel(Fixture.XQC)
-        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
         composer.leaveConversation()
         showChannel(Fixture.FORSEN)
         assertEquals(emptySet<String>(), composer.draftPages)
@@ -371,21 +382,233 @@ class ComposerFlowTest {
 
     @Test
     fun aConversationAnswersInPlaceAndClosingItLeavesTheDraft() {
-        // The conversation sheet starts a reply to the message it was opened on and closes with
-        // cancelReply; its input is the page's input.
+        // The conversation's input is the page's input.
         showBoth()
         composer.selectSendChannel(Fixture.FORSEN)
-        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
         type("thanks")
         send().finish()
         assertNull(composer.replyTo)
 
         composer.startReply(Fixture.answer)
         type("one more")
-        composer.cancelReply()
+        composer.closeConversation()
         assertEquals("one more", composer.input.text)
         assertNull(composer.replyTo)
         assertEquals(Fixture.XQC, composer.sendChannel)
+    }
+
+    /** As the chat does when a reply line is tapped. */
+    private fun openConversation(item: ChatItem) {
+        composer.openConversation()
+        composer.startReply(item)
+    }
+
+    @Test
+    fun aHalfWrittenAnswerGoesOnAfterLookingAtAnotherConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("forsen is")
+        openConversation(Fixture.answer)
+        composer.closeConversation()
+
+        val sent = send()
+        assertEquals("forsen is", sent.text)
+        assertEquals("q1", sent.replyTo?.id)
+        assertEquals("the keyboard stays closed", 2, composer.replyStarts)
+    }
+
+    @Test
+    fun anAnswerWithNothingTypedYetGoesOnAfterAConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        openConversation(Fixture.answer)
+        composer.closeConversation()
+        assertEquals("q1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun anAnswerGoesOnAfterItsOwnConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.answer)
+        type("me too")
+        openConversation(Fixture.answer)
+        composer.closeConversation()
+        assertEquals("a1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun anAnswerInACombinedChatKeepsItsChannelAfterAConversationInAnother() {
+        showBoth()
+        composer.startReply(Fixture.joke)
+        type("who is there?")
+        openConversation(Fixture.answer)
+        assertEquals(Fixture.XQC, composer.sendChannel)
+        composer.closeConversation()
+
+        val sent = send()
+        assertEquals(Fixture.FORSEN, sent.channel)
+        assertEquals("j1", sent.replyTo?.id)
+    }
+
+    @Test
+    fun aHalfWrittenMessageKeepsItsChannelAfterAConversationInAnother() {
+        showBoth()
+        composer.selectSendChannel(Fixture.FORSEN)
+        type("hello forsen")
+        openConversation(Fixture.answer)
+        composer.closeConversation()
+
+        val sent = send()
+        assertEquals(Fixture.FORSEN, sent.channel)
+        assertNull(sent.replyTo)
+    }
+
+    @Test
+    fun anAnswerIsNotBroughtBackOnceItsChannelLeftTheCombinedChat() {
+        showBoth()
+        composer.startReply(Fixture.joke)
+        type("who is there?")
+        openConversation(Fixture.answer)
+        composer.show(Fixture.BOTH, listOf(Fixture.XQC, "other"))
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+        assertEquals(Fixture.XQC, composer.sendChannel)
+    }
+
+    @Test
+    fun anAnswerGoesOnAfterWritingInAnotherConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        openConversation(Fixture.answer)
+        type("thanks")
+        send().finish()
+        composer.closeConversation()
+        assertEquals("q1", composer.replyTo?.id)
+        assertEquals("", composer.input.text)
+    }
+
+    @Test
+    fun anAnswerSentFromAConversationIsNotStartedAgain() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
+        type("thanks")
+        send().finish()
+        composer.startReply(Fixture.answer)
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+    }
+
+    @Test
+    fun aPictureSentAsTheAnswerFromAConversationIsNotAnsweredAgain() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.answer)
+        openConversation(Fixture.answer)
+        composer.dropReply(Fixture.answer)
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+    }
+
+    /** It was written for the conversation, so it must not go to whoever was being answered before. */
+    @Test
+    fun textWrittenInAConversationAnswersNobodyOnceItCloses() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        openConversation(Fixture.answer)
+        type("thanks")
+        composer.closeConversation()
+        assertEquals("thanks", composer.input.text)
+        assertNull(composer.replyTo)
+    }
+
+    @Test
+    fun textStillOnItsWayFromAConversationIsNotPutBehindTheOldAnswer() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("nobody")
+        openConversation(Fixture.answer)
+        val sending = send()
+        composer.closeConversation()
+        sending.finish(SendResult.NotConnected)
+        assertEquals("nobody", composer.input.text)
+        assertNull(composer.replyTo)
+    }
+
+    @Test
+    fun anAnswerWaitsWithItsPageWhenThePageChangesUnderAConversation() {
+        showBoth()
+        composer.startReply(Fixture.joke)
+        type("who is there?")
+        openConversation(Fixture.answer)
+        showChannel(Fixture.XQC)
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+        assertEquals("", composer.input.text)
+
+        showBoth()
+        assertEquals("who is there?", composer.input.text)
+        assertEquals("j1", composer.replyTo?.id)
+        assertEquals(Fixture.FORSEN, composer.sendChannel)
+    }
+
+    @Test
+    fun anAnswerWaitsWithItsAccountWhenItChangesUnderAConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("nobody")
+        openConversation(Fixture.answer)
+        composer.useAccount("other", setOf("me", "other"))
+        composer.closeConversation()
+        assertNull(composer.replyTo)
+
+        composer.useAccount("me", setOf("me", "other"))
+        assertEquals("nobody", composer.input.text)
+        assertEquals("q1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun anAnswerSurvivesTheProcessEndingUnderAConversation() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("nobody")
+        openConversation(Fixture.answer)
+        val saved = composer.save()!!
+
+        val after = Composer(scope, outbox)
+        after.restore(saved)
+        after.show(Fixture.XQC, listOf(Fixture.XQC))
+        after.useAccount("me", setOf("me"))
+        assertEquals("nobody", after.input.text)
+        assertEquals("q1", after.replyTo?.id)
+    }
+
+    /** Turning the phone takes the conversation away without closing it. */
+    @Test
+    fun aConversationThatVanishesGivesTheOldAnswerBack() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        type("nobody")
+        openConversation(Fixture.answer)
+        composer.leaveConversation()
+        assertEquals("q1", composer.replyTo?.id)
+
+        // Leaving once more, as a screen that starts without one does, changes nothing.
+        type("")
+        composer.startReply(Fixture.answer)
+        composer.leaveConversation()
+        assertEquals("a1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun textWrittenInAConversationThatVanishesKeepsItsMessage() {
+        showChannel(Fixture.XQC)
+        composer.startReply(Fixture.question)
+        openConversation(Fixture.answer)
+        type("thanks")
+        composer.leaveConversation()
+        assertEquals("a1", composer.replyTo?.id)
+        assertEquals("thanks", composer.input.text)
     }
 
     @Test
@@ -404,13 +627,194 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun aSendThatEndsAfterTypingOnKeepsTheNewText() {
+    fun aSendThatEndsAfterTypingOnKeepsOnlyTheNewText() {
         showChannel(Fixture.FORSEN)
         type("first")
         val sending = send()
-        type("first and more")
+        type("first ")
+        type("first s")
+        type("first second")
         sending.finish()
-        assertEquals("first and more", composer.input.text)
+        pauseTyping()
+        assertEquals("second", composer.input.text)
+        assertEquals(TextRange(6), composer.input.selection)
+    }
+
+    @Test
+    fun quickSendsFromThePickerNeverRepeatWhatWentOut() {
+        showChannel(Fixture.FORSEN)
+        pick("Kappa")
+        val first = send()
+        pick("Kappa")
+        first.finish()
+        val second = send()
+        pick("LUL")
+        pick("Kappa")
+        second.finish()
+        assertEquals(listOf("Kappa", "Kappa", "LUL Kappa"), listOf(first.text, second.text, send().text))
+    }
+
+    @Test
+    fun aPickedEmoteStaysPickedOnceTheMessageBeforeItWentOut() {
+        showChannel(Fixture.FORSEN)
+        pick("Kappa")
+        val sending = send()
+        pick("LUL")
+        sending.finish()
+        pauseTyping()
+        assertTrue(composer.input.isPicked(0, 3))
+    }
+
+    /** Written so fast that it stands right behind the message still on its way. */
+    @Test
+    fun aMessageBegunWithoutASpaceIsKeptWithoutTheOneBeforeIt() {
+        showChannel(Fixture.FORSEN)
+        type("gg")
+        val sending = send()
+        "wp".fold("gg") { text, letter -> (text + letter).also(::type) }
+        sending.finish()
+        pauseTyping()
+        assertEquals("wp", composer.input.text)
+    }
+
+    @Test
+    fun anEmojiTypedRightBehindTheSentTextIsKeptAlone() {
+        showChannel(Fixture.FORSEN)
+        type("lol")
+        val sending = send()
+        type("lol😂")
+        sending.finish()
+        pauseTyping()
+        assertEquals("😂", composer.input.text)
+    }
+
+    @Test
+    fun aWordWrittenAnewWhileSendingStaysWhole() {
+        showChannel(Fixture.FORSEN)
+        type("lol")
+        val sending = send()
+        type("l")
+        type("lo")
+        type("lollipop")
+        sending.finish()
+        pauseTyping()
+        assertEquals("lollipop", composer.input.text)
+    }
+
+    @Test
+    fun aTextThatReplacesTheSentOneStaysWhole() {
+        showChannel(Fixture.FORSEN)
+        type("hello")
+        val sending = send()
+        composer.input = composer.input.copy(selection = TextRange(0, 5))
+        type("hello there")
+        sending.finish()
+        pauseTyping()
+        assertEquals("hello there", composer.input.text)
+    }
+
+    /** A suggestion, in the app or on the keyboard, replaces the word that just went out. */
+    @Test
+    fun aSentWordCompletedToAnotherStaysWhole() {
+        showChannel(Fixture.FORSEN)
+        type("lul")
+        val sending = send()
+        type("lulW ")
+        sending.finish()
+        pauseTyping()
+        assertEquals("lulW ", composer.input.text)
+    }
+
+    @Test
+    fun aSentTextCorrectedWhileSendingStaysWhole() {
+        showChannel(Fixture.FORSEN)
+        type("helo you")
+        val sending = send()
+        composer.input = TextFieldValue("hello you", TextRange(4))
+        sending.finish()
+        pauseTyping()
+        assertEquals("hello you", composer.input.text)
+    }
+
+    /** Taking text out under the fingers loses letters: the keyboard starts anew. */
+    @Test
+    fun theSentTextLeavesTheInputOnlyOnceTypingPauses() {
+        showChannel(Fixture.FORSEN)
+        type("gg")
+        val sending = send()
+        type("gg w")
+        sending.finish()
+        for (text in listOf("gg we", "gg wel", "gg well")) {
+            scope.advanceTimeBy(300)
+            type(text)
+            scope.runCurrent()
+            assertEquals(text, composer.input.text)
+        }
+        pauseTyping()
+        assertEquals("well", composer.input.text)
+    }
+
+    @Test
+    fun whatWentOutIsNeitherKeptNorSavedWithTheDraftWhileStillTyping() {
+        showChannel(Fixture.FORSEN)
+        type("first")
+        val sending = send()
+        type("first second")
+        sending.finish()
+        val after = Composer(scope, outbox)
+        after.restore(composer.save()!!)
+        after.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
+        after.useAccount("me", setOf("me"))
+        assertEquals("second", after.input.text)
+
+        showChannel(Fixture.XQC)
+        type("for xqc")
+        pauseTyping()
+        assertEquals("for xqc", composer.input.text)
+        showChannel(Fixture.FORSEN)
+        assertEquals("second", composer.input.text)
+    }
+
+    @Test
+    fun aFailedSendKeepsWhatWasTypedOnBehindIt() {
+        showChannel(Fixture.FORSEN)
+        pick("Kappa")
+        val sending = send()
+        pick("LUL")
+        sending.finish(SendResult.NotConnected)
+        assertEquals("Kappa LUL ", composer.input.text)
+
+        val again = send()
+        assertEquals("Kappa LUL", again.text)
+        again.finish()
+        assertEquals("", composer.input.text)
+    }
+
+    @Test
+    fun onlyTheNewTextIsLeftOnAPageLeftWhileSending() {
+        showChannel(Fixture.FORSEN)
+        type("first")
+        val sending = send()
+        type("first second")
+        showChannel(Fixture.XQC)
+        sending.finish()
+        showChannel(Fixture.FORSEN)
+        assertEquals("second", composer.input.text)
+    }
+
+    @Test
+    fun onlyTheNewTextIsLeftAfterLeavingAndComingBackWhileSending() {
+        showChannel(Fixture.FORSEN)
+        type("first")
+        val sending = send()
+        showChannel(Fixture.XQC)
+        showChannel(Fixture.FORSEN)
+        type("first second")
+        switchTo("second")
+        switchTo("me")
+        sending.finish()
+        pauseTyping()
+        assertEquals("second", composer.input.text)
     }
 
     @Test
@@ -661,16 +1065,16 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun aSendThatEndsAfterSwitchingAccountsKeepsWhatWasWrittenSince() {
+    fun aSendThatEndsAfterSwitchingAccountsKeepsOnlyWhatWasWrittenSince() {
         showChannel(Fixture.FORSEN)
         type("delivered")
         val sending = send()
-        type("delivered, and more")
+        type("delivered and more")
         switchTo("second")
 
         sending.finish()
         switchTo("me")
-        assertEquals("delivered, and more", composer.input.text)
+        assertEquals("and more", composer.input.text)
     }
 
     @Test
@@ -768,13 +1172,13 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun whatWasWrittenOnAfterSendingComesBack() {
+    fun onlyWhatWasWrittenOnAfterSendingComesBack() {
         val (sending, _) = sendAndLeave("first")
-        leaving.input = TextFieldValue("first and more")
+        leaving.input = TextFieldValue("first and more", TextRange(14))
         val saved = leaving.save()!!
         sending.finish()
         scope.advanceTimeBy(60_000)
-        assertEquals("first and more", openedAgain(saved).input.text)
+        assertEquals("and more", openedAgain(saved).input.text)
     }
 
     @Test

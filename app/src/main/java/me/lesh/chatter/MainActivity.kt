@@ -27,6 +27,7 @@ import me.lesh.chatter.ui.AppRoot
 import me.lesh.chatter.ui.DevLink
 import me.lesh.chatter.ui.LinkedLoginSheet
 import me.lesh.chatter.ui.LocalTimeZone
+import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.chat.ImageViewerHost
 import me.lesh.chatter.ui.chat.LinkGuard
@@ -34,6 +35,7 @@ import me.lesh.chatter.ui.chat.LocalEmoteAdding
 import me.lesh.chatter.ui.chat.LocalPosts
 import me.lesh.chatter.ui.chat.TapWatchHost
 import me.lesh.chatter.ui.rememberPhoneTimeZone
+import me.lesh.chatter.ui.rememberToday
 import me.lesh.chatter.ui.theme.ChatterTheme
 import me.lesh.chatter.ui.theme.splashTheme
 import me.lesh.chatter.util.EXTRA_CHANNEL
@@ -71,7 +73,13 @@ class MainActivity : ComponentActivity() {
             ChatterTheme(settings.themeMode, settings.dynamicColor, settings.pureBlack) {
                 LinkGuard(settings) {
                     ImageViewerHost(vm.imageLoader) {
-                        CompositionLocalProvider(LocalPosts provides vm.posts, LocalEmoteAdding provides vm.sevenTv.adding, LocalTimeZone provides rememberPhoneTimeZone()) {
+                        val zone = rememberPhoneTimeZone()
+                        CompositionLocalProvider(
+                            LocalPosts provides vm.posts,
+                            LocalEmoteAdding provides vm.sevenTv.adding,
+                            LocalTimeZone provides zone,
+                            LocalToday provides rememberToday(zone),
+                        ) {
                             TapWatchHost { AppRoot(vm) }
                         }
                     }

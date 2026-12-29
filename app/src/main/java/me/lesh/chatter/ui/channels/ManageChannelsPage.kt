@@ -285,7 +285,7 @@ private fun ChannelRow(
         Spacer(Modifier.width(12.dp))
         val name = info?.displayName ?: login
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // The login is only shown when a custom name hides it.
             if (!name.equals(login, ignoreCase = true)) {
                 Text(

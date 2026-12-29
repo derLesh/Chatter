@@ -101,6 +101,7 @@ import me.lesh.chatter.ui.chat.rememberChatGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.chat.rememberEmoteFrameRate
 import me.lesh.chatter.ui.chat.screenOnWhileChatMoves
+import me.lesh.chatter.ui.chat.showingDeletedIn
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.PillTone
@@ -229,6 +230,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         settings, nicknames, rewardNames, powerSave, saveData, emoteFrameRate, hiddenEmotes, hiddenBadges,
         rememberChatGestureLabels(settings, guest),
     )
+    val chatStyle = style.showingDeletedIn(modChannels, settings)
     // Only while this screen is in front: the bubble draws the same shared emotes, and the main
     // window being idle should not slow them there.
     LifecycleStartEffect(emoteFrameRate) {
@@ -483,6 +485,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
                                 onMentionsSeen = if (channel == active) vm::onMentionsSeen else null,
+                                missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value,
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
                                 status = vm.chatStatuses.shownFor(channel),
                                 unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
@@ -492,7 +495,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                     vm.requestedMessage.value = null
                                     if (!found) scope.launch { snackbar.showPill(resources.getString(R.string.jump_message_gone), PillTone.Info) }
                                 },
-                                style = style,
+                                style = chatStyle,
                                 imageLoader = loader,
                                 onGesture = { item, gesture ->
                                     // Holding always opens the user card, whatever taps are set to.
@@ -510,7 +513,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                             // keyboard back when it closes.
                                             focusManager.clearFocus()
                                             sheets.threadOf = item
-                                            vm.startReply(item)
+                                            vm.openConversation(item)
                                             return@ChatList
                                         }
                                     }
@@ -547,7 +550,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                             Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
                                 PinnedBar(
                                     pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
-                                    style = style,
+                                    style = chatStyle,
                                     imageLoader = loader,
                                     onHide = vm::hidePin,
                                     onUnpin = vm.moderation::unpin,
@@ -571,7 +574,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         }
     }
 
-    ChatSheets(vm, sheets, style, loader, guest, partnerMarks, snackbar) {
+    ChatSheets(vm, sheets, chatStyle, loader, guest, partnerMarks, snackbar) {
         ChatInput(vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = true)
     }
 }

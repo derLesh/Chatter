@@ -1,0 +1,1 @@
+patch: Open links and show images and videos when a comma, full stop or bracket is next to the address
