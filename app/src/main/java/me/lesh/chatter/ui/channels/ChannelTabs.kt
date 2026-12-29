@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -392,7 +393,8 @@ private fun ChannelTab(
         }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                Column(Modifier.width(MENU_WIDTH)) {
+                // On a phone on its side not every entry fits.
+                Column(Modifier.width(MENU_WIDTH).verticalScroll(rememberScrollState())) {
                     MenuHeader(name, status, avatar) { open = false; onOpenChannel() }
                     if (onMoveLeft != null || onMoveRight != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 10.dp)) {

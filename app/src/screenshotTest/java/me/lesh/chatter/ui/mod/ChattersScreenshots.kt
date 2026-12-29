@@ -23,8 +23,14 @@ private val few = ChatterList(
 private fun Chatters(dark: Boolean, list: ChatterList?, failed: Boolean = false, readOnly: Boolean = false) {
     ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
         ChattersPage(
-            channelName = "Channel", list = list, loading = false, failed = failed, allowed = true,
-            onRefresh = {}, onPick = if (readOnly) null else ({}), onBack = {},
+            channelName = "Channel",
+            list = list,
+            loading = false,
+            failed = failed,
+            allowed = true,
+            onRefresh = {},
+            onPick = if (readOnly) null else ({}),
+            onBack = {},
         )
     }
 }
