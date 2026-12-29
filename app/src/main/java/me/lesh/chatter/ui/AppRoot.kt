@@ -225,13 +225,13 @@ fun AppRoot(vm: MainViewModel) {
             // The look back covers the settings and takes them out of composition; this brings them
             // back on the page it was opened from. Closed settings start at their home again.
             val settingsState = rememberSaveableStateHolder()
-            LaunchedEffect(showSettings) { if (!showSettings) settingsState.removeState(Screen.Settings) }
+            LaunchedEffect(showSettings) { if (!showSettings) settingsState.forget(Screen.Settings) }
             // The search leaves composition for a message it found and comes back where it was; a
             // new search starts at the top.
             val searchKey = search?.key
             var keptSearch by rememberSaveable { mutableStateOf<String?>(null) }
             LaunchedEffect(searchKey) {
-                keptSearch?.takeIf { it != searchKey }?.let { settingsState.removeState("search$it") }
+                keptSearch?.takeIf { it != searchKey }?.let { settingsState.forget("search$it") }
                 keptSearch = searchKey
             }
             // The chat leaves composition while another screen covers it, and is only underneath

@@ -431,7 +431,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val pageStates = rememberSaveableStateHolder()
     val left = remember { arrayOf(place) }
     LaunchedEffect(place) {
-        if (place.depth <= left[0].depth && place != left[0]) pageStates.removeState(left[0].key)
+        if (place.depth <= left[0].depth && place != left[0]) pageStates.forget(left[0].key)
         left[0] = place
     }
     // The home comes in group by group as the settings open; later it is simply there.
