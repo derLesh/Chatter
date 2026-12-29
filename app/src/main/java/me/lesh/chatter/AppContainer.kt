@@ -741,6 +741,7 @@ class AppContainer(
             irc.state.collect {
                 if (it != ConnectionState.Connected) return@collect
                 launch { badges.retryMissing() }
+                launch { channels.retryMissing() }
                 emotes.networkIsBack()
                 if (chat.windows.anyVisible.value) launch { refreshOwnTwitchEmotes() }
             }
@@ -763,6 +764,7 @@ class AppContainer(
                 if (visible && auth.account != null) {
                     // On its own: with twenty requests and more it would hold up the saving above.
                     launch { refreshOwnTwitchEmotes() }
+                    launch { channels.retryMissing() }
                     badges.retryMissing()
                     cheermotes.retryMissing()
                     emotes.retryMissing()

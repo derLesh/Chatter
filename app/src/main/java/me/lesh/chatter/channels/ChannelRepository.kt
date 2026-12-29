@@ -33,6 +33,7 @@ import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
 import me.lesh.chatter.util.runCatchingCancellable
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
 @Serializable
@@ -187,6 +188,9 @@ class ChannelRepository(
             p[MUTED] = muted.joinToString(",")
         }
     }
+
+    /** Channels Twitch did not answer for when asked for their name and picture. */
+    private val unanswered = ConcurrentHashMap.newKeySet<String>()
 
     private val cacheLock = Mutex()
     private var cacheRead = false
@@ -392,8 +396,10 @@ class ChannelRepository(
             throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "users failed: ${e.message}")
+            unanswered += logins
             return emptyMap()
         }
+        unanswered -= logins.toSet()
         _info.update { current ->
             current + users.associate { u ->
                 val old = current[u.login] ?: ChannelInfo(u.login)
@@ -402,6 +408,11 @@ class ChannelRepository(
         }
         saveCache()
         return users.associate { it.login to it.id }
+    }
+
+    /** Asks once more for the channels still without a picture because Twitch did not answer. */
+    suspend fun retryMissing() {
+        refreshUsers(channels.value.filter { it in unanswered && _info.value[it]?.avatarUrl == null })
     }
 
     /**
