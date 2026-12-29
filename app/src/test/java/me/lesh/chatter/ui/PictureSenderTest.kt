@@ -56,7 +56,7 @@ class PictureSenderTest {
             whileRemembering()
         }
 
-        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?): SendResult {
+        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult {
             sentAs += account
             answered += replyTo?.id
             return CompletableDeferred<SendResult>().also { sends.addLast("$channel: $text" to it) }.await()
@@ -78,9 +78,9 @@ class PictureSenderTest {
     private val outbox = ControlledOutbox()
     private val sentTo = mutableListOf<String>()
     private val answersSent = mutableListOf<String?>()
-    private val sender = PictureSender(scope, outbox) { channel, replyTo ->
-        sentTo += channel
-        answersSent += replyTo?.id
+    private val sender = PictureSender(scope, outbox) { message ->
+        sentTo += message.channel
+        answersSent += message.replyTo?.id
     }
     private val question = ChatItem(
         id = "q1",
@@ -278,7 +278,7 @@ class PictureSenderTest {
         sender.text = TextFieldValue("hi")
         val saved = sender.save()
 
-        val again = PictureSender(scope, ControlledOutbox()) { _, _ -> }
+        val again = PictureSender(scope, ControlledOutbox()) { }
         again.restore(saved!!) { id -> catbox.takeIf { it.id == id } }
         scope.runCurrent()
         assertEquals(file, again.pictures.single().picture.file)
@@ -293,7 +293,7 @@ class PictureSenderTest {
     fun changesLostInTheEditorAreToldOnTheWayBack() {
         val file = File.createTempFile("picture", ".png").apply { deleteOnExit() }
         sender.open(listOf(Picture(file, "image/png")), "xqc", catbox)
-        val again = PictureSender(scope, ControlledOutbox()) { _, _ -> }
+        val again = PictureSender(scope, ControlledOutbox()) { }
         again.restore(sender.save()!!) { catbox }
         assertNull(again.notice)
         again.restore(sender.save(editUnsaved = true)!!) { catbox }
@@ -349,7 +349,7 @@ class PictureSenderTest {
             encrypt = { it },
             decrypt = { Decrypted.Plain(it) },
         )
-        return PictureSender(scope, outbox) { _, _ -> }.apply {
+        return PictureSender(scope, outbox) { }.apply {
             restore(AppJson.encodeToString(SavedPictures(listOf(SavedPicture(file.path, "image/png", link)), 0, "hi", "xqc", site))) {
                 store.stored().targetOrDefault(it, default)
             }
@@ -492,7 +492,7 @@ class PictureSenderTest {
                 return outbox.upload(picture, target, onProgress)
             }
         }
-        val sender = PictureSender(scope, slow) { _, _ -> }
+        val sender = PictureSender(scope, slow) { }
         sender.open(listOf(picture), "forsen", kappa)
         sender.send()
         scope.runCurrent()
@@ -542,7 +542,7 @@ class PictureSenderTest {
         sender.show(1)
         val saved = sender.save()
 
-        val again = PictureSender(scope, ControlledOutbox()) { _, _ -> }
+        val again = PictureSender(scope, ControlledOutbox()) { }
         again.restore(saved!!) { catbox }
         scope.runCurrent()
         assertEquals(files, again.pictures.map { it.picture.file })

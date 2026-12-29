@@ -362,17 +362,17 @@ class MainViewModel(
 
             override val account: String? get() = c.auth.account?.userId
 
-            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?) =
-                c.chat.send(channel, text, replyTo, account = account)
+            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) =
+                c.chat.send(channel, text, replyTo, sendId, account)
 
             override suspend fun report(result: SendResult) = reportSendResult(result)
 
             override fun discard(picture: Picture) = c.imageUploader.discard(picture)
         },
-        onSent = { channel, replyTo ->
-            replyTo?.let(composer::dropReply)
+        onSent = { message ->
+            composer.sentPictures(message)
             // A notification tapped while the pictures were on their way asked for its own chat.
-            requestedChannel.compareAndSet(null, channel)
+            requestedChannel.compareAndSet(null, message.channel)
         },
     )
 

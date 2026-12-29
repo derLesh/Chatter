@@ -33,6 +33,7 @@ import me.lesh.chatter.upload.PictureTooLargeException
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
 import java.io.File
+import java.util.UUID
 
 /** What the send screen needs from the app: the upload site, the list of uploads and the chat. */
 internal interface PictureOutbox {
@@ -44,8 +45,8 @@ internal interface PictureOutbox {
     /** The user id the chat writes as now; null for a guest. */
     val account: String?
 
-    /** Sends as [account] or not at all, even if another account is active by then. */
-    suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?): SendResult
+    /** Sends as [account] or not at all, even if another account is active by then; [sendId] as in [Outbox.send]. */
+    suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult
 
     /** Tells the user why a message did not go out. */
     suspend fun report(result: SendResult)
@@ -72,6 +73,15 @@ internal sealed interface PictureStep {
 
 internal enum class UploadFailure { NoConnection, SiteError, TooLarge }
 
+/** A message with pictures the chat took, which Twitch may still refuse; [text] has the links in it. */
+internal class SentPictures(
+    val channel: String,
+    val text: String,
+    val replyTo: ChatItem?,
+    val sendId: String,
+    val account: String?,
+)
+
 /** One picture on the send screen, with its link once it is online. */
 internal data class SendingPicture(
     val picture: Picture,
@@ -90,13 +100,12 @@ internal class EditedFrom(val original: Picture, val steps: List<PictureEdit>)
  * not show the pictures in chat. A picture's [UploadedPicture] is kept once it is there, so trying
  * again after a failure never uploads the same picture twice.
  *
- * [onSent] gets the channel and the answered message once the chat took the message; the screen
- * then closes.
+ * [onSent] gets the message once the chat took it; the screen then closes.
  */
 internal class PictureSender(
     private val scope: CoroutineScope,
     private val outbox: PictureOutbox,
-    private val onSent: (channel: String, replyTo: ChatItem?) -> Unit,
+    private val onSent: (SentPictures) -> Unit,
 ) {
     var pictures by mutableStateOf<List<SendingPicture>>(emptyList())
         private set
@@ -271,12 +280,13 @@ internal class PictureSender(
                 return@launch
             }
             step = PictureStep.Sending
-            val result = outbox.send(channel, message, replyTo, account)
+            val sendId = UUID.randomUUID().toString()
+            val result = outbox.send(channel, message, replyTo, sendId, account)
             if (result == SendResult.Ok) {
                 // Cleared first, so closing does not cancel this very send.
                 job = null
                 close()
-                onSent(channel, replyTo)
+                onSent(SentPictures(channel, message, replyTo, sendId, account))
             } else {
                 step = PictureStep.NotSent
                 outbox.report(result)
