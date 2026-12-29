@@ -68,13 +68,14 @@ import java.util.Locale
 fun UnbanRequestsScreen(channel: String, onBack: () -> Unit) {
     val vm = screenViewModel(key = channel) { c ->
         val requests = c.chat.unbanRequests
+        val openedAs = c.auth.account?.userId
         UnbanRequestsViewModel(
             channel = channel,
             channelInfo = c.channels.info,
             pending = requests.pending,
             loginAllows = { requests.allowed },
             load = { requests.load(channel) },
-            resolve = { request, approve, answer -> requests.resolve(channel, request, approve, answer) },
+            resolve = { request, approve, answer -> requests.resolve(channel, request, approve, answer, openedAs) },
             lastingScope = c.scope,
         )
     }

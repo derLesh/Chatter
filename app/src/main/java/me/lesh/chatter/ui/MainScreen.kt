@@ -120,7 +120,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val connection by vm.connection.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     // Guests have no input, no service and no notifications to allow.
-    val guest = vm.authState.collectAsStateWithLifecycle().value is AuthState.Guest
+    val auth by vm.authState.collectAsStateWithLifecycle()
+    val guest = auth is AuthState.Guest
     val active by vm.activePage.collectAsStateWithLifecycle()
     val activeGroup = active?.let { groups[it] }
     // The channel the title bar's chat modes and role describe; a combined chat has several.
@@ -205,6 +206,11 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         if (sheets.threadOf != null) vm.leaveConversation()
         sheets.closeMessageSheets()
         vm.closeCatchUp()
+    }
+    val account = (auth as? AuthState.LoggedIn)?.account
+    LaunchedEffect(account) {
+        sheets.useAccount(account?.userId)
+        vm.moderation.account = account
     }
 
     val modelState by vm.onDeviceModel.collectAsStateWithLifecycle()

@@ -234,7 +234,8 @@ internal fun InboxScreen(
         if (leaving) return@LaunchedEffect
         messages.collect { launch { snackbar.showPill(pillOf(it, resources)) } }
     }
-    var clearing by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Not asked any more once another account is active: it would delete that one's list.
+    var clearing by rememberSaveable(vm.ownLogin) { mutableStateOf<Int?>(null) }
     // The id of the snippet being changed, or NEW_SNIPPET; saveable, so a turn of the phone keeps
     // the sheet and its draft.
     var snippetSheet by rememberSaveable { mutableStateOf<String?>(null) }
