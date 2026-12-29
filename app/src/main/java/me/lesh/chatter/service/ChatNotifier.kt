@@ -372,7 +372,7 @@ class ChatNotifier(
                 .setKey(m.login)
                 .setIcon(m.login?.let(::senderIcon))
                 .build()
-            style.addMessage(m.text, m.timestamp, from)
+            style.addMessage(m.textOrNotice, m.timestamp, from)
         }
 
         val notification = NotificationCompat.Builder(context, mentionChannelId(channel))
