@@ -58,13 +58,14 @@ object CommandParser {
 
     /**
      * [text] with "/" and a plain space around its command, which Japanese keyboards type in full
-     * width: "／ban　name" would go out for everyone to read. As long as before, so a cursor in it stays
-     * right. After "／" only a command that exists counts, as messages start like "／(^o^)＼" too.
+     * width: "／ban　name" would go out for everyone to read. A line break counts as that space
+     * too. As long as before, so a cursor in it stays right. After "／" only a command that exists
+     * counts, as messages start like "／(^o^)＼" too.
      */
     fun plain(text: String): String {
         val wide = text.startsWith(WIDE_SLASH)
         if (!wide && !text.startsWith('/')) return text
-        val end = text.indexOfAny(charArrayOf(' ', WIDE_SPACE)).let { if (it < 0) text.length else it }
+        val end = text.indexOfFirst { it.isWhitespace() }.let { if (it < 0) text.length else it }
         val name = text.substring(1, end)
         if (wide && TwitchCommands.named(name) == null) return text
         return "/" + name + if (end < text.length) " " + text.substring(end + 1) else ""
