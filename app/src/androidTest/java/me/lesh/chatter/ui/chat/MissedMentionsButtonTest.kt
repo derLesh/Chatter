@@ -196,9 +196,13 @@ class MissedMentionsButtonTest {
         assertOnScreen("held 1.")
         assertOnScreen(activity.getString(R.string.automod_allow))
 
-        // Decided, they go with the next message, and so does whoever was reading them.
-        messages.value = messages.value.drop(3) + message(LOADED * 6)
-        assertOnScreen("message ${LOADED * 6}.")
+        // Decided, they go with the next message, and whoever read them once the rows below are gone too.
+        messages.value = messages.value.drop(2)
+        repeat(100) {
+            messages.value = messages.value.drop(1) + message(6 * LOADED + it)
+            SystemClock.sleep(20)
+        }
+        assertOnScreen("message ${6 * LOADED + 99}.")
         assertHeldCount(0)
     }
 
