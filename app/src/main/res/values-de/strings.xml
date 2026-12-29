@@ -243,6 +243,12 @@
     <!-- Channels -->
     <string name="no_channels_title">Keine Kanäle</string>
     <string name="no_channels_text">Füge einen Kanal hinzu</string>
+    <string name="no_channels_followed">Kanäle, denen du folgst</string>
+    <string name="no_channels_select">%1$s auswählen</string>
+    <plurals name="no_channels_add_selected">
+        <item quantity="one">%1$d Kanal hinzufügen</item>
+        <item quantity="other">%1$d Kanäle hinzufügen</item>
+    </plurals>
     <string name="channels">Kanäle</string>
     <string name="status_live">Live · %1$s</string>
     <string name="unread_in_channel">Ungelesene Nachrichten in %1$s</string>

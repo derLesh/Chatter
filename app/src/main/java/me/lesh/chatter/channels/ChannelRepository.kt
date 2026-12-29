@@ -243,8 +243,11 @@ class ChannelRepository(
             if (!room) return@edit
             // Before the channel shows up in [channels], where its chat starts loading at once.
             if (found != null) _info.update {
-                it + (login to (it[login] ?: ChannelInfo(login)).copy(id = found.id, displayName = found.displayName, avatarUrl = found.thumbnailUrl))
+                val old = it[login] ?: ChannelInfo(login)
+                it + (login to old.copy(id = found.id, displayName = found.displayName, avatarUrl = found.thumbnailUrl.ifEmpty { old.avatarUrl }))
             }
+            // Offered without its picture, which [retryMissing] then gets.
+            if (found?.thumbnailUrl?.isEmpty() == true) unanswered += login
             p[CHANNELS] = (list + login).joinToString(",")
         }
         if (!room) return Added.NoRoom
