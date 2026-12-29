@@ -1292,6 +1292,8 @@
     <string name="settings_special_messages_examples">Giant emotes, effects, rewards</string>
     <string name="settings_special_messages_on">%1$d of %2$d on</string>
     <string name="settings_whispers_in_chat">Whispers in chat</string>
+    <string name="settings_missed_mentions_button">Missed mentions</string>
+    <string name="settings_missed_mentions_button_hint">An @ at the bottom of the chat goes to each of them</string>
     <string name="special_giant_emotes">Giant emotes</string>
     <string name="special_giant_emotes_hint">Emotes enlarged with Bits</string>
     <string name="special_highlighted">Highlighted messages</string>
