@@ -399,6 +399,49 @@ class ChatRepositoryTest {
         assertEquals(emptyList<String>(), connection.sent)
     }
 
+    /** Answers a notification; null while nothing is known about it yet. */
+    private fun answerNotification(maxWaitMs: Long = 15_000): () -> TwitchAnswer? {
+        logInAsMod()
+        confirmForsen()
+        var answer: TwitchAnswer? = null
+        scope.launch { answer = chat.sendAndHearBack("forsen", "hi", account = "9", maxWaitMs = maxWaitMs) }
+        settle()
+        assertEquals(listOf("hi"), connection.sent)
+        return { answer }
+    }
+
+    @Test
+    fun aNotificationsReplyCountsAsSentOnceTwitchTookIt() {
+        val answer = answerNotification()
+        settle(5_000)
+        assertEquals("a slow answer is neither sent nor failed yet", null, answer())
+        receive("@id=real :tmi.twitch.tv USERSTATE #forsen")
+        assertEquals(TwitchAnswer.Taken, answer())
+    }
+
+    @Test
+    fun aNotificationsReplyTwitchRefusesDoesNotCountAsSent() {
+        val answer = answerNotification()
+        receive("@msg-id=msg_followersonly :tmi.twitch.tv NOTICE #forsen :This room is in followers-only mode")
+        assertEquals(TwitchAnswer.Refused, answer())
+    }
+
+    /** As in a lift: the message went out into a connection that was already dead. */
+    @Test
+    fun aNotificationsReplyLostWithTheConnectionIsUnconfirmed() {
+        val answer = answerNotification()
+        connection.state.value = ConnectionState.Connecting
+        settle(9_000)
+        assertEquals(TwitchAnswer.None, answer())
+    }
+
+    @Test
+    fun aNotificationsReplyIsUnconfirmedWhenItsTimeIsUp() {
+        val answer = answerNotification(maxWaitMs = 2_000)
+        settle(2_000)
+        assertEquals(TwitchAnswer.None, answer())
+    }
+
     /** The last of several planned messages may find the time to wait used up by those before it. */
     @Test
     fun aMessageGoesOutWithoutTimeToWaitWhenConnected() {

@@ -76,8 +76,19 @@ data class Refusal(val channel: String, val sendId: String)
  */
 data class MentionEvent(val item: ChatItem, val seen: Boolean, val owner: String?)
 
+/** What Twitch says to a message that went out. */
+enum class TwitchAnswer {
+    Taken,
+    Refused,
+
+    /** No answer in time: Twitch may have the message or not. */
+    None,
+}
+
 enum class SendResult {
-    Ok, Empty, NotConnected, RateLimited,
+    /** A message went out, which is no promise that it arrives; see [TwitchAnswer]. A command worked. */
+    Ok,
+    Empty, NotConnected, RateLimited,
     /** A command did not work (unknown, wrong usage or refused); the chat says why. */
     CommandError,
 }
@@ -690,12 +701,32 @@ class ChatRepository(
         sendId: String = UUID.randomUUID().toString(),
         account: String?,
         maxWaitMs: Long,
+        onSent: (Deferred<TwitchAnswer>) -> Unit = {},
     ): SendResult {
         fun writable(state: ConnectionState, ready: Set<String>) = state == ConnectionState.Connected && channel in ready
         // Looked at first: with no time left to wait, it still goes out if nothing is in its way.
         val connected = writable(irc.state.value, rooms.ready.value) ||
             withTimeoutOrNull(maxWaitMs) { combine(irc.state, rooms.ready, ::writable).first { it } } != null
-        return if (connected) send(channel, input, replyTo, sendId, account) else SendResult.NotConnected
+        return if (connected) outgoing.send(channel, input, replyTo, sendId, account, onSent) else SendResult.NotConnected
+    }
+
+    /**
+     * Like [sendOnceConnected], and waits for Twitch's answer too, both together up to [maxWaitMs].
+     * A message that could not go out counts as refused.
+     */
+    suspend fun sendAndHearBack(channel: String, input: String, account: String?, maxWaitMs: Long): TwitchAnswer = coroutineScope {
+        // Not a timeout around it all: without time left, a message that can go out at once still does.
+        val timeUp = launch { delay(maxWaitMs) }
+        // Stays null for a command, which comes back with its result.
+        var answer: Deferred<TwitchAnswer>? = null
+        val result = sendOnceConnected(channel, input, replyTo = null, account = account, maxWaitMs = maxWaitMs, onSent = { answer = it })
+        val heard = if (result == SendResult.Ok) {
+            answer?.let { select { it.onAwait { answer -> answer }; timeUp.onJoin { TwitchAnswer.None } } } ?: TwitchAnswer.Taken
+        } else {
+            TwitchAnswer.Refused
+        }
+        timeUp.cancel()
+        heard
     }
 
     /** See [OutgoingMessages.runCommand]. */
