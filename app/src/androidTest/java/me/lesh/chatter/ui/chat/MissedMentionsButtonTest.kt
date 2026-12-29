@@ -118,11 +118,16 @@ class MissedMentionsButtonTest {
     @Test
     fun oneThatArrivesFurtherDownIsMissedUntilItIsScrolledTo() {
         show()
-        scroll(up = true)
+        repeat(3) { swipe(toOlder = true) }
         arrive(message(LOADED, mention = true))
         assertCount(1)
-        scroll(up = false)
-        assertOnScreen("@you mention $LOADED.")
+        assertTrue(
+            "Never scrolled to it",
+            waitFor {
+                swipe(toOlder = false)
+                device.hasObject(By.textContains("@you mention $LOADED."))
+            },
+        )
         assertCount(0)
     }
 
@@ -182,11 +187,11 @@ class MissedMentionsButtonTest {
         SystemClock.sleep(SETTLED_MS)
     }
 
-    private fun scroll(up: Boolean) {
+    private fun swipe(toOlder: Boolean) {
         val x = device.displayWidth / 2
         val high = device.displayHeight * 3 / 10
         val low = device.displayHeight * 7 / 10
-        repeat(3) { if (up) device.swipe(x, high, x, low, 12) else device.swipe(x, low, x, high, 4) }
+        if (toOlder) device.swipe(x, high, x, low, 12) else device.swipe(x, low, x, high, 12)
         SystemClock.sleep(SETTLED_MS)
     }
 
