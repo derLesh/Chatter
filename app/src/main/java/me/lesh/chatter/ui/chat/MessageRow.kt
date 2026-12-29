@@ -323,7 +323,7 @@ fun MessageRow(
                 }
             }
             Text(
-                text = quote.text,
+                text = if (style.hidesQuoteOf(item)) AnnotatedString(template.replace(QUOTE_MARK, style.deletedText)) else quote.text,
                 inlineContent = quoteContent,
                 color = style.secondaryText,
                 fontSize = (style.fontSize - 2).sp,

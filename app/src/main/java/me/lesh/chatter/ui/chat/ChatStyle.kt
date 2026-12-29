@@ -107,6 +107,8 @@ data class ChatStyle(
     /** Kinds of badges left out; see [me.lesh.chatter.badges.Badge.kind]. */
     val hiddenBadges: Set<String> = emptySet(),
     val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
+    /** Channels that show deleted messages in spite of [DeletedMessages.Hidden]; see [showingDeletedIn]. */
+    val deletedShownIn: Set<String> = emptySet(),
     /** What stands in for the text under [DeletedMessages.TextReplaced]. */
     val deletedText: String = "",
     /** [deletedText] with the mod who deleted it, `%1$s`. */
@@ -141,6 +143,20 @@ fun DeletedMessages.lookOf(item: ChatItem): DeletedMessages? = when {
     this == DeletedMessages.Hidden -> DeletedMessages.StruckThrough
     else -> this
 }
+
+/** Whether the words [item] quotes were deleted and are not to be seen. */
+fun ChatStyle.hidesQuoteOf(item: ChatItem): Boolean = item.reply?.parentDeleted == true && when (deletedMessages) {
+    DeletedMessages.TextReplaced -> true
+    DeletedMessages.Hidden -> item.channel !in deletedShownIn
+    DeletedMessages.StruckThrough, DeletedMessages.GrayedOut -> false
+}
+
+/** This style with deleted messages shown in the [moderated] channels, where the [settings] ask for it. */
+@Composable
+fun ChatStyle.showingDeletedIn(moderated: Set<String>, settings: Settings): ChatStyle =
+    remember(this, moderated, settings.showDeletedWhereMod) {
+        if (settings.showDeletedWhereMod) copy(deletedShownIn = moderated) else this
+    }
 
 /**
  * Whether [item] can be answered: not a notice, not the user's own message before Twitch confirmed
