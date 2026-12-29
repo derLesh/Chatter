@@ -515,6 +515,7 @@
     <string name="cmd_error_scope">Chatter braucht eine Berechtigung für diese Aktion. Melde dich unter Einstellungen → Konto erneut an.</string>
     <string name="cmd_error_permission">Nicht erlaubt: %1$s</string>
     <string name="cmd_error_generic">Befehl fehlgeschlagen: %1$s</string>
+    <string name="cmd_error_not_confirmed">Twitch hat das nicht bestätigt. Möglicherweise hat es trotzdem geklappt.</string>
     <string name="cmd_error_no_user">Nutzer %1$s nicht gefunden</string>
     <string name="cmd_error_no_channel">Der Kanal ist noch nicht bereit. Versuch es gleich noch mal.</string>
     <string name="cmd_error_own_channel">Diese Liste zeigt Twitch nur in deinem eigenen Kanal.</string>
@@ -778,6 +779,7 @@
     <string name="picture_uploading_several_spoken">Bild %1$d von %2$d wird hochgeladen …</string>
     <string name="picture_sending">Wird gesendet …</string>
     <string name="picture_failed_connection">Keine Verbindung zu %1$s</string>
+    <string name="picture_failed_not_confirmed">%1$s hat das Hochladen nicht bestätigt. Das Bild ist möglicherweise trotzdem online.</string>
     <string name="picture_failed_site">Das Bild konnte nicht zu %1$s hochgeladen werden</string>
     <string name="picture_failed_too_large">Das Bild ist zu groß. Erlaubt sind höchstens 20 MB.</string>
     <string name="picture_not_sent">Hochgeladen, aber nicht gesendet</string>

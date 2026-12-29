@@ -510,10 +510,11 @@ class ChatNotifier(
 
     /**
      * Shows in the conversation the answer [text] that was not sent and why, as a line from Chatter.
-     * Twitch refuses whispers for reasons the app cannot predict.
+     * Twitch refuses whispers for reasons the app cannot predict. Both go once the inbox has a
+     * whisper with [id]: one not confirmed in time can still turn out sent.
      */
-    suspend fun showWhisperFailed(account: String?, login: String, userId: String?, text: String, reason: String) {
-        val failure = WhisperFailure(text, reason, System.currentTimeMillis())
+    suspend fun showWhisperFailed(account: String?, login: String, userId: String?, id: String, text: String, reason: String) {
+        val failure = WhisperFailure(text, reason, System.currentTimeMillis(), id)
         postWhisper(account ?: return, WhisperPartner(login.lowercase(), userId), failure = failure)
     }
 
@@ -673,7 +674,9 @@ class ChatNotifier(
                     if (before != null) manager.cancel(tag, WHISPER_NOTIFICATION_ID)
                     return@withContext null
                 }
-                val failures = (before?.let(WhisperFailure::from).orEmpty() + listOfNotNull(failure)).takeLast(MAX_WHISPER_FAILURES)
+                val failures = (before?.let(WhisperFailure::from).orEmpty() + listOfNotNull(failure))
+                    .filter { failed -> whispers.none { it.id == failed.id } }
+                    .takeLast(MAX_WHISPER_FAILURES)
                 val content = lines.joinToString(",") { it.id } + "|" + failures.lastOrNull()?.timestamp
                 if (!alert && !repost && before?.getString(EXTRA_WHISPER_CONTENT) == content) return@withContext shown?.notification?.shortcutId
                 notifyWhisperConversation(owner, partner, tag, whispers, lines, failures, content, alert)
@@ -777,6 +780,8 @@ class ChatNotifier(
         val reason: String,
         /** Milliseconds since the epoch, by the phone's clock. */
         val timestamp: Long,
+        /** Null in a notification an older version posted. */
+        val id: String? = null,
     ) {
         companion object {
             fun from(extras: Bundle): List<WhisperFailure> =

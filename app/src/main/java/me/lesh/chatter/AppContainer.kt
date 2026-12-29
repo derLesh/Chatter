@@ -135,10 +135,12 @@ import me.lesh.chatter.net.ImageSizeLimit
 import me.lesh.chatter.net.NetworkLoss
 import me.lesh.chatter.net.PictureMemory
 import me.lesh.chatter.net.PictureMemoryLimit
+import me.lesh.chatter.net.SentOnce
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.net.YouTubeApi
+import me.lesh.chatter.net.sendWithin
 import me.lesh.chatter.service.BackgroundHealth
 import me.lesh.chatter.service.ChatNotifier
 import me.lesh.chatter.service.LiveAlerts
@@ -219,7 +221,7 @@ class AppContainer(
         .cache(Cache(context.cacheDir.resolve("http"), HTTP_CACHE_BYTES))
         .build()
 
-    val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).build()
+    val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).addNetworkInterceptor(SentOnce).build()
 
     // Same pool, no read timeout: the chat socket may be silent for minutes.
     private val socketHttp: OkHttpClient = baseHttp.newBuilder()
@@ -853,17 +855,29 @@ class AppContainer(
 
     /**
      * Sends a whisper typed into a notification. The stored login and Twitch's answer together get
-     * up to [maxWaitMs]: a dead network can hold up a request for much longer.
+     * up to [maxWaitMs]: a dead network can hold up a request for much longer. The whisper is kept
+     * under [id] once Twitch accepts it, which can be after this returned.
      */
-    suspend fun whisperFromNotification(account: String?, login: String, userId: String?, text: String, maxWaitMs: Long): WhisperResult =
-        withTimeoutOrNull(maxWaitMs) {
+    suspend fun whisperFromNotification(
+        account: String?,
+        login: String,
+        userId: String?,
+        text: String,
+        id: String,
+        maxWaitMs: Long,
+    ): WhisperResult {
+        val notConnected = whisperNotSent(R.string.error_not_connected)
+        return scope.sendWithin(maxWaitMs, notSent = notConnected, onItsWay = whisperNotSent(R.string.chat_not_confirmed)) { departure ->
             when {
-                auth.state.first { it != AuthState.Loading } !is AuthState.LoggedIn -> null
+                auth.state.first { it != AuthState.Loading } !is AuthState.LoggedIn -> notConnected
                 // A whisper sent as another account would reveal that account to a stranger.
-                auth.account?.userId != account -> WhisperResult(sent = false, message = context.getString(R.string.notif_reply_other_account))
-                else -> whisperSender.send(login, userId, text, account)
+                auth.account?.userId != account -> whisperNotSent(R.string.notif_reply_other_account)
+                else -> whisperSender.send(login, userId, text, account, id, departure = departure)
             }
-        } ?: WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
+        }
+    }
+
+    private fun whisperNotSent(why: Int) = WhisperResult(sent = false, message = context.getString(why))
 
     /** Like [connect], but leaves the connection closed when the user closed it. */
     fun connectUnlessClosedByUser() = connector.connectUnlessClosedByUser()

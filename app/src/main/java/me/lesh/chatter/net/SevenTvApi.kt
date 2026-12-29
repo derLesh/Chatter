@@ -284,7 +284,7 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
         }
         val text = try {
             val headers = if (token == null) emptyMap() else mapOf("Authorization" to "Bearer $token")
-            http.send("POST", "$V4/gql", headers, body.toString(), note)
+            http.send("POST", "$V4/gql", headers, body.toString(), note, repeatable = query.startsWith("query"))
         } catch (e: HttpException) {
             // 7TV answers a refused login with an error status as well as with a GraphQL error.
             if (e.code == 401) return GqlAnswer(null, listOf(GqlError("Login required", 401)))
