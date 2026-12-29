@@ -17,6 +17,7 @@ class ChatWindows {
     private val open = ConcurrentHashMap.newKeySet<Any>()
     private val openBubbles = ConcurrentHashMap.newKeySet<Any>()
     private val shown = ConcurrentHashMap<Any, Set<String>>()
+    private val covered = ConcurrentHashMap.newKeySet<Any>()
 
     private val _anyVisible = MutableStateFlow(false)
     /** Whether any window of the app is in front. */
@@ -74,11 +75,21 @@ class ChatWindows {
     /** The channels a window shows now; empty while it shows no chat. */
     fun setChannels(window: Any, channels: Set<String>) {
         if (channels.isEmpty()) shown.remove(window) else shown[window] = channels
-        _watched.value = shown.values.flatMapTo(HashSet()) { it }
+        updateWatched()
+    }
+
+    /** Another screen, such as the settings, covers the chat of [window] or no longer does. */
+    fun setCovered(window: Any, isCovered: Boolean) {
+        if (isCovered) covered.add(window) else covered.remove(window)
+        updateWatched()
+    }
+
+    private fun updateWatched() {
+        _watched.value = shown.entries.filter { it.key !in covered }.flatMapTo(HashSet()) { it.value }
     }
 
     /** Whether [channel] is on screen in any window. */
-    fun isWatching(channel: String): Boolean = shown.values.any { channel in it }
+    fun isWatching(channel: String): Boolean = channel in _watched.value
 
     /** The person whose whisper conversation the inbox shows, or null while it shows none. */
     val whisperConversation = MutableStateFlow<WhisperPartner?>(null)

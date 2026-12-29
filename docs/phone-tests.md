@@ -71,6 +71,19 @@ into them, five a second, while it scrolls up, switches tabs, opens the settings
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
 
+`CoveredChatTest` checks that a chat behind the settings is not watched, so a mention that arrives
+there stays unread.
+
+## The button for missed mentions
+
+`MissedMentionsButtonTest` opens a chat with mentions further up: the button counts them, each tap
+goes to the next one, also in little room with large text, and scrolling to one counts as seeing it.
+Run it after a change to how `ChatList` jumps, to what counts as on screen or to `ChatButtons`:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MissedMentionsButtonTest
+```
+
 ## Lists with the newest on top
 
 `NewestOnTopTest` lets entries arrive in the mentions, the whispers and the mod activity: at the top

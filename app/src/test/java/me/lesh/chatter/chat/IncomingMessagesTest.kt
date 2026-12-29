@@ -382,6 +382,16 @@ class IncomingMessagesTest {
     }
 
     @Test
+    fun aMentionBehindAnotherScreenIsUnread() = runTest(dispatcher) {
+        buffers.open("forsen")
+        windows.setVisible(window, visible = true, channels = setOf("forsen"))
+        windows.setCovered(window, true)
+        incoming.handle(privmsg("someone", "hey lukas"))
+
+        assertFalse(mentioned.single().second)
+    }
+
+    @Test
     fun aMentionBelongsToTheAccountItWasMatchedFor() = runTest(dispatcher) {
         buffers.open("forsen")
         incoming.handle(privmsg("someone", "hey lukas", id = "a"))

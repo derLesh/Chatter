@@ -76,6 +76,7 @@ import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
+import me.lesh.chatter.chat.MissedMentions
 import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
 import me.lesh.chatter.chat.PostRepository
@@ -342,6 +343,7 @@ class AppContainer(
     private val activeUserId: StateFlow<String?> =
         auth.state.map { (it as? AuthState.LoggedIn)?.account?.userId }.stateIn(scope, SharingStarted.Eagerly, null)
     val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
+    val missedMentions = MissedMentions(activeUserId, scope)
     val whisperInbox = WhisperInboxRepository(WhisperFiles(context.filesDir.resolve("whispers"), unsaved), inboxStore, activeUserId, auth.knownUserIds, scope)
     val sevenTvEditing = SevenTvEditing(
         authStore,
@@ -675,6 +677,9 @@ class AppContainer(
                 AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
                 // Not for an account removed while the mention was on its way.
                 m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
+                // The rest are found unread in the inbox when their chat is opened, except a guest's. After
+                // adding, or one whose chat opens right now would be missed by both.
+                if (m.owner == null || m.seen || chat.windows.isWatching(m.item.channel)) missedMentions.add(listOf(m.item.mentionKey), m.owner)
             }
         }
         // A whisper already names its account; the active one may have changed since it arrived.
