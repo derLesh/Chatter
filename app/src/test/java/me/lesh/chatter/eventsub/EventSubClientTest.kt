@@ -153,19 +153,20 @@ class EventSubClientTest {
     }
 
     @Test
-    fun aRefusedSubscriptionIsNotAskedForAgain() = runTest {
+    fun aRefusedSubscriptionIsAskedForOncePerSession() = runTest {
         val client = client()
         client.update("me", listOf(sub("automod.message.hold"), sub("channel.moderate")))
         apis.getValue("me").refuse += "automod.message.hold"
         val first = sockets.opened.single()
         first.receive(welcome("s1"))
-        runCurrent()
+        pass(4 * 60_000)
+        assertEquals(1, apis.getValue("me").attempts.count { it == "automod.message.hold" })
         first.listener.onFailure(first, RuntimeException("gone"), null)
         pass(2_000)
         sockets.opened.last().receive(welcome("s2"))
         runCurrent()
         assertEquals(listOf("channel.moderate" to "s1", "channel.moderate" to "s2"), apis.getValue("me").subscribed)
-        assertEquals(1, apis.getValue("me").attempts.count { it == "automod.message.hold" })
+        assertEquals(2, apis.getValue("me").attempts.count { it == "automod.message.hold" })
     }
 
     @Test

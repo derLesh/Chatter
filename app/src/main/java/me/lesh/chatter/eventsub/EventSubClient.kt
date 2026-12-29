@@ -65,13 +65,13 @@ class EventSubClient(
     private var sessionId: String? = null
     /** Subscriptions of the current session, with Twitch's id for each. */
     private val active = HashMap<EventSubSubscription, String>()
-    /** Twitch said no, e.g. the user is no longer a mod there; not asked again while wanted. */
-    private val refused = HashSet<EventSubSubscription>()
     /**
-     * Those of [refused] answered with a 400, which can also be about the session. Asked again once
-     * on the next one, in case Twitch words that differently one day.
+     * Twitch said no on this session, e.g. the user is no longer a mod there. Every new session asks
+     * again: Twitch does not say when somebody is a mod again, and a 400 may be about the session.
      */
-    private val refusedOnThisSession = HashSet<EventSubSubscription>()
+    private val refused = HashSet<EventSubSubscription>()
+    /** When [modSeen] last asked again for a channel's refused ones, by its id and [clock]. */
+    private val askedAgainAt = HashMap<String, Long>()
     /** When a session was last given up because Twitch said it had ended, by [clock]. */
     private var sessionEndedAt: Long? = null
     private val seenMessages = LinkedHashSet<String>()
@@ -137,6 +137,7 @@ class EventSubClient(
         }
         closeSockets()
         refused.clear()
+        askedAgainAt.clear()
         idle = false
         wanted = emptyList()
         this.owner = owner
@@ -144,8 +145,28 @@ class EventSubClient(
         api = owner?.let(apiFor)
     }
 
+    /**
+     * Twitch just said the user is a mod in [channelId], so what it refused there may be allowed
+     * again. If it stays refused, further signs are left alone for a while: one comes with every
+     * message the user sends.
+     */
+    fun modSeen(channelId: String) = synchronized(lock) {
+        val again = refused.filter { it.condition["broadcaster_user_id"] == channelId }
+        if (again.isEmpty()) return@synchronized
+        val now = clock()
+        if (askedAgainAt[channelId]?.let { now - it < MAX_RETRY_MS } == true) return@synchronized
+        askedAgainAt[channelId] = now
+        refused -= again.toSet()
+        resume()
+    }
+
     private fun askAgain() {
         refused.clear()
+        askedAgainAt.clear()
+        resume()
+    }
+
+    private fun resume() {
         idle = false
         retryMs = FIRST_RETRY_MS
         when {
@@ -206,8 +227,7 @@ class EventSubClient(
         AppLog.i(TAG, "Connecting (attempt ${attempt + 1})")
         sessionId = null
         active.clear()
-        refused -= refusedOnThisSession
-        refusedOnThisSession.clear()
+        refused.clear()
         lastActivity = clock()
         silenceLimitMs = WELCOME_TIMEOUT_MS
         val ws = http.newWebSocket(Request.Builder().url(url).build(), Listener())
@@ -324,10 +344,9 @@ class EventSubClient(
                                     attempt = 0
                                 }
                                 // A new login may be allowed it, and has asked for another round already.
-                                outcome is Refused && token != this@EventSubClient.token -> Unit
-                                outcome is Refused -> {
+                                outcome == Refused && token != this@EventSubClient.token -> Unit
+                                outcome == Refused -> {
                                     refused += subscription
-                                    if (outcome.maybeBySession) refusedOnThisSession += subscription
                                     refusedNow++
                                 }
                                 outcome == SessionEnded && mayReplaceEndedSession() -> scheduleReconnect()
@@ -371,7 +390,7 @@ class EventSubClient(
 
     private sealed interface Outcome
     private class Subscribed(val id: String) : Outcome
-    private class Refused(val maybeBySession: Boolean) : Outcome
+    private data object Refused : Outcome
     private data object SessionEnded : Outcome
     private data object Failed : Outcome
 
@@ -411,7 +430,7 @@ class EventSubClient(
             e.code == 400 && e.apiMessage?.contains("disconnected", ignoreCase = true) == true -> SessionEnded
             else -> {
                 AppLog.d(TAG, "${subscription.type} refused: HTTP ${e.code}")
-                Refused(maybeBySession = e.code == 400)
+                Refused
             }
         }
     } catch (e: Exception) {
@@ -444,6 +463,7 @@ class EventSubClient(
                         AppLog.i(TAG, "Twitch ended ${it.key.type}")
                         active.remove(it.key)
                         refused += it.key
+                        askedAgainAt.remove(it.key.condition["broadcaster_user_id"])
                     }
                     EventSubFrame.Keepalive -> AppLog.v(TAG, "Keepalive")
                     null -> Unit
