@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.settings.Settings
@@ -35,7 +36,8 @@ class OutgoingMessagesTest {
     private val builder = MessageBuilder(
         object : EmoteSource {
             override fun lookup(channelId: String?, word: String): Emote? = null
-            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
+            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? =
+                if (word == "Kappa") Emote("Kappa", "25", "k", EmoteProvider.Twitch) else null
         },
         { _, _, _ -> emptyList() },
         chatters,
@@ -122,6 +124,17 @@ class OutgoingMessagesTest {
 
     private suspend fun send(channel: String, text: String, account: String? = "1", sendId: String = text) =
         outgoing.send(channel, text, replyTo = null, sendId = sendId, asAccount = account)
+
+    /** IRC has no line breaks: the connection sends a space for each, which is what everybody else reads. */
+    @Test
+    fun severalLinesShowAsTheyWentOut() = scope.runTest {
+        buffers.open("forsen")
+        send("forsen", "Rules:\nKappa\nhttps://example.com\nbe nice")
+        val shown = buffers.newest(1).single()
+        assertEquals(1, shown.segments.filterIsInstance<Segment.EmoteSeg>().size)
+        assertEquals(listOf("https://example.com"), shown.segments.filterIsInstance<Segment.Link>().map { it.url })
+        assertEquals("Rules: Kappa https://example.com be nice", shown.text)
+    }
 
     @Test
     fun aMessageGoesOutOnlyAsTheAccountItWasWrittenAs() = scope.runTest {

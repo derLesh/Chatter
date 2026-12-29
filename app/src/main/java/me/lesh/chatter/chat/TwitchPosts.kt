@@ -1,13 +1,13 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixClip
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.net.HelixVideo
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import okhttp3.HttpUrl
 import java.time.OffsetDateTime
 import kotlin.math.roundToInt
@@ -39,9 +39,9 @@ object TwitchPosts {
 
     /** Pages of twitch.tv itself, whose one path segment looks like a channel's name. */
     private val NOT_CHANNELS = setOf(
-        "about", "bits", "broadcast", "directory", "downloads", "drops", "embed", "following", "friends",
+        "about", "bits", "broadcast", "clip", "directory", "downloads", "drops", "embed", "following", "friends",
         "inventory", "jobs", "login", "logout", "messages", "moderator", "p", "partners", "popout", "prime",
-        "search", "settings", "signup", "store", "subscriptions", "turbo", "videos", "wallet",
+        "search", "settings", "signup", "store", "subscriptions", "team", "turbo", "videos", "wallet",
     )
 
     private const val STILL_WIDTH = "640"
@@ -75,6 +75,9 @@ object TwitchPosts {
         }
         return id?.takeIf { valid.matches(it) }?.let { "$kind/$it" }
     }
+
+    /** Whether twitch.tv/[name] is a page of Twitch itself rather than a channel. */
+    fun isPageOfTwitch(name: String): Boolean = name.lowercase() in NOT_CHANNELS
 
     fun isChannel(key: String) = key.startsWith("$CHANNEL/")
 

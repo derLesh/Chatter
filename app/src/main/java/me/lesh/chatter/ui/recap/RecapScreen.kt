@@ -39,7 +39,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -87,7 +87,8 @@ fun RecapScreen(vm: MainViewModel, year: Int, onClose: () -> Unit) {
         RecapProfile(account.displayName.ifEmpty { account.login }, account.avatarUrl.takeUnless(::isDefaultPicture))
     }
     val pages = remember(stats) { recapPages(stats) }
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    // Not saved: once Android ended the app the recap is closed, and the next one may have fewer pages.
+    var page by retain { mutableIntStateOf(0) }
     var held by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // Pages that turn by themselves cannot be read in time with TalkBack.

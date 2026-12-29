@@ -39,7 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -103,7 +103,8 @@ internal fun SummaryPage(year: Int, stats: YearStats, info: Map<String, ChannelI
     val colors = RecapPage.Summary.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var withChannels by rememberSaveable { mutableStateOf(false) }
+    // Not saved: once Android ended the app the recap is closed, and the next one starts without them.
+    var withChannels by retain { mutableStateOf(false) }
     // One picture at a time: a second tap while one is written would write over it.
     var sharing by remember { mutableStateOf(false) }
     // Whether the picture was last drawn with channels, null before it was drawn at all; written

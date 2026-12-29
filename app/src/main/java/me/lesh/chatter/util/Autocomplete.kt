@@ -6,7 +6,7 @@ import me.lesh.chatter.emotes.TwitchSmileys
 
 /** Input autocomplete helpers, free of Android for the tests. */
 object Autocomplete {
-    /** The word the cursor is in, from its start to the next space; [finished] if the cursor is past that space. */
+    /** The word the cursor is in, from its start to the next space or line break; [finished] if the cursor is past that space. */
     data class Word(val start: Int, val end: Int, val text: String, val finished: Boolean = false)
 
     fun currentWord(typed: String, cursor: Int): Word? {
@@ -14,12 +14,14 @@ object Autocomplete {
         // Twitch finds no emote next to a full-width space, but Chatter takes one between a command's words.
         val text = if (isCommand(typed)) typed.replace('\u3000', ' ') else typed
         var start = cursor
-        while (start > 0 && text[start - 1] != ' ') start--
+        while (start > 0 && !text[start - 1].endsWord()) start--
         var end = cursor
-        while (end < text.length && text[end] != ' ') end++
+        while (end < text.length && !text[end].endsWord()) end++
         if (start == end) return null
         return Word(start, end, text.substring(start, end))
     }
+
+    private fun Char.endsWord() = this == ' ' || this == '\n'
 
     /** The word the cursor has just left with a space. */
     fun finishedWord(text: String, cursor: Int): Word? {
@@ -75,8 +77,8 @@ object Autocomplete {
         val c = cursor.coerceIn(0, text.length)
         val before = text.substring(0, c)
         val after = text.substring(c)
-        val lead = if (before.isEmpty() || before.endsWith(" ")) "" else " "
+        val lead = if (before.isEmpty() || before.last().endsWord()) "" else " "
         val insert = "$lead$value "
-        return (before + insert + after.trimStart()) to (before.length + insert.length)
+        return (before + insert + after.trimStart(' ')) to (before.length + insert.length)
     }
 }

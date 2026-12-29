@@ -577,6 +577,48 @@ class MessageBuilderTest {
     }
 
     @Test
+    fun aLinkEndsBeforeThePunctuationAroundIt() {
+        fun links(text: String) = build(privmsg(text)).segments.filterIsInstance<Segment.Link>().map { it.url }
+        val clip = "https://clips.twitch.tv/BlushingBoldTofu"
+        for (end in listOf(",", ".", "!", "?", ")", "\"", ":", ";", "...", "?!", "),")) assertEquals("with $end", listOf(clip), links("watch $clip$end now"))
+        for (around in listOf("($clip)", "\"$clip\"", "[$clip].", "<$clip>")) assertEquals(around, listOf(clip), links("this one $around is good"))
+        assertEquals(listOf("https://example.com"), links("look at example.com, it is good"))
+        // What belongs to the address stays.
+        for (whole in listOf(
+            "https://en.wikipedia.org/wiki/Kappa_(folklore)",
+            "https://example.com/?q=a.b,c",
+            "https://example.com/a/",
+        )) assertEquals(listOf(whole), links("see $whole there"))
+        assertEquals(listOf("https://en.wikipedia.org/wiki/Kappa_(folklore)"), links("(see https://en.wikipedia.org/wiki/Kappa_(folklore))."))
+        for (none in listOf("e.g., this", "wow...", "(1.5)", "...", ".", "(", "\"'", "hi.)")) assertEquals(none, emptyList<String>(), links(none))
+    }
+
+    @Test
+    fun thePunctuationAroundALinkIsStillShown() {
+        val text = "this one (https://youtu.be/dQw4w9WgXcQ), then example.com!"
+        val item = build(privmsg(text))
+        assertEquals(text, item.text)
+        assertEquals(
+            text,
+            item.segments.joinToString("") {
+                when (it) {
+                    is Segment.Text -> it.text
+                    is Segment.Link -> it.text
+                    else -> error("$it")
+                }
+            },
+        )
+    }
+
+    /** One picture and one video, as people paste them into a sentence. */
+    @Test
+    fun aLinkInASentenceGetsItsPictureOrCard() {
+        val links = build(privmsg("https://i.imgur.com/abcdefg.png, lol (https://youtu.be/dQw4w9WgXcQ)")).segments.filterIsInstance<Segment.Link>().map { it.url }
+        assertEquals("https://i.imgur.com/abcdefg.png", ImageLinks.imageUrl(links[0], ImageLinks.DEFAULT_HOSTS))
+        assertEquals("dQw4w9WgXcQ", PostLinks.find(links[1], setOf(PostSite.YouTube))?.key)
+    }
+
+    @Test
     fun aLinkIsFoundInTheTextWheneverTheMessageShowsOne() {
         val texts = listOf(
             "see twitch.tv/forsen", "https://x.com/a", "HTTP://X.COM", "x.com, nice", "(x.com)", "e.g. this", "hi...", "1.5 GB", "nothing", "a://b", "",

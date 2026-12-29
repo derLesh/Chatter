@@ -66,7 +66,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -150,9 +150,10 @@ private fun SendPicture(vm: MainViewModel) {
     val saveData by vm.saveData.collectAsStateWithLifecycle()
     // As in the chat: the setting, battery saver and data saving all still the emotes.
     val emoteLoader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
-    var choosingChannel by rememberSaveable { mutableStateOf(false) }
-    var choosingUploader by rememberSaveable { mutableStateOf(false) }
-    var addingChannel by rememberSaveable { mutableStateOf(false) }
+    // Not saved: once Android ended the app the picture is gone, and they would open over the next one.
+    var choosingChannel by retain { mutableStateOf(false) }
+    var choosingUploader by retain { mutableStateOf(false) }
+    var addingChannel by retain { mutableStateOf(false) }
 
     // A channel closed meanwhile, or none known yet when the picture came in on a cold start.
     LaunchedEffect(channels, sender.channel) {
