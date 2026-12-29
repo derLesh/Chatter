@@ -57,6 +57,7 @@ class RefusedPictureTest {
     private val question = ChatItem(id = "q1", channel = XQC, kind = MessageKind.Chat, timestamp = 0, login = "asker", text = "who is winning?")
 
     private fun showChannel(channel: String) = composer.show(channel, listOf(channel))
+    private fun showBoth() = composer.show(BOTH, listOf(FORSEN, XQC))
 
     private fun sendPicture(caption: String, channel: String = XQC, replyTo: ChatItem? = null) {
         sender.open(listOf(Picture(File("shared.png"), "image/png")), channel, UploadTarget.of(PresetUploader.KappaLol, null), replyTo)
@@ -80,10 +81,39 @@ class RefusedPictureTest {
         assertEquals("q1", composer.replyTo?.id)
     }
 
+    @Test
+    fun theTextComesBackIntoTheCombinedChatItWasSentFrom() {
+        showBoth()
+        composer.selectSendChannel(FORSEN)
+        sendPicture("look at this", replyTo = question)
+        assertEquals("the chat stays on it", BOTH, composer.pageShowing(XQC))
+
+        refuse()
+        assertEquals("look at this $LINK", composer.input.text)
+        assertEquals("the next try goes to the same channel", XQC, composer.sendChannel)
+        assertEquals("q1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun theTextWaitsInTheCombinedChatWhenTheUserGoesOn() {
+        showBoth()
+        composer.selectSendChannel(FORSEN)
+        sendPicture("look at this")
+        showChannel(XQC)
+        refuse()
+        assertEquals("", composer.input.text)
+        assertEquals(setOf(BOTH), composer.draftPages)
+
+        showBoth()
+        assertEquals("look at this $LINK", composer.input.text)
+        assertEquals(XQC, composer.sendChannel)
+    }
+
     /** Twitch may answer before the chat has turned to the channel, and the user may go on to another. */
     @Test
     fun theTextWaitsOnItsChannelsPage() {
-        composer.show("#both", listOf(FORSEN, XQC))
+        showChannel(FORSEN)
+        assertEquals(XQC, composer.pageShowing(XQC))
         sendPicture("look at this")
         refuse()
         assertEquals("", composer.input.text)
@@ -145,6 +175,7 @@ class RefusedPictureTest {
     private companion object {
         const val FORSEN = "forsen"
         const val XQC = "xqc"
+        const val BOTH = "#both"
         const val LINK = "https://kappalol.com/AbCdE"
     }
 }

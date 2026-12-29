@@ -99,6 +99,9 @@ internal class Composer(
     var shownChannels: List<String> = emptyList()
         private set
 
+    /** The page on screen if it shows [channel], as a combined chat can, else the channel's own. */
+    fun pageShowing(channel: String): String = shownPage?.takeIf { channel in shownChannels } ?: channel
+
     /** The channel last written in per combined chat. */
     private val sendChannels = HashMap<String, String>()
 
@@ -243,8 +246,8 @@ internal class Composer(
     }
 
     /**
-     * The picture screen sent [message], and its channel's own page opens next. That page gets the
-     * text back if Twitch refuses it, as the screen has closed by then.
+     * The picture screen sent [message], and [pageShowing] its channel opens next. That page gets
+     * the text back if Twitch refuses it, as the screen has closed by then.
      */
     fun sentPictures(message: SentPictures) {
         message.replyTo?.let(::dropReply)
@@ -253,7 +256,7 @@ internal class Composer(
             message.text,
             message.account,
             message.channel,
-            page = message.channel,
+            page = pageShowing(message.channel),
             message.replyTo,
             now(),
             message.sendId,

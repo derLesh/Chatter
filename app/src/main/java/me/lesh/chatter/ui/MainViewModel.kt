@@ -372,7 +372,7 @@ class MainViewModel(
         onSent = { message ->
             composer.sentPictures(message)
             // A notification tapped while the pictures were on their way asked for its own chat.
-            requestedChannel.compareAndSet(null, message.channel)
+            requestedChannel.compareAndSet(null, composer.pageShowing(message.channel))
         },
     )
 
