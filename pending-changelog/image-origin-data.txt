@@ -1,0 +1,1 @@
+patch: Remove Content Credentials, which can name the app or AI behind an image, from PNG, WebP and GIF uploads

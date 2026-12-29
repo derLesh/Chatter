@@ -164,20 +164,85 @@ class PictureCleanerTest {
         assertArrayEquals(bytes(0xFF, 0xD8, quantization, scan), PictureCleaner.clean(bytes(0xFF, 0xD8, broken, quantization, scan), "image/jpeg"))
     }
 
+    private val gifStart = bytes("GIF89a", 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255)
+    private val gifFrame = bytes(0x21, 0xF9, 4, 0, 10, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0)
+
     @Test
     fun aGifKeepsItsLoopButLosesCommentsAndXmp() {
-        val start = bytes("GIF89a", 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255)
         val loop = bytes(0x21, 0xFF, 11, "NETSCAPE2.0", 3, 1, 0, 0, 0)
-        val frame = bytes(0x21, 0xF9, 4, 0, 10, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0)
         val gif = bytes(
-            start,
+            gifStart,
             loop,
             bytes(0x21, 0xFE, 6, "SECRET", 0),
             bytes(0x21, 0xFF, 11, "XMP DataXMP", 6, "SECRET", 0),
-            frame,
+            gifFrame,
             0x3B,
         )
-        assertArrayEquals(bytes(start, loop, frame, 0x3B), PictureCleaner.clean(gif, "image/gif"))
+        assertArrayEquals(bytes(gifStart, loop, gifFrame, 0x3B), PictureCleaner.clean(gif, "image/gif"))
+    }
+
+    // Content Credentials (C2PA) can say which app or AI made a picture, and who.
+
+    @Test
+    fun aPngLosesItsContentCredentials() {
+        val header = pngChunk("IHDR", ByteArray(13))
+        val image = bytes(pngChunk("IDAT", bytes("IMAGEDATA")), pngChunk("IEND", ByteArray(0)))
+        val credentials = pngChunk("caBX", bytes("jumb SECRET"))
+        assertCleaned(bytes(pngSignature, header, image), bytes(pngSignature, header, credentials, image), "image/png")
+    }
+
+    @Test
+    fun aWebpLosesItsContentCredentials() {
+        val image = webpChunk("VP8L", bytes("DATA"))
+        assertCleaned(riff(image), riff(bytes(image, webpChunk("C2PA", bytes("jumb SECRET")))), "image/webp")
+    }
+
+    @Test
+    fun aGifLosesItsContentCredentials() {
+        val credentials = bytes(0x21, 0xFF, 11, "C2PA_GIF", 1, 0, 0, 11, "jumb SECRET", 0)
+        assertCleaned(bytes(gifStart, gifFrame, 0x3B), bytes(gifStart, credentials, gifFrame, 0x3B), "image/gif")
+    }
+
+    private fun assertCleaned(expected: ByteArray, picture: ByteArray, type: String) =
+        assertArrayEquals(type, expected, PictureCleaner.clean(picture, type))
+
+    @Test
+    fun aPngKeepsWhatDrawsItAndLosesTheRest() {
+        fun chunks(vararg kinds: String) = bytes(*kinds.map { pngChunk(it, bytes("data of $it")) }.toTypedArray())
+        val start = chunks("IHDR", "cICP", "mDCV", "cLLI", "iCCP", "sRGB", "gAMA", "cHRM", "sBIT", "acTL")
+        val image = chunks("PLTE", "tRNS", "bKGD", "pHYs", "fcTL", "IDAT", "fcTL", "fdAT")
+        // Apple's screenshots and Android's nine-patches have chunks of their own.
+        val dropped = chunks("iDOT", "npTc", "zTXt", "prVt", "sPLT")
+        // A capital first letter means that nobody can draw the picture without this chunk.
+        val needed = chunks("CgBI")
+        val end = chunks("IEND")
+        assertCleaned(bytes(pngSignature, needed, start, image, end), bytes(pngSignature, needed, start, dropped, image, dropped, end), "image/png")
+    }
+
+    @Test
+    fun aMovingWebpKeepsItsFramesAndColours() {
+        val flags = 0x20 or 0x10 or 0x02
+        val body = bytes(webpChunk("ICCP", bytes("colours")), webpChunk("ANIM", ByteArray(6)), webpChunk("ANMF", bytes("ONE")), webpChunk("ANMF", bytes("TWO!")))
+        fun header(flags: Int) = webpChunk("VP8X", bytes(flags, 0, 0, 0, 1, 0, 0, 1, 0, 0))
+        val still = bytes(webpChunk("ALPH", bytes("SEE-THROUGH")), webpChunk("VP8 ", bytes("DATA")))
+        val unknown = webpChunk("mine", bytes("SECRET"))
+        assertCleaned(riff(bytes(header(flags), body)), riff(bytes(header(flags or 0x04), unknown, body, webpChunk("XMP ", bytes("SECRET")), unknown)), "image/webp")
+        assertCleaned(riff(bytes(header(0x10), still)), riff(bytes(header(0x10), unknown, still, unknown)), "image/webp")
+    }
+
+    @Test
+    fun aGifKeepsItsLoopAndColoursAndLosesOtherExtensions() {
+        fun application(name: String, data: String) = bytes(0x21, 0xFF, 11, name, data.length, data, 0)
+        val kept = bytes(application("NETSCAPE2.0", "loop"), application("ANIMEXTS1.0", "loop"), application("ICCRGBG1012", "colours"))
+        // ImageMagick writes IPTC, with the photographer's name, and Photoshop's data this way.
+        val dropped = bytes(application("MGKIPTC0000", "SECRET"), application("MGK8BIM0000", "SECRET"), application("ImageMagick", "gamma"))
+        val text = bytes(0x21, 0x01, 12, ByteArray(12), 6, "SECRET", 0)
+        val unknown = bytes(0x21, 0x77, 6, "SECRET", 0)
+        assertCleaned(
+            bytes(gifStart, kept, gifFrame, gifFrame, 0x3B),
+            bytes(gifStart, kept, dropped, gifFrame, text, unknown, gifFrame, 0x3B),
+            "image/gif",
+        )
     }
 
     @Test
