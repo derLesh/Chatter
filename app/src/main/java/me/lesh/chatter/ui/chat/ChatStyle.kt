@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBuilder
+import me.lesh.chatter.chat.ReplyInfo
 import me.lesh.chatter.chat.SiteIconSource
 import me.lesh.chatter.chat.chatterName
 import me.lesh.chatter.emotes.HiddenEmotes
@@ -63,6 +64,8 @@ data class ChatStyle(
     /** Nicknames by lowercase login. */
     val nicknames: Map<String, String>,
     val nameStyle: NameStyle = NameStyle.OtherScripts,
+    /** Lowercase logins of the people the user blocked. */
+    val blocked: Set<String> = emptySet(),
     /** Whether holding a message vibrates. */
     val haptics: Boolean,
     /** Hosts whose image links are shown as images. Empty when linked images are off. */
@@ -174,6 +177,12 @@ fun ChatStyle.nameOf(login: String?, displayName: String?): String =
     chatterName(displayName, login, nameStyle, login?.let { nicknames[it.lowercase()] })
 
 /**
+ * Whether [reply] answers someone the user blocked, whose name and words it would bring back. Looked up
+ * when drawing, so unblocking shows them again.
+ */
+fun ChatStyle.answersBlocked(reply: ReplyInfo): Boolean = reply.parentLogin.lowercase() in blocked
+
+/**
  * The chat style from the settings, shared by the chat screen and the bubble.
  *
  * [powerSave] is Android's battery saver and [saveData] Data Saver or the user's save-data choice
@@ -191,6 +200,7 @@ fun rememberChatStyle(
     hiddenEmotes: HiddenEmotes = HiddenEmotes.NONE,
     hiddenBadges: Set<String> = emptySet(),
     gestureLabels: GestureLabels? = null,
+    blocked: Set<String> = emptySet(),
 ): ChatStyle {
     val dark = isAppInDarkTheme()
     val timeZone = LocalTimeZone.current
@@ -205,7 +215,7 @@ fun rememberChatStyle(
         settings.fontSize, settings.lineSpacing, settings.emoteSize, settings.timestamps, settings.nameStyle, settings.highlightColor,
         settings.alternateBackground, settings.messageDividers,
         settings.nameColors, settings.haptics, postCardStyle(settings),
-        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.siteIcons, settings.siteIconSources, settings.siteIconOrder, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, deletedByText, deletedByNote, gestureLabels, dark, timeZone, colors,
+        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.siteIcons, settings.siteIconSources, settings.siteIconOrder, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, blocked, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, deletedByText, deletedByNote, gestureLabels, dark, timeZone, colors,
     ) {
         ChatStyle(
             fontSize = settings.fontSize,
@@ -232,6 +242,7 @@ fun rememberChatStyle(
             nameColors = settings.nameColors,
             nicknames = nicknames,
             nameStyle = settings.nameStyle,
+            blocked = blocked,
             haptics = settings.haptics,
             // Off or either saver means no allowed hosts, so the row checks only one thing. Links
             // stay links.

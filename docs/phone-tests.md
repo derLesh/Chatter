@@ -124,6 +124,16 @@ size. Run it after a change to the menu or to what lies around the message field
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.InputMenuRoomTest
 ```
 
+## Blocked people in a conversation
+
+`BlockedInThreadTest` opens a reply conversation that answers someone blocked: their name and words
+stay out until a tap asks for them. Run it after a change to `ThreadSheet` or to the line above a
+reply:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.BlockedInThreadTest
+```
+
 ## What a screen reader gets
 
 `NamedControlsTest` walks through every settings page and checks that each switch, check box, option

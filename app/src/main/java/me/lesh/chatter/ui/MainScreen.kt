@@ -132,6 +132,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val subscribed by vm.subscribedChannels.collectAsStateWithLifecycle()
     val penalties by vm.penalties.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
+    val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
     val hiddenEmotes by vm.hiddenEmotes.collectAsStateWithLifecycle()
     val hiddenBadges by vm.hiddenBadgeKinds.collectAsStateWithLifecycle()
     val rewardNames by vm.rewardNames.collectAsStateWithLifecycle()
@@ -228,6 +229,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val style = rememberChatStyle(
         settings, nicknames, rewardNames, powerSave, saveData, emoteFrameRate, hiddenEmotes, hiddenBadges,
         rememberChatGestureLabels(settings, guest),
+        blockedLogins,
     )
     // Only while this screen is in front: the bubble draws the same shared emotes, and the main
     // window being idle should not slow them there.

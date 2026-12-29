@@ -1,0 +1,1 @@
+minor: Keep the name and words of people you blocked out of the line above a reply to them

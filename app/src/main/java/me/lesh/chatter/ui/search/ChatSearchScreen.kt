@@ -89,6 +89,7 @@ import me.lesh.chatter.ui.chat.rememberChatStyle
 fun ChatSearchScreen(vm: MainViewModel, session: ChatSearchSession, onBack: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
+    val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
     val pages by vm.pages.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
@@ -108,6 +109,7 @@ fun ChatSearchScreen(vm: MainViewModel, session: ChatSearchSession, onBack: () -
         saveData = saveData,
         hiddenEmotes = hiddenEmotes,
         hiddenBadges = hiddenBadges,
+        blocked = blockedLogins,
     )
 
     // The page searched first keeps a message that is also on another page. A combined chat's
