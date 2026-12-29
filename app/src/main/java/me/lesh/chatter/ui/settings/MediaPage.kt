@@ -21,7 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -70,8 +70,8 @@ internal fun MediaPage(settings: Settings, vm: SettingsViewModel, uploads: Uploa
  */
 @Composable
 internal fun ImageHostsPage(hosts: List<String>, vm: SettingsViewModel) {
-    var adding by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<String?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
 
     Text(
         stringResource(R.string.settings_image_hosts_note),

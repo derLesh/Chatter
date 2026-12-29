@@ -1,0 +1,1 @@
+patch: Get your Twitch emotes and their channels' names after they failed to load, or after a new sub, without a restart

@@ -145,7 +145,7 @@ class UnbanRequestsTest {
         }
         fixture.requests.onRequested("channel", asked("old", 1_000L))
         val row = fixture.requests.pending.value.getValue("channel").single()
-        val resolving = async { fixture.requests.resolve("channel", row, approve = true, answer = null) }
+        val resolving = async { fixture.requests.resolve("channel", row, approve = true, answer = null, asAccount = "old") }
         fixture.answered.await()
         fixture.switch()
         fixture.requests.clear()
@@ -153,6 +153,19 @@ class UnbanRequestsTest {
 
         assertFalse(resolving.await())
         assertTrue(fixture.requests.pending.value.isEmpty())
+    }
+
+    @Test
+    fun anAnswerIsNeverSentAsTheNextAccount() = runTest {
+        val fixture = Switches().apply { path = "/helix/moderation/unban_requests" }
+        fixture.open.complete(Unit)
+        fixture.requests.onRequested("channel", asked("r1", 1_000L))
+        val row = fixture.requests.pending.value.getValue("channel").single()
+        fixture.switch()
+
+        assertFalse(fixture.requests.resolve("channel", row, approve = true, answer = null, asAccount = "old"))
+        assertFalse("nothing may reach Twitch", fixture.answered.isCompleted)
+        assertEquals(listOf("r1"), fixture.requests.pending.value.getValue("channel").map { it.id })
     }
 
     @Test
@@ -176,7 +189,7 @@ class UnbanRequestsTest {
         }
         fixture.requests.onRequested("channel", asked("old", 1_000L))
         val row = fixture.requests.pending.value.getValue("channel").single()
-        val resolving = async { fixture.requests.resolve("channel", row, approve = true, answer = null) }
+        val resolving = async { fixture.requests.resolve("channel", row, approve = true, answer = null, asAccount = "old") }
         fixture.answered.await()
         fixture.requests.onResolved("channel", "old")
         fixture.open.complete(Unit)

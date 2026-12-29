@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -20,6 +19,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.rememberSaveableFor
 
 /** Sets a custom channel name. An empty field restores the Twitch name, shown as placeholder. */
 @Composable
@@ -30,7 +30,7 @@ fun RenameChannelSheet(
     onRename: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by rememberSaveable { mutableStateOf(currentName) }
+    var name by rememberSaveableFor(login) { mutableStateOf(currentName) }
     val focus = remember { FocusRequester() }
 
     FormSheet(

@@ -115,7 +115,7 @@ internal class Composer(
     private val otherAccounts = HashMap<String, Map<String, Draft>>()
 
     /** The user ids of the accounts on the phone, as [useAccount] last named them. */
-    private var loggedIn: Set<String> = emptySet()
+    private var known: Set<String> = emptySet()
 
     /**
      * A message this window sent: the account it went out as, page, answered message, time and the
@@ -313,7 +313,7 @@ internal class Composer(
      * it; null keeps it as it was. An account no longer on the phone keeps nothing.
      */
     private fun updateOtherDraft(id: String, page: String, change: (Draft?) -> Draft?) {
-        if (id !in loggedIn) return
+        if (id !in known) return
         val pages = otherAccounts[id].orEmpty()
         val changed = change(pages[page]) ?: return
         val updated = if (changed.isEmpty) pages - page else pages + (page to changed)
@@ -362,9 +362,10 @@ internal class Composer(
 
     /**
      * Writes as [active] from now on, with its drafts, and forgets the drafts of accounts that are
-     * no longer in [loggedIn]. Null is a guest or nobody.
+     * no longer in [known]. That includes a login Twitch ended: its drafts wait until the user logs in
+     * again. Null is a guest or nobody.
      */
-    fun useAccount(active: String?, loggedIn: Set<String>) {
+    fun useAccount(active: String?, known: Set<String>) {
         if (active != account) {
             val left = allDrafts()
             account?.let { if (left.isEmpty()) otherAccounts.remove(it) else otherAccounts[it] = left }
@@ -381,8 +382,8 @@ internal class Composer(
             draftPages = drafts.keys.toSet()
             draftShown++
         }
-        this.loggedIn = loggedIn
-        otherAccounts.keys.retainAll(loggedIn)
+        this.known = known
+        otherAccounts.keys.retainAll(known)
     }
 
     /** The drafts of [account], the input on screen included. */

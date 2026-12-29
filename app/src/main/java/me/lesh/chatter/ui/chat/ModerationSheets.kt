@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +36,7 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.rememberSaveableFor
 
 /** Lengths offered as chips in [TimeoutSheet], in seconds: the ones the card's row does not have. */
 private val QUICK_LENGTHS = listOf(1_800, 10_800, 43_200, 259_200, 604_800, CommandParser.MAX_TIMEOUT_SECONDS)
@@ -56,8 +56,8 @@ fun TimeoutSheet(
     onDismiss: () -> Unit,
 ) {
     val name = item.displayName ?: item.login.orEmpty()
-    var typed by rememberSaveable { mutableStateOf("") }
-    var reason by rememberSaveable { mutableStateOf("") }
+    var typed by rememberSaveableFor(item.id) { mutableStateOf("") }
+    var reason by rememberSaveableFor(item.id) { mutableStateOf("") }
     val seconds = CommandParser.parseTimeoutLength(typed)
     val valid = seconds != null && seconds <= CommandParser.MAX_TIMEOUT_SECONDS
 
@@ -133,7 +133,7 @@ fun BanSheet(
     onDismiss: () -> Unit,
 ) {
     val name = item.displayName ?: item.login.orEmpty()
-    var reason by rememberSaveable { mutableStateOf("") }
+    var reason by rememberSaveableFor(item.id) { mutableStateOf("") }
 
     FormSheet(
         title = stringResource(R.string.ban_sheet_title, name),

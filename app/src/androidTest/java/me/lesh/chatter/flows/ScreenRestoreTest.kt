@@ -26,8 +26,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The settings stay open, on the page the user was on, when Android recreates the activity, as it
- * does when the phone turns or the process comes back.
+ * The settings stay open, on the page the user was on and with the form being filled in, when Android
+ * recreates the activity, as it does when the phone turns or the process comes back.
  *
  * Read as a guest without channels: no login, and no message arrives to change the screen.
  */
@@ -57,6 +57,34 @@ class ScreenRestoreTest {
         }
     }
 
+    /**
+     * Android saves the screen as the app is left, and that must not come back in settings opened anew.
+     * Where the list is scrolled to stands for all of it, such as Twitch's login page, which a guest has not.
+     */
+    @Test
+    fun settingsOpenedAnewForgetWhereTheAppWasLeft() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val first = By.text(app.getString(R.string.settings_appearance))
+            tap(By.desc(app.getString(R.string.settings)))
+            expect(first)
+            device.findObject(By.scrollable(true)).fling(Direction.DOWN)
+            assertTrue(device.wait(Until.gone(first), TIMEOUT_MS))
+
+            device.pressHome()
+            assertTrue(device.wait(Until.gone(By.pkg(app.packageName)), TIMEOUT_MS))
+            app.startActivity(
+                Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            val back = By.desc(app.getString(R.string.back))
+            expect(back)
+            device.pressBack()
+            assertTrue(device.wait(Until.gone(back), TIMEOUT_MS))
+
+            tap(By.desc(app.getString(R.string.settings)))
+            expect(first)
+        }
+    }
+
     @Test
     fun theBrowserSettingsSurviveRecreation() {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
@@ -69,6 +97,28 @@ class ScreenRestoreTest {
             activity.recreate()
             expect(inApp)
             scrollTo(By.text(app.getString(R.string.settings_full_links)))
+        }
+    }
+
+    @Test
+    fun aFormStaysOpenWithItsTextAndTheNextOneStartsWithItsOwn() {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            tap(By.desc(app.getString(R.string.settings)))
+            expect(By.text(app.getString(R.string.settings_appearance)))
+            scrollTo(By.text(app.getString(R.string.settings_media))).click()
+            expect(By.text(app.getString(R.string.settings_show_gifs)))
+            scrollTo(By.text(app.getString(R.string.settings_image_hosts))).click()
+            val (first, second) = app.container.settings.settings.value.imageHosts
+            val field = By.clazz("android.widget.EditText")
+            tap(By.desc(app.getString(R.string.settings_image_hosts_edit_one, first)))
+            expect(field)
+            device.findObject(field).text = "typed.example"
+
+            activity.recreate()
+            expect(By.copy(field).text("typed.example"))
+            tap(By.text(app.getString(R.string.cancel)))
+            tap(By.desc(app.getString(R.string.settings_image_hosts_edit_one, second)))
+            expect(By.copy(field).text(second))
         }
     }
 

@@ -152,6 +152,7 @@ open class JoinGapSetup protected constructor() {
         override fun notConfirmed() = ""
         override fun messagesMissing() = "missing"
         override fun messagesMaybeMissing() = "maybe missing"
+        override fun chatNotOpened(channel: String) = ""
     }
 
     protected val stats = object : ChatStats {

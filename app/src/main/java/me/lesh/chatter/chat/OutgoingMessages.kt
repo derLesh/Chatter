@@ -55,9 +55,17 @@ internal class OutgoingMessages(
     /**
      * [sendId] names this send in a [Refusal], so whoever sent it can tell a refusal of theirs from
      * one of another message in the same channel. [asAccount] is the user id it was written as: it
-     * goes out as that account or not at all, even if the user switches while it waits.
+     * goes out as that account or not at all, even if the user switches while it waits. [onSent] gets
+     * what Twitch will answer to a message; a command has Twitch's answer in its result.
      */
-    suspend fun send(channel: String, input: String, replyTo: ChatItem?, sendId: String, asAccount: String?): SendResult =
+    suspend fun send(
+        channel: String,
+        input: String,
+        replyTo: ChatItem?,
+        sendId: String,
+        asAccount: String?,
+        onSent: (Deferred<TwitchAnswer>) -> Unit = {},
+    ): SendResult =
         withContext(worker) {
             val text = input.trim()
             if (text.isEmpty()) return@withContext SendResult.Empty
@@ -110,7 +118,7 @@ internal class OutgoingMessages(
                 timestamp = incoming.ownTimestamp(channel),
                 id = MessageBuilder.OWN_ID_PREFIX + sendId,
             )
-            incoming.sent(echo)
+            onSent(incoming.sent(echo))
             awaitConfirmation(echo)
             // The echo's segments are built by now, on this worker, for the chat to draw.
             val emotes = echo.segments.filterIsInstance<Segment.EmoteSeg>()

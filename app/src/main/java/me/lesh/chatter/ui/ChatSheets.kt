@@ -9,14 +9,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.retain.retain
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import kotlinx.serialization.Serializable
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.ui.channels.AddChannelSheet
 import me.lesh.chatter.ui.channels.CombineChannelsSheet
 import me.lesh.chatter.ui.channels.RenameChannelSheet
@@ -51,7 +56,7 @@ class ChatSheetState {
 
     /** The channel a new combined chat was started from, pre-ticked in the dialog. */
     var combineWith by mutableStateOf<String?>(null)
-    var nicknameTarget by mutableStateOf<ChatItem?>(null)
+    var nicknameTarget by mutableStateOf<NicknameTarget?>(null)
 
     /** The login whose note is being written. */
     var noteTarget by mutableStateOf<String?>(null)
@@ -61,6 +66,20 @@ class ChatSheetState {
 
     /** The message whose conversation is open. */
     var threadOf by mutableStateOf<ChatItem?>(null)
+
+    /** The account the cards were opened as. */
+    private var account: String? = null
+
+    /**
+     * Closes the cards once another account takes over: they moderate, block and change 7TV emotes,
+     * and the user meant to do that as the one before.
+     */
+    fun useAccount(userId: String?) {
+        if (userId == account) return
+        account = userId
+        actionItem = null
+        emoteCard = null
+    }
 
     /**
      * Closes the sheets about a message of the chat, as another chat is to be seen. The forms for a
@@ -78,6 +97,44 @@ class ChatSheetState {
         combineWith = channel
         combineTarget = ""
     }
+
+    /** The open forms. The other sheets hold a whole message or badge, too much for saved state. */
+    fun saveForms(): String =
+        AppJson.encodeToString(OpenForms(showAdd, renameTarget, combineTarget, combineWith, nicknameTarget, noteTarget))
+
+    fun restoreForms(saved: String) {
+        val forms = AppJson.decodeFromString<OpenForms>(saved)
+        showAdd = forms.add
+        renameTarget = forms.rename
+        combineTarget = forms.combine
+        combineWith = forms.combineWith
+        nicknameTarget = forms.nickname
+        noteTarget = forms.note
+    }
+
+    @Serializable
+    private data class OpenForms(
+        val add: Boolean = false,
+        val rename: String? = null,
+        val combine: String? = null,
+        val combineWith: String? = null,
+        val nickname: NicknameTarget? = null,
+        val note: String? = null,
+    )
+}
+
+/** Who is being given a nickname; [twitchName] is what they are called without one. */
+@Serializable
+data class NicknameTarget(val login: String, val twitchName: String)
+
+/**
+ * Every sheet stays open when the phone turns or the theme changes. After Android ended the process
+ * only the forms come back, see [ChatSheetState.saveForms].
+ */
+@Composable
+internal fun rememberChatSheetState(): ChatSheetState {
+    val sheets = retain { ChatSheetState() }
+    return rememberSaveable(saver = Saver(save = { it.saveForms() }, restore = { sheets.apply { restoreForms(it) } })) { sheets }
 }
 
 /**
@@ -125,7 +182,7 @@ fun ChatSheets(
             buttonsFirst = settings.userCardButtonsFirst,
             onBlock = vm.person::setBlocked,
             onBlockLogin = vm.person::blockByLogin,
-            onNickname = { sheets.nicknameTarget = item },
+            onNickname = { sheets.nicknameTarget = item.login?.let { NicknameTarget(it, item.displayName ?: it) } },
             onNote = { sheets.noteTarget = item.login },
             onBadgeHidden = { badge, hidden -> if (hidden) vm.hideBadge(badge) else vm.showBadge(badge.kind) },
             onOpenMessage = { sheets.actionItem = it },
@@ -171,16 +228,13 @@ fun ChatSheets(
         )
     }
     sheets.nicknameTarget?.let { target ->
-        val login = target.login
-        if (login == null) sheets.nicknameTarget = null else {
-            NicknameSheet(
-                login = login,
-                currentNickname = nicknames[login.lowercase()].orEmpty(),
-                twitchName = target.displayName ?: login,
-                onSave = { vm.person.setNickname(login, it) },
-                onDismiss = { sheets.nicknameTarget = null },
-            )
-        }
+        NicknameSheet(
+            login = target.login,
+            currentNickname = nicknames[target.login.lowercase()].orEmpty(),
+            twitchName = target.twitchName,
+            onSave = { vm.person.setNickname(target.login, it) },
+            onDismiss = { sheets.nicknameTarget = null },
+        )
     }
     sheets.noteTarget?.let { login ->
         NoteSheet(
