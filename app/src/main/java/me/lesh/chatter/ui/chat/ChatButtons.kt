@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
@@ -30,9 +29,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -78,12 +79,22 @@ internal fun ChatButtons(
     ) { (newestButton, mentionsButton), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val end = mentionsButton.measure(loose)
-        val room = if (end.width == 0) constraints.maxWidth else (constraints.maxWidth - end.width - 12.dp.roundToPx()).coerceAtLeast(0)
-        val middle = newestButton.measure(loose.copy(maxWidth = room))
-        val height = maxOf(end.height, middle.height)
-        layout(constraints.maxWidth, height) {
-            middle.placeRelative(minOf((constraints.maxWidth - middle.width) / 2, room - middle.width), height - middle.height)
-            end.placeRelative(constraints.maxWidth - end.width, height - end.height)
+        val middle = newestButton.measure(loose)
+        val gap = 12.dp.roundToPx()
+        val room = if (end.width == 0) constraints.maxWidth else constraints.maxWidth - end.width - gap
+        val centered = (constraints.maxWidth - middle.width) / 2
+        if (middle.width <= room) {
+            val height = maxOf(end.height, middle.height)
+            layout(constraints.maxWidth, height) {
+                middle.placeRelative(minOf(centered, room - middle.width), height - middle.height)
+                end.placeRelative(constraints.maxWidth - end.width, height - end.height)
+            }
+        } else {
+            // With very large text one above the other: squeezed in beside it, the text would be cut off.
+            layout(constraints.maxWidth, middle.height + gap + end.height) {
+                middle.placeRelative(centered, 0)
+                end.placeRelative(constraints.maxWidth - end.width, middle.height + gap)
+            }
         }
     }
 }
@@ -136,13 +147,25 @@ private fun NewMessagesButton(count: Int, onClick: () -> Unit) {
 /** Goes through the [count] mentions that were never on screen, the oldest first. */
 @Composable
 private fun MissedMentionsButton(count: Int, onClick: () -> Unit) {
-    // The button's own label says the number.
-    BadgedBox(badge = { Badge(Modifier.clearAndSetSemantics {}) { Text(formatCount(count)) } }) {
+    Box {
         FloatingActionButton(onClick = onClick, shape = CircleShape) {
             Icon(
                 ImageVector.vectorResource(R.drawable.ic_alternate_email),
                 contentDescription = pluralStringResource(R.plurals.missed_mentions_open, count, formatCount(count)),
             )
         }
+        // Unlike in a BadgedBox it grows inwards and up: the edge of the screen is right beside the button,
+        // and large text would cover the icon.
+        Badge(
+            Modifier
+                .align(Alignment.TopEnd)
+                .layout { measurable, constraints ->
+                    val number = measurable.measure(constraints)
+                    val onTheButton = 12.dp.roundToPx()
+                    layout(number.width, onTheButton) { number.place(0, onTheButton - number.height) }
+                }
+                // The button's own label says the number.
+                .clearAndSetSemantics {},
+        ) { Text(formatCount(count)) }
     }
 }
