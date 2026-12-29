@@ -57,6 +57,34 @@ class ScreenRestoreTest {
         }
     }
 
+    /**
+     * Android saves the screen as the app is left, and that must not come back in settings opened anew.
+     * Where the list is scrolled to stands for all of it, such as Twitch's login page, which a guest has not.
+     */
+    @Test
+    fun settingsOpenedAnewForgetWhereTheAppWasLeft() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val first = By.text(app.getString(R.string.settings_appearance))
+            tap(By.desc(app.getString(R.string.settings)))
+            expect(first)
+            device.findObject(By.scrollable(true)).fling(Direction.DOWN)
+            assertTrue(device.wait(Until.gone(first), TIMEOUT_MS))
+
+            device.pressHome()
+            assertTrue(device.wait(Until.gone(By.pkg(app.packageName)), TIMEOUT_MS))
+            app.startActivity(
+                Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            val back = By.desc(app.getString(R.string.back))
+            expect(back)
+            device.pressBack()
+            assertTrue(device.wait(Until.gone(back), TIMEOUT_MS))
+
+            tap(By.desc(app.getString(R.string.settings)))
+            expect(first)
+        }
+    }
+
     @Test
     fun theBrowserSettingsSurviveRecreation() {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->

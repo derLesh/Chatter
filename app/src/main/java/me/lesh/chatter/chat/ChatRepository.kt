@@ -505,10 +505,11 @@ class ChatRepository(
                             _connectionStatus.value = null
                         }
                     }
-                    ConnectionState.Connecting ->
+                    // A refused login is renewed, or the next account takes over.
+                    ConnectionState.Connecting, ConnectionState.AuthFailed ->
                         _connectionStatus.value = if (wasConnected) ChatStatus.Reconnecting else ChatStatus.Connecting
                     ConnectionState.WaitingForNetwork -> _connectionStatus.value = ChatStatus.WaitingForNetwork
-                    ConnectionState.Disconnected, ConnectionState.AuthFailed -> _connectionStatus.value = null
+                    ConnectionState.Disconnected -> _connectionStatus.value = null
                 }
             }
         }

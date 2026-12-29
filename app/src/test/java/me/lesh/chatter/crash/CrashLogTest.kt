@@ -92,6 +92,15 @@ class CrashLogTest {
     }
 
     @Test
+    fun theLoginsCodeAndVerifierAreHidden() {
+        assertEquals(
+            "http://localhost/?code=[hidden]&state=x code_verifier=[hidden]",
+            CrashLog.hideSecrets("http://localhost/?code=${secrets[0]}&state=x code_verifier=${secrets[1]}"),
+        )
+        assertEquals("exit code=1", CrashLog.hideSecrets("exit code=1"))
+    }
+
+    @Test
     fun theLatestCrashIsTheOneOffered() {
         val log = log()
         assertNull("nothing has crashed yet", log.latest())
