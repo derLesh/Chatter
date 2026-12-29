@@ -36,21 +36,23 @@ class AwaitConnectedTest {
     }
 
     @Test
-    fun aClosedConnectionOrARefusedLoginIsNotWaitedFor() = runTest {
+    fun aClosedConnectionIsNotWaitedFor() = runTest {
         assertFalse(MutableStateFlow(ConnectionState.Disconnected).awaitConnected(WAIT_MS))
-        assertFalse(MutableStateFlow(ConnectionState.AuthFailed).awaitConnected(WAIT_MS))
         assertEquals(0L, testScheduler.currentTime)
     }
 
+    /** As after hours away: the chat refuses the old token, and the new one connects. */
     @Test
-    fun aRefusedLoginWhileWaitingEndsTheWait() = runTest {
-        val state = MutableStateFlow(ConnectionState.Connecting)
+    fun aRefusedLoginIsWaitedForWhileItIsRenewed() = runTest {
+        val state = MutableStateFlow(ConnectionState.AuthFailed)
         val waiting = async { state.awaitConnected(WAIT_MS) }
-        advanceTimeBy(2_000)
-        state.value = ConnectionState.AuthFailed
+        advanceTimeBy(500)
+        state.value = ConnectionState.Connecting
+        advanceTimeBy(500)
+        state.value = ConnectionState.Connected
         runCurrent()
-        assertFalse(waiting.await())
-        assertEquals(2_000L, testScheduler.currentTime)
+        assertTrue(waiting.await())
+        assertEquals(1_000L, testScheduler.currentTime)
     }
 
     private companion object {

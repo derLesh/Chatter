@@ -15,8 +15,9 @@ internal object LoginTimes {
      * A renewal whose answer gets lost costs the login (see [AuthRepository.refresh]), so they are few
      * and go out while the chat is [connected], which says that the network works.
      */
-    fun nextCheck(account: Account, active: Boolean, connected: Boolean): Long? = when {
+    fun nextCheck(account: Account, active: Boolean, connected: Boolean, now: Long): Long? = when {
         account.refreshToken == null -> account.expiresAt.takeIf { connected && it != Long.MAX_VALUE }
+        renewedInFuture(account, now) -> now.takeIf { active || connected }
         active -> {
             val before = if (connected) RENEW_BEFORE_MS else RENEW_BEFORE_OFFLINE_MS
             val halfItsTime = (account.expiresAt - account.renewedAt) / 2
@@ -25,6 +26,9 @@ internal object LoginTimes {
         // Nothing uses its access token, so only the refresh token has to be kept from running out.
         else -> (account.renewedAt + RENEW_INACTIVE_EVERY_MS).takeIf { connected }
     }
+
+    /** The phone's clock was set back since [account] was renewed, so its times say nothing. */
+    fun renewedInFuture(account: Account, now: Long): Boolean = account.renewedAt - now > MINUTE_MS
 
     fun endsSoon(account: Account, now: Long): Boolean =
         !account.renewsItself && account.expiresAt > now && account.expiresAt - now <= REMIND_BEFORE_MS

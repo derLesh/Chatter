@@ -23,30 +23,39 @@ class LoginTimesTest {
 
     @Test
     fun theActiveLoginIsRenewedShortlyBeforeItsAccessTokenEnds() {
-        assertEquals(now + 4 * HOUR - 30 * MINUTE, LoginTimes.nextCheck(renewing(), active = true, connected = true))
-        assertEquals("a bad network gets longer to recover", now + 4 * HOUR - 10 * MINUTE, LoginTimes.nextCheck(renewing(), active = true, connected = false))
+        assertEquals(now + 4 * HOUR - 30 * MINUTE, LoginTimes.nextCheck(renewing(), active = true, connected = true, now = now))
+        assertEquals("a bad network gets longer to recover", now + 4 * HOUR - 10 * MINUTE, LoginTimes.nextCheck(renewing(), active = true, connected = false, now = now))
     }
 
     /** Unused, the refresh token of an app without a secret ends after 30 days. */
     @Test
     fun aLoginNotInUseIsRenewedOnceAWeek() {
         val expired = renewing(expiresAt = now - DAY)
-        assertEquals(now + 7 * DAY, LoginTimes.nextCheck(expired, active = false, connected = true))
-        assertEquals(null, LoginTimes.nextCheck(expired, active = false, connected = false))
-        assertTrue("one from an older version at once", LoginTimes.nextCheck(renewing(renewedAt = 0), active = false, connected = true)!! < now)
+        assertEquals(now + 7 * DAY, LoginTimes.nextCheck(expired, active = false, connected = true, now = now))
+        assertEquals(null, LoginTimes.nextCheck(expired, active = false, connected = false, now = now))
+        assertTrue("one from an older version at once", LoginTimes.nextCheck(renewing(renewedAt = 0), active = false, connected = true, now = now)!! < now)
     }
 
     @Test
     fun aShortLivedTokenIsNotRenewedOverAndOver() {
-        assertEquals(now + 5 * MINUTE, LoginTimes.nextCheck(renewing(expiresAt = now + 10 * MINUTE), active = true, connected = true))
-        assertEquals(now + MINUTE, LoginTimes.nextCheck(renewing(expiresAt = now), active = true, connected = true))
+        assertEquals(now + 5 * MINUTE, LoginTimes.nextCheck(renewing(expiresAt = now + 10 * MINUTE), active = true, connected = true, now = now))
+        assertEquals(now + MINUTE, LoginTimes.nextCheck(renewing(expiresAt = now), active = true, connected = true, now = now))
+    }
+
+    /** Set ahead when it was renewed and back since, the phone's clock would make a login look fresh for days. */
+    @Test
+    fun aLoginRenewedInTheFutureIsLookedAtAtOnce() {
+        val fromTomorrow = renewing(expiresAt = now + DAY + 4 * HOUR, renewedAt = now + DAY)
+        assertEquals(now, LoginTimes.nextCheck(fromTomorrow, active = true, connected = false, now = now))
+        assertEquals(now, LoginTimes.nextCheck(fromTomorrow, active = false, connected = true, now = now))
+        assertEquals(null, LoginTimes.nextCheck(fromTomorrow, active = false, connected = false, now = now))
     }
 
     @Test
     fun aLoginThatCannotBeRenewedIsAskedAboutWhenItShouldBeOver() {
-        assertEquals(now + DAY, LoginTimes.nextCheck(ending(now + DAY), active = false, connected = true))
-        assertEquals(null, LoginTimes.nextCheck(ending(now + DAY), active = false, connected = false))
-        assertEquals("never ends", null, LoginTimes.nextCheck(ending(Long.MAX_VALUE), active = true, connected = true))
+        assertEquals(now + DAY, LoginTimes.nextCheck(ending(now + DAY), active = false, connected = true, now = now))
+        assertEquals(null, LoginTimes.nextCheck(ending(now + DAY), active = false, connected = false, now = now))
+        assertEquals("never ends", null, LoginTimes.nextCheck(ending(Long.MAX_VALUE), active = true, connected = true, now = now))
     }
 
     @Test

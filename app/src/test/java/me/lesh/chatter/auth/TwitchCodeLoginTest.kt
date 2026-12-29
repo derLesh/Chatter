@@ -1,5 +1,8 @@
 package me.lesh.chatter.auth
 
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -38,6 +41,10 @@ class TwitchCodeLoginTest {
     private var user = "lesh"
     private var beforeAnswer: () -> Unit = {}
     private var serverError = false
+    private var validateErrors = 0
+
+    /** What Twitch says is left on a token it accepts: little enough that Chatter renews when asked to. */
+    private var secondsLeft = 20 * 60
 
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
@@ -62,7 +69,8 @@ class TwitchCodeLoginTest {
 
     private fun validate(token: String): Pair<Int, String> {
         val name = token.substringBefore('-')
-        return if (token in accepted) 200 to """{"login":"$name","user_id":"id-$name","scopes":["chat:read"],"expires_in":14400}"""
+        if (validateErrors > 0) return (503 to "").also { validateErrors-- }
+        return if (token in accepted) 200 to """{"login":"$name","user_id":"id-$name","scopes":["chat:read"],"expires_in":$secondsLeft}"""
         else 401 to """{"status":401,"message":"invalid access token"}"""
     }
 
@@ -87,12 +95,13 @@ class TwitchCodeLoginTest {
     private fun repository(http: OkHttpClient = this.http) = AuthRepository(
         store,
         http,
-        encrypt = { "enc:$it" },
+        encrypt = { if (keystoreErrors-- > 0) error("keystore") else "enc:$it" },
         decrypt = { Decrypted.Plain(it.removePrefix("enc:")) },
         clearWebSession = { sessionsCleared++ },
     ).also { auth -> auth.helix = HelixApi(http) { auth.freshToken() } }
 
     private var sessionsCleared = 0
+    private var keystoreErrors = 0
     private val auth = repository()
 
     private suspend fun answer(page: TwitchLoginPage) =
@@ -289,5 +298,140 @@ class TwitchCodeLoginTest {
         accepted += "lesh-0-2"
         auth.addToken("lesh-0-2").getOrThrow()
         assertFalse(auth.account!!.let { it.endingNotified || it.endingSeen })
+    }
+
+    /** The chat can refuse a login that works, and each renewal could cost it. */
+    @Test
+    fun aLoginTwitchAcceptsForLongerIsNotRenewed() = runBlocking {
+        logIn("lesh")
+        secondsLeft = 3 * 60 * 60
+        repeat(5) { assertTrue(auth.refresh()) }
+        assertEquals(0, renewals())
+        assertEquals("lesh-1-1", auth.token)
+
+        accepted -= "lesh-1-1"
+        assertTrue(auth.refresh())
+        assertEquals("refused by Twitch too", "lesh-1-2", auth.token)
+    }
+
+    @Test
+    fun aRenewalWaitsWhileTwitchIsInTrouble() = runBlocking {
+        logIn("lesh")
+        validateErrors = 1
+        assertTrue(auth.refresh())
+        assertEquals(0, renewals())
+        assertTrue(auth.refresh())
+        assertEquals("lesh-1-2", auth.token)
+    }
+
+    @Test
+    fun waitingRequestsDoNotRepeatAFailedRenewal() = runBlocking {
+        storeLogin(expiresAt = System.currentTimeMillis() - 1_000)
+        serverError = true
+        auth.restore()
+        val after = renewals()
+        List(20) { async(Dispatchers.Default) { auth.freshToken() } }.forEach { assertEquals("lesh-1-1", it.await()) }
+        assertEquals("once at the start", 1, after)
+        assertEquals(after, renewals())
+
+        serverError = false
+        assertTrue("asked for in so many words", auth.refresh())
+        assertEquals("lesh-1-2", auth.token)
+    }
+
+    @Test
+    fun aRenewedLoginIsStoredThoughTheKeystoreFailsOnce() = runBlocking {
+        logIn("lesh")
+        beforeAnswer = { keystoreErrors = 1 }
+        assertTrue(auth.refresh())
+        assertEquals("lesh-1-2", auth.token)
+        assertEquals("rlesh-1-2", repository().also { it.restore() }.account?.refreshToken)
+    }
+
+    @Test
+    fun aRenewedLoginIsUsedThoughItCannotBeStored() = runBlocking {
+        logIn("lesh")
+        beforeAnswer = { keystoreErrors = Int.MAX_VALUE }
+        assertTrue(auth.refresh())
+        assertEquals("lesh-1-2", auth.token)
+    }
+
+    @Test
+    fun nothingIsRenewedWhileTheKeystoreCouldNotStoreIt() = runBlocking {
+        logIn("lesh")
+        keystoreErrors = Int.MAX_VALUE
+        assertTrue(auth.refresh())
+        assertEquals(0, renewals())
+    }
+
+    /** Renewed while the clock was a day ahead, which has been set right since. */
+    @Test
+    fun aClockSetBackDoesNotKeepADeadToken() = runBlocking {
+        val tomorrow = System.currentTimeMillis() + 24 * 60 * 60_000L
+        storeLogin(expiresAt = tomorrow, renewedAt = tomorrow)
+        auth.restore()
+        assertEquals("lesh-1-2", auth.token)
+        assertTrue(auth.account!!.renewedAt <= System.currentTimeMillis())
+    }
+
+    @Test
+    fun aNewLoginSurvivesAFailedCheckAndIsGivenBackOtherwise() = runBlocking {
+        validateErrors = 1
+        logIn("lesh")
+        assertEquals("lesh-1-1", auth.token)
+
+        user = "other"
+        validateErrors = 3
+        assertTrue(answer(auth.addAccountPage()).isFailure)
+        auth.revokePending()
+        assertEquals(listOf("other-2-1", "rother-2-1"), revoked)
+        assertEquals("lesh", auth.account?.login)
+    }
+
+    /** Twitch's page may know another account by now, and the active one should get the permissions. */
+    @Test
+    fun askingForMorePermissionsIsForTheActiveAccountOnly() = runBlocking {
+        logIn("lesh")
+        logIn("other")
+        auth.switchTo("id-lesh")
+        val page = auth.reauthorizePage()
+        assertTrue(page.signedOut)
+        assertTrue("force_verify=true" in page.url)
+        assertTrue(answer(page).exceptionOrNull() is WrongAccountException)
+        assertEquals("lesh", auth.account?.login)
+    }
+
+    /** Somebody may have logged in on the page before the user turned back. */
+    @Test
+    fun anAbandonedPageForAnotherAccountLeavesTheSessionUnknown() = runBlocking {
+        logIn("lesh")
+        assertFalse(auth.logInAgainPage("id-lesh").signedOut)
+        auth.addAccountPage()
+        assertTrue(auth.logInAgainPage("id-lesh").signedOut)
+    }
+
+    @Test
+    fun theOneAccountOfTheFirstVersionsKeepsItsEnd() = runBlocking {
+        val end = System.currentTimeMillis() + 20 * 24 * 60 * 60_000L
+        accepted += "lesh-0-1"
+        store.edit {
+            it[stringPreferencesKey("token")] = "enc:lesh-0-1"
+            it[stringPreferencesKey("login")] = "lesh"
+            it[stringPreferencesKey("user_id")] = "id-lesh"
+            it[longPreferencesKey("expires_at")] = end
+        }
+        auth.restore()
+        assertEquals(end, auth.account?.expiresAt)
+        assertEquals(0L, auth.account?.renewedAt)
+    }
+
+    private fun renewals() = tokenRequests.count { it["grant_type"] == "refresh_token" }
+
+    private suspend fun storeLogin(expiresAt: Long, renewedAt: Long = expiresAt - 4 * 60 * 60_000L) {
+        store.edit {
+            it[stringPreferencesKey("accounts")] = AccountStore.encode(
+                listOf(StoredAccount("lesh", "id-lesh", "enc:lesh-1-1", "enc:rlesh-1-1", expiresAt = expiresAt, renewedAt = renewedAt)),
+            )
+        }
     }
 }

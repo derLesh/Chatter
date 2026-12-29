@@ -4,10 +4,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import me.lesh.chatter.irc.ChatConnector
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
@@ -51,6 +54,7 @@ class AccountLifecycleTest {
     /** The refresh tokens Twitch was sent, and how it answers them. */
     private val renewals = Collections.synchronizedList(mutableListOf<String>())
     private var renewalAnswer = 200
+    private var slowKeystore = false
 
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
@@ -75,7 +79,10 @@ class AccountLifecycleTest {
     private val auth = AuthRepository(
         store,
         http,
-        encrypt = { "enc:$it" },
+        encrypt = {
+            if (slowKeystore) Thread.sleep(5)
+            "enc:$it"
+        },
         decrypt = { if (it.startsWith("enc:")) Decrypted.Plain(it.removePrefix("enc:")) else Decrypted.Lost },
         clearWebSession = {},
     ).also { auth -> auth.helix = HelixApi(http) { auth.freshToken() } }
@@ -369,6 +376,25 @@ class AccountLifecycleTest {
         advanceTimeBy(60_001)
         waitFor("the end") { auth.ended.value.map { it.login } == listOf("other") }
         assertEquals("id-lesh", auth.account?.userId)
+    }
+
+    /** Ending it changes the accounts, on which the check that found it over starts anew. */
+    @Test
+    fun theActiveLoginEndsCompletelyWhenItsTimeIsOver() = runBlocking {
+        slowKeystore = true
+        store(
+            StoredAccount("lesh", "id-lesh", "enc:lesh-1", expiresAt = System.currentTimeMillis() + 200),
+            StoredAccount("other", "id-other", "enc:other-1", expiresAt = Long.MAX_VALUE),
+        )
+        valid += listOf("lesh-1", "other-1")
+        auth.restore()
+        val told = async(start = CoroutineStart.UNDISPATCHED) { auth.loginEnded.first() }
+        valid -= "lesh-1"
+        AccountLifecycle(auth, ChatConnector(irc, auth.state), MutableStateFlow(ConnectionState.Connected), bound, ircScope).start()
+
+        assertEquals("lesh", withTimeout(5_000) { told.await() }.login)
+        assertEquals("the next account took over", "id-other", auth.account?.userId)
+        assertEquals("stored", listOf("other"), AccountStore.decode(store.data.first()[ACCOUNTS]).map { it.login })
     }
 
     private companion object {

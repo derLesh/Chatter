@@ -19,9 +19,12 @@ fun LoginEndingSheet(vm: MainViewModel) {
     val endedLogins by vm.endedLogins.collectAsStateWithLifecycle()
     val releases by vm.unreadReleases.collectAsStateWithLifecycle()
     val crash by vm.crashOffer.toOffer.collectAsStateWithLifecycle()
+    val loggingIn by vm.loginPageOpen.collectAsStateWithLifecycle()
+    val requestedLogin by vm.requestedLogin.collectAsStateWithLifecycle()
     val shownCrash by vm.crashOffer.offeredShown.collectAsStateWithLifecycle()
     // Sheets would stack, and there are days left for this one.
     if (endedLogins.any { !it.seen } || releases.isNotEmpty() || crash != null || shownCrash != null) return
+    if (loggingIn || requestedLogin != null) return
     val ending = endingLogins.firstOrNull { !it.endingSeen } ?: return
 
     key(ending.userId) {

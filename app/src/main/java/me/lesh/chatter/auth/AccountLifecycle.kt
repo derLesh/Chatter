@@ -154,7 +154,7 @@ internal class AccountLifecycle(
             connection.map { it == ConnectionState.Connected },
             ::Triple,
         ).distinctUntilChanged().collectLatest { (accounts, activeId, connected) ->
-            fun nextCheck(account: Account) = LoginTimes.nextCheck(account, account.userId == activeId, connected)
+            fun nextCheck(account: Account) = LoginTimes.nextCheck(account, account.userId == activeId, connected, clock())
             var retryWait = RETRY_FIRST_MS
             while (true) {
                 val next = accounts.mapNotNull(::nextCheck).minOrNull() ?: break

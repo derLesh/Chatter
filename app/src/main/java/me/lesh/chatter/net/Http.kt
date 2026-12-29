@@ -3,6 +3,7 @@ package me.lesh.chatter.net
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.jsonObject
@@ -12,6 +13,7 @@ import me.lesh.chatter.debug.LogNote
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -22,6 +24,7 @@ import okio.BufferedSink
 import java.io.IOException
 import java.io.InputStream
 import java.security.cert.CertificateException
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -140,12 +143,23 @@ suspend inline fun <reified T> OkHttpClient.getJsonOrNull(url: String, headers: 
 
 /**
  * Posts [fields] a single time. OkHttp would send them again by itself when the connection breaks
- * before the answer, although the first one may have arrived.
+ * before the answer, although the first one may have arrived. For the same reason a slow answer gets
+ * more time than elsewhere.
  */
 suspend inline fun <reified T> OkHttpClient.postFormOnce(url: String, fields: Map<String, String>): T {
     val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
-    return AppJson.decodeFromString(fetch(Request.Builder().url(url).post(OneShotBody(form)).build()))
+    val patient = newBuilder().readTimeout(ANSWER_WAIT_S, TimeUnit.SECONDS).build()
+    val answer = patient.fetch(Request.Builder().url(url).post(OneShotBody(form)).build())
+    return try {
+        AppJson.decodeFromString(answer)
+    } catch (_: SerializationException) {
+        // Its message quotes the answer, which holds tokens here.
+        throw IOException("Unexpected answer from ${url.toHttpUrl().host}")
+    }
 }
+
+@PublishedApi
+internal const val ANSWER_WAIT_S = 60L
 
 @PublishedApi
 internal class OneShotBody(private val body: RequestBody) : RequestBody() {

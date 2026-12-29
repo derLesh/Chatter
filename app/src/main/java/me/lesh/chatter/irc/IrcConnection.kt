@@ -32,12 +32,12 @@ enum class ConnectionState { Disconnected, Connecting, WaitingForNetwork, Connec
 
 /**
  * Waits up to [maxWaitMs] while the connection comes back, e.g. after the network dropped for a
- * moment. True once it is up; false at once when nothing brings it back, i.e. it was closed or the
- * login refused.
+ * moment or while a refused login is renewed. True once it is up; false at once when it was closed,
+ * as nothing brings it back.
  */
 suspend fun StateFlow<ConnectionState>.awaitConnected(maxWaitMs: Long): Boolean =
     withTimeoutOrNull(maxWaitMs) {
-        first { it != ConnectionState.Connecting && it != ConnectionState.WaitingForNetwork }
+        first { it == ConnectionState.Connected || it == ConnectionState.Disconnected }
     } == ConnectionState.Connected
 
 /**

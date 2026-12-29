@@ -3,6 +3,9 @@ package me.lesh.chatter.net
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test
@@ -35,6 +38,22 @@ class PostFormOnceTest {
                 // Lost, as it should be.
             }
             assertEquals(1, posts.get())
+        }
+    }
+
+    /** The parser's own message quotes the answer, and messages reach the screen and the log. */
+    @Test
+    fun anUnexpectedAnswerIsNotQuoted() = runBlocking {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("")
+                .body("""{"access_token":["s3cret"]""".toResponseBody()).build()
+        }.build()
+        try {
+            http.postFormOnce<JsonObject>("https://id.twitch.tv/oauth2/token", emptyMap())
+            fail("Not an answer to use")
+        } catch (e: IOException) {
+            assertEquals("Unexpected answer from id.twitch.tv", e.message)
+            assertEquals(null, e.cause)
         }
     }
 

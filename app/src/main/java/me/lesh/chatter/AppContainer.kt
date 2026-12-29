@@ -54,6 +54,7 @@ import me.lesh.chatter.auth.AccountLifecycle
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.DevLogin
+import me.lesh.chatter.auth.LoginEndingReminder
 import me.lesh.chatter.auth.LoginTimes
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.badges.BadgeRepository
@@ -721,7 +722,15 @@ class AppContainer(
             auth.ended.map { list -> list.any { !it.seen } }.distinctUntilChanged().drop(1).filter { !it }
                 .collect { notifier.clearLoginEnded() }
         }
-        scope.launch { remindOfEndingLogins() }
+        scope.launch {
+            // Before, there would seem to be nothing to remind of, and the notification from before the start would go.
+            auth.state.first { it != AuthState.Loading }
+            LoginEndingReminder(
+                keep = notifier::keepLoginEnding,
+                notify = { notifier.notifyLoginEnding(it.userId, it.name, it.expiresAt) },
+                markNotified = auth::markEndingNotified,
+            ).watch(LoginTimes.endingSoon(auth.accounts), chat.windows.appVisible)
+        }
         // Connected means the network is back, even one Android never confirms. What failed without
         // it is fetched now instead of when the app is next opened.
         scope.launch {
@@ -776,17 +785,6 @@ class AppContainer(
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
-    }
-
-    private suspend fun remindOfEndingLogins() {
-        combine(endingLogins, chat.windows.appVisible, ::Pair).collect { (ending, visible) ->
-            val unanswered = ending.filter { !it.endingSeen }
-            notifier.keepLoginEnding(unanswered.mapTo(HashSet()) { it.userId })
-            // In the app LoginEndingSheet says it. One at a time: marking it brings this back for the next.
-            val next = unanswered.firstOrNull { !it.endingNotified }.takeIf { !visible } ?: return@collect
-            notifier.notifyLoginEnding(next.userId, next.name, next.expiresAt)
-            auth.markEndingNotified(next.userId)
-        }
     }
 
     private suspend fun refreshOwnTwitchEmotes() {

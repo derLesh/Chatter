@@ -53,9 +53,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -321,6 +323,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         page = SettingsPage.Account
         addWithToken = false
         loginPage = wanted.again?.let(login::logInAgainPage) ?: login.addAccountPage()
+        vm.loginPageOpen.value = true
         vm.requestedLogin.value = null
     }
     // AppRoot opened the settings for this link and leaves the page to them.
@@ -388,17 +391,24 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     loginPage?.let { twitch ->
+        DisposableEffect(Unit) {
+            vm.loginPageOpen.value = true
+            onDispose { vm.loginPageOpen.value = false }
+        }
         NavigationBackHandler(
             state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
             onBackCompleted = { loginPage = null },
         )
-        LoginWebView(twitch.url, Modifier.fillMaxSize().safeDrawingPadding(), signedOut = twitch.signedOut) { redirect ->
-            scope.launch {
-                val result = login.handleRedirect(redirect, twitch) ?: return@launch
-                loginPage = null
-                addFailed = result.exceptionOrNull()?.let { e ->
-                    if (e is WrongAccountException) resources.getString(R.string.login_other_account, e.loggedInAs, e.wanted)
-                    else resources.getString(R.string.login_failed, e.message ?: e.toString())
+        // Another login may be asked for while this page is open, and a WebView keeps the page it was made for.
+        key(twitch) {
+            LoginWebView(twitch.url, Modifier.fillMaxSize().safeDrawingPadding(), signedOut = twitch.signedOut) { redirect ->
+                scope.launch {
+                    val result = login.handleRedirect(redirect, twitch) ?: return@launch
+                    if (loginPage == twitch) loginPage = null
+                    addFailed = result.exceptionOrNull()?.let { e ->
+                        if (e is WrongAccountException) resources.getString(R.string.login_other_account, e.loggedInAs, e.wanted)
+                        else resources.getString(R.string.login_failed, e.message ?: e.toString())
+                    }
                 }
             }
         }

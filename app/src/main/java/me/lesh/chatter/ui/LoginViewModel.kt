@@ -52,8 +52,10 @@ internal class LoginViewModel(
 /** Keeps a login page while the phone turns or Android ends the app; see [TwitchLoginPage]. */
 internal val LoginPageSaver = listSaver<TwitchLoginPage?, Any?>(
     save = { page -> page?.let { listOf(it.url, it.verifier, it.signedOut, it.onlyFor) }.orEmpty() },
-    restore = { (url, verifier, signedOut, onlyFor) ->
-        TwitchLoginPage(url as String, verifier as String, signedOut as Boolean, onlyFor as String?)
+    restore = { saved ->
+        // An older version of the app kept less and may have saved it right before the update.
+        if (saved.size != 4) null
+        else TwitchLoginPage(saved[0] as String, saved[1] as String, saved[2] as Boolean, saved[3] as String?)
     },
 )
 

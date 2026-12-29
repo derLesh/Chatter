@@ -56,6 +56,7 @@ class TwitchLoginPageTest {
             val saved = with(LoginPageSaver) { everything.save(page) }!!
             assertEquals(page, LoginPageSaver.restore(saved))
         }
+        assertEquals("from version 0.20", null, LoginPageSaver.restore(listOf("https://id.twitch.tv/oauth2/authorize", true)))
         assertEquals("no page, nothing to keep", null, with(LoginPageSaver) { everything.save(null) })
     }
 }

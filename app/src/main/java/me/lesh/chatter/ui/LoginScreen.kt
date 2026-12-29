@@ -103,7 +103,7 @@ internal fun LoginScreen(vm: LoginViewModel, linked: LinkedLoginOffer) {
         LoginWebView(page.url, Modifier.fillMaxSize().safeDrawingPadding()) { redirect ->
             scope.launch {
                 val result = vm.handleRedirect(redirect, page) ?: return@launch
-                loginPage = null
+                if (loginPage == page) loginPage = null
                 webError = result.exceptionOrNull()?.let { it.message ?: it.toString() }
             }
         }

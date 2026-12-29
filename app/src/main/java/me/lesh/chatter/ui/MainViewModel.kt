@@ -1052,6 +1052,9 @@ class MainViewModel(
     /** The login to open over the settings, which clear it. */
     internal val requestedLogin = MutableStateFlow<RequestedLogin?>(null)
 
+    /** Twitch's login page covers the settings; a sheet over it would get in the way of logging in. */
+    internal val loginPageOpen = MutableStateFlow(false)
+
     /** The screen a debug link asked for; AppRoot clears it, or the settings for one of theirs. */
     internal val requestedDevLink = MutableStateFlow<DevLink?>(null)
 
