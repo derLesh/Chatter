@@ -23,13 +23,10 @@ internal class LoginViewModel(
 
     fun loginPage(): TwitchLoginPage = auth.loginPage()
 
-    /** See [AuthRepository.addAccountPage]. */
     fun addAccountPage(): TwitchLoginPage = auth.addAccountPage()
 
-    /** See [AuthRepository.reauthorizePage]. */
     fun reauthorizePage(): TwitchLoginPage = auth.reauthorizePage()
 
-    /** See [AuthRepository.logInAgainPage]. */
     fun logInAgainPage(userId: String): TwitchLoginPage = auth.logInAgainPage(userId)
 
     private val _finishedPage = MutableStateFlow<TwitchLoginPage?>(null)

@@ -455,8 +455,8 @@ class AuthRepository(
     }
 
     /**
-     * Takes an account off the phone, logged in or [ended], and revokes its tokens: WebView tokens
-     * stay valid for months otherwise. If it was the active one, the next account takes over.
+     * Takes an account off the phone, logged in or [ended], and revokes its tokens, which
+     * stay valid for weeks otherwise. If it was the active one, the next account takes over.
      */
     suspend fun remove(userId: String) {
         val gone = writeLock.withLock {
@@ -740,9 +740,9 @@ class AuthRepository(
         }
 
     /**
-     * Adds [account] and makes it the active one, or with [keepActive] leaves that as it is. Logged into again, an account that is already
-     * here has its old tokens revoked, also those the keystore would not decrypt: kept, they would
-     * bring the account back after a logout.
+     * Adds [account] and makes it the active one, or with [keepActive] leaves that as it is. Logged
+     * into again, an account that is already here has its old tokens revoked, also those the keystore
+     * would not decrypt: kept, they would bring the account back after a logout.
      */
     private suspend fun saveAccount(account: Account, keepActive: Boolean) {
         var unread = emptyList<StoredAccount>()
