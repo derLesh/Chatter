@@ -289,13 +289,17 @@ fun AppRoot(vm: MainViewModel) {
                                 },
                                 onBack = toChat,
                             )
-                            Screen.ModActivity -> ModActivityScreen(shownModActivityChannel, onBack = toChat)
-                            Screen.Chatters -> ChattersScreen(
-                                shownChattersChannel,
-                                onMention = { name -> vm.mentionName(shownChattersChannel, name) },
-                                onBack = toChat,
-                            )
-                            Screen.UnbanRequests -> UnbanRequestsScreen(shownUnbanRequestsChannel, onBack = toChat)
+                            // Keyed, because a restart closes these three but keeps what was typed or picked in
+                            // them, which must not show up for another channel.
+                            Screen.ModActivity -> key(shownModActivityChannel) { ModActivityScreen(shownModActivityChannel, onBack = toChat) }
+                            Screen.Chatters -> key(shownChattersChannel) {
+                                ChattersScreen(
+                                    shownChattersChannel,
+                                    onMention = { name -> vm.mentionName(shownChattersChannel, name) },
+                                    onBack = toChat,
+                                )
+                            }
+                            Screen.UnbanRequests -> key(shownUnbanRequestsChannel) { UnbanRequestsScreen(shownUnbanRequestsChannel, onBack = toChat) }
                             Screen.Channel -> ChannelScreen(
                                 vm,
                                 page = shownChannelPage,

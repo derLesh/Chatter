@@ -55,6 +55,7 @@ import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.DevLogin
 import me.lesh.chatter.auth.LoginTimes
+import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.badges.SevenTvCosmeticsFile
@@ -87,6 +88,7 @@ import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.chat.ScheduledMessages
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.SevenTvPostSource
+import me.lesh.chatter.chat.TwitchAnswer
 import me.lesh.chatter.chat.TwitchCommands
 import me.lesh.chatter.chat.TwitchPostSource
 import me.lesh.chatter.chat.UserPictures
@@ -139,6 +141,7 @@ import me.lesh.chatter.net.YouTubeApi
 import me.lesh.chatter.service.BackgroundHealth
 import me.lesh.chatter.service.ChatNotifier
 import me.lesh.chatter.service.LiveAlerts
+import me.lesh.chatter.service.NotificationAnswers
 import me.lesh.chatter.service.ScheduledSendAlarm
 import me.lesh.chatter.settings.BackupManager
 import me.lesh.chatter.settings.Settings
@@ -408,6 +411,8 @@ class AppContainer(
         chatOpen = irc.state.map { it != ConnectionState.Disconnected }.distinctUntilChanged(),
         scope,
     )
+
+    val notificationAnswers = NotificationAnswers(scope)
 
     val deliveredSends = DeliveredSends(healthStore)
 
@@ -729,7 +734,12 @@ class AppContainer(
         // Connected means the network is back, even one Android never confirms. What failed without
         // it is fetched now instead of when the app is next opened.
         scope.launch {
-            irc.state.collect { if (it == ConnectionState.Connected) launch { badges.retryMissing() } }
+            irc.state.collect {
+                if (it != ConnectionState.Connected) return@collect
+                launch { badges.retryMissing() }
+                emotes.networkIsBack()
+                if (chat.windows.anyVisible.value) launch { refreshOwnTwitchEmotes() }
+            }
         }
         // Lists that failed at start are retried when the app comes back; without the global set
         // there are no badges at all. Loaded data is left alone.
@@ -747,6 +757,8 @@ class AppContainer(
                 }
                 // The global set comes from Helix, which needs a login.
                 if (visible && auth.account != null) {
+                    // On its own: with twenty requests and more it would hold up the saving above.
+                    launch { refreshOwnTwitchEmotes() }
                     badges.retryMissing()
                     cheermotes.retryMissing()
                     emotes.retryMissing()
@@ -775,6 +787,12 @@ class AppContainer(
         watchPhoneState()
     }
 
+    private suspend fun refreshOwnTwitchEmotes() {
+        val account = auth.account ?: return
+        // Without the permission every request fails; a new login brings it.
+        if (TwitchScopes.allows(account.scopes, "user:read:emotes")) emotes.refreshTwitchUserEmotes(account.userId)
+    }
+
     /**
      * Frees decoded pictures, which would otherwise be held all night: Android sends no trim signal
      * while the chat service runs. What the chat still shows stays with its messages.
@@ -790,50 +808,56 @@ class AppContainer(
     fun connect() = connector.connect()
 
     /**
-     * Sends a reply typed into a notification. The broadcast may have started the process, so this
-     * waits a moment for login and connection instead of failing right away.
+     * Sends a reply typed into a notification and says what became of it, as nobody looks at the
+     * chat. The broadcast may have started the process, so login, connection and Twitch's answer
+     * together get up to [maxWaitMs].
      */
-    suspend fun sendFromNotification(account: String?, channel: String, text: String): Boolean {
-        withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) { auth.state.first { it != AuthState.Loading } }
-        // Only as the account the notification was for.
-        if (account == null || auth.account?.userId != account) return false
-        connect()
-        return chat.sendOnceConnected(channel, text, replyTo = null, account = account, maxWaitMs = NOTIFICATION_SEND_TIMEOUT_MS) == SendResult.Ok
-    }
+    suspend fun sendFromNotification(
+        account: String?,
+        channel: String,
+        text: String,
+        maxWaitMs: Long = NotificationAnswers.MAX_WAIT_MS,
+    ): TwitchAnswer = connectAs(account, maxWaitMs) { leftMs -> chat.sendAndHearBack(channel, text, account, leftMs) } ?: TwitchAnswer.Refused
 
     /**
      * Sends a planned message as the account that planned it. The alarm may have started the
      * process, so login and connection together get up to [maxWaitMs], like in [sendFromNotification].
      */
-    private suspend fun sendScheduled(message: ScheduledMessage, maxWaitMs: Long): SendResult {
+    private suspend fun sendScheduled(message: ScheduledMessage, maxWaitMs: Long): SendResult =
+        connectAs(message.account, maxWaitMs) { leftMs ->
+            chat.sendOnceConnected(
+                message.channel,
+                message.text,
+                message.reply?.toItem(),
+                sendId = message.id,
+                account = message.account,
+                maxWaitMs = leftMs,
+            )
+        } ?: SendResult.NotConnected
+
+    /** Connects and runs [send] with what is left of [maxWaitMs] after the login; null without if [account] is not the active one. */
+    private suspend fun <T> connectAs(account: String?, maxWaitMs: Long, send: suspend (leftMs: Long) -> T): T? {
         val loginTook = measureTime {
             withTimeoutOrNull(maxWaitMs) { auth.state.first { it != AuthState.Loading } }
         }.inWholeMilliseconds
-        if (auth.account?.userId != message.account) return SendResult.NotConnected
+        if (account == null || auth.account?.userId != account) return null
         connect()
-        return chat.sendOnceConnected(
-            message.channel,
-            message.text,
-            message.reply?.toItem(),
-            sendId = message.id,
-            account = message.account,
-            maxWaitMs = (maxWaitMs - loginTook).coerceAtLeast(0),
-        )
+        return send((maxWaitMs - loginTook).coerceAtLeast(0))
     }
 
     /**
-     * Sends a whisper typed into a notification, waiting for the stored login like
-     * [sendFromNotification].
+     * Sends a whisper typed into a notification. The stored login and Twitch's answer together get
+     * up to [maxWaitMs]: a dead network can hold up a request for much longer.
      */
-    suspend fun whisperFromNotification(account: String?, login: String, userId: String?, text: String): WhisperResult {
-        val state = withTimeoutOrNull(NOTIFICATION_SEND_TIMEOUT_MS) { auth.state.first { it != AuthState.Loading } }
-        if (state !is AuthState.LoggedIn) return WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
-        // A whisper sent as another account would reveal that account to a stranger.
-        if (auth.account?.userId != account) {
-            return WhisperResult(sent = false, message = context.getString(R.string.notif_reply_other_account))
-        }
-        return whisperSender.send(login, userId, text, account)
-    }
+    suspend fun whisperFromNotification(account: String?, login: String, userId: String?, text: String, maxWaitMs: Long): WhisperResult =
+        withTimeoutOrNull(maxWaitMs) {
+            when {
+                auth.state.first { it != AuthState.Loading } !is AuthState.LoggedIn -> null
+                // A whisper sent as another account would reveal that account to a stranger.
+                auth.account?.userId != account -> WhisperResult(sent = false, message = context.getString(R.string.notif_reply_other_account))
+                else -> whisperSender.send(login, userId, text, account)
+            }
+        } ?: WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
 
     /** Like [connect], but leaves the connection closed when the user closed it. */
     fun connectUnlessClosedByUser() = connector.connectUnlessClosedByUser()
@@ -948,9 +972,6 @@ class AppContainer(
 
         /** How long after saying that nothing can be saved it is not said again. */
         const val NOT_SAVED_TOLD_EVERY_MS = 60_000L
-
-        /** How long a notification reply waits for login and join. */
-        const val NOTIFICATION_SEND_TIMEOUT_MS = 15_000L
 
         /** Enough for the emote and badge lists of many channels. */
         const val HTTP_CACHE_BYTES = 10L * 1024 * 1024

@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -55,6 +58,7 @@ import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.ui.chat.ReadMark
 import me.lesh.chatter.ui.chat.ReadingPlaces
 import me.lesh.chatter.ui.chat.canAnswer
+import me.lesh.chatter.ui.chat.leftBehind
 import me.lesh.chatter.ui.inbox.InboxNavigation
 import me.lesh.chatter.ui.inbox.WhisperDrafts
 import me.lesh.chatter.ui.picture.PictureEditing
@@ -168,9 +172,8 @@ class MainViewModel(
     /** What the user does as a mod from a user card or a pin. */
     internal val moderation = ChatModeration(
         scope = viewModelScope,
-        account = { c.auth.account },
         run = c.chat::runCommand,
-        setStatus = { channel, login, status -> c.chat.setLowTrust(channel, login, status) },
+        setStatus = { channel, login, status, account -> c.chat.setLowTrust(channel, login, status, account) },
         offerUndo = { offerUndo(ModerationOffer(it)) },
         tell = ::tell,
     )
@@ -562,6 +565,7 @@ class MainViewModel(
             c.chat.historyLoading.collect { loading -> historyFailed.update { it - loading } }
         }
         viewModelScope.launch { c.chat.refused.collect(composer::onRefused) }
+        viewModelScope.launch { dropUnopenable(requestedChannel, requestedMessage, c.channels, ::tell) }
         viewModelScope.launch {
             c.scheduledFailures.collect {
                 // Not on screen, a bubble would only say it when opened again; another window or a notification already did.
@@ -581,14 +585,20 @@ class MainViewModel(
                 if (state != AuthState.Loading) whisperDrafts.keepAccounts(known)
             }
         }
+        viewModelScope.launch {
+            c.auth.state.filter { it != AuthState.Loading }.map { (it as? AuthState.LoggedIn)?.account?.userId }.distinctUntilChanged().drop(1).collect {
+                // An answer given there was meant to come from the account before.
+                openUnbanRequests.value = null
+            }
+        }
         viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }
         viewModelScope.launch {
             composer.dropDelivered(c.deliveredSends::all)
-            combine(c.auth.state, c.auth.accounts, ::Pair).collect { (state, accounts) ->
+            combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
                 if (state == AuthState.Loading) return@collect
                 val active = (state as? AuthState.LoggedIn)?.account?.userId
                 val shownBefore = composer.draftShown
-                composer.useAccount(active, accounts.mapTo(HashSet()) { it.userId })
+                composer.useAccount(active, known.toSet())
                 inbox.useAccount(active)
                 // As on a page change: what was suggested belongs to the other account's draft.
                 autocomplete.refresh(reset = composer.draftShown != shownBefore)
@@ -910,6 +920,11 @@ class MainViewModel(
     val scheduled: StateFlow<List<ScheduledMessage>> = combine(c.scheduled.messages, c.auth.state) { all, state ->
         val account = (state as? AuthState.LoggedIn)?.account?.userId
         all.filter { it.account == account }.sortedBy { it.sendAt }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Those of [scheduled] that failed in a channel removed since. */
+    val scheduledLeftBehind: StateFlow<List<ScheduledMessage>> = combine(scheduled, c.channels.savedChannels) { messages, channels ->
+        messages.leftBehind(channels)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val plannedTime: PlannedTime? get() = composer.plannedTime

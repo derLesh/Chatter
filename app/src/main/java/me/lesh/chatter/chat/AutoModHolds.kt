@@ -34,9 +34,10 @@ class AutoModHolds(
     private val buffers: MessageBuffers,
     private val builder: MessageBuilder,
     private val rooms: Rooms,
+    /** The time on Twitch's clock, as the holds come with it. */
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    /** [heldAt] is by the phone's clock where that is behind Twitch's, or [expireLost] would come too early for it. */
+    /** [heldAt] is by [now] where that is behind Twitch's time, or [expireLost] would come too early for it. */
     private class Undecided(val channel: String, val heldAt: Long)
 
     /** Held messages no one decided yet, by Twitch's id, oldest first. */
@@ -114,7 +115,7 @@ class AutoModHolds(
         }
     }
 
-    /** Twitch says when a hold expires; this closes those whose end was lost with the connection. */
+    /** Closes what nobody decided on for [LIFETIME_MS]. */
     fun expireLost() {
         val oldest = now() - LIFETIME_MS
         val lost = undecided.entries.filter { it.value.heldAt <= oldest }
@@ -153,8 +154,9 @@ class AutoModHolds(
 
     companion object {
         /**
-         * Twitch lets a held message expire after a few minutes and says so; one whose end was lost
-         * with the connection is closed after this.
+         * Twitch lets a held message expire, but says neither when it did nor after how long. This
+         * is Chatter's own limit; until then an expired one still has its buttons, and Twitch
+         * refuses to let it in.
          */
         const val LIFETIME_MS = 10 * 60_000L
 

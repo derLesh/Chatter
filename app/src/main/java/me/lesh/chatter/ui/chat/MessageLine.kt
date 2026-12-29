@@ -31,6 +31,7 @@ import me.lesh.chatter.settings.SpecialMessage
 import me.lesh.chatter.ui.theme.chatColor
 import me.lesh.chatter.ui.theme.readableNameColor
 import java.text.SimpleDateFormat
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -89,10 +90,10 @@ private val timeFormats = object : ThreadLocal<MutableMap<String, SimpleDateForm
     override fun initialValue() = mutableMapOf<String, SimpleDateFormat>()
 }
 
-private fun formatTime(pattern: String, at: Long): String =
+private fun formatTime(pattern: String, at: Long, zone: ZoneId): String =
     timeFormats.get()!!.getOrPut(pattern) { SimpleDateFormat(pattern, Locale.getDefault()) }
         // The phone may have travelled since.
-        .apply { timeZone = TimeZone.getDefault() }
+        .apply { if (timeZone.id != zone.id) timeZone = TimeZone.getTimeZone(zone) }
         .format(Date(at))
 
 /** Placeholder id of the channel picture; see [appendChannel]. */
@@ -137,7 +138,7 @@ internal fun buildLine(
         val text = buildAnnotatedString {
             lineChannel?.let { appendChannel(it) }
             withStyle(SpanStyle(color = style.secondaryText, fontStyle = FontStyle.Italic)) {
-                style.timestamps.pattern?.let { append(formatTime(it, item.timestamp) + " ") }
+                style.timestamps.pattern?.let { append(formatTime(it, item.timestamp, style.timeZone) + " ") }
                 append(item.systemText ?: item.text)
                 if (segments.isNotEmpty()) {
                     append(' ')
@@ -157,7 +158,7 @@ internal fun buildLine(
         lineChannel?.let { appendChannel(it) }
         style.timestamps.pattern?.let { pattern ->
             withStyle(SpanStyle(color = style.secondaryText, fontSize = (style.fontSize - 2).sp)) {
-                append(formatTime(pattern, item.timestamp))
+                append(formatTime(pattern, item.timestamp, style.timeZone))
             }
             append(' ')
         }

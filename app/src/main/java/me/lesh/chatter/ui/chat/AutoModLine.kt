@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -81,7 +82,17 @@ private fun heldText(reason: HoldReason): String {
 private fun categoryText(reason: HoldReason.AutoMod): String {
     val category = AUTOMOD_CATEGORIES[reason.category]?.let { stringResource(it) }
         ?: reason.category.replace('_', ' ')
-    return if (reason.level > 0) stringResource(R.string.automod_reason_level, category, reason.level) else category
+    return severityText(reason.level)?.let { stringResource(it, category) } ?: category
+}
+
+/** In words, as Twitch counts down: level 1 is worse than level 4. */
+@StringRes
+internal fun severityText(level: Int): Int? = when (level) {
+    1 -> R.string.automod_severity_very_high
+    2 -> R.string.automod_severity_high
+    3 -> R.string.automod_severity_medium
+    4 -> R.string.automod_severity_low
+    else -> null
 }
 
 /** Twitch's AutoMod categories; it has named some of them in two ways. */

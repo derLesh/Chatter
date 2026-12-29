@@ -61,19 +61,21 @@ import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.screenViewModel
+import java.util.Locale
 
 /** The open unban requests of [channel], over the chat; asked for again each time it opens. */
 @Composable
 fun UnbanRequestsScreen(channel: String, onBack: () -> Unit) {
     val vm = screenViewModel(key = channel) { c ->
         val requests = c.chat.unbanRequests
+        val openedAs = c.auth.account?.userId
         UnbanRequestsViewModel(
             channel = channel,
             channelInfo = c.channels.info,
             pending = requests.pending,
             loginAllows = { requests.allowed },
             load = { requests.load(channel) },
-            resolve = { request, approve, answer -> requests.resolve(channel, request, approve, answer) },
+            resolve = { request, approve, answer -> requests.resolve(channel, request, approve, answer, openedAs) },
             lastingScope = c.scope,
         )
     }
@@ -257,17 +259,23 @@ private fun NoRequests(hint: String) {
     }
 }
 
-/**
- * [res] with how long ago [at] was. Android writes that as the start of a sentence ("Yesterday",
- * "Vor 3 Stunden"), so it is lowercased where the text puts something before it.
- */
+/** [res] with how long ago [at] was. */
 @Composable
 private fun withTime(res: Int, at: Long, now: Long): String {
-    val template = stringResource(res)
-    val ago = DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
-    val locale = LocalLocale.current.platformLocale
-    val midSentence = !template.startsWith(TIME)
-    return template.replace(TIME, if (midSentence) ago.replaceFirstChar { it.lowercase(locale) } else ago)
+    // By a phone whose clock is behind Twitch's, a new request comes from the future.
+    val past = at.coerceAtMost(now)
+    val ago = DateUtils.getRelativeTimeSpanString(past, now, DateUtils.MINUTE_IN_MILLIS).toString()
+    return fillInTime(stringResource(res), ago, age = now - past, LocalLocale.current.platformLocale)
+}
+
+/**
+ * [template] with [ago] in it. Android writes that as the start of a sentence ("Yesterday", "Vor 3
+ * Stunden"), so it is lowercased where the text puts something before it. From an [age] of a week on
+ * it is a date, which keeps its capital: "Oct 31".
+ */
+internal fun fillInTime(template: String, ago: String, age: Long, locale: Locale): String {
+    val lowercased = !template.startsWith(TIME) && age < DateUtils.WEEK_IN_MILLIS
+    return template.replace(TIME, if (lowercased) ago.replaceFirstChar { it.lowercase(locale) } else ago)
 }
 
 private const val TIME = "%1\$s"

@@ -16,6 +16,7 @@ import me.lesh.chatter.AppContainer
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.chat.SendLimits
+import me.lesh.chatter.chat.TwitchAnswer
 import me.lesh.chatter.util.appLaunchIntent
 import java.time.Instant
 
@@ -148,7 +149,8 @@ abstract class ChatterFunctions : AppFunctionService() {
      * @throws AppFunctionDeniedException If the user is not logged in or set Chatter to only read;
      *   tell them to change that in Chatter.
      * @throws AppFunctionAppUnknownException If Twitch could not be reached or refused the message;
-     *   suggest trying again later.
+     *   suggest trying again later. If the message says that Twitch did not confirm it, it may still
+     *   have been sent; do not send it again.
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true, isEnabled = false)
     suspend fun sendChatMessage(channel: String, message: String) {
@@ -162,8 +164,10 @@ abstract class ChatterFunctions : AppFunctionService() {
         if (c.settings.settings.value.readOnly) throw AppFunctionDeniedException("Chatter is set to only read chats")
         val account = (c.auth.state.first { it != AuthState.Loading } as? AuthState.LoggedIn)?.account
             ?: throw AppFunctionDeniedException("Nobody is logged in to Chatter")
-        if (!c.sendFromNotification(account.userId, login, text)) {
-            throw AppFunctionAppUnknownException("The message could not be sent to Twitch")
+        when (c.sendFromNotification(account.userId, login, text)) {
+            TwitchAnswer.Taken -> Unit
+            TwitchAnswer.Refused -> throw AppFunctionAppUnknownException("The message could not be sent to Twitch")
+            TwitchAnswer.None -> throw AppFunctionAppUnknownException("Twitch did not confirm the message. It may still have been sent")
         }
     }
 
