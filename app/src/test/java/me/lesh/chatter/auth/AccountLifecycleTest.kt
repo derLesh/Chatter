@@ -322,7 +322,7 @@ class AccountLifecycleTest {
             StoredAccount("lesh", "id-lesh", "enc:lesh-1", expiresAt = Long.MAX_VALUE),
             StoredAccount("other", "id-other", "enc:other-1", refreshToken = "enc:r-other", renewedAt = start, expiresAt = start + 4 * 60 * 60_000L),
         )
-        valid += "lesh-1"
+        valid += listOf("lesh-1", "other-1")
         auth.restore()
         startAt(start)
 

@@ -89,10 +89,10 @@ class LoginCheckTest {
     private var slept = 0L
 
     /** The app starts with these accounts stored; the first one is active. */
-    private suspend fun TestScope.start(vararg tokens: String, refreshToken: String? = null) {
+    private suspend fun TestScope.start(vararg tokens: String, refreshToken: String? = null, expiresAt: Long = Long.MAX_VALUE) {
         val accounts = tokens.map {
             val name = it.substringBefore('-')
-            StoredAccount(name, "id-$name", "enc:$it", refreshToken?.let { r -> "enc:$r" }, expiresAt = Long.MAX_VALUE, scopes = emptyList())
+            StoredAccount(name, "id-$name", "enc:$it", refreshToken?.let { r -> "enc:$r" }, expiresAt = expiresAt, scopes = emptyList())
         }
         auth = AuthRepository(
             MemoryStore(preferencesOf(stringPreferencesKey("accounts") to AccountStore.encode(accounts))),
@@ -228,6 +228,20 @@ class LoginCheckTest {
 
         eventually("not renewed") { auth.accounts.value.map { it.token } == listOf("lesh-1", "renewed-1") }
         assertEquals(emptyList<EndedLogin>(), auth.ended.value)
+    }
+
+    /** Each renewal risks the login, so one that nobody uses is not renewed whenever it has run out. */
+    @Test
+    fun aLoginThatRanOutAndRenewsItselfIsLeftAlone() = runTest {
+        answers["lesh-1"] = 401
+        answers["other-1"] = 401
+        start("lesh-1", "other-1", refreshToken = "r", expiresAt = System.currentTimeMillis() - MINUTE)
+        eventually("the active one is renewed") { auth.token == "renewed-1" }
+        asked.clear()
+
+        pass(minutes = 24 * 60)
+        assertTrue("asked about ${asked.toSet()}", "other-1" !in asked && "renewed-1" in asked)
+        assertEquals(listOf("renewed-1", "other-1"), auth.accounts.value.map { it.token })
     }
 
     @Test

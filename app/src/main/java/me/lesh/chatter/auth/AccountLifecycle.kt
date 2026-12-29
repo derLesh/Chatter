@@ -106,8 +106,13 @@ internal class AccountLifecycle(
             val accounts = auth.accounts.first { it.isNotEmpty() }
             askedAt.keys.retainAll(accounts.mapTo(HashSet()) { it.token })
             for (account in accounts) {
+                // Nothing gets through, all night in flight mode.
+                connection.first { it != ConnectionState.WaitingForNetwork }
                 val now = elapsed()
                 if (askedAt[account.token]?.let { now - it < CHECK_EVERY_MS } == true) continue
+                // Out of use, it just runs out, and [keepLogins] renews it when it has to: each renewal
+                // risks the login.
+                if (account.refreshToken != null && account.expiresAt <= clock()) continue
                 if (auth.check(account)) askedAt[account.token] = now
             }
             // In steps, as the wait stands still while the phone sleeps.
