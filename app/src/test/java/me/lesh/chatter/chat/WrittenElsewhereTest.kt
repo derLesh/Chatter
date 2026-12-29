@@ -20,6 +20,8 @@ class WrittenElsewhereTest : JoinGapSetup() {
     fun openWithTheSwitchOn() {
         settings.value = Settings(readWhenWritingElsewhere = true)
         scope.launch { chat.mentionEvents.collect { events += it } }
+        // The unread counts only go out while a chat is shown.
+        scope.launch { chat.messages("c1").collect {} }
         openApp()
         pass(2_000)
     }
