@@ -465,6 +465,20 @@ class MessageBuilderTest {
         assertEquals(null, build(notice("msg-id=viewermilestone;msg-param-category=other;msg-param-value=5")).watchStreak)
         assertEquals(null, build(notice("msg-id=resub;msg-param-value=5")).watchStreak)
     }
+    /** The tags as Twitch sent them, from Chatterino's `mod-streak-no-msg.json`; shortened. */
+    @Test
+    fun aModsAnniversarySaysWhoseItIs() {
+        fun anniversary(says: String) = build(
+            IrcMessage.parse(
+                "@badges=moderator/1;system-msg=$says;login=somemod;id=a;user-id=7;msg-param-months=18;" +
+                    "display-name=SomeMod;msg-id=modiversary :tmi.twitch.tv USERNOTICE #forsen",
+            )!!,
+        ).systemText
+        val whole = "SomeMod has been a moderator for 18 months!"
+        assertEquals(whole, anniversary("has\\sbeen\\sa\\smoderator\\sfor\\s18\\smonths!"))
+        assertEquals("once Twitch names them", whole, anniversary("SomeMod\\shas\\sbeen\\sa\\smoderator\\sfor\\s18\\smonths!"))
+    }
+
     @Test
     fun sharedChatBadgesRebuildOnlyWhenTheirTablesChange() {
         var badgeVersion = 0L
