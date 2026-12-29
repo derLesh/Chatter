@@ -600,11 +600,14 @@ class MessageBuilder(
 
     /**
      * "@name" with the mentioned user's chat color, only while they chat in this channel. Trailing
-     * punctuation ("@name," / "@name?") is ignored for the lookup.
+     * punctuation ("@name," / "@name?") is ignored for the lookup. Only what cannot be a login is
+     * looked up as a display name, which takes longer.
      */
     private fun mention(channel: String, word: String): Segment.Mention {
-        val login = word.drop(1).trimEnd { !it.isLetterOrDigit() && it != '_' }
-        val chatter = login.takeIf { it.isNotEmpty() }?.let { chatters.find(channel, it) }
+        val name = word.drop(1).trimEnd { !it.isLetterOrDigit() && it != '_' }
+        if (name.isEmpty()) return Segment.Mention(word)
+        val login = if (name.all { it.code < 0x80 }) name else chatters.loginShownAs(channel, name)
+        val chatter = login?.let { chatters.find(channel, it) }
             ?: return Segment.Mention(word)
         return Segment.Mention(word, login = login, color = chatter.color)
     }

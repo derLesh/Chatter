@@ -154,6 +154,9 @@ class ChatRepositoryTest {
                     """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters","moderator:manage:chat_messages"]}"""
                 url.encodedPath == "/helix/chat/pins" -> pinAnswer
                 url.encodedPath == "/helix/users/blocks" -> """{"data":[{"user_id":"6","user_login":"b","display_name":"B"}]}"""
+                url.encodedPath == "/helix/users" && shownNames.isNotEmpty() -> shownNames.entries.joinToString(",", """{"data":[""", "]}") { (id, name) ->
+                    """{"id":"$id","login":"${if (id == "9") "mod" else "other"}","display_name":"$name"}"""
+                }
                 url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
                 url.encodedPath == "/helix/chat/chatters" -> "listed-for-${url.queryParameter("moderator_id")}".let { name ->
                     """{"data":[{"user_id":"7","user_login":"$name","user_name":"$name"}],"total":1}"""
@@ -168,6 +171,9 @@ class ChatRepositoryTest {
                 .build()
         }
         .build()
+
+    /** By user id; Twitch does not answer while there are none. */
+    private val shownNames = mutableMapOf<String, String>()
 
     /**
      * Runs each request where it is made, so the test's clock covers it. Requests matching [hold]
@@ -450,6 +456,34 @@ class ChatRepositoryTest {
         val result = sendOnceConnected(maxWaitMs = 0)
         settle()
         assertEquals(SendResult.Ok, result())
+    }
+
+    @Test
+    fun aMentionByTheShownNameFollowsTheAccountAndItsNewName() {
+        scope.launch { chat.messages("forsen").collect {} }
+        fun mentions(name: String): Boolean {
+            val id = "$name-${scope.currentTime}"
+            connection.messages.tryEmit(IrcMessage.parse("@id=$id;tmi-sent-ts=2000;user-id=5 :a!a@a PRIVMSG #forsen :@$name hi")!!)
+            settle()
+            return chat.messages("forsen").value.single { it.id == id }.isMention
+        }
+        shownNames["9"] = "하루"
+        logInAsMod()
+        confirmForsen()
+        assertTrue(mentions("하루"))
+
+        shownNames["9"] = "봄날"
+        runBlocking { auth.refreshProfiles() }
+        settle()
+        assertTrue(mentions("봄날"))
+        assertFalse(mentions("하루"))
+
+        shownNames["10"] = "さくら"
+        runBlocking { auth.addToken(OTHER_TOKEN).getOrThrow() }
+        chat.resync()
+        connect()
+        assertTrue(mentions("さくら"))
+        assertFalse(mentions("봄날"))
     }
 
     @Test
