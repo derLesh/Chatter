@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -41,11 +42,16 @@ class SentOnceTest {
     }
 
     /** Has a connection open, as after any other request, and says what became of [send]. */
-    private fun failureOf(next: Next, send: suspend () -> Unit): Throwable? = runBlocking {
+    private fun failureOf(next: Next, send: suspend () -> Unit): IOException? = runBlocking {
         withTimeout(15_000) {
             helix.users(listOf("friend"))
             twitch.next = next
-            runCatching { send() }.exceptionOrNull()
+            try {
+                send()
+                null
+            } catch (e: IOException) {
+                e
+            }
         }
     }
 
