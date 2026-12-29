@@ -74,6 +74,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -225,6 +227,7 @@ fun MessageRow(
     val firstMessage = item.isFirstMessage && SpecialMessage.FirstMessage in style.specialMessages
     val background = style.rowBackground(item)
     val deletedLook = style.deletedMessages.lookOf(item)
+    val spokenState = style.deletedMessages.spokenState(item)?.let { stringResource(it) }
     val hold = item.autoMod
     // Allowed, it arrives in the chat on its own, so its held copy keeps only the mark.
     val bodyShown = hold?.state != AutoModHold.State.Allowed
@@ -245,6 +248,7 @@ fun MessageRow(
                     hapticFeedbackEnabled = style.haptics,
                 ),
             )
+            .then(spokenState?.let { state -> Modifier.semantics(mergeDescendants = true) { stateDescription = state } } ?: Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp)
             // Modulated per draw instead of Modifier.alpha, which renders each dimmed row into an
             // offscreen layer: tens of thousands of saveLayers while scrolling dimmed history. Text
