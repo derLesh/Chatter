@@ -100,9 +100,17 @@ internal class Composer(
 
     /**
      * Where typed messages go. On a channel's page that channel; on a combined chat the channel the
-     * user picked, or the one of the message being answered.
+     * user picked, or the one of the message being answered. Null without a page and with a
+     * [lostChannel].
      */
     var sendChannel by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * The channel the input was written for, once it left the combined chat. Nothing is sent until
+     * the user picks another one, or the text would reach people it was not meant for.
+     */
+    var lostChannel by mutableStateOf<String?>(null)
         private set
 
     /** The page on screen: a channel or a combined chat key. */
@@ -201,16 +209,27 @@ internal class Composer(
      */
     fun show(page: String?, channels: List<String>): Boolean {
         if (shownPage == page && shownChannels == channels) return false
-        val draftChannel = if (shownPage == page) sendChannel else swapDraft(shownPage, page)?.channel
+        val draftChannel = if (shownPage == page) currentDraft().channel else swapDraft(shownPage, page)?.channel
         shownPage = page
         shownChannels = channels
-        // A combined chat that lost the answered message's channel cannot answer it.
-        if (replyTo?.channel !in channels) replyTo = null
-        sendChannel = replyTo?.channel
-            ?: draftChannel?.takeIf { it in channels }
-            ?: page?.let { sendChannels[it] }?.takeIf { it in channels }
-            ?: channels.firstOrNull()
+        aim(draftChannel)
         return true
+    }
+
+    /** Decides where the input goes: to the channel it was [writtenFor], if any. */
+    private fun aim(writtenFor: String?) {
+        val wanted = replyTo?.channel ?: writtenFor
+        val shown = wanted?.takeIf { it in shownChannels }
+        if (wanted != null && shown == null && (input.text.isNotBlank() || plannedTime != null)) {
+            sendChannel = null
+            lostChannel = wanted
+            return
+        }
+        if (shown == null) replyTo = null
+        lostChannel = null
+        sendChannel = shown
+            ?: shownPage?.let { sendChannels[it] }?.takeIf { it in shownChannels }
+            ?: shownChannels.firstOrNull()
     }
 
     /** Stores the input under [from] and restores the draft of [to], which it returns. */
@@ -233,7 +252,7 @@ internal class Composer(
     }
 
     private fun currentDraft(): Draft {
-        val draft = Draft(input, replyTo, plannedTime, tuckedHint, sendChannel, onItsWay)
+        val draft = Draft(input, replyTo, plannedTime, tuckedHint, sendChannel ?: lostChannel, onItsWay)
         return if (takingOut == null) draft else draft.withoutSent()
     }
 
@@ -250,6 +269,7 @@ internal class Composer(
     fun selectSendChannel(channel: String) {
         if (channel !in shownChannels || channel == sendChannel) return
         sendChannel = channel
+        lostChannel = null
         shownPage?.let { sendChannels[it] = channel }
         // A reply goes to the channel of the message it answers.
         if (replyTo?.channel != channel) replyTo = null
@@ -357,6 +377,8 @@ internal class Composer(
                         clearSent(writer, page, submitted)
                         submitted.replyTo?.let(::forgetAnswered)
                         if (savedOnItsWay.remove(sendId)) reportUnlessRefused(sendId)
+                        // Without its text the input can go to any channel again.
+                        lostChannel?.let(::aim)
                     }
                     else -> outbox.report(result)
                 }
@@ -461,7 +483,8 @@ internal class Composer(
             if (input.text.isNotBlank() || (replyTo != null && replyTo?.id != refused.replyTo?.id)) return
             selectSendChannel(channel)
             input = TextFieldValue(refused.text, TextRange(refused.text.length))
-            if (replyTo == null) replyTo = refused.replyTo?.takeIf { it.channel == sendChannel }
+            if (replyTo == null) replyTo = refused.replyTo
+            aim(channel)
             onInputReplaced()
         } else {
             drafts[refused.page] = refused.takenBackInto(drafts[refused.page]) ?: return
@@ -496,11 +519,11 @@ internal class Composer(
             stopTakingOut()
             input = draft?.input ?: TextFieldValue("")
             onItsWay = draft?.onItsWay
-            replyTo = draft?.replyTo?.takeIf { it.channel in shownChannels }
+            replyTo = draft?.replyTo
             plannedTime = draft?.plannedTime
             tuckedHint = draft?.tuckedHint
             // The draft goes where it was written for, not where the other account last wrote.
-            (replyTo?.channel ?: draft?.channel?.takeIf { it in shownChannels })?.let { sendChannel = it }
+            aim(draft?.channel ?: sendChannel)
             draftPages = drafts.keys.toSet()
             draftShown++
         }

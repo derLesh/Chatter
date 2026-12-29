@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +66,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
@@ -205,10 +207,13 @@ import kotlin.math.roundToInt
  * does not take frames from the slide. Without it the button does nothing, as in a preview.
  *
  * On a combined chat [sendChannels] are its channels, and a picture in front of the input shows
- * [sendChannel]; tapping it picks another. Without [onCancelReply] the reply strip cannot be
- * closed, as in a conversation. Each increment of [replyStarts] opens the keyboard; the reply
- * itself cannot signal that, since it also returns with a page's draft. The reply shows as a card
- * with [replyPictureUrl], the picture of the person answered, if known.
+ * [sendChannel]; tapping it picks another. A text written for a [lostChannel], which is no longer
+ * one of them, waits until the user picks one from a card above the input.
+ *
+ * Without [onCancelReply] the reply strip cannot be closed, as in a conversation. Each increment
+ * of [replyStarts] opens the keyboard; the reply itself cannot signal that, since it also returns
+ * with a page's draft. The reply shows as a card with [replyPictureUrl], the picture of the person
+ * answered, if known.
  * [onCoveredHeight] gets the input's height without the reply, which floats over the chat instead
  * of pushing it up.
  *
@@ -275,6 +280,7 @@ internal fun InputBar(
     penalty: Penalty? = null,
     sendChannels: List<String> = emptyList(),
     sendChannel: String? = null,
+    lostChannel: String? = null,
     channelInfo: Map<String, ChannelInfo> = emptyMap(),
     onSendChannel: (String) -> Unit = {},
     chatModes: RoomState? = null,
@@ -347,11 +353,11 @@ internal fun InputBar(
     }
     val length = remember(value.text, attachedLength) { SendLimits.length(value.text) + attachedLength }
     val tooLong = length > maxLength
-    val canSend = enabled && (value.text.isNotBlank() || attachedLength > 0) && !tooLong && waitLeft == 0 && timeoutLeft == 0L
+    val canSend = enabled && lostChannel == null && (value.text.isNotBlank() || attachedLength > 0) && !tooLong && waitLeft == 0 && timeoutLeft == 0L
     val plannedTime = sendLater?.plannedTime
     val planning = plannedTime != null
     // Slow mode and a timeout end, so a message can be planned for after them.
-    val canPlan = planning && enabled && value.text.isNotBlank() && !tooLong
+    val canPlan = planning && enabled && lostChannel == null && value.text.isNotBlank() && !tooLong
     // The page and channel the time is being picked for: a change of either meanwhile closes the
     // picker, so the time never lands on another message.
     val pickingFor = "${sendLater?.page}/$sendChannel"
@@ -548,6 +554,9 @@ internal fun InputBar(
                     }
                     RisingFromInput(replyTo) { item ->
                         ReplyCard(item, replyPictureUrl, imageLoader, onCancelReply)
+                    }
+                    RisingFromInput(lostChannel) { lost ->
+                        LostChannelCard(lost, sendChannels, channelInfo, imageLoader, onSendChannel)
                     }
                 }
             }
@@ -1264,6 +1273,43 @@ private fun SendChannelPicker(
                         trailingContent = { if (login == selected) Icon(Icons.Default.Check, contentDescription = null) },
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Says why the text cannot go out: its channel [lost] is no longer one of the combined chat's [channels]. */
+@Composable
+private fun LostChannelCard(
+    lost: String,
+    channels: List<String>,
+    info: Map<String, ChannelInfo>,
+    imageLoader: ImageLoader,
+    onSelect: (String) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(top = 12.dp, bottom = 4.dp),
+    ) {
+        Text(
+            stringResource(R.string.send_channel_lost, info[lost]?.displayName ?: lost),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        ) {
+            channels.forEach { login ->
+                AssistChip(
+                    onClick = { onSelect(login) },
+                    label = { Text(info[login]?.displayName ?: login, maxLines = 1) },
+                    leadingIcon = { ChannelAvatar(info[login], imageLoader, 20.dp) },
+                )
             }
         }
     }

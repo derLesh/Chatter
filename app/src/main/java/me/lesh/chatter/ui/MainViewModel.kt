@@ -410,6 +410,8 @@ class MainViewModel(
     val draftPages: Set<String> get() = composer.draftPages
     /** See [Composer.sendChannel]. */
     val sendChannel: String? get() = composer.sendChannel
+    /** See [Composer.lostChannel]. */
+    val lostChannel: String? get() = composer.lostChannel
     /** See [Composer.sendWait]. */
     val sendWait: SlowWait? get() = composer.sendWait
     /** See [Composer.sendingShown]. */
