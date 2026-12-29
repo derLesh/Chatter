@@ -194,6 +194,7 @@ class ChatRepository(
     private var joinedChannels: List<String> = emptyList()
     /** Takes [ChatStatus.LoadingMissed] back once the channels on screen have their answers. */
     private var missedPill: Job? = null
+    private var unbanReload: Job? = null
 
     /**
      * Messages of channels just joined whose emotes are not there yet. Shown at once, their words
@@ -458,6 +459,7 @@ class ChatRepository(
                 if (state != ConnectionState.Connected && wasConnected) {
                     cancelCatchUps()
                     missed.connectionLost()
+                    unbanReload?.cancel()
                 }
                 when (state) {
                     ConnectionState.Connected -> {
@@ -473,6 +475,7 @@ class ChatRepository(
                             // A first load covers a channel where nothing was seen yet.
                             (missing + historyNotAsked).filterNot(missed::hadMessages).forEach(missed::forget)
                             _connectionStatus.value = ChatStatus.LoadingMissed
+                            reloadUnbanRequests()
                         }
                         // The channel on screen first.
                         val channels = (missing + missed.channels().takeIf { wasConnected }.orEmpty()).sortedBy(::priority)
@@ -1084,6 +1087,22 @@ class ChatRepository(
         ask()
     }
 
+    /**
+     * EventSub doesn't tell of the unban requests that came in while the connection was down. A
+     * connection that keeps dropping asks for none until it holds, and by then EventSub is back too.
+     */
+    private fun reloadUnbanRequests() {
+        unbanReload?.cancel()
+        unbanReload = scope.launch {
+            delay(CONNECTION_HOLDS_MS)
+            if (!unbanRequests.allowed) return@launch
+            rooms.moderated.value.sortedBy(::priority).forEach { channel ->
+                launch { askUntilAnswered(channel) { unbanRequests.load(channel) } }
+                delay(BETWEEN_UNBAN_LOADS_MS)
+            }
+        }
+    }
+
     /** Whether the login lets Chatter list who is in a chat; older logins do not. */
     val listsChatters: Boolean get() = TwitchScopes.allows(auth.account?.scopes, CHATTERS_SCOPE)
 
@@ -1413,6 +1432,11 @@ class ChatRepository(
 
         /** The waits before a list only mods may see is asked for again. */
         val MOD_LIST_RETRIES_MS = listOf(10_000L, 60_000L, 600_000L)
+
+        const val CONNECTION_HOLDS_MS = 60_000L
+
+        /** So that many moderated channels are not all asked for at once. */
+        const val BETWEEN_UNBAN_LOADS_MS = 500L
 
         /** Longer than a list takes to load from the phone at worst. */
         const val BLOCK_LIST_WAIT_MS = 3_000L

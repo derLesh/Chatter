@@ -89,6 +89,11 @@ class ChatRepositoryTest {
     /** How many more times Twitch fails with a 503 for the chatter list or the unban requests. */
     private var modListFailures = 0
 
+    private var openUnbanRequests = listOf("r1")
+
+    /** When which channel's unban requests were asked for. */
+    private val unbanRequestsAsked = mutableListOf<Pair<Long, String?>>()
+
     /** What Twitch's API is asked with; null for a guest. */
     private var token: String? = "token"
 
@@ -146,8 +151,12 @@ class ChatRepositoryTest {
                 ffzRoomId != null -> """{"room":{"vip_badge":{"2":"${ffzVipBadge(ffzRoomId)}"}},"sets":{}}"""
                 forsenBttv -> """{"channelEmotes":[{"id":"1","code":"$forsenEmote"}]}"""
                 url.encodedPath == "/helix/chat/badges/global" -> GLOBAL_VIP_BADGE
-                url.encodedPath == "/helix/moderation/unban_requests" ->
-                    """{"data":[{"id":"r1","user_id":"42","user_login":"viewer","user_name":"Viewer","text":"please","created_at":"2026-11-03T19:59:00Z"}]}"""
+                url.encodedPath == "/helix/moderation/unban_requests" -> {
+                    unbanRequestsAsked += scope.currentTime to url.queryParameter("broadcaster_id")
+                    openUnbanRequests.joinToString(",", """{"data":[""", "]}") {
+                        """{"id":"$it","user_id":"42","user_login":"viewer","user_name":"Viewer","text":"please","created_at":"2026-11-03T19:59:00Z"}"""
+                    }
+                }
                 url.encodedPath == "/helix/bits/cheermotes" -> CHEERMOTES
                 url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(UNBAN_TOKEN) ->
                     """{"login":"mod","user_id":"9","scopes":["moderator:manage:unban_requests"]}"""
@@ -885,6 +894,32 @@ class ChatRepositoryTest {
         assertEquals(emptyMap<String, List<UnbanRequest>>(), chat.unbanRequests.pending.value)
         settle(120_000)
         assertEquals(listOf("r1"), chat.unbanRequests.pending.value["forsen"]?.map { it.id })
+    }
+
+    @Test
+    fun unbanRequestsThatCameInWithoutAConnectionShowOnceItIsBack() {
+        logInAsMod(UNBAN_TOKEN)
+        joined("forsen", FORSEN_ID, "moderator/1")
+        connection.state.value = ConnectionState.WaitingForNetwork
+        openUnbanRequests = listOf("r1", "r2")
+        settle(20_000)
+        connect { settle(120_000) }
+        assertEquals(listOf("r1", "r2"), chat.unbanRequests.pending.value["forsen"]?.map { it.id })
+    }
+
+    @Test
+    fun aConnectionThatKeepsDroppingAsksForTheUnbanRequestsOnceAndOneChannelAfterTheOther() {
+        logInAsMod(UNBAN_TOKEN)
+        joined("forsen", FORSEN_ID, "moderator/1")
+        joined("xqc", XQC_ID, "moderator/1")
+        unbanRequestsAsked.clear()
+        repeat(5) { connect { settle(30_000) } }
+        assertEquals(emptyList<Pair<Long, String?>>(), unbanRequestsAsked)
+
+        settle(3_600_000L)
+        assertEquals(setOf(FORSEN_ID, XQC_ID), unbanRequestsAsked.map { it.second }.toSet())
+        val (first, second) = unbanRequestsAsked.map { it.first }
+        assertTrue("$first, $second", second > first)
     }
 
     /** As where Twitch is down for longer, or refuses. */
