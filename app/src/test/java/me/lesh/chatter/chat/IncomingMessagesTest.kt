@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.eventsub.EventSubEvent
@@ -13,6 +14,7 @@ import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.stats.TalkedTo
 import me.lesh.chatter.stats.UsedEmote
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -187,6 +189,44 @@ class IncomingMessagesTest {
         advanceUntilIdle()
         assertEquals(listOf("hello"), buffers.messages("forsen").value.map { it.text })
         watcher.cancel()
+    }
+
+    private fun notice(kind: String, says: String, writes: String? = null) = line(
+        "@badges=subscriber/12;display-name=Friend;id=$kind;login=friend;msg-id=$kind;system-msg=${says.replace(" ", "\\s")};user-id=7 " +
+            ":tmi.twitch.tv USERNOTICE #forsen" + writes?.let { " :$it" }.orEmpty(),
+    )
+
+    /** What the inbox shows once a [rule] that notifies matched Friend's sub, gift, raid and resub with a message. */
+    private suspend fun TestScope.inboxOfFriendsNotices(rule: ChatRule): List<String> {
+        buffers.open("forsen")
+        filters = filters.copy(rules = RuleEngine(listOf(rule)))
+        incoming.handle(notice("sub", "Friend subscribed at Tier 1."))
+        incoming.handle(notice("subgift", "Friend gifted a Tier 1 sub to Someone!"))
+        incoming.handle(notice("raid", "15 raiders from Friend have joined!"))
+        incoming.handle(notice("resub", "Friend subscribed at Tier 1. They've subscribed for 12 months!", writes = "a whole year"))
+        val inbox = MentionInboxRepository(MemoryStore(), MutableStateFlow("1"), backgroundScope)
+        mentioned.forEach { (item, watched) -> inbox.add(item, read = watched, account = "1") }
+        runCurrent()
+        return inbox.mentions.value.map { it.text }
+    }
+
+    private val friendsNotices = setOf(
+        "Friend subscribed at Tier 1.",
+        "Friend gifted a Tier 1 sub to Someone!",
+        "15 raiders from Friend have joined!",
+        "a whole year",
+    )
+
+    @Test
+    fun aNoticeMatchedByItsAuthorSaysInTheInboxWhatHappened() = runTest(dispatcher) {
+        val shown = inboxOfFriendsNotices(ChatRule(id = "r", pattern = "friend", action = RuleAction.Notify, target = RuleTarget.Author))
+        assertEquals(friendsNotices, shown.toSet())
+    }
+
+    @Test
+    fun aNoticeMatchedByARoleSaysInTheInboxWhatHappened() = runTest(dispatcher) {
+        val rule = ChatRule(id = "r", pattern = "", action = RuleAction.Notify, target = RuleTarget.Role, role = AuthorRole.Subscriber)
+        assertEquals(friendsNotices, inboxOfFriendsNotices(rule).toSet())
     }
 
     // ---- own messages ---------------------------------------------------------------------------

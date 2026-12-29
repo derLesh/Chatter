@@ -254,6 +254,9 @@ data class ChatItem(
      */
     val listKey: String get() = sentAs ?: id
 
+    /** [text], or what the notice itself says where nobody wrote anything, as with a plain sub or a raid. */
+    val textOrNotice: String get() = text.ifEmpty { systemText.orEmpty() }
+
     val segments: List<Segment> get() = body.segments
     val badges: List<Badge> get() = body.badges
     /** The sender's 7TV paint, drawn on the name. */
