@@ -5,6 +5,7 @@ import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import me.lesh.chatter.debug.AppLog
 import java.security.KeyStore
+import java.security.KeyStoreException
 import java.security.UnrecoverableKeyException
 import java.util.Base64
 import javax.crypto.AEADBadTagException
@@ -56,10 +57,17 @@ private fun newKeystoreKey(): SecretKey {
  */
 internal class CipherKey(private val find: () -> SecretKey?, private val create: () -> SecretKey) {
     private val lock = Any()
+    private var seen = false
 
-    fun existing(): SecretKey? = synchronized(lock) { find() }
+    fun existing(): SecretKey? = synchronized(lock) { find()?.also { seen = true } }
 
-    fun getOrCreate(): SecretKey = synchronized(lock) { find() ?: create() }
+    /**
+     * Fails if the key is missing after it was there: that is a failed lookup, and a new key would
+     * make everything encrypted so far unreadable.
+     */
+    fun getOrCreate(): SecretKey = synchronized(lock) {
+        existing() ?: if (seen) throw KeyStoreException("The key was there before") else create().also { seen = true }
+    }
 }
 
 /** [TokenCipher] with any key, for tests. */

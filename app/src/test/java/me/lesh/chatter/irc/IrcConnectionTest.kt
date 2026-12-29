@@ -340,6 +340,22 @@ class IrcConnectionTest {
         assertEquals(ConnectionState.AuthFailed, irc.state.value)
     }
 
+    /** After hours away the account is shown with the token that ran out, and renewed a moment later. */
+    @Test
+    fun aTokenRenewedWhileConnectingIsTheOneThatLogsIn() = runTest {
+        val irc = connection()
+        irc.connect("mila", "old")
+        irc.connect("mila", "new")
+        assertEquals(2, sockets.opened.size)
+        sockets.opened.first().receive(":tmi.twitch.tv NOTICE * :Login authentication failed\r\n")
+        assertEquals(ConnectionState.Connecting, irc.state.value)
+
+        sockets.opened.last().welcomes()
+        assertEquals(ConnectionState.Connected, irc.state.value)
+        irc.connect("mila", "newer")
+        assertEquals("a running session stays", 2, sockets.opened.size)
+    }
+
     @Test
     fun theSilenceOfTheLastSocketDoesNotCountAgainstTheNext() = runTest {
         val irc = connection()

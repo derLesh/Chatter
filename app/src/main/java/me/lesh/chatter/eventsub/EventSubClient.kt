@@ -65,6 +65,8 @@ class EventSubClient(
     private var sessionId: String? = null
     /** Subscriptions of the current session, with Twitch's id for each. */
     private val active = HashMap<EventSubSubscription, String>()
+    /** The [token] each was subscribed with. */
+    private val madeWith = HashMap<EventSubSubscription, String?>()
     /** Twitch said no, e.g. the user is no longer a mod there; not asked again while wanted. */
     private val refused = HashSet<EventSubSubscription>()
     private val seenMessages = LinkedHashSet<String>()
@@ -310,6 +312,7 @@ class EventSubClient(
                                 sessionId != session -> Unit
                                 outcome is Subscribed -> {
                                     active[subscription] = outcome.id
+                                    madeWith[subscription] = token
                                     added++
                                     // The session works, so the next lost one starts over with short waits.
                                     attempt = 0
@@ -413,7 +416,8 @@ class EventSubClient(
                     is EventSubFrame.Revocation -> active.entries.firstOrNull { it.value == frame.subscriptionId }?.let {
                         AppLog.i(TAG, "Twitch ended ${it.key.type}")
                         active.remove(it.key)
-                        refused += it.key
+                        // Logging in again revokes the old login, and its subscriptions with it.
+                        if (madeWith[it.key] == token) refused += it.key else syncRequests?.trySend(Unit)
                     }
                     EventSubFrame.Keepalive -> AppLog.v(TAG, "Keepalive")
                     null -> Unit
