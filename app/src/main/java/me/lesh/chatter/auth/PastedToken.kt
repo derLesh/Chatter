@@ -9,7 +9,7 @@ object PastedToken {
     fun read(text: String): String? {
         val trimmed = text.trim()
         val token = LinkedToken.read(trimmed)
-            ?: LoginUrls.answer(trimmed)["access_token"]
+            ?: LoginUrls.tokenAnswer(trimmed)["access_token"]
             ?: trimmed.removePrefix("oauth:")
         return token.takeIf { it.isNotEmpty() && it.all(Char::isLetterOrDigit) }
     }

@@ -32,12 +32,12 @@ enum class ConnectionState { Disconnected, Connecting, WaitingForNetwork, Connec
 
 /**
  * Waits up to [maxWaitMs] while the connection comes back, e.g. after the network dropped for a
- * moment. True once it is up; false at once when nothing brings it back, i.e. it was closed or the
- * login refused.
+ * moment or while a refused login is renewed. True once it is up; false at once when it was closed,
+ * as nothing brings it back.
  */
 suspend fun StateFlow<ConnectionState>.awaitConnected(maxWaitMs: Long): Boolean =
     withTimeoutOrNull(maxWaitMs) {
-        first { it != ConnectionState.Connecting && it != ConnectionState.WaitingForNetwork }
+        first { it == ConnectionState.Connected || it == ConnectionState.Disconnected }
     } == ConnectionState.Connected
 
 /**
@@ -106,15 +106,19 @@ class IrcConnection(
     private var networkValidated = true
 
     /**
-     * Connects, or keeps the existing connection. A new token for the same user is only used on the
-     * next reconnect; the running session stays valid.
+     * Connects, or keeps the existing connection. A running session stays valid when the same user gets
+     * a new token, which is then used on the next reconnect. One still logging in starts over: the token
+     * it was opened with may be the one that ran out.
      */
     fun connect(login: String, token: String): Unit = synchronized(lock) {
         val userChanged = credentials?.first != login
+        val tokenChanged = credentials?.second != token
         credentials = login to token
         wanted = true
         if (userChanged) {
             AppLog.i(TAG, if (login == ANONYMOUS_LOGIN) "Reading as a guest" else "Reading and writing with an account")
+            closeSocket()
+        } else if (tokenChanged && _state.value != ConnectionState.Connected) {
             closeSocket()
         }
         if (socket != null) return@synchronized

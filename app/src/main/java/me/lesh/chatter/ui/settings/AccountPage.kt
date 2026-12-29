@@ -41,7 +41,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +63,8 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.LocalTimeZone
+import me.lesh.chatter.util.longDay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -79,11 +83,13 @@ internal fun AccountPage(
     onAddAccount: () -> Unit,
     onAddAccountWithToken: () -> Unit,
     onReauthorize: () -> Unit,
+    onLogInAgain: (userId: String) -> Unit,
 ) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     // The state, not the list: switching changes the active account without changing the list.
     val auth by vm.authState.collectAsStateWithLifecycle()
     val ended by vm.endedLogins.collectAsStateWithLifecycle()
+    val ending by vm.endingLogins.collectAsStateWithLifecycle()
     val active = (auth as? AuthState.LoggedIn)?.account ?: run {
         if (auth is AuthState.Guest) {
             GuestCard(onLogIn = vm::leaveGuest)
@@ -104,7 +110,9 @@ internal fun AccountPage(
         onLogout = { loggingOutId = it.userId },
     )
     EndedLogins(ended, vm.imageLoader, onLogIn = onAddAccount, onRemove = vm::remove)
-    if (active.missingScopes.isNotEmpty()) MissingScopesCard(onReauthorize)
+    ending.forEach { account -> EndingLoginCard(account, vm.imageLoader) { onLogInAgain(account.userId) } }
+    // Logging in again brings the missing scopes too.
+    if (active.missingScopes.isNotEmpty() && ending.none { it.userId == active.userId }) MissingScopesCard(onReauthorize)
     SettingsGroup { item(R.string.logout) { LogoutItem(active.name) { loggingOutId = active.userId } } }
 
     accounts.firstOrNull { it.userId == loggingOutId }?.let { target ->
@@ -148,6 +156,32 @@ internal fun EndedLoginCard(
     imageLoader: ImageLoader,
     onLogIn: () -> Unit,
     onRemove: () -> Unit,
+) = LoginCard(ended.name, ended.avatarUrl, stringResource(R.string.account_ended_text), imageLoader, onLogIn) {
+    val remove = stringResource(R.string.keyword_remove, ended.name)
+    TextButton(onClick = onRemove, modifier = Modifier.semantics { contentDescription = remove }) {
+        Text(stringResource(R.string.account_remove))
+    }
+}
+
+/** An account whose login ends within a week, with the way to one that renews itself. */
+@Composable
+internal fun EndingLoginCard(account: Account, imageLoader: ImageLoader, onLogIn: () -> Unit) = LoginCard(
+    account.name,
+    account.avatarUrl,
+    stringResource(R.string.login_ending_text, longDay(LocalContext.current, account.expiresAt, LocalTimeZone.current)),
+    imageLoader,
+    onLogIn,
+)
+
+/** One account, what is wrong with its login, and the button to log in again. */
+@Composable
+private fun LoginCard(
+    name: String,
+    avatarUrl: String,
+    text: String,
+    imageLoader: ImageLoader,
+    onLogIn: () -> Unit,
+    moreActions: @Composable () -> Unit = {},
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -156,18 +190,18 @@ internal fun EndedLoginCard(
     ) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(ended.avatarUrl, imageLoader, 48.dp)
+                Avatar(avatarUrl, imageLoader, 48.dp)
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(
-                        ended.name,
+                        name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        stringResource(R.string.account_ended_text),
+                        text,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -175,14 +209,11 @@ internal fun EndedLoginCard(
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val logIn = stringResource(R.string.account_reauthorize_one, ended.name)
-                val remove = stringResource(R.string.keyword_remove, ended.name)
+                val logIn = stringResource(R.string.account_reauthorize_one, name)
                 Button(onClick = onLogIn, modifier = Modifier.semantics { contentDescription = logIn }) {
                     Text(stringResource(R.string.account_reauthorize))
                 }
-                TextButton(onClick = onRemove, modifier = Modifier.semantics { contentDescription = remove }) {
-                    Text(stringResource(R.string.account_remove))
-                }
+                moreActions()
             }
         }
     }
@@ -323,7 +354,7 @@ private fun broadcasterType(type: String): String? = when (type) {
  * the row scrolls when it does not fit.
  */
 @Composable
-private fun AccountsGroup(
+internal fun AccountsGroup(
     accounts: List<Account>,
     active: Account,
     imageLoader: ImageLoader,
@@ -424,17 +455,20 @@ private fun AccountFace(
             .padding(8.dp)
             .widthIn(max = 88.dp),
     ) {
-        Avatar(
-            avatarUrl = account.avatarUrl,
-            imageLoader = imageLoader,
-            size = 64.dp,
-            contentDescription = if (selected) stringResource(R.string.account_active) else null,
-            modifier = Modifier.border(
-                if (selected) 3.dp else 1.dp,
-                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                CircleShape,
-            ),
-        )
+        Box {
+            Avatar(
+                avatarUrl = account.avatarUrl,
+                imageLoader = imageLoader,
+                size = 64.dp,
+                contentDescription = if (selected) stringResource(R.string.account_active) else null,
+                modifier = Modifier.border(
+                    if (selected) 3.dp else 1.dp,
+                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    CircleShape,
+                ),
+            )
+            LoginBadge(account, Modifier.align(Alignment.BottomEnd))
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             account.name,
@@ -446,6 +480,26 @@ private fun AccountFace(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** On the avatar: arrows for a login that renews itself, a clock for one that ends. */
+@Composable
+private fun LoginBadge(account: Account, modifier: Modifier) {
+    val ends = account.expiresAt.takeIf { it != 0L && it != Long.MAX_VALUE }
+    Icon(
+        painterResource(if (account.renewsItself) R.drawable.ic_autorenew else R.drawable.ic_schedule),
+        contentDescription = when {
+            account.renewsItself -> stringResource(R.string.account_login_renews)
+            ends != null -> stringResource(R.string.account_login_ends, longDay(LocalContext.current, ends, LocalTimeZone.current))
+            else -> stringResource(R.string.account_login_renews_not)
+        },
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+            .size(22.dp)
+            // In the group's color, which sets the badge off from the picture.
+            .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape)
+            .padding(3.dp),
+    )
 }
 
 /** The last entry in the row: add another Twitch login. */
