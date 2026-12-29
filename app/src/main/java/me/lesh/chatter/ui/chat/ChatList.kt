@@ -148,6 +148,8 @@ fun ChatList(
     overlayInset: () -> Dp = bottomInset,
     /** Shown above the status, so neither covers the input or the other. */
     snackbar: SnackbarHostState? = null,
+    /** A pill of the caller's for this chat, above the others. */
+    ownPill: @Composable () -> Unit = {},
 ) {
     // Deleted messages are already filtered by the repository.
     val latest = messages.collectAsStateWithLifecycle()
@@ -381,6 +383,7 @@ fun ChatList(
                 .offset { IntOffset(0, -currentOverlayInset().roundToPx()) }
                 .padding(bottom = 12.dp),
         ) {
+            ownPill()
             snackbar?.let { MessagePillHost(it) }
             StatusPill(chatStatusPill(status, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
             NewMessagesButton(

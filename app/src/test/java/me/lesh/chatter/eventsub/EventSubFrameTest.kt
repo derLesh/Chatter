@@ -227,6 +227,19 @@ class EventSubFrameTest {
     }
 
     @Test
+    fun aRaidSaysWhoRaidsWhom() {
+        val raid = """
+            {"from_broadcaster_user_id":"1234","from_broadcaster_user_login":"cool_user","from_broadcaster_user_name":"Cool_User",
+             "to_broadcaster_user_id":"1337","to_broadcaster_user_login":"cooler_user","to_broadcaster_user_name":"Cooler_User","viewers":9001}
+        """
+        assertEquals(
+            EventSubEvent.Raided("1234", "Cool_User", targetLogin = "cooler_user", targetName = "Cooler_User"),
+            notification("channel.raid", raid).event,
+        )
+        assertEquals(null, notification("channel.raid", raid.replace("to_broadcaster_user_login", "something_else")).event)
+    }
+
+    @Test
     fun aSuspiciousMessageSaysWhyTwitchFlagsTheChatter() {
         val event = notification(
             "channel.suspicious_user.message",

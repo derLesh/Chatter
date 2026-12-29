@@ -71,6 +71,9 @@ into them, five a second, while it scrolls up, switches tabs, opens the settings
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
 
+`RaidOfferTest` raids from one made-up channel to another and goes along from the pill, to a new
+channel and to one that is open. Run it after a change to that pill or to how a channel is added.
+
 ## Lists with the newest on top
 
 `NewestOnTopTest` lets entries arrive in the mentions, the whispers and the mod activity: at the top

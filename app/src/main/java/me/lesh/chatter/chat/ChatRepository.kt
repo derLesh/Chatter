@@ -162,6 +162,9 @@ class ChatRepository(
     /** Open unban requests where the user moderates; see [UnbanRequests]. */
     val unbanRequests = UnbanRequests(helix, auth, rooms)
 
+    /** Raids to go along with; see [Raids]. */
+    val raids = Raids()
+
     private val channelChanges = ChannelChanges { ch -> channelRepo.info.value[ch].let { it?.title.orEmpty() to it?.game.orEmpty() } }
 
     // --- state touched only on `worker` ---
@@ -796,6 +799,7 @@ class ChatRepository(
         modLog.clear()
         ownHolds.clear()
         channelChanges.clear()
+        raids.clear()
         firstLoads.values.forEach { it.cancel() }
         firstLoads.clear()
         cancelCatchUps()
@@ -882,6 +886,7 @@ class ChatRepository(
             modActivity.forget(ch)
             unbanRequests.forget(ch)
             channelChanges.forget(ch)
+            raids.forget(ch)
             firstLoads.remove(ch)?.cancel()
             catchUps.remove(ch)?.cancel()
             historyNotAsked.remove(ch)
@@ -1301,6 +1306,7 @@ class ChatRepository(
                 modLog.fromEventSub(it, event.moderator, event.action)
                 penalized.onModAction(it, event.action)
                 modActivity.record(it, event.moderator, event.action)
+                raids.onModAction(it, event.action)
             }
             is EventSubEvent.OwnMessageHeld -> {
                 val login = auth.account?.login ?: return
@@ -1318,6 +1324,18 @@ class ChatRepository(
                 val change = channelChanges.changed(channel, event.title, event.category) ?: return@let
                 change.title?.let { system(channel, context.getString(R.string.channel_new_title, it)) }
                 change.category?.let { system(channel, context.getString(R.string.channel_new_category, it)) }
+            }
+            is EventSubEvent.Raided -> rooms.channelOf(event.channelId)?.let { channel ->
+                if (!raids.onRaid(channel, event)) return@let
+                val shown = channelRepo.info.value
+                system(
+                    channel,
+                    context.getString(
+                        R.string.chat_raid,
+                        shown[channel]?.displayName ?: event.channelName,
+                        shown[event.targetLogin]?.displayName ?: event.targetName,
+                    ),
+                )
             }
             is EventSubEvent.Whispered -> Unit
         }

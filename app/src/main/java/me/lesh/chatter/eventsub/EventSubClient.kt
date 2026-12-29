@@ -300,6 +300,9 @@ class EventSubClient(
                     }
                 }
             }
+        }
+        // Only now: moving a subscription to another channel must not go over Twitch's budget on the way.
+        coroutineScope {
             toAdd.forEach { subscription ->
                 launch {
                     requests.withPermit {

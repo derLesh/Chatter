@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +39,7 @@ import me.lesh.chatter.chat.ChatSearch
 import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
+import me.lesh.chatter.chat.Raid
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.ScheduledMessage
@@ -492,6 +494,13 @@ class MainViewModel(
         offerUndo = ::offerUndo,
         tell = ::tell,
     )
+
+    /** The raid to offer in [channel]'s chat; see [me.lesh.chatter.chat.Raids]. */
+    fun raidOfferedIn(channel: String): Flow<Raid?> = c.chat.raids.offeredIn(channel)
+
+    fun goAlong(raid: Raid) = channelActions.goAlong(raid, onWent = { c.chat.raids.settle(raid) })
+
+    fun closeRaidOffer(raid: Raid) = c.chat.raids.settle(raid)
 
     /** What [search] finds on [pages] right now; see [me.lesh.chatter.chat.MessageBuffers.search]. */
     suspend fun searchChat(pages: List<String>, search: ChatSearch, nicknames: Map<String, String>): List<SearchHit> =

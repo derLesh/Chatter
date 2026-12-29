@@ -35,6 +35,9 @@
     <string name="chat_ban">%1$s has been banned.</string>
     <string name="channel_new_title">New title: %1$s</string>
     <string name="channel_new_category">New category: %1$s</string>
+    <string name="chat_raid">%1$s raided %2$s.</string>
+    <string name="raid_offer">%1$s is raiding %2$s</string>
+    <string name="raid_offer_close">Hide raid</string>
     <string name="own_held_allowed">A mod approved your held message.</string>
     <string name="own_held_denied">A mod rejected your held message. Nobody else saw it.</string>
     <string name="mod_ban">%1$s banned %2$s.</string>

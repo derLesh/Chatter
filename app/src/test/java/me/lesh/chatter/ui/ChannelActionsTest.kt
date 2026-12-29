@@ -16,6 +16,7 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.channels.ChannelRepository
+import me.lesh.chatter.chat.Raid
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.testing.MemoryStore
@@ -112,6 +113,35 @@ class ChannelActionsTest {
         actions(*Array(ChannelRepository.MAX_PAGES) { "channel$it" }).saveGroup(null, "Both", listOf("channel1", "channel2"))
         assertEquals(listOf(R.string.list_full), told)
         assertEquals(emptyList<String>(), opened)
+    }
+
+    private fun raidTo(target: String) = Raid(channel = "xqc", target = target, targetName = target, at = 0)
+
+    @Test
+    fun goingAlongWithARaidAddsTheChannelAndKeepsTheOneLeft() = runTest {
+        var went = 0
+        actions("xqc", "forsen").goAlong(raidTo("lirik")) { went++ }
+        assertEquals(listOf("xqc", "forsen", "lirik"), channels.channels.value)
+        assertEquals(listOf("lirik"), opened)
+        assertEquals(1, went)
+    }
+
+    @Test
+    fun goingAlongToAnOpenChannelOnlySwitches() = runTest {
+        var went = 0
+        actions("xqc", "forsen").goAlong(raidTo("forsen")) { went++ }
+        assertEquals(listOf("xqc", "forsen"), channels.channels.value)
+        assertEquals(listOf("forsen"), opened)
+        assertEquals(1, went)
+    }
+
+    @Test
+    fun aRaidWithoutRoomForItsChannelStaysOnOffer() = runTest {
+        var went = 0
+        actions(*Array(ChannelRepository.MAX_PAGES) { "channel$it" }).goAlong(raidTo("lirik")) { went++ }
+        assertEquals(listOf(R.string.list_full), told)
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(0, went)
     }
 
     /** Any app can start Chatter with a channel to open. */
