@@ -3,13 +3,13 @@ package me.lesh.chatter.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.launch
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.chat.WhisperPartner
 import me.lesh.chatter.util.EXTRA_ACCOUNT
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_WHISPER
 import me.lesh.chatter.util.EXTRA_WHISPER_USER_ID
-import kotlinx.coroutines.launch
 
 /** Marks what a notification shows as read: the mentions of its channel, or the whispers of its person. */
 class MarkReadReceiver : BroadcastReceiver() {
