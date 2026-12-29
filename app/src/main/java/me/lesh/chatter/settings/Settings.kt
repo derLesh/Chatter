@@ -158,6 +158,8 @@ data class Settings(
     val typedEmoteNames: TypedEmoteNames = TypedEmoteNames.Off,
     /** Suggest recent chatters after an "@". */
     val userSuggestions: Boolean = true,
+    /** Suggest emotes and names one letter off when nothing matches. */
+    val forgiveTypos: Boolean = false,
     /** The bots whose commands are suggested while one is typed, like "!discord". */
     @SerialName("botCommandsOff") @Serializable(OffList.Bots::class)
     val botCommands: Set<Bot> = Bot.entries.toSet(),

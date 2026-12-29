@@ -57,6 +57,7 @@ internal object StoredSettings {
         emoteSuggestions = p[EMOTE_SUGGESTIONS] ?: true,
         typedEmoteNames = p[TYPED_EMOTE_NAMES]?.let { v -> TypedEmoteNames.entries.firstOrNull { it.name == v } } ?: TypedEmoteNames.Off,
         userSuggestions = p[USER_SUGGESTIONS] ?: true,
+        forgiveTypos = p[FORGIVE_TYPOS] ?: false,
         botCommands = Bot.entries.toSet() - botCommandsOff(p[BOT_COMMANDS_OFF]),
         mentionWithAt = p[MENTION_WITH_AT] ?: true,
         buildStripe = p[BUILD_STRIPE] ?: true,
@@ -145,6 +146,7 @@ internal object StoredSettings {
         p[EMOTE_SUGGESTIONS] = s.emoteSuggestions
         p[TYPED_EMOTE_NAMES] = s.typedEmoteNames.name
         p[USER_SUGGESTIONS] = s.userSuggestions
+        p[FORGIVE_TYPOS] = s.forgiveTypos
         p[BOT_COMMANDS_OFF] = (Bot.entries - s.botCommands).joinToString(",") { it.name }
         p[MENTION_WITH_AT] = s.mentionWithAt
         p[BUILD_STRIPE] = s.buildStripe
@@ -292,6 +294,7 @@ internal object StoredSettings {
     val EMOTE_SUGGESTIONS = booleanPreferencesKey("emote_suggestions")
     val TYPED_EMOTE_NAMES = stringPreferencesKey("typed_emote_names")
     val USER_SUGGESTIONS = booleanPreferencesKey("user_suggestions")
+    val FORGIVE_TYPOS = booleanPreferencesKey("forgive_typos")
     val BOT_COMMANDS_OFF = stringPreferencesKey("bot_commands_off")
     val MENTION_WITH_AT = booleanPreferencesKey("mention_with_at")
     val BUILD_STRIPE = booleanPreferencesKey("build_stripe")

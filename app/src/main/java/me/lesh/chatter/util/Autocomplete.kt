@@ -28,6 +28,8 @@ object Autocomplete {
     /** Whether [text] is a command, whose words are names and numbers; /me is a message. */
     fun isCommand(text: String): Boolean = text.startsWith("/") && !CommandParser.isAction(text)
 
+    private val byLength = compareBy<Emote>({ it.name.length }, { TwitchSmileys.order(it.name) }, { it.name })
+
     /**
      * Exact-case prefix, then case-insensitive prefix, then substring; shorter names first within
      * each group, so "LUL" comes before "LULW". A Twitch smiley typed another way, like ":-)", counts
@@ -44,7 +46,6 @@ object Autocomplete {
             e.name.startsWith(query, ignoreCase = true) -> prefix += e
             e.name.contains(query, ignoreCase = true) -> contains += e
         }
-        val byLength = compareBy<Emote>({ it.name.length }, { TwitchSmileys.order(it.name) }, { it.name })
         return (exact.sortedWith(byLength) + prefix.sortedWith(byLength) + contains.sortedWith(byLength)).take(limit)
     }
 
@@ -75,4 +76,40 @@ object Autocomplete {
         val insert = "$lead$value "
         return (before + insert + after.trimStart()) to (before.length + insert.length)
     }
+
+    /** The emotes [typed] misses by one slip, for when [rankEmotes] finds none; shorter names first. */
+    fun emotesOneLetterOff(typed: String, emotes: List<Emote>): List<Emote> =
+        if (!canHoldTypo(typed)) emptyList() else emotes.filter { isOneLetterOff(typed, it.name) }.sortedWith(byLength)
+
+    /** Like [emotesOneLetterOff] for [rankUsers], in the order of [users]. */
+    fun usersOneLetterOff(typed: String, users: List<String>): List<String> {
+        val name = typed.removePrefix("@")
+        return if (!canHoldTypo(name)) emptyList() else users.filter { isOneLetterOff(name, it) }
+    }
+
+    /**
+     * Only what logins and nearly all emote names are made of. In a name in Chinese or Korean one
+     * other character is another name, and "hello!" is no slip.
+     */
+    private fun canHoldTypo(typed: String): Boolean =
+        typed.length >= MIN_TYPO_LENGTH && typed.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' } && !typed.all { it in '0'..'9' }
+
+    /**
+     * Whether one letter is missing, too many or wrong in [typed], or two neighbors are swapped.
+     * [name] has to be long enough too: ordinary words are often one letter from a short emote.
+     */
+    private fun isOneLetterOff(typed: String, name: String): Boolean {
+        if (name.length < MIN_TYPO_LENGTH || name.length - typed.length !in -1..1) return false
+        val shorter = minOf(typed.length, name.length)
+        var slip = 0
+        while (slip < shorter && typed[slip].equals(name[slip], ignoreCase = true)) slip++
+        fun sameFrom(inTyped: Int, inName: Int): Boolean {
+            val left = typed.length - inTyped
+            return left >= 0 && left == name.length - inName && typed.regionMatches(inTyped, name, inName, left, ignoreCase = true)
+        }
+        val swapped = slip + 1 < shorter && typed[slip].equals(name[slip + 1], ignoreCase = true) && typed[slip + 1].equals(name[slip], ignoreCase = true)
+        return sameFrom(slip, slip + 1) || sameFrom(slip + 1, slip) || sameFrom(slip + 1, slip + 1) || (swapped && sameFrom(slip + 2, slip + 2))
+    }
+
+    private const val MIN_TYPO_LENGTH = 5
 }

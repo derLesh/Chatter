@@ -115,6 +115,7 @@ class SettingsRepository(
     suspend fun setEmoteSuggestions(v: Boolean) = edit { it[EMOTE_SUGGESTIONS] = v }
     suspend fun setTypedEmoteNames(v: TypedEmoteNames) = edit { it[TYPED_EMOTE_NAMES] = v.name }
     suspend fun setUserSuggestions(v: Boolean) = edit { it[USER_SUGGESTIONS] = v }
+    suspend fun setForgiveTypos(v: Boolean) = edit { it[FORGIVE_TYPOS] = v }
     suspend fun setBotCommands(bot: Bot, on: Boolean) = edit { p ->
         val off = botCommandsOff(p[BOT_COMMANDS_OFF])
         p[BOT_COMMANDS_OFF] = (if (on) off - bot else off + bot).joinToString(",") { it.name }

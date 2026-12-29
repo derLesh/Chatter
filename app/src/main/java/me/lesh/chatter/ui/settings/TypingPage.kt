@@ -62,6 +62,9 @@ internal fun TypingPage(settings: Settings, vm: SettingsViewModel, open: (Settin
             if (settings.userSuggestions) {
                 item(R.string.settings_mention_with_at) { SwitchItem(R.string.settings_mention_with_at, settings.mentionWithAt, vm::setMentionWithAt) }
             }
+            if (settings.emoteSuggestions || settings.userSuggestions) {
+                item(R.string.settings_forgive_typos) { SwitchItem(R.string.settings_forgive_typos, settings.forgiveTypos, vm::setForgiveTypos, R.string.settings_forgive_typos_hint) }
+            }
             item(R.string.settings_bot_commands) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_bot_commands)) },

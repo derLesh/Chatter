@@ -178,6 +178,17 @@ class SettingsSearchPageTest {
     }
 
     @Test
+    fun forgivingTyposNeedsOneKindOfSuggestions() {
+        val typos = SEARCH_INDEX.single { it.title == R.string.settings_forgive_typos }
+        fun target(emotes: Boolean, names: Boolean) =
+            typos.openAt(Settings(emoteSuggestions = emotes, userSuggestions = names), dark = false).key
+
+        assertEquals(typos.title, target(emotes = true, names = false))
+        assertEquals(typos.title, target(emotes = false, names = true))
+        assertEquals(R.string.settings_emote_suggestions, target(emotes = false, names = false))
+    }
+
+    @Test
     fun sevenTvEmoteSettingsPointToTheSwitchThatHidesThem() {
         val unlisted = SEARCH_INDEX.single { it.title == R.string.settings_unlisted_7tv }
         fun target(settings: Settings) = unlisted.openAt(settings, dark = false)

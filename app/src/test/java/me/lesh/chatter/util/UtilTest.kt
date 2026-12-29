@@ -44,6 +44,38 @@ class AutocompleteTest {
         assertEquals(listOf("Alice", "alfred"), Autocomplete.rankUsers("al", users))
     }
 
+    private fun emotesNear(typed: String, vararg names: String) = Autocomplete.emotesOneLetterOff(typed, names.map(::e)).map { it.name }
+
+    @Test
+    fun oneSlipStillFindsTheName() {
+        for (typed in listOf("peepoHapy", "peepoHapppy", "peepoHappx", "peepoHpapy", "eepoHappy", "xpeepoHappy", "peepoHapp", "peepoHappyy", "epepoHappy", "peepohapy")) {
+            assertEquals(typed, listOf("peepoHappy"), emotesNear(typed, "peepoHappy", "peepoSad", "Kappa"))
+        }
+        for (typed in listOf("@jonhson", "jonhson", "@Jonson", "@johnsson", "@johmson")) {
+            assertEquals(typed, listOf("Johnson"), Autocomplete.usersOneLetterOff(typed, listOf("Alice", "Johnson")))
+        }
+    }
+
+    @Test
+    fun moreThanOneSlipFindsNothing() {
+        for (typed in listOf("peepoHay", "peepHapy", "peepoHaypp", "peepoppyHa", "peepoHappy")) {
+            assertEquals(typed, emptyList<String>(), emotesNear(typed, "peepoHappy"))
+        }
+    }
+
+    @Test
+    fun shortWordsNumbersAndOtherScriptsAreNoTypos() {
+        assertEquals("four letters typed", emptyList<String>(), emotesNear("Sage", "Sadge"))
+        assertEquals("the @ is no letter", emptyList<String>(), Autocomplete.usersOneLetterOff("@jhon", listOf("Johnn")))
+        assertEquals("a short emote", emptyList<String>(), emotesNear("wants", "ants"))
+        assertEquals(listOf("Sadge"), emotesNear("Saddge", "Sadge"))
+        assertEquals(emptyList<String>(), emotesNear("10000", "10001"))
+        assertEquals(emptyList<String>(), emotesNear("Kappa,", "Kappa"))
+        assertEquals(emptyList<String>(), Autocomplete.usersOneLetterOff("@さくらんぼう", listOf("さくらんぼ")))
+        assertEquals(emptyList<String>(), Autocomplete.usersOneLetterOff("@Иваннов", listOf("Иванов")))
+        assertEquals(listOf("max_99"), Autocomplete.usersOneLetterOff("@mxa_99", listOf("max_99")))
+    }
+
     @Test
     fun replaceWord() {
         val word = Autocomplete.currentWord("hi LU", 5)!!
