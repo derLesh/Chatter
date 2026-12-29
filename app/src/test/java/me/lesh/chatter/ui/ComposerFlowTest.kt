@@ -242,7 +242,7 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun aRefusedAnswerComesBackAsTextOnceItsChannelLeftTheCombinedChat() {
+    fun aRefusedAnswerWaitsForAChannelOnceItsOwnLeftTheCombinedChat() {
         showBoth()
         composer.startReply(Fixture.question)
         type("me")
@@ -252,7 +252,121 @@ class ComposerFlowTest {
         composer.onRefused(Refusal(Fixture.XQC, sending.sendId))
 
         assertEquals("me", composer.input.text)
+        assertNull(composer.sendChannel)
+        composer.selectSendChannel(Fixture.FORSEN)
         assertNull(composer.replyTo)
+        assertEquals("me", composer.input.text)
+    }
+
+    private fun showBothWithoutXqc() = composer.show(Fixture.BOTH, listOf(Fixture.FORSEN, "other"))
+
+    /** Taps Send, which must not do anything yet. */
+    private fun assertNothingGoesOut() {
+        composer.send()
+        scope.runCurrent()
+        assertEquals(emptyList<String>(), outbox.sending.map { "${it.channel}: ${it.text}" })
+    }
+
+    @Test
+    fun aTextWaitsForAChannelOnceItsOwnLeftTheCombinedChat() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        type("only meant for xqc")
+        showBothWithoutXqc()
+        assertNothingGoesOut()
+        assertEquals("only meant for xqc", composer.input.text)
+        assertEquals(Fixture.XQC, composer.lostChannel)
+
+        composer.selectSendChannel("other")
+        assertNull(composer.lostChannel)
+        assertEquals("other", send().channel)
+    }
+
+    @Test
+    fun aTextWaitsForAPickWithOnlyOneChannelLeftToo() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        type("only meant for xqc")
+        composer.show(Fixture.BOTH, listOf(Fixture.FORSEN))
+        assertNothingGoesOut()
+
+        composer.selectSendChannel(Fixture.FORSEN)
+        assertEquals(Fixture.FORSEN, send().channel)
+    }
+
+    @Test
+    fun anAnswerIsWholeAgainOnceItsChannelIsBackInTheCombinedChat() {
+        showBoth()
+        composer.startReply(Fixture.question)
+        type("you are")
+        showBothWithoutXqc()
+        assertNothingGoesOut()
+
+        showBoth()
+        val sent = send()
+        assertEquals(Fixture.XQC, sent.channel)
+        assertEquals("q1", sent.replyTo?.id)
+    }
+
+    @Test
+    fun aDraftOnAnotherTabWaitsForAChannelToo() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        type("only meant for xqc")
+        showChannel(Fixture.FORSEN)
+        showBothWithoutXqc()
+        assertEquals("only meant for xqc", composer.input.text)
+        assertNothingGoesOut()
+
+        showChannel(Fixture.FORSEN)
+        assertEquals(Fixture.FORSEN, composer.sendChannel)
+        showBoth()
+        assertEquals(Fixture.XQC, composer.sendChannel)
+    }
+
+    @Test
+    fun aMessageForLaterWaitsForAChannelToo() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        composer.plannedTime = PlannedTime.In(5)
+        showBothWithoutXqc()
+        assertNull(composer.sendChannel)
+        assertEquals(PlannedTime.In(5), composer.plannedTime)
+    }
+
+    @Test
+    fun withoutATextACombinedChatGoesOnWithItsFirstChannel() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        showBothWithoutXqc()
+        assertEquals(Fixture.FORSEN, composer.sendChannel)
+    }
+
+    @Test
+    fun aTextThatWentOutAfterItsChannelLeftHoldsNothingBack() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        type("just in time")
+        val sending = send()
+        showBothWithoutXqc()
+        assertNull(composer.sendChannel)
+        sending.finish()
+        assertEquals("", composer.input.text)
+        assertEquals(Fixture.FORSEN, composer.sendChannel)
+    }
+
+    @Test
+    fun aTextWaitingForAChannelKeepsNoOtherAccountFromWriting() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        type("only meant for xqc")
+        showBothWithoutXqc()
+        switchTo("second")
+        assertEquals(Fixture.FORSEN, composer.sendChannel)
+
+        switchTo("me")
+        assertEquals("only meant for xqc", composer.input.text)
+        assertNothingGoesOut()
     }
 
     @Test

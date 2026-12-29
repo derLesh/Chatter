@@ -620,10 +620,11 @@ private fun ChatInput(
     val chatModes = vm.sendChannel
         ?.takeIf { it in modChannels }
         ?.let { roomStates[it] ?: RoomState() }
+    val lostChannel = vm.lostChannel.takeIf { sendChannels.isNotEmpty() }
     InputBar(
         value = vm.input,
         onValueChange = { activity.note(); vm.autocomplete.onInputChange(it) },
-        enabled = vm.sendChannel != null,
+        enabled = vm.sendChannel != null || lostChannel != null,
         connected = connection == ConnectionState.Connected,
         sending = vm.sendingShown,
         replyTo = vm.replyTo.takeIf { inThread || sheets.threadOf == null },
@@ -650,6 +651,7 @@ private fun ChatInput(
         modifier = modifier.fillMaxWidth(),
         sendChannels = sendChannels,
         sendChannel = vm.sendChannel,
+        lostChannel = lostChannel,
         channelInfo = channelInfo,
         onSendChannel = vm::selectSendChannel,
         chatModes = chatModes,
