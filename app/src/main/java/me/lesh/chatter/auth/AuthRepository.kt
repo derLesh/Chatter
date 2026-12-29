@@ -32,7 +32,6 @@ import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.IOException
 import kotlin.math.abs
 
 data class Account(
@@ -163,6 +162,21 @@ class AuthRepository(
     private var activeId: String? = null
 
     /**
+     * The active account of the last run while it is [unreadable]. It is active again once it can be
+     * read, unless the user picks another.
+     */
+    private var unreadableActiveId: String? = null
+
+    /** The tokens in use with their encrypted form, so that only a new one needs the keystore. */
+    private var sealedTokens: Map<String, String> = emptyMap()
+
+    /** Tokens to revoke that the keystore did not encrypt yet. */
+    private var revokeLater: List<String> = emptyList()
+
+    /** Whether a change waits in memory for the keystore; see [saveUnsaved]. */
+    private val unsaved = MutableStateFlow(false)
+
+    /**
      * Whose session Twitch's login page left in the WebView, [NOBODY_KNOWN] after a page for another
      * account was opened, or null when nothing was kept about it. Only a hint: 7TV's login uses the
      * same page.
@@ -192,15 +206,18 @@ class AuthRepository(
         // Older versions stored a single account in keys of its own. It becomes the first list
         // entry; the old keys are removed on the next write.
         val migrated = stored.isEmpty()
-        val read = decryptAll(if (migrated) listOfNotNull(legacyAccount(p)) else stored)
+        val entries = if (migrated) listOfNotNull(legacyAccount(p)) else stored
+        val read = decryptAll(entries)
         val accounts = read.readable
         writeLock.withLock {
             _accounts.value = accounts
+            sealedTokens = sealedTokens(accounts, entries)
             unreadable = read.unreadable
             val lost = read.lost.map { EndedLogin(it.login, it.userId, it.displayName, it.avatarUrl) }
             _ended.value = (AccountStore.decodeEnded(p[ENDED_KEY]) + lost).distinctBy { it.userId }
             _removed.value = AccountStore.decodeQueue(p[REMOVED_KEY]).toSet()
             activeId = AccountStore.activeIn(accounts.map { it.userId }, p[ACTIVE_KEY])
+            unreadableActiveId = p[ACTIVE_KEY]?.takeIf { active -> unreadable.any { it.userId == active } }
             guest = p[GUEST_KEY] == true
             webSessionOwner = p[WEB_SESSION_KEY]
             // Optimistically, so the chat can connect right away, also offline.
@@ -233,6 +250,14 @@ class AuthRepository(
         return read
     }
 
+    private fun sealedTokens(accounts: List<Account>, stored: List<StoredAccount>): Map<String, String> = buildMap {
+        for (account in accounts) {
+            val entry = stored.first { it.userId == account.userId }
+            put(account.token, entry.token)
+            if (account.refreshToken != null && entry.refreshToken != null) put(account.refreshToken, entry.refreshToken)
+        }
+    }
+
     /** The one account an older version of the app stored, or null if there was none. */
     private fun legacyAccount(p: Preferences): StoredAccount? {
         val token = p[TOKEN_KEY] ?: return null
@@ -263,8 +288,13 @@ class AuthRepository(
     fun logInAgainPage(userId: String, forceVerify: Boolean = false): TwitchLoginPage {
         // The session is cleared whenever an account is added or goes, so it can only be the only one's.
         val owner = webSessionOwner ?: _accounts.value.singleOrNull()?.userId
-        return TwitchLoginPage.create(forceVerify, signedOut = owner != userId, onlyFor = userId)
+        val signedOut = owner != userId
+        if (signedOut) webSessionOwner = NOBODY_KNOWN
+        return TwitchLoginPage.create(forceVerify, signedOut, onlyFor = userId)
     }
+
+    /** Stores what opening a page changed about whose session Twitch's page has. */
+    suspend fun saveWebSessionOwner() = rememberWebSession(webSessionOwner)
 
     /**
      * Handles the redirect `http://localhost?code=...&state=...` of the login [page]. Returns null if
@@ -274,9 +304,10 @@ class AuthRepository(
         if (!LoginUrls.isRedirect(url)) return null
         val expected = LoginUrls.stateOf(page.url)
         val answer = LoginUrls.answer(url)
-        answer["error"]?.let { return Result.failure(IllegalStateException(answer["error_description"] ?: it)) }
+        // Before anything the answer says is shown.
         if (expected == null || answer["state"] != expected) return Result.failure(IllegalStateException("State mismatch"))
-        val code = answer["code"] ?: return Result.failure(IllegalStateException("No code"))
+        answer["error"]?.let { return Result.failure(IllegalStateException(answer["error_description"] ?: it)) }
+        val code = answer["code"]?.takeIf { it.isNotEmpty() } ?: return Result.failure(IllegalStateException("No code"))
         // The code works once. Cancelled when the phone turns, the login would have to be typed again.
         return withContext(NonCancellable) {
             val tokens = runCatchingCancellable { exchange(code, page.verifier) }
@@ -413,12 +444,10 @@ class AuthRepository(
     }
 
     /** Asks more than once, as the user would have to log in at Twitch again; given up on, the login is revoked. */
-    private suspend fun validateNew(token: String, refreshToken: String): ValidateResponse = try {
-        retryTransient("Checking the new login") { helix.validate(token) }
-    } catch (e: IOException) {
-        queueRevoke(listOf(token, refreshToken))
-        throw e
-    }
+    private suspend fun validateNew(token: String, refreshToken: String): ValidateResponse =
+        runCatchingCancellable { retryTransient("Checking the new login") { helix.validate(token) } }
+            .onFailure { queueRevoke(listOf(token, refreshToken)) }
+            .getOrThrow()
 
     /** Gives back a login nobody asked for, and has Twitch's page ask who logs in on the next try. */
     private suspend fun refuseOtherAccount(token: String, refreshToken: String?) {
@@ -460,6 +489,7 @@ class AuthRepository(
             if (userId == activeId || _accounts.value.none { it.userId == userId }) return
             AppLog.i(TAG, "Switched to another account (${_accounts.value.size} on this phone)")
             activeId = userId
+            unreadableActiveId = null
             persist()
             publish()
         }
@@ -562,8 +592,14 @@ class AuthRepository(
      * Queues [tokens] for revoking, encrypted. Stored before the first attempt, so an offline
      * logout or a killed process still revokes them on the next start.
      */
-    private suspend fun queueRevoke(tokens: List<String>) =
-        queueEncryptedRevoke(withContext(Dispatchers.IO) { tokens.map(encrypt) })
+    private suspend fun queueRevoke(tokens: List<String>) {
+        val sealed = encryptedOrNull(tokens)
+        if (sealed != null) return queueEncryptedRevoke(sealed.values.toList())
+        writeLock.withLock {
+            revokeLater += tokens
+            unsaved.value = true
+        }
+    }
 
     private suspend fun queueEncryptedRevoke(encrypted: List<String>) {
         if (encrypted.isNotEmpty()) store.edit { it.queueRevoke(encrypted) }
@@ -662,7 +698,9 @@ class AuthRepository(
         val now = System.currentTimeMillis()
         if (acc.refreshToken == null || acc.expiresAt - now > REFRESH_MARGIN_MS && !LoginTimes.renewedInFuture(acc, now)) return acc.token
         refresh(acc, alsoRightAfterFailure = false)
-        return account?.token
+        val active = account
+        // Another account may have taken over meanwhile, whose token can be hours over.
+        return if (active == null || active.userId == acc.userId) active?.token else freshToken()
     }
 
     /**
@@ -705,12 +743,19 @@ class AuthRepository(
      */
     private suspend fun renew(acc: Account, refreshToken: String): Boolean {
         AppLog.d(TAG, "Renewing the login, ${(acc.expiresAt - System.currentTimeMillis()) / 60_000} min left on it")
+        // Asked first, so the renewal goes out only when it is needed and Twitch is well, and over a
+        // connection that just worked, not over one that may have died unnoticed.
+        val accepted = runCatchingCancellable { helix.validate(acc.token) }.getOrElse { e ->
+            if ((e as? HttpException)?.code != 401) {
+                AppLog.w(TAG, "Could not ask Twitch about the login, renewing it later", e)
+                failedRenewal = FailedRenewal(acc.token)
+                return true
+            }
+            null
+        }
+        // With 0 seconds left it is in its last one.
+        if (accepted != null && accepted.expiresIn > 0 && lastsForNow(acc, endOf(accepted.expiresIn))) return true
         return try {
-            // Asked first, so the renewal goes out only when it is needed and Twitch is well, and over a
-            // connection that just worked, not over one that may have died unnoticed.
-            val accepted = runCatchingCancellable { helix.validate(acc.token) }
-                .getOrElse { if ((it as? HttpException)?.code == 401) null else throw it }
-            if (accepted != null && lastsForNow(acc, endOf(accepted.expiresIn))) return true
             // The refresh token is used up once this is sent, so first that the next one can be kept.
             encrypted(listOf(refreshToken))
             val t = http.postFormOnce<TokenResponse>(
@@ -780,8 +825,11 @@ class AuthRepository(
         val failure = answer.exceptionOrNull()
         if ((failure as? HttpException)?.code == 401) return end(acc)
         AppLog.w(TAG, if (failure == null) "Twitch still accepts the login" else "Could not ask Twitch about the login, keeping it", failure)
-        // The stored end can be wrong, e.g. after the phone's clock was set.
-        answer.getOrNull()?.let { endOf(it.expiresIn) }?.takeIf { abs(it - acc.expiresAt) > END_TOLERANCE_MS }?.let { end ->
+        // The stored end can be wrong, e.g. after the phone's clock was set. A token in its last second
+        // has 0 left, like one that never ends.
+        val left = answer.getOrNull()?.expiresIn?.takeIf { it > 0 || acc.expiresAt == 0L } ?: return false
+        val end = endOf(left)
+        if (abs(end - acc.expiresAt) > END_TOLERANCE_MS) {
             changeAccount(acc.userId, token = acc.token) { it.copy(expiresAt = end) }
         }
         return false
@@ -813,42 +861,56 @@ class AuthRepository(
      */
     private suspend fun saveAccount(account: Account, keepActive: Boolean) {
         var unread = emptyList<StoredAccount>()
-        val replaced = writeLock.withLock {
+        writeLock.withLock {
             // Replaced in place: the list order is the switcher's order.
             val at = _accounts.value.indexOfFirst { it.userId == account.userId }
             val before = _accounts.value.getOrNull(at)
+            val wasLoggedOut = _accounts.value.isEmpty()
             _accounts.value =
                 if (at < 0) _accounts.value + account
                 else _accounts.value.toMutableList().also { it[at] = account }
             unread = unreadable.filter { it.userId == account.userId }
             unreadable -= unread
-            if (!keepActive || activeId == null) activeId = account.userId
+            if (!keepActive || activeId == null) {
+                activeId = account.userId
+                unreadableActiveId = null
+            }
             guest = false
             _ended.value = _ended.value.filter { it.userId != account.userId }
-            markAllEndedSeen()
-            persist()
+            // The login screen said it. With an account left, a sheet still has to.
+            if (wasLoggedOut) markAllEndedSeen()
+            // In the same write, so the old login goes only once the new one is stored.
+            persist(revoke = before?.takeIf { it.token != account.token }?.let { listOfNotNull(it.token, it.refreshToken) }.orEmpty())
             publish()
-            before
         }
-        val replacedTokens = replaced?.takeIf { it.token != account.token }?.let { listOfNotNull(it.token, it.refreshToken) }.orEmpty()
-        val unreadTokens = unread.flatMap { listOfNotNull(it.token, it.refreshToken) }
-        if (replacedTokens.isEmpty() && unreadTokens.isEmpty()) return
-        queueRevoke(replacedTokens)
-        queueEncryptedRevoke(unreadTokens)
+        queueEncryptedRevoke(unread.flatMap { listOfNotNull(it.token, it.refreshToken) })
         revokePending()
     }
 
     /**
      * Writes the accounts and the guest flag; call while holding [writeLock]. The [revoke] tokens of
      * an account that goes are queued in the same write, or a process ending in between keeps them valid.
+     * Without the keystore the change stays in memory until [saveUnsaved] stores it, like one
+     * [me.lesh.chatter.storage.KeepingStore] could not write.
      */
     private suspend fun persist(revoke: List<String> = emptyList()) {
         // The Keystore answers over IPC, and the callers include the UI.
         val accounts = _accounts.value
-        val tokens = encrypted(accounts.flatMap { listOfNotNull(it.token, it.refreshToken) }.distinct())
+        val inUse = accounts.flatMap { listOfNotNull(it.token, it.refreshToken) }.distinct()
+        val toRevoke = revokeLater + revoke
+        val new = encryptedOrNull((inUse + toRevoke).filter { it !in sealedTokens })
+        if (new == null) {
+            revokeLater = toRevoke
+            unsaved.value = true
+            return
+        }
+        val tokens = sealedTokens + new
+        sealedTokens = tokens.filterKeys { it in inUse }
+        revokeLater = emptyList()
+        unsaved.value = false
         val list = accounts.map { it.stored(tokens::getValue) } + unreadable
-        val encryptedRevoke = encrypted(revoke).values.toList()
-        val active = activeId
+        val encryptedRevoke = toRevoke.map(tokens::getValue)
+        val active = unreadableActiveId ?: activeId
         store.edit { prefs ->
             // Not prefs.clear(): the revoke queue lives in the same store.
             if (list.isEmpty()) prefs.remove(ACCOUNTS_KEY) else prefs[ACCOUNTS_KEY] = AccountStore.encode(list)
@@ -866,12 +928,32 @@ class AuthRepository(
      * Each of [tokens] with its encrypted form. The keystore can fail once and answer the next time,
      * and a renewed login that is not stored is lost with the process.
      */
-    private suspend fun encrypted(tokens: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
-        repeat(ENCRYPT_ATTEMPTS - 1) { attempt ->
-            runCatchingCancellable { tokens.associateWith(encrypt) }.onSuccess { return@withContext it }
-            delay(ENCRYPT_RETRY_MS * (attempt + 1))
+    private suspend fun encrypted(tokens: List<String>): Map<String, String> {
+        if (tokens.isEmpty()) return emptyMap()
+        return withContext(Dispatchers.IO) {
+            repeat(ENCRYPT_ATTEMPTS - 1) { attempt ->
+                runCatchingCancellable { tokens.associateWith(encrypt) }.onSuccess { return@withContext it }
+                delay(ENCRYPT_RETRY_MS * (attempt + 1))
+            }
+            tokens.associateWith(encrypt)
         }
-        tokens.associateWith(encrypt)
+    }
+
+    private suspend fun encryptedOrNull(tokens: List<String>): Map<String, String>? =
+        runCatchingCancellable { encrypted(tokens) }
+            // Class name only, as in TokenCipher.
+            .onFailure { AppLog.w(TAG, "Could not encrypt a login (${it.javaClass.simpleName}), storing it later") }
+            .getOrNull()
+
+    /** Stores what [persist] could not, once the keystore answers again. Runs as long as the app. */
+    suspend fun saveUnsaved(): Nothing = unsaved.collect {
+        var wait = SAVE_RETRY_FIRST_MS
+        while (unsaved.value) {
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(SAVE_RETRY_LONGEST_MS)
+            writeLock.withLock { if (unsaved.value) persist() }
+            if (!unsaved.value) revokePending()
+        }
     }
 
     /** Publishes the active account as [state]; call while holding [writeLock]. */
@@ -957,6 +1039,8 @@ class AuthRepository(
         private const val DECRYPT_RETRY_MS = 1_000L
         private const val ENCRYPT_RETRY_MS = 200L
         private const val ENCRYPT_ATTEMPTS = 4
+        private const val SAVE_RETRY_FIRST_MS = 5_000L
+        private const val SAVE_RETRY_LONGEST_MS = 15 * 60_000L
         private const val REFRESH_MARGIN_MS = 10 * 60_000L
 
         /** How long requests go on with the old token after a renewal failed. */

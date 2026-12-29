@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -294,12 +294,14 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var target by rememberSaveable { mutableStateOf<Int?>(null) }
     // Twitch's login page over the settings, while adding an account or logging in again.
     var loginPage by rememberSaveable(stateSaver = LoginPageSaver) { mutableStateOf(null) }
-    // Closes the page also when the phone turned while the login went through: the callback below then
-    // belongs to the screen from before.
-    val finishedLogin by login.finishedPage.collectAsStateWithLifecycle()
-    LaunchedEffect(finishedLogin) { if (loginPage == finishedLogin) loginPage = null }
     var addFailed by remember { mutableStateOf<String?>(null) }
     var addWithToken by rememberSaveable { mutableStateOf(false) }
+    val activity = LocalActivity.current
+    SideEffect { vm.loginPageOpen.value = loginPage != null || addWithToken }
+    DisposableEffect(activity) {
+        // While the phone turns the page stays open, and a sheet would come up over it for a moment.
+        onDispose { if (activity?.isChangingConfigurations != true) vm.loginPageOpen.value = false }
+    }
     // A login from the website takes over from the token screen.
     val linkedLogin by vm.linkedLogin.state.collectAsStateWithLifecycle()
     LaunchedEffect(linkedLogin != null) { if (linkedLogin != null) addWithToken = false }
@@ -370,6 +372,17 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
+    val loginAnswer by login.answer.collectAsStateWithLifecycle()
+    LaunchedEffect(loginAnswer) {
+        val given = loginAnswer ?: return@LaunchedEffect
+        val result = given.result ?: return@LaunchedEffect
+        if (loginPage == given.page) loginPage = null
+        addFailed = result.exceptionOrNull()?.let { e ->
+            if (e is WrongAccountException) resources.getString(R.string.login_other_account, e.loggedInAs, e.wanted)
+            else resources.getString(R.string.login_failed, e.message ?: e.toString())
+        }
+        login.answerSeen(given)
+    }
     // The toolbar shows the stored profile until Twitch refreshes it.
     LaunchedEffect(Unit) { accounts.refreshProfiles() }
     // The channel page can remove channels and offers undo like the chat does.
@@ -390,28 +403,18 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
     }
 
+    // A page keeps how far it is scrolled while a page opened from it is shown, and is back at the
+    // top when opened again: going back or sideways forgets the page left. Up here, so it also does
+    // while Twitch's page is open.
+    val pageStates = rememberSaveableStateHolder()
+
     loginPage?.let { twitch ->
-        DisposableEffect(Unit) {
-            vm.loginPageOpen.value = true
-            onDispose { vm.loginPageOpen.value = false }
-        }
         NavigationBackHandler(
             state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
             onBackCompleted = { loginPage = null },
         )
         // Another login may be asked for while this page is open, and a WebView keeps the page it was made for.
-        key(twitch) {
-            LoginWebView(twitch.url, Modifier.fillMaxSize().safeDrawingPadding(), signedOut = twitch.signedOut) { redirect ->
-                scope.launch {
-                    val result = login.handleRedirect(redirect, twitch) ?: return@launch
-                    if (loginPage == twitch) loginPage = null
-                    addFailed = result.exceptionOrNull()?.let { e ->
-                        if (e is WrongAccountException) resources.getString(R.string.login_other_account, e.loggedInAs, e.wanted)
-                        else resources.getString(R.string.login_failed, e.message ?: e.toString())
-                    }
-                }
-            }
-        }
+        key(twitch) { TwitchLogin(twitch, loginAnswer) { redirect -> login.handleRedirect(redirect, twitch) } }
         return
     }
 
@@ -436,9 +439,6 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         searching -> place.copy(searching = false)
         else -> null
     }
-    // A page keeps how far it is scrolled while a page opened from it is shown, and is back at the
-    // top when opened again: going back or sideways forgets the page left.
-    val pageStates = rememberSaveableStateHolder()
     val left = remember { arrayOf(place) }
     LaunchedEffect(place) {
         if (place.depth <= left[0].depth && place != left[0]) pageStates.forget(left[0].key)

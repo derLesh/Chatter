@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.transformLatest
 internal class LoginEndingReminder(
     /** Takes away the notifications of all accounts but these. */
     private val keep: (userIds: Set<String>) -> Unit,
-    private val notify: (Account) -> Unit,
+    /** False if it could not, as notifications are off. */
+    private val notify: (Account) -> Boolean,
     private val markNotified: suspend (userId: String) -> Unit,
 ) {
     /** [ending] must hold the stored accounts from its first value on. */
@@ -22,8 +23,8 @@ internal class LoginEndingReminder(
             keep(unanswered.mapTo(HashSet()) { it.userId })
             // One at a time: marking it brings this back for the next.
             val next = unanswered.firstOrNull { !it.endingNotified }.takeIf { notOpen } ?: return@collect
-            notify(next)
-            markNotified(next.userId)
+            // Left for the next time the app is closed, by when they may be on.
+            if (notify(next)) markNotified(next.userId)
         }
     }
 

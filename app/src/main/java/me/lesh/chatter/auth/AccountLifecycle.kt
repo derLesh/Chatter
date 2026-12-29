@@ -4,7 +4,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -66,6 +68,7 @@ internal class AccountLifecycle(
     fun start() {
         scope.launch { followLogin() }
         scope.launch { keepLogins() }
+        scope.launch { auth.saveUnsaved() }
         scope.launch {
             RefusedLogin(connection, renewLogin = { auth.refresh() }, connect = connector::connectUnlessClosedByUser).watch()
         }
@@ -151,9 +154,14 @@ internal class AccountLifecycle(
         combine(
             auth.accounts,
             auth.state.map { (it as? AuthState.LoggedIn)?.account?.userId },
-            connection.map { it == ConnectionState.Connected },
+            // Of the states only these two matter, or each reconnect would start the wait for a retry over.
+            connection.map { state -> state.takeIf { it == ConnectionState.Connected || it == ConnectionState.WaitingForNetwork } }
+                .distinctUntilChanged(),
             ::Triple,
-        ).distinctUntilChanged().collectLatest { (accounts, activeId, connected) ->
+        ).distinctUntilChanged().collectLatest { (accounts, activeId, state) ->
+            // Nothing gets through, all night in flight mode. The network coming back starts this over.
+            if (state == ConnectionState.WaitingForNetwork) return@collectLatest
+            val connected = state == ConnectionState.Connected
             fun nextCheck(account: Account) = LoginTimes.nextCheck(account, account.userId == activeId, connected, clock())
             var retryWait = RETRY_FIRST_MS
             while (true) {
@@ -166,7 +174,11 @@ internal class AccountLifecycle(
                 }
                 accounts.filter { account -> nextCheck(account)?.let { it <= clock() } == true }
                     .sortedByDescending { it.userId == activeId }
-                    .forEach { auth.refresh(it) }
+                    .forEach {
+                        // A renewal outlives being cancelled, which must not start the next one.
+                        currentCoroutineContext().ensureActive()
+                        auth.refresh(it)
+                    }
                 // A renewed login changes the accounts, which starts this over. Still here, one failed.
                 delay(retryWait)
                 retryWait = (retryWait * 2).coerceAtMost(LONGEST_WAIT_MS)

@@ -41,7 +41,7 @@ fun LoginEndingSheet(vm: MainViewModel) {
 internal fun LoginEndingSheet(name: String, endsAt: Long, onLogIn: () -> Unit, onDismiss: () -> Unit) {
     FormSheet(
         title = stringResource(R.string.login_ending_title, name),
-        text = stringResource(R.string.login_ending_text, longDay(LocalContext.current, endsAt)),
+        text = stringResource(R.string.login_ending_text, longDay(LocalContext.current, endsAt, LocalTimeZone.current)),
         confirmLabel = stringResource(R.string.account_reauthorize),
         cancelLabel = stringResource(R.string.login_ending_later),
         onConfirm = onLogIn,

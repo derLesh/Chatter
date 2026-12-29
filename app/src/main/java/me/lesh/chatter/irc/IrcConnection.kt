@@ -106,15 +106,19 @@ class IrcConnection(
     private var networkValidated = true
 
     /**
-     * Connects, or keeps the existing connection. A new token for the same user is only used on the
-     * next reconnect; the running session stays valid.
+     * Connects, or keeps the existing connection. A running session stays valid when the same user gets
+     * a new token, which is then used on the next reconnect. One still logging in starts over: the token
+     * it was opened with may be the one that ran out.
      */
     fun connect(login: String, token: String): Unit = synchronized(lock) {
         val userChanged = credentials?.first != login
+        val tokenChanged = credentials?.second != token
         credentials = login to token
         wanted = true
         if (userChanged) {
             AppLog.i(TAG, if (login == ANONYMOUS_LOGIN) "Reading as a guest" else "Reading and writing with an account")
+            closeSocket()
+        } else if (tokenChanged && _state.value != ConnectionState.Connected) {
             closeSocket()
         }
         if (socket != null) return@synchronized

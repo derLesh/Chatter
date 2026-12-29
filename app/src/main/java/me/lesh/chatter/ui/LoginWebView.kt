@@ -10,15 +10,18 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import me.lesh.chatter.auth.LoginUrls
+import me.lesh.chatter.auth.TwitchLoginPage
 import me.lesh.chatter.auth.WebSession
 
 /**
@@ -41,11 +44,13 @@ fun LoginWebView(
     // The code for the login often comes from another app.
     KeepAppWhileOpen()
     var loading by remember { mutableStateOf(true) }
+    // Once only: when the phone turns, the page is loaded again, and the session is by then the one
+    // the user is logging in with.
+    var clearSession by rememberSaveable { mutableStateOf(signedOut) }
     Box(modifier) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                if (signedOut) WebSession.clearNow()
                 WebView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     settings.javaScriptEnabled = true
@@ -62,8 +67,11 @@ fun LoginWebView(
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val target = request.url.toString()
                             if (isRedirect(target)) {
-                                if (!answered) onRedirect(target)
-                                answered = true
+                                // A frame inside the page has no say in the login.
+                                if (request.isForMainFrame && !answered) {
+                                    answered = true
+                                    onRedirect(target)
+                                }
                                 return true
                             }
                             // Frames inside the page (e.g. the captcha) belong to it.
@@ -85,7 +93,12 @@ fun LoginWebView(
                             loading = false
                         }
                     }
-                    loadUrl(url)
+                    if (clearSession) {
+                        clearSession = false
+                        WebSession.clearNow { loadUrl(url) }
+                    } else {
+                        loadUrl(url)
+                    }
                 }
             },
             // Otherwise the page runs on in the background until the garbage collector finds it.
@@ -100,4 +113,15 @@ fun LoginWebView(
         )
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
+}
+
+/**
+ * Twitch's page for [page], and only a progress bar once Twitch has answered it: loaded again, as
+ * when the phone turns meanwhile, it would log in a second time.
+ */
+@Composable
+internal fun TwitchLogin(page: TwitchLoginPage, answer: LoginAnswer?, onRedirect: (String) -> Unit) {
+    val modifier = Modifier.fillMaxSize().safeDrawingPadding()
+    if (answer?.page == page) Box(modifier) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    else LoginWebView(page.url, modifier, signedOut = page.signedOut, onRedirect = onRedirect)
 }

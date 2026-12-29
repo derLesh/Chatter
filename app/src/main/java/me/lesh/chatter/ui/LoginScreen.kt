@@ -38,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,7 +73,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import kotlinx.coroutines.launch
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
@@ -92,7 +90,14 @@ internal fun LoginScreen(vm: LoginViewModel, linked: LinkedLoginOffer) {
     val linkedLogin by linked.state.collectAsStateWithLifecycle()
     LaunchedEffect(linkedLogin != null) { if (linkedLogin != null) tokenLogin = false }
     val sessionExpired by vm.sessionExpired.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val answer by vm.answer.collectAsStateWithLifecycle()
+    LaunchedEffect(answer) {
+        val given = answer ?: return@LaunchedEffect
+        val result = given.result ?: return@LaunchedEffect
+        if (loginPage == given.page) loginPage = null
+        webError = result.exceptionOrNull()?.let { it.message ?: it.toString() }
+        vm.answerSeen(given)
+    }
 
     val page = loginPage
     if (page != null) {
@@ -100,13 +105,7 @@ internal fun LoginScreen(vm: LoginViewModel, linked: LinkedLoginOffer) {
             state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
             onBackCompleted = { loginPage = null },
         )
-        LoginWebView(page.url, Modifier.fillMaxSize().safeDrawingPadding()) { redirect ->
-            scope.launch {
-                val result = vm.handleRedirect(redirect, page) ?: return@launch
-                if (loginPage == page) loginPage = null
-                webError = result.exceptionOrNull()?.let { it.message ?: it.toString() }
-            }
-        }
+        TwitchLogin(page, answer) { redirect -> vm.handleRedirect(redirect, page) }
         return
     }
 

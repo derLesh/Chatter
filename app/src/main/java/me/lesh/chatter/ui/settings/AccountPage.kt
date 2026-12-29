@@ -62,6 +62,7 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.LocalTimeZone
 import me.lesh.chatter.util.longDay
 import java.time.Instant
 import java.time.ZoneId
@@ -166,7 +167,7 @@ internal fun EndedLoginCard(
 internal fun EndingLoginCard(account: Account, imageLoader: ImageLoader, onLogIn: () -> Unit) = LoginCard(
     account.name,
     account.avatarUrl,
-    stringResource(R.string.login_ending_text, longDay(LocalContext.current, account.expiresAt)),
+    stringResource(R.string.login_ending_text, longDay(LocalContext.current, account.expiresAt, LocalTimeZone.current)),
     imageLoader,
     onLogIn,
 )

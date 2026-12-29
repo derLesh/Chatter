@@ -14,6 +14,7 @@ import org.junit.Test
 class LoginEndingReminderTest {
     private val ending = MutableStateFlow(listOf(login("lesh"), login("other")))
     private val visible = MutableStateFlow(false)
+    private var notificationsOn = true
     private val notified = mutableListOf<String>()
     private val kept = mutableListOf<Set<String>>()
 
@@ -23,7 +24,7 @@ class LoginEndingReminderTest {
     private fun TestScope.watch() {
         val reminder = LoginEndingReminder(
             keep = { kept += it },
-            notify = { notified += it.userId },
+            notify = { login -> notificationsOn.also { if (it) notified += login.userId } },
             markNotified = { id -> ending.value = ending.value.map { if (it.userId == id) it.copy(endingNotified = true) else it } },
         )
         backgroundScope.launch { reminder.watch(ending, visible) }
@@ -58,6 +59,20 @@ class LoginEndingReminderTest {
         visible.value = true
         pass(60_000)
         assertEquals(emptyList<String>(), notified)
+    }
+
+    @Test
+    fun withNotificationsOffTheReminderIsMadeUpForLater() = runTest {
+        notificationsOn = false
+        watch()
+        pass(60_000)
+        assertEquals(emptyList<String>(), notified)
+        notificationsOn = true
+        visible.value = true
+        pass(60_000)
+        visible.value = false
+        pass(60_000)
+        assertEquals(listOf("lesh", "other"), notified)
     }
 
     /** It would not come back, as the login counts as notified. */

@@ -208,8 +208,11 @@ class ChatNotifier(
 
     fun clearLoginEnded() = manager.cancel(LOGIN_ENDED_ID)
 
-    /** The login of the account [userId], shown as [name], ends at [endsAt] in epoch milliseconds and cannot renew itself. */
-    fun notifyLoginEnding(userId: String, name: String, endsAt: Long) = notifyProblem(
+    /**
+     * The login of the account [userId], shown as [name], ends at [endsAt] in epoch milliseconds and
+     * cannot renew itself. False if notifications are off.
+     */
+    fun notifyLoginEnding(userId: String, name: String, endsAt: Long): Boolean = notifyProblem(
         LOGIN_ENDING_ID,
         context.getString(R.string.login_ending_title, name),
         context.getString(R.string.notif_login_ending, longDay(context, endsAt)),
@@ -223,8 +226,9 @@ class ChatNotifier(
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
-    private fun notifyProblem(id: Int, title: String, text: String, tag: String? = null) {
-        if (!manager.areNotificationsEnabled()) return
+    /** False if notifications are off. */
+    private fun notifyProblem(id: Int, title: String, text: String, tag: String? = null): Boolean {
+        if (!manager.areNotificationsEnabled()) return false
         val notification = NotificationCompat.Builder(context, CHANNEL_PROBLEMS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -234,10 +238,12 @@ class ChatNotifier(
             .setAutoCancel(true)
             .setContentIntent(openChannelIntent(context, null))
             .build()
-        try {
+        return try {
             manager.notify(tag, id, notification)
+            true
         } catch (e: SecurityException) {
             // Permission revoked in the meantime.
+            false
         }
     }
 
