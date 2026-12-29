@@ -51,6 +51,8 @@ class IncomingMessages(
      * for (null when that account is gone).
      */
     private val onMention: (item: ChatItem, watched: Boolean, owner: String?) -> Unit,
+    /** Notifies about a mention not on screen; false where its channel or a rule keeps it quiet. */
+    private val alert: (item: ChatItem, owner: String?) -> Boolean = { _, _ -> true },
     /**
      * A whisper with its [InboxWhisper.owner] set, and whether the whisper tab was in front.
      */
@@ -86,10 +88,11 @@ class IncomingMessages(
     private val whisperCopies = WhisperCopies(now)
 
     /**
-     * Shared ids of recently reported mentions. A Shared Chat message arrives in every channel of
-     * the session and would otherwise notify once per open channel.
+     * Recently reported mentions by shared id, and whether the user was alerted or saw one. A
+     * Shared Chat message arrives in every channel of the session and would otherwise notify once
+     * per open channel, but a quiet channel's copy must not silence the others.
      */
-    private val mentionedShared = LinkedHashSet<String>()
+    private val mentionedShared = LinkedHashMap<String, Boolean>()
 
     /** The [ChatSnapshot.account] that [mentionedShared] belongs to. */
     private var mentionedAccount: String? = null
@@ -293,10 +296,21 @@ class IncomingMessages(
     }
 
     private fun reportMention(item: ChatItem, watched: Boolean, current: ChatSnapshot) {
-        if (!firstSighting(item, current)) return
-        stats.countMention(item.login?.let { TalkedTo(it.lowercase(), item.displayName ?: it) })
+        if (current.account != mentionedAccount) {
+            mentionedShared.clear()
+            mentionedAccount = current.account
+        }
+        val noticed = item.sharedId?.let(mentionedShared::get)
+        if (noticed == true) return
         // Null once the account was removed while this ran: its inbox is gone.
-        onMention(item, watched, accountOf(current.login))
+        val owner = accountOf(current.login)
+        if (noticed == null) {
+            stats.countMention(item.login?.let { TalkedTo(it.lowercase(), item.displayName ?: it) })
+            onMention(item, watched, owner)
+        }
+        val noticedNow = watched || alert(item, owner)
+        item.sharedId?.let { mentionedShared[it] = noticedNow }
+        if (mentionedShared.size > MENTIONS_REMEMBERED) mentionedShared.remove(mentionedShared.keys.first())
     }
 
     /**
@@ -313,18 +327,6 @@ class IncomingMessages(
         }
         val followed = !item.isMention && item.silenced != Silenced.Mention && threads.replied(reply.threadId, current.owner)
         return if (followed) item.copy(isMention = true) else item
-    }
-
-    /** False for a Shared Chat message already reported for this account through another channel. */
-    private fun firstSighting(item: ChatItem, current: ChatSnapshot): Boolean {
-        val shared = item.sharedId ?: return true
-        if (current.account != mentionedAccount) {
-            mentionedShared.clear()
-            mentionedAccount = current.account
-        }
-        if (!mentionedShared.add(shared)) return false
-        if (mentionedShared.size > MENTIONS_REMEMBERED) mentionedShared.remove(mentionedShared.first())
-        return true
     }
 
     /**
