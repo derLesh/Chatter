@@ -350,13 +350,16 @@ class MessageBuffersTest {
     private fun held(id: String) = AutoModHold(id, HoldReason.Other, owner = "me")
 
     private fun decideOldest(buffers: MessageBuffers, channel: String) {
-        val oldest = buffers.whereHeld(channel) ?: return
+        val oldest = buffers.oldestHeld(channel) ?: return
         buffers.update(channel, oldest.id) { it.copy(autoMod = it.autoMod?.copy(state = AutoModHold.State.Denied)) }
     }
 
-    private fun MessageBuffers.whereHeld(channel: String): ChatItem? {
+    private fun MessageBuffers.oldestHeld(channel: String): ChatItem? {
         var oldest: ChatItem? = null
-        findLast(channel) { item -> if (item.awaitsDecision) oldest = item; false }
+        findLast(channel) {
+            if (it.awaitsDecision) oldest = it
+            false
+        }
         return oldest
     }
 
