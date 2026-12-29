@@ -181,18 +181,7 @@ internal sealed interface EventSubFrame {
                     EventSubEvent.Moderation(channelId, moderator, action)
                 }
                 "channel.suspicious_user.message" -> suspiciousMessage(channelId, e)
-                "channel.unban_request.create" -> {
-                    val login = e.str("user_login") ?: return null
-                    EventSubEvent.UnbanRequested(
-                        channelId = channelId,
-                        requestId = e.str("id") ?: return null,
-                        userId = e.str("user_id").orEmpty(),
-                        login = login,
-                        displayName = e.str("user_name")?.ifEmpty { null } ?: login,
-                        text = e.str("text").orEmpty(),
-                        createdAt = time(e.str("created_at")) ?: sentAt ?: System.currentTimeMillis(),
-                    )
-                }
+                "channel.unban_request.create" -> unbanRequested(channelId, e, sentAt)
                 "channel.unban_request.resolve" -> e.str("id")?.let { EventSubEvent.UnbanRequestResolved(channelId, it) }
                 "channel.suspicious_user.update" -> {
                     val login = e.str("user_login") ?: return null
@@ -246,6 +235,19 @@ internal sealed interface EventSubFrame {
                 channelName = e.str("from_broadcaster_user_name")?.ifEmpty { null } ?: login,
                 targetLogin = target.lowercase(),
                 targetName = e.str("to_broadcaster_user_name")?.ifEmpty { null } ?: target,
+            )
+        }
+
+        private fun unbanRequested(channelId: String, e: JsonObject, sentAt: Long?): EventSubEvent.UnbanRequested? {
+            val login = e.str("user_login") ?: return null
+            return EventSubEvent.UnbanRequested(
+                channelId = channelId,
+                requestId = e.str("id") ?: return null,
+                userId = e.str("user_id").orEmpty(),
+                login = login,
+                displayName = e.str("user_name")?.ifEmpty { null } ?: login,
+                text = e.str("text").orEmpty(),
+                createdAt = time(e.str("created_at")) ?: sentAt ?: System.currentTimeMillis(),
             )
         }
 
