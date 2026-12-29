@@ -17,7 +17,7 @@
     <string name="notif_whisper_public">Neue Flüsternachricht</string>
 
     <string name="settings_read_elsewhere">Gelesen, wenn du woanders schreibst</string>
-    <string name="settings_read_elsewhere_hint">Schreibst du z. B. am PC in einem Kanal, gelten seine Erwähnungen hier als gelesen. Nur mitlesen reicht nicht.</string>
+    <string name="settings_read_elsewhere_hint">Für den Kanal, in dem du z. B. am PC schreibst</string>
     <string name="settings_sender_avatars">Profilbilder</string>
     <string name="settings_sender_avatars_hint">Zeigt das Bild des Absenders in der Benachrichtigung</string>
 

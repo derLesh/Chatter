@@ -17,7 +17,7 @@
     <string name="notif_whisper_public">New whisper</string>
 
     <string name="settings_read_elsewhere">Mark as read when you write elsewhere</string>
-    <string name="settings_read_elsewhere_hint">When you write in a channel on your PC, for example, its mentions count as read here. Only reading there isn\'t enough.</string>
+    <string name="settings_read_elsewhere_hint">For the channel you write in, e.g. on your PC</string>
     <string name="settings_sender_avatars">Profile pictures</string>
     <string name="settings_sender_avatars_hint">Shows the sender\'s picture in the notification</string>
 
