@@ -11,6 +11,7 @@ import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.net.AnswerLostException
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.upload.CustomUploader
@@ -116,6 +117,16 @@ class PictureSenderTest {
         assertFalse(sender.isOpen)
         assertEquals(listOf("forsen"), sentTo)
         assertEquals(listOf(picture), outbox.discarded)
+    }
+
+    @Test
+    fun anUploadThatMayHaveGoneThroughIsNotCalledUnconnected() {
+        openAndType()
+        sender.send()
+        scope.runCurrent()
+        outbox.uploads.removeFirst().completeExceptionally(AnswerLostException(IOException("timeout")))
+        scope.runCurrent()
+        assertEquals(PictureStep.UploadFailed(UploadFailure.NotConfirmed), sender.step)
     }
 
     @Test

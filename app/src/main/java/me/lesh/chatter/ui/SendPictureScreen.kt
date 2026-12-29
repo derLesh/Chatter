@@ -443,6 +443,9 @@ private fun uploadPill(step: PictureStep, site: String, pictures: Int): PillCont
         UploadFailure.NoConnection -> LocalResources.current.let { resources ->
             PillContent.filled(site, PillTone.Offline) { resources.getString(R.string.picture_failed_connection, it) }
         }
+        UploadFailure.NotConfirmed -> LocalResources.current.let { resources ->
+            PillContent.filled(site, PillTone.Error) { resources.getString(R.string.picture_failed_not_confirmed, it) }
+        }
         UploadFailure.SiteError -> LocalResources.current.let { resources ->
             PillContent.filled(site, PillTone.Error) { resources.getString(R.string.picture_failed_site, it) }
         }

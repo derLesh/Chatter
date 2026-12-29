@@ -775,6 +775,7 @@
     <string name="picture_uploading_several_spoken">Bild %1$d von %2$d wird hochgeladen …</string>
     <string name="picture_sending">Wird gesendet …</string>
     <string name="picture_failed_connection">Keine Verbindung zu %1$s</string>
+    <string name="picture_failed_not_confirmed">%1$s hat das Hochladen nicht bestätigt. Das Bild ist möglicherweise trotzdem online.</string>
     <string name="picture_failed_site">Das Bild konnte nicht zu %1$s hochgeladen werden</string>
     <string name="picture_failed_too_large">Das Bild ist zu groß. Erlaubt sind höchstens 20 MB.</string>
     <string name="picture_not_sent">Hochgeladen, aber nicht gesendet</string>

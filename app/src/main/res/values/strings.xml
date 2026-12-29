@@ -779,6 +779,7 @@
     <string name="picture_uploading_several_spoken">Uploading image %1$d of %2$d…</string>
     <string name="picture_sending">Sending…</string>
     <string name="picture_failed_connection">No connection to %1$s</string>
+    <string name="picture_failed_not_confirmed">%1$s didn\'t confirm the upload. The image may still be online.</string>
     <string name="picture_failed_site">Couldn\'t upload the image to %1$s</string>
     <string name="picture_failed_too_large">Image too large. The limit is 20 MB.</string>
     <string name="picture_not_sent">Uploaded, but not sent</string>

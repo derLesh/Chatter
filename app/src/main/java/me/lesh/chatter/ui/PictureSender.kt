@@ -22,6 +22,7 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.SavedReply
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.net.AnswerLostException
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.ui.pill.PillTone
@@ -70,7 +71,14 @@ internal sealed interface PictureStep {
     data object TooLong : PictureStep
 }
 
-internal enum class UploadFailure { NoConnection, SiteError, TooLarge }
+internal enum class UploadFailure {
+    NoConnection,
+
+    /** The picture may be online, but its link never came. */
+    NotConfirmed,
+    SiteError,
+    TooLarge,
+}
 
 /** One picture on the send screen, with its link once it is online. */
 internal data class SendingPicture(
@@ -299,6 +307,7 @@ internal class PictureSender(
                 step = PictureStep.UploadFailed(
                     when (e) {
                         is PictureTooLargeException -> UploadFailure.TooLarge
+                        is AnswerLostException -> UploadFailure.NotConfirmed
                         is HttpException, is NoLinkException -> UploadFailure.SiteError
                         else -> UploadFailure.NoConnection
                     },
