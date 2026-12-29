@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -35,6 +36,7 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.theme.ChatterTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -141,6 +143,57 @@ class MissedMentionsButtonTest {
     }
 
     @Test
+    fun aJumpAmongTheNewestStaysWhereItIsWhileMessagesArrive() {
+        listOf(false, true).forEach { smooth ->
+            openAt(LOADED - 3, smooth)
+            arriveOneByOne(MORE_THAN_A_SCREEN)
+            assertOnScreen("@you mention ${LOADED - 3}.")
+            messages.value = messages.value.drop(150)
+            SystemClock.sleep(SETTLED_MS)
+            assertOnScreen("@you mention ${LOADED - 3}.")
+
+            device.findObject(toNewest).click()
+            assertFollows()
+        }
+    }
+
+    @Test
+    fun aJumpToTheNewestOffersTheWayBackOnceAMessageArrives() {
+        listOf(false, true).forEach { smooth ->
+            openAt(LOADED - 1, smooth)
+            assertOnScreen("@you mention ${LOADED - 1}.")
+            assertFalse("Offers a way to where it is", device.hasObject(toNewest))
+            arriveOneByOne(1)
+            assertTrue("Offers no way back", waitFor { device.hasObject(toNewest) })
+            assertOnScreen("@you mention ${LOADED - 1}.")
+
+            swipe(toOlder = false)
+            assertFollows()
+        }
+    }
+
+    private fun openAt(mention: Int, smooth: Boolean) {
+        missed = MissedMentions(MutableStateFlow(null), scope)
+        messages.value = List(LOADED) { message(it, mention = it == mention) }
+        show(smoothScrolling = smooth, jumpTo = "$mention")
+    }
+
+    private fun arriveOneByOne(count: Int) = repeat(count) {
+        messages.value += message(messages.value.last().id.toInt() + 1)
+        SystemClock.sleep(50)
+    }
+
+    private fun assertFollows() {
+        SystemClock.sleep(SETTLED_MS)
+        arriveOneByOne(MORE_THAN_A_SCREEN)
+        assertOnScreen(messages.value.last().text)
+        assertTrue("Still offers the way back", waitFor { !device.hasObject(toNewest) })
+    }
+
+    /** By its class, as its text is not in the accessibility tree. No other button shows once each mention was seen. */
+    private val toNewest get() = By.pkg(activity.packageName).clazz("android.widget.Button")
+
+    @Test
     fun oneThatArrivesFurtherDownIsMissedUntilItIsScrolledTo() {
         show()
         repeat(3) { swipe(toOlder = true) }
@@ -192,9 +245,11 @@ class MissedMentionsButtonTest {
         place: ReadingPlace? = null,
         smoothScrolling: Boolean = false,
         readMark: ReadMark? = null,
+        jumpTo: String? = null,
     ) {
         val imageLoader = ImageLoader(activity)
         val missed = missed
+        val jump = mutableStateOf(jumpTo)
         instrumentation.runOnMainSync {
             activity.setContent {
                 // A chat of its own each time.
@@ -215,6 +270,8 @@ class MissedMentionsButtonTest {
                                 smoothScrolling = smoothScrolling,
                                 readMark = readMark,
                                 bottomInset = { covered },
+                                jumpTo = jump.value,
+                                onJumped = { jump.value = null },
                             )
                         }
                     }
@@ -255,6 +312,7 @@ class MissedMentionsButtonTest {
         const val LOADED = 400
         /** A little more than fits on the screen. */
         const val SHORT = 50
+        const val MORE_THAN_A_SCREEN = 100
         const val SETTLED_MS = 800L
         const val TIMEOUT_MS = 5_000L
     }

@@ -31,7 +31,7 @@ internal class ChatFollow(private val held: () -> Boolean = { false }) {
     /** How many of [items] are newer than the message the list was last put at. */
     fun arrivedIn(items: List<ChatItem>): Int = items.lastIndex - items.indexOfLast { it.listKey == newestShown }
 
-    /** The user goes to an older message. */
+    /** The user goes to a message, and the chat stays there until they scroll. */
     fun leave() {
         leftNewest = true
     }
@@ -65,6 +65,12 @@ internal class NewSinceLeft {
     fun startOver() {
         count = 0
         since = null
+    }
+
+    /** The chat stands still at the bottom of [items]. */
+    fun startOverAt(items: List<ChatItem>) {
+        startOver()
+        countIn(items)
     }
 
     /** The user left the bottom earlier, when the newest message was from [since]. */

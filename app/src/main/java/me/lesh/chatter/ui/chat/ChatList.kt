@@ -99,7 +99,7 @@ const val CHAT_LIST_TAG = "chat"
  * [glideWatch] is told how well the chat glides with [smoothScrolling]; pausing it is up to the caller.
  *
  * [place] is where the chat opens instead of at its newest message; [onLeave] receives where it was
- * read further up when it leaves the screen, or null if it was at its newest message.
+ * read further up when it leaves the screen, or null if it followed its newest message.
  *
  * [status] shows a pill above the input while the connection comes back or the history loads;
  * between those it names the outside services in [unreachable].
@@ -267,8 +267,9 @@ fun ChatList(
         follow.leave()
         glide?.end()
         listState.scrollToRow(index, below = 0.5f)
-        // A message among the newest cannot move up; then the list stays at the bottom and follows.
-        followsFromHere()
+        // At the bottom, as after a jump to one of the newest messages, only what comes from now on is
+        // new. The chat does not follow it, or a busy one would push the message out of sight again.
+        if (!listState.canScrollBackward) newSinceLeft.startOverAt(rows)
         chipDoneFor = currentMark
         // Its own coroutine: clearing jumpTo restarts the effect below, which must not cut the flash short.
         scope.launch {
@@ -378,7 +379,8 @@ fun ChatList(
             snackbar?.let { MessagePillHost(it) }
             StatusPill(chatStatusPill(status, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
             ChatButtons(
-                leftNewest = follow.leftNewest,
+                // After a jump the list can stand at the bottom, where there is nowhere to go yet.
+                leftNewest = follow.leftNewest && listState.canScrollBackward,
                 newMessages = newSinceLeft.count,
                 onNewest = {
                     scope.launch {

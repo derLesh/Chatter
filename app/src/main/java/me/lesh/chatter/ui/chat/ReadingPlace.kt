@@ -29,8 +29,8 @@ data class ReadingPlace(val key: String, val timestamp: Long, val offset: Int, v
 
 /**
  * Where each page of a window is read further up while it is off screen: behind another tab, behind
- * another screen, or while the phone turns. In memory only. A page left at its newest message has
- * no place here and opens at the newest again.
+ * another screen, or while the phone turns. In memory only. A page that followed its newest message
+ * has no place here and opens at the newest again.
  */
 class ReadingPlaces {
     private var pages: Set<String> = emptySet()
@@ -54,7 +54,7 @@ class ReadingPlaces {
 /**
  * Holds the place in [listState] while the user reads further up. Opens the list at [start] instead
  * of at its newest message, and passes the place to [onLeave] when the list leaves the screen, or
- * null if it was at its newest message.
+ * null if it followed its newest message.
  */
 @Composable
 internal fun HoldReadingPlace(

@@ -141,6 +141,14 @@ class ChatFollowTest {
     }
 
     @Test
+    fun aChatStandingStillAtTheBottomCountsOnlyWhatComesAfterThat() {
+        val new = NewSinceLeft()
+        new.counts(at(100), at(100, 200))
+        new.startOverAt(at(100, 200))
+        assertEquals(listOf(0, 1), new.counts(at(100, 200), at(100, 200, 300)))
+    }
+
+    @Test
     fun onlyMessagesBelowTheOneShownHaveArrived() {
         follow.followFrom("200")
         assertEquals(0, follow.arrivedIn(at(100, 200)))
