@@ -1198,4 +1198,44 @@ class ComposerFlowTest {
         after.useAccount("second", setOf("me", "second"))
         assertEquals("as second", after.input.text)
     }
+
+    /** A composer whose field deletes as a keyboard does, and how much it deleted each time. */
+    private fun composerWithKeyboard(deleted: MutableList<Int>): Composer {
+        lateinit var typing: Composer
+        typing = Composer(scope, outbox, deleteStart = { text, length ->
+            deleted += length
+            typing.input = TextFieldValue(text.text.drop(length), TextRange(text.selection.start - length))
+        })
+        typing.useAccount("me", setOf("me"))
+        typing.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
+        return typing
+    }
+
+    @Test
+    fun aSentTextIsDeletedThroughTheKeyboard() {
+        val deleted = mutableListOf<Int>()
+        val typing = composerWithKeyboard(deleted)
+        typing.input = TextFieldValue("hello", TextRange(5))
+        typing.send()
+        scope.runCurrent()
+        outbox.sending.removeFirst().finish()
+        assertEquals("", typing.input.text)
+        assertEquals(listOf(5), deleted)
+    }
+
+    @Test
+    fun onlyTheSentTextIsDeletedOnceTypingPauses() {
+        val deleted = mutableListOf<Int>()
+        val typing = composerWithKeyboard(deleted)
+        typing.input = TextFieldValue("hello", TextRange(5))
+        typing.send()
+        scope.runCurrent()
+        typing.input = TextFieldValue("hello ", TextRange(6))
+        typing.input = TextFieldValue("hello y", TextRange(7))
+        outbox.sending.removeFirst().finish()
+        assertEquals("hello y", typing.input.text)
+        pauseTyping()
+        assertEquals(TextFieldValue("y", TextRange(1)), typing.input)
+        assertEquals(listOf(6), deleted)
+    }
 }

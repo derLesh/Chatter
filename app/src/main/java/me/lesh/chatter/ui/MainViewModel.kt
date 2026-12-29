@@ -322,6 +322,8 @@ class MainViewModel(
         tell = { _messages.send(it) },
     )
 
+    internal val fieldKeyboard = FieldKeyboard()
+
     private val composer = Composer(
         scope = viewModelScope,
         outbox = object : Outbox {
@@ -339,6 +341,7 @@ class MainViewModel(
         },
         onInputReplaced = { autocomplete.refresh() },
         onSavedDraftDelivered = c.deliveredSends::add,
+        deleteStart = fieldKeyboard::deleteStart,
     )
 
     private suspend fun reportSendResult(result: SendResult) {
@@ -1007,7 +1010,7 @@ class MainViewModel(
         if (text.isEmpty()) return true
         val replyTo = composer.replyTo
         c.scope.launch { c.scheduled.add(account, channel, text, replyTo, sendAt) }
-        composer.input = TextFieldValue("")
+        composer.clearInput()
         composer.cancelReply()
         composer.plannedTime = null
         autocomplete.refresh()

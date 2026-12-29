@@ -101,6 +101,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -133,6 +134,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -190,6 +192,7 @@ import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SlowWait
 import me.lesh.chatter.chat.UsageForm
 import me.lesh.chatter.ui.DrawnEmotes
+import me.lesh.chatter.ui.FieldKeyboard
 import me.lesh.chatter.ui.Suggestion
 import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.inbox.PersonAvatar
@@ -310,6 +313,7 @@ internal fun InputBar(
     maxLength: Int = SendLimits.MAX_LENGTH,
     hint: String? = null,
     drawnEmotes: DrawnEmotes? = null,
+    fieldKeyboard: FieldKeyboard = remember { FieldKeyboard() },
     clock: () -> Long = System::currentTimeMillis,
 ) {
     val stripe = buildStripe && BuildStripe.offered
@@ -797,6 +801,7 @@ internal fun InputBar(
             InputField(
                 value = value,
                 onValueChange = onValueChange,
+                keyboard = fieldKeyboard,
                 enabled = enabled,
                 emotes = drawnEmotes?.let { rememberEmotesInText(value, it, imageLoader, MaterialTheme.typography.bodyLarge) },
                 keyboardOptions = keyboardOptions,
@@ -1040,10 +1045,12 @@ private const val MAX_LINES = 4
  * The input as one rounded field with every button inside it, one touch target high. Built on
  * [BasicTextField], since Material's text field is never lower than 56dp.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun InputField(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
+    keyboard: FieldKeyboard,
     enabled: Boolean,
     emotes: EmotesInText?,
     keyboardOptions: KeyboardOptions,
@@ -1060,50 +1067,52 @@ private fun InputField(
     val fieldColor = if (enabled) colors.surfaceContainerHighest else colors.surfaceContainerHigh
     val textColor = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
     val placeholderColor = if (enabled) colors.onSurfaceVariant else colors.onSurfaceVariant.copy(alpha = 0.38f)
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        enabled = enabled,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
-        cursorBrush = SolidColor(colors.primary),
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        // The emotes lie on the text, so it scrolls in a box around both instead of on its own.
-        maxLines = if (emotes == null) MAX_LINES else Int.MAX_VALUE,
-        visualTransformation = emotes?.transformation ?: VisualTransformation.None,
-        onTextLayout = { emotes?.textLayout = it },
-        modifier = modifier.tabMovesFocus(LocalFocusManager.current).fillMaxWidth(),
-        decorationBox = { innerTextField ->
-            // At the bottom, so the buttons stay by the thumb while a long message grows upwards.
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(FIELD_CORNER))
-                    .background(fieldColor)
-                    .buildStripe(stripe, fieldColor)
-                    .then(if (outlined) Modifier.border(2.dp, colors.primary, RoundedCornerShape(FIELD_CORNER)) else Modifier)
-                    .padding(horizontal = 4.dp),
-            ) {
+    InterceptPlatformTextInput(keyboard) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+            cursorBrush = SolidColor(colors.primary),
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            // The emotes lie on the text, so it scrolls in a box around both instead of on its own.
+            maxLines = if (emotes == null) MAX_LINES else Int.MAX_VALUE,
+            visualTransformation = emotes?.transformation ?: VisualTransformation.None,
+            onTextLayout = { emotes?.textLayout = it },
+            modifier = modifier.tabMovesFocus(LocalFocusManager.current).fillMaxWidth(),
+            decorationBox = { innerTextField ->
+                // At the bottom, so the buttons stay by the thumb while a long message grows upwards.
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy((-8).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { leadingButtons() }
-                // 12dp above and below a 24sp line: one line is as high as the buttons.
-                Box(Modifier.weight(1f).padding(start = 4.dp, top = 12.dp, bottom = 12.dp)) {
-                    if (value.text.isEmpty()) {
-                        CompositionLocalProvider(LocalContentColor provides placeholderColor) {
-                            ProvideTextStyle(MaterialTheme.typography.bodyLarge) { placeholder() }
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(FIELD_CORNER))
+                        .background(fieldColor)
+                        .buildStripe(stripe, fieldColor)
+                        .then(if (outlined) Modifier.border(2.dp, colors.primary, RoundedCornerShape(FIELD_CORNER)) else Modifier)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((-8).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { leadingButtons() }
+                    // 12dp above and below a 24sp line: one line is as high as the buttons.
+                    Box(Modifier.weight(1f).padding(start = 4.dp, top = 12.dp, bottom = 12.dp)) {
+                        if (value.text.isEmpty()) {
+                            CompositionLocalProvider(LocalContentColor provides placeholderColor) {
+                                ProvideTextStyle(MaterialTheme.typography.bodyLarge) { placeholder() }
+                            }
                         }
+                        if (emotes == null) innerTextField() else emotes.Over(MAX_LINES, innerTextField)
                     }
-                    if (emotes == null) innerTextField() else emotes.Over(MAX_LINES, innerTextField)
+                    if (trailing != null) {
+                        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { trailing() }
+                    }
+                    sendButton()
                 }
-                if (trailing != null) {
-                    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { trailing() }
-                }
-                sendButton()
-            }
-        },
-    )
+            },
+        )
+    }
 }
 
 /**

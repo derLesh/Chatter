@@ -161,6 +161,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                 InputBar(
                     value = vm.input,
                     onValueChange = vm.autocomplete::onInputChange,
+                    fieldKeyboard = vm.fieldKeyboard,
                     enabled = true,
                     connected = connection == ConnectionState.Connected,
                     sending = vm.sendingShown,
