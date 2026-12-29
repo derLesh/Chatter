@@ -453,9 +453,10 @@ class HelixApi(
      * Whispers can only be sent through Helix, and only by accounts with a verified phone number; a
      * 403 usually means that.
      */
-    suspend fun sendWhisper(fromUserId: String, toUserId: String, message: String) {
+    suspend fun sendWhisper(fromUserId: String, toUserId: String, message: String, departure: Departure = Departure()) {
         val body = buildJsonObject { put("message", message) }
-        http.send("POST", url("whispers", "from_user_id" to fromUserId, "to_user_id" to toUserId), headers(), body.toString())
+        val url = url("whispers", "from_user_id" to fromUserId, "to_user_id" to toUserId)
+        http.send("POST", url, headers(), body.toString(), departure = departure)
     }
 
     /** [color] is a named Twitch color (e.g. "blue_violet") or "#RRGGBB" (Turbo/Prime only). */

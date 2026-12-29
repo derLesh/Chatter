@@ -1,7 +1,16 @@
 package me.lesh.chatter.net
 
+import android.content.ContextWrapper
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import me.lesh.chatter.chat.SentWhisper
+import me.lesh.chatter.chat.WhisperSender
+import me.lesh.chatter.testing.FakeTwitchLogin
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import org.junit.After
@@ -16,6 +25,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -23,10 +33,18 @@ import kotlin.concurrent.thread
 class SentOnceTest {
     private val twitch = Http2Twitch()
 
+    /** The network answers nothing until this opens, not even where Twitch is. */
+    @Volatile
+    private var network = CountDownLatch(0)
+
+    /** As the app's own, which outlives the notification that waits. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     // HTTP/2 without TLS, as only the frames matter here.
     private val http = OkHttpClient.Builder()
         .protocols(listOf(Protocol.H2_PRIOR_KNOWLEDGE))
         .addInterceptor { chain ->
+            network.await()
             val url = chain.request().url.newBuilder().scheme("http").host("127.0.0.1").port(twitch.port).build()
             chain.proceed(chain.request().newBuilder().url(url).build())
         }
@@ -36,6 +54,9 @@ class SentOnceTest {
 
     @After
     fun close() {
+        scope.cancel()
+        network.countDown()
+        twitch.answerNow.countDown()
         twitch.close()
         http.dispatcher.executorService.shutdown()
         http.connectionPool.evictAll()
@@ -117,8 +138,55 @@ class SentOnceTest {
         assertEquals(emptyList<String>(), twitch.taken.toList())
     }
 
+    /**
+     * A whisper from a notification that gives up after [maxWaitMs], and what comes of it later.
+     * WhisperSender's own texts need a phone, so only the answers after the time is up count.
+     */
+    private fun answerIn(maxWaitMs: Long, kept: CompletableDeferred<SentWhisper>): String = runBlocking {
+        val login = FakeTwitchLogin().apply { logIn("1") }
+        val sender = WhisperSender(ContextWrapper(null), helix, login.auth) { kept.complete(it) }
+        scope.sendWithin(maxWaitMs, notSent = "not connected", onItsWay = "not confirmed") { departure ->
+            "answered: " + sender.send("friend", "2", "see you at eight", "1", id = "w1", departure = departure)
+        }
+    }
+
+    @Test
+    fun aWhisperTwitchAnswersTooLateIsUnconfirmedAndStillKept() {
+        val kept = CompletableDeferred<SentWhisper>()
+        twitch.next = Next.TakeAndAnswerLate
+
+        assertEquals("not confirmed", answerIn(1_000, kept))
+        assertFalse(kept.isCompleted)
+
+        twitch.answerNow.countDown()
+        assertEquals("w1", runBlocking { withTimeout(5_000) { kept.await() } }.id)
+        assertEquals(listOf("""{"message":"see you at eight"}"""), twitch.taken.toList())
+    }
+
+    @Test
+    fun aWhisperThatCouldNotLeaveInTimeNeverDoes() {
+        val kept = CompletableDeferred<SentWhisper>()
+        network = CountDownLatch(1)
+
+        assertEquals("not connected", answerIn(1_000, kept))
+
+        network.countDown()
+        TimeUnit.MILLISECONDS.sleep(500)
+        assertEquals(emptyList<String>(), twitch.taken.toList())
+        assertFalse(kept.isCompleted)
+    }
+
+    @Test
+    fun aRequestCalledOffJustBeforeItLeavesStaysHere() {
+        val departure = Departure().apply { callOff() }
+        val failure = failureOf(Next.Take) { helix.sendWhisper("1", "2", "hello", departure) }
+
+        assertFalse("$failure", failure == null || failure is AnswerLostException)
+        assertEquals(emptyList<String>(), twitch.taken.toList())
+    }
+
     /** What Twitch does with the next request that has a body; those after it are taken. */
-    private enum class Next { Take, TakeAndHangUp, Refuse, GoAway }
+    private enum class Next { Take, TakeAndAnswerLate, TakeAndHangUp, Refuse, GoAway }
 
     /** Speaks as much HTTP/2 as one request at a time takes: 200 for the lookup, 204 for each body. */
     private class Http2Twitch {
@@ -130,6 +198,7 @@ class SentOnceTest {
 
         @Volatile
         var next = Next.Take
+        val answerNow = CountDownLatch(1)
 
         init {
             thread(isDaemon = true) {
@@ -174,10 +243,11 @@ class SentOnceTest {
                 }
                 val now = next
                 next = Next.Take
-                if (now == Next.Take || now == Next.TakeAndHangUp) taken += body
+                if (now == Next.Take || now == Next.TakeAndAnswerLate || now == Next.TakeAndHangUp) taken += body
                 body = ""
+                if (now == Next.TakeAndAnswerLate) answerNow.await()
                 when (now) {
-                    Next.Take -> output.frame(HEADERS, END_HEADERS or END_STREAM, stream, byteArrayOf(STATUS_204))
+                    Next.Take, Next.TakeAndAnswerLate -> output.frame(HEADERS, END_HEADERS or END_STREAM, stream, byteArrayOf(STATUS_204))
                     Next.TakeAndHangUp -> return
                     Next.Refuse -> output.frame(RST_STREAM, 0, stream, int(REFUSED_STREAM))
                     // Names the last request it still took: the one before.

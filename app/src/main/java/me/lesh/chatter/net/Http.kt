@@ -144,7 +144,7 @@ suspend inline fun <reified T> OkHttpClient.postForm(url: String, fields: Map<St
 
 /**
  * POST/PUT/PATCH/DELETE with an optional JSON body. Returns the response body text. [repeatable] is
- * whether it does no harm twice, see [SentOnce].
+ * whether it does no harm twice, see [SentOnce]; one that is not says through [departure] when it leaves.
  */
 suspend fun OkHttpClient.send(
     method: String,
@@ -153,12 +153,13 @@ suspend fun OkHttpClient.send(
     json: String? = null,
     note: LogNote? = null,
     repeatable: Boolean = method != "POST",
+    departure: Departure = Departure(),
 ): String {
     val body = json?.toRequestBody("application/json".toMediaType())
         ?: if (method == "DELETE") null else ByteArray(0).toRequestBody()
     val request = Request.Builder().url(url).method(method, body).tag(LogNote::class.java, note)
         .apply { headers.forEach { (k, v) -> header(k, v) } }
-        .apply { if (!repeatable) once() }
+        .apply { if (!repeatable) once(departure) }
         .build()
     return fetch(request)
 }
