@@ -281,14 +281,18 @@ class IncomingMessages(
 
     /**
      * Merges history into [channel] and returns what was not there yet. What was written from
-     * [missedFrom] on counts like a live message: it can mention the user or belong to a followed
-     * thread. Null for history that is simply old. [current] is the snapshot the items were built with.
+     * [missedFrom] on counts like a live message: it is unread, can mention the user or belong to a
+     * followed thread. Null for history that is simply old. [current] is the snapshot the items were built with.
      */
     fun addHistory(channel: String, items: List<ChatItem>, missedFrom: Long?, current: ChatSnapshot): List<ChatItem> {
         if (missedFrom == null) return buffers.merge(channel, items)
         val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it, current) else it })
         val watched = windows.isWatching(channel)
-        fresh.forEach { if (it.isMention && !it.deleted && it.timestamp >= missedFrom) reportMention(it, watched, current) }
+        for (item in fresh) {
+            if (item.deleted || item.timestamp < missedFrom) continue
+            if (!item.isOwn && !watched) buffers.countUnread(channel)
+            if (item.isMention) reportMention(item, watched, current)
+        }
         return fresh
     }
 
