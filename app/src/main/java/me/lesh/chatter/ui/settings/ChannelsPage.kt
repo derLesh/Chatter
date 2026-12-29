@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -40,7 +39,7 @@ internal fun ChannelsPage(settings: Settings, vm: SettingsViewModel, list: Chann
     val customNames by list.customNames.collectAsStateWithLifecycle()
     val muted by list.muted.collectAsStateWithLifecycle()
     val hiddenUnread by list.hiddenUnread.collectAsStateWithLifecycle()
-    var renameTarget by remember { mutableStateOf<String?>(null) }
+    var renameTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var showAdd by rememberSaveable { mutableStateOf(false) }
     // Null while no dialog is open; the key of the combined chat being edited, or "" for a new one.
     var combineTarget by rememberSaveable { mutableStateOf<String?>(null) }

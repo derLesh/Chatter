@@ -38,6 +38,8 @@ class PinnedMessages(
     private val builder: MessageBuilder,
     /** The chat worker; building a message reads the emote tables, which belong to it. */
     private val worker: CoroutineDispatcher,
+    /** The time on Twitch's clock, as the pins end by it; asked on [worker]. */
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _pins = MutableStateFlow<Map<String, PinnedMessage>>(emptyMap())
     /** The pinned message per channel. */
@@ -50,15 +52,17 @@ class PinnedMessages(
             // Also when asking failed: a pin left past its end would be asked for again at once,
             // as fast as a failing Twitch answers.
             dropEnded(channel)
-            val endsIn = _pins.value[channel]?.endsAt?.let { it - System.currentTimeMillis() }
+            val endsIn = _pins.value[channel]?.endsAt?.let { it - twitchTime() }
             delay(endsIn?.coerceIn(MIN_REFRESH_MS, REFRESH_MS) ?: REFRESH_MS)
         }
     }
 
-    private fun dropEnded(channel: String) {
-        val now = System.currentTimeMillis()
-        _pins.update { pins -> if ((pins[channel]?.endsAt ?: Long.MAX_VALUE) <= now) pins - channel else pins }
+    private suspend fun dropEnded(channel: String) {
+        val time = twitchTime()
+        _pins.update { pins -> if ((pins[channel]?.endsAt ?: Long.MAX_VALUE) <= time) pins - channel else pins }
     }
+
+    private suspend fun twitchTime(): Long = withContext(worker) { now() }
 
     suspend fun refresh(channel: String) {
         val account = auth.account ?: return
@@ -77,8 +81,8 @@ class PinnedMessages(
             AppLog.d(TAG, "No pin for ${AppLog.channel(channel)}: ${e.message}")
             return
         }
-        val now = System.currentTimeMillis()
-        val pinned = pin?.let { toPinned(channel, channelId, it) }?.takeIf { (it.endsAt ?: Long.MAX_VALUE) > now }
+        val time = twitchTime()
+        val pinned = pin?.let { toPinned(channel, channelId, it) }?.takeIf { (it.endsAt ?: Long.MAX_VALUE) > time }
         // The answer is for the account that asked, which may have been switched since.
         if (auth.account?.userId != account.userId) return
         _pins.update { if (pinned == null) it - channel else it + (channel to pinned) }
@@ -118,7 +122,7 @@ class PinnedMessages(
                 userId = pin.senderId.ifEmpty { null },
                 text = pin.message.text,
                 emotesTag = emotesTag(pin.message.fragments),
-                timestamp = parseTime(pin.startsAt) ?: System.currentTimeMillis(),
+                timestamp = parseTime(pin.startsAt) ?: now(),
                 badgesTag = ownState?.get("badges"),
                 color = MessageBuilder.parseColor(ownState?.get("color")),
             ).also { it.body.prepare() }

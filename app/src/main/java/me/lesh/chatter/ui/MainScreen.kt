@@ -124,7 +124,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val connection by vm.connection.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     // Guests have no input, no service and no notifications to allow.
-    val guest = vm.authState.collectAsStateWithLifecycle().value is AuthState.Guest
+    val auth by vm.authState.collectAsStateWithLifecycle()
+    val guest = auth is AuthState.Guest
     val active by vm.activePage.collectAsStateWithLifecycle()
     val activeGroup = active?.let { groups[it] }
     // The channel the title bar's chat modes and role describe; a combined chat has several.
@@ -203,12 +204,17 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         onDispose { }
     }
 
-    val sheets = remember { ChatSheetState() }
+    val sheets = rememberChatSheetState()
     // Called before the page changes, as the conversation shares the input of the page it was opened on.
     val uncoverChat = {
         if (sheets.threadOf != null) vm.leaveConversation()
         sheets.closeMessageSheets()
         vm.closeCatchUp()
+    }
+    val account = (auth as? AuthState.LoggedIn)?.account
+    LaunchedEffect(account) {
+        sheets.useAccount(account?.userId)
+        vm.moderation.account = account
     }
 
     val modelState by vm.onDeviceModel.collectAsStateWithLifecycle()
@@ -787,13 +793,16 @@ internal fun replyPictureUrl(vm: MainViewModel, replyTo: ChatItem?): String? {
     return pictures[login]
 }
 
-/** Planning messages for later, with the ones waiting where the input sends to. */
+/** Planning messages for later, with the ones waiting where the input sends to and those left behind by removed channels. */
 @Composable
 internal fun sendLater(vm: MainViewModel): SendLater {
     val scheduled by vm.scheduled.collectAsStateWithLifecycle()
+    val leftBehind by vm.scheduledLeftBehind.collectAsStateWithLifecycle()
     return SendLater(
         page = vm.shownPage,
         waiting = scheduled.filter { it.channel == vm.sendChannel },
+        // Without a channel to write in there is no input to take one back into.
+        leftBehind = if (vm.sendChannel == null) emptyList() else leftBehind,
         plannedTime = vm.plannedTime,
         onPlanTime = vm::planInput,
         onSendPlanned = vm::sendPlanned,

@@ -91,6 +91,9 @@ internal class PictureInput(
      */
     private fun openCopied(copies: List<suspend (removeInfo: Boolean, shrink: Boolean) -> Picture>, startOver: Boolean, leftOut: () -> Unit = {}) {
         val share = if (startOver) ++shares else shares
+        // The user may go on to another chat while large pictures are copied.
+        val cameInFor = sendChannel()
+        val answered = replyTo()
         scope.launch {
             val session = if (startOver) null else openSession()
             val fits = if (session != null) room() else PictureSender.MAX_PICTURES
@@ -114,7 +117,9 @@ internal class PictureInput(
                 if (session != null) {
                     add(copied, session)
                 } else {
-                    open(copied, pictureChannel(), defaultUploader(), if (startOver) null else replyTo())
+                    // No chat was open yet when the picture started the app; one is by now.
+                    val answer = if (cameInFor == null) replyTo() else answered
+                    open(copied, pictureChannel(cameInFor), defaultUploader(), answer.takeUnless { startOver })
                 }
                 _opened.value = true
             }
@@ -139,6 +144,8 @@ internal class PictureInput(
         _opened.value = false
     }
 
-    /** The channel the input writes to, else the first one; null before any is open. */
-    private fun pictureChannel(): String? = sendChannel()?.takeIf { it in channels.value } ?: channels.value.firstOrNull()
+    /** [cameInFor] unless it was removed, then the channel the input writes to, else the first one; null before any is open. */
+    private fun pictureChannel(cameInFor: String?): String? = channels.value.let { open ->
+        cameInFor?.takeIf { it in open } ?: sendChannel()?.takeIf { it in open } ?: open.firstOrNull()
+    }
 }

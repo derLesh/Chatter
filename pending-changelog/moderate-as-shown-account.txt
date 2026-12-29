@@ -1,0 +1,1 @@
+patch: Never ban, block or answer unban requests as the wrong account: open cards close when the account changes

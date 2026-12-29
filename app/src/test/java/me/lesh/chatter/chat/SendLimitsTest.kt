@@ -53,6 +53,12 @@ class SendLimitsTest {
     }
 
     @Test
+    fun aClockSetBackDoesNotLengthenTheSlowWait() {
+        val wait = SlowWait(from = 3_600_000, until = 3_630_000)
+        assertEquals(0, wait.secondsLeft(31_000))
+    }
+
+    @Test
     fun subscriberOnlyChatIsNamedToThoseWhoAreNot() {
         val subs = RoomState(subsOnly = true)
         assertEquals(ChatRestriction.SubsOnly, SendLimits.restriction(subs, ChatRole.Viewer, subscribed = false))

@@ -97,9 +97,11 @@ class UnbanRequests(
     /**
      * Approves or denies [request] with [answer] for the chatter. It leaves the list at once and
      * comes back if Twitch refuses; false then. Not if another mod was quicker: it is closed.
+     * [asAccount] is the user id it was answered as; if another account is active by now, nothing
+     * is sent.
      */
-    suspend fun resolve(channel: String, request: UnbanRequest, approve: Boolean, answer: String?): Boolean {
-        val account = auth.account ?: return false
+    suspend fun resolve(channel: String, request: UnbanRequest, approve: Boolean, answer: String?, asAccount: String?): Boolean {
+        val account = auth.account?.takeIf { it.userId == asAccount } ?: return false
         val channelId = rooms.id(channel) ?: return false
         answering.update { it + request.id }
         remove(channel, request.id)
