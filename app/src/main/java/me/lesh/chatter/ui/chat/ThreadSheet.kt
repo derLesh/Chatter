@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -72,7 +73,7 @@ fun ThreadSheet(
         else thread.firstOrNull { it.reply?.parentId == threadId }?.answered()
     }
     // Everyone at once: whoever uncovers one message wants to follow the conversation.
-    var blockedShown by remember(threadId) { mutableStateOf(false) }
+    var blockedShown by rememberSaveable(threadId) { mutableStateOf(false) }
     val shownStyle = remember(style, blockedShown) { if (blockedShown) style.copy(blocked = emptySet()) else style }
     val gesture = remember(onAnswer, shownStyle) {
         { item: ChatItem, touch: MessageGesture ->
