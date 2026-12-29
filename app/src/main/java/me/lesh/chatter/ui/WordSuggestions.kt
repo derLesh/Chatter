@@ -3,6 +3,7 @@ package me.lesh.chatter.ui
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.flow.StateFlow
+import me.lesh.chatter.chat.KnownChatter
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.EmojiCatalog
 import me.lesh.chatter.emotes.Emote
@@ -79,8 +80,13 @@ internal class WordSuggestions(
         else Autocomplete.rankEmotes(typed, emotesFor(channel)).map { Suggestion.EmoteSuggestion(it) }
 
     /** The names matching [typed], best first; none while the user has them turned off. */
-    suspend fun names(channel: String?, typed: String, limit: Int = 30): List<String> =
+    private suspend fun names(channel: String?, typed: String, limit: Int = 30): List<String> =
         if (!settings.value.userSuggestions) emptyList() else Autocomplete.rankUsers(typed, namesIn(channel), limit)
+
+    /** Like [names], for those of [chatters] whose name or login matches [typed]. */
+    fun people(typed: String, chatters: List<KnownChatter>, limit: Int): List<KnownChatter> =
+        if (!settings.value.userSuggestions) emptyList()
+        else Autocomplete.rankUsers(typed, chatters, limit) { listOf(it.displayName, it.login) }
 
     /** [typed] with the word at the cursor replaced by [s]; null if there is no word to replace. */
     fun apply(typed: TextFieldValue, s: Suggestion): TextFieldValue? {

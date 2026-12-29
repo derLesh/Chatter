@@ -672,6 +672,11 @@ class ChatRepository(
         chatterRegistry.names(channel)
     }
 
+    /** Like [chatters], each person with their login. */
+    suspend fun people(channel: String): List<KnownChatter> = withContext(worker) {
+        chatterRegistry.people(channel)
+    }
+
     /** [chatters] of every open channel, each name once. */
     suspend fun chattersEverywhere(): List<String> = withContext(worker) {
         buffers.channels().flatMap { chatterRegistry.names(it) }.distinctBy { it.lowercase() }
