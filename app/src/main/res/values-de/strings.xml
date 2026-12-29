@@ -16,8 +16,8 @@
     <string name="notif_reply_other_account">Nicht gesendet: Chatter nutzt inzwischen ein anderes Konto</string>
     <string name="notif_whisper_public">Neue Flüsternachricht</string>
 
-    <string name="settings_read_elsewhere">Gelesen, wenn du woanders schreibst</string>
-    <string name="settings_read_elsewhere_hint">Für den Kanal, in dem du z. B. am PC schreibst</string>
+    <string name="settings_read_elsewhere">Woanders beantwortet</string>
+    <string name="settings_read_elsewhere_hint">Als gelesen markiert, wenn du z. B. am PC im Kanal schreibst</string>
     <string name="settings_sender_avatars">Profilbilder</string>
     <string name="settings_sender_avatars_hint">Zeigt das Bild des Absenders in der Benachrichtigung</string>
 
