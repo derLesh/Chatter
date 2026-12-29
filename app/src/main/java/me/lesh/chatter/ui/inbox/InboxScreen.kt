@@ -135,6 +135,7 @@ import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.fixedTopRow
+import me.lesh.chatter.ui.notInList
 import me.lesh.chatter.ui.personActions
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
@@ -298,7 +299,8 @@ internal fun InboxScreen(
                 onBack = onBack,
                 onOpenMention = { mention ->
                     vm.markRead(mention)
-                    onOpenMention(mention)
+                    if (mention.channel in channels) onOpenMention(mention)
+                    else scope.launch { tell(notInList(info[mention.channel]?.displayName ?: mention.channel)) }
                 },
                 onOpenConversation = { navigation.openWhisper(it.login, it.userId, it.displayName) },
                 onOpenWhisper = { conversation, whisper -> navigation.openWhisper(conversation.login, conversation.userId, conversation.displayName, at = whisper.id) },

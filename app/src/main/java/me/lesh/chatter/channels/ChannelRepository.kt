@@ -63,8 +63,18 @@ class ChannelRepository(
      * combined chat can sit between channels and be moved like them.
      */
     val pages: StateFlow<List<String>> = store.data
-        .map { p -> split(p[CHANNELS]).filter(::isPage) }
+        .map(::pagesIn)
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private fun pagesIn(p: Preferences): List<String> = split(p[CHANNELS]).filter(::isPage)
+
+    /** Whether the list has [page]. Reads the store, as [pages] is empty at the start and a moment late after a change. */
+    suspend fun has(page: String): Boolean = page in pagesIn(store.data.first())
+
+    /** Returns once [page] is not in the list, at once if it never was; see [has]. */
+    suspend fun awaitRemoved(page: String) {
+        store.data.first { page !in pagesIn(it) }
+    }
 
     /**
      * The channels only: what is joined, notified and given a shortcut. Valid logins only, since

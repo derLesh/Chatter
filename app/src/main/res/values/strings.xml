@@ -408,6 +408,7 @@
 
     <!-- Errors -->
     <string name="error_not_saved">Couldn\'t save changes. Check your device\'s available storage.</string>
+    <string name="error_chat_not_added">Couldn\'t open the chat. Add %1$s first.</string>
     <string name="error_not_connected">Not connected to chat.</string>
     <plurals name="service_unreachable">
         <item quantity="one">%1$s cannot be reached</item>
@@ -2040,6 +2041,7 @@
     <string name="scheduled_menu">Scheduled (%1$d)</string>
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Not sent · %1$s</string>
+    <string name="scheduled_failed_in">Not sent in %1$s · %2$s</string>
     <string name="scheduled_sending">Sending… · %1$s</string>
     <string name="scheduled_drop">Don\'t send: %1$s</string>
     <string name="scheduled_edit">Edit</string>

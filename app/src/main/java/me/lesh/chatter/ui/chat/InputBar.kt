@@ -377,6 +377,7 @@ internal fun InputBar(
     // Something attached counts as typed: the field is then about that message.
     val typed = value.text.isNotEmpty() || attachedLength > 0
     val waiting = sendLater?.waiting.orEmpty()
+    val leftBehind = sendLater?.leftBehind.orEmpty()
     val offersMenu = !typed || sendLater != null
     // Without a channel to write in, the planned messages can still be dropped.
     val menuUsable = enabled || waiting.isNotEmpty()
@@ -403,8 +404,9 @@ internal fun InputBar(
     LaunchedEffect(modesShown) {
         if (modesShown) onChatModesShown()
     }
-    LaunchedEffect(waiting.isEmpty()) {
-        if (waiting.isEmpty()) panels.closeIfOpen(InputPanel.Scheduled)
+    val nothingScheduled = waiting.isEmpty() && leftBehind.isEmpty()
+    LaunchedEffect(nothingScheduled) {
+        if (nothingScheduled) panels.closeIfOpen(InputPanel.Scheduled)
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
@@ -514,6 +516,8 @@ internal fun InputBar(
             UnfoldingPanel(panels.open == InputPanel.Scheduled) {
                 ScheduledPanel(
                     waiting,
+                    leftBehind,
+                    nameOf = { channelInfo[it]?.displayName ?: it },
                     canTakeBack = value.text.isBlank(),
                     onTakeBack = { sendLater?.onTakeBack(it) },
                     onDrop = { sendLater?.onDrop(it) },
@@ -561,7 +565,7 @@ internal fun InputBar(
                     onSaved = { panels.openFromMenu(InputPanel.Saved) }.takeIf { saved != null && !typed && enabled },
                     onChatModes = { panels.openFromMenu(InputPanel.ChatModes) }.takeIf { offersModes && !typed && enabled },
                     onSendLater = { panels.fromMenu(chooseTime) }.takeIf { sendLater != null && enabled },
-                    scheduled = waiting.size,
+                    scheduled = waiting.size + leftBehind.size,
                     onScheduled = { panels.openFromMenu(InputPanel.Scheduled) },
                     modifier = Modifier.onGloballyPositioned { menuAnchor.menu = it },
                     onModActivity = onModActivity?.let { open -> { panels.fromMenu(open) } }.takeIf { offersModes && !typed },
