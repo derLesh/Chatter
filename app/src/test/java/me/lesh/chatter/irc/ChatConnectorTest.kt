@@ -206,4 +206,22 @@ class ChatConnectorTest {
         assertEquals("PASS oauth:first", sockets.opened.last().password())
         assertEquals(ConnectionState.Connecting, irc.state.value)
     }
+
+    /** Without channels nobody reads; a renewal every few hours would open the chat for nothing. */
+    @Test
+    fun aRenewedTokenOpensNothingThatWasClosedForWantOfChannels() = runTest {
+        auth.value = account()
+        val (irc, connector) = started()
+        connector.disconnect()
+        auth.value = account(token = "renewed")
+        pass(60_000)
+        assertEquals(1, sockets.opened.size)
+
+        auth.value = AuthState.LoggedOut
+        runCurrent()
+        auth.value = account(token = "again")
+        runCurrent()
+        assertEquals("a login does", 2, sockets.opened.size)
+        assertEquals(ConnectionState.Connecting, irc.state.value)
+    }
 }

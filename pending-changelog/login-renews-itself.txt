@@ -1,0 +1,1 @@
+minor: Stay logged in after your next login, and get a reminder a week before an older login ends

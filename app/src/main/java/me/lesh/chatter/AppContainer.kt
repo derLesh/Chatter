@@ -48,11 +48,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.ai.OnDeviceModel
 import me.lesh.chatter.assistant.AssistantAccess
+import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AccountBound
 import me.lesh.chatter.auth.AccountLifecycle
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.DevLogin
+import me.lesh.chatter.auth.LoginEndingReminder
+import me.lesh.chatter.auth.LoginTimes
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.badges.HiddenBadgeRepository
@@ -256,6 +259,9 @@ class AppContainer(
     val settingsSaved: Boolean get() = settingsStore.saved
     val auth = AuthRepository(authStore, http)
     val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
+    /** Logins that end within a week and cannot renew themselves. */
+    val endingLogins: StateFlow<List<Account>> =
+        LoginTimes.endingSoon(auth.accounts).stateIn(scope, SharingStarted.Eagerly, emptyList())
     val thirdParty = ThirdPartyApi(http)
     /** The picture being sent sits in the cache; what was uploaded is listed in files, not backed up. */
     val imageUploader = ImageUploader(
@@ -715,6 +721,15 @@ class AppContainer(
         scope.launch {
             auth.ended.map { list -> list.any { !it.seen } }.distinctUntilChanged().drop(1).filter { !it }
                 .collect { notifier.clearLoginEnded() }
+        }
+        scope.launch {
+            // Before, there would seem to be nothing to remind of, and the notification from before the start would go.
+            auth.state.first { it != AuthState.Loading }
+            LoginEndingReminder(
+                keep = notifier::keepLoginEnding,
+                notify = { notifier.notifyLoginEnding(it.userId, it.name, it.expiresAt) },
+                markNotified = auth::markEndingNotified,
+            ).watch(LoginTimes.endingSoon(auth.accounts), chat.windows.appVisible)
         }
         // Connected means the network is back, even one Android never confirms. What failed without
         // it is fetched now instead of when the app is next opened.

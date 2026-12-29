@@ -5,11 +5,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import me.lesh.chatter.irc.ChatConnector
@@ -49,7 +54,7 @@ internal interface AccountBound {
 
 /**
  * Follows the login through its states for everything bound to an account: the chat connection,
- * what each account loads and leaves behind, the renewal of its token, and the deletion of an
+ * what each account loads and leaves behind, the renewal of every login, and the deletion of an
  * account's data once the user took it off the phone.
  */
 internal class AccountLifecycle(
@@ -66,7 +71,8 @@ internal class AccountLifecycle(
 ) {
     fun start() {
         scope.launch { followLogin() }
-        scope.launch { renewBeforeExpiry() }
+        scope.launch { keepLogins() }
+        scope.launch { auth.saveUnsaved() }
         scope.launch {
             RefusedLogin(connection, renewLogin = { auth.refresh() }, connect = connector::connectUnlessClosedByUser).watch()
         }
@@ -165,19 +171,50 @@ internal class AccountLifecycle(
         }
     }
 
-    /** Renews the access token shortly before it expires. */
-    private suspend fun renewBeforeExpiry() {
-        auth.state.collectLatest { state ->
-            if (state is AuthState.LoggedIn && state.account.refreshToken != null) {
-                delay((state.account.expiresAt - clock() - RENEW_BEFORE_MS).coerceAtLeast(0))
-                auth.refresh(state.account)
+    /**
+     * Renews the login of every account in time, active or not, and asks Twitch about those that
+     * should be over; see [LoginTimes.nextCheck].
+     */
+    private suspend fun keepLogins() {
+        combine(
+            auth.accounts,
+            auth.state.map { (it as? AuthState.LoggedIn)?.account?.userId },
+            // Of the states only these two matter, or each reconnect would start the wait for a retry over.
+            connection.map { state -> state.takeIf { it == ConnectionState.Connected || it == ConnectionState.WaitingForNetwork } }
+                .distinctUntilChanged(),
+            ::Triple,
+        ).distinctUntilChanged().collectLatest { (accounts, activeId, state) ->
+            // Nothing gets through, all night in flight mode. The network coming back starts this over.
+            if (state == ConnectionState.WaitingForNetwork) return@collectLatest
+            val connected = state == ConnectionState.Connected
+            fun nextCheck(account: Account) = LoginTimes.nextCheck(account, account.userId == activeId, connected, clock())
+            var retryWait = RETRY_FIRST_MS
+            while (true) {
+                val next = accounts.mapNotNull(::nextCheck).minOrNull() ?: break
+                val left = next - clock()
+                if (left > 0) {
+                    // In steps, as the wait stands still while the phone sleeps.
+                    delay(left.coerceAtMost(LONGEST_WAIT_MS))
+                    continue
+                }
+                accounts.filter { account -> nextCheck(account)?.let { it <= clock() } == true }
+                    .sortedByDescending { it.userId == activeId }
+                    .forEach {
+                        // A renewal outlives being cancelled, which must not start the next one.
+                        currentCoroutineContext().ensureActive()
+                        auth.refresh(it)
+                    }
+                // A renewed login changes the accounts, which starts this over. Still here, one failed.
+                delay(retryWait)
+                retryWait = (retryWait * 2).coerceAtMost(LONGEST_WAIT_MS)
             }
         }
     }
 
     private companion object {
-        const val RENEW_BEFORE_MS = 10 * 60_000L
         const val CHECK_EVERY_MS = 60 * 60_000L
         const val CHECK_STEP_MS = 10 * 60_000L
+        const val RETRY_FIRST_MS = 30_000L
+        const val LONGEST_WAIT_MS = 15 * 60_000L
     }
 }
