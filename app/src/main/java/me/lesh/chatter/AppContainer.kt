@@ -93,6 +93,7 @@ import me.lesh.chatter.chat.UserPictures
 import me.lesh.chatter.chat.WhisperFiles
 import me.lesh.chatter.chat.WhisperInboxRepository
 import me.lesh.chatter.chat.WhisperOutbox
+import me.lesh.chatter.chat.WhisperPartner
 import me.lesh.chatter.chat.WhisperResult
 import me.lesh.chatter.chat.WhisperSender
 import me.lesh.chatter.chat.XPostSource
@@ -843,6 +844,24 @@ class AppContainer(
                 else -> whisperSender.send(login, userId, text, account)
             }
         } ?: WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
+
+    /**
+     * What was read in a notification, by [account]. The broadcast may have started the process, which
+     * can end again right after it, so this returns once it is saved.
+     */
+    suspend fun mentionsReadInNotification(account: String, channel: String) {
+        notifier.clear(channel)
+        chat.clearUnreadMentions(channel, account)
+        inbox.markChannelRead(channel, account)
+        inbox.saveNow().join()
+    }
+
+    /** Like [mentionsReadInNotification], for the whispers [account] got from [partner]. */
+    suspend fun whispersReadInNotification(account: String, partner: WhisperPartner) {
+        whisperInbox.markReadWith(account, partner)
+        notifier.clearWhispersWith(account, partner)
+        whisperInbox.saveNow().join()
+    }
 
     /** Like [connect], but leaves the connection closed when the user closed it. */
     fun connectUnlessClosedByUser() = connector.connectUnlessClosedByUser()

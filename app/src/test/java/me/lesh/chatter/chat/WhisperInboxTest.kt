@@ -204,6 +204,23 @@ class WhisperInboxTest {
     }
 
     @Test
+    fun whispersReadInTheirNotificationAreThoseOfThatPersonAndAccount() = runTest {
+        val inbox = inbox(backgroundScope)
+        inbox.add(whisper("1", owner = "a"))
+        inbox.add(whisper("2", owner = "a", login = "other", userId = "8"))
+        inbox.add(whisper("1", owner = "b"))
+
+        inbox.markReadWith("a", WhisperPartner("friend", "7"))
+        assertEquals("the active account's stays unread", 1, inbox.unreadCount.value)
+        active.value = "a"
+        runCurrent()
+        assertEquals(mapOf("1" to true, "2" to false), inbox.whispers.value.associate { it.id to it.read })
+
+        inbox.saveNow().join()
+        assertTrue(AppJson.decodeFromString<List<InboxWhisper>>(fileOf("a", "7").readText()).single().read)
+    }
+
+    @Test
     fun aBusyConversationDropsOnlyItsOwnOldestWhispers() = runTest {
         val inbox = inbox(backgroundScope, perPerson = 2, perAccount = 4)
         inbox.add(whisper("quiet", owner = "b", login = "other", userId = "8", at = 0))

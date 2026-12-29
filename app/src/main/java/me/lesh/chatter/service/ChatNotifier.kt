@@ -385,6 +385,7 @@ class ChatNotifier(
             .setLocusId(LocusIdCompat(shortcutId))
             .setContentIntent(openChannelIntent(context, channel, jumpTo))
             .addAction(replyAction(channel, account))
+            .addAction(markReadAction(contentUri("mentions-read", channel)) { putExtra(EXTRA_CHANNEL, channel).putExtra(EXTRA_ACCOUNT, account) })
             .setOnlyAlertOnce(!alert)
             .apply { if (settings.value.bubbles) setBubbleMetadata(bubbleMetadata(channel, icon, jumpTo)) }
             .build()
@@ -498,6 +499,16 @@ class ChatNotifier(
         runCatching { ShortcutManagerCompat.removeDynamicShortcuts(context, gone) }
         published -= gone.toSet()
         gone.forEach(whisperShortcutLooks::remove)
+    }
+
+    /**
+     * Removes the notification of the whispers [owner] got from [partner]. Its shortcut stays until the
+     * next [refreshWhispers], which needs the login to be read and would take the others down before.
+     */
+    suspend fun clearWhispersWith(owner: String, partner: WhisperPartner) = whisperLock.withLock {
+        shownWhispers()
+            .filter { shown -> shown.notification.extras.let { it.getString(EXTRA_WHISPER_OWNER) == owner && partner.isShownIn(it) } }
+            .forEach { manager.cancel(it.tag, WHISPER_NOTIFICATION_ID) }
     }
 
     /** See [whisperShortcuts]. */
@@ -694,6 +705,11 @@ class ChatNotifier(
             .setShortcutId(shortcutId)
             .setLocusId(LocusIdCompat(shortcutId))
             .addAction(whisperReplyAction(login, userId, owner))
+            .addAction(
+                markReadAction(contentUri("whispers-read", login)) {
+                    putExtra(EXTRA_WHISPER, login).putExtra(EXTRA_WHISPER_USER_ID, userId).putExtra(EXTRA_ACCOUNT, owner)
+                },
+            )
             // As for mentions: only a new whisper sounds, not the user's answer or a refresh.
             .setOnlyAlertOnce(!alert)
             .addExtras(extras)
@@ -814,6 +830,21 @@ class ChatNotifier(
             .setShowsUserInterface(false)
             // It writes as the user, so a locked phone asks to unlock first.
             .setAuthenticationRequired(true)
+            .build()
+    }
+
+    /** [target] keeps the buttons of two notifications apart, for the same reason as [replyUri]. */
+    private fun markReadAction(target: Uri, whose: Intent.() -> Unit): NotificationCompat.Action {
+        val intent = Intent(context, MarkReadReceiver::class.java).setData(target).apply(whose)
+        val pending = PendingIntent.getBroadcast(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Action.Builder(R.drawable.ic_done_all, context.getString(R.string.notif_mark_read), pending)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .setShowsUserInterface(false)
             .build()
     }
 

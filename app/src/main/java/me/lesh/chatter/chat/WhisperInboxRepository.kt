@@ -240,6 +240,16 @@ class WhisperInboxRepository(
         if (list.none { !it.read && it.id in ids }) list else list.map { if (!it.read && it.id in ids) it.copy(read = true) else it }
     }
 
+    /** Reads everything [owner] received from [partner], whichever account is active. */
+    suspend fun markReadWith(owner: String, partner: WhisperPartner) {
+        locked {
+            change(owner) { list ->
+                if (list.none { !it.read && partner.isWith(it) }) list
+                else list.map { if (!it.read && partner.isWith(it)) it.copy(read = true) else it }
+            }
+        }
+    }
+
     /** Deletes the whispers of [conversation]; one that arrived after it was shown stays. */
     suspend fun clearConversation(conversation: WhisperConversation) = changeActive { list ->
         val ids = conversation.whispers.mapTo(HashSet()) { it.id }
@@ -278,9 +288,7 @@ class WhisperInboxRepository(
     fun size(): Long = files.size()
 
     /** Writes what changed now, for moments the process may end. */
-    fun saveNow() {
-        scope.launch { locked { writeUnwritten() } }
-    }
+    fun saveNow(): Job = scope.launch { locked { writeUnwritten() } }
 
     private suspend fun <T> locked(block: suspend () -> T): T = withContext(io) {
         changing.withLock {

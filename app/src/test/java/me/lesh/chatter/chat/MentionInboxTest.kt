@@ -70,6 +70,23 @@ class MentionInboxTest {
     }
 
     @Test
+    fun mentionsReadInTheirNotificationStayInTheInboxOfThatAccountOnly() = runTest {
+        val account = MutableStateFlow("1")
+        val inbox = MentionInboxRepository(MemoryStore(), account, backgroundScope)
+        inbox.add(mention("m"), read = false, account = "1")
+        inbox.add(mention("elsewhere").copy(channel = "xqc"), read = false, account = "1")
+        inbox.add(mention("other account"), read = false, account = "2")
+
+        account.value = "2"
+        inbox.markChannelRead("forsen", account = "1")
+        runCurrent()
+        assertEquals(1, inbox.unreadCount.value)
+        account.value = "1"
+        runCurrent()
+        assertEquals(mapOf("m" to true, "elsewhere" to false), inbox.mentions.value.associate { it.id to it.read })
+    }
+
+    @Test
     fun theMentionsOfARemovedAccountAreGoneFromTheStoreToo() = runTest {
         val store = MemoryStore()
         val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }

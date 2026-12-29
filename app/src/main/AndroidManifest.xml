@@ -319,6 +319,10 @@
             android:name=".service.ReplyReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".service.MarkReadReceiver"
+            android:exported="false" />
+
         <!-- Rings when a message planned for later is due while Chatter is in the background. -->
         <receiver
             android:name=".service.ScheduledSendReceiver"
