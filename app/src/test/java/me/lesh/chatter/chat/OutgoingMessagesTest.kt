@@ -50,6 +50,7 @@ class OutgoingMessagesTest {
         override fun notConfirmed() = "Not confirmed."
         override fun messagesMissing() = ""
         override fun messagesMaybeMissing() = ""
+        override fun chatNotOpened(channel: String) = ""
     }
 
     private val stats = object : ChatStats {

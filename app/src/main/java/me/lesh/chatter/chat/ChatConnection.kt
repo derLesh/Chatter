@@ -48,6 +48,9 @@ interface ChatNotices {
 
     /** Nobody knows whether anything was written while the connection was down. */
     fun messagesMaybeMissing(): String
+
+    /** Twitch never answered the JOIN of [channel], as with a mistyped name or a suspended channel. */
+    fun chatNotOpened(channel: String): String
 }
 
 /** Counting while messages arrive; implemented by [me.lesh.chatter.stats.StatsRepository]. */

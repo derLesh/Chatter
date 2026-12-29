@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelIdentity
 import me.lesh.chatter.channels.ChannelRepository
@@ -41,8 +42,10 @@ import me.lesh.chatter.chat.WhisperConversation
 import me.lesh.chatter.chat.WhisperPartner
 import me.lesh.chatter.chat.chatterName
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixStream
+import me.lesh.chatter.net.decodeStored
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.bubble.BubbleActivity
 import me.lesh.chatter.util.ChannelIcons
@@ -300,44 +303,42 @@ class ChatNotifier(
     }
 
     /** Shows a message sent from the notification in that conversation. */
-    suspend fun showSent(channel: String, text: String) {
-        if (!manager.areNotificationsEnabled()) return
-        postLine(
-            ChatItem(
-                id = "notification-reply-${System.nanoTime()}",
-                channel = channel,
-                kind = MessageKind.Chat,
-                timestamp = System.currentTimeMillis(),
-                text = text,
-                isOwn = true,
-            ),
-        )
-    }
+    suspend fun showSent(channel: String, text: String) = postLines(ownLine(channel, text))
 
-    /** Shows in the conversation that a reply was not sent; the keyboard is gone by then. */
-    suspend fun showSendFailed(channel: String) = showFailed(channel, R.string.notif_reply_failed)
+    /** Shows in the conversation that [text] was not sent. Nothing else keeps it: the keyboard is gone by then. */
+    suspend fun showSendFailed(channel: String, text: String) =
+        postLines(ownLine(channel, text), failedLine(channel, R.string.notif_reply_failed))
+
+    /** Shows in the conversation that [text] went out, but may not have arrived. */
+    suspend fun showUnconfirmed(channel: String, text: String) =
+        postLines(ownLine(channel, text), failedLine(channel, R.string.chat_not_confirmed))
 
     /** Shows in the conversation that a message planned for later did not go out. */
-    suspend fun showScheduledFailed(channel: String) = showFailed(channel, R.string.notif_scheduled_failed)
+    suspend fun showScheduledFailed(channel: String) = postLines(failedLine(channel, R.string.notif_scheduled_failed))
 
-    private suspend fun showFailed(channel: String, why: Int) {
+    private fun ownLine(channel: String, text: String) = ChatItem(
+        id = "notification-reply-${System.nanoTime()}",
+        channel = channel,
+        kind = MessageKind.Chat,
+        timestamp = System.currentTimeMillis(),
+        text = text,
+        isOwn = true,
+    )
+
+    private fun failedLine(channel: String, why: Int) = ChatItem(
+        id = "notification-failed-${System.nanoTime()}",
+        channel = channel,
+        kind = MessageKind.Notice,
+        timestamp = System.currentTimeMillis(),
+        text = context.getString(why),
+        displayName = context.getString(R.string.app_name),
+    )
+
+    /** Lines of one channel. */
+    private suspend fun postLines(vararg items: ChatItem) {
         if (!manager.areNotificationsEnabled()) return
-        val text = context.getString(why)
-        postLine(
-            ChatItem(
-                id = "notification-failed-${System.nanoTime()}",
-                channel = channel,
-                kind = MessageKind.Notice,
-                timestamp = System.currentTimeMillis(),
-                text = text,
-                displayName = context.getString(R.string.app_name),
-            ),
-        )
-    }
-
-    private suspend fun postLine(item: ChatItem) {
-        val icon = icons.channel(item.channel)
-        withContext(worker) { post(listOf(item), icon, account = activeAccount(), alert = false) }
+        val icon = icons.channel(items.first().channel)
+        withContext(worker) { post(items.asList(), icon, account = activeAccount(), alert = false) }
     }
 
     /**
@@ -462,11 +463,11 @@ class ChatNotifier(
     }
 
     /**
-     * Shows in the conversation why an answer was not sent, as a line from Chatter. Twitch refuses
-     * whispers for reasons the app cannot predict.
+     * Shows in the conversation the answer [text] that was not sent and why, as a line from Chatter.
+     * Twitch refuses whispers for reasons the app cannot predict.
      */
-    suspend fun showWhisperFailed(account: String?, login: String, userId: String?, reason: String) {
-        val failure = WhisperFailure(reason, System.currentTimeMillis())
+    suspend fun showWhisperFailed(account: String?, login: String, userId: String?, text: String, reason: String) {
+        val failure = WhisperFailure(text, reason, System.currentTimeMillis())
         postWhisper(account ?: return, WhisperPartner(login.lowercase(), userId), failure = failure)
     }
 
@@ -598,9 +599,9 @@ class ChatNotifier(
         .filter { it.id == WHISPER_NOTIFICATION_ID && it.tag != null }
 
     /**
-     * Shows [owner]'s conversation with [partner] as the inbox holds it. Only [alert] puts up a
-     * notification that is not there, so one the user swiped away stays away; an answer's
-     * [failure] stays until the notification goes. Without a change it is left as it is, unless
+     * Shows [owner]'s conversation with [partner] as the inbox holds it. Only [alert] or a [failure]
+     * puts up a notification that is not there, so one the user swiped away stays away. An answer's
+     * failure stays until the notification goes. Without a change it is left as it is, unless
      * [repost]. Returns the shortcut of the notification left up, or null if none is.
      */
     private suspend fun postWhisper(
@@ -615,20 +616,21 @@ class ChatNotifier(
             val shown = shownWhispers().firstOrNull { partner.isShownIn(it.notification.extras) || it.tag == partner.login }
             val tag = shown?.tag ?: partner.userId ?: partner.login
             val before = shown?.notification?.extras
-            if (before == null && !alert) return@withLock null
+            if (before == null && !alert && failure == null) return@withLock null
             val whispers = whispersWith(owner, partner)
             val lines = whisperNotificationLines(whispers)
             withContext(worker) {
                 // Checked last, where clearConversations runs too: a whisper held up meanwhile must
                 // not show in another account's notifications, or answer as [owner] there.
-                if (owner != activeAccount() || lines.isEmpty()) {
+                // Without a line left the user has read it all, but not that their answer failed.
+                if (owner != activeAccount() || whispers.isEmpty() || (lines.isEmpty() && failure == null)) {
                     if (before != null) manager.cancel(tag, WHISPER_NOTIFICATION_ID)
                     return@withContext null
                 }
-                val note = failure ?: before?.let(WhisperFailure::from)
-                val content = lines.joinToString(",") { it.id } + "|" + note?.timestamp
+                val failures = (before?.let(WhisperFailure::from).orEmpty() + listOfNotNull(failure)).takeLast(MAX_WHISPER_FAILURES)
+                val content = lines.joinToString(",") { it.id } + "|" + failures.lastOrNull()?.timestamp
                 if (!alert && !repost && before?.getString(EXTRA_WHISPER_CONTENT) == content) return@withContext shown?.notification?.shortcutId
-                notifyWhisperConversation(owner, partner, tag, whispers, lines, note, content, alert)
+                notifyWhisperConversation(owner, partner, tag, whispers, lines, failures, content, alert)
             }
         }
 
@@ -640,7 +642,7 @@ class ChatNotifier(
         /** The whole conversation, newest first. */
         whispers: List<InboxWhisper>,
         lines: List<InboxWhisper>,
-        failure: WhisperFailure?,
+        failures: List<WhisperFailure>,
         content: String,
         alert: Boolean,
     ): String? {
@@ -667,18 +669,20 @@ class ChatNotifier(
             NotificationCompat.MessagingStyle.Message(it.text, it.timestamp, if (it.outgoing) null else sender)
         }
         val app = Person.Builder().setName(context.getString(R.string.app_name)).setKey(APP_PERSON_KEY).build()
-        val notice = failure?.let { NotificationCompat.MessagingStyle.Message(it.reason, it.timestamp, app) }
-        (messages + listOfNotNull(notice)).sortedBy { it.timestamp }.forEach(style::addMessage)
+        val notSent = failures.flatMap {
+            listOf(
+                NotificationCompat.MessagingStyle.Message(it.text, it.timestamp, null as Person?),
+                NotificationCompat.MessagingStyle.Message(it.reason, it.timestamp, app),
+            )
+        }
+        (messages + notSent).sortedBy { it.timestamp }.forEach(style::addMessage)
 
         val extras = Bundle().apply {
             putString(EXTRA_WHISPER_OWNER, owner)
             putString(EXTRA_WHISPER_PARTNER, partner.login)
             putString(EXTRA_WHISPER_PARTNER_ID, partner.userId)
             putString(EXTRA_WHISPER_CONTENT, content)
-            failure?.let {
-                putString(EXTRA_WHISPER_FAILURE, it.reason)
-                putLong(EXTRA_WHISPER_FAILURE_TIME, it.timestamp)
-            }
+            if (failures.isNotEmpty()) putString(EXTRA_WHISPER_FAILURES, AppJson.encodeToString(failures))
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_WHISPERS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -719,11 +723,17 @@ class ChatNotifier(
         return if (userId != null && id != null) userId == id else login == extras.getString(EXTRA_WHISPER_PARTNER)
     }
 
-    /** Why an answer from the notification was not sent; shown until the notification goes. */
-    private class WhisperFailure(val reason: String, val timestamp: Long) {
+    /** An answer from the notification that was not sent; shown until the notification goes, as nothing else keeps it. */
+    @Serializable
+    private class WhisperFailure(
+        val text: String,
+        val reason: String,
+        /** Milliseconds since the epoch, by the phone's clock. */
+        val timestamp: Long,
+    ) {
         companion object {
-            fun from(extras: Bundle): WhisperFailure? =
-                extras.getString(EXTRA_WHISPER_FAILURE)?.let { WhisperFailure(it, extras.getLong(EXTRA_WHISPER_FAILURE_TIME)) }
+            fun from(extras: Bundle): List<WhisperFailure> =
+                decodeStored(extras.getString(EXTRA_WHISPER_FAILURES), emptyList<WhisperFailure>(), "unsent whispers").orEmpty()
         }
     }
 
@@ -845,9 +855,9 @@ class ChatNotifier(
         private const val EXTRA_WHISPER_PARTNER_ID = "me.lesh.chatter.whisper.PARTNER_ID"
         /** The ids of the whispers shown and the time of a failure note, to skip an update that changes nothing. */
         private const val EXTRA_WHISPER_CONTENT = "me.lesh.chatter.whisper.CONTENT"
-        private const val EXTRA_WHISPER_FAILURE = "me.lesh.chatter.whisper.FAILURE"
-        /** Milliseconds since the epoch, by the phone's clock. */
-        private const val EXTRA_WHISPER_FAILURE_TIME = "me.lesh.chatter.whisper.FAILURE_TIME"
+        private const val EXTRA_WHISPER_FAILURES = "me.lesh.chatter.whisper.FAILURES"
+        /** As many as fit into the six lines of a mention notification, each with its reason. */
+        private const val MAX_WHISPER_FAILURES = 3
         private const val APP_PERSON_KEY = "chatter"
         const val CHANNEL_PROBLEMS = "problems"
         const val CHANNEL_LIVE = "live"

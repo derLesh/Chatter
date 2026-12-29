@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -56,6 +57,7 @@ import me.lesh.chatter.stats.PersonCount
 import me.lesh.chatter.stats.Stats
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.channels.ChannelAvatar
+import me.lesh.chatter.ui.chat.clockFormat
 import me.lesh.chatter.ui.inbox.PersonAvatar
 import me.lesh.chatter.ui.recap.Ink
 import me.lesh.chatter.ui.recap.Lime
@@ -67,8 +69,6 @@ import java.text.DateFormat
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.temporal.WeekFields
 import java.util.Date
 import kotlin.math.sqrt
@@ -382,8 +382,7 @@ private fun HeatLegend() {
 /** Messages per hour of the day as bars, the busiest hour named above them. */
 @Composable
 private fun HourChart(hours: List<Long>) {
-    val locale = LocalConfiguration.current.locales[0]
-    val format = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
+    val format = clockFormat(LocalContext.current, "hm")
     val peak = hours.indices.maxBy { hours[it] }
     val max = hours[peak].coerceAtLeast(1L)
     Column(Modifier.padding(16.dp)) {
