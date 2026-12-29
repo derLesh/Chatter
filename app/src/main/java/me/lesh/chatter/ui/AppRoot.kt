@@ -48,6 +48,8 @@ fun AppRoot(vm: MainViewModel) {
     val inboxPlace = key((auth as? AuthState.LoggedIn)?.account?.userId) { rememberInboxPlace() }
     // The channel or combined chat whose page is open over the chat.
     var channelPage by rememberSaveable { mutableStateOf<String?>(null) }
+    // The combined chat's page [channelPage] was opened from.
+    var combinedPage by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Requested from outside (shortcut, whisper notification). The inbox clears it after scrolling
     // to the tab. A guest has no mentions or whispers, so no inbox either.
@@ -115,6 +117,7 @@ fun AppRoot(vm: MainViewModel) {
         showSettings = link is DevLink.Settings
         showInbox = false
         channelPage = (link as? DevLink.ChannelPage)?.channel
+        combinedPage = null
         vm.openModActivity.value = (link as? DevLink.ModActivity)?.channel
         vm.openChatters.value = (link as? DevLink.Chatters)?.channel
         vm.openUnbanRequests.value = (link as? DevLink.UnbanRequests)?.channel
@@ -215,11 +218,16 @@ fun AppRoot(vm: MainViewModel) {
                 vm.openUnbanRequests.value = null
                 vm.inbox.closeWhisper()
             }
+            val leaveChannelPage = {
+                channelPage = combinedPage
+                combinedPage = null
+            }
             val back: () -> Unit = when (screen) {
                 Screen.Recap -> vm::closeRecap
                 Screen.Settings -> if (picture || showInbox) ({ showSettings = false }) else toChat
                 Screen.Picture -> ({ if (vm.picture.isBusy) vm.picture.cancel() else vm.picture.close() })
                 Screen.Search -> vm.chatSearch::end
+                Screen.Channel -> if (combinedPage != null) leaveChannelPage else toChat
                 else -> toChat
             }
             // The look back covers the settings and takes them out of composition; this brings them
@@ -246,6 +254,7 @@ fun AppRoot(vm: MainViewModel) {
                     screen == Screen.Settings && picture -> Screen.Picture
                     screen == Screen.Settings && showInbox -> Screen.Inbox
                     screen == Screen.Picture && showInbox -> Screen.Inbox
+                    screen == Screen.Channel && combinedPage != null -> Screen.Channel
                     screen != Screen.Search && search?.shown == true -> Screen.Search
                     else -> Screen.Chat
                 },
@@ -303,12 +312,15 @@ fun AppRoot(vm: MainViewModel) {
                             Screen.Channel -> ChannelScreen(
                                 vm,
                                 page = shownChannelPage,
-                                onOpenPage = { channelPage = it },
+                                onOpenPage = { member ->
+                                    combinedPage = shownChannelPage
+                                    channelPage = member
+                                },
                                 onJump = { posted ->
                                     vm.openMessage(shownChannelPage, posted.messageId)
                                     channelPage = null
                                 },
-                                onBack = { channelPage = null },
+                                onBack = leaveChannelPage,
                             )
                             Screen.Chat -> MainScreen(
                                 vm,
@@ -317,7 +329,10 @@ fun AppRoot(vm: MainViewModel) {
                                     showInbox = true
                                 },
                                 onSettings = { showSettings = true },
-                                onOpenChannel = { channelPage = it },
+                                onOpenChannel = {
+                                    channelPage = it
+                                    combinedPage = null
+                                },
                             )
                         }
                     }

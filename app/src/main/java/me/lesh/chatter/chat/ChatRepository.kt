@@ -144,7 +144,7 @@ class ChatRepository(
     val windows = ChatWindows()
 
     /** Shared Chat sessions; see [SharedChats]. */
-    val sharedChats = SharedChats()
+    val sharedChats = SharedChats(now)
 
     /** Pinned messages where the user moderates; see [PinnedMessages]. */
     val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker, now = ::twitchTime)

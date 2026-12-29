@@ -81,6 +81,7 @@ import me.lesh.chatter.chat.OutgoingWhisper
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.LocalTimeZone
+import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.chat.ChatStyle
 import me.lesh.chatter.ui.chat.FollowNewest
 import me.lesh.chatter.ui.chat.MessageText
@@ -88,7 +89,6 @@ import me.lesh.chatter.ui.phoneTimeFormat
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import java.time.Instant
-import java.time.LocalDate
 import java.util.Date
 import kotlin.math.ceil
 
@@ -318,7 +318,7 @@ private fun Bubbles(
     val selectLabel = stringResource(R.string.whisper_select)
     val unselectLabel = stringResource(R.string.whisper_unselect)
     val zone = LocalTimeZone.current
-    val today = LocalDate.now(zone)
+    val today = LocalToday.current
     // Once per list, not several times for each row on every frame of a scroll.
     val days = remember(messages, zone) { messages.map { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() } }
     val context = LocalContext.current

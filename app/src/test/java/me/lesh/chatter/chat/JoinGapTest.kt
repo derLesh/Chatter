@@ -348,6 +348,38 @@ class JoinGapTest : JoinGapSetup() {
     }
 
     @Test
+    fun whatWasWrittenWithoutANetworkIsUnreadLikeWhatCameLive() {
+        settings.value = Settings(mentionKeywords = listOf("ping"))
+        names.forEach { say(it, "old-$it") }
+        openApp()
+        pass(20_000)
+        noticesIn("c1")
+        assertEquals("history from before the start is not new", emptyMap<String, Int>(), chat.unreadMessages.value)
+        say("c3", "live")
+        pass(1_000)
+
+        reconnect {
+            say("c1", "watched")
+            say("c2", "missed")
+            say("c2", "mention", "ping")
+            transmit("c2", "@id=own;tmi-sent-ts=${phoneTime()};user-id=9 :me!me@me PRIVMSG #c2 :hi")
+            say("c3", "missed-too")
+            say("c4", "deleted")
+            delete("c4", "deleted")
+        }
+        pass(20_000)
+        noticesIn("c1")
+        assertEquals(mapOf("c2" to 2, "c3" to 2), chat.unreadMessages.value)
+        assertEquals(setOf("c2", "c3"), chat.channelsWithNews.value)
+        assertEquals(listOf("mention"), mentions)
+
+        reconnect()
+        pass(20_000)
+        noticesIn("c1")
+        assertEquals("another reconnect counts none again", mapOf("c2" to 2, "c3" to 2), chat.unreadMessages.value)
+    }
+
+    @Test
     fun mentionsFromBeforeAChannelWasRemovedAreNotReportedAgain() {
         settings.value = Settings(mentionKeywords = listOf("ping"))
         openApp()
