@@ -132,6 +132,7 @@ import me.lesh.chatter.net.ImageSizeLimit
 import me.lesh.chatter.net.NetworkLoss
 import me.lesh.chatter.net.PictureMemory
 import me.lesh.chatter.net.PictureMemoryLimit
+import me.lesh.chatter.net.SentOnce
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.ThirdPartyApi
@@ -216,7 +217,7 @@ class AppContainer(
         .cache(Cache(context.cacheDir.resolve("http"), HTTP_CACHE_BYTES))
         .build()
 
-    val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).build()
+    val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).addNetworkInterceptor(SentOnce).build()
 
     // Same pool, no read timeout: the chat socket may be silent for minutes.
     private val socketHttp: OkHttpClient = baseHttp.newBuilder()

@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.LogNote
+import me.lesh.chatter.net.SentOnce.once
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.FormBody
@@ -141,18 +142,23 @@ suspend inline fun <reified T> OkHttpClient.postForm(url: String, fields: Map<St
     return AppJson.decodeFromString(fetch(Request.Builder().url(url).post(body).build()))
 }
 
-/** POST/PUT/PATCH/DELETE with an optional JSON body. Returns the response body text. */
+/**
+ * POST/PUT/PATCH/DELETE with an optional JSON body. Returns the response body text. [repeatable] is
+ * whether it does no harm twice, see [SentOnce].
+ */
 suspend fun OkHttpClient.send(
     method: String,
     url: String,
     headers: Map<String, String>,
     json: String? = null,
     note: LogNote? = null,
+    repeatable: Boolean = method != "POST",
 ): String {
     val body = json?.toRequestBody("application/json".toMediaType())
         ?: if (method == "DELETE") null else ByteArray(0).toRequestBody()
     val request = Request.Builder().url(url).method(method, body).tag(LogNote::class.java, note)
         .apply { headers.forEach { (k, v) -> header(k, v) } }
+        .apply { if (!repeatable) once() }
         .build()
     return fetch(request)
 }

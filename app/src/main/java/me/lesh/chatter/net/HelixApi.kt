@@ -484,7 +484,8 @@ class HelixApi(
             }
         }
         val note = LogNote(type, channelId = condition["broadcaster_user_id"])
-        val answer = http.send("POST", url("eventsub/subscriptions"), headers(), body.toString(), note)
+        // Twitch refuses a second one with a 409, which counts as subscribed.
+        val answer = http.send("POST", url("eventsub/subscriptions"), headers(), body.toString(), note, repeatable = true)
         return AppJson.decodeFromString<HelixList<HelixSubscription>>(answer).data.firstOrNull()?.id.orEmpty()
     }
 
