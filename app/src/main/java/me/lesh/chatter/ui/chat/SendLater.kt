@@ -301,7 +301,7 @@ private fun sendTime(sendAt: Long): String {
 }
 
 /** [skeleton] on the 12 or 24 hour clock the phone is set to, like the time picker; its "h" is the hour. */
-private fun clockFormat(context: Context, skeleton: String): DateTimeFormatter {
+internal fun clockFormat(context: Context, skeleton: String): DateTimeFormatter {
     val hour = if (DateFormat.is24HourFormat(context)) "H" else "h"
     return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton.replace("h", hour)))
 }

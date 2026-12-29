@@ -28,6 +28,7 @@
     <string name="chat_not_confirmed">Twitch hat die Zustellung nicht bestätigt. Deine Nachricht wurde möglicherweise trotzdem gesendet.</string>
     <string name="chat_messages_missing">Hier fehlen Nachrichten.</string>
     <string name="chat_messages_maybe_missing">Hier fehlen vielleicht Nachrichten.</string>
+    <string name="chat_not_opened">Der Chat von %1$s konnte nicht geöffnet werden. Vielleicht ist der Kanal gesperrt oder der Name falsch.</string>
     <plurals name="chat_timeout">
         <item quantity="one">%1$s hat einen Timeout von %2$d Sekunde erhalten.</item>
         <item quantity="other">%1$s hat einen Timeout von %2$d Sekunden erhalten.</item>
@@ -444,7 +445,10 @@
     <string name="automod_deny">Ablehnen</string>
     <string name="automod_blocked_term">Gesperrtes Wort</string>
     <string name="automod_blocked_link">Blockierter Link</string>
-    <string name="automod_reason_level">%1$s, Stufe %2$d</string>
+    <string name="automod_severity_very_high">%1$s, Schweregrad sehr hoch</string>
+    <string name="automod_severity_high">%1$s, Schweregrad hoch</string>
+    <string name="automod_severity_medium">%1$s, Schweregrad mittel</string>
+    <string name="automod_severity_low">%1$s, Schweregrad niedrig</string>
     <string name="automod_aggression">Aggression</string>
     <string name="automod_bullying">Mobbing</string>
     <string name="automod_disability">Behinderung</string>

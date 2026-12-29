@@ -329,7 +329,7 @@ internal fun InputBar(
         while (slowWait != null) {
             val ahead = slowWait.until - clock()
             waitLeft = slowWait.secondsLeft(clock())
-            if (ahead <= 0) break
+            if (waitLeft == 0) break
             // To the next whole second, so the number and the ring end together.
             delay((ahead - 1) % 1000 + 1)
         }

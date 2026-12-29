@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -133,7 +135,7 @@ class ChatRepository(
     val sharedChats = SharedChats()
 
     /** Pinned messages where the user moderates; see [PinnedMessages]. */
-    val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker)
+    val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker, now = ::twitchTime)
 
     /** Reward titles in the user's own channel; see [RewardNames]. */
     val rewards = RewardNames(helix, auth, scope)
@@ -142,7 +144,7 @@ class ChatRepository(
     val threads = FollowedThreads(account = { auth.account?.userId })
 
     /** Messages AutoMod holds where the user moderates; see [AutoModHolds]. */
-    private val autoMod = AutoModHolds(buffers, builder, rooms)
+    private val autoMod = AutoModHolds(buffers, builder, rooms, now = ::twitchTime)
 
     /** Who moderated what, where the user moderates; see [ModLog]. */
     private val modLog = ModLog(buffers, modNotices)
@@ -921,12 +923,31 @@ class ChatRepository(
         added.forEach { ch ->
             irc.join(ch)
             buffers.open(ch)
+            tellIfNotOpened(ch)
         }
         if (toLoad.isNotEmpty()) {
             val loads = toLoad.associateWith(firstLoads::getValue)
             scope.launch { startLoads(loads) }
         }
     }
+
+    /**
+     * Twitch does not say that a channel does not exist or is suspended, it only never answers the
+     * JOIN: without a line the chat would stay empty for no reason. Where it does say something,
+     * like that the user is banned, or the history has messages, the chat is not empty.
+     */
+    private fun tellIfNotOpened(channel: String) = scope.launch(worker) {
+        val opened = openedAt[channel]
+        val answered = irc.state.mapLatest { state ->
+            if (state != ConnectionState.Connected) awaitCancellation()
+            withTimeoutOrNull(joinAnswerMs()) { irc.confirmedJoins.first { channel in it } } != null
+        }.first()
+        if (answered || channel !in joinedChannels || openedAt[channel] != opened) return@launch
+        if (buffers.findLast(channel) { it.whisper == null } == null) system(channel, notices.chatNotOpened(channel))
+    }
+
+    /** The time all JOINs take. */
+    private fun joinAnswerMs() = JOIN_ANSWER_MS + channelRepo.channels.value.size * MS_PER_JOIN
 
     /**
      * Loads channels in the order of [priority], each group with a head start on the next: a request
@@ -1121,8 +1142,7 @@ class ChatRepository(
      */
     private suspend fun awaitJoinUnlessUrgent(channel: String): Boolean {
         if (priority(channel) == 0) return false
-        val longest = JOIN_ANSWER_MS + channelRepo.channels.value.size * MS_PER_JOIN
-        return withTimeoutOrNull(longest) {
+        return withTimeoutOrNull(joinAnswerMs()) {
             val joined = async { awaitJoin(channel) }
             val onScreen = launch { combine(windows.watched, channelRepo.lastChannel) { _, _ -> priority(channel) == 0 }.first { it } }
             select {
@@ -1292,7 +1312,8 @@ class ChatRepository(
             is EventSubEvent.AutoModHeld -> {
                 autoMod.onHeld(event, delivery.owner)
                 scope.launch(worker) {
-                    delay(AutoModHolds.LIFETIME_MS)
+                    // Twitch's clock is an estimate that late messages can put back a little meanwhile.
+                    delay(AutoModHolds.LIFETIME_MS + CLOCK_DRIFT_MS)
                     autoMod.expireLost()
                 }
             }
@@ -1392,6 +1413,9 @@ class ChatRepository(
 
         /** Twitch answers a JOIN within a second; the rest is for a slow connection or login. */
         const val JOIN_ANSWER_MS = 20_000L
+
+        /** How far the estimate of Twitch's clock may fall back while a message is held. */
+        const val CLOCK_DRIFT_MS = 10_000L
 
         /** Twitch takes 20 JOINs in ten seconds. */
         const val MS_PER_JOIN = 500L

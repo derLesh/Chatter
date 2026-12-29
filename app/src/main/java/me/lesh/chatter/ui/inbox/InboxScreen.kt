@@ -130,6 +130,7 @@ import me.lesh.chatter.chat.isDefaultPicture
 import me.lesh.chatter.chat.searchWhispers
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.LocalScreenLeaving
+import me.lesh.chatter.ui.LocalTimeZone
 import me.lesh.chatter.ui.ScreenViewModels
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.channels.ChannelAvatar
@@ -137,6 +138,7 @@ import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.fixedTopRow
 import me.lesh.chatter.ui.notInList
 import me.lesh.chatter.ui.personActions
+import me.lesh.chatter.ui.phoneTimeFormat
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.pillOf
@@ -151,7 +153,6 @@ import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 
@@ -861,8 +862,8 @@ private fun <T> DayList(
     footer: (@Composable () -> Unit)? = null,
     row: @Composable (T) -> Unit,
 ) {
-    val zone = remember { ZoneId.systemDefault() }
-    val days = remember(entries, byDay) {
+    val zone = LocalTimeZone.current
+    val days = remember(entries, byDay, zone) {
         if (byDay) entries.groupBy { Instant.ofEpochMilli(timestamp(it)).atZone(zone).toLocalDate() }
         else mapOf(null to entries)
     }
@@ -916,13 +917,13 @@ private fun <T> LazyListScope.tiles(entries: List<T>, key: (T) -> String, row: @
 internal fun shortWhen(timestamp: Long): String {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
-    val zone = remember { ZoneId.systemDefault() }
+    val zone = LocalTimeZone.current
     val today = LocalDate.now(zone)
     val yesterday = stringResource(R.string.inbox_yesterday)
-    return remember(timestamp, today, locale, yesterday) {
+    return remember(timestamp, today, zone, locale, yesterday) {
         val day = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
         val skeleton = when {
-            day == today -> return@remember DateFormat.getTimeFormat(context).format(Date(timestamp))
+            day == today -> return@remember phoneTimeFormat(context, zone).format(Date(timestamp))
             day == today.minusDays(1) -> return@remember yesterday
             day.isAfter(today.minusDays(7)) -> "EEE"
             day.year == today.year -> "dM"
@@ -1079,7 +1080,8 @@ private fun InboxRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val clock = time ?: remember(timestamp) { DateFormat.getTimeFormat(context).format(Date(timestamp)) }
+    val zone = LocalTimeZone.current
+    val clock = time ?: remember(timestamp, zone) { phoneTimeFormat(context, zone).format(Date(timestamp)) }
     val unreadTint = when {
         colors.isPureBlack -> UNREAD_TINT_BLACK
         isAppInDarkTheme() -> UNREAD_TINT_DARK

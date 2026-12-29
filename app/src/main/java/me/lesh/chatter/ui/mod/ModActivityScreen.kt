@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.mod
 
 import android.content.res.Resources
-import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +58,9 @@ import me.lesh.chatter.chat.AppChatNotices
 import me.lesh.chatter.chat.ModActivityEntry
 import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.eventsub.ModAction
+import me.lesh.chatter.ui.LocalTimeZone
 import me.lesh.chatter.ui.fixedTopRow
+import me.lesh.chatter.ui.phoneTimeFormat
 import me.lesh.chatter.ui.screenViewModel
 import java.util.Date
 
@@ -172,7 +173,8 @@ private fun ActivityList(entries: List<ModActivityEntry>) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val notices = remember(context) { AppChatNotices(context) }
-    val clock = remember(context) { DateFormat.getTimeFormat(context) }
+    val zone = LocalTimeZone.current
+    val clock = remember(context, zone) { phoneTimeFormat(context, zone) }
     LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), modifier = Modifier.fillMaxSize()) {
         fixedTopRow()
         items(entries, key = { it.id }) { entry ->

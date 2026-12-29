@@ -1,0 +1,1 @@
+patch: Say so when a channel's chat can't be opened, as with a mistyped name, instead of staying empty
