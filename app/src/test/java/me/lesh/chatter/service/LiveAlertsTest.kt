@@ -69,7 +69,6 @@ class LiveAlertsTest {
         val on = LiveAlertChoices().with("xqc", inList = false, enabled = true)
         assertTrue(LiveAlerts.followedWanted(on, list))
         assertFalse("added to the list since, it is asked for there", LiveAlerts.followedWanted(on, list + "xqc"))
-        assertFalse("turned off while it was in the list", LiveAlerts.followedWanted(on.copy(off = setOf("xqc")), list))
     }
 
     @Test

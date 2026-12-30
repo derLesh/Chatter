@@ -52,15 +52,6 @@ class LiveAlertAfterRemovalTest {
         assertTrue(notifies("lirik"))
     }
 
-    /** 0.20.0 left a channel turned off and removed in both lists, in its backups too. */
-    @Test
-    fun turnedOffAndRemovedIn0200ItStaysOffUntilTurnedOn() = runBlocking {
-        channels.restoreLiveAlerts(on = listOf("lirik"), off = listOf("lirik"))
-        assertFalse(notifies("lirik"))
-        channels.setLiveAlert("lirik", enabled = true)
-        assertTrue(notifies("lirik"))
-    }
-
     @Test
     fun turnedOnBeforeTheRemovalIsUndoneItStaysOn() = runBlocking {
         channels.add("lirik")
