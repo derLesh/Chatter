@@ -263,8 +263,8 @@ class MainViewModel(
         openRecap.value = null
     }
 
-    /** What was counted in [year] so far, straight from the counter. */
-    fun yearStats(year: Int): YearStats = c.stats.stats.value.year(year)
+    /** What was counted in [year] so far, straight from the counter, without mentions by blocked people. */
+    fun yearStats(year: Int): YearStats = c.stats.stats.value.year(year).withoutMentionsBy(blockedLogins.value)
 
     /**
      * The look back shown off from December 1 to January 10, with whether it was opened and whether
