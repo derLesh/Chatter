@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -111,6 +112,8 @@ const val CHAT_LIST_TAG = "chat"
  * button back to it stay above it. Read while measuring, so a growing input moves the list without
  * composing it again. [overlayInset] is all that floats over the list's bottom, which the pills and
  * that button stay above: more than [bottomInset] while a reply card floats over the chat.
+ * [topInset] is the height of what floats over the top, such as a pinned message; the chips there and
+ * the message they jump to stay below it.
  */
 @Composable
 fun ChatList(
@@ -138,6 +141,7 @@ fun ChatList(
     onJumped: (found: Boolean) -> Unit = {},
     bottomInset: () -> Dp = { 0.dp },
     overlayInset: () -> Dp = bottomInset,
+    topInset: () -> Dp = { 0.dp },
     /** Shown above the status, so neither covers the input or the other. */
     snackbar: SnackbarHostState? = null,
 ) {
@@ -300,6 +304,8 @@ fun ChatList(
     val flashColor = style.mentionBackground.copy(alpha = FLASH_ALPHA)
     val currentBottomInset by rememberUpdatedState(bottomInset)
     val currentOverlayInset by rememberUpdatedState(overlayInset)
+    val currentTopInset by rememberUpdatedState(topInset)
+    val density = LocalDensity.current
     val contentPadding = remember { ListPadding { currentBottomInset() } }
 
     Box(modifier) {
@@ -344,7 +350,11 @@ fun ChatList(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
             // Before the rows for a tap, like the button below.
-            modifier = Modifier.align(Alignment.TopCenter).zIndex(1f).padding(top = 8.dp),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(1f)
+                .offset { IntOffset(0, currentTopInset().roundToPx()) }
+                .padding(top = 8.dp),
         ) {
             if (unseen != null && lineIndex != null && chipDoneFor != readMark && !lineShown) {
                 UnseenChip(
@@ -354,7 +364,7 @@ fun ChatList(
                         scope.launch {
                             follow.leave()
                             glide?.end()
-                            listState.scrollToRow(lineIndex, below = 1f)
+                            listState.scrollToRow(lineIndex, below = 1f, coveredAbove = with(density) { currentTopInset().roundToPx() })
                             chipDoneFor = currentMark
                         }
                     },
