@@ -154,6 +154,10 @@
         <item quantity="one">%s neue Nachricht</item>
         <item quantity="other">%s neue Nachrichten</item>
     </plurals>
+    <plurals name="unread_mentions">
+        <item quantity="one">%s ungelesene Erwähnung</item>
+        <item quantity="other">%s ungelesene Erwähnungen</item>
+    </plurals>
     <plurals name="missed_mentions_open">
         <item quantity="one">Zur verpassten Erwähnung springen</item>
         <item quantity="other">Zur ältesten von %s verpassten Erwähnungen springen</item>

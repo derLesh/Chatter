@@ -154,6 +154,10 @@
         <item quantity="one">%s new message</item>
         <item quantity="other">%s new messages</item>
     </plurals>
+    <plurals name="unread_mentions">
+        <item quantity="one">%s unread mention</item>
+        <item quantity="other">%s unread mentions</item>
+    </plurals>
     <plurals name="missed_mentions_open">
         <item quantity="one">Go to the missed mention</item>
         <item quantity="other">Go to the oldest of %s missed mentions</item>
