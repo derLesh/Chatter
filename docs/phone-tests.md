@@ -149,6 +149,14 @@ a switch of its own:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.settings.NamedControlsTest
 ```
 
+`WhisperWithoutTouchTest` checks that every whisper says who wrote it, and that the links in whispers
+and on the user card open in TalkBack and with a keyboard, while a finger still opens or holds them
+as before. Run it after a change to the bubbles or to `LinkStops`, and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.inbox.WhisperWithoutTouchTest
+```
+
 ## The baseline profile
 
 The release carries two lists of what ART compiles ahead of time:
