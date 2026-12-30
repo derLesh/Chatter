@@ -868,6 +868,7 @@
     <string name="upload_copy">Copy link %1$s</string>
     <string name="upload_delete">Delete</string>
     <string name="upload_delete_one">Delete image %1$s</string>
+    <string name="upload_deleting_one">Deleting image %1$s…</string>
     <string name="upload_delete_title">Delete image?</string>
     <string name="upload_delete_in_browser">Delete in browser</string>
     <string name="upload_delete_failed">Couldn\'t delete the image</string>
