@@ -66,6 +66,9 @@ the `microbenchmark` build with the benchmark, so both commands name their packa
 written, sent and restored is tested on the JVM instead, through `Composer` and a sender the test
 controls (`ComposerFlowTest`); a new composer flow goes there.
 
+`LeftPicturesTest` checks that only the main window deletes the pictures an ended app left behind,
+as a chat bubble cannot tell which of them the main window brings back.
+
 Only `ReadingPlaceTest` has messages: it opens two made-up channels and writes Chatter's own lines
 into them, five a second, while it scrolls up, switches tabs, opens the settings, turns the
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a

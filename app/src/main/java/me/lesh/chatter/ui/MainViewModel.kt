@@ -112,6 +112,11 @@ class ModerationOffer(val undo: ModerationUndo) : UndoOffer
 class MainViewModel(
     private val c: AppContainer,
     savedState: SavedStateHandle,
+    /**
+     * True for a bubble's view model. A bubble lives in its notification, so it never clears that
+     * notification, or it would close itself.
+     */
+    private val inBubble: Boolean = false,
 ) : ViewModel() {
     val authState = c.auth.state
 
@@ -453,12 +458,6 @@ class MainViewModel(
     internal val person = c.personActions(viewModelScope, ::tell)
 
     /**
-     * True for a bubble's view model. A bubble lives in its notification, so it never clears that
-     * notification, or it would close itself.
-     */
-    var inBubble = false
-
-    /**
      * The page the pager should scroll to: one requested from outside (a notification tap), or one
      * just added or combined.
      */
@@ -609,7 +608,8 @@ class MainViewModel(
                 openUnbanRequests.value = null
             }
         }
-        viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }
+        // After Android ended the app a bubble can be back first, and cannot tell which pictures the main window restores.
+        if (!inBubble) viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }
         viewModelScope.launch {
             composer.dropDelivered(c.deliveredSends::all)
             combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
