@@ -1,1 +1,1 @@
-patch: Count a streak that began last year in full under Longest this year in the stats
+patch: Count streaks over New Year in full in the stats, and name the year in the year in review instead of "this year"

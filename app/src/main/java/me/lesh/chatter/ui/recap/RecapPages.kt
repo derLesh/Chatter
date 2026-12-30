@@ -172,7 +172,7 @@ internal fun RecapPageContent(
         ) {
             when (page) {
                 RecapPage.Intro -> IntroPage(year, colors)
-                RecapPage.Messages -> MessagesPage(stats, colors)
+                RecapPage.Messages -> MessagesPage(year, stats, colors)
                 RecapPage.Channels -> ChannelsPage(stats, info, imageLoader, colors)
                 RecapPage.Emotes -> EmotesPage(stats, imageLoader, colors)
                 RecapPage.Rhythm -> RhythmPage(stats, colors)
@@ -204,8 +204,8 @@ private fun ColumnScope.IntroPage(year: Int, colors: RecapColors) {
 }
 
 @Composable
-private fun ColumnScope.MessagesPage(stats: YearStats, colors: RecapColors) {
-    Rise(0) { Kicker(stringResource(R.string.recap_messages_kicker), colors.content) }
+private fun ColumnScope.MessagesPage(year: Int, stats: YearStats, colors: RecapColors) {
+    Rise(0) { Kicker(stringResource(R.string.recap_messages_kicker, year.toString()), colors.content) }
     Rise(1) { Headline(formatCount(rememberCountUp(stats.sent)), colors.content) }
     Rise(2) { Kicker(pluralStringResource(R.plurals.recap_messages_unit, stats.sent.toQuantity()), colors.content) }
     Spacer(Modifier.height(32.dp))
