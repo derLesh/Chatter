@@ -201,7 +201,7 @@ class UnbanRequestsTest {
     }
 
     /** A mod's list whose pages [page] answers, by number. */
-    private inner class Pages(private val page: (number: Int) -> String) {
+    private inner class Pages(page: (number: Int) -> String) {
         var asked = 0
         private val twitch = FakeTwitchLogin(setOf(EventSubPlan.UNBAN_REQUESTS_SCOPE)) { request ->
             if (request.url.encodedPath == "/helix/moderation/unban_requests") page(++asked) else """{"data":[]}"""
