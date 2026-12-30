@@ -26,7 +26,7 @@ data class ChatSearchSession(
 /** A chatter the search is narrowed to: [login] to match, [name] to show on its chip. */
 data class SearchedChatter(val login: String, val name: String)
 
-/** The search of the chat, opened from the input's menu, and the way back to it from a message it found. */
+/** The search of the chat, opened from the input's menu or, without an input, the page's, and the way back to it from a message it found. */
 internal class ChatSearchController(private val openMessage: (channel: String, id: String) -> Unit) {
     private val _session = MutableStateFlow<ChatSearchSession?>(null)
 

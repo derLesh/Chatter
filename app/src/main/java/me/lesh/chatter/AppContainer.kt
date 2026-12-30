@@ -73,12 +73,14 @@ import me.lesh.chatter.chat.AppChatNotices
 import me.lesh.chatter.chat.BlueskyPostSource
 import me.lesh.chatter.chat.BotCommands
 import me.lesh.chatter.chat.BotListFiles
+import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRepository
 import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
 import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
 import me.lesh.chatter.chat.InboxChange
+import me.lesh.chatter.chat.MentionCopy
 import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
@@ -516,7 +518,7 @@ class AppContainer(
         channelIcons,
         scope,
     )
-    val liveAlerts = LiveAlerts(helix, auth, channels, settings.liveNotifications, chat.windows.anyVisible, notifier::notifyLive, scope)
+    val liveAlerts = LiveAlerts(helix, auth, channels, settings.liveNotifications, chat.windows.anyVisible, notifier, scope)
 
     /** What each account loads, and what goes with it; see [AccountLifecycle]. */
     private val accountData = object : AccountBound {
@@ -797,6 +799,7 @@ class AppContainer(
     private suspend fun applyToInbox(change: InboxChange) {
         when (change) {
             is MentionEvent -> keepMention(change)
+            is MentionCopy -> keepCopy(change)
             is AnsweredElsewhere -> inbox.markChannelRead(change.channel, change.owner)
         }
     }
@@ -805,9 +808,18 @@ class AppContainer(
         AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
         // Guests have no inbox, nor has an account removed while the mention was on its way.
         m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
+        addMissed(m.item, m.seen, m.owner)
+    }
+
+    private suspend fun keepCopy(copy: MentionCopy) {
+        copy.owner?.let { inbox.addCopy(copy.item, read = copy.seen, account = it) }
+        addMissed(copy.item, copy.seen, copy.owner)
+    }
+
+    private fun addMissed(item: ChatItem, seen: Boolean, owner: String?) {
         // The rest are found unread in the inbox when their chat is opened, except a guest's. After
-        // adding, or one whose chat opens right now would be missed by both.
-        if (m.owner == null || m.seen || chat.windows.isWatching(m.item.channel)) missedMentions.add(listOf(m.item.mentionKey), m.owner)
+        // the inbox has it, or one whose chat opens right now would be missed by both.
+        if (owner == null || seen || chat.windows.isWatching(item.channel)) missedMentions.add(listOf(item.mentionKey), owner)
     }
 
     private suspend fun refreshOwnTwitchEmotes() {

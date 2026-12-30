@@ -71,8 +71,8 @@ into them, five a second, while it scrolls up, switches tabs, opens the settings
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
 
-`CoveredChatTest` checks that a chat behind the settings is not watched, so a mention that arrives
-there stays unread.
+`CoveredChatTest` checks that a chat behind the settings or a picture shown full screen is not
+watched, so a mention that arrives there stays unread and gets its button once the chat is back.
 
 ## The button for missed mentions
 

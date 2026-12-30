@@ -1,5 +1,7 @@
 package me.lesh.chatter.ui.channels
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -38,6 +40,25 @@ internal val ChatRole.label: Int?
         ChatRole.Vip -> R.string.role_vip
         ChatRole.Viewer -> null
     }
+
+/** An entry of a page's menu that opens something to read about its chat. */
+class ReadingEntry(@StringRes val label: Int, @DrawableRes val icon: Int, val onClick: () -> Unit)
+
+/**
+ * What a page's menu offers someone who only reads: with the input its menu is gone, which has
+ * these otherwise. Unban requests stay away, as they are there to be answered.
+ */
+internal fun readingEntries(
+    moderates: Boolean,
+    listsChatters: Boolean,
+    onSearch: () -> Unit,
+    onModActivity: () -> Unit,
+    onChatters: () -> Unit,
+): List<ReadingEntry> = listOfNotNull(
+    ReadingEntry(R.string.chat_search_menu, R.drawable.ic_search, onSearch),
+    ReadingEntry(R.string.mod_activity_title, R.drawable.ic_gavel, onModActivity).takeIf { moderates },
+    ReadingEntry(R.string.chatters_menu, R.drawable.ic_group, onChatters).takeIf { moderates && listsChatters },
+)
 
 /** Next to a page's name: it has an unsent draft. */
 @Composable

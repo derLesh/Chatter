@@ -115,6 +115,20 @@ class MissedMentionsButtonTest {
         assertOnScreen(activity.getString(R.string.unseen_line))
     }
 
+    @Test
+    fun theFirstNewMessageIsReachedBelowAPinnedMessage() {
+        show(readMark = ReadMark("300", 300), pinned = 150.dp)
+        val density = activity.resources.displayMetrics.density
+        val belowThePin = device.findObject(By.res(CHAT_LIST_TAG)).visibleBounds.top + 150 * density
+        val chip = device.findObject(By.text(activity.resources.getQuantityString(R.plurals.unseen_messages, LOADED - 301, LOADED - 301)))
+        assertTrue("The chip is at ${chip.visibleBounds}", chip.visibleBounds.top >= belowThePin)
+        chip.click()
+        assertOnScreen("message 301.")
+        SystemClock.sleep(SETTLED_MS)
+        val reached = device.findObject(By.textContains("message 301.")).visibleBounds
+        assertTrue("The first new message is at $reached", reached.top >= belowThePin)
+    }
+
     /** With the keyboard open and the phone on its side, little of the chat is left above the input. */
     @Test
     fun eachTapGoesToTheNextOneInLittleRoomWithLargeText() {
@@ -188,6 +202,7 @@ class MissedMentionsButtonTest {
 
     private fun show(
         fontScale: Float = 1f,
+        pinned: Dp = 0.dp,
         covered: Dp = 0.dp,
         place: ReadingPlace? = null,
         smoothScrolling: Boolean = false,
@@ -204,6 +219,7 @@ class MissedMentionsButtonTest {
                         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                             ChatList(
                                 messages = messages,
+                                topInset = { pinned },
                                 style = rememberChatStyle(Settings(), emptyMap()),
                                 imageLoader = imageLoader,
                                 onGesture = { _, _ -> },
