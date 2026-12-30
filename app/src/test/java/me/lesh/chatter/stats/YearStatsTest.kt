@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlin.random.Random
 
 class YearStatsTest {
     private val emotesKept = 64
@@ -70,8 +71,30 @@ class YearStatsTest {
         var stats = YearStats().withSent("xqc", monday, 20, emptyList(), listOf(TalkedTo("forsen", "Forsen")))
         stats = stats.withSent("xqc", monday, 21, emptyList(), listOf(TalkedTo("forsen", "FORSEN"), TalkedTo("lirik", "LIRIK")))
         assertEquals(listOf("forsen" to PersonCount(2, "FORSEN"), "lirik" to PersonCount(1, "LIRIK")), stats.topTalkedTo(5))
-        stats = stats.withTalkedTo(TalkedTo("sodapoppin", "sodapoppin"), kept = 2)
-        assertEquals(setOf("forsen", "sodapoppin"), stats.talkedTo.keys)
+        for (new in listOf("sodapoppin", "nymn", "xqc")) stats = stats.withTalkedTo(TalkedTo(new, new), kept = 4)
+        // Of the two that came first, the one written to less often made room.
+        assertEquals(setOf("forsen", "sodapoppin", "nymn", "xqc"), stats.talkedTo.keys)
+    }
+
+    /** Five regulars a few times a week, and thousands of viewers who say hi three times in a row. */
+    @Test
+    fun `a streamer's regulars are who mentions them most`() {
+        val regulars = mapOf("anna" to 140, "ben" to 130, "cleo" to 120, "dan" to 110, "eve" to 100)
+        repeat(3) { seed ->
+            val visits = regulars.flatMap { (name, n) -> List(n) { listOf(name) } } + List(5_000) { viewer -> List(3) { "viewer$viewer" } }
+            val mentions = visits.shuffled(Random(seed)).flatten()
+            val top = mentions.fold(YearStats()) { s, who -> s.withMentionedBy(TalkedTo(who, who)) }.topMentionedBy(5)
+            assertEquals("seed $seed", regulars.keys, top.map { it.first }.toSet())
+            assertTrue("no more than they wrote", top.all { (who, counted) -> counted.atLeast <= regulars.getValue(who) })
+        }
+    }
+
+    @Test
+    fun `people stored with inherited counts are read and counted on`() {
+        val stored = """{"mentionedBy":{"forsen":{"count":90,"name":"Forsen","overcount":88},"lirik":{"count":5,"name":"LIRIK"}}}"""
+        val stats = AppJson.decodeFromString<YearStats>(stored)
+        assertEquals(listOf("lirik" to 5L, "forsen" to 2L), stats.topMentionedBy(5).map { it.first to it.second.atLeast })
+        assertEquals(3L, stats.withMentionedBy(TalkedTo("forsen", "Forsen")).mentionedBy.getValue("forsen").atLeast)
     }
 
     @Test
@@ -160,8 +183,12 @@ class YearStatsTest {
         val today = LocalDate.of(2026, 11, 24)
         val since = today.minusDays(20).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val stats = Stats(
-            sent = 50, mentions = 3, received = 900, sentPerChannel = mapOf("xqc" to 50),
-            activeDays = setOf("2025-12-30", "2026-11-10"), since = since,
+            sent = 50,
+            mentions = 3,
+            received = 900,
+            sentPerChannel = mapOf("xqc" to 50),
+            activeDays = setOf("2025-12-30", "2026-11-10"),
+            since = since,
         ).withYearSeeded(today)
         val year = stats.year(2026)
         assertEquals(50, year.sent)
