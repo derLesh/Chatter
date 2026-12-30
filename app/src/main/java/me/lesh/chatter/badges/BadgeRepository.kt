@@ -68,8 +68,10 @@ class BadgeRepository(
     private val contributorTitle: () -> String,
     /** Where unreachable lists are reported. */
     private val trouble: ServiceTrouble = ServiceTrouble(),
+    /** Whether channels' mod and VIP pictures from FFZ are wanted. As stored, like [switchedOn]. */
+    private val ffzRoomsOn: suspend () -> Boolean = { true },
     /** True while the emote repository loads FFZ's rooms anyway and hands them over through [ffzRoom]. */
-    private val ffzRoomFromEmotes: () -> Boolean = { false },
+    private val ffzRoomFromEmotes: suspend () -> Boolean = { false },
     /** Keeps the 7TV badges and paints between starts; null keeps none. */
     private val cosmeticsFile: SevenTvCosmeticsFile? = null,
     /** Keeps Twitch's badge lists between starts; null keeps none. */
@@ -372,7 +374,7 @@ class BadgeRepository(
      * FFZ's room is mostly emotes, so it is asked here only while the emote repository does not: for a
      * partner, which that never loads, once.
      */
-    private fun asksFfzRoom(channelId: String, partner: Boolean): Boolean =
+    private suspend fun asksFfzRoom(channelId: String, partner: Boolean): Boolean =
         if (partner) partnerRoomsAsked.add(channelId) else !ffzRoomFromEmotes()
 
     /** A channel's FFZ room, from the emote repository or asked here; null if it has none. */
@@ -383,17 +385,26 @@ class BadgeRepository(
     }
 
     /** False if Twitch was asked and did not answer. */
-    private suspend fun loadChannel(channelId: String, expectedLifetime: Any?, partner: Boolean = false): Boolean {
+    private suspend fun loadChannel(channelId: String, expectedLifetime: Any?, partner: Boolean = false): Boolean = coroutineScope {
         val lifetime = synchronized(channelLock) {
-            if (expectedLifetime != null && channelLifetimes[channelId] !== expectedLifetime) return true
+            if (expectedLifetime != null && channelLifetimes[channelId] !== expectedLifetime) return@coroutineScope true
             channelLifetimes.getOrPut(channelId) { Any() }
         }
+        // Alongside: Twitch's badges do not hang on what it waits for.
+        launch { loadFfzRoom(channelId, lifetime, partner) }
+        loadTwitchChannel(channelId, lifetime)
+    }
+
+    private suspend fun loadFfzRoom(channelId: String, lifetime: Any, partner: Boolean) {
         // The settings come first, so a partner is not marked as asked while its room is not wanted.
-        if (BadgeProvider.Ffz in enabled && ffzChannelBadges && asksFfzRoom(channelId, partner)) {
-            runCatchingCancellable { thirdParty.ffzRoom(channelId) }
-                .onSuccess { room -> if (synchronized(channelLock) { channelLifetimes[channelId] === lifetime }) ffzRoom(channelId, room?.room) }
-                .onFailure { AppLog.w(TAG, "FFZ room failed: ${it.message}") }
-        }
+        if (!ffzRoomsOn() || !asksFfzRoom(channelId, partner)) return
+        runCatchingCancellable { thirdParty.ffzRoom(channelId) }
+            .onSuccess { room -> if (synchronized(channelLock) { channelLifetimes[channelId] === lifetime }) ffzRoom(channelId, room?.room) }
+            .onFailure { AppLog.w(TAG, "FFZ room failed: ${it.message}") }
+    }
+
+    /** False if Twitch was asked and did not answer. */
+    private suspend fun loadTwitchChannel(channelId: String, lifetime: Any): Boolean {
         if (fresh(restoreChannel(channelId, lifetime))) {
             synchronized(channelLock) {
                 if (channelLifetimes[channelId] !== lifetime) return true

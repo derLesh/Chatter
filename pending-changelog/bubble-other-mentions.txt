@@ -1,0 +1,1 @@
+patch: Get notifications for mentions in other channels while a chat bubble is open

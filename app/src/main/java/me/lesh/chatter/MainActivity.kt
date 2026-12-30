@@ -24,6 +24,7 @@ import me.lesh.chatter.auth.LinkedToken
 import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.AppRoot
+import me.lesh.chatter.ui.ChatCover
 import me.lesh.chatter.ui.DevLink
 import me.lesh.chatter.ui.LinkedLoginSheet
 import me.lesh.chatter.ui.LocalTimeZone
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity() {
             val settings by vm.settings.collectAsStateWithLifecycle()
             ChatterTheme(settings.themeMode, settings.dynamicColor, settings.pureBlack) {
                 LinkGuard(settings) {
-                    ImageViewerHost(vm.imageLoader) {
+                    ImageViewerHost(vm.imageLoader, onShowing = { vm.setChatCovered(ChatCover.Picture, it) }) {
                         val zone = rememberPhoneTimeZone()
                         CompositionLocalProvider(
                             LocalPosts provides vm.posts,

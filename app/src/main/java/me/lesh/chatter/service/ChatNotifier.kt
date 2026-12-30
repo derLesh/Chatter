@@ -1,5 +1,6 @@
 package me.lesh.chatter.service
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
@@ -104,7 +105,7 @@ class ChatNotifier(
      * takes several calls into the system.
      */
     private val worker: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
-) {
+) : LiveNotifications {
     private val manager = NotificationManagerCompat.from(context)
     private val nm = context.getSystemService(NotificationManager::class.java)
 
@@ -249,7 +250,7 @@ class ChatNotifier(
     }
 
     /** [stream] went live: its title and category, and a tap opens its chat. */
-    suspend fun notifyLive(stream: HelixStream) {
+    override suspend fun notifyLive(stream: HelixStream) {
         AppLog.d(TAG, "Live notification for ${AppLog.channel(stream.userLogin)}")
         if (!manager.areNotificationsEnabled()) return
         val title = context.getString(R.string.notif_live_title, stream.userName.ifEmpty { stream.userLogin })
@@ -274,6 +275,16 @@ class ChatNotifier(
                 // Permission revoked in the meantime.
             }
         }
+    }
+
+    override suspend fun shownLive(): Set<String> = withContext(worker) {
+        runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+            .filter { it.id == LIVE_NOTIFICATION_ID }
+            .mapNotNullTo(HashSet()) { it.tag?.removePrefix(LIVE_TAG_PREFIX) }
+    }
+
+    override suspend fun clearLive(logins: Collection<String>) = withContext(worker) {
+        logins.forEach { manager.cancel(LIVE_TAG_PREFIX + it, LIVE_NOTIFICATION_ID) }
     }
 
     /** Before posting [id] with [tag]; see [NotificationRoom]. On [worker] only. */
@@ -448,10 +459,21 @@ class ChatNotifier(
         }
     }
 
-    /** Removes a channel's notification once the user looks at it, a moment after the call. */
-    fun clear(channel: String) {
-        scope.launch(worker) { clearNow(channel) }
+    /**
+     * Removes a channel's notification once the user looks at it, a moment after the call, and with
+     * it the bubble. [unlessBubble] is for a bubble that is not running: Android ended it, holds
+     * the text written there, and would delete it with the bubble.
+     */
+    fun clear(channel: String, unlessBubble: Boolean = false) {
+        scope.launch(worker) { if (!unlessBubble || !hasBubble(channel)) clearNow(channel) }
     }
+
+    private fun hasBubble(channel: String): Boolean = runCatching {
+        context.getSystemService(ActivityManager::class.java).appTasks.any { task ->
+            val bubble = task.taskInfo?.takeIf { it.numActivities > 0 }?.baseIntent
+            bubble?.component?.className == BubbleActivity::class.java.name && bubble.data == bubbleUri(channel)
+        }
+    }.getOrDefault(false)
 
     /**
      * Removes the notification of a [channel] whose mentions were answered on another device. That
@@ -894,12 +916,14 @@ class ChatNotifier(
             .build()
     }
 
+    private fun bubbleUri(channel: String): Uri = "chatter://channel/$channel".toUri()
+
     private fun bubbleMetadata(channel: String, icon: IconCompat, message: String?): NotificationCompat.BubbleMetadata {
         // The data URI makes each channel its own document, so two channels can bubble side by
         // side.
         val intent = Intent(context, BubbleActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
-            .setData("chatter://channel/$channel".toUri())
+            .setData(bubbleUri(channel))
             .putExtra(EXTRA_CHANNEL, channel)
             .putExtra(EXTRA_MESSAGE, message)
         val pending = PendingIntent.getActivity(

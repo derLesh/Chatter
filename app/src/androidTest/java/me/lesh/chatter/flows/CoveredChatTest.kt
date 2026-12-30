@@ -2,7 +2,10 @@ package me.lesh.chatter.flows
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -15,7 +18,11 @@ import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
+import me.lesh.chatter.chat.Segment
+import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.chat.CHAT_LIST_TAG
+import me.lesh.chatter.util.EXTRA_CHANNEL
+import me.lesh.chatter.util.EXTRA_MESSAGE
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,10 +30,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /**
- * A chat is only looked at while no other screen covers it: a mention that arrives behind the
- * settings is not read.
+ * A chat is only looked at while nothing covers it: a mention that arrives behind the settings or a
+ * picture shown full screen is not read.
  */
 @RunWith(AndroidJUnit4::class)
 class CoveredChatTest {
@@ -36,19 +44,19 @@ class CoveredChatTest {
 
     @Before
     fun openTheChat() {
+        device.setOrientationNatural()
         runBlocking {
             app.container.settings.setOnboardingSeen(true)
             app.container.auth.continueAsGuest()
             app.container.channels.add(CHANNEL)
         }
-        app.startActivity(
-            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-        )
+        open(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         assertTrue(device.wait(Until.hasObject(By.res(CHAT_LIST_TAG)), TIMEOUT_MS))
     }
 
     @After
     fun closeTheChat() {
+        device.unfreezeRotation()
         val activity = activity()
         instrumentation.runOnMainSync { activity?.finish() }
         // The benchmark runner brings back its own activity before the next test, and waits 45
@@ -72,13 +80,112 @@ class CoveredChatTest {
         openTheSettings()
         device.pressHome()
         assertTrue(waitFor { activity() == null })
-        app.startActivity(
-            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        )
+        open(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         assertTrue(waitFor { activity() != null })
         SystemClock.sleep(SETTLED_MS)
         assertFalse("The chat is watched behind the settings", isWatched())
     }
+
+    @Test
+    fun aMentionBehindAPictureIsMissed() {
+        openAPicture()
+        val mention = mentionGoesBy()
+        assertTrue("Seen behind the picture", mention in missed())
+        device.pressBack()
+        assertTrue("No button for the mention", device.wait(Until.hasObject(By.desc(missedButton())), TIMEOUT_MS))
+        assertTrue("The chat is not watched again", waitFor { isWatched() })
+    }
+
+    @Test
+    fun aMentionOnScreenOnceThePictureClosesIsSeen() {
+        openAPicture()
+        val mention = mention()
+        SystemClock.sleep(SETTLED_MS)
+        assertTrue("Seen behind the picture", mention in missed())
+        device.pressBack()
+        assertTrue("Not seen on screen", waitFor { mention !in missed() })
+    }
+
+    @Test
+    fun aPictureStillCoversTheChatAfterTurningThePhone() {
+        openAPicture()
+        val upright = activity()
+        device.setOrientationLeft()
+        assertTrue("The phone did not turn", waitFor { activity().let { it != null && it !== upright } })
+        val mention = mentionGoesBy()
+        assertFalse("The chat is watched behind the picture", isWatched())
+        assertTrue("Seen behind the picture", mention in missed())
+        device.pressBack()
+        assertTrue("The chat is not watched again", waitFor { isWatched() })
+        assertTrue("No button for the mention", device.wait(Until.hasObject(By.desc(missedButton())), TIMEOUT_MS))
+    }
+
+    @Test
+    fun closingAPictureOverAnotherScreenLeavesTheChatCovered() {
+        openAPicture()
+        ViewModelProvider(activity() as ComponentActivity)[MainViewModel::class.java].openChatters.value = CHANNEL
+        SystemClock.sleep(SETTLED_MS)
+        device.pressBack()
+        assertTrue("The picture is still open", device.wait(Until.gone(By.desc(PICTURE)), TIMEOUT_MS))
+        SystemClock.sleep(SETTLED_MS)
+        assertFalse("The chat is watched behind the other screen", isWatched())
+        device.pressBack()
+        assertTrue("The chat is not watched again", waitFor { isWatched() })
+    }
+
+    @Test
+    fun aMessageAskedForClosesThePicture() {
+        openAPicture()
+        val mention = mentionGoesBy()
+        open(Intent.FLAG_ACTIVITY_SINGLE_TOP) { putExtra(EXTRA_CHANNEL, CHANNEL).putExtra(EXTRA_MESSAGE, mention) }
+        assertTrue("The chat is still behind the picture", waitFor { isWatched() })
+        assertTrue("The mention is not on screen", device.wait(Until.hasObject(By.textContains(MENTION)), TIMEOUT_MS))
+        assertTrue("Not seen on screen", waitFor { mention !in missed() })
+    }
+
+    private fun openAPicture() {
+        // More than a screen, or the mention would still be on it after the messages that follow.
+        repeat(FILLED) { app.container.chat.postNotice(CHANNEL, "earlier message $it") }
+        val picture = File(app.cacheDir, "covered.png")
+        picture.outputStream().use { Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        app.container.chat.postNotice(CHANNEL, "picture", listOf(Segment.Gif(PICTURE, picture.toURI().toString())))
+        assertTrue("No picture in the chat", device.wait(Until.hasObject(By.desc(PICTURE)), TIMEOUT_MS))
+        // It moves up while it loads, and a tap would go to where it was.
+        SystemClock.sleep(SETTLED_MS)
+        assertTrue("The open chat is not watched", waitFor { isWatched() })
+        device.findObject(By.desc(PICTURE)).click()
+        assertTrue("The chat is still watched behind the picture", waitFor { !isWatched() })
+        SystemClock.sleep(SETTLED_MS)
+    }
+
+    /** One the user missed, as a guest is mentioned by nobody. Returns its id. */
+    private fun mention(): String {
+        app.container.chat.postNotice(CHANNEL, MENTION)
+        var written: String? = null
+        waitFor {
+            written = runBlocking { app.container.chat.shownIn(CHANNEL) }.firstOrNull { it.text == MENTION }?.id
+            written != null
+        }
+        val id = checkNotNull(written)
+        app.container.missedMentions.add(listOf(id), account = null)
+        return id
+    }
+
+    /** A mention and enough after it to push it off the screen. */
+    private fun mentionGoesBy(): String {
+        val id = mention()
+        SystemClock.sleep(SETTLED_MS)
+        repeat(FILLED) { app.container.chat.postNotice(CHANNEL, "message $it") }
+        SystemClock.sleep(SETTLED_MS)
+        return id
+    }
+
+    private fun missed() = app.container.missedMentions.keys.value
+
+    private fun missedButton() = app.resources.getQuantityString(R.plurals.missed_mentions_open, 1, "1")
+
+    private fun open(flag: Int, extras: Intent.() -> Unit = {}) =
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or flag).apply(extras))
 
     private fun openTheSettings() {
         val settings = device.wait(Until.findObject(By.desc(app.getString(R.string.settings))), TIMEOUT_MS)
@@ -108,6 +215,9 @@ class CoveredChatTest {
 
     private companion object {
         const val CHANNEL = "chatter_test_covered"
+        const val PICTURE = "a picture"
+        const val MENTION = "somebody mentioned you"
+        const val FILLED = 80
         const val SETTLED_MS = 1_000L
         const val TIMEOUT_MS = 10_000L
     }

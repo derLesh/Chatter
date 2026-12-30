@@ -52,6 +52,11 @@ class IncomingMessages(
      * for (null when that account is gone).
      */
     private val onMention: (item: ChatItem, watched: Boolean, owner: String?) -> Unit,
+    /**
+     * A Shared Chat copy of a mention given to [onMention] already. [countedIn] is the channel that
+     * counts the mention as unread, set when this copy is the first one seen arriving.
+     */
+    private val onMentionCopy: (item: ChatItem, watched: Boolean, owner: String?, countedIn: String?) -> Unit = { _, _, _, _ -> },
     /** Notifies about a mention not on screen; false where its channel or a rule keeps it quiet. */
     private val alert: (item: ChatItem, owner: String?) -> Boolean = { _, _ -> true },
     /**
@@ -90,12 +95,19 @@ class IncomingMessages(
 ) {
     private val whisperCopies = WhisperCopies(now)
 
+    private class ReportedMention(
+        /** The channel that counts it as unread; null once a copy was seen. */
+        var countedIn: String?,
+        /** Whether the user was alerted or a copy was on screen. */
+        var noticed: Boolean = false,
+    )
+
     /**
-     * Recently reported mentions by shared id, and whether the user was alerted or saw one. A
-     * Shared Chat message arrives in every channel of the session and would otherwise notify once
-     * per open channel, but a quiet channel's copy must not silence the others.
+     * Recently reported mentions by shared id. A Shared Chat message arrives in every channel of the
+     * session and would otherwise notify once per open channel, but a quiet channel's copy must not
+     * silence the others.
      */
-    private val mentionedShared = LinkedHashMap<String, Boolean>()
+    private val mentionedShared = LinkedHashMap<String, ReportedMention>()
 
     /** The [ChatSnapshot.account] that [mentionedShared] belongs to. */
     private var mentionedAccount: String? = null
@@ -182,6 +194,9 @@ class IncomingMessages(
             ?.let(::countSent)
     }
 
+    /** The messages Twitch refused, by temporary id: true for one AutoMod holds, which a mod can still let through. */
+    private val refusedHere = LinkedHashMap<String, Boolean>()
+
     /** A message the user just sent, shown under a temporary id until Twitch confirms it. The answer always completes. */
     fun sent(item: ChatItem): Deferred<TwitchAnswer> {
         item.reply?.let { threads.wroteIn(it.threadId, by = item.login?.let(accountOf)) }
@@ -200,15 +215,29 @@ class IncomingMessages(
     fun isUnconfirmed(channel: String, id: String): Boolean = unconfirmed[channel]?.any { it.item.id == id } == true
 
     /**
+     * Twitch sent [items] of [channel] back, not added yet. A message the user sent that is among them
+     * was taken, though its answer may be lost: it gives way to Twitch's copy and is waited for no longer.
+     */
+    fun sentBack(channel: String, items: List<ChatItem>) {
+        val taken = buffers.dropEchoesOf(channel, items)
+        val waiting = unconfirmed[channel] ?: return
+        waiting.filter { it.item.id in taken }.forEach {
+            it.answer.complete(TwitchAnswer.Taken)
+            // An answer still on its way has to find it, or it would be taken for the next message's.
+            if (it.answerLost) waiting.remove(it)
+        }
+    }
+
+    /**
      * Gives up on the sent message [id] if Twitch still has not answered: it is struck out, the chat
-     * says so, and it goes back into the input like a refused one. Should Twitch have taken it after
-     * all, the history after the reconnect brings it back; see [MessageBuffers.dropEchoesOf].
+     * says so, and it goes back into the input like a refused one. Nothing happens if Twitch sent it
+     * back meanwhile; see [sentBack].
      */
     fun expire(channel: String, id: String) {
         val waiting = unconfirmed[channel] ?: return
         val pending = waiting.firstOrNull { it.item.id == id } ?: return
         waiting.remove(pending)
-        pending.answer.complete(TwitchAnswer.None)
+        if (!pending.answer.complete(TwitchAnswer.None)) return
         // The user left the channel or switched accounts, which is why no answer came.
         if (channel !in buffers.channels() || !pending.item.login.equals(state().login, ignoreCase = true)) countSent(pending)
         buffers.markDeleted(channel) { it.id == id }
@@ -245,6 +274,7 @@ class IncomingMessages(
         }
         unconfirmed.clear()
         uncounted.clear()
+        refusedHere.clear()
         mentionedShared.clear()
     }
 
@@ -267,6 +297,8 @@ class IncomingMessages(
                 // Every refusal of a sent message has a msg-id of this form. The message was never
                 // delivered, so it is struck out and the notice says why.
                 if (msg.tag("msg-id")?.startsWith("msg_") == true) answered(channel, TwitchAnswer.Refused)?.let { refused ->
+                    refusedHere[refused.id] = msg.tag("msg-id").orEmpty().startsWith(HELD)
+                    if (refusedHere.size > REFUSED_REMEMBERED) refusedHere.remove(refusedHere.keys.first())
                     buffers.markDeleted(channel) { it.id == refused.id }
                     onRefused(channel, refused.id)
                 }
@@ -314,6 +346,8 @@ class IncomingMessages(
         countIfTurnedUp(built)
         // Before the mute list and the rules, which can hide the user's own messages too.
         if (isFromAnotherDevice(built)) onWroteElsewhere(channel, accountOf(current.login))
+        // On its way while the connection changed, a message of the user's comes back live.
+        if (unconfirmed[channel]?.any { it.answerLost } == true) sentBack(channel, listOf(built))
         // A partner's message says nothing about this channel's bans.
         if (built.sourceRoomId == null) built.login?.let { penalized?.lifted(channel, it) }
         if (current.filters.hides(built)) return
@@ -335,7 +369,7 @@ class IncomingMessages(
      * through Twitch's API, and they come back.
      */
     private fun isFromAnotherDevice(live: ChatItem): Boolean =
-        live.isOwn && live.kind != MessageKind.UserNotice && live.sourceRoomId == null && !buffers.wasSentHere(live)
+        live.isOwn && live.kind != MessageKind.UserNotice && live.sourceRoomId == null && !buffers.wasSentHere(live, refusedHere)
 
     /**
      * Merges history into [channel] and returns what was not there yet. What was written from
@@ -360,16 +394,21 @@ class IncomingMessages(
             mentionedShared.clear()
             mentionedAccount = current.account
         }
-        val noticed = item.sharedId?.let(mentionedShared::get)
-        if (noticed == true) return
+        val reported = item.sharedId?.let(mentionedShared::get)
         // Null once the account was removed while this ran: its inbox is gone.
         val owner = accountOf(current.login)
-        if (noticed == null) {
+        if (reported == null) {
             stats.countMention(item.login?.let { TalkedTo(it.lowercase(), item.displayName ?: it) })
             onMention(item, watched, owner)
+        } else {
+            val seen = watched && !item.historical
+            onMentionCopy(item, watched, owner, reported.countedIn.takeIf { seen })
+            if (seen) reported.countedIn = null
         }
-        val noticedNow = watched || alert(item, owner)
-        item.sharedId?.let { mentionedShared[it] = noticedNow }
+        if (reported?.noticed == true) return
+        val mention = reported ?: ReportedMention(countedIn = item.channel.takeIf { !watched })
+        mention.noticed = watched || alert(item, owner)
+        item.sharedId?.let { mentionedShared[it] = mention }
         if (mentionedShared.size > MENTIONS_REMEMBERED) mentionedShared.remove(mentionedShared.keys.first())
     }
 
@@ -567,6 +606,11 @@ class IncomingMessages(
 
         /** Live copies arrive within moments, but a reconnect can bring this many of one channel first. */
         const val MENTIONS_REMEMBERED = 800
+
+        /** Also begins the refusal for blocked terms. Taking that for held leaves mentions unread at worst, the reverse could clear them. */
+        const val HELD = "msg_rejected"
+
+        const val REFUSED_REMEMBERED = 100
 
         val SECONDS = Regex("\\d+")
 

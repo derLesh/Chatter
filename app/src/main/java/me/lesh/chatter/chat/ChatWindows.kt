@@ -91,6 +91,15 @@ class ChatWindows {
     /** Whether [channel] is on screen in any window. */
     fun isWatching(channel: String): Boolean = channel in _watched.value
 
+    /**
+     * Whether the user learns of a mention in [channel] without a notification. The app counts the
+     * unread mentions of every channel, while a bubble shows nothing but its own channel.
+     */
+    fun tellsOfMention(channel: String): Boolean = appVisible.value || isWatching(channel)
+
+    /** Like [tellsOfMention], for a whisper; a bubble shows it only with [whispersInChat]. */
+    fun tellsOfWhisper(whispersInChat: Boolean): Boolean = appVisible.value || (whispersInChat && _watched.value.isNotEmpty())
+
     /** The person whose whisper conversation the inbox shows, or null while it shows none. */
     val whisperConversation = MutableStateFlow<WhisperPartner?>(null)
 

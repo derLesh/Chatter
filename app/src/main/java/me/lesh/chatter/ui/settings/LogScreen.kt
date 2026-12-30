@@ -307,7 +307,8 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
                 // Takes the day as the eye shows it.
                 ExtendedFloatingActionButton(
                     onClick = { dayLog()?.let { if (withNames) confirmFullReport = true else sharing.report(it, false, fileName(day, false)) } },
-                    icon = { Icon(ImageVector.vectorResource(R.drawable.ic_bug_report), contentDescription = null) },
+                    // The button keeps its text from screen readers.
+                    icon = { Icon(ImageVector.vectorResource(R.drawable.ic_bug_report), stringResource(R.string.debug_log_report)) },
                     text = { Text(stringResource(R.string.debug_log_report)) },
                 )
             }

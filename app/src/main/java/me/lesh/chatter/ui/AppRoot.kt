@@ -214,8 +214,8 @@ fun AppRoot(vm: MainViewModel) {
             }
             // The disposal is for the introduction screens above, which take all of this away.
             DisposableEffect(screen == Screen.Chat) {
-                vm.setChatCovered(screen != Screen.Chat)
-                onDispose { vm.setChatCovered(true) }
+                vm.setChatCovered(ChatCover.Screen, screen != Screen.Chat)
+                onDispose { vm.setChatCovered(ChatCover.Screen, true) }
             }
             val toChat = {
                 showSettings = false
@@ -312,7 +312,8 @@ fun AppRoot(vm: MainViewModel) {
                             Screen.Chatters -> key(shownChattersChannel) {
                                 ChattersScreen(
                                     shownChattersChannel,
-                                    onMention = { name -> vm.mentionName(shownChattersChannel, name) },
+                                    onMention = if (vm.settings.collectAsStateWithLifecycle().value.readOnly) null
+                                    else ({ name -> vm.mentionName(shownChattersChannel, name) }),
                                     onBack = toChat,
                                 )
                             }
