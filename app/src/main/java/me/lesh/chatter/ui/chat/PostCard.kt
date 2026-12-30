@@ -226,7 +226,7 @@ internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loa
     // Keyed, as the state would otherwise keep the post of the link that stood here before.
     val fetched by key(link) {
         produceState(repository?.known(link), repository) {
-            if (repository != null && !repository.isFresh(link)) value = repository.post(link) ?: value
+            value = repository?.postOnceMade(link) ?: value
         }
     }
     val post = fetched

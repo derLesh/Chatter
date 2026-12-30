@@ -1,0 +1,1 @@
+patch: Show the link preview of a clip that was made only seconds ago

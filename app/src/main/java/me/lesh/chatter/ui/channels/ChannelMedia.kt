@@ -28,9 +28,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
@@ -156,7 +156,7 @@ internal fun MediaTile(
 private fun VideoStill(video: SharedMedia.Video, imageLoader: ImageLoader, look: TileLook) {
     val repository = LocalPosts.current
     val post by produceState(repository?.known(video.link), video.link, repository) {
-        if (repository != null && !repository.isFresh(video.link)) value = repository.post(video.link) ?: value
+        value = repository?.postOnceMade(video.link) ?: value
     }
     val still = post?.media?.pictureUrl?.takeIf { video.link.site in look.stills }
     Box(Modifier.fillMaxSize()) {

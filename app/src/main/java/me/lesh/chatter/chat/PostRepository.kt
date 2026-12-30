@@ -2,26 +2,32 @@ package me.lesh.chatter.chat
 
 import android.os.SystemClock
 import android.util.LruCache
-import me.lesh.chatter.net.HttpException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import me.lesh.chatter.net.HttpException
 import java.io.IOException
 
 /**
  * Posts for their cards, each fetched once while the app runs, from the [PostSource] of its site.
  * Asked only when a card comes on screen, so a channel running in the background never fetches any.
  */
-class PostRepository(sources: List<PostSource>, private val scope: CoroutineScope) {
+class PostRepository(
+    sources: List<PostSource>,
+    private val scope: CoroutineScope,
+    /** Milliseconds; not the phone's own clock, which can be set back. */
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
+) {
     private val sources = sources.associateBy { it.site }
 
     /**
-     * A missing post is remembered too; [Known] holds the null that [LruCache] cannot. [until]:
-     * [SystemClock.elapsedRealtime] after which it is asked again.
+     * A missing post is remembered too; [Known] holds the null that [LruCache] cannot. [until]: by
+     * [clock], after which it is asked again. [mayComeYet]: the site may not have made it yet.
      */
-    private class Known(val post: Post?, val until: Long) {
-        val fresh get() = SystemClock.elapsedRealtime() < until
+    private inner class Known(val post: Post?, val until: Long, val mayComeYet: Boolean = false) {
+        val fresh get() = clock() < until
     }
 
     private val known = LruCache<PostLink, Known>(CACHE_SIZE)
@@ -29,9 +35,6 @@ class PostRepository(sources: List<PostSource>, private val scope: CoroutineScop
 
     /** The post [link] points to if it was already fetched, without waiting, even if it is due to be asked again. */
     fun known(link: PostLink): Post? = known.get(cacheKey(link))?.post
-
-    /** Whether [post] would answer without asking. */
-    fun isFresh(link: PostLink): Boolean = known.get(cacheKey(link))?.fresh == true
 
     /** The post [link] points to, or null if it is deleted, private, or could not be read right now. */
     suspend fun post(link: PostLink): Post? {
@@ -43,11 +46,19 @@ class PostRepository(sources: List<PostSource>, private val scope: CoroutineScop
         return load.await()
     }
 
+    /** Like [post], but waits for one the site may still be making and asks for it once more. */
+    suspend fun postOnceMade(link: PostLink): Post? {
+        post(link)?.let { return it }
+        val missing = known.get(cacheKey(link))?.takeIf { it.mayComeYet } ?: return null
+        while (missing.fresh) delay(missing.until - clock())
+        return post(link)
+    }
+
     /** Two links to one post share an entry, whatever else their URLs say. */
     private fun cacheKey(link: PostLink) = link.copy(url = "")
 
     private suspend fun fetch(source: PostSource, key: PostLink): Post? = try {
-        source.fetch(key.key).also { remember(source, key, it) }
+        source.fetch(key.key).also { if (it == null) rememberMissing(source, key) else remember(source, key, it) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: HttpException) {
@@ -65,8 +76,15 @@ class PostRepository(sources: List<PostSource>, private val scope: CoroutineScop
         synchronized(loading) { loading.remove(key) }
     }
 
+    /** Only the first time can it be too early; one still missing after the wait is gone. */
+    private fun rememberMissing(source: PostSource, key: PostLink) {
+        val wait = source.readyAfter(key.key)
+        if (wait == 0L || known.get(key)?.mayComeYet == true) remember(source, key, null)
+        else known.put(key, Known(null, clock() + wait, mayComeYet = true))
+    }
+
     private fun remember(source: PostSource, key: PostLink, post: Post?, freshFor: Long = source.freshFor(key.key)) {
-        val until = if (freshFor == Long.MAX_VALUE) Long.MAX_VALUE else SystemClock.elapsedRealtime() + freshFor
+        val until = if (freshFor == Long.MAX_VALUE) Long.MAX_VALUE else clock() + freshFor
         known.put(key, Known(post, until))
     }
 
