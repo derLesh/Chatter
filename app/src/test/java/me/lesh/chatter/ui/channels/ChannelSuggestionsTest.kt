@@ -62,6 +62,13 @@ class ChannelSuggestionsTest {
         assertEquals("https://example.com/p.png", suggestions[0].channel.thumbnailUrl)
     }
 
+    /** The rows are keyed by the channel's id, and a key twice closes the app. */
+    @Test
+    fun aChannelTwitchSendsTwiceShowsOnce() {
+        assertEquals(listOf("ilovetwitch"), channelSuggestions("ilo", moderated + moderated, emptyList()).logins())
+        assertEquals(listOf("illojuan"), channelSuggestions("illo", emptyList(), List(2) { channel("illojuan") }).logins())
+    }
+
     @Test
     fun liveModeratedChannelsComeFirst() {
         val mods = listOf(channel("abc"), channel("abd", live = true))

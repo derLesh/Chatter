@@ -38,6 +38,7 @@ fun channelSuggestions(
         }
         .sortedWith(compareByDescending<HelixChannelSearch> { it.isLive }.thenBy { it.login.lowercase() })
     val matchedIds = matches.mapTo(HashSet()) { it.id }
-    return matches.map { ChannelSuggestion(it, moderated = true) } +
-        found.filter { it.id !in matchedIds }.map { ChannelSuggestion(it, moderated = false) }
+    val others = found.filter { it.id !in matchedIds }.map { ChannelSuggestion(it, moderated = false) }
+    // Twitch can repeat a channel from one page to the next, and two rows with the same id close the app.
+    return (matches.map { ChannelSuggestion(it, moderated = true) } + others).distinctBy { it.channel.id }
 }

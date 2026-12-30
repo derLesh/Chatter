@@ -35,6 +35,14 @@ class HelixCommandsTest {
         assertEquals(mapOf("login" to "daniel"), sent().query())
     }
 
+    /** The rows of what was found are keyed by the id, and a key twice closes the app. */
+    @Test
+    fun aChannelTheSearchSendsTwiceIsFoundOnce() = loggedIn {
+        val channel = """{"id":"5","broadcaster_login":"daniel","display_name":"Daniel"}"""
+        answer("GET /helix/search/channels", """{"data":[$channel,$channel]}""")
+        assertEquals(listOf("5"), helix.searchChannels("dan").map { it.id })
+    }
+
     @Test
     fun aWarningCarriesItsReason() = loggedIn {
         answer("POST /helix/moderation/warnings", "{}")

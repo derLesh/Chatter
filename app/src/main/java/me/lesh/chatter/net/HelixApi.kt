@@ -152,6 +152,8 @@ class HelixApi(
 
     suspend fun searchChannels(query: String): List<HelixChannelSearch> =
         http.getJson<HelixList<HelixChannelSearch>>(url("search/channels", "query" to query, "first" to "10"), headers()).data
+            // The lists it fills are keyed by the id, and a key twice closes the app.
+            .distinctBy { it.id }
 
     /** Up to [first] categories whose name, or another name of theirs, starts with [query]; in no useful order. */
     suspend fun searchCategories(query: String, first: Int): List<HelixCategory> =
