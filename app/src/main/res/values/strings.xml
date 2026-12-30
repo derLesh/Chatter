@@ -687,6 +687,7 @@
     <string name="settings_channels">Channels</string>
     <string name="settings_channels_summary">Order, names, tabs</string>
     <string name="reorder_channel">Drag to reorder</string>
+    <string name="reorder_channel_named">Reorder %1$s</string>
     <string name="channel_notify">Mention alerts in %1$s</string>
     <string name="channel_notification_settings">Sound &amp; vibration</string>
     <string name="channel_in_title_bar">Show unread</string>

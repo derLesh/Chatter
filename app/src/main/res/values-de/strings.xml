@@ -683,6 +683,7 @@
     <string name="settings_channels">Kanäle</string>
     <string name="settings_channels_summary">Reihenfolge, Namen, Tabs</string>
     <string name="reorder_channel">Zum Sortieren ziehen</string>
+    <string name="reorder_channel_named">%1$s verschieben</string>
     <string name="channel_notify">Benachrichtigungen bei Erwähnungen in %1$s</string>
     <string name="channel_notification_settings">Ton &amp; Vibration</string>
     <string name="channel_in_title_bar">Ungelesene anzeigen</string>
