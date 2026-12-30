@@ -104,7 +104,7 @@ class ChatNotifier(
      * takes several calls into the system.
      */
     private val worker: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
-) {
+) : LiveNotifications {
     private val manager = NotificationManagerCompat.from(context)
     private val nm = context.getSystemService(NotificationManager::class.java)
 
@@ -249,7 +249,7 @@ class ChatNotifier(
     }
 
     /** [stream] went live: its title and category, and a tap opens its chat. */
-    suspend fun notifyLive(stream: HelixStream) {
+    override suspend fun notifyLive(stream: HelixStream) {
         AppLog.d(TAG, "Live notification for ${AppLog.channel(stream.userLogin)}")
         if (!manager.areNotificationsEnabled()) return
         val title = context.getString(R.string.notif_live_title, stream.userName.ifEmpty { stream.userLogin })
@@ -274,6 +274,16 @@ class ChatNotifier(
                 // Permission revoked in the meantime.
             }
         }
+    }
+
+    override suspend fun shownLive(): Set<String> = withContext(worker) {
+        runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+            .filter { it.id == LIVE_NOTIFICATION_ID }
+            .mapNotNullTo(HashSet()) { it.tag?.removePrefix(LIVE_TAG_PREFIX) }
+    }
+
+    override suspend fun clearLive(logins: Collection<String>) = withContext(worker) {
+        logins.forEach { manager.cancel(LIVE_TAG_PREFIX + it, LIVE_NOTIFICATION_ID) }
     }
 
     /** Before posting [id] with [tag]; see [NotificationRoom]. On [worker] only. */
