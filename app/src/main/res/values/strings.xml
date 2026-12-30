@@ -1816,6 +1816,7 @@
     <string name="rule_action_unmention">No mention</string>
     <string name="rule_keep_mention">Keep as a mention</string>
     <string name="rule_keep_mention_hint">Highlighted and in the inbox, without a notification</string>
+    <string name="rule_hide_whispers">Whispers stay visible</string>
     <string name="rule_color">Color</string>
     <string name="rule_channel">Channel</string>
     <string name="rule_channel_hint">Leave empty to use the rule in every channel</string>

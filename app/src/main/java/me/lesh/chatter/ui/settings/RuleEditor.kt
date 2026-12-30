@@ -215,6 +215,15 @@ internal fun RuleEditorPage(
                 }
             }
 
+            if (draft.action == RuleAction.Hide && draft.target != RuleTarget.Message) {
+                Text(
+                    stringResource(R.string.rule_hide_whispers),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
             // Hidden messages are never drawn, and a silencing rule adds no highlight of its own.
             if (draft.action == RuleAction.Highlight || draft.action == RuleAction.Notify) {
                 Label(R.string.rule_color)

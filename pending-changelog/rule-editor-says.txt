@@ -1,0 +1,1 @@
+patch: Say in the rule editor that regular expressions ignore case and that hiding a person leaves their whispers

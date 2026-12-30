@@ -1796,6 +1796,7 @@
     <string name="rule_action_unmention">Keine Erwähnung</string>
     <string name="rule_keep_mention">Als Erwähnung behalten</string>
     <string name="rule_keep_mention_hint">Hervorgehoben und im Postfach, nur ohne Benachrichtigung</string>
+    <string name="rule_hide_whispers">Flüsternachrichten bleiben sichtbar</string>
     <string name="rule_color">Farbe</string>
     <string name="rule_channel">Kanal</string>
     <string name="rule_channel_hint">Leer lassen, damit die Regel in jedem Kanal gilt</string>
