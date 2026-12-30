@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
         val message = intent.getStringExtra(EXTRA_MESSAGE)
         // What a notification asks for would open behind the look back at the year, and a chat behind
         // the settings, the inbox and the pictures being sent too.
-        if (channel != null || intent.hasExtra(EXTRA_LIVE_CHANNEL)) vm.uncoverChat()
+        if (channel != null || intent.hasExtra(EXTRA_LIVE_CHANNEL)) vm.uncoverChat(channel ?: intent.getStringExtra(EXTRA_LIVE_CHANNEL))
         if (intent.hasExtra(EXTRA_WHISPER_LOGIN)) vm.closeRecap()
         when {
             channel != null && message != null -> vm.openMessage(channel, message)

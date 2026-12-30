@@ -84,6 +84,7 @@ import me.lesh.chatter.ui.chat.ChatList
 import me.lesh.chatter.ui.chat.EmoteFrameRate
 import me.lesh.chatter.ui.chat.GuestBar
 import me.lesh.chatter.ui.chat.InputBar
+import me.lesh.chatter.ui.chat.KeptPicturesHint
 import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.PinnedBar
@@ -358,6 +359,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
             }
             // Moving changes the user's own order, which another one would not show.
             val onMove = vm.channelActions::move.takeIf { settings.channelOrder == ChannelOrder.Own }
+            // The page on screen shows its own.
+            val unsent = vm.draftPages + pageKeys.filter { it != active && vm.picture.keptFor(groups[it]?.channels ?: listOf(it), account?.userId) != null }
             val roomState = activeChannel?.let { roomStates[it] }
             val role = activeChannel?.let { roles[it] }
             // The tabs show the role as the color of the tab's underline, the menu bar as its badge.
@@ -390,7 +393,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onSettings = onSettings,
                 settingsBadge = update != null,
                 celebrate = recap?.let { !it.opened && !it.hidden } == true,
-                drafts = vm.draftPages,
+                drafts = unsent,
             ) else ChannelTopBar(
                 pages = pageKeys,
                 groups = groups,
@@ -420,7 +423,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onSettings = onSettings,
                 settingsBadge = update != null,
                 celebrate = recap?.let { !it.opened && !it.hidden } == true,
-                drafts = vm.draftPages,
+                drafts = unsent,
             )
         },
     ) { padding ->
@@ -560,6 +563,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                     words = search?.takeIf { !it.shown }?.query?.trim(),
                                     onReturn = vm.chatSearch::returnTo,
                                     onEnd = vm.chatSearch::end,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                )
+                                val kept = vm.picture.keptFor(members ?: listOf(channel), account?.userId)
+                                KeptPicturesHint(
+                                    pictures = kept?.pictures?.size ?: 0,
+                                    onGoOn = { kept?.let(vm::goOnWithPictures) },
+                                    onDiscard = { kept?.let(vm.picture::letGo) },
                                     modifier = Modifier.align(Alignment.CenterHorizontally),
                                 )
                             }

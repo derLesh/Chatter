@@ -18,6 +18,7 @@ import me.lesh.chatter.upload.PresetUploader
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -151,5 +152,20 @@ class IncomingPicturesTest {
         scope.advanceTimeBy(PictureInput.LONGEST_WAIT_MS + 1)
         copied("two.jpg")
         assertEquals(listOf("one.jpg", "two.jpg"), openPictures())
+    }
+
+    /** With a notification tapped before the photo was there. */
+    @Test
+    fun aPhotoStillBeingCopiedJoinsTheMessageThatMadeWay() {
+        pick()
+        copied("one.jpg")
+        takePhoto()
+        sender.makeWay(editUnsaved = false)
+        input.acknowledgeOpen()
+        copied("photo.jpg")
+        assertFalse(sender.isOpen)
+        assertFalse(input.opened.value)
+        assertEquals(listOf("one.jpg", "photo.jpg"), sender.kept.single().pictures.map { it.picture.file.name })
+        assertTrue(discarded.isEmpty())
     }
 }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -470,13 +471,23 @@ class MainViewModel(
      */
     val uncoveringChat = MutableStateFlow(false)
 
-    /** Closes what covers the chat, for a notification or shortcut that asks for one. */
-    fun uncoverChat() {
+    /** Closes what covers the chat, for a notification or shortcut that asks for [page]. */
+    fun uncoverChat(page: String?) {
         closeRecap()
-        // Closing would take back a message already on its way; the chat asked for opens after it.
-        if (!picture.isBusy) picture.close()
+        // A message already on its way goes out first; the chat asked for opens after it.
+        val kept = picture.makeWay(pictureEditing.isUnsaved)
         uncoveringChat.value = true
+        val waitsIn = kept?.channel ?: return
+        // There the chat shows it.
+        if (page != null && waitsIn in channelsOf(page)) return
+        viewModelScope.launch {
+            delay(PICTURES_GONE_MS)
+            tell(UiMessage(R.string.picture_kept, channelInfo.value[waitsIn]?.displayName ?: waitsIn, PillTone.Info))
+        }
     }
+
+    /** Goes on with a message the chat offers again; see [PictureSender.kept]. */
+    internal fun goOnWithPictures(message: KeptPictures) = picture.goOn(message, ::uploaderOrDefault)
 
     /**
      * The message a mention notification or the inbox points at. Cleared by its chat once it
@@ -559,7 +570,7 @@ class MainViewModel(
 
     init {
         // A bubble stays open when the app is closed.
-        c.chat.windows.watchUnfinished(this) { !inBubble && (composer.hasUnsent || picture.isOpen || !whisperDrafts.isEmpty) }
+        c.chat.windows.watchUnfinished(this) { !inBubble && (composer.hasUnsent || picture.isOpen || picture.kept.isNotEmpty() || !whisperDrafts.isEmpty) }
         // Each new one keeps the pill up a little longer, so an outage of several shows them together.
         viewModelScope.launch {
             c.trouble.unreachable.collectLatest { service ->
@@ -594,6 +605,7 @@ class MainViewModel(
         savedState.get<Bundle>(DRAFTS_KEY)?.run {
             getString(CHAT_DRAFTS_KEY)?.let(composer::restore)
             getString(PICTURE_KEY)?.let { picture.restore(it, ::uploaderOrDefault) }
+            getString(KEPT_PICTURES_KEY)?.let(picture::restoreKept)
             getString(WHISPER_DRAFTS_KEY)?.let(whisperDrafts::restore)
         }
         savedState.setSavedStateProvider(DRAFTS_KEY, ::saveDrafts)
@@ -610,7 +622,11 @@ class MainViewModel(
             }
         }
         // After Android ended the app a bubble can be back first, and cannot tell which pictures the main window restores.
-        if (!inBubble) viewModelScope.launch { c.imageUploader.discardUnused(restored = picture.pictures.map { it.picture }) }
+        if (!inBubble) {
+            val restored = picture.pictures + picture.kept.flatMap { it.pictures }
+            viewModelScope.launch { c.imageUploader.discardUnused(restored.map { it.picture }) }
+        }
+        viewModelScope.launch { c.channels.savedChannels.filterNotNull().collect(picture::keepChannels) }
         viewModelScope.launch {
             composer.dropDelivered(c.deliveredSends::all)
             combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
@@ -618,6 +634,7 @@ class MainViewModel(
                 val active = (state as? AuthState.LoggedIn)?.account?.userId
                 val shownBefore = composer.draftShown
                 composer.useAccount(active, known.toSet())
+                picture.keepAccounts(known)
                 inbox.useAccount(active)
                 // As on a page change: what was suggested belongs to the other account's draft.
                 autocomplete.refresh(reset = composer.draftShown != shownBefore)
@@ -634,6 +651,7 @@ class MainViewModel(
         if (conversationOpen) saved.putString(WHISPER_DRAFTS_KEY, whisperDrafts.save(room))
         saved.putString(CHAT_DRAFTS_KEY, composer.save(room))
         if (!conversationOpen) saved.putString(WHISPER_DRAFTS_KEY, whisperDrafts.save(room))
+        saved.putString(KEPT_PICTURES_KEY, picture.saveKept(room))
         return saved
     }
 
@@ -1153,6 +1171,7 @@ class MainViewModel(
         const val DRAFTS_KEY = "drafts"
         const val CHAT_DRAFTS_KEY = "chatDrafts"
         const val PICTURE_KEY = "picture"
+        const val KEPT_PICTURES_KEY = "keptPictures"
         const val WHISPER_DRAFTS_KEY = "whisperDrafts"
         const val CONVERSATION_KEY = "conversation"
 
@@ -1161,6 +1180,9 @@ class MainViewModel(
          * change; a message much later than that may no longer fit the chat.
          */
         const val SEND_WAIT_MS = 15_000L
+
+        /** Until the send screen has slid away, which shows what there is to tell itself until then. */
+        const val PICTURES_GONE_MS = 700L
     }
 }
 

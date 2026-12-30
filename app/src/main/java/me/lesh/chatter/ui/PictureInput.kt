@@ -148,14 +148,16 @@ internal class PictureInput(
                     val answer = if (cameInFor == null || cameInFor == sendChannel()) replyTo() else answered
                     open(copied, pictureChannel(cameInFor), defaultUploader(), answer.takeUnless { startOver })
                 }
-                _opened.value = true
             }
+            // Pictures that joined a message which made way meanwhile wait with it.
+            val onScreen = copied.isNotEmpty() && (session == null || session == openSession())
+            if (onScreen) _opened.value = true
             val notice = when {
                 failure != null -> UiMessage(if (failure is PictureTooLargeException) R.string.picture_too_large else R.string.picture_unreadable)
                 copies.size > fits -> UiMessage(R.string.picture_limit, "${PictureSender.MAX_PICTURES}", PillTone.Warning)
                 else -> null
             } ?: return@launch
-            if (copied.isNotEmpty()) tellOnScreen(notice) else tell(notice)
+            if (onScreen) tellOnScreen(notice) else tell(notice)
         }.invokeOnCompletion {
             waiting.cancel()
             incoming -= batch

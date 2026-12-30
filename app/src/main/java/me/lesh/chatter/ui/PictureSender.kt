@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -16,25 +15,21 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.CommandParser
-import me.lesh.chatter.chat.SavedReply
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.net.AnswerLostException
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.ui.pill.PillTone
-import me.lesh.chatter.upload.Deletion
 import me.lesh.chatter.upload.NoLinkException
 import me.lesh.chatter.upload.Picture
 import me.lesh.chatter.upload.PictureEdit
 import me.lesh.chatter.upload.PictureTooLargeException
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
-import java.io.File
 import java.util.UUID
 
 /** What the send screen needs from the app: the upload site, the list of uploads and the chat. */
@@ -125,8 +120,8 @@ internal class PictureSender(
         private set
 
     /**
-     * Counts up whenever the pictures start over or close, so pictures copied in for one set do
-     * not land in the next, and the screen starts its pager anew.
+     * A new number whenever the pictures start over or close, so pictures copied in for one set do
+     * not land in the next, and the screen starts its pager anew. Those in [kept] have theirs again.
      */
     var session by mutableIntStateOf(0)
         private set
@@ -184,33 +179,40 @@ internal class PictureSender(
     /** Starts over with [pictures]; pictures already open are let go. */
     fun open(pictures: List<Picture>, channel: String?, uploader: UploadTarget?, replyTo: ChatItem? = null) {
         close()
-        this.pictures = keepWhatFits(pictures).map(::SendingPicture)
+        this.pictures = whatFits(pictures, MAX_PICTURES).map(::SendingPicture)
+        if (pictures.size > MAX_PICTURES) notice = LEFT_OUT
         this.channel = channel
         this.replyTo = replyTo?.takeIf { it.channel == channel }
         this.uploader = uploader
     }
 
     /**
-     * Adds [more] after the open pictures and shows the first of them. They are let go past
-     * [MAX_PICTURES], while uploading, and when the pictures of [session] were closed meanwhile.
+     * Adds [more] after the pictures of [session], open or in [kept], and shows the first of them.
+     * They are let go past [MAX_PICTURES], while uploading, and when that message was closed meanwhile.
      */
     fun add(more: List<Picture>, session: Int) {
-        if (session != this.session || !isOpen || isBusy) {
-            more.forEach(outbox::discard)
-            return
+        val waiting = kept.find { it.session == session }
+        when {
+            waiting != null -> kept = kept.map { if (it == waiting) it.with(more) else it }
+            session == this.session && isOpen && !isBusy -> current(editUnsaved = false).with(more).let {
+                pictures = it.pictures
+                shown = it.shown
+                step = it.step
+                notice = it.notice
+            }
+            else -> more.forEach(outbox::discard)
         }
-        val added = keepWhatFits(more, room)
-        if (added.isEmpty()) return
-        shown = pictures.size
-        pictures = pictures + added.map(::SendingPicture)
-        step = PictureStep.Ready
     }
 
-    private fun keepWhatFits(more: List<Picture>, room: Int = MAX_PICTURES): List<Picture> {
-        if (more.size > room) {
-            more.drop(room).forEach(outbox::discard)
-            notice = LEFT_OUT
-        }
+    private fun KeptPictures.with(more: List<Picture>): KeptPictures {
+        val added = whatFits(more, MAX_PICTURES - pictures.size)
+        val told = if (added.size < more.size) LEFT_OUT else notice
+        if (added.isEmpty()) return copy(notice = told)
+        return copy(pictures = pictures + added.map(::SendingPicture), shown = pictures.size, step = PictureStep.Ready, notice = told)
+    }
+
+    private fun whatFits(more: List<Picture>, room: Int): List<Picture> {
+        more.drop(room).forEach(outbox::discard)
         return more.take(room)
     }
 
@@ -373,9 +375,13 @@ internal class PictureSender(
         job?.cancel()
         job = null
         pictures.forEach(::discard)
+        clear()
+    }
+
+    private fun clear() {
         pictures = emptyList()
         shown = 0
-        session++
+        session = newSession()
         notice = null
         text = TextFieldValue("")
         suggestions = emptyList()
@@ -384,18 +390,91 @@ internal class PictureSender(
         step = PictureStep.Ready
     }
 
+    private var lastSession = 0
+
+    private fun newSession() = ++lastSession
+
     /**
-     * The open pictures as text, for when Android ends the app in the background; null if none. An
-     * edited one comes back as it looks now, without the steps: they can outgrow what Android keeps.
-     * With [editUnsaved] the editor holds changes that are lost then, and [restore] says so: the
-     * picture that comes back may show what they were to hide. A text without [room] is left out.
+     * Messages that made way for a chat asked for from outside, the newest last. The chat one was
+     * for offers it again; nothing goes out before the user is back on the send screen.
      */
-    fun save(editUnsaved: Boolean = false, room: SavedRoom = SavedRoom()): String? {
-        if (!isOpen) return null
-        val message = text.text.takeIf { room.take(AppJson.encodeToString(it)) }.orEmpty()
-        val saved = pictures.map { SavedPicture(it.picture.file.path, it.picture.type, it.uploaded?.link, it.uploaded?.deletion) }
-        return AppJson.encodeToString(SavedPictures(saved, shown, message, channel, uploader?.id, replyTo?.let(SavedReply::of), editUnsaved))
+    var kept by mutableStateOf<List<KeptPictures>>(emptyList())
+        private set
+
+    /** What [account] wrote for one of [channels]; what a guest prepared is for whoever logs in. */
+    fun keptFor(channels: List<String>, account: String?): KeptPictures? =
+        kept.lastOrNull { (it.account == null || it.account == account) && (it.channel == null || it.channel in channels) }
+
+    /**
+     * Closes the send screen and returns its message, now in [kept]; null when it was closed, and
+     * while the message is on its way, which closing would take back. With [editUnsaved] the editor
+     * holds changes that are lost, and the message says so later: the picture may show what they
+     * were to hide.
+     */
+    fun makeWay(editUnsaved: Boolean): KeptPictures? {
+        if (!isOpen || isBusy) return null
+        val message = current(editUnsaved)
+        clear()
+        keep(message)
+        return message
     }
+
+    private fun current(editUnsaved: Boolean) = KeptPictures(
+        session, outbox.account, pictures, shown, text, channel, replyTo, uploader?.id, step,
+        notice = if (editUnsaved) EDIT_LOST else notice,
+    )
+
+    private fun keep(message: KeptPictures) {
+        kept = kept + message
+        kept.dropLast(MAX_KEPT).forEach(::letGo)
+    }
+
+    /** Deletes what [message] kept. */
+    fun letGo(message: KeptPictures) {
+        if (message !in kept) return
+        kept = kept - message
+        message.pictures.forEach(::discard)
+    }
+
+    /** Goes on with [message] on the send screen; [site] as in [restore]. */
+    fun goOn(message: KeptPictures, site: suspend (String?) -> UploadTarget?) {
+        if (isOpen || message !in kept) return
+        kept = kept - message
+        show(message, site)
+    }
+
+    fun keepAccounts(known: Collection<String>) = letGoOf { it.account != null && it.account !in known }
+
+    fun keepChannels(open: Collection<String>) = letGoOf { it.channel != null && it.channel !in open }
+
+    private fun letGoOf(isGone: (KeptPictures) -> Boolean) = kept.filter(isGone).forEach(::letGo)
+
+    private fun show(message: KeptPictures, site: suspend (String?) -> UploadTarget?) {
+        pictures = message.pictures
+        shown = message.shown
+        session = message.session
+        text = message.text
+        channel = message.channel
+        replyTo = message.replyTo
+        step = message.step
+        notice = message.notice
+        uploader = null
+        scope.launch {
+            val found = site(message.uploader)
+            // Another site may have been picked meanwhile, or other pictures opened with their own.
+            if (session == message.session && uploader == null) uploader = found
+        }
+    }
+
+    /**
+     * The open pictures as text, for when Android ends the app in the background; null if none.
+     * [editUnsaved] as in [makeWay].
+     */
+    fun save(editUnsaved: Boolean = false, room: SavedRoom = SavedRoom()): String? =
+        if (isOpen) AppJson.encodeToString(SavedPictures.of(current(editUnsaved), room)) else null
+
+    fun saveKept(room: SavedRoom = SavedRoom()): String? =
+        kept.takeIf { it.isNotEmpty() }?.let { all -> AppJson.encodeToString(all.map { SavedPictures.of(it, room) }) }
 
     /**
      * Takes back what [save] wrote. The pictures are there at once, their site once [site] has
@@ -404,22 +483,11 @@ internal class PictureSender(
      */
     fun restore(saved: String, site: suspend (String?) -> UploadTarget?) {
         val restored = runCatching { AppJson.decodeFromString<SavedPictures>(saved) }.getOrNull() ?: return
-        pictures = restored.pictures.mapNotNull { picture ->
-            val file = File(picture.path).takeIf { it.isFile } ?: return@mapNotNull null
-            SendingPicture(Picture(file, picture.type), picture.link?.let { UploadedPicture(it, picture.deletion) })
-        }
-        if (!isOpen) return
-        shown = restored.shown.coerceIn(pictures.indices)
-        text = TextFieldValue(restored.text, TextRange(restored.text.length))
-        channel = restored.channel
-        replyTo = restored.reply?.toItem()
-        step = if (allOnline) PictureStep.NotSent else PictureStep.Ready
-        if (restored.editLost) notice = EDIT_LOST
-        scope.launch {
-            val found = site(restored.uploader)
-            // Another site may have been picked meanwhile, or other pictures opened with their own.
-            if (uploader == null) uploader = found
-        }
+        restored.toKept(newSession())?.let { show(it, site) }
+    }
+
+    fun restoreKept(saved: String) {
+        kept = runCatching { AppJson.decodeFromString<List<SavedPictures>>(saved) }.getOrNull().orEmpty().mapNotNull { it.toKept(newSession()) }
     }
 
     companion object {
@@ -429,26 +497,10 @@ internal class PictureSender(
         /** Room the message keeps for a link not uploaded yet; those of the common sites are 27 to 35 characters. */
         const val LINK_ROOM = 40
 
+        /** Each can hold [MAX_PICTURES] files in the cache. */
+        const val MAX_KEPT = 5
+
         private val LEFT_OUT = UiMessage(R.string.picture_limit, "$MAX_PICTURES", PillTone.Warning)
-        private val EDIT_LOST = UiMessage(R.string.picture_edit_lost)
+        internal val EDIT_LOST = UiMessage(R.string.picture_edit_lost)
     }
 }
-
-@Serializable
-internal class SavedPictures(
-    val pictures: List<SavedPicture>,
-    val shown: Int,
-    val text: String,
-    val channel: String?,
-    val uploader: String?,
-    val reply: SavedReply? = null,
-    val editLost: Boolean = false,
-)
-
-@Serializable
-internal class SavedPicture(
-    val path: String,
-    val type: String,
-    val link: String? = null,
-    val deletion: Deletion? = null,
-)
