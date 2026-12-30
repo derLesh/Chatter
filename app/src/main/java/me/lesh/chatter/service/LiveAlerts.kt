@@ -94,6 +94,7 @@ class LiveAlerts(
                 if (account != lookedAs) {
                     lookedAs = account
                     lastLook = null
+                    if (account == null) channels.forgetLive()
                 }
                 // Twitch tells a guest nothing.
                 if (account == null || (userId == null && !onScreen)) return@collectLatest

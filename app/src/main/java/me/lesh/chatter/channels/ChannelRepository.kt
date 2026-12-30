@@ -464,6 +464,9 @@ class ChannelRepository(
         }
     }
 
+    /** Shows no channel as live any more, for when nobody can ask Twitch about them. */
+    fun forgetLive() = applyLive(_info.value.keys.toList(), emptyList())
+
     suspend fun search(query: String): List<HelixChannelSearch> =
         if (query.isBlank()) emptyList() else runCatchingCancellable { helix.searchChannels(query.trim()) }.getOrDefault(emptyList())
 
