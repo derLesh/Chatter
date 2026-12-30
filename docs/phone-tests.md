@@ -110,6 +110,17 @@ touches, and after a Compose update:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
 ```
 
+## Pictures after an outage
+
+`PicturesAfterOutageTest` keeps a message on screen whose emote, badge, image, post and site icon
+could not be loaded: they appear once their hosts answer or the network is back, and one that is gone
+is not asked for again. Run it after a change to `PictureRetry.kt` or to how a row loads its
+pictures, and after a Coil update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.PicturesAfterOutageTest
+```
+
 ## New messages in conversations
 
 `NewestInViewTest` opens the sheet of a reply conversation and a whisper conversation, both longer

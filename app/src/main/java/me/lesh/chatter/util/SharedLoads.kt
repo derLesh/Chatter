@@ -24,7 +24,7 @@ internal class SharedLoads<T : Any>(
 
     fun cached(key: String): T? = kept[key]
 
-    /** Null, and tried again the next time, if [fetch] has nothing. */
+    /** Null, and tried again the next time, if [fetch] has nothing. What it throws reaches everyone waiting. */
     suspend fun get(key: String, fetch: suspend () -> T?): T? {
         cached(key)?.let { return it }
         val load = loading.getOrPut(key) {

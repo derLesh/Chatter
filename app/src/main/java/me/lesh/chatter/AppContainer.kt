@@ -165,6 +165,7 @@ import me.lesh.chatter.ui.bubble.BubbleDrafts
 import me.lesh.chatter.ui.chat.GlideWatch
 import me.lesh.chatter.ui.chat.KeyboardHeight
 import me.lesh.chatter.ui.chat.PaintImages
+import me.lesh.chatter.ui.chat.PictureWaits
 import me.lesh.chatter.ui.chat.SharedEmotes
 import me.lesh.chatter.update.UpdateRepository
 import me.lesh.chatter.upload.CAMERA_FOLDER
@@ -1008,6 +1009,7 @@ class AppContainer(
                 sevenTvEvents.setNetwork(network.networkHandle)
                 eventSub.setNetwork(network.networkHandle)
                 dataSaving.networkChanged()
+                PictureWaits.setNetwork(network.networkHandle, reachesInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
             }
         })
     }
