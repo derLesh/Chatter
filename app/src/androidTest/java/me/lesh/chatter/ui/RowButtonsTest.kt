@@ -46,7 +46,7 @@ class RowButtonsTest {
     @Test
     fun theAnswersToAnUnbanRequestNameTheChatter() {
         val requests = listOf("Northlight", "Coffeecat").map { UnbanRequest(it, it, it.lowercase(), it, "Sorry", askedAt = 0) }
-        showing({ UnbanRequestsPage("Example", requests, allowed = true, onAnswer = { _, _, _ -> }, onBack = {}) }) {
+        showing({ UnbanRequestsPage("Example", requests, loading = false, allowed = true, onAnswer = { _, _, _ -> }, onBack = {}) }) {
             assertEquals("Deny and Unban", listOf(2, 2), requests.map { request -> buttonsSaying(request.name).size })
         }
     }
