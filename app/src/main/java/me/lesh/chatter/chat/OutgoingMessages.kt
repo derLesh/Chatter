@@ -12,7 +12,6 @@ import kotlinx.coroutines.withContext
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.util.RateLimiter
 
 /**
@@ -29,7 +28,6 @@ internal class OutgoingMessages(
     private val modLog: ModLog,
     private val penalized: PenalizedChatters,
     private val commands: CommandExecutor,
-    private val stats: ChatStats,
     private val settings: StateFlow<Settings>,
     /** The active account; a message goes out as the account it was written as or not at all. */
     private val account: () -> Account?,
@@ -123,12 +121,6 @@ internal class OutgoingMessages(
             )
             onSent(incoming.sent(echo))
             awaitConfirmation(echo)
-            // The echo's segments are built by now, on this worker, for the chat to draw.
-            val emotes = echo.segments.filterIsInstance<Segment.EmoteSeg>()
-                .flatMap { listOf(it.emote) + it.overlays }
-                .distinctBy { it.name }
-                .map { UsedEmote(it.name, it.url) }
-            stats.countSent(channel, emotes, Addressees.of(echo, sender.login))
             SendResult.Ok
         }
 
