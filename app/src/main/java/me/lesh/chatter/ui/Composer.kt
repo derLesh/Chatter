@@ -238,8 +238,13 @@ internal class Composer(
             val left = draftToKeep()
             if (left.isEmpty) drafts.remove(from) else drafts[from] = left
         }
+        return bringBack(to)
+    }
+
+    /** Puts the draft of [page] on the screen, or an empty input. */
+    private fun bringBack(page: String?): Draft? {
         beforeConversation = null
-        val draft = to?.let(drafts::remove)
+        val draft = page?.let(drafts::remove)
         stopTakingOut()
         input = draft?.input ?: TextFieldValue("")
         onItsWay = draft?.onItsWay
@@ -514,18 +519,9 @@ internal class Composer(
             drafts.clear()
             active?.let(otherAccounts::remove)?.let(drafts::putAll)
             account = active
-            beforeConversation = null
-            val draft = shownPage?.let(drafts::remove)
-            stopTakingOut()
-            input = draft?.input ?: TextFieldValue("")
-            onItsWay = draft?.onItsWay
-            replyTo = draft?.replyTo
-            plannedTime = draft?.plannedTime
-            tuckedHint = draft?.tuckedHint
+            val draft = bringBack(shownPage)
             // The draft goes where it was written for, not where the other account last wrote.
             aim(draft?.channel ?: sendChannel)
-            draftPages = drafts.keys.toSet()
-            draftShown++
         }
         this.known = known
         otherAccounts.keys.retainAll(known)
@@ -537,6 +533,40 @@ internal class Composer(
         val current = draftToKeep()
         shownPage?.let { if (!current.isEmpty) all[it] = current }
         return all
+    }
+
+    /** What each account has begun on the page shown, by user id, for another window to go on with. */
+    fun draftsHere(): Map<String, Draft> {
+        val page = shownPage ?: return emptyMap()
+        val here = HashMap(otherAccounts)
+        account?.let { here[it] = allDrafts() }
+        // The other window did not send it, so it has nothing to take out later.
+        return here.mapNotNull { (id, pages) -> pages[page]?.let { id to it.copy(onItsWay = null) } }.toMap()
+    }
+
+    /** Whether nothing is begun on [page] as [writer], so [takeOver] would work. */
+    fun hasRoom(writer: String, page: String): Boolean = when {
+        writer != account -> otherAccounts[writer]?.containsKey(page) != true
+        page == shownPage -> currentDraft().isEmpty
+        else -> page !in drafts
+    }
+
+    /**
+     * Goes on with [draft], which [writer] began in another window. False if there is no room for it
+     * on [page], or before the first [useAccount]. One of an account no longer on the phone is dropped.
+     */
+    fun takeOver(writer: String, page: String, draft: Draft): Boolean {
+        if (known.isEmpty() || !hasRoom(writer, page)) return false
+        if (writer != account) {
+            updateOtherDraft(writer, page) { draft }
+            return true
+        }
+        keepDraft(page, draft)
+        if (page == shownPage) {
+            aim(bringBack(page)?.channel)
+            onInputReplaced()
+        }
+        return true
     }
 
     /** The drafts of every account and the chosen channels, as text; null if there is nothing. Drafts without [room] are left out. */

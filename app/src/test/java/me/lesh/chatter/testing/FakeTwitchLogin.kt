@@ -53,7 +53,7 @@ class FakeTwitchLogin(private val scopes: Set<String> = emptySet(), private val 
 
     init {
         FakeKeystore.install()
-        auth = AuthRepository(MemoryStore(), http)
+        auth = AuthRepository(MemoryStore(), http, clearWebSession = {})
         helix = HelixApi(http, renew = auth::renewed) { auth.freshToken() }
         auth.helix = helix
     }

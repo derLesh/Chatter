@@ -194,6 +194,9 @@ class IncomingMessages(
             ?.let(::countSent)
     }
 
+    /** The messages Twitch refused, by temporary id: true for one AutoMod holds, which a mod can still let through. */
+    private val refusedHere = LinkedHashMap<String, Boolean>()
+
     /** A message the user just sent, shown under a temporary id until Twitch confirms it. The answer always completes. */
     fun sent(item: ChatItem): Deferred<TwitchAnswer> {
         item.reply?.let { threads.wroteIn(it.threadId, by = item.login?.let(accountOf)) }
@@ -271,6 +274,7 @@ class IncomingMessages(
         }
         unconfirmed.clear()
         uncounted.clear()
+        refusedHere.clear()
         mentionedShared.clear()
     }
 
@@ -293,6 +297,8 @@ class IncomingMessages(
                 // Every refusal of a sent message has a msg-id of this form. The message was never
                 // delivered, so it is struck out and the notice says why.
                 if (msg.tag("msg-id")?.startsWith("msg_") == true) answered(channel, TwitchAnswer.Refused)?.let { refused ->
+                    refusedHere[refused.id] = msg.tag("msg-id").orEmpty().startsWith(HELD)
+                    if (refusedHere.size > REFUSED_REMEMBERED) refusedHere.remove(refusedHere.keys.first())
                     buffers.markDeleted(channel) { it.id == refused.id }
                     onRefused(channel, refused.id)
                 }
@@ -363,7 +369,7 @@ class IncomingMessages(
      * through Twitch's API, and they come back.
      */
     private fun isFromAnotherDevice(live: ChatItem): Boolean =
-        live.isOwn && live.kind != MessageKind.UserNotice && live.sourceRoomId == null && !buffers.wasSentHere(live)
+        live.isOwn && live.kind != MessageKind.UserNotice && live.sourceRoomId == null && !buffers.wasSentHere(live, refusedHere)
 
     /**
      * Merges history into [channel] and returns what was not there yet. What was written from
@@ -600,6 +606,11 @@ class IncomingMessages(
 
         /** Live copies arrive within moments, but a reconnect can bring this many of one channel first. */
         const val MENTIONS_REMEMBERED = 800
+
+        /** Also begins the refusal for blocked terms. Taking that for held leaves mentions unread at worst, the reverse could clear them. */
+        const val HELD = "msg_rejected"
+
+        const val REFUSED_REMEMBERED = 100
 
         val SECONDS = Regex("\\d+")
 

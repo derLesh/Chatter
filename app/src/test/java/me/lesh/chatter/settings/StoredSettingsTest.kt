@@ -37,6 +37,7 @@ class StoredSettingsTest {
             pureBlack = true,
             highlightColor = Settings.HIGHLIGHT_ACCENT,
             readOnly = true,
+            chatAboveReply = true,
             botCommands = setOf(Bot.entries.first()),
             deletedMessages = DeletedMessages.Hidden,
             showDeletedWhereMod = true,

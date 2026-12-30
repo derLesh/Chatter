@@ -1,5 +1,6 @@
 package me.lesh.chatter.chat
 
+import me.lesh.chatter.eventsub.HoldReason
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import kotlin.random.Random
@@ -15,11 +16,13 @@ class CombinedMergeTest {
             waiting.filter { it.isNotEmpty() }.minByOrNull { it.first().timestamp }?.removeFirst()
         }.filter { !it.deleted || it.channel in showingDeleted }.toList()
         val writtenHere = all.filter { it.sourceRoomId == null }.mapNotNull { it.sharedId }.toSet()
-        return all.asReversed()
+        val unique = all.asReversed()
             .filterNot { it.sourceRoomId != null && it.sharedId in writtenHere }
             .distinctBy { it.sharedId ?: it.id }
-            .take(limit)
             .asReversed()
+            .toMutableList()
+        while (unique.size > limit) unique.removeAt(unique.nextToTrim { it })
+        return unique
     }
 
     /** Few times, ids and channels, so ties, copies and messages out of order are common. */
@@ -28,6 +31,8 @@ class CombinedMergeTest {
         val lateBy = random.nextLong(1, 40)
         val sharedPercent = random.nextInt(0, 60)
         val sharedIds = random.nextInt(1, 40)
+        // Up to more than a chat keeps.
+        val heldPercent = if (random.nextBoolean()) 0 else random.nextInt(0, 100)
         return List(random.nextInt(0, 6)) { channel ->
             var time = 0L
             List(random.nextInt(0, 40)) { index ->
@@ -40,6 +45,7 @@ class CombinedMergeTest {
                         sourceRoomId = "room".takeIf { random.nextInt(3) > 0 },
                     )
                     random.nextInt(20) == 0 -> own.copy(id = "in several channels")
+                    random.nextInt(100) < heldPercent -> own.copy(autoMod = AutoModHold("$channel-$index", HoldReason.Other, "me"))
                     else -> own
                 }
             }
@@ -52,7 +58,7 @@ class CombinedMergeTest {
             val random = Random(seed)
             val buffers = randomBuffers(random)
             val showingDeleted = buffers.indices.map { "channel$it" }.filter { random.nextBoolean() }
-            val limit = random.nextInt(0, 60)
+            val limit = if (buffers.flatten().any { it.awaitsDecision }) random.nextInt(2 * MAX_HOLDS_KEPT, 160) else random.nextInt(0, 60)
             assertEquals(
                 "seed $seed",
                 mergedInFull(buffers, showingDeleted, limit).map { it.channel to it.id },

@@ -292,7 +292,7 @@ class ChannelRepository(
         names = decodeNames(this[CUSTOM_NAMES]) ?: return null,
         muted = split(this[MUTED]).toSet(),
         hiddenUnread = split(this[NO_TITLE_BAR]).toSet(),
-        liveAlertsOff = split(this[LIVE_OFF]).toSet(),
+        liveAlerts = LiveAlertChoices(on = split(this[LIVE_ON]).toSet(), off = split(this[LIVE_OFF]).toSet()),
     )
 
     private fun MutablePreferences.write(lists: ChannelLists) {
@@ -301,7 +301,8 @@ class ChannelRepository(
         this[CUSTOM_NAMES] = AppJson.encodeToString(lists.names)
         this[MUTED] = lists.muted.joinToString(",")
         this[NO_TITLE_BAR] = lists.hiddenUnread.joinToString(",")
-        this[LIVE_OFF] = lists.liveAlertsOff.joinToString(",")
+        this[LIVE_ON] = lists.liveAlerts.on.joinToString(",")
+        this[LIVE_OFF] = lists.liveAlerts.off.joinToString(",")
     }
 
     /**
@@ -485,8 +486,12 @@ class ChannelRepository(
         }
     }
 
-    suspend fun search(query: String): List<HelixChannelSearch> =
-        if (query.isBlank()) emptyList() else runCatchingCancellable { helix.searchChannels(query.trim()) }.getOrDefault(emptyList())
+    /** Shows no channel as live any more, for when nobody can ask Twitch about them. */
+    fun forgetLive() = applyLive(_info.value.keys.toList(), emptyList())
+
+    /** Null when Twitch did not answer. */
+    suspend fun search(query: String): List<HelixChannelSearch>? =
+        if (query.isBlank()) emptyList() else runCatchingCancellable { helix.searchChannels(query.trim()) }.getOrNull()
 
     /**
      * The channels [userId] moderates, with picture and whether they are live; empty if Twitch

@@ -265,6 +265,26 @@ class LiveAlertsTest {
         assertEquals(emptyList<String>(), notified)
     }
 
+    /** Twitch tells a guest nothing, so the end of these streams would never be noticed. */
+    @Test
+    fun noChannelStaysLiveForAGuestAfterLoggingOut() = runTest {
+        twitch.logIn("1")
+        streams.live = setOf("forsen")
+        start()
+        advanceTimeBy(10_000)
+        assertEquals(true, channels.info.value["forsen"]?.isLive)
+
+        twitch.auth.logout()
+        twitch.auth.continueAsGuest()
+        advanceTimeBy(1_000)
+        assertEquals(false, channels.info.value["forsen"]?.isLive)
+
+        twitch.logIn("1")
+        advanceTimeBy(1_000)
+        assertEquals("logged in again", true, channels.info.value["forsen"]?.isLive)
+        assertEquals("it did not just go live", emptyList<String>(), notified)
+    }
+
     @Test
     fun aChannelAddedWhileItIsLiveDidNotJustGoLive() = runTest {
         twitch.logIn("1")
