@@ -236,7 +236,7 @@ private fun ColumnScope.ChannelsPage(stats: YearStats, info: Map<String, Channel
             ChannelAvatar(info[first], imageLoader, 72.dp, showLive = false)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Headline(info[first]?.displayName ?: first, colors.accent, maxSize = 56.sp, minSize = 20.sp)
+                Headline(info[first]?.displayName ?: first, colors.accent, maxSize = 56.sp)
                 Line(pluralStringResource(R.plurals.recap_count_messages, firstCount.toQuantity(), formatCount(firstCount)), colors.content)
             }
         }
@@ -316,7 +316,7 @@ private fun ColumnScope.EmotesPage(stats: YearStats, imageLoader: ImageLoader, c
         }
     }
     Spacer(Modifier.height(20.dp))
-    Rise(2) { Headline(name, colors.content, maxSize = 64.sp, minSize = 24.sp) }
+    Rise(2) { Headline(name, colors.content, maxSize = 64.sp) }
     Rise(3) { Line(pluralStringResource(R.plurals.recap_emote_uses, first.atLeast.toQuantity(), formatCount(first.atLeast)), colors.content) }
     if (top.size > 1) {
         Spacer(Modifier.height(28.dp))
@@ -358,7 +358,7 @@ private fun ColumnScope.RhythmPage(stats: YearStats, colors: RecapColors) {
     Rise(0) { Kicker(stringResource(R.string.recap_rhythm_kicker), colors.content) }
     Spacer(Modifier.height(20.dp))
     if (peak != null) {
-        Rise(1) { Headline(stringResource(R.string.recap_rhythm_peak, formatHour(peak)), colors.accent, maxSize = 52.sp, minSize = 24.sp) }
+        Rise(1) { Headline(stringResource(R.string.recap_rhythm_peak, formatHour(peak)), colors.accent, maxSize = 52.sp) }
         Spacer(Modifier.height(12.dp))
         Rise(2) {
             Column {
@@ -509,7 +509,7 @@ private fun ColumnScope.TypePage(type: ChatType, colors: RecapColors) {
         Canvas(Modifier.size(168.dp).graphicsLayer { rotationZ = turn }) { drawTypeMark(type, colors) }
     }
     Spacer(Modifier.height(24.dp))
-    Rise(2) { Headline(stringResource(type.title), colors.content, maxSize = 72.sp, minSize = 28.sp) }
+    Rise(2) { Headline(stringResource(type.title), colors.content, maxSize = 72.sp) }
     Spacer(Modifier.height(8.dp))
     Rise(3) { Line(stringResource(type.hint), colors.content) }
 }
@@ -664,14 +664,15 @@ internal fun rememberCountUp(target: Long): Long {
     return (target * progress.value.toDouble()).roundToLong()
 }
 
-/** One line of huge type that shrinks to fit the width, for the number a page is about. */
+/** One line of huge type that shrinks to fit the width, for what a page is about. */
 @Composable
-internal fun Headline(text: String, color: Color, maxSize: TextUnit = 120.sp, minSize: TextUnit = 32.sp) {
+internal fun Headline(text: String, color: Color, maxSize: TextUnit = 120.sp) {
     BasicText(
         text,
         style = TextStyle(color = color, fontWeight = FontWeight.Black, letterSpacing = (-0.03).em, lineHeight = 1.05.em),
         maxLines = 1,
-        autoSize = TextAutoSize.StepBased(minFontSize = minSize, maxFontSize = maxSize),
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = maxSize),
         modifier = Modifier.fillMaxWidth(),
     )
 }
