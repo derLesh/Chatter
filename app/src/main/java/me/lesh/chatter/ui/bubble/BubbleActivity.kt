@@ -32,7 +32,7 @@ import me.lesh.chatter.util.EXTRA_MESSAGE
  */
 class BubbleActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels {
-        viewModelFactory { initializer { MainViewModel((application as ChatterApp).container, createSavedStateHandle()) } }
+        viewModelFactory { initializer { MainViewModel((application as ChatterApp).container, createSavedStateHandle(), inBubble = true) } }
     }
 
     private val channel: String? get() = intent?.getStringExtra(EXTRA_CHANNEL)
@@ -40,7 +40,6 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        vm.inBubble = true
         // Not again when recreated, or every rotation would scroll back to the mention.
         if (savedInstanceState == null) requestJump(intent)
         setContent {
@@ -80,5 +79,11 @@ class BubbleActivity : ComponentActivity() {
     override fun onStop() {
         vm.setUiVisible(false)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        // Before the view model goes, which stops a message still waiting to be sent.
+        if (!isChangingConfigurations) vm.bubbleClosed(forGood = isFinishing)
+        super.onDestroy()
     }
 }

@@ -158,6 +158,7 @@ import me.lesh.chatter.storage.AllKeptLists
 import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
 import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.ui.bubble.BubbleDrafts
 import me.lesh.chatter.ui.chat.GlideWatch
 import me.lesh.chatter.ui.chat.KeyboardHeight
 import me.lesh.chatter.ui.chat.PaintImages
@@ -425,6 +426,7 @@ class AppContainer(
     val notificationAnswers = NotificationAnswers(scope)
 
     val deliveredSends = DeliveredSends(healthStore)
+    internal val bubbleDrafts = BubbleDrafts()
 
     /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(

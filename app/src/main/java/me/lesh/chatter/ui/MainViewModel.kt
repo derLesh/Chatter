@@ -112,6 +112,11 @@ class ModerationOffer(val undo: ModerationUndo) : UndoOffer
 class MainViewModel(
     private val c: AppContainer,
     savedState: SavedStateHandle,
+    /**
+     * True for a bubble's view model. A bubble lives in its notification, so it never clears that
+     * notification, or it would close itself.
+     */
+    private val inBubble: Boolean = false,
 ) : ViewModel() {
     val authState = c.auth.state
 
@@ -453,12 +458,6 @@ class MainViewModel(
     internal val person = c.personActions(viewModelScope, ::tell)
 
     /**
-     * True for a bubble's view model. A bubble lives in its notification, so it never clears that
-     * notification, or it would close itself.
-     */
-    var inBubble = false
-
-    /**
      * The page the pager should scroll to: one requested from outside (a notification tap), or one
      * just added or combined.
      */
@@ -620,8 +619,10 @@ class MainViewModel(
                 inbox.useAccount(active)
                 // As on a page change: what was suggested belongs to the other account's draft.
                 autocomplete.refresh(reset = composer.draftShown != shownBefore)
+                takeBubbleDrafts()
             }
         }
+        if (inBubble) c.bubbleDrafts.opened(composer) else viewModelScope.launch { c.bubbleDrafts.left.collect { takeBubbleDrafts() } }
     }
 
     /** What covers the rest of the window comes first, so a huge text behind it cannot take its room. */
@@ -749,12 +750,13 @@ class MainViewModel(
         // The chat screen follows this; a bubble must not move it.
         if (!inBubble) c.chat.activePage.value = page
         channels.forEach {
-            if (!inBubble) c.notifier.clear(it)
+            clearNotification(it)
             c.chat.clearUnread(it)
             readMentionsOf(it)
         }
         // Remembered for after a restart: the chat screen's page, not a bubble's channel.
         if (page != null && !inBubble) rememberLastChannel(page)
+        takeBubbleDrafts()
         // A suggestion still on its way belongs to the page that was left; the draft that came
         // back gets its own, so a command's hint is there again.
         autocomplete.refresh(reset = true)
@@ -814,10 +816,31 @@ class MainViewModel(
         readShownChannels()
     }
 
-    private fun clearShownUnread() = composer.shownChannels.forEach {
-        c.chat.clearUnread(it)
-        if (!inBubble) c.notifier.clear(it)
+    private fun clearShownUnread() {
+        composer.shownChannels.forEach {
+            c.chat.clearUnread(it)
+            clearNotification(it)
+        }
+        takeBubbleDrafts()
     }
+
+    /**
+     * Closes the bubble of [channel] as well, and its text moves to the input here. While something
+     * else is written there, the bubble stays and keeps it.
+     */
+    private fun clearNotification(channel: String) {
+        if (inBubble) return
+        val page = composer.pageShowing(channel)
+        if (!c.bubbleDrafts.writersIn(channel).all { composer.hasRoom(it, page) }) return
+        c.notifier.clear(channel, unlessBubble = !c.bubbleDrafts.isOpen(channel))
+    }
+
+    private fun takeBubbleDrafts() {
+        if (!inBubble) c.bubbleDrafts.take { composer.takeOver(it.account, composer.pageShowing(it.channel), it.draft) }
+    }
+
+    /** The bubble of this window closes; [forGood] unless Android opens it again with what it saved. */
+    fun bubbleClosed(forGood: Boolean) = c.bubbleDrafts.closed(composer, forGood)
 
     /** The window is gone; it reads nothing any more. */
     override fun onCleared() {
