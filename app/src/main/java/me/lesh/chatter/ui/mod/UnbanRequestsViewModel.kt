@@ -47,7 +47,10 @@ internal class UnbanRequestsViewModel(
     /** Unbans the chatter of [request] or turns them down, with [answer] for them. */
     fun answer(request: UnbanRequest, approve: Boolean, answer: String?) {
         lastingScope.launch {
-            if (!resolve(request, approve, answer)) _messages.send(UiMessage(R.string.unban_requests_answer_failed))
+            if (resolve(request, approve, answer)) return@launch
+            _messages.send(
+                if (approve) UiMessage(R.string.unban_requests_unban_failed, fill = request.name) else UiMessage(R.string.unban_requests_answer_failed),
+            )
         }
     }
 }

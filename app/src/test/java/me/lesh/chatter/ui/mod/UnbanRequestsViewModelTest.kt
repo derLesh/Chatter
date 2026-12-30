@@ -59,9 +59,17 @@ class UnbanRequestsViewModelTest {
     }
 
     @Test
-    fun saysWhenTwitchRefusedTheAnswer() = runTest {
+    fun saysWhoCouldNotBeUnbanned() = runTest {
         val page = page()
         page.answer(request, approve = true, answer = null)
+        twitch.complete(false)
+        assertEquals(UiMessage(R.string.unban_requests_unban_failed, fill = "Viewer"), page.messages.first())
+    }
+
+    @Test
+    fun saysWhenTwitchRefusedADenial() = runTest {
+        val page = page()
+        page.answer(request, approve = false, answer = null)
         twitch.complete(false)
         assertEquals(UiMessage(R.string.unban_requests_answer_failed), page.messages.first())
     }

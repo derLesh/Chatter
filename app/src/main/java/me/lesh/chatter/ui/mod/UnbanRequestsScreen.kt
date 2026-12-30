@@ -60,6 +60,7 @@ import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.ui.pillOf
 import me.lesh.chatter.ui.screenViewModel
 import java.util.Locale
 
@@ -83,7 +84,7 @@ fun UnbanRequestsScreen(channel: String, onBack: () -> Unit) {
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
     LaunchedEffect(vm, resources) {
-        vm.messages.collect { launch { snackbar.showPill(resources.getString(it.text), it.tone) } }
+        vm.messages.collect { launch { snackbar.showPill(pillOf(it, resources)) } }
     }
     UnbanRequestsPage(
         channelName = vm.channelName.collectAsStateWithLifecycle().value,

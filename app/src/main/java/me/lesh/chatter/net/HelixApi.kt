@@ -2,6 +2,7 @@ package me.lesh.chatter.net
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -298,9 +299,12 @@ class HelixApi(
     suspend fun pendingUnbanRequests(channelId: String, modId: String): List<HelixUnbanRequest> =
         allPages("moderation/unban_requests", "broadcaster_id" to channelId, "moderator_id" to modId, "status" to "pending", "first" to "100")
 
-    /** Approves or denies an unban request; [answer] is shown to the chatter. */
+    /**
+     * Approves or denies an unban request; [answer] is shown to the chatter. Twitch also reports success
+     * when it couldn't unban them and leaves the request open. That fails here.
+     */
     suspend fun resolveUnbanRequest(channelId: String, modId: String, requestId: String, approve: Boolean, answer: String?) {
-        http.send(
+        val resolved = http.send(
             "PATCH",
             url(
                 "moderation/unban_requests",
@@ -312,6 +316,14 @@ class HelixApi(
             ),
             headers(),
         )
+        if (approve && leftPending(resolved)) throw IOException("Twitch left the approved request pending")
+    }
+
+    /** An answer that can't be read counts as resolved: Twitch reported success. */
+    private fun leftPending(answer: String): Boolean = try {
+        AppJson.decodeFromString<HelixList<HelixResolvedUnban>>(answer).data.firstOrNull()?.status == "pending"
+    } catch (_: SerializationException) {
+        false
     }
 
     /** When and why [userIds] were banned. Twitch answers the broadcaster only, not the mods. */
@@ -728,6 +740,9 @@ data class HelixUnbanRequest(
     /** RFC 3339. */
     @SerialName("created_at") val createdAt: String? = null,
 )
+
+@Serializable
+private data class HelixResolvedUnban(val status: String? = null)
 
 /** A ban, as the broadcaster sees it. */
 @Serializable
