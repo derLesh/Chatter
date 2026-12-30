@@ -83,9 +83,9 @@ class StoredStatsTest {
 
         inFront.value = true
         runCurrent()
-        stats.countSent("forsen", emptyList(), emptyList())
+        stats.countMention(null)
         testScheduler.advanceTimeBy(31_000L)
-        assertEquals(1L, saved().sent)
+        assertEquals(1L, saved().mentions)
 
         // A short look at the app brings no early write for what comes after it.
         inFront.value = false
