@@ -212,8 +212,8 @@ fun AppRoot(vm: MainViewModel) {
             }
             // The disposal is for the introduction screens above, which take all of this away.
             DisposableEffect(screen == Screen.Chat) {
-                vm.setChatCovered(screen != Screen.Chat)
-                onDispose { vm.setChatCovered(true) }
+                vm.setChatCovered(ChatCover.Screen, screen != Screen.Chat)
+                onDispose { vm.setChatCovered(ChatCover.Screen, true) }
             }
             val toChat = {
                 showSettings = false

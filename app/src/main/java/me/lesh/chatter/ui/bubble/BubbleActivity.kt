@@ -13,6 +13,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import me.lesh.chatter.ChatterApp
+import me.lesh.chatter.ui.ChatCover
 import me.lesh.chatter.ui.LocalTimeZone
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.MessageJump
@@ -47,7 +48,7 @@ class BubbleActivity : ComponentActivity() {
             val settings by vm.settings.collectAsStateWithLifecycle()
             ChatterTheme(settings.themeMode, settings.dynamicColor, settings.pureBlack) {
                 LinkGuard(settings) {
-                    ImageViewerHost(vm.imageLoader) {
+                    ImageViewerHost(vm.imageLoader, onShowing = { vm.setChatCovered(ChatCover.Picture, it) }) {
                         CompositionLocalProvider(LocalPosts provides vm.posts, LocalTimeZone provides rememberPhoneTimeZone()) {
                             TapWatchHost { BubbleScreen(vm, channel) }
                         }
@@ -75,6 +76,8 @@ class BubbleActivity : ComponentActivity() {
         // notification goes away.
         channel?.let { vm.selectChannel(it) }
         vm.setUiVisible(true)
+        // selectChannel stops early for the channel the bubble was already on.
+        vm.readShownChannels()
     }
 
     override fun onStop() {
