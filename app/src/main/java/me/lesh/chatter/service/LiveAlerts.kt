@@ -213,6 +213,6 @@ class LiveAlerts(
          * Whether the followed streams are worth asking for: only a followed channel outside [list]
          * that was turned on needs them, and by default none is.
          */
-        fun followedWanted(choices: LiveAlertChoices, list: List<String>): Boolean = choices.on.any { it !in list }
+        fun followedWanted(choices: LiveAlertChoices, list: List<String>): Boolean = choices.on.any { it !in list && choices.wanted(it, inList = false) }
     }
 }
