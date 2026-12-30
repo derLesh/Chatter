@@ -131,6 +131,7 @@ import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.net.BlueskyApi
 import me.lesh.chatter.net.BotApi
 import me.lesh.chatter.net.ChatterApi
+import me.lesh.chatter.net.ConnectionsPerNetwork
 import me.lesh.chatter.net.DataSaving
 import me.lesh.chatter.net.FxTwitterApi
 import me.lesh.chatter.net.HelixApi
@@ -217,12 +218,15 @@ class AppContainer(
     /** Done once the start has read how earlier runs ended, so a hang found there can be offered too. */
     val earlierExitsRead = CompletableDeferred<Unit>()
 
+    private val connectionsPerNetwork = ConnectionsPerNetwork()
+
     private val baseHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         // Emote and badge lists are a few hundred kilobytes and requested on every start and join.
         // Most providers let an unchanged list come from here; 7TV sends its own in full every time.
         .cache(Cache(context.cacheDir.resolve("http"), HTTP_CACHE_BYTES))
+        .addInterceptor(connectionsPerNetwork)
         .build()
 
     val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).addNetworkInterceptor(SentOnce).build()
@@ -968,6 +972,8 @@ class AppContainer(
         fun tellChat(network: Network?) {
             val caps = network?.let { cm.getNetworkCapabilities(it) }
             logNetwork(caps)
+            // First: the chat asks for its missed messages as soon as it is back.
+            connectionsPerNetwork.setNetwork(network?.networkHandle)
             irc.setNetwork(network?.networkHandle, validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
             sevenTvEvents.setNetwork(network?.networkHandle)
             eventSub.setNetwork(network?.networkHandle)
