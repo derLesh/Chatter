@@ -57,6 +57,7 @@ import me.lesh.chatter.auth.DevLogin
 import me.lesh.chatter.auth.LoginEndingReminder
 import me.lesh.chatter.auth.LoginTimes
 import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.badges.SevenTvCosmeticsFile
@@ -300,7 +301,7 @@ class AppContainer(
         BotApi(http),
         BotListFiles(context.cacheDir.resolve("bot-commands")),
         scope,
-        botsOn = { settings.settings.value.botCommands },
+        botsOn = { settings.stored().botCommands },
     )
     val twitchCommands = TwitchCommands { context.getString(it) }
     private val sevenTvApi = SevenTvApi(http)
@@ -324,6 +325,7 @@ class AppContainer(
         thirdParty,
         trouble,
         providersOn = { settings.settings.value.emoteProvidersOn },
+        awaitSettings = { settings.stored() },
         files = emoteListFiles,
         twitchFiles = twitchEmoteFiles,
         sevenTvSetApi = sevenTvApi,
@@ -335,7 +337,8 @@ class AppContainer(
         supporterTitle = { context.getString(R.string.badge_supporter) },
         contributorTitle = { context.getString(R.string.badge_contributor) },
         trouble = trouble,
-        ffzRoomFromEmotes = { EmoteProvider.Ffz in settings.settings.value.emoteProvidersOn },
+        ffzRoomsOn = { settings.stored().let { BadgeProvider.Ffz in it.badgeProviders && it.ffzChannelBadges } },
+        ffzRoomFromEmotes = { EmoteProvider.Ffz in settings.stored().emoteProvidersOn },
         cosmeticsFile = SevenTvCosmeticsFile(context.cacheDir.resolve("seventv-names.json.gz")),
         twitchFiles = twitchBadgeFiles,
         online = ::internetConfirmed,
@@ -379,7 +382,7 @@ class AppContainer(
     /** True while Chatter saves data; see [DataSaving]. */
     val dataSaving = DataSaving(context, settings.settings.map { it.mobileData }, scope)
     val userPictures = UserPictures({ logins -> helix.users(logins).associate { it.login.lowercase() to it.profileImageUrl } }, scope)
-    val updates = UpdateRepository(http, settings, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_CHECK, dataSaving.active, scope)
+    val updates = UpdateRepository(http, settings, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_CHECK, dataSaving::activeWith, scope)
     // Only called once connected, when [chat] exists.
     val irc: IrcConnection = IrcConnection(socketHttp, scope, situation = ::situation) { chat.priority(it) }
     private val connector = ChatConnector(irc, auth.state)
@@ -405,6 +408,7 @@ class AppContainer(
         onWrote = sevenTvPresence::wrote,
         onAnsweredElsewhere = { channel -> notifier.clearAnswered(channel) },
         storedWhispers = { whisperInbox.whispers.value },
+        awaitSettings = { settings.stored() },
     )
     val channelSorting = ChannelSorting(
         channels,
@@ -472,7 +476,7 @@ class AppContainer(
     }
 
     private val sevenTvEvents = SevenTvEventClient(socketHttp, scope, situation = ::situation)
-    private val sevenTvLive = SevenTvLiveUpdates(context, sevenTvEvents, emotes, badges, chat, auth.state, settings.settings, scope)
+    private val sevenTvLive = SevenTvLiveUpdates(context, sevenTvEvents, emotes, badges, chat, auth.state, settings.settings, { settings.stored() }, scope)
 
     val imageLoader: ImageLoader = imageLoader(animated = true)
     private val staticImageLoaderOnce = lazy { imageLoader(animated = false) }
