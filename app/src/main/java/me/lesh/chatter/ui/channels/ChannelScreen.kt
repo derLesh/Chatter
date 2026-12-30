@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.channels
 
 import android.text.format.DateFormat
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,10 +79,10 @@ import me.lesh.chatter.ui.IconTab
 import me.lesh.chatter.ui.IconTabs
 import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.MainViewModel
+import me.lesh.chatter.ui.PredictiveScreens
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.showPill
-import me.lesh.chatter.ui.rememberPredictiveTransition
 import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.theme.LiveRed
@@ -188,12 +187,14 @@ fun ChannelScreen(
     }
     val channelOf: (PostedIn) -> ChannelInfo? = if (group != null) ({ info[it.channel] ?: ChannelInfo(it.channel) }) else ({ null })
 
-    rememberPredictiveTransition(
+    PredictiveScreens(
         current = allOpen,
         backTo = if (allOpen) false else null,
         onBack = { allOpen = false },
         label = "channel page",
-    ).AnimatedContent(transitionSpec = { slideBetweenScreens(forward = targetState) }) { all ->
+        nameOf = { all -> if (all) "all" else "page" },
+        transitionSpec = { slideBetweenScreens(forward = targetState) },
+    ) { all ->
         if (!waited || shared == null) {
             // The bar with the name, so back works while the page waits.
             Column(Modifier.fillMaxSize()) {
@@ -204,7 +205,7 @@ fun ChannelScreen(
                     }
                 }
             }
-            return@AnimatedContent
+            return@PredictiveScreens
         }
         if (all) {
             MediaAndLinksScreen(
@@ -216,7 +217,7 @@ fun ChannelScreen(
                 onHold = onJump,
                 onBack = { allOpen = false },
             )
-            return@AnimatedContent
+            return@PredictiveScreens
         }
         val uriHandler = LocalUriHandler.current
         val settingsShown = owner && tab == 1

@@ -31,6 +31,7 @@ import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.settings.ChannelBackup
 import me.lesh.chatter.util.runCatchingCancellable
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -106,16 +107,20 @@ class ChannelRepository(
 
     /** Combined chats by their key in [pages]. */
     val groups: StateFlow<Map<String, ChannelGroup>> = store.data
-        .map { p -> decodeGroups(p[GROUPS]).orEmpty().associateBy { it.key } }
+        .map(::groupsIn)
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    private fun groupsIn(p: Preferences): Map<String, ChannelGroup> = decodeGroups(p[GROUPS]).orEmpty().associateBy { it.key }
 
     private val _info = MutableStateFlow<Map<String, ChannelInfo>>(emptyMap())
 
     /** Custom channel names by login. */
     val customNames: StateFlow<Map<String, String>> = store.data
-        .map { p -> decodeNames(p[CUSTOM_NAMES]).orEmpty() }
+        .map(::customNamesIn)
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    private fun customNamesIn(p: Preferences): Map<String, String> = decodeNames(p[CUSTOM_NAMES]).orEmpty()
 
     /** Profile info with custom names applied. */
     val info: StateFlow<Map<String, ChannelInfo>> = combine(_info, customNames) { info, names ->
@@ -146,14 +151,16 @@ class ChannelRepository(
 
     /** Channels with notifications off. */
     val mutedChannels: StateFlow<Set<String>> = store.data
-        .map { p -> p[MUTED].orEmpty().split(',').filter { it.isNotEmpty() }.toSet() }
+        .map { p -> split(p[MUTED]).toSet() }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     /** Which channels notify when they go live; see [LiveAlertChoices]. */
     val liveAlerts: StateFlow<LiveAlertChoices> = store.data
-        .map { p -> LiveAlertChoices(on = split(p[LIVE_ON]).toSet(), off = split(p[LIVE_OFF]).toSet()) }
+        .map(::liveAlertsIn)
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, LiveAlertChoices())
+
+    private fun liveAlertsIn(p: Preferences) = LiveAlertChoices(on = split(p[LIVE_ON]).toSet(), off = split(p[LIVE_OFF]).toSet())
 
     /** Read from the store, since [liveAlerts] can still be empty when a tap starts the app. */
     suspend fun liveAlertTurnedOn(login: String): Boolean = login in split(store.data.first()[LIVE_ON])
@@ -170,7 +177,7 @@ class ChannelRepository(
 
     /** Channels hidden from the unread strip in the title bar. */
     val hiddenUnread: StateFlow<Set<String>> = store.data
-        .map { p -> p[NO_TITLE_BAR].orEmpty().split(',').filter { it.isNotEmpty() }.toSet() }
+        .map { p -> split(p[NO_TITLE_BAR]).toSet() }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     suspend fun setUnreadVisible(login: String, visible: Boolean) {
@@ -349,6 +356,21 @@ class ChannelRepository(
                 p[CHANNELS] = list.joinToString(",")
             }
         }
+    }
+
+    /** The channel list and everything set on it as stored, where the flows would still be empty right after the start. */
+    suspend fun stored(): ChannelBackup {
+        val p = store.data.first()
+        val alerts = liveAlertsIn(p)
+        return ChannelBackup(
+            logins = pagesIn(p),
+            names = customNamesIn(p),
+            notificationsOff = split(p[MUTED]),
+            hiddenUnread = split(p[NO_TITLE_BAR]),
+            groups = groupsIn(p).values.toList(),
+            liveAlertsOn = alerts.on.toList(),
+            liveAlertsOff = alerts.off.toList(),
+        )
     }
 
     /**

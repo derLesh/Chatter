@@ -221,28 +221,24 @@ class BackupManager(
     private val _restoring = MutableStateFlow<RestoreState?>(null)
     val restoring: StateFlow<RestoreState?> = _restoring.asStateFlow()
 
-    /** Everything as a backup file. Up to 16 MB of JSON, so not for the main thread. */
-    fun export(): ByteArray = SettingsBackup.encode(
+    /**
+     * Everything as a backup file, up to 16 MB of JSON, so not for the main thread. As stored: when
+     * Android ended the app behind its file picker, this runs right after the start, and what is not
+     * read yet would be missing.
+     */
+    suspend fun export(): ByteArray = SettingsBackup.encode(
         SettingsBackup(
             createdAt = System.currentTimeMillis(),
-            settings = settings.settings.value,
-            rules = rules.rules.value,
-            nicknames = nicknames.nicknames.value,
-            notes = notes.notes.value,
-            savedMessages = saved.messages.value,
-            snippets = saved.snippets.value,
-            channels = ChannelBackup(
-                logins = channels.pages.value,
-                names = channels.customNames.value,
-                notificationsOff = channels.mutedChannels.value.toList(),
-                hiddenUnread = channels.hiddenUnread.value.toList(),
-                groups = channels.groups.value.values.toList(),
-                liveAlertsOn = channels.liveAlerts.value.on.toList(),
-                liveAlertsOff = channels.liveAlerts.value.off.toList(),
-            ),
-            recentEmotes = settings.recentEmotes.value,
-            hiddenEmotes = hiddenEmotes.hidden.value.list,
-            hiddenBadges = hiddenBadges.hidden.value,
+            settings = settings.stored(),
+            rules = rules.stored(),
+            nicknames = nicknames.stored(),
+            notes = notes.stored(),
+            savedMessages = saved.storedMessages(),
+            snippets = saved.storedSnippets(),
+            channels = channels.stored(),
+            recentEmotes = settings.storedRecentEmotes(),
+            hiddenEmotes = hiddenEmotes.stored(),
+            hiddenBadges = hiddenBadges.stored(),
             defaultImageHosts = ImageLinks.DEFAULT_HOSTS,
         ),
     )

@@ -4,15 +4,16 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.emotes.EmoteProvider
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.emotes.EmoteProvider
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 import java.util.UUID
 
 /** A chat message the user kept, as text; its emotes are drawn again from [emotes] when shown. */
@@ -81,13 +82,19 @@ data class Snippet(val id: String, val text: String)
  * never leave the phone except in a backup file or the move to a new phone.
  */
 class SavedMessages(private val store: DataStore<Preferences>, scope: CoroutineScope) {
-    val messages: StateFlow<List<SavedMessage>> = store.data
-        .map { decodeMessages(it[MESSAGES]).orEmpty() }
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val storedMessages = store.data.map { decodeMessages(it[MESSAGES]).orEmpty() }
 
-    val snippets: StateFlow<List<Snippet>> = store.data
-        .map { decodeSnippets(it[SNIPPETS]).orEmpty() }
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val storedSnippets = store.data.map { decodeSnippets(it[SNIPPETS]).orEmpty() }
+
+    val messages: StateFlow<List<SavedMessage>> = storedMessages.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    val snippets: StateFlow<List<Snippet>> = storedSnippets.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The messages as stored, where [messages] would still be empty right after the start. */
+    suspend fun storedMessages(): List<SavedMessage> = storedMessages.first()
+
+    /** Like [storedMessages], for the snippets. */
+    suspend fun storedSnippets(): List<Snippet> = storedSnippets.first()
 
     /**
      * Keeps [message] at the top; false when [MAX_MESSAGES] are kept already. A message saved
