@@ -14,6 +14,7 @@ import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixList
 import me.lesh.chatter.net.HelixUnbanRequest
 import me.lesh.chatter.testing.FakeKeystore
+import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.MemoryStore
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -70,6 +71,83 @@ class UnbanRequestsTest {
         """
         val request = AppJson.decodeFromString<HelixList<HelixUnbanRequest>>(json).data.single()
         assertEquals(HelixUnbanRequest("r1", "42", "viewer", "Viewer", "I am sorry", "2026-11-03T19:59:00Z"), request)
+    }
+
+    /** A channel's one request, loaded from a Twitch that takes every answer to it and returns [answered]. */
+    private inner class Answered(answered: String) {
+        private val open = """{"id":"r1","user_id":"42","user_login":"viewer","user_name":"Viewer","text":"please","status":"pending"}"""
+        private val login = FakeTwitchLogin(setOf(EventSubPlan.UNBAN_REQUESTS_SCOPE)) { request ->
+            when {
+                request.url.encodedPath != "/helix/moderation/unban_requests" -> null
+                request.method == "PATCH" -> answered
+                else -> """{"data":[$open],"pagination":{}}"""
+            }
+        }
+        private val rooms = Rooms().apply {
+            onRoomState("channel", mapOf("room-id" to "1337"))
+            onUserState("channel", mapOf("badges" to "moderator/1"))
+        }
+        private val requests: UnbanRequests
+
+        init {
+            runBlocking { login.logIn("9") }
+            requests = UnbanRequests(login.helix, login.auth, rooms)
+            load()
+        }
+
+        val shown get() = requests.pending.value.getValue("channel").map { it.id }
+
+        fun load() = assertTrue(runBlocking { requests.load("channel") })
+
+        fun resolve(approve: Boolean) = runBlocking {
+            requests.resolve("channel", requests.pending.value.getValue("channel").single(), approve, answer = null, asAccount = "9")
+        }
+    }
+
+    @Test
+    fun anUnbanThatDidNotWorkIsNotCalledDone() {
+        val channel = Answered("""{"data":[{"id":"r1","status":"pending"}]}""")
+        assertFalse(channel.resolve(approve = true))
+        assertEquals(listOf("r1"), channel.shown)
+    }
+
+    @Test
+    fun anUnbanThatDidNotWorkCanBeTriedAgain() {
+        val channel = Answered("""{"data":[{"id":"r1","status":"pending"}]}""")
+        channel.resolve(approve = true)
+        // As when the page is opened again.
+        channel.load()
+        assertEquals(listOf("r1"), channel.shown)
+    }
+
+    @Test
+    fun onlyAClearPendingMeansTheUnbanDidNotWork() {
+        val answers = listOf(
+            """{"data":[{"id":"r1","status":"approved"}]}""",
+            """{"data":[{"id":"r1","status":"something new"}]}""",
+            """{"data":[{"id":"r1","status":null}]}""",
+            """{"data":[{"id":"r1","status":7}]}""",
+            """{"data":[{"id":"r1"}]}""",
+            """{"data":[]}""",
+            """{"data":null}""",
+            "{}",
+            "",
+            "no JSON",
+        )
+        answers.forEach { answer ->
+            val channel = Answered(answer)
+            assertTrue(answer, channel.resolve(approve = true))
+            channel.load()
+            assertEquals(answer, emptyList<String>(), channel.shown)
+        }
+    }
+
+    @Test
+    fun aDenialIsDoneWhateverStatusTwitchAnswers() {
+        val channel = Answered("""{"data":[{"id":"r1","status":"pending"}]}""")
+        assertTrue(channel.resolve(approve = false))
+        channel.load()
+        assertEquals(emptyList<String>(), channel.shown)
     }
 
     /** A login whose unban responses can be held while another account takes over. */

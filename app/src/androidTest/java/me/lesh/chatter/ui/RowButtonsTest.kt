@@ -124,7 +124,7 @@ class RowButtonsTest {
                 input = {},
             )
         }) {
-            assertEquals("Delete and Try again", listOf(2, 2), unsent.map { whisper -> buttonsSaying(whisper.text).size })
+            assertEquals("The whisper itself, Delete and Try again", listOf(3, 3), unsent.map { whisper -> buttonsSaying(whisper.text).size })
             buttonsSaying("See you").forEach { it.click() }
             assertEquals(listOf("delete See you", "again See you"), done)
         }

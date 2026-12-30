@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -38,6 +37,8 @@ import me.lesh.chatter.ui.settings.CrashOfferSheet
 
 /** The screens after login: the chat and those it opens over itself, deepest last for the slide's direction. */
 private enum class Screen { Chat, Search, Channel, ModActivity, Chatters, UnbanRequests, Inbox, Picture, Settings, Recap }
+
+private const val SETTINGS_PLACE = "settings"
 
 @Composable
 fun AppRoot(vm: MainViewModel) {
@@ -240,7 +241,7 @@ fun AppRoot(vm: MainViewModel) {
             // The look back covers the settings and takes them out of composition; this brings them
             // back on the page it was opened from. Closed settings start at their home again.
             val settingsState = rememberSaveableStateHolder()
-            LaunchedEffect(showSettings) { if (!showSettings) settingsState.forget(Screen.Settings) }
+            LaunchedEffect(showSettings) { if (!showSettings) settingsState.forget(SETTINGS_PLACE) }
             // The search leaves composition for a message it found and comes back where it was; a
             // new search starts at the top.
             val searchKey = search?.key
@@ -251,7 +252,7 @@ fun AppRoot(vm: MainViewModel) {
             }
             // The chat leaves composition while another screen covers it, and is only underneath
             // while one slides or is dragged away.
-            rememberPredictiveTransition(
+            PredictiveScreens(
                 current = screen,
                 backTo = when {
                     screen == Screen.Chat -> null
@@ -267,7 +268,7 @@ fun AppRoot(vm: MainViewModel) {
                 },
                 onBack = back,
                 label = "screen",
-            ).AnimatedContent(
+                nameOf = { it.name },
                 transitionSpec = { slideBetweenScreens(forward = targetState.ordinal > initialState.ordinal) },
             ) { shown ->
                 val leaving = transition.targetState != EnterExitState.Visible
@@ -275,9 +276,9 @@ fun AppRoot(vm: MainViewModel) {
                     ScreenViewModels {
                         when (shown) {
                             Screen.Recap -> RecapScreen(vm, shownRecapYear, onClose = vm::closeRecap)
-                            Screen.Settings -> settingsState.SaveableStateProvider(Screen.Settings) { SettingsScreen(vm, onBack = back) }
+                            Screen.Settings -> settingsState.SavedPlace(SETTINGS_PLACE) { SettingsScreen(vm, onBack = back) }
                             Screen.Search -> shownSearch?.let { session ->
-                                settingsState.SaveableStateProvider("search${session.key}") {
+                                settingsState.SavedPlace("search${session.key}") {
                                     ChatSearchScreen(vm, session, onBack = vm.chatSearch::end)
                                 }
                             }

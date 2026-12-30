@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import me.lesh.chatter.net.AppJson
@@ -14,9 +15,12 @@ import me.lesh.chatter.net.decodeStored
 
 /** The user's [ChatRule]s, in the order they are applied. */
 class RuleRepository(private val store: DataStore<Preferences>, scope: CoroutineScope) {
-    val rules: StateFlow<List<ChatRule>> = store.data
-        .map { p -> decode(p[RULES]).orEmpty() }
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val storedRules = store.data.map { p -> decode(p[RULES]).orEmpty() }
+
+    val rules: StateFlow<List<ChatRule>> = storedRules.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The rules as stored, where [rules] would still be empty right after the start. */
+    suspend fun stored(): List<ChatRule> = storedRules.first()
 
     /** Adds a rule, or replaces the one with the same id. False when there is no room for another. */
     suspend fun save(rule: ChatRule): Boolean {
