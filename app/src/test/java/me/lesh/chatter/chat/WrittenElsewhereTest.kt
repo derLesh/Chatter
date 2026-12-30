@@ -169,6 +169,50 @@ class WrittenElsewhereTest : JoinGapSetup() {
     }
 
     @Test
+    fun aMessageAModLetsThroughLateClearsNothing() {
+        mention("m")
+        scope.launch { chat.send("c2", "hello", replyTo = null) }
+        pass(100)
+        transmit("c2", "@msg-id=msg_rejected :tmi.twitch.tv NOTICE #c2 :held")
+        pass(5 * 60_000)
+        writeElsewhere(text = "hello")
+        assertNothingCleared()
+    }
+
+    @Test
+    fun aMessageOnItsWayWhileTheConnectionChangedClearsNothing() {
+        mention("m")
+        scope.launch { chat.send("c2", "hello", replyTo = null) }
+        pass(100)
+        reconnect()
+        pass(1_000)
+        writeElsewhere(text = "hello")
+        assertNothingCleared()
+    }
+
+    @Test
+    fun aMessageTwitchRefusedHereAndThenWrittenElsewhereCounts() {
+        mention("m")
+        scope.launch { chat.send("c2", "hello", replyTo = null) }
+        pass(100)
+        transmit("c2", "@msg-id=msg_slowmode :tmi.twitch.tv NOTICE #c2 :This room is in slow mode.")
+        pass(10_000)
+        writeElsewhere(text = "hello")
+        pass(1_000)
+        assertEquals(mapOf("m" to true), inbox())
+    }
+
+    @Test
+    fun aMessageTwitchNeverConfirmedAndThenWrittenElsewhereCounts() {
+        mention("m")
+        scope.launch { chat.send("c2", "hello", replyTo = null) }
+        pass(60_000)
+        writeElsewhere(text = "hello")
+        pass(1_000)
+        assertEquals(mapOf("m" to true), inbox())
+    }
+
+    @Test
     fun aMessageFromElsewhereInTheHistoryAfterAReconnectClearsNothing() {
         mention("m")
         pass(1_000)
