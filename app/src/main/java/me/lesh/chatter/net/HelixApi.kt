@@ -798,7 +798,8 @@ data class HelixPinnedMessage(
     @SerialName("sender_user_login") val senderLogin: String = "",
     @SerialName("sender_user_name") val senderName: String = "",
     @SerialName("pinned_by_user_name") val pinnedByName: String = "",
-    val message: HelixPinnedText = HelixPinnedText(),
+    /** Null once Twitch no longer has it, although the pin is still there. */
+    val message: HelixPinnedText? = null,
     /** RFC 3339. */
     @SerialName("starts_at") val startsAt: String? = null,
     /** RFC 3339; null or empty while it stays until the stream ends. */
