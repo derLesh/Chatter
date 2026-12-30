@@ -113,18 +113,7 @@ data class YearStats(
             ?.let { (day, n) -> parseDay(day)?.let { it to n } }
 
     /** The longest run of active days in a row, with its first and last day. */
-    fun longestStreak(): Streak? {
-        val days = sentPerDay.keys.mapNotNull(::parseDay).sorted()
-        if (days.isEmpty()) return null
-        var best = Streak(days[0], days[0])
-        var start = days[0]
-        for (i in 1 until days.size) {
-            if (days[i] != days[i - 1].plusDays(1)) start = days[i]
-            val run = Streak(start, days[i])
-            if (run.days > best.days) best = run
-        }
-        return best
-    }
+    fun longestStreak(): Streak? = Streak.allIn(sentPerDay.keys).maxByOrNull { it.days }
 
     /** Messages per month, January first; days without a count add nothing. */
     fun sentPerMonth(): List<Long> {
@@ -243,6 +232,18 @@ data class UsedEmote(val name: String, val url: String)
 
 data class Streak(val from: LocalDate, val to: LocalDate) {
     val days: Int get() = (to.toEpochDay() - from.toEpochDay() + 1).toInt()
+
+    companion object {
+        /** Every run of days in a row in [days], given as `2026-09-20`, oldest first. */
+        fun allIn(days: Collection<String>): List<Streak> {
+            val runs = mutableListOf<Streak>()
+            days.mapNotNull(YearStats::parseDay).sorted().forEach { day ->
+                val last = runs.lastOrNull()
+                if (last?.to?.plusDays(1) == day) runs[runs.lastIndex] = last.copy(to = day) else runs += Streak(day, day)
+            }
+            return runs
+        }
+    }
 }
 
 enum class ChatType { NightOwl, EarlyBird, EmoteArtist, Regular, Explorer, AllRounder }

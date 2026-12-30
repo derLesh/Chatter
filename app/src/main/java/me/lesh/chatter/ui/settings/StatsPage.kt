@@ -109,7 +109,7 @@ internal fun StatsPage(vm: StatsViewModel, openRecap: (year: Int) -> Unit, onCha
                 ActivityGrid(stats, today)
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val longest = remember(thisYear.sentPerDay) { thisYear.longestStreak()?.days ?: 0 }
+                    val longest = remember(stats.activeDays, today) { stats.longestStreakThisYear(today) }
                     Text(
                         stringResource(R.string.settings_stats_longest_streak) + " · " +
                             pluralStringResource(R.plurals.stats_days, longest, longest),

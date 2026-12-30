@@ -140,6 +140,14 @@ data class Stats(
         return days
     }
 
+    /**
+     * Days in the longest streak that reaches into this year, those before New Year included, so it
+     * is never shorter than the current one. The look back at a year keeps to the year's own days.
+     */
+    fun longestStreakThisYear(today: LocalDate = LocalDate.now()): Int =
+        // On January 1 the current streak may still end the day before.
+        maxOf(streak(today), Streak.allIn(activeDays).filter { it.to.year >= today.year }.maxOfOrNull { it.days } ?: 0)
+
     companion object {
         /** The stats page shows a week at most. */
         const val KEEP_DAYS = 7
