@@ -83,8 +83,12 @@ data class UiMessage(val text: Int, val fill: String? = null, val tone: PillTone
 /** A message to scroll to: [id] in [channel]'s chat. */
 data class MessageJump(val channel: String, val id: String)
 
-/** What can hide the chat, also both at once: [Screen] is another one, such as the settings, [Picture] one shown full screen. */
-enum class ChatCover { Screen, Picture }
+/**
+ * What can lie over the chat, also several at once: [Screen] is another one, such as the settings,
+ * [Picture] one shown full screen. A [UserCard] leaves some of the chat in sight, but people read
+ * the card then.
+ */
+enum class ChatCover { Screen, Picture, UserCard }
 
 /**
  * A catch-up summary of [count] messages in [page], growing while the model writes it. [trouble]
@@ -809,7 +813,7 @@ class MainViewModel(
 
     private val chatCovers = HashSet<ChatCover>()
 
-    /** Whether something hides the whole chat; what arrives behind it was not seen. */
+    /** Whether something lies over the chat, see [ChatCover]; what arrives behind it was not seen. */
     var chatCovered by mutableStateOf(false)
         private set
 

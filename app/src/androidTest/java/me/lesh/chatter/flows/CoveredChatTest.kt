@@ -14,6 +14,9 @@ import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
@@ -33,8 +36,8 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * A chat is only looked at while nothing covers it: a mention that arrives behind the settings or a
- * picture shown full screen is not read.
+ * A chat is only looked at while nothing covers it: a mention that arrives behind the settings, a
+ * picture shown full screen or a user card is not read.
  */
 @RunWith(AndroidJUnit4::class)
 class CoveredChatTest {
@@ -87,34 +90,66 @@ class CoveredChatTest {
     }
 
     @Test
-    fun aMentionBehindAPictureIsMissed() {
-        openAPicture()
+    fun aMentionBehindAPictureIsMissed() = aMentionBehindIsMissed(::openAPicture)
+
+    @Test
+    fun aMentionBehindAUserCardIsMissed() = aMentionBehindIsMissed(::openAUserCard)
+
+    private fun aMentionBehindIsMissed(cover: () -> Unit) {
+        cover()
         val mention = mentionGoesBy()
-        assertTrue("Seen behind the picture", mention in missed())
+        assertTrue("Seen behind the cover", mention in missed())
         device.pressBack()
         assertTrue("No button for the mention", device.wait(Until.hasObject(By.desc(missedButton())), TIMEOUT_MS))
         assertTrue("The chat is not watched again", waitFor { isWatched() })
     }
 
     @Test
-    fun aMentionOnScreenOnceThePictureClosesIsSeen() {
-        openAPicture()
+    fun aMentionOnScreenOnceThePictureClosesIsSeen() = aMentionOnScreenAfterwardsIsSeen(::openAPicture)
+
+    @Test
+    fun aMentionOnScreenOnceTheUserCardClosesIsSeen() = aMentionOnScreenAfterwardsIsSeen(::openAUserCard)
+
+    private fun aMentionOnScreenAfterwardsIsSeen(cover: () -> Unit) {
+        cover()
         val mention = mention()
         SystemClock.sleep(SETTLED_MS)
-        assertTrue("Seen behind the picture", mention in missed())
+        assertTrue("Seen behind the cover", mention in missed())
         device.pressBack()
         assertTrue("Not seen on screen", waitFor { mention !in missed() })
     }
 
     @Test
-    fun aPictureStillCoversTheChatAfterTurningThePhone() {
-        openAPicture()
+    fun aMentionSeenBeforeTheUserCardOpenedStaysSeen() {
+        fillTheChat()
+        val mention = mention()
+        assertTrue("Not seen on screen", waitFor { mention !in missed() })
+        holdTheNewestMessage()
+        // What the inbox does with one that was unread when the chat came back.
+        app.container.missedMentions.add(listOf(mention), account = null)
+        SystemClock.sleep(SETTLED_MS)
+        assertFalse("Missed although it was on screen", mention in missed())
+    }
+
+    @Test
+    fun aPictureStillCoversTheChatAfterTurningThePhone() = turningThePhoneKeepsTheChatCovered(::openAPicture)
+
+    @Test
+    fun aUserCardStillCoversTheChatAfterTurningThePhone() = turningThePhoneKeepsTheChatCovered(::openAUserCard)
+
+    private fun turningThePhoneKeepsTheChatCovered(cover: () -> Unit) {
+        cover()
         val upright = activity()
+        var watchedMeanwhile = false
+        val watching = CoroutineScope(Dispatchers.Unconfined).launch {
+            app.container.chat.windows.watched.collect { if (CHANNEL in it) watchedMeanwhile = true }
+        }
         device.setOrientationLeft()
         assertTrue("The phone did not turn", waitFor { activity().let { it != null && it !== upright } })
         val mention = mentionGoesBy()
-        assertFalse("The chat is watched behind the picture", isWatched())
-        assertTrue("Seen behind the picture", mention in missed())
+        watching.cancel()
+        assertFalse("The chat was watched behind the cover", watchedMeanwhile)
+        assertTrue("Seen behind the cover", mention in missed())
         device.pressBack()
         assertTrue("The chat is not watched again", waitFor { isWatched() })
         assertTrue("No button for the mention", device.wait(Until.hasObject(By.desc(missedButton())), TIMEOUT_MS))
@@ -123,8 +158,7 @@ class CoveredChatTest {
     @Test
     fun closingAPictureOverAnotherScreenLeavesTheChatCovered() {
         openAPicture()
-        ViewModelProvider(activity() as ComponentActivity)[MainViewModel::class.java].openChatters.value = CHANNEL
-        SystemClock.sleep(SETTLED_MS)
+        openTheChatters()
         device.pressBack()
         assertTrue("The picture is still open", device.wait(Until.gone(By.desc(PICTURE)), TIMEOUT_MS))
         SystemClock.sleep(SETTLED_MS)
@@ -134,18 +168,57 @@ class CoveredChatTest {
     }
 
     @Test
-    fun aMessageAskedForClosesThePicture() {
-        openAPicture()
+    fun aUserCardGoneWithItsChatCoversItNoLonger() {
+        openAUserCard()
+        openTheChatters()
+        assertTrue("The user card is still open", device.wait(Until.gone(By.text(copy())), TIMEOUT_MS))
+        assertFalse("The chat is watched behind the other screen", isWatched())
+        device.pressBack()
+        assertTrue("The chat is not watched again", waitFor { isWatched() })
+    }
+
+    @Test
+    fun aMessageAskedForClosesThePicture() = aMessageAskedForUncoversTheChat(::openAPicture)
+
+    @Test
+    fun aMessageAskedForClosesTheUserCard() = aMessageAskedForUncoversTheChat(::openAUserCard)
+
+    private fun aMessageAskedForUncoversTheChat(cover: () -> Unit) {
+        cover()
         val mention = mentionGoesBy()
         open(Intent.FLAG_ACTIVITY_SINGLE_TOP) { putExtra(EXTRA_CHANNEL, CHANNEL).putExtra(EXTRA_MESSAGE, mention) }
-        assertTrue("The chat is still behind the picture", waitFor { isWatched() })
+        assertTrue("The chat is still covered", waitFor { isWatched() })
         assertTrue("The mention is not on screen", device.wait(Until.hasObject(By.textContains(MENTION)), TIMEOUT_MS))
         assertTrue("Not seen on screen", waitFor { mention !in missed() })
     }
 
+    /** More than a screen, or the mention would still be on it after the messages that follow. */
+    private fun fillTheChat() = repeat(FILLED) { app.container.chat.postNotice(CHANNEL, "earlier message $it") }
+
+    private fun openAUserCard() {
+        fillTheChat()
+        assertTrue("The open chat is not watched", waitFor { isWatched() })
+        holdTheNewestMessage()
+    }
+
+    private fun holdTheNewestMessage() {
+        val newest = By.textContains("earlier message ${FILLED - 1}")
+        assertTrue("No messages in the chat", device.wait(Until.hasObject(newest), TIMEOUT_MS))
+        SystemClock.sleep(SETTLED_MS)
+        device.findObject(newest).longClick()
+        assertTrue("No user card", device.wait(Until.hasObject(By.text(copy())), TIMEOUT_MS))
+        SystemClock.sleep(SETTLED_MS)
+    }
+
+    private fun copy() = app.getString(R.string.action_copy)
+
+    private fun openTheChatters() {
+        ViewModelProvider(activity() as ComponentActivity)[MainViewModel::class.java].openChatters.value = CHANNEL
+        SystemClock.sleep(SETTLED_MS)
+    }
+
     private fun openAPicture() {
-        // More than a screen, or the mention would still be on it after the messages that follow.
-        repeat(FILLED) { app.container.chat.postNotice(CHANNEL, "earlier message $it") }
+        fillTheChat()
         val picture = File(app.cacheDir, "covered.png")
         picture.outputStream().use { Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
         app.container.chat.postNotice(CHANNEL, "picture", listOf(Segment.Gif(PICTURE, picture.toURI().toString())))

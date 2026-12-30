@@ -2,6 +2,7 @@ package me.lesh.chatter.ui
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -163,6 +164,13 @@ fun ChatSheets(
     val notes by vm.notes.collectAsStateWithLifecycle()
     val savedMessages by vm.savedMessages.collectAsStateWithLifecycle()
 
+    val cardOpen = sheets.actionItem != null
+    DisposableEffect(cardOpen) {
+        vm.setChatCovered(ChatCover.UserCard, cardOpen)
+        // Not uncovered here: turning the phone disposes this too, and the card is still open after
+        // it. A card that went with the chat is reported closed once the chat is back.
+        onDispose { }
+    }
     sheets.actionItem?.let { item ->
         UserCardSheet(
             // As the account active now: the message may be from before a switch.
