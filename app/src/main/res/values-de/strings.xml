@@ -1809,6 +1809,7 @@
     <string name="rule_try_matches">Diese Nachricht passt zur Regel</string>
     <string name="rule_try_no_match">Diese Nachricht passt nicht zur Regel</string>
     <string name="rule_try_other">Diese Nachricht passt, aber die Regel gilt nur in %s</string>
+    <string name="rule_try_own">Regeln gelten nicht für deine eigenen Nachrichten</string>
     <string name="rule_try_unusable">Die Regel lässt sich nicht testen, weil das Muster ungültig ist oder nicht unterstützt wird</string>
     <string name="rule_try_shown">Im Chat: ganz normal angezeigt</string>
     <string name="rule_try_highlighted">Im Chat: hervorgehoben</string>

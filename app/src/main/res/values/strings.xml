@@ -1829,6 +1829,7 @@
     <string name="rule_try_matches">This message matches the rule</string>
     <string name="rule_try_no_match">This message doesn\'t match the rule</string>
     <string name="rule_try_other">This message matches, but the rule only applies in %s</string>
+    <string name="rule_try_own">Rules don\'t apply to your own messages</string>
     <string name="rule_try_unusable">Can\'t test this rule because its pattern is invalid or unsupported</string>
     <string name="rule_try_shown">In the chat: shown as usual</string>
     <string name="rule_try_highlighted">In the chat: highlighted</string>

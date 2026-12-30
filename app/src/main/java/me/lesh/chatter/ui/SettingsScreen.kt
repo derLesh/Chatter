@@ -80,7 +80,10 @@ import kotlinx.coroutines.launch
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.WrongAccountException
+import me.lesh.chatter.chat.ChatFilters
+import me.lesh.chatter.chat.ChatSnapshot
 import me.lesh.chatter.chat.MentionMatcher
+import me.lesh.chatter.chat.MuteFilter
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.stats.Stats
@@ -480,14 +483,21 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             if (currentRule != null) {
                 val filters = filtersViewModel(tell)
                 val savedRules by filters.rules.collectAsStateWithLifecycle()
+                val blocked by filters.blockedUsers.collectAsStateWithLifecycle()
                 // Looked up once; the editor keeps its own copy from then on. Again once the rules are
                 // read, which can take a moment after Android ended the app with the editor open.
                 val editing = remember(currentRule, savedRules.isEmpty()) { savedRules.find { it.id == currentRule } }
                 RuleEditorPage(
                     rule = editing,
                     savedRules = savedRules,
-                    mentions = remember(filters.ownLogin, filters.ownShownName, settings.mentionKeywords) {
-                        MentionMatcher(filters.ownLogin, settings.mentionKeywords, filters.ownShownName)
+                    chat = remember(filters.ownLogin, filters.ownShownName, settings.mentionKeywords, settings.muteKeywords, blocked) {
+                        ChatSnapshot(
+                            login = filters.ownLogin,
+                            filters = ChatFilters(
+                                mentions = MentionMatcher(filters.ownLogin, settings.mentionKeywords, filters.ownShownName),
+                                muted = MuteFilter(settings.muteKeywords, blocked.mapTo(HashSet()) { it.userLogin }),
+                            ),
+                        )
                     },
                     loadedMessages = filters::messagesToTryRulesOn,
                     onSave = {
