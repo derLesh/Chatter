@@ -329,6 +329,8 @@
     <string name="add_channel">Add channel</string>
     <string name="channel_name">Channel name</string>
     <string name="add_channel_none_found">No results. You can still add the exact channel name.</string>
+    <string name="add_channel_search_login">Log in to search. You can still add the exact channel name.</string>
+    <string name="add_channel_search_failed">Couldn\'t search Twitch. You can still add the exact channel name.</string>
     <string name="add_channel_named">Add %1$s</string>
     <string name="add_channel_moderated">Mod</string>
     <string name="live">LIVE</string>

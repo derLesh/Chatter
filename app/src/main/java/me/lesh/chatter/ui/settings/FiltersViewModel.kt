@@ -64,7 +64,7 @@ internal fun filtersViewModel(tell: suspend (UiMessage) -> Unit): FiltersViewMod
         blockedUsers = c.blocked.blocked,
         person = c.personActions(c.scope, tell),
         newestMessages = c.chat::newestMessages,
-        searchChannels = c.channels::search,
+        searchChannels = { c.channels.search(it).orEmpty() },
         login = { c.auth.account?.login.orEmpty() },
         shownName = { c.auth.account?.name.orEmpty() },
         images = { c.imageLoader },

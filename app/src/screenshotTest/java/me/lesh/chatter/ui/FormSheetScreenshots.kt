@@ -9,6 +9,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.channels.AddChannelSheet
+import me.lesh.chatter.ui.channels.ChannelSearch
 import me.lesh.chatter.ui.chat.NicknameSheet
 import me.lesh.chatter.ui.chat.NoteSheet
 import me.lesh.chatter.ui.chat.SendLaterSheet
@@ -46,7 +47,7 @@ private fun Later() = Light { SendLaterSheet({}, {}) }
 @Composable
 private fun Channel() = Light {
     val moderated = listOf("alex", "robin").map { HelixChannelSearch(id = it, login = it, displayName = it) }
-    AddChannelSheet({ emptyList() }, { moderated }, ImageLoader(LocalContext.current), { _, _ -> }, {})
+    AddChannelSheet({ ChannelSearch.Found(emptyList()) }, { moderated }, ImageLoader(LocalContext.current), { _, _ -> }, {})
 }
 
 @Composable
