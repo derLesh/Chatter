@@ -358,6 +358,7 @@
     <string name="login_session_expired">Deine Anmeldung bei Twitch ist abgelaufen. Melde dich erneut an.</string>
     <string name="login_ended_title">Die Anmeldung von %1$s wurde beendet</string>
     <string name="login_ended_text">Du chattest jetzt als %1$s. Melde dich neu an, um das andere Konto und seine Flüsternachrichten zurückzubekommen.</string>
+    <string name="login_beside">Erneut angemeldet. Du chattest weiter als %1$s.</string>
     <string name="login_ending_title">Die Anmeldung von %1$s endet bald</string>
     <string name="login_ending_text">Twitch beendet diese Anmeldung am %1$s. Melde dich neu an, dann erneuert Chatter sie, solange du die App nutzt.</string>
     <string name="login_ending_later">Nicht jetzt</string>

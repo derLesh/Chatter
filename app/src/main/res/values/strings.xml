@@ -362,6 +362,7 @@
     <string name="login_session_expired">Your Twitch login has expired. Log in again.</string>
     <string name="login_ended_title">%1$s\'s login has ended</string>
     <string name="login_ended_text">You now chat as %1$s. Log in again to get the other account and its whispers back.</string>
+    <string name="login_beside">Logged in again. You still chat as %1$s.</string>
     <string name="login_ending_title">%1$s\'s login ends soon</string>
     <string name="login_ending_text">Twitch ends this login on %1$s. Log in again, and Chatter renews it by itself as long as you use the app.</string>
     <string name="login_ending_later">Not now</string>
