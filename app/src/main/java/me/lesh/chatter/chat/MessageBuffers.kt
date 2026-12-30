@@ -254,7 +254,7 @@ class MessageBuffers(
     }
 
     /** Equal but for spacing: a repeated line went out with an extra space; see [RepeatedMessages]. */
-    private fun sameWords(a: String, b: String): Boolean {
+    fun sameWords(a: String, b: String): Boolean {
         fun String.words() = filterNot { it.isWhitespace() || it == RepeatedMessages.SUFFIX.last() }
         return a.words() == b.words()
     }

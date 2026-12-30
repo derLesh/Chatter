@@ -1,0 +1,1 @@
+patch: Count a message as sent in the stats only once Twitch took it, not when it was refused

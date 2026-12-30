@@ -5,6 +5,7 @@ import kotlinx.coroutines.Deferred
 import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.stats.TalkedTo
+import me.lesh.chatter.stats.UsedEmote
 import java.util.UUID
 
 /** The settings as applied to arriving messages; replaced as a whole when they change. */
@@ -150,12 +151,45 @@ class IncomingMessages(
      */
     private val unconfirmed = HashMap<String, ArrayDeque<Pending>>()
 
+    /**
+     * The user's sent messages the stats do not have yet, oldest first. A refused or given up one
+     * stays in here, because it can still turn up in the chat; see [countIfTurnedUp].
+     */
+    private val uncounted = ArrayDeque<Pending>()
+
+    private fun countSent(pending: Pending) {
+        if (!uncounted.remove(pending)) return
+        val item = pending.item
+        val emotes = item.segments.filterIsInstance<Segment.EmoteSeg>()
+            .flatMap { listOf(it.emote) + it.overlays }
+            .distinctBy { it.name }
+            .map { UsedEmote(it.name, it.url) }
+        stats.countSent(item.channel, emotes, Addressees.of(item, item.login.orEmpty()), pending.sentAt)
+        // Once sent again, a refused message would be found in this one when the history is loaded.
+        uncounted.removeAll { !isUnconfirmed(it.item.channel, it.item.id) && isSameMessage(it.item, item) }
+    }
+
+    private fun isSameMessage(a: ChatItem, b: ChatItem): Boolean =
+        a.channel == b.channel && a.login.equals(b.login, ignoreCase = true) && buffers.sameWords(a.text, b.text)
+
+    /**
+     * Counts a sent message Twitch took after all: a mod let through what AutoMod held, or only the
+     * answer was lost. Found by its author, as after an account switch it is no longer the user's own.
+     */
+    private fun countIfTurnedUp(message: ChatItem) {
+        if (uncounted.isEmpty()) return
+        uncounted.firstOrNull { message.timestamp >= it.item.timestamp - ECHO_TIMEOUT_MS && isSameMessage(it.item, message) }
+            ?.let(::countSent)
+    }
+
     /** A message the user just sent, shown under a temporary id until Twitch confirms it. The answer always completes. */
     fun sent(item: ChatItem): Deferred<TwitchAnswer> {
         item.reply?.let { threads.wroteIn(it.threadId, by = item.login?.let(accountOf)) }
         buffers.add(item)
         val pending = Pending(item, now())
         unconfirmed.getOrPut(item.channel) { ArrayDeque() }.addLast(pending)
+        uncounted.addLast(pending)
+        if (uncounted.size > UNCOUNTED_KEPT) uncounted.removeFirst()
         return pending.answer
     }
 
@@ -189,6 +223,8 @@ class IncomingMessages(
         val pending = waiting.firstOrNull { it.item.id == id } ?: return
         waiting.remove(pending)
         if (!pending.answer.complete(TwitchAnswer.None)) return
+        // The user left the channel or switched accounts, which is why no answer came.
+        if (channel !in buffers.channels() || !pending.item.login.equals(state().login, ignoreCase = true)) countSent(pending)
         buffers.markDeleted(channel) { it.id == id }
         system(channel, notices.notConfirmed())
         onRefused(channel, id)
@@ -206,6 +242,8 @@ class IncomingMessages(
             waiting.remove(oldest)
             val inTime = at - oldest.sentAt <= ECHO_TIMEOUT_MS
             oldest.answer.complete(if (inTime) answer else TwitchAnswer.None)
+            // One that is too late for its answer still stays in the chat as sent.
+            if (!inTime || answer == TwitchAnswer.Taken) countSent(oldest)
             if (inTime) return oldest.item
         }
     }
@@ -215,8 +253,12 @@ class IncomingMessages(
         twitchAhead = 0L
         twitchAheadKnown = false
         // Answers from the previous connection will not come any more.
-        unconfirmed.values.forEach { waiting -> waiting.forEach { it.answer.complete(TwitchAnswer.None) } }
+        unconfirmed.values.flatten().forEach {
+            it.answer.complete(TwitchAnswer.None)
+            countSent(it)
+        }
         unconfirmed.clear()
+        uncounted.clear()
         mentionedShared.clear()
     }
 
@@ -283,6 +325,7 @@ class IncomingMessages(
         built.sourceRoomId?.let { partner ->
             sharedChats.unknown(listOf(partner)).takeIf { it.isNotEmpty() }?.let(onPartnersFound)
         }
+        countIfTurnedUp(built)
         // Before the mute list and the rules, which can hide the user's own messages too.
         if (isFromAnotherDevice(built)) onWroteElsewhere(channel, accountOf(current.login))
         // On its way while the connection changed, a message of the user's comes back live.
@@ -316,10 +359,11 @@ class IncomingMessages(
      * followed thread. Null for history that is simply old. [current] is the snapshot the items were built with.
      */
     fun addHistory(channel: String, items: List<ChatItem>, missedFrom: Long?, current: ChatSnapshot): List<ChatItem> {
-        if (missedFrom == null) return buffers.merge(channel, items)
+        if (missedFrom == null) return buffers.merge(channel, items).onEach(::countIfTurnedUp)
         val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it, current) else it })
         val watched = windows.isWatching(channel)
         for (item in fresh) {
+            countIfTurnedUp(item)
             if (item.deleted || item.timestamp < missedFrom) continue
             if (!item.isOwn && !watched) buffers.countUnread(channel)
             if (item.isMention) reportMention(item, watched, current)
@@ -530,6 +574,9 @@ class IncomingMessages(
     private companion object {
         /** How long a sent message waits for Twitch's confirmation. */
         const val ECHO_TIMEOUT_MS = 10_000L
+
+        /** A mod's 30 seconds of messages at Twitch's limit; the rest is refused ones, kept while there is room. */
+        const val UNCOUNTED_KEPT = 100
 
         /** A smaller clock reading moves the estimate this many times less than its difference. */
         const val CLOCK_SMOOTHING = 64

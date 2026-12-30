@@ -1579,7 +1579,7 @@
     <string name="recap_next">Nächste Seite</string>
     <string name="recap_intro_kicker">Dein Jahr in Chatter</string>
     <string name="recap_intro_hint">Tippe zum Fortfahren</string>
-    <string name="recap_messages_kicker">Dieses Jahr hast du</string>
+    <string name="recap_messages_kicker">%1$s hast du</string>
     <plurals name="recap_messages_unit">
         <item quantity="one">Nachricht gesendet</item>
         <item quantity="other">Nachrichten gesendet</item>

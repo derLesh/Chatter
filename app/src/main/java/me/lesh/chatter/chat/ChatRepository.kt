@@ -306,7 +306,6 @@ class ChatRepository(
         modLog = modLog,
         penalized = penalized,
         commands = commands,
-        stats = stats,
         settings = settings,
         account = { auth.account },
         say = ::system,

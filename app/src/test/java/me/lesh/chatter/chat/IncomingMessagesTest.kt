@@ -54,10 +54,11 @@ class IncomingMessagesTest {
     private class CountedStats : ChatStats {
         var received = 0
         var mentions = 0
-        var sent = 0
+        /** When each counted message went out. */
+        val sent = mutableListOf<Long>()
         override fun countReceived(channel: String) { received++ }
         override fun countMention(by: TalkedTo?) { mentions++ }
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) { sent++ }
+        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) { sent += at }
     }
 
     private val stats = CountedStats()
@@ -380,6 +381,88 @@ class IncomingMessagesTest {
         assertTrue(refused.isEmpty())
         assertEquals(listOf("real-1"), ids())
         watcher.cancel()
+    }
+
+    private val taken = line("@badges=;id=real :tmi.twitch.tv USERSTATE #forsen")
+
+    private fun refusal(id: String) = line("@msg-id=$id :tmi.twitch.tv NOTICE #forsen :No.")
+
+    private fun hello(id: String) = own(id, text = "hello", sentAt = clock)
+
+    @Test
+    fun aSentMessageCountsOnceTwitchTookItAndForWhenItWentOut() = runTest(dispatcher) {
+        buffers.open("forsen")
+        val sentAt = clock
+        incoming.sent(own("local-1"))
+        clock += 7_000
+        assertEquals(emptyList<Long>(), stats.sent)
+        incoming.handle(taken)
+        assertEquals(listOf(sentAt), stats.sent)
+    }
+
+    @Test
+    fun aRefusedMessageCountsOnlyOnceItGoesThrough() = runTest(dispatcher) {
+        buffers.open("forsen")
+        repeat(3) {
+            incoming.sent(hello("local-$it"))
+            incoming.handle(refusal("msg_followersonly"))
+        }
+        incoming.sent(hello("local-given-up"))
+        incoming.expire("forsen", "local-given-up")
+        assertEquals(0, stats.sent.size)
+
+        incoming.sent(hello("local-last"))
+        incoming.handle(taken)
+        // Left and joined again, the channel's whole history is new.
+        buffers.close("forsen")
+        buffers.open("forsen")
+        incoming.addHistory("forsen", listOf(hello("real")), missedFrom = null, ChatSnapshot(self))
+        assertEquals(1, stats.sent.size)
+    }
+
+    @Test
+    fun aHeldMessageCountsOnceAModLetsItThrough() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.sent(hello("local-1"))
+        incoming.handle(refusal("msg_rejected"))
+        clock += 60_000
+        incoming.handle(line("@id=other;tmi-sent-ts=$clock :someone!someone@someone.tmi.twitch.tv PRIVMSG #forsen :hello"))
+        assertEquals("another chatter's", 0, stats.sent.size)
+        repeat(2) { incoming.handle(line("@id=real-$it;tmi-sent-ts=$clock :lukas!lukas@lukas.tmi.twitch.tv PRIVMSG #forsen :hello")) }
+        assertEquals(1, stats.sent.size)
+    }
+
+    @Test
+    fun aMessageFoundInTheHistoryAfterItsAnswerWasLostCounts() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.sent(hello("local-1"))
+        incoming.connectionLost()
+        val earlier = hello("yesterday").copy(timestamp = clock - 86_400_000)
+        incoming.addHistory("forsen", listOf(earlier), missedFrom = null, ChatSnapshot(self))
+        assertEquals("the same words, written before", 0, stats.sent.size)
+        incoming.addHistory("forsen", listOf(hello("real")), missedFrom = clock, ChatSnapshot(self))
+        assertEquals(1, stats.sent.size)
+        incoming.expire("forsen", "local-1")
+        assertEquals(1, stats.sent.size)
+    }
+
+    @Test
+    fun aMessageWhoseAnswerTheUserDidNotWaitForCounts() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.sent(hello("left"))
+        buffers.close("forsen")
+        incoming.expire("forsen", "left")
+        assertEquals("left the channel", 1, stats.sent.size)
+
+        buffers.open("forsen")
+        incoming.sent(hello("switched"))
+        self = "second"
+        incoming.expire("forsen", "switched")
+        assertEquals("switched accounts", 2, stats.sent.size)
+
+        incoming.sent(hello("logged-out"))
+        incoming.clear()
+        assertEquals("logged out", 3, stats.sent.size)
     }
 
     @Test
