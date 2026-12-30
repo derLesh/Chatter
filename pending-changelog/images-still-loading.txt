@@ -1,1 +1,1 @@
-patch: Send only once all your images are ready, so none is left out of the message without a word
+patch: Keep every image you pick or take while others are still loading; Send waits until all are ready

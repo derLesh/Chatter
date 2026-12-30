@@ -395,8 +395,9 @@ internal class PictureSender(
     private fun newSession() = ++lastSession
 
     /**
-     * Messages that made way for a chat asked for from outside, the newest last. The chat one was
-     * for offers it again; nothing goes out before the user is back on the send screen.
+     * Messages that made way for a chat asked for from outside, or for one already open when their
+     * pictures came in; the newest last. The chat one was for offers it again, and nothing goes out
+     * before the user is back on the send screen.
      */
     var kept by mutableStateOf<List<KeptPictures>>(emptyList())
         private set
@@ -418,6 +419,14 @@ internal class PictureSender(
         keep(message)
         return message
     }
+
+    /** Puts [pictures] into [kept], for [channel] and without a text. */
+    fun keep(pictures: List<Picture>, channel: String?, uploader: UploadTarget?, replyTo: ChatItem?) = keep(
+        KeptPictures(
+            newSession(), outbox.account, pictures.map(::SendingPicture), shown = 0, TextFieldValue(""), channel,
+            replyTo, uploader?.id, PictureStep.Ready, notice = null,
+        ),
+    )
 
     private fun current(editUnsaved: Boolean) = KeptPictures(
         session, outbox.account, pictures, shown, text, channel, replyTo, uploader?.id, step,

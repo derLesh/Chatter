@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,8 @@ internal class PictureInput(
     /** The [PictureSender.session] of the pictures open on the send screen; null while it is closed. */
     private val openSession: () -> Int?,
     private val add: (List<Picture>, session: Int) -> Unit,
+    /** For pictures that belong to another message than the one open: their chat offers them. */
+    private val keep: (List<Picture>, channel: String?, UploadTarget?, replyTo: ChatItem?) -> Unit,
     private val room: () -> Int,
     /** Tells on the send screen, which the chat's messages do not reach once it has opened. */
     private val tellOnScreen: (UiMessage) -> Unit,
@@ -87,25 +90,45 @@ internal class PictureInput(
         scope.launch { tell(UiMessage(text)) }
     }
 
-    private var shares = 0
+    /**
+     * Pictures being copied in: a [share] from another app, or picked or taken in the chat
+     * [cameInFor] while the input there [answered] a message.
+     */
+    private inner class Incoming(val count: Int, val share: Boolean) {
+        // The user may go on to another chat while large pictures are copied.
+        val cameInFor = sendChannel()
+        val answered = replyTo().takeUnless { share }
 
-    /** Pictures being copied in, which join the ones open in [session]. */
-    private class Incoming(val count: Int, val session: Int?) {
+        /** What was open when they came in, which a share starts over. */
+        val openBefore = openSession()
+
+        /** The message they join; null while they are to open the send screen themselves. */
+        var joins by mutableStateOf<Int?>(null)
+            private set
         var takesTooLong by mutableStateOf(false)
+            private set
+        private var limit: Job? = null
+
+        fun join(session: Int) {
+            joins = session
+            // An app that never hands its picture over must not keep the rest from being sent.
+            limit = scope.launch {
+                delay(LONGEST_WAIT_MS)
+                takesTooLong = true
+                if (openSession() == session) tellOnScreen(UiMessage(R.string.picture_still_loading, tone = PillTone.Warning))
+            }
+        }
+
+        fun done() {
+            limit?.cancel()
+            incoming -= this
+        }
     }
 
     private val incoming = mutableStateListOf<Incoming>()
 
     /** How many pictures the message open on the send screen still waits for. */
-    val awaited: Int get() = openSession()?.let { open -> incoming.filter { it.session == open && !it.takesTooLong }.sumOf { it.count } } ?: 0
-
-    /** An app that never hands its picture over must not keep the rest from being sent. */
-    private suspend fun endWait(late: Incoming) {
-        delay(LONGEST_WAIT_MS)
-        val waited = openSession().let { it != null && it == late.session }
-        late.takesTooLong = true
-        if (waited) tellOnScreen(UiMessage(R.string.picture_still_loading, tone = PillTone.Warning))
-    }
+    val awaited: Int get() = openSession()?.let { open -> incoming.filter { it.joins == open && !it.takesTooLong }.sumOf { it.count } } ?: 0
 
     /**
      * Copies what fits into the message, one after another; each of [copies] gets whether to remove
@@ -113,15 +136,13 @@ internal class PictureInput(
      * do not fit. What could not be copied is named once, and the rest opens anyway.
      */
     private fun openCopied(copies: List<suspend (removeInfo: Boolean, shrink: Boolean) -> Picture>, startOver: Boolean, leftOut: () -> Unit = {}) {
-        val share = if (startOver) ++shares else shares
-        // The user may go on to another chat while large pictures are copied.
-        val cameInFor = sendChannel()
-        val answered = replyTo()
-        val session = if (startOver) null else openSession()
-        val fits = if (session != null) room() else PictureSender.MAX_PICTURES
-        val batch = Incoming(copies.size.coerceAtMost(fits), session)
+        val open = if (startOver) null else openSession()
+        val fits = if (open != null) room() else PictureSender.MAX_PICTURES
+        // Shared again while others were copied: only the newer share opens.
+        if (startOver) incoming.removeAll { it.share }
+        val batch = Incoming(copies.size.coerceAtMost(fits), startOver)
         incoming += batch
-        val waiting = scope.launch { endWait(batch) }
+        open?.let(batch::join)
         scope.launch {
             val removeInfo = removeInfo()
             val shrink = shrink()
@@ -134,23 +155,11 @@ internal class PictureInput(
                     }
                     .getOrNull()
             }
-            // Shared again while these were copied: the newer share is on screen.
-            if (startOver && share != shares) return@launch copied.forEach(files::discard)
+            // Read before looking what is open, which can change meanwhile.
+            val uploader = defaultUploader()
+            if (batch !in incoming) return@launch copied.forEach(files::discard)
             if (copies.size > fits) leftOut()
-            if (copied.isNotEmpty()) {
-                // A share that started over or a close during the copy changes the session, and
-                // the pictures copied for the old one are let go.
-                if (session != null) {
-                    add(copied, session)
-                } else {
-                    // In the same chat the reply may have been cancelled meanwhile. When the picture
-                    // started the app, no chat was open yet; one is by now.
-                    val answer = if (cameInFor == null || cameInFor == sendChannel()) replyTo() else answered
-                    open(copied, pictureChannel(cameInFor), defaultUploader(), answer.takeUnless { startOver })
-                }
-            }
-            // Pictures that joined a message which made way meanwhile wait with it.
-            val onScreen = copied.isNotEmpty() && (session == null || session == openSession())
+            val onScreen = copied.isNotEmpty() && bringIn(batch, copied, uploader)
             if (onScreen) _opened.value = true
             val notice = when {
                 failure != null -> UiMessage(if (failure is PictureTooLargeException) R.string.picture_too_large else R.string.picture_unreadable)
@@ -158,10 +167,32 @@ internal class PictureInput(
                 else -> null
             } ?: return@launch
             if (onScreen) tellOnScreen(notice) else tell(notice)
-        }.invokeOnCompletion {
-            waiting.cancel()
-            incoming -= batch
+        }.invokeOnCompletion { batch.done() }
+    }
+
+    /** False when [copied] are not on the send screen but wait in their chat. */
+    private fun bringIn(batch: Incoming, copied: List<Picture>, uploader: UploadTarget?): Boolean {
+        batch.joins?.let { session ->
+            // A share that started over or a close during the copy leaves nothing to join, and they are let go.
+            add(copied, session)
+            // The message may have made way meanwhile.
+            return session == openSession()
         }
+        val channel = pictureChannel(batch.cameInFor)
+        // In the same chat the reply may have been cancelled meanwhile. When the picture
+        // started the app, no chat was open yet; one is by now.
+        val answer = (if (batch.cameInFor == null || batch.cameInFor == sendChannel()) replyTo() else batch.answered).takeUnless { batch.share }
+        val open = openSession()
+        if (open != null && !(batch.share && open == batch.openBefore)) {
+            keep(copied, channel, uploader, answer)
+            return false
+        }
+        open(copied, channel, uploader, answer)
+        val session = openSession() ?: return true
+        // What is still on its way for the same message joins this one instead of replacing it.
+        incoming.filter { it != batch && it.joins == null && pictureChannel(it.cameInFor) == channel && (it.share == batch.share || it.answered?.id == answer?.id) }
+            .forEach { it.join(session) }
+        return true
     }
 
     /**

@@ -398,6 +398,10 @@ class MainViewModel(
         open = picture::open,
         openSession = { picture.session.takeIf { picture.isOpen } },
         add = picture::add,
+        keep = { pictures, channel, uploader, replyTo ->
+            picture.keep(pictures, channel, uploader, replyTo)
+            channel?.let { picture.tell(keptIn(it)) }
+        },
         room = { picture.room },
         tellOnScreen = picture::tell,
         channels = channels,
@@ -482,9 +486,11 @@ class MainViewModel(
         if (page != null && waitsIn in channelsOf(page)) return
         viewModelScope.launch {
             delay(PICTURES_GONE_MS)
-            tell(UiMessage(R.string.picture_kept, channelInfo.value[waitsIn]?.displayName ?: waitsIn, PillTone.Info))
+            tell(keptIn(waitsIn))
         }
     }
+
+    private fun keptIn(channel: String) = UiMessage(R.string.picture_kept, channelInfo.value[channel]?.displayName ?: channel, PillTone.Info)
 
     /** Goes on with a message the chat offers again; see [PictureSender.kept]. */
     internal fun goOnWithPictures(message: KeptPictures) = picture.goOn(message, ::uploaderOrDefault)

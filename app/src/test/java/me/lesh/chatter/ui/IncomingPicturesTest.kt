@@ -19,6 +19,7 @@ import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -64,6 +65,7 @@ class IncomingPicturesTest {
         open = sender::open,
         openSession = { sender.session.takeIf { sender.isOpen } },
         add = sender::add,
+        keep = sender::keep,
         room = { sender.room },
         tellOnScreen = { told += it.text },
         channels = MutableStateFlow(listOf("first", "second")),
@@ -167,5 +169,126 @@ class IncomingPicturesTest {
         assertFalse(input.opened.value)
         assertEquals(listOf("one.jpg", "photo.jpg"), sender.kept.single().pictures.map { it.picture.file.name })
         assertTrue(discarded.isEmpty())
+    }
+
+    private fun keptPictures(channel: String) = sender.keptFor(listOf(channel), "me")?.pictures?.map { it.picture.file.name }
+
+    @Test
+    fun aSecondPickWhileTheFirstIsCopiedJoinsIt() {
+        pick()
+        pick()
+        copied("one.jpg")
+        sender.text = TextFieldValue("typed while the second comes in")
+        assertEquals("Send waits for it", 1, sender.awaited)
+        copied("two.jpg")
+        assertEquals(listOf("one.jpg", "two.jpg"), openPictures())
+        assertEquals("typed while the second comes in", sender.text.text)
+        assertEquals(0, sender.awaited)
+    }
+
+    @Test
+    fun aSecondPickCopiedBeforeTheFirstOpensForBoth() {
+        pick()
+        takePhoto()
+        copied("photo.jpg", place = 1)
+        copied("one.jpg")
+        assertEquals(listOf("photo.jpg", "one.jpg"), openPictures())
+    }
+
+    /** Also once the user picked another channel on the send screen. */
+    @Test
+    fun aSecondPickGoesWithTheFirstToAnotherChannel() {
+        pick()
+        pick()
+        copied("one.jpg")
+        sender.selectChannel("second")
+        copied("two.jpg")
+        assertEquals("second", sender.channel)
+        assertEquals(listOf("one.jpg", "two.jpg"), openPictures())
+    }
+
+    @Test
+    fun picksThatJoinStopAtTheLimit() {
+        pick(PictureSender.MAX_PICTURES - 1)
+        pick(2)
+        repeat(PictureSender.MAX_PICTURES - 1) { copied("$it.jpg") }
+        copied("fits.jpg")
+        copied("over.jpg")
+        assertEquals(PictureSender.MAX_PICTURES, sender.pictures.size)
+        assertEquals(listOf("over.jpg"), discarded)
+        assertEquals(R.string.picture_limit, sender.notice?.text)
+    }
+
+    @Test
+    fun aSecondPickInAnotherChatWaitsThere() {
+        pick()
+        chat = "second"
+        reply = question("q2", "second")
+        pick()
+        copied("one.jpg")
+        sender.text = TextFieldValue("for the first")
+        copied("two.jpg")
+        assertEquals("first", sender.channel)
+        assertEquals(listOf("one.jpg"), openPictures())
+        assertEquals("for the first", sender.text.text)
+        assertEquals(listOf("two.jpg"), keptPictures("second"))
+        assertEquals("q2", sender.kept.single().replyTo?.id)
+    }
+
+    @Test
+    fun aShareIsNotReplacedByPicturesPickedBefore() {
+        pick()
+        share()
+        copied("shared.jpg", place = 1)
+        sender.text = TextFieldValue("typed for the share")
+        copied("picked.jpg")
+        assertEquals(listOf("shared.jpg", "picked.jpg"), openPictures())
+        assertEquals("typed for the share", sender.text.text)
+    }
+
+    @Test
+    fun picturesPickedForAnAnswerKeepItWhenAShareOpensFirst() {
+        reply = question("q1", "first")
+        pick()
+        share()
+        copied("shared.jpg", place = 1)
+        copied("picked.jpg")
+        assertEquals(listOf("shared.jpg"), openPictures())
+        assertNull(sender.replyTo)
+        assertEquals(listOf("picked.jpg"), keptPictures("first"))
+        assertEquals("q1", sender.kept.single().replyTo?.id)
+    }
+
+    @Test
+    fun aSlowShareDoesNotReplacePicturesPickedSince() {
+        share()
+        pick()
+        copied("picked.jpg", place = 1)
+        sender.text = TextFieldValue("typed for the pick")
+        copied("shared.jpg")
+        assertEquals(listOf("picked.jpg", "shared.jpg"), openPictures())
+        assertEquals("typed for the pick", sender.text.text)
+    }
+
+    @Test
+    fun aShareStartsOverWhatWasOpen() {
+        pick()
+        copied("one.jpg")
+        share()
+        copied("shared.jpg")
+        assertEquals(listOf("shared.jpg"), openPictures())
+        assertEquals(listOf("one.jpg"), discarded)
+    }
+
+    @Test
+    fun picturesStillComingAreLetGoWhenTheUserCloses() {
+        pick()
+        pick()
+        copied("one.jpg")
+        sender.close()
+        copied("two.jpg")
+        assertFalse(sender.isOpen)
+        assertTrue(sender.kept.isEmpty())
+        assertEquals(listOf("one.jpg", "two.jpg"), discarded)
     }
 }

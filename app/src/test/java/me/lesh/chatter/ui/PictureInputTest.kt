@@ -60,6 +60,7 @@ class PictureInputTest {
             assertEquals(7, session)
             added += pictures
         },
+        keep = { _, _, _, _ -> error("nothing else is open") },
         room = { room },
         tellOnScreen = { toldOnScreen += it.text },
         channels = channels,
