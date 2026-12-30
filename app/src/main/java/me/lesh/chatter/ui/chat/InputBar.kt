@@ -256,6 +256,8 @@ import kotlin.math.roundToInt
  * Without the chat [connected] the input stays usable and only the send button shows it, by a
  * cloud: a message sent then waits for the connection, with a ring around the button while
  * [sending]. The button pops once the connection is back, so the user sees they can send again.
+ *
+ * With [sendHeld] everything but Send can be used.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -307,6 +309,7 @@ internal fun InputBar(
     draftShown: Int = 0,
     connected: Boolean = true,
     sending: Boolean = false,
+    sendHeld: Boolean = false,
     maxLength: Int = SendLimits.MAX_LENGTH,
     hint: String? = null,
     drawnEmotes: DrawnEmotes? = null,
@@ -353,7 +356,7 @@ internal fun InputBar(
     }
     val length = remember(value.text, attachedLength) { SendLimits.length(value.text) + attachedLength }
     val tooLong = length > maxLength
-    val canSend = enabled && lostChannel == null && (value.text.isNotBlank() || attachedLength > 0) && !tooLong && waitLeft == 0 && timeoutLeft == 0L
+    val canSend = enabled && !sendHeld && lostChannel == null && (value.text.isNotBlank() || attachedLength > 0) && !tooLong && waitLeft == 0 && timeoutLeft == 0L
     val plannedTime = sendLater?.plannedTime
     val planning = plannedTime != null
     // Slow mode and a timeout end, so a message can be planned for after them.

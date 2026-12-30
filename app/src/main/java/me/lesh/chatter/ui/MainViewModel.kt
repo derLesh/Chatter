@@ -357,7 +357,7 @@ class MainViewModel(
     }
 
     /** The pictures being sent, shared from another app, picked or taken in the input; see [PictureSender]. */
-    internal val picture = PictureSender(
+    internal val picture: PictureSender = PictureSender(
         scope = viewModelScope,
         outbox = object : PictureOutbox {
             override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit) = try {
@@ -380,6 +380,7 @@ class MainViewModel(
 
             override fun discard(picture: Picture) = c.imageUploader.discard(picture)
         },
+        stillComing = { pictureInput.awaited },
         onSent = { message ->
             composer.sentPictures(message)
             // A notification tapped while the pictures were on their way asked for its own chat.
@@ -390,7 +391,7 @@ class MainViewModel(
     /** The editor over the send screen, for one of its pictures. */
     internal val pictureEditing = PictureEditing(viewModelScope, picture, PictureRenderer(c.imageUploader, c.pictureMemory))
 
-    internal val pictureInput = PictureInput(
+    internal val pictureInput: PictureInput = PictureInput(
         scope = viewModelScope,
         files = c.imageUploader,
         open = picture::open,

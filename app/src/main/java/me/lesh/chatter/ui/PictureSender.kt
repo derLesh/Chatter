@@ -114,6 +114,8 @@ internal class EditedFrom(val original: Picture, val steps: List<PictureEdit>)
 internal class PictureSender(
     private val scope: CoroutineScope,
     private val outbox: PictureOutbox,
+    /** How many pictures are still copied in for this message. */
+    private val stillComing: () -> Int = { 0 },
     private val onSent: (SentPictures) -> Unit,
 ) {
     var pictures by mutableStateOf<List<SendingPicture>>(emptyList())
@@ -159,6 +161,9 @@ internal class PictureSender(
     val isOpen: Boolean get() = pictures.isNotEmpty()
     val isBusy: Boolean get() = step is PictureStep.Uploading || step == PictureStep.Sending
     val allOnline: Boolean get() = pictures.all { it.uploaded != null }
+
+    /** Pictures [send] waits for: one that arrives after the tap would be left out unseen. */
+    val awaited: Int get() = if (isOpen) stillComing() else 0
 
     /** How many more pictures fit into the message. */
     val room: Int get() = MAX_PICTURES - pictures.size
@@ -272,7 +277,7 @@ internal class PictureSender(
     }
 
     fun send() {
-        if (!canSend) return
+        if (!canSend || awaited > 0) return
         val channel = channel ?: return
         val replyTo = replyTo
         val target = uploader

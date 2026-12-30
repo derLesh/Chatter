@@ -801,6 +801,11 @@
         <item quantity="other">Mit den Links ist die Nachricht zu lang. Kürze den Text oder entferne ein Bild.</item>
     </plurals>
     <string name="picture_add">Bild hinzufügen</string>
+    <plurals name="picture_adding">
+        <item quantity="one">Bild wird hinzugefügt …</item>
+        <item quantity="other">Bilder werden hinzugefügt …</item>
+    </plurals>
+    <string name="picture_still_loading">Ein Bild wird noch geladen. Wenn du jetzt sendest, fehlt es.</string>
     <string name="picture_take_photo">Foto aufnehmen</string>
     <string name="picture_remove">Bild entfernen</string>
     <string name="picture_shown">Bild %1$d von %2$d</string>

@@ -268,7 +268,10 @@ private fun SendPicture(vm: MainViewModel) {
                     channelsLoaded && channels.isEmpty() -> Gate(R.string.picture_no_channel, R.string.picture_open_channel) { addingChannel = true }
                     else -> {
                         PictureStrip(sender, vm.imageLoader, onAdd = pick, onTakePhoto = takePhoto)
-                        StatusPill(uploadPill(sender.step, sender.uploader?.name.orEmpty(), pictures.size))
+                        StatusPill(
+                            if (sender.awaited > 0) PillContent(pluralStringResource(R.plurals.picture_adding, sender.awaited), PillTone.Busy)
+                            else uploadPill(sender.step, sender.uploader?.name.orEmpty(), pictures.size),
+                        )
                         if (sender.step == PictureStep.Ready) {
                             Text(
                                 pluralStringResource(R.plurals.picture_public, pictures.size),
@@ -301,6 +304,7 @@ private fun SendPicture(vm: MainViewModel) {
                             onValueChange = vm.autocomplete::onPictureTextChange,
                             // Offline the picture would be uploaded for a message that cannot go out.
                             enabled = sender.canSend && connection == ConnectionState.Connected,
+                            sendHeld = sender.awaited > 0,
                             replyTo = sender.replyTo,
                             replyPictureUrl = replyPictureUrl(vm, sender.replyTo),
                             suggestions = sender.suggestions,

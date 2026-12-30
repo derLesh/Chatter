@@ -1,7 +1,12 @@
 package me.lesh.chatter.ui
 
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,6 +89,24 @@ internal class PictureInput(
 
     private var shares = 0
 
+    /** Pictures being copied in, which join the ones open in [session]. */
+    private class Incoming(val count: Int, val session: Int?) {
+        var takesTooLong by mutableStateOf(false)
+    }
+
+    private val incoming = mutableStateListOf<Incoming>()
+
+    /** How many pictures the message open on the send screen still waits for. */
+    val awaited: Int get() = openSession()?.let { open -> incoming.filter { it.session == open && !it.takesTooLong }.sumOf { it.count } } ?: 0
+
+    /** An app that never hands its picture over must not keep the rest from being sent. */
+    private suspend fun endWait(late: Incoming) {
+        delay(LONGEST_WAIT_MS)
+        val waited = openSession().let { it != null && it == late.session }
+        late.takesTooLong = true
+        if (waited) tellOnScreen(UiMessage(R.string.picture_still_loading, tone = PillTone.Warning))
+    }
+
     /**
      * Copies what fits into the message, one after another; each of [copies] gets whether to remove
      * the picture info and whether to shrink a picture that is too large. [leftOut] runs when some
@@ -94,9 +117,12 @@ internal class PictureInput(
         // The user may go on to another chat while large pictures are copied.
         val cameInFor = sendChannel()
         val answered = replyTo()
+        val session = if (startOver) null else openSession()
+        val fits = if (session != null) room() else PictureSender.MAX_PICTURES
+        val batch = Incoming(copies.size.coerceAtMost(fits), session)
+        incoming += batch
+        val waiting = scope.launch { endWait(batch) }
         scope.launch {
-            val session = if (startOver) null else openSession()
-            val fits = if (session != null) room() else PictureSender.MAX_PICTURES
             val removeInfo = removeInfo()
             val shrink = shrink()
             var failure: Throwable? = null
@@ -130,6 +156,9 @@ internal class PictureInput(
                 else -> null
             } ?: return@launch
             if (copied.isNotEmpty()) tellOnScreen(notice) else tell(notice)
+        }.invokeOnCompletion {
+            waiting.cancel()
+            incoming -= batch
         }
     }
 
@@ -148,5 +177,10 @@ internal class PictureInput(
     /** [cameInFor] unless it was removed, then the channel the input writes to, else the first one; null before any is open. */
     private fun pictureChannel(cameInFor: String?): String? = channels.value.let { open ->
         cameInFor?.takeIf { it in open } ?: sendChannel()?.takeIf { it in open } ?: open.firstOrNull()
+    }
+
+    companion object {
+        /** Long enough for a photo that first comes down from the cloud. */
+        const val LONGEST_WAIT_MS = 15_000L
     }
 }
