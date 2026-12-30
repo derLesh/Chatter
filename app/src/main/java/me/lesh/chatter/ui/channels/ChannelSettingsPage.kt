@@ -106,6 +106,8 @@ class ChannelSettingsState(val form: ChannelSettingsForm) {
     /** Twitch takes no empty title. */
     val canSave: Boolean get() = change != ChannelSettingsChange() && (stream == null || title.isNotBlank())
 
+    val hasUnsaved: Boolean get() = change != ChannelSettingsChange() || tagInput.isNotBlank()
+
     /**
      * This state after [saved] went through: what was saved becomes the starting point, and whatever
      * was typed or opened meanwhile stays.

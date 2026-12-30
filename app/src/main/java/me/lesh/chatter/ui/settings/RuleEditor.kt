@@ -77,6 +77,7 @@ import me.lesh.chatter.chat.RuleRepository
 import me.lesh.chatter.chat.RuleResult
 import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.ui.KeepAppWhileOpen
 import java.util.UUID
 
 /** Colors a rule can use; the first means "use the mention color". */
@@ -111,6 +112,7 @@ internal fun RuleEditorPage(
     var draft by rememberSaveable(stateSaver = RuleSaver) {
         mutableStateOf(rule ?: ChatRule(id = UUID.randomUUID().toString(), pattern = ""))
     }
+    KeepAppWhileOpen()
     val toSave = remember(draft) { draft.forSaving() }
     val problem = remember(toSave.pattern, toSave.regex) {
         if (toSave.regex) RuleEngine.problem(toSave.pattern) else null
