@@ -1405,6 +1405,8 @@
     <string name="action_unblock">Unblock</string>
     <string name="settings_blocked_users">Blocked users</string>
     <string name="settings_blocked_none">Nobody blocked</string>
+    <string name="settings_blocked_loading">Loading blocked users…</string>
+    <string name="settings_blocked_missing">Couldn\'t load blocked users</string>
     <string name="settings_blocked_unblock">Unblock %1$s</string>
     <string name="settings_blocked_hint">Blocking applies in Chatter and on Twitch</string>
     <plurals name="settings_blocked_count">

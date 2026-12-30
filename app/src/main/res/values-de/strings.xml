@@ -1388,6 +1388,8 @@
     <string name="action_unblock">Blockierung aufheben</string>
     <string name="settings_blocked_users">Blockierte Nutzer</string>
     <string name="settings_blocked_none">Niemand blockiert</string>
+    <string name="settings_blocked_loading">Blockierte Nutzer werden geladen …</string>
+    <string name="settings_blocked_missing">Die blockierten Nutzer konnten nicht geladen werden</string>
     <string name="settings_blocked_unblock">Blockierung von %1$s aufheben</string>
     <string name="settings_blocked_hint">Gilt in Chatter und auf Twitch</string>
     <plurals name="settings_blocked_count">

@@ -6,6 +6,7 @@ import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import me.lesh.chatter.R
+import me.lesh.chatter.channels.BlockListState
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.RuleRepository
@@ -21,6 +22,7 @@ import me.lesh.chatter.ui.screenViewModel
 internal class FiltersViewModel(
     private val ruleStore: RuleRepository,
     val blockedUsers: StateFlow<List<HelixBlockedUser>>,
+    val blockListState: StateFlow<BlockListState>,
     val person: PersonActions,
     /** The newest messages in memory, at most as many as asked for. */
     private val newestMessages: suspend (Int) -> List<ChatItem>,
@@ -62,6 +64,7 @@ internal fun filtersViewModel(tell: suspend (UiMessage) -> Unit): FiltersViewMod
     FiltersViewModel(
         ruleStore = c.rules,
         blockedUsers = c.blocked.blocked,
+        blockListState = c.blocked.state,
         person = c.personActions(c.scope, tell),
         newestMessages = c.chat::newestMessages,
         searchChannels = { c.channels.search(it).orEmpty() },

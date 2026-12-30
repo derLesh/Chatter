@@ -21,6 +21,7 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.changelog.ChangelogParser
+import me.lesh.chatter.channels.BlockListState
 import me.lesh.chatter.chat.AuthorRole
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.MentionMatcher
@@ -83,7 +84,7 @@ private fun SettingsSubmenu(title: Int, content: @Composable () -> Unit) {
 @Composable fun WordListsGerman() = SettingsSubmenu(R.string.settings_filters) {
     val settings = Settings(mentionKeywords = listOf("chatter"), muteKeywords = listOf("spoiler", "leak"))
     WordLists(settings) {}
-    RulesAndBlockedUsers(ruleCount = 3, blockedCount = 0) {}
+    RulesAndBlockedUsers(ruleCount = 3, blockedCount = 0, BlockListState.Missing) {}
     SettingsGroup(R.string.settings_group_mentions) {
         item { HighlightColorPicker(settings.highlightColor) {} }
     }

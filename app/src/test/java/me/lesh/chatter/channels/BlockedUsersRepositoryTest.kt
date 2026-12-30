@@ -74,6 +74,40 @@ class BlockedUsersRepositoryTest {
         assertEquals(listOf(0L, 5_000L, 15_000L, 35_000L), askedAt)
     }
 
+    /** Else the settings would say that nobody is blocked. */
+    @Test
+    fun aListTwitchNeverSentIsNotAnEmptyOne() = runTest {
+        val blocked = keepingRepository()
+        assertEquals(BlockListState.Known, blocked.state.value)
+        val states = mutableListOf<BlockListState>()
+        onAsk = {
+            states += blocked.state.value
+            if (states.size < 3) throw IOException("offline")
+        }
+        answer = { _, _ -> page() }
+        blocked.load("1")
+        assertEquals(listOf(BlockListState.Loading, BlockListState.Missing, BlockListState.Missing), states)
+        assertEquals("Twitch says that nobody is blocked", BlockListState.Known, blocked.state.value)
+
+        onAsk = { throw HttpException(401, """{"message":"Missing scope: user:read:blocked_users"}""") }
+        blocked.load("1")
+        assertEquals("a login without the permission", BlockListState.Missing, blocked.state.value)
+        blocked.clear()
+        assertEquals("a guest blocks nobody", BlockListState.Known, blocked.state.value)
+    }
+
+    @Test
+    fun theKeptListIsKnownWhileTwitchFails() = runTest {
+        files.write("1", listOf(user("71", "blockedby1")))
+        val blocked = keepingRepository()
+        onAsk = {
+            assertEquals(BlockListState.Known, blocked.state.value)
+            if (asked.size < 3) throw IOException("offline")
+        }
+        blocked.load("1")
+        assertEquals(3, asked.size)
+    }
+
     @Test
     fun loggingOutEndsTheRetries() = runTest {
         val blocked = repository()
