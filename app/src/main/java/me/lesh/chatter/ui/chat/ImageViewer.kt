@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -93,16 +94,16 @@ import coil3.asImage
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import coil3.size.Size as CoilSize
 import coil3.toBitmap
-import me.lesh.chatter.R
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import me.lesh.chatter.R
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import coil3.size.Size as CoilSize
 
 /**
  * Where a shown image sits in the chat, so the viewer can grow out of it and shrink back into it.
@@ -125,6 +126,9 @@ interface ImageViewer {
 
     /** Whether the viewer is drawn over [origin]; its thumbnail hides then, so the image seems to move. */
     fun covers(origin: ImageOrigin): Boolean
+
+    /** Without the animation back into the thumbnail. */
+    fun close()
 }
 
 /** Null without an [ImageViewerHost] around, as in Compose previews: the image then opens as a link. */
@@ -134,9 +138,11 @@ val LocalImageViewer = staticCompositionLocalOf<ImageViewer?> { null }
  * Provides [LocalImageViewer] to [content] and draws the image it shows. Sits above the chat, so the
  * viewer stays open while its message scrolls out of the list. Always uses the animated [loader]:
  * the user asked for this one image.
+ *
+ * [onShowing] receives whether an image hides [content], also one that is back after a rotation.
  */
 @Composable
-fun ImageViewerHost(loader: ImageLoader, content: @Composable () -> Unit) {
+fun ImageViewerHost(loader: ImageLoader, onShowing: (Boolean) -> Unit, content: @Composable () -> Unit) {
     var shownUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var shownTitle by rememberSaveable { mutableStateOf<String?>(null) }
     // Not saved: after a rotation the thumbnail is a different one, and the viewer fades instead.
@@ -152,7 +158,18 @@ fun ImageViewerHost(loader: ImageLoader, content: @Composable () -> Unit) {
             }
 
             override fun covers(origin: ImageOrigin) = covering && shownOrigin === origin
+
+            override fun close() {
+                shownUrl = null
+                shownOrigin = null
+                covering = false
+            }
         }
+    }
+    val showing = shownUrl != null
+    DisposableEffect(showing) {
+        onShowing(showing)
+        onDispose { }
     }
     CompositionLocalProvider(LocalImageViewer provides viewer) { content() }
     // Keyed, so a new image starts afresh and an old closing animation cannot close it.
@@ -164,11 +181,7 @@ fun ImageViewerHost(loader: ImageLoader, content: @Composable () -> Unit) {
                 origin = shownOrigin,
                 loader = loader,
                 onCover = { covering = true },
-                onClosed = {
-                    shownUrl = null
-                    shownOrigin = null
-                    covering = false
-                },
+                onClosed = viewer::close,
             )
         }
     }

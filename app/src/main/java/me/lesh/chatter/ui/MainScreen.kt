@@ -85,6 +85,7 @@ import me.lesh.chatter.ui.chat.ChatList
 import me.lesh.chatter.ui.chat.EmoteFrameRate
 import me.lesh.chatter.ui.chat.GuestBar
 import me.lesh.chatter.ui.chat.InputBar
+import me.lesh.chatter.ui.chat.LocalImageViewer
 import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.PinnedBar
@@ -197,11 +198,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     }
 
     val sheets = rememberChatSheetState()
+    val imageViewer = LocalImageViewer.current
     // Called before the page changes, as the conversation shares the input of the page it was opened on.
     val uncoverChat = {
         if (sheets.threadOf != null) vm.leaveConversation()
         sheets.closeMessageSheets()
         vm.closeCatchUp()
+        imageViewer?.close()
     }
     val account = (auth as? AuthState.LoggedIn)?.account
     LaunchedEffect(account) {
@@ -481,6 +484,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                         modifier = Modifier.fillMaxSize(),
                     ) { page ->
                         val channel = pages.channelAt(page)?.let(pageKeys::getOrNull) ?: return@HorizontalPager
+                        val inSight = channel == active && !vm.chatCovered
                         // The channel of each message is only shown where channels mix.
                         val members = groups[channel]?.channels
                         val marks = remember(members, info) {
@@ -494,10 +498,10 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 channels = marks,
                                 partners = partnerMarks,
                                 readMark = vm.readMark(channel),
-                                onSeen = if (channel == active) { mark -> vm.onSeen(channel, mark) } else null,
+                                onSeen = if (inSight) { mark -> vm.onSeen(channel, mark) } else null,
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
-                                onMentionsSeen = if (channel == active) vm::onMentionsSeen else null,
+                                onMentionsSeen = if (inSight) vm::onMentionsSeen else null,
                                 missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
                                 status = vm.chatStatuses.shownFor(channel),

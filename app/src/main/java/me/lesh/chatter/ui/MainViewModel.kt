@@ -83,6 +83,9 @@ data class UiMessage(val text: Int, val fill: String? = null, val tone: PillTone
 /** A message to scroll to: [id] in [channel]'s chat. */
 data class MessageJump(val channel: String, val id: String)
 
+/** What can hide the chat, also both at once: [Screen] is another one, such as the settings, [Picture] one shown full screen. */
+enum class ChatCover { Screen, Picture }
+
 /**
  * A catch-up summary of [count] messages in [page], growing while the model writes it. [trouble]
  * says why it stopped short; [leftOut] are the messages the safety check refused.
@@ -802,10 +805,15 @@ class MainViewModel(
         }
     }
 
-    private var chatCovered = false
+    private val chatCovers = HashSet<ChatCover>()
 
-    /** Another screen covers the chat or no longer does; what arrives behind it was not seen. */
-    fun setChatCovered(covered: Boolean) {
+    /** Whether something hides the whole chat; what arrives behind it was not seen. */
+    var chatCovered by mutableStateOf(false)
+        private set
+
+    fun setChatCovered(by: ChatCover, covers: Boolean) {
+        if (covers) chatCovers += by else chatCovers -= by
+        val covered = chatCovers.isNotEmpty()
         if (covered == chatCovered) return
         chatCovered = covered
         c.chat.windows.setCovered(this, covered)
