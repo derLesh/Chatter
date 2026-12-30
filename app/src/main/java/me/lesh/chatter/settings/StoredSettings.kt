@@ -110,6 +110,7 @@ internal object StoredSettings {
         assistantActions = p[ASSISTANT_ACTIONS] ?: false,
         colorfulCategories = p[COLORFUL_CATEGORIES] ?: false,
         sendRepeats = p[SEND_REPEATS] ?: false,
+        newestAfterSending = p[NEWEST_AFTER_SENDING] ?: false,
         nameTap = p[NAME_TAP]?.let { v -> TapAction.entries.firstOrNull { it.name == v } } ?: TapAction.UserCard,
         badgeProviders = badgeProviders(p),
         emoteProviders = emoteProviders(p[EMOTE_PROVIDERS]),
@@ -201,6 +202,7 @@ internal object StoredSettings {
         p[ASSISTANT_ACTIONS] = s.assistantActions
         p[COLORFUL_CATEGORIES] = s.colorfulCategories
         p[SEND_REPEATS] = s.sendRepeats
+        p[NEWEST_AFTER_SENDING] = s.newestAfterSending
         writeBadgeProviders(p, s.badgeProviders)
         p[EMOTE_PROVIDERS] = s.emoteProviders.joinToString(",") { it.name }
         p[GLOBAL_EMOTES_OFF] = s.globalEmotesOff.joinToString(",") { it.name }
@@ -359,4 +361,5 @@ internal object StoredSettings {
     val ASSISTANT_ACTIONS = booleanPreferencesKey("assistant_actions")
     val COLORFUL_CATEGORIES = booleanPreferencesKey("colorful_categories")
     val SEND_REPEATS = booleanPreferencesKey("send_repeats")
+    val NEWEST_AFTER_SENDING = booleanPreferencesKey("newest_after_sending")
 }

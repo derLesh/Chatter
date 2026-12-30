@@ -49,6 +49,8 @@ internal class Composer(
     private val scope: CoroutineScope,
     private val outbox: Outbox,
     private val onInputReplaced: () -> Unit = {},
+    /** Gets the page and the id of each message sent from this window. A picture's may already be in the chat by then. */
+    private val onSending: (page: String, sendId: String) -> Unit = { _, _ -> },
     /** Gets the id of a message [save] kept as a draft, once it went out and Twitch did not refuse it. */
     private val onSavedDraftDelivered: suspend (sendId: String) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
@@ -341,11 +343,13 @@ internal class Composer(
     fun sentPictures(message: SentPictures) {
         message.replyTo?.let(::dropReply)
         if (CommandParser.parse(message.text) != null) return
+        val page = pageShowing(message.channel)
+        onSending(page, message.sendId)
         sent[message.account to message.channel] = Sent(
             message.text,
             message.account,
             message.channel,
-            page = pageShowing(message.channel),
+            page,
             message.replyTo,
             now(),
             message.sendId,
@@ -368,6 +372,7 @@ internal class Composer(
         onItsWay = submitted.input.text.trimEnd().ifEmpty { null }
         val sendId = UUID.randomUUID().toString()
         sendingPages[writer to page] = OnItsWay(submitted, sendId)
+        if (CommandParser.parse(text) == null) onSending(page, sendId)
         scope.launch {
             try {
                 when (val result = outbox.send(channel, text, submitted.replyTo, sendId, writer)) {

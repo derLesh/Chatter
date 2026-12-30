@@ -2042,6 +2042,8 @@
     <string name="settings_catch_up_hint">Ab 30 neuen Nachrichten kann Gemini Nano den Chat auf deinem Handy zusammenfassen. Google bekommt Nutzungs- und Diagnosedaten, aber nicht den Chat.</string>
     <string name="settings_send_repeats">Gleiche Nachricht nochmal senden</string>
     <string name="settings_send_repeats_hint">Twitch blockiert Wiederholungen 30 Sekunden lang. Chatter umgeht das mit einem unsichtbaren Leerzeichen.</string>
+    <string name="settings_newest_after_sending">Nach dem Senden zur neuesten Nachricht</string>
+    <string name="settings_newest_after_sending_hint">Wenn du hochgescrollt hast oder zu einer Nachricht gesprungen bist</string>
     <string name="send_later">Später senden</string>
     <string name="send_later_in_minutes">In %d Min.</string>
     <string name="send_later_in_hours">In %d Std.</string>

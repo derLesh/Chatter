@@ -40,6 +40,7 @@ import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.ChatSearch
 import me.lesh.chatter.chat.ChatterList
 import me.lesh.chatter.chat.GapFilled
+import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.RoomState
@@ -331,6 +332,9 @@ class MainViewModel(
         tell = { _messages.send(it) },
     )
 
+    /** By page, the row key of the last message sent from it that its chat still has to go to its newest message for. */
+    val sentHere = mutableStateMapOf<String, String>()
+
     private val composer = Composer(
         scope = viewModelScope,
         outbox = object : Outbox {
@@ -347,6 +351,7 @@ class MainViewModel(
             override suspend fun report(result: SendResult) = reportSendResult(result)
         },
         onInputReplaced = { autocomplete.refresh() },
+        onSending = { page, sendId -> if (settings.value.newestAfterSending) sentHere[page] = MessageBuilder.OWN_ID_PREFIX + sendId },
         onSavedDraftDelivered = c.deliveredSends::add,
     )
 

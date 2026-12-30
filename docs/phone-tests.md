@@ -121,6 +121,16 @@ update:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.NewestInViewTest
 ```
 
+## Where the chat goes after sending
+
+`NewestAfterSendingTest` sends from further up, after scrolling and after a jump: the chat goes to the
+newest message and follows, and a message sent elsewhere moves nothing. Run it after a change to how
+`ChatList` follows new messages:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.NewestAfterSendingTest
+```
+
 ## Edited and shrunk pictures
 
 `PictureRendererTest` reads back the files the editor writes for an upload: that what was pixelated

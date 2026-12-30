@@ -58,6 +58,7 @@ internal fun SettingsViewModel.setCatchUpSummary(v: Boolean) = save { setCatchUp
 internal fun SettingsViewModel.setAssistantActions(v: Boolean) = save { setAssistantActions(v) }
 internal fun SettingsViewModel.setColorfulCategories(v: Boolean) = save { setColorfulCategories(v) }
 internal fun SettingsViewModel.setSendRepeats(v: Boolean) = save { setSendRepeats(v) }
+internal fun SettingsViewModel.setNewestAfterSending(v: Boolean) = save { setNewestAfterSending(v) }
 internal fun SettingsViewModel.setDeletedMessages(v: DeletedMessages) = save { setDeletedMessages(v) }
 internal fun SettingsViewModel.setShowDeletedWhereMod(v: Boolean) = save { setShowDeletedWhereMod(v) }
 internal fun SettingsViewModel.setEmoteSuggestions(v: Boolean) = save { setEmoteSuggestions(v) }
