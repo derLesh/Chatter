@@ -493,6 +493,23 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                         var floatingTopHeight by remember { mutableIntStateOf(0) }
                         // The pin floats over the chat, which keeps its full height behind it.
                         Box(Modifier.fillMaxSize()) {
+                            // First, like the input, so that a chat left at its oldest message opens there again.
+                            Column(Modifier.zIndex(1f).fillMaxWidth().align(Alignment.TopCenter).onSizeChanged { floatingTopHeight = it.height }) {
+                                PinnedBar(
+                                    pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
+                                    style = chatStyle,
+                                    imageLoader = loader,
+                                    onHide = vm::hidePin,
+                                    onUnpin = vm.moderation::unpin,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                SearchHint(
+                                    words = search?.takeIf { !it.shown }?.query?.trim(),
+                                    onReturn = vm.chatSearch::returnTo,
+                                    onEnd = vm.chatSearch::end,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                )
+                            }
                             ChatList(
                                 messages = remember(channel) { vm.chat(channel) },
                                 channels = marks,
@@ -565,22 +582,6 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 // The page, not the channel: a wrapping pager may show the channel twice.
                                 snackbar = snackbar.takeIf { page == pagerState.currentPage },
                             )
-                            Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).onSizeChanged { floatingTopHeight = it.height }) {
-                                PinnedBar(
-                                    pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
-                                    style = chatStyle,
-                                    imageLoader = loader,
-                                    onHide = vm::hidePin,
-                                    onUnpin = vm.moderation::unpin,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                SearchHint(
-                                    words = search?.takeIf { !it.shown }?.query?.trim(),
-                                    onReturn = vm.chatSearch::returnTo,
-                                    onEnd = vm.chatSearch::end,
-                                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                                )
-                            }
                         }
                     }
                 }
