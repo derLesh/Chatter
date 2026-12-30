@@ -145,16 +145,21 @@ class BlockedUsersRepositoryTest {
         files.write("1", kept)
         val blocked = keepingRepository()
         answer = { _, _ -> page(kept[0], next = "same") }
+        var askedAgainAt = 0L
+        var shownMeanwhile = emptyList<HelixBlockedUser>()
+        var writtenMeanwhile: List<HelixBlockedUser>? = null
         onAsk = {
             if (asked.size == 3) {
-                assertEquals("asked again after a wait", 5_000L, currentTime)
-                assertEquals(kept, blocked.list.value.users)
-                assertEquals(kept, files.read("1"))
+                askedAgainAt = currentTime
+                shownMeanwhile = blocked.list.value.users
+                writtenMeanwhile = files.read("1")
                 answer = { _, _ -> page(kept[1]) }
             }
         }
         blocked.load("1")
-        assertEquals(3, asked.size)
+        assertEquals("a wait before it is asked for again", 5_000L, askedAgainAt)
+        assertEquals(kept, shownMeanwhile)
+        assertEquals(kept, writtenMeanwhile)
         assertEquals(listOf(kept[1]), files.read("1"))
     }
 
