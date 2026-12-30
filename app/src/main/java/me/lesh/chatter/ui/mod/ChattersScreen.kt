@@ -51,10 +51,11 @@ import me.lesh.chatter.ui.screenViewModel
 
 /**
  * Who is in [channel]'s chat, asked of Twitch when it opens and on Load again. A tap on a name
- * goes to [onMention] and back to the chat, which the menu opened it from.
+ * goes to [onMention] and back to the chat, which the menu opened it from; null while the user
+ * only reads.
  */
 @Composable
-fun ChattersScreen(channel: String, onMention: (ChatterList.Entry) -> Unit, onBack: () -> Unit) {
+fun ChattersScreen(channel: String, onMention: ((ChatterList.Entry) -> Unit)?, onBack: () -> Unit) {
     val vm = screenViewModel(key = channel) { c ->
         ChattersViewModel(channel, c.channels.info, loginAllows = { c.chat.listsChatters }) { c.chat.chattersIn(channel) }
     }
@@ -66,9 +67,11 @@ fun ChattersScreen(channel: String, onMention: (ChatterList.Entry) -> Unit, onBa
         failed = chatters.failed,
         allowed = vm.allowed,
         onRefresh = vm::refresh,
-        onPick = { chatter ->
-            onMention(chatter)
-            onBack()
+        onPick = onMention?.let { mention ->
+            { chatter ->
+                mention(chatter)
+                onBack()
+            }
         },
         onBack = onBack,
     )
@@ -87,7 +90,7 @@ internal fun ChattersPage(
     failed: Boolean,
     allowed: Boolean,
     onRefresh: () -> Unit,
-    onPick: (ChatterList.Entry) -> Unit,
+    onPick: ((ChatterList.Entry) -> Unit)?,
     onBack: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -149,9 +152,10 @@ internal fun ChattersPage(
                 failed -> stringResource(R.string.chatters_failed)
                 list.total > list.entries.size && query.isBlank() ->
                     pluralStringResource(R.plurals.chatters_more, list.total - list.entries.size, list.total - list.entries.size)
-                else -> stringResource(R.string.chatters_hint)
+                onPick != null -> stringResource(R.string.chatters_hint)
+                else -> null
             }
-            Text(
+            if (note != null) Text(
                 note,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -167,7 +171,7 @@ internal fun ChattersPage(
                             headlineContent = { Text(chatter.name) },
                             // Only where it differs, as for names in other scripts.
                             supportingContent = chatter.login.takeIf { !it.equals(chatter.name, ignoreCase = true) }?.let { { Text(it) } },
-                            modifier = Modifier.clickable { onPick(chatter) },
+                            modifier = if (onPick == null) Modifier else Modifier.clickable { onPick(chatter) },
                         )
                     }
                 }
