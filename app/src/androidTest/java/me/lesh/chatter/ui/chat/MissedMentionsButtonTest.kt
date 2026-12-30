@@ -153,6 +153,8 @@ class MissedMentionsButtonTest {
                 device.hasObject(By.textContains("@you mention $LOADED."))
             },
         )
+        // It may show no more than its edge yet, and counts as seen from its middle on.
+        swipe(toOlder = false)
         assertCount(0)
     }
 
