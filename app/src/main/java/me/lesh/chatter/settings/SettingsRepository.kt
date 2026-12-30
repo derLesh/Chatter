@@ -9,8 +9,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -40,10 +42,30 @@ class SettingsRepository(
     private suspend fun edit(change: suspend StoredSettings.(MutablePreferences) -> Unit) =
         store.edit { StoredSettings.change(it) }
 
-    val settings: StateFlow<Settings> = storedSettings.stateIn(scope, SharingStarted.Eagerly, Settings())
+    private val current = MutableStateFlow(Settings())
+    val settings: StateFlow<Settings> = current
+    private val read = CompletableDeferred<Unit>()
 
-    /** The settings as stored, where [settings] would still hold the defaults right after the start. */
-    suspend fun stored(): Settings = storedSettings.first()
+    init {
+        scope.launch {
+            storedSettings.collect {
+                current.value = it
+                read.complete(Unit)
+            }
+        }.invokeOnCompletion { e ->
+            // Nobody may wait for ever for a file that cannot be read.
+            if (e != null) read.completeExceptionally(e)
+        }
+    }
+
+    /**
+     * The settings as stored, where [settings] would still hold the defaults right after the start.
+     * [settings] is past them too once this returns, so whatever asks an outside service waits here.
+     */
+    suspend fun stored(): Settings {
+        read.await()
+        return storedSettings.first()
+    }
 
     /** As stored from the first value on, unlike [settings], where the default would change the launcher icon at every start. */
     val seasonalAppIcons: Flow<Boolean> = storedSettings.map { it.seasonalAppIcons }.distinctUntilChanged()
@@ -122,6 +144,7 @@ class SettingsRepository(
     suspend fun setMentionWithAt(v: Boolean) = edit { it[MENTION_WITH_AT] = v }
     suspend fun setBuildStripe(v: Boolean) = edit { it[BUILD_STRIPE] = v }
     suspend fun setAlwaysCountCharacters(v: Boolean) = edit { it[ALWAYS_COUNT_CHARACTERS] = v }
+    suspend fun setChatAboveReply(v: Boolean) = edit { it[CHAT_ABOVE_REPLY] = v }
     suspend fun setReadOnly(v: Boolean) = edit { it[READ_ONLY] = v }
     suspend fun setDeletedMessages(v: DeletedMessages) = edit { it[DELETED_MESSAGES] = v.name }
     suspend fun setShowDeletedWhereMod(v: Boolean) = edit { it[SHOW_DELETED_WHERE_MOD] = v }

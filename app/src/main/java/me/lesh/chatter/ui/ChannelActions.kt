@@ -10,6 +10,7 @@ import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.net.HelixChannelSearch
+import me.lesh.chatter.ui.channels.ChannelSearch
 
 /**
  * Adding, removing, combining and arranging channels. It belongs to the chat window, also when the
@@ -119,7 +120,9 @@ internal class ChannelActions(
         scope.launch { channels.move(page, delta) }
     }
 
-    suspend fun search(query: String): List<HelixChannelSearch> = channels.search(query)
+    suspend fun search(query: String): ChannelSearch =
+        if (account() == null) ChannelSearch.NeedsLogin
+        else channels.search(query)?.let(ChannelSearch::Found) ?: ChannelSearch.Failed
 
     /** The channels the user moderates that are not open yet; empty for guests. */
     suspend fun moderatedToAdd(): List<HelixChannelSearch> {

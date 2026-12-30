@@ -251,6 +251,9 @@ data class ChatItem(
     /** The same in every Shared Chat copy: a mention seen in one channel is seen in the others too. */
     val mentionKey: String get() = sharedId ?: id
 
+    /** Held by AutoMod and still to be let in or denied, so it stays in the chat as long as [nextToTrim] says. */
+    val awaitsDecision: Boolean get() = autoMod?.undecided == true
+
     val canReply: Boolean get() = (kind == MessageKind.Chat || kind == MessageKind.Action) && autoMod == null && whisper == null
 
     /**

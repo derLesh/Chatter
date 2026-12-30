@@ -26,11 +26,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
+import me.lesh.chatter.chat.AutoModHold
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBody
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.MissedMentions
 import me.lesh.chatter.chat.Segment
+import me.lesh.chatter.eventsub.HoldReason
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.theme.ChatterTheme
 import org.junit.After
@@ -42,7 +44,8 @@ import org.junit.runner.RunWith
 
 /**
  * The button for missed mentions counts what was never on screen and goes through it, the oldest
- * first, and each tap lands on it again without moving the finger.
+ * first, and each tap lands on it again without moving the finger. The one for messages AutoMod
+ * holds above it leads to them until they are decided.
  */
 @RunWith(AndroidJUnit4::class)
 class MissedMentionsButtonTest {
@@ -167,6 +170,8 @@ class MissedMentionsButtonTest {
                 device.hasObject(By.textContains("@you mention $LOADED."))
             },
         )
+        // It may show no more than its edge yet, and counts as seen from its middle on.
+        swipe(toOlder = false)
         assertCount(0)
     }
 
@@ -189,6 +194,52 @@ class MissedMentionsButtonTest {
         device.findObject(By.desc(label(1))).click()
         assertCount(0)
     }
+
+    @Test
+    fun aHeldMessageOnTopOfABusyChatStaysOnScreenUntilItIsDecided() {
+        messages.value = listOf(held(0), held(1)) + messages.value.drop(2)
+        show()
+        assertHeldCount(2)
+        device.findObject(By.desc(heldLabel(2))).click()
+        assertOnScreen("held 0.")
+        assertOnScreen("held 1.")
+        assertHeldCount(0)
+        repeat(5 * LOADED) {
+            messages.value = messages.value.take(2) + messages.value.drop(3) + message(LOADED + it)
+            if (it % 10 == 0) SystemClock.sleep(50)
+        }
+        assertOnScreen("held 0.")
+        assertOnScreen("held 1.")
+        assertOnScreen(activity.getString(R.string.automod_allow))
+
+        messages.value = messages.value.drop(3) + message(6 * LOADED)
+        assertTrue("Decided and still there", waitFor { !device.hasObject(By.textContains("held ")) })
+        assertHeldCount(0)
+    }
+
+    @Test
+    fun heldMessagesAndMissedMentionsAreReachedSideBySide() {
+        miss(100)
+        messages.value = messages.value.map { if (it.id == "200" || it.id == "300") held(it.id.toInt()) else it }
+        show()
+        assertCount(1)
+        listOf(200, 300, 200).forEach {
+            waitFor { device.hasObject(By.descContains("AutoMod")) }
+            device.findObject(By.descContains("AutoMod")).click()
+            assertOnScreen("held $it.")
+            assertHeldCount(1)
+        }
+        assertCount(1)
+        device.findObject(By.desc(label(1))).click()
+        assertOnScreen("@you mention 100.")
+        assertHeldCount(2)
+    }
+
+    private fun held(number: Int) = message(number).copy(
+        text = "held $number.",
+        body = MessageBody.of(listOf(Segment.Text("held $number."))),
+        autoMod = AutoModHold("$number", HoldReason.BlockedTerm, owner = "me"),
+    )
 
     private fun miss(vararg numbers: Int) {
         messages.value = messages.value.map { if (it.id.toInt() in numbers) message(it.id.toInt(), mention = true) else it }
@@ -250,7 +301,13 @@ class MissedMentionsButtonTest {
 
     private fun label(count: Int) = activity.resources.getQuantityString(R.plurals.missed_mentions_open, count, "$count")
 
-    private fun assertCount(expected: Int) {
+    private fun heldLabel(count: Int) = activity.resources.getQuantityString(R.plurals.held_messages_open, count, "$count")
+
+    private fun assertCount(expected: Int) = assertCount(expected, ::label)
+
+    private fun assertHeldCount(expected: Int) = assertCount(expected, ::heldLabel)
+
+    private fun assertCount(expected: Int, label: (Int) -> String) {
         fun shown() = (1..5).firstOrNull { device.hasObject(By.desc(label(it))) } ?: 0
         waitFor { shown() == expected }
         assertEquals(expected, shown())

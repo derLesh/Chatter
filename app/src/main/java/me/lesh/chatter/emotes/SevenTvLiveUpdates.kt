@@ -41,6 +41,8 @@ class SevenTvLiveUpdates(
     private val chat: ChatRepository,
     private val login: StateFlow<AuthState>,
     private val settings: StateFlow<Settings>,
+    /** Returns once [settings] holds what is stored: by default 7TV is on. */
+    private val awaitSettings: suspend () -> Unit,
     private val scope: CoroutineScope,
     /** Injected for tests. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -54,6 +56,7 @@ class SevenTvLiveUpdates(
         // Watched too: the chat keeps the channels' ids after a logout, for the next login.
         val reading = login.map { it is AuthState.LoggedIn || it is AuthState.Guest }.distinctUntilChanged()
         scope.launch {
+            awaitSettings()
             var remembering: Boolean? = null
             combine(emotes.version, reading, emotesOn, badgesOn) { _, reading, _, on -> on to if (reading) subscriptions(on) else emptySet() }
                 .collect { (on, subscriptions) ->

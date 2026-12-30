@@ -18,7 +18,9 @@ import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixChannelSearch
+import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.ui.channels.ChannelSearch
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,9 +41,12 @@ class ChannelActionsTest {
     private fun TestScope.actions(vararg pages: String) = actions(stored(*pages))
 
     /** Without a login, so nothing here asks Twitch. */
-    private fun TestScope.actions(store: DataStore<Preferences>): ChannelActions {
+    private fun TestScope.actions(
+        store: DataStore<Preferences>,
+        helix: HelixApi = HelixApi(OkHttpClient()) { null },
+    ): ChannelActions {
         val here = TestScope(UnconfinedTestDispatcher(testScheduler)).backgroundScope
-        channels = ChannelRepository(store, HelixApi(OkHttpClient()) { null }, here)
+        channels = ChannelRepository(store, helix, here)
         return ChannelActions(
             scope = here,
             channels = channels,
@@ -172,5 +177,19 @@ class ChannelActionsTest {
         assertEquals(emptyList<HelixChannelSearch>(), actions.moderatedToAdd())
         account = Account("me", "1", "token", refreshToken = null, expiresAt = Long.MAX_VALUE, scopes = emptySet())
         assertEquals(emptyList<HelixChannelSearch>(), actions.moderatedToAdd())
+    }
+
+    @Test
+    fun theSearchSaysWhyItFoundNothing() = runTest {
+        var answer: String? = null
+        val twitch = FakeTwitchLogin { request -> answer.takeIf { request.url.encodedPath.endsWith("/search/channels") } }
+        val actions = actions(stored("xqc"), twitch.helix)
+        assertEquals("as a guest", ChannelSearch.NeedsLogin, actions.search("forsen"))
+
+        twitch.logIn("1")
+        account = twitch.auth.account
+        assertEquals("Twitch answers with an error", ChannelSearch.Failed, actions.search("forsen"))
+        answer = """{"data":[]}"""
+        assertEquals(ChannelSearch.Found(emptyList()), actions.search("forsen"))
     }
 }

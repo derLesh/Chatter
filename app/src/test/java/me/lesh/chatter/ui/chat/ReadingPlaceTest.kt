@@ -1,7 +1,9 @@
 package me.lesh.chatter.ui.chat
 
+import me.lesh.chatter.chat.AutoModHold
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
+import me.lesh.chatter.eventsub.HoldReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -72,4 +74,13 @@ class ReadingPlaceTest {
 
     private fun at(vararg timestamps: Long) =
         timestamps.map { ChatItem(id = "$it", channel = "forsen", kind = MessageKind.Chat, timestamp = it) }
+
+    @Test
+    fun whoeverReadsAHeldMessageStaysThereWhileTheChatRunsThroughBelow() {
+        val held = at(50).map { it.copy(autoMod = AutoModHold("50", HoldReason.Other, owner = "me")) }
+        val list = held + at(300, 400, 500)
+        assertEquals("right below it", 2, place.copy(showsHeld = true).rowIn(list))
+        assertNull("read somewhere else", place.rowIn(list))
+        assertNull("decided and gone", place.copy(showsHeld = true).rowIn(at(300, 400, 500)))
+    }
 }

@@ -19,8 +19,10 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -215,7 +217,8 @@ import kotlin.math.roundToInt
  * with a page's draft. The reply shows as a card with [replyPictureUrl], the picture of the person
  * answered, if known.
  * [onCoveredHeight] gets the input's height without the reply, which floats over the chat instead
- * of pushing it up.
+ * of pushing it up. Without [replyOverChat] the reply counts too and grows out of the input, so the
+ * chat moves up along with it.
  *
  * Twitch's limits are shown before sending: remaining characters as the text nears [maxLength], or
  * for every message with [alwaysCountCharacters], slow mode ([slowWait]) as seconds on the send
@@ -297,6 +300,7 @@ internal fun InputBar(
     buildStripe: Boolean = false,
     replyPictureUrl: String? = null,
     onCoveredHeight: ((Int) -> Unit)? = null,
+    replyOverChat: Boolean = true,
     suggestionsOverChat: Boolean = false,
     menuOverChat: Boolean = true,
     onPickPicture: (() -> Unit)? = null,
@@ -552,20 +556,20 @@ internal fun InputBar(
             // Always there, so the reply's height goes back to zero once it has slid away.
             Box(Modifier.onSizeChanged { replyHeight[0] = it.height }) {
                 Column {
-                    RisingFromInput(plannedTime) { time ->
+                    RisingFromInput(plannedTime, takesRoom = !replyOverChat) { time ->
                         PlannedTimeBar(time, onChange = chooseTime, onStop = { sendLater?.onPlanTime(null) })
                     }
-                    RisingFromInput(replyTo) { item ->
+                    RisingFromInput(replyTo, takesRoom = !replyOverChat) { item ->
                         ReplyCard(item, replyPictureUrl, imageLoader, onCancelReply)
                     }
-                    RisingFromInput(lostChannel) { lost ->
+                    RisingFromInput(lostChannel, takesRoom = !replyOverChat) { lost ->
                         LostChannelCard(lost, sendChannels, channelInfo, imageLoader, onSendChannel)
                     }
                 }
             }
         }
     }
-    val covered = if (onCoveredHeight == null) Modifier else Modifier.onSizeChanged { onCoveredHeight(it.height - replyHeight[0]) }
+    val covered = if (onCoveredHeight == null) Modifier else Modifier.onSizeChanged { onCoveredHeight(if (replyOverChat) it.height - replyHeight[0] else it.height) }
     // No bar of its own: the input sits on the chat background.
     // Around the whole input, so the field can lie over a chip growing into the hint, whose lower
     // edge runs on behind it.
@@ -1780,15 +1784,18 @@ private fun PullsDownBehindInput(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, takesRoom: Boolean = false, content: @Composable (T) -> Unit) {
     val motion = MaterialTheme.motionScheme
     var shown by remember { mutableStateOf(value) }
     if (value != null) shown = value
     AnimatedVisibility(
         visible = value != null,
         modifier = modifier,
-        enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(motion.defaultEffectsSpec()),
-        exit = slideOutVertically(motion.fastSpatialSpec()) { it } + fadeOut(motion.fastEffectsSpec()),
+        // Sliding takes the whole height at once, from which the chat would jump.
+        enter = (if (takesRoom) expandVertically(expandFrom = Alignment.Top) else slideInVertically(motion.defaultSpatialSpec()) { it }) +
+            fadeIn(motion.defaultEffectsSpec()),
+        exit = (if (takesRoom) shrinkVertically(shrinkTowards = Alignment.Top) else slideOutVertically(motion.fastSpatialSpec()) { it }) +
+            fadeOut(motion.fastEffectsSpec()),
     ) {
         shown?.let { content(it) }
     }

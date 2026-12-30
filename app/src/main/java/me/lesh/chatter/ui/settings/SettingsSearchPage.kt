@@ -200,6 +200,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         )
         val input = SearchPlace(SettingsPage.Typing, R.string.settings_group_input)
         add(SearchEntry(R.string.settings_always_count_characters, input, R.string.settings_always_count_characters_hint, shownWhen = unlessReadOnly))
+        add(SearchEntry(R.string.settings_chat_above_reply, input, R.string.settings_chat_above_reply_hint, shownWhen = unlessReadOnly))
         if (BuildStripe.offered) add(SearchEntry(R.string.settings_build_stripe, input, R.string.settings_build_stripe_hint, shownWhen = unlessReadOnly))
         val sending = SearchPlace(SettingsPage.Typing, R.string.settings_group_sending)
         add(SearchEntry(R.string.settings_send_repeats, sending, R.string.settings_send_repeats_hint))

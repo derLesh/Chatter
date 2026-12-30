@@ -77,16 +77,20 @@ Compose update too. It needs a phone set to English.
 `CoveredChatTest` checks that a chat behind the settings or a picture shown full screen is not
 watched, so a mention that arrives there stays unread and gets its button once the chat is back.
 
-## The button for missed mentions
+## The buttons for missed mentions and held messages
 
 `MissedMentionsButtonTest` opens a chat with mentions further up: the button counts them, each tap
 goes to the next one, also in little room with large text and in a short chat, and scrolling to one
-counts as seeing it.
+counts as seeing it. The button for messages AutoMod holds leads to each of them, and one on top of a
+busy chat stays on screen until it is decided.
 Run it after a change to how `ChatList` jumps, to what counts as on screen or to `ChatButtons`:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MissedMentionsButtonTest
 ```
+
+`NewMessagesButtonTest`, run the same way, checks what a screen reader says on the button to the newest
+messages.
 
 ## Lists with the newest on top
 

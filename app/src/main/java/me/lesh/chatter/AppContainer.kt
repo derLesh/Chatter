@@ -57,6 +57,7 @@ import me.lesh.chatter.auth.DevLogin
 import me.lesh.chatter.auth.LoginEndingReminder
 import me.lesh.chatter.auth.LoginTimes
 import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.badges.SevenTvCosmeticsFile
@@ -73,12 +74,14 @@ import me.lesh.chatter.chat.AppChatNotices
 import me.lesh.chatter.chat.BlueskyPostSource
 import me.lesh.chatter.chat.BotCommands
 import me.lesh.chatter.chat.BotListFiles
+import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRepository
 import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
 import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
 import me.lesh.chatter.chat.InboxChange
+import me.lesh.chatter.chat.MentionCopy
 import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
@@ -158,6 +161,7 @@ import me.lesh.chatter.storage.AllKeptLists
 import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
 import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.ui.bubble.BubbleDrafts
 import me.lesh.chatter.ui.chat.GlideWatch
 import me.lesh.chatter.ui.chat.KeyboardHeight
 import me.lesh.chatter.ui.chat.PaintImages
@@ -297,7 +301,7 @@ class AppContainer(
         BotApi(http),
         BotListFiles(context.cacheDir.resolve("bot-commands")),
         scope,
-        botsOn = { settings.settings.value.botCommands },
+        botsOn = { settings.stored().botCommands },
     )
     val twitchCommands = TwitchCommands { context.getString(it) }
     private val sevenTvApi = SevenTvApi(http)
@@ -321,6 +325,7 @@ class AppContainer(
         thirdParty,
         trouble,
         providersOn = { settings.settings.value.emoteProvidersOn },
+        awaitSettings = { settings.stored() },
         files = emoteListFiles,
         twitchFiles = twitchEmoteFiles,
         sevenTvSetApi = sevenTvApi,
@@ -332,7 +337,8 @@ class AppContainer(
         supporterTitle = { context.getString(R.string.badge_supporter) },
         contributorTitle = { context.getString(R.string.badge_contributor) },
         trouble = trouble,
-        ffzRoomFromEmotes = { EmoteProvider.Ffz in settings.settings.value.emoteProvidersOn },
+        ffzRoomsOn = { settings.stored().let { BadgeProvider.Ffz in it.badgeProviders && it.ffzChannelBadges } },
+        ffzRoomFromEmotes = { EmoteProvider.Ffz in settings.stored().emoteProvidersOn },
         cosmeticsFile = SevenTvCosmeticsFile(context.cacheDir.resolve("seventv-names.json.gz")),
         twitchFiles = twitchBadgeFiles,
         online = ::internetConfirmed,
@@ -376,7 +382,7 @@ class AppContainer(
     /** True while Chatter saves data; see [DataSaving]. */
     val dataSaving = DataSaving(context, settings.settings.map { it.mobileData }, scope)
     val userPictures = UserPictures({ logins -> helix.users(logins).associate { it.login.lowercase() to it.profileImageUrl } }, scope)
-    val updates = UpdateRepository(http, settings, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_CHECK, dataSaving.active, scope)
+    val updates = UpdateRepository(http, settings, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_CHECK, dataSaving::activeWith, scope)
     // Only called once connected, when [chat] exists.
     val irc: IrcConnection = IrcConnection(socketHttp, scope, situation = ::situation) { chat.priority(it) }
     private val connector = ChatConnector(irc, auth.state)
@@ -402,6 +408,7 @@ class AppContainer(
         onWrote = sevenTvPresence::wrote,
         onAnsweredElsewhere = { channel -> notifier.clearAnswered(channel) },
         storedWhispers = { whisperInbox.whispers.value },
+        awaitSettings = { settings.stored() },
     )
     val channelSorting = ChannelSorting(
         channels,
@@ -425,6 +432,7 @@ class AppContainer(
     val notificationAnswers = NotificationAnswers(scope)
 
     val deliveredSends = DeliveredSends(healthStore)
+    internal val bubbleDrafts = BubbleDrafts()
 
     /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(
@@ -468,7 +476,7 @@ class AppContainer(
     }
 
     private val sevenTvEvents = SevenTvEventClient(socketHttp, scope, situation = ::situation)
-    private val sevenTvLive = SevenTvLiveUpdates(context, sevenTvEvents, emotes, badges, chat, auth.state, settings.settings, scope)
+    private val sevenTvLive = SevenTvLiveUpdates(context, sevenTvEvents, emotes, badges, chat, auth.state, settings.settings, { settings.stored() }, scope)
 
     val imageLoader: ImageLoader = imageLoader(animated = true)
     private val staticImageLoaderOnce = lazy { imageLoader(animated = false) }
@@ -797,6 +805,7 @@ class AppContainer(
     private suspend fun applyToInbox(change: InboxChange) {
         when (change) {
             is MentionEvent -> keepMention(change)
+            is MentionCopy -> keepCopy(change)
             is AnsweredElsewhere -> inbox.markChannelRead(change.channel, change.owner)
         }
     }
@@ -805,9 +814,18 @@ class AppContainer(
         AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
         // Guests have no inbox, nor has an account removed while the mention was on its way.
         m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
+        addMissed(m.item, m.seen, m.owner)
+    }
+
+    private suspend fun keepCopy(copy: MentionCopy) {
+        copy.owner?.let { inbox.addCopy(copy.item, read = copy.seen, account = it) }
+        addMissed(copy.item, copy.seen, copy.owner)
+    }
+
+    private fun addMissed(item: ChatItem, seen: Boolean, owner: String?) {
         // The rest are found unread in the inbox when their chat is opened, except a guest's. After
-        // adding, or one whose chat opens right now would be missed by both.
-        if (m.owner == null || m.seen || chat.windows.isWatching(m.item.channel)) missedMentions.add(listOf(m.item.mentionKey), m.owner)
+        // the inbox has it, or one whose chat opens right now would be missed by both.
+        if (owner == null || seen || chat.windows.isWatching(item.channel)) missedMentions.add(listOf(item.mentionKey), owner)
     }
 
     private suspend fun refreshOwnTwitchEmotes() {

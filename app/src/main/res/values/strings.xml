@@ -159,6 +159,10 @@
         <item quantity="one">Go to the missed mention</item>
         <item quantity="other">Go to the oldest of %s missed mentions</item>
     </plurals>
+    <plurals name="held_messages_open">
+        <item quantity="one">Go to the message held by AutoMod</item>
+        <item quantity="other">Go to the next of %s messages held by AutoMod</item>
+    </plurals>
     <string name="unseen_line">New</string>
     <string name="draft_waiting">Unsent message</string>
     <plurals name="unseen_messages">
@@ -330,6 +334,8 @@
     <string name="add_channel">Add channel</string>
     <string name="channel_name">Channel name</string>
     <string name="add_channel_none_found">No results. You can still add the exact channel name.</string>
+    <string name="add_channel_search_login">Log in to search. You can still add the exact channel name.</string>
+    <string name="add_channel_search_failed">Couldn\'t search Twitch. You can still add the exact channel name.</string>
     <string name="add_channel_named">Add %1$s</string>
     <string name="add_channel_moderated">Mod</string>
     <string name="live">LIVE</string>
@@ -1033,6 +1039,8 @@
     <string name="settings_group_sending">Sending</string>
     <string name="settings_always_count_characters">Character counter</string>
     <string name="settings_always_count_characters_hint">From the first character instead of from 400</string>
+    <string name="settings_chat_above_reply">Move the chat up for replies</string>
+    <string name="settings_chat_above_reply_hint">New messages stay visible above the message you reply to</string>
     <string name="settings_build_stripe">Build stripe</string>
     <string name="settings_build_stripe_hint">Shows a stripe on the left of the message field, matching this app\'s icon</string>
     <string-array name="input_preview_sent">

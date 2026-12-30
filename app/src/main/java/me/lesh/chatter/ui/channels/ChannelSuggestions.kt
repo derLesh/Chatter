@@ -4,6 +4,13 @@ import me.lesh.chatter.net.HelixChannelSearch
 
 data class ChannelSuggestion(val channel: HelixChannelSearch, val moderated: Boolean)
 
+/** What Twitch's channel search told. */
+sealed interface ChannelSearch {
+    data class Found(val channels: List<HelixChannelSearch>) : ChannelSearch
+    data object NeedsLogin : ChannelSearch
+    data object Failed : ChannelSearch
+}
+
 /**
  * What the add-channel sheet lists for [query]: the [moderated] channels whose name starts with it,
  * live ones first, then Twitch's search [results] without those. Twitch ranks its search by

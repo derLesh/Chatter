@@ -83,4 +83,10 @@ class BubbleActivity : ComponentActivity() {
         vm.setUiVisible(false)
         super.onStop()
     }
+
+    override fun onDestroy() {
+        // Before the view model goes, which stops a message still waiting to be sent.
+        if (!isChangingConfigurations) vm.bubbleClosed(forGood = isFinishing)
+        super.onDestroy()
+    }
 }

@@ -246,11 +246,15 @@ class MessageBuffers(
 
     /**
      * Whether the user's own [message] went out from this phone. Twitch can still send one back: when a
-     * mod lets through what AutoMod held, or when the connection changed while it was on its way.
+     * mod lets through what AutoMod held, however much later, or when the connection changed while it was
+     * on its way. [refused] has the ids of the lines Twitch refused, and whether AutoMod holds them.
      */
-    fun wasSentHere(message: ChatItem): Boolean = buffers[message.channel].orEmpty().any {
+    fun wasSentHere(message: ChatItem, refused: Map<String, Boolean>): Boolean = buffers[message.channel].orEmpty().any {
         it.isOwn && !it.historical &&
-            (it.id == message.id || it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && sameWords(it.text, message.text))
+            (
+                it.id == message.id || it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && sameWords(it.text, message.text) &&
+                    (refused[it.id] ?: (abs(it.timestamp - message.timestamp) < ECHO_MATCH_MS))
+                )
     }
 
     /** Equal but for spacing: a repeated line went out with an extra space; see [RepeatedMessages]. */
@@ -485,7 +489,7 @@ class MessageBuffers(
 
     private fun trim(channel: String, buffer: ArrayDeque<ChatItem>, limit: Int = settings.value.messageLimit) {
         val known = ids[channel]
-        while (buffer.size > limit) known?.remove(buffer.removeFirst().id)
+        while (buffer.size > limit) known?.remove(buffer.removeAt(buffer.nextToTrim { it }).id)
     }
 
     private fun snapshot(channel: String): List<ChatItem> {
@@ -661,7 +665,7 @@ class MessageBuffers(
 
         fun trimTo(limit: Int) {
             while (rows.size > limit) {
-                val row = rows.removeFirst()
+                val row = rows.removeAt(rows.nextToTrim { it.source })
                 byId.remove(row.source.id)
                 row.source.sharedId?.let { shared -= it }
             }

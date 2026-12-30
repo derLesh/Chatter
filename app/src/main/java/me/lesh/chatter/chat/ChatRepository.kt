@@ -86,6 +86,9 @@ data class MentionEvent(
     val number: Long,
 ) : InboxChange
 
+/** The Shared Chat message of an earlier [MentionEvent] came to another channel too; [seen] and [owner] as there. */
+data class MentionCopy(val item: ChatItem, val seen: Boolean, val owner: String?) : InboxChange
+
 /** The account [owner] wrote in [channel] on another device, so its mentions there up to now are read. */
 data class AnsweredElsewhere(val channel: String, val owner: String) : InboxChange
 
@@ -143,6 +146,8 @@ class ChatRepository(
     private val onAnsweredElsewhere: (channel: String) -> Unit = {},
     /** The active account's whispers as the inbox keeps them, to put back into a reloaded chat. */
     private val storedWhispers: () -> List<InboxWhisper> = { emptyList() },
+    /** Returns once [settings] holds what is stored: by default the history is on. */
+    private val awaitSettings: suspend () -> Unit = {},
     /** The phone's time of day. */
     private val now: () -> Long = System::currentTimeMillis,
     /** Injected for tests. */
@@ -262,6 +267,7 @@ class ChatRepository(
         state = { state },
         accountOf = { login -> auth.accounts.value.firstOrNull { it.login.equals(login, ignoreCase = true) }?.userId },
         onMention = ::onMention,
+        onMentionCopy = ::onMentionCopy,
         alert = ::alert,
         onWhisper = ::onWhisper,
         onWhisperEmotes = { _whispers.trySend(WhisperForInbox(it, emotesOnly = true)) },
@@ -342,6 +348,9 @@ class ChatRepository(
 
     /** Per channel, the [newestMention] at the time the user last wrote there on another device. */
     private val answeredUpTo = ConcurrentHashMap<String, Long>()
+
+    /** By shared id, the mentions whose alert waits for a copy to come on screen; see [alert]. Worker only. */
+    private val waitingAlerts = HashMap<String, Job>()
 
     private val _whispers = Channel<WhisperForInbox>(Channel.UNLIMITED)
     /**
@@ -1250,10 +1259,12 @@ class ChatRepository(
     /**
      * The recent messages of [channel], or null when the service failed. It is often unavailable,
      * and an empty channel looks broken, so a failure is reported to [historyFailed] and tried again
-     * on the next connect.
+     * on the next connect. Null as well when the history turns out to be switched off.
      */
     private suspend fun requestHistory(channel: String): List<String>? {
         historyNotAsked.remove(channel)
+        awaitSettings()
+        if (!settings.value.loadHistory) return null
         val lines = try {
             thirdParty.recentMessages(channel, MissedMessages.FIRST_LOAD).messages
         } catch (e: CancellationException) {
@@ -1456,12 +1467,43 @@ class ChatRepository(
         _unreadMentions.update { it + (item.channel to (it[item.channel] ?: 0) + 1) }
     }
 
+    /** A mention's Shared Chat copy. The copies come in any order, and one seen counts for all of them. */
+    private fun onMentionCopy(item: ChatItem, watched: Boolean, owner: String?, countedIn: String?) {
+        val seen = watched && !item.historical
+        _inboxChanges.trySend(MentionCopy(item, seen, owner))
+        if (watched) waitingAlerts.remove(item.sharedId)?.cancel()
+        if (countedIn == null) return
+        // Its first copy came to a chat not on screen, so nothing on screen has reacted yet.
+        _allMentions.tryEmit(MentionEvent(item, seen, owner = owner, number = newestMention))
+        if (owner == null || owner != unreadOwner) return
+        _unreadMentions.update { counts ->
+            val others = (counts[countedIn] ?: return@update counts) - 1
+            if (others > 0) counts + (countedIn to others) else counts - countedIn
+        }
+    }
+
+    /**
+     * Whether the user is, or will be, notified. While a chat that may show the same message is on
+     * screen, the alert waits for its copy: only once that is there is it certain that no rule hides it.
+     */
     private fun alert(item: ChatItem, owner: String?): Boolean {
         if (owner == null || owner != auth.account?.userId) return false
         // Muted channels and rules that silence still count mentions, without notifying.
         if (item.channel in channelRepo.mutedChannels.value || item.silenced != null) return false
         // A number of its own: the copy from a Shared Chat partner can come after an answer there.
-        return _mentionEvents.tryEmit(MentionEvent(item, seen = false, owner = owner, number = ++newestMention))
+        val mention = MentionEvent(item, seen = false, owner = owner, number = ++newestMention)
+        val shared = item.sharedId
+        if (shared == null || !mayComeOnScreen(item)) return _mentionEvents.tryEmit(mention)
+        waitingAlerts[shared] = scope.launch(worker) {
+            delay(COPY_ON_SCREEN_WAIT_MS)
+            waitingAlerts -= shared
+            if (owner == auth.account?.userId && !windows.isWatching(item.channel)) _mentionEvents.tryEmit(mention)
+        }
+        return true
+    }
+
+    private fun mayComeOnScreen(shared: ChatItem): Boolean = windows.watched.value.any {
+        it in sharedChats.sessions.value || (shared.sourceRoomId != null && rooms.id(it) == shared.sourceRoomId)
     }
 
     private fun onWroteElsewhere(channel: String, owner: String?) {
@@ -1542,6 +1584,9 @@ class ChatRepository(
 
         /** The waits before a list only mods may see is asked for again. */
         val MOD_LIST_RETRIES_MS = listOf(10_000L, 60_000L, 600_000L)
+
+        /** Twitch sends the copies of a Shared Chat message within moments of each other. */
+        const val COPY_ON_SCREEN_WAIT_MS = 1_000L
 
         const val CONNECTION_HOLDS_MS = 60_000L
 
