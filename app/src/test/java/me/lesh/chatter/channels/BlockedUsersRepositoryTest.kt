@@ -138,6 +138,26 @@ class BlockedUsersRepositoryTest {
         assertEquals(kept.take(2), files.read("1"))
     }
 
+    /** Taken as whole, the part would show everybody missing from it again. */
+    @Test
+    fun aListTwitchNeverEndsDoesNotShortenTheKeptOne() = runTest {
+        val kept = List(3) { user("$it", "blocked$it") }
+        files.write("1", kept)
+        val blocked = keepingRepository()
+        answer = { _, _ -> page(kept[0], next = "same") }
+        onAsk = {
+            if (asked.size == 3) {
+                assertEquals("asked again after a wait", 5_000L, currentTime)
+                assertEquals(kept, blocked.list.value.users)
+                assertEquals(kept, files.read("1"))
+                answer = { _, _ -> page(kept[1]) }
+            }
+        }
+        blocked.load("1")
+        assertEquals(3, asked.size)
+        assertEquals(listOf(kept[1]), files.read("1"))
+    }
+
     @Test
     fun aBrokenFileCountsAsNone() = runTest {
         files.write("1", listOf(user("5", "someone")))

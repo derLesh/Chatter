@@ -13,7 +13,9 @@ import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixList
 import me.lesh.chatter.net.HelixUnbanRequest
+import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.testing.FakeKeystore
+import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.MemoryStore
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -196,5 +198,61 @@ class UnbanRequestsTest {
 
         assertTrue(resolving.await())
         assertEquals(emptyList<UnbanRequest>(), fixture.requests.pending.value["channel"])
+    }
+
+    /** A mod's list whose pages [page] answers, by number. */
+    private inner class Pages(private val page: (number: Int) -> String) {
+        var asked = 0
+        private val twitch = FakeTwitchLogin(setOf(EventSubPlan.UNBAN_REQUESTS_SCOPE)) { request ->
+            if (request.url.encodedPath == "/helix/moderation/unban_requests") page(++asked) else """{"data":[]}"""
+        }
+        private val rooms = Rooms().apply {
+            onRoomState("channel", mapOf("room-id" to "1337"))
+            onUserState("channel", mapOf("badges" to "moderator/1"))
+        }
+        val requests = UnbanRequests(twitch.helix, twitch.auth, rooms)
+
+        init {
+            runBlocking { twitch.logIn("9") }
+        }
+
+        fun shown() = requests.pending.value["channel"].orEmpty().map { it.id }
+    }
+
+    private fun page(vararg ids: String, next: String? = null) = ids.joinToString(
+        prefix = """{"data":[""",
+        postfix = """],"pagination":{${next?.let { """"cursor":"$it"""" }.orEmpty()}}}""",
+    ) { """{"id":"$it","user_id":"42","user_login":"viewer","user_name":"Viewer","text":"please","created_at":"2026-11-03T19:59:00Z"}""" }
+
+    @Test
+    fun aListThatEndsReplacesTheOneBefore() = runBlocking {
+        val twitch = Pages { page("r1") }
+        twitch.requests.onRequested("channel", asked("answeredelsewhere", 1_000L))
+        assertTrue(twitch.requests.load("channel"))
+        assertEquals(listOf("r1"), twitch.shown())
+    }
+
+    /** discuss.dev.twitch.com/t/56815: new cursors and empty pages for ever, until the account's 800 points a minute are used up. */
+    @Test
+    fun requestsShowAlthoughTwitchKeepsSendingCursors() = runBlocking {
+        val twitch = Pages { number ->
+            when {
+                number > 800 -> throw HttpException(429, "")
+                number == 1 -> page("r1", next = "2")
+                else -> page(next = "${number + 1}")
+            }
+        }
+        assertTrue(twitch.requests.load("channel"))
+        assertEquals(listOf("r1"), twitch.shown())
+        assertTrue("asked ${twitch.asked} times", twitch.asked < 50)
+    }
+
+    /** False has the list asked for again, see [ChatRepository]. */
+    @Test
+    fun requestsBeforeAFailedPageShowNextToThoseAlreadyKnown() = runBlocking {
+        val twitch = Pages { number -> if (number == 1) page("r1", next = "2") else throw HttpException(429, "") }
+        twitch.requests.onRequested("channel", asked("known", 1_000L))
+        assertFalse(twitch.requests.load("channel"))
+        assertEquals(listOf("known", "r1"), twitch.shown())
     }
 }
