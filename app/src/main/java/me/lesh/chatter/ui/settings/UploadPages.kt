@@ -379,7 +379,8 @@ internal fun RecentUploadsKeptAction(settings: Settings, vm: UploadsViewModel) {
             onDismiss = { choosing = false },
         )
     }
-    keepFewer?.let { count ->
+    // The uploads may not be read yet after Android ended the app with the question open.
+    keepFewer?.takeIf { it < uploads.size }?.let { count ->
         val leaving = uploads.size - count
         FormSheet(
             title = pluralStringResource(R.plurals.uploads_keep_fewer_title, leaving, NumberFormat.getIntegerInstance().format(leaving)),

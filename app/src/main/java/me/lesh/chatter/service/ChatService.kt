@@ -26,6 +26,7 @@ import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.util.AppIcon
@@ -78,21 +79,23 @@ class ChatService : Service() {
 
         // With the app in front, a notification would cover what the user is reading; they get a
         // vibration and the unread counts instead.
-        val appInFront = container.chat.windows.anyVisible
+        val windows = container.chat.windows
         // Off the main thread, like the others below: showing a notification or vibrating takes several
         // calls into the system.
         scope.launch(Dispatchers.Default) {
             container.chat.mentionEvents.inBursts(MENTION_BURST_MS).collect { burst ->
                 burst.filterNot(container.chat::isAnsweredElsewhere).groupBy { it.item.channel to it.owner }.forEach { (key, mentions) ->
                     val (channel, owner) = key
-                    if (appInFront.value) container.notifier.buzz(ChatNotifier.mentionChannelId(channel))
-                    else if (owner != null) container.notifier.notify(mentions, owner, alreadySeen = { appInFront.value || container.chat.isAnsweredElsewhere(it) })
+                    val alreadySeen = { mention: MentionEvent -> windows.tellsOfMention(channel) || container.chat.isAnsweredElsewhere(mention) }
+                    if (windows.tellsOfMention(channel)) container.notifier.buzz(ChatNotifier.mentionChannelId(channel))
+                    else if (owner != null) container.notifier.notify(mentions, owner, alreadySeen)
                 }
             }
         }
         scope.launch(Dispatchers.Default) {
             container.whisperInbox.arrivals.collect {
-                if (appInFront.value) container.notifier.buzz(ChatNotifier.CHANNEL_WHISPERS)
+                val whispersInChat = container.settings.settings.value.whispersInChat
+                if (windows.tellsOfWhisper(whispersInChat)) container.notifier.buzz(ChatNotifier.CHANNEL_WHISPERS)
                 else container.notifier.notifyWhisper(it)
             }
         }

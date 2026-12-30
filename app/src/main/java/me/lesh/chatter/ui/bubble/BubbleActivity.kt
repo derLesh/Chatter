@@ -13,6 +13,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import me.lesh.chatter.ChatterApp
+import me.lesh.chatter.ui.ChatCover
 import me.lesh.chatter.ui.LocalTimeZone
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.MessageJump
@@ -32,7 +33,7 @@ import me.lesh.chatter.util.EXTRA_MESSAGE
  */
 class BubbleActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels {
-        viewModelFactory { initializer { MainViewModel((application as ChatterApp).container, createSavedStateHandle()) } }
+        viewModelFactory { initializer { MainViewModel((application as ChatterApp).container, createSavedStateHandle(), inBubble = true) } }
     }
 
     private val channel: String? get() = intent?.getStringExtra(EXTRA_CHANNEL)
@@ -40,14 +41,13 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        vm.inBubble = true
         // Not again when recreated, or every rotation would scroll back to the mention.
         if (savedInstanceState == null) requestJump(intent)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             ChatterTheme(settings.themeMode, settings.dynamicColor, settings.pureBlack) {
                 LinkGuard(settings) {
-                    ImageViewerHost(vm.imageLoader) {
+                    ImageViewerHost(vm.imageLoader, onShowing = { vm.setChatCovered(ChatCover.Picture, it) }) {
                         CompositionLocalProvider(LocalPosts provides vm.posts, LocalTimeZone provides rememberPhoneTimeZone()) {
                             TapWatchHost { BubbleScreen(vm, channel) }
                         }
@@ -75,10 +75,18 @@ class BubbleActivity : ComponentActivity() {
         // notification goes away.
         channel?.let { vm.selectChannel(it) }
         vm.setUiVisible(true)
+        // selectChannel stops early for the channel the bubble was already on.
+        vm.readShownChannels()
     }
 
     override fun onStop() {
         vm.setUiVisible(false)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        // Before the view model goes, which stops a message still waiting to be sent.
+        if (!isChangingConfigurations) vm.bubbleClosed(forGood = isFinishing)
+        super.onDestroy()
     }
 }

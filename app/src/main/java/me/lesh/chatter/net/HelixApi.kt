@@ -2,6 +2,7 @@ package me.lesh.chatter.net
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -89,19 +90,15 @@ class HelixApi(
             params.forEach { (k, v) -> if (v != null) addQueryParameter(k, v) }
         }.build().toString()
 
-    /** Every page of a list Twitch hands out in pages, following its cursor. */
-    private suspend inline fun <reified T> allPages(path: String, vararg params: Pair<String, String?>): List<T> {
-        val all = ArrayList<T>()
-        var cursor: String? = null
-        var number = 1
-        do {
-            val note = if (number > 1) LogNote("page $number") else null
-            val page = http.getJson<HelixPagedList<T>>(url(path, *params, "after" to cursor), headers(), note)
-            number++
-            all += page.data
-            cursor = page.pagination?.cursor
-        } while (!cursor.isNullOrEmpty())
-        return all
+    /** Every page of a list, see [collectPages]. */
+    private suspend inline fun <reified T> allPages(
+        path: String,
+        vararg params: Pair<String, String?>,
+        limit: Int = Int.MAX_VALUE,
+        noinline key: (T) -> Any? = { it },
+    ): HelixPages<T> = collectPages(limit, key) { cursor, number ->
+        val note = if (number > 1) LogNote("page $number") else null
+        http.getJson(url(path, *params, "after" to cursor), headers(), note)
     }
 
     suspend fun validate(accessToken: String): ValidateResponse =
@@ -141,11 +138,11 @@ class HelixApi(
 
     /** Paginated; needs user:read:follows. */
     override suspend fun followedStreams(userId: String): List<HelixStream> =
-        allPages("streams/followed", "user_id" to userId, "first" to "100")
+        allPages<HelixStream>("streams/followed", "user_id" to userId, "first" to "100") { it.userLogin }.wholeOrEndless()
 
     /** Every channel [userId] follows. Paginated; needs user:read:follows. */
     suspend fun followedChannels(userId: String): List<HelixFollowedChannel> =
-        allPages("channels/followed", "user_id" to userId, "first" to "100")
+        allPages<HelixFollowedChannel>("channels/followed", "user_id" to userId, "first" to "100").whole()
 
     override suspend fun mostWatchedFollowed(userId: String, count: Int): List<HelixStream> =
         http.getJson<HelixList<HelixStream>>(url("streams/followed", "user_id" to userId, "first" to "$count"), headers()).data
@@ -194,7 +191,7 @@ class HelixApi(
 
     /** Every emote the user may use anywhere (subs, follower, globals, ...). Paginated. */
     override suspend fun userEmotes(userId: String): List<HelixEmote> =
-        allPages("chat/emotes/user", "user_id" to userId)
+        allPages<HelixEmote>("chat/emotes/user", "user_id" to userId).whole()
 
     suspend fun globalEmotes(): List<HelixEmote> =
         http.getJson<HelixList<HelixEmote>>(url("chat/emotes/global"), headers()).data
@@ -205,33 +202,23 @@ class HelixApi(
 
     /**
      * Who is in a channel's chat. Twitch only answers where the user is moderator or broadcaster;
-     * stops after [limit], since big channels have far more chatters than are worth keeping.
+     * stops after [limit], since big channels have far more chatters than are worth keeping. A later
+     * page that fails is left out: Twitch refuses it when enough people left meanwhile.
      */
     suspend fun chatters(channelId: String, moderatorId: String, limit: Int = 1000): HelixChatters {
-        val all = ArrayList<HelixChatter>()
-        var cursor: String? = null
-        var total = 0
-        do {
-            val page = http.getJson<HelixChatterPage>(
-                url(
-                    "chat/chatters",
-                    "broadcaster_id" to channelId,
-                    "moderator_id" to moderatorId,
-                    "first" to "1000",
-                    "after" to cursor,
-                ),
-                headers(),
-            )
-            all += page.data
-            total = page.total
-            cursor = page.pagination?.cursor
-        } while (!cursor.isNullOrEmpty() && all.size < limit)
-        return HelixChatters(all, maxOf(total, all.size))
+        val pages = allPages<HelixChatter>(
+            "chat/chatters",
+            "broadcaster_id" to channelId,
+            "moderator_id" to moderatorId,
+            "first" to "1000",
+            limit = limit,
+        ) { it.userId }
+        return HelixChatters(pages.entries, maxOf(pages.total, pages.entries.size))
     }
 
     /** The users the logged-in user blocked on Twitch. Paginated. */
     suspend fun blockedUsers(userId: String): List<HelixBlockedUser> =
-        allPages("users/blocks", "broadcaster_id" to userId, "first" to "100")
+        allPages<HelixBlockedUser>("users/blocks", "broadcaster_id" to userId, "first" to "100").whole()
 
     suspend fun setBlocked(targetUserId: String, blocked: Boolean) {
         http.send(
@@ -295,12 +282,15 @@ class HelixApi(
     }
 
     /** The unban requests of a channel no mod answered yet, oldest first as Twitch lists them. */
-    suspend fun pendingUnbanRequests(channelId: String, modId: String): List<HelixUnbanRequest> =
-        allPages("moderation/unban_requests", "broadcaster_id" to channelId, "moderator_id" to modId, "status" to "pending", "first" to "100")
+    suspend fun pendingUnbanRequests(channelId: String, modId: String): HelixPages<HelixUnbanRequest> =
+        allPages("moderation/unban_requests", "broadcaster_id" to channelId, "moderator_id" to modId, "status" to "pending", "first" to "100") { it.id }
 
-    /** Approves or denies an unban request; [answer] is shown to the chatter. */
+    /**
+     * Approves or denies an unban request; [answer] is shown to the chatter. Twitch also reports success
+     * when it couldn't unban them and leaves the request open. That fails here.
+     */
     suspend fun resolveUnbanRequest(channelId: String, modId: String, requestId: String, approve: Boolean, answer: String?) {
-        http.send(
+        val resolved = http.send(
             "PATCH",
             url(
                 "moderation/unban_requests",
@@ -312,6 +302,14 @@ class HelixApi(
             ),
             headers(),
         )
+        if (approve && leftPending(resolved)) throw IOException("Twitch left the approved request pending")
+    }
+
+    /** An answer that can't be read counts as resolved: Twitch reported success. */
+    private fun leftPending(answer: String): Boolean = try {
+        AppJson.decodeFromString<HelixList<HelixResolvedUnban>>(answer).data.firstOrNull()?.status == "pending"
+    } catch (_: SerializationException) {
+        false
     }
 
     /** When and why [userIds] were banned. Twitch answers the broadcaster only, not the mods. */
@@ -422,15 +420,18 @@ class HelixApi(
 
     /** The mods of the user's own channel; Twitch lists no other channel's. Paginated. */
     suspend fun moderators(broadcasterId: String): List<HelixRoleHolder> =
-        allPages("moderation/moderators", "broadcaster_id" to broadcasterId, "first" to "100")
+        allPages<HelixRoleHolder>("moderation/moderators", "broadcaster_id" to broadcasterId, "first" to "100").whole()
 
-    /** The channels [userId] moderates, without their own. Paginated; needs user:read:moderated_channels. */
+    /**
+     * The channels [userId] moderates, without their own. Paginated; needs user:read:moderated_channels.
+     * They are only suggested to be added, so it is without those of a page that failed.
+     */
     suspend fun moderatedChannels(userId: String): List<HelixModeratedChannel> =
-        allPages("moderation/channels", "user_id" to userId, "first" to "100")
+        allPages<HelixModeratedChannel>("moderation/channels", "user_id" to userId, "first" to "100").entries
 
     /** The VIPs of the user's own channel; Twitch lists no other channel's. Paginated. */
     suspend fun vips(broadcasterId: String): List<HelixRoleHolder> =
-        allPages("channels/vips", "broadcaster_id" to broadcasterId, "first" to "100")
+        allPages<HelixRoleHolder>("channels/vips", "broadcaster_id" to broadcasterId, "first" to "100").whole()
 
     /**
      * Runs an ad break of about [seconds] in the user's own channel, while it is live. Twitch refuses
@@ -514,7 +515,7 @@ class HelixApi(
 
     override suspend fun findSubscription(type: String, condition: Map<String, String>, sessionId: String): String? =
         // Twitch takes one filter per request and refuses type and status together.
-        allPages<HelixSubscription>("eventsub/subscriptions", "type" to type)
+        allPages<HelixSubscription>("eventsub/subscriptions", "type" to type).wholeOrEndless()
             .firstOrNull { it.status == "enabled" && it.transport.sessionId == sessionId && it.condition == condition }?.id
 
     companion object {
@@ -554,15 +555,9 @@ data class ValidateResponse(
 @Serializable
 data class HelixList<T>(val data: List<T> = emptyList())
 
-@Serializable
-data class HelixPagedList<T>(val data: List<T> = emptyList(), val pagination: Pagination? = null)
-
 /** A list whose length is all that matters; its entries are not parsed. */
 @Serializable
 data class HelixTotal(val total: Int = 0)
-
-@Serializable
-data class Pagination(val cursor: String? = null)
 
 @Serializable
 data class HelixUser(
@@ -706,14 +701,6 @@ data class HelixChatter(
     @SerialName("user_name") val userName: String = "",
 )
 
-/** One page of a channel's chatter list; [total] counts everyone, past the pages not fetched. */
-@Serializable
-data class HelixChatterPage(
-    val data: List<HelixChatter> = emptyList(),
-    val pagination: Pagination? = null,
-    val total: Int = 0,
-)
-
 /** The chatters fetched, and how many there are in all. */
 data class HelixChatters(val users: List<HelixChatter>, val total: Int)
 
@@ -728,6 +715,9 @@ data class HelixUnbanRequest(
     /** RFC 3339. */
     @SerialName("created_at") val createdAt: String? = null,
 )
+
+@Serializable
+private data class HelixResolvedUnban(val status: String? = null)
 
 /** A ban, as the broadcaster sees it. */
 @Serializable

@@ -117,6 +117,48 @@ class MentionInboxTest {
         assertEquals("read, but still there", listOf(true), inbox.mentions.value.map { it.read })
     }
 
+    private fun copyOf(original: String, channel: String) = mention("$original-in-$channel").copy(channel = channel, sharedId = original)
+
+    @Test
+    fun aSharedMentionIsReadInItsOtherChannelAfterARestartToo() = runTest {
+        val store = MemoryStore()
+        val first = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope)
+        first.add(copyOf("m", "forsen"), read = false, account = "1")
+        first.addCopy(copyOf("m", "xqc"), read = false, account = "1")
+        first.saveNow()
+        runCurrent()
+
+        val again = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope)
+        runCurrent()
+        assertEquals(1, again.unreadCount.value)
+        assertEquals(listOf("m-in-forsen"), again.markChannelRead("xqc").map { it.id })
+        runCurrent()
+        assertEquals(0, again.unreadCount.value)
+    }
+
+    @Test
+    fun aCopyReadsNoOtherAccountsMentionAndBringsNoDeletedOneBack() = runTest {
+        val account = MutableStateFlow("1")
+        val inbox = MentionInboxRepository(MemoryStore(), account, backgroundScope)
+        inbox.add(copyOf("m", "forsen"), read = false, account = "2")
+        inbox.addCopy(copyOf("m", "xqc"), read = true, account = "1")
+        inbox.markRead(setOf("m"))
+        runCurrent()
+        assertEquals(emptyList<InboxMention>(), inbox.mentions.value)
+        account.value = "2"
+        runCurrent()
+        assertEquals(1, inbox.unreadCount.value)
+    }
+
+    @Test
+    fun aCopyLeavesAReadMentionRead() = runTest {
+        val inbox = MentionInboxRepository(MemoryStore(), MutableStateFlow("1"), backgroundScope)
+        inbox.add(copyOf("m", "forsen"), read = true, account = "1")
+        inbox.addCopy(copyOf("m", "xqc"), read = false, account = "1")
+        runCurrent()
+        assertEquals(0, inbox.unreadCount.value)
+    }
+
     @Test
     fun aStoredInboxIsReadBack() = runTest {
         val store = MemoryStore()

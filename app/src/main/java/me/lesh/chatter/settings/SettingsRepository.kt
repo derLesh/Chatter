@@ -310,9 +310,14 @@ class SettingsRepository(
      * every emote used, and every screen reading the settings would be drawn again.
      */
     val recentEmotes: StateFlow<List<String>> = store.data
-        .map { p -> p[RECENT_EMOTES].orEmpty().split(' ').filter { it.isNotEmpty() } }
+        .map(::recentEmotesIn)
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The names as stored, where [recentEmotes] would still be empty right after the start. */
+    suspend fun storedRecentEmotes(): List<String> = recentEmotesIn(store.data.first())
+
+    private fun recentEmotesIn(p: Preferences): List<String> = p[RECENT_EMOTES].orEmpty().split(' ').filter { it.isNotEmpty() }
 
     suspend fun setRecentEmotes(names: List<String>) = edit { it[RECENT_EMOTES] = names.joinToString(" ") }
 

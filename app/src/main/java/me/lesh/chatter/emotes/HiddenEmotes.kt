@@ -4,14 +4,15 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 
 /** An emote the user hid; it shows as its name instead. Matched by provider and id, not by name. */
 @Serializable
@@ -53,9 +54,12 @@ data class HiddenEmotes(val list: List<HiddenEmote> = emptyList()) {
 
 /** Hidden emotes, kept next to the settings so they move to a new phone with them. */
 class HiddenEmoteRepository(private val store: DataStore<Preferences>, scope: CoroutineScope) {
-    val hidden: StateFlow<HiddenEmotes> = store.data
-        .map { p -> HiddenEmotes(decode(p[HIDDEN_EMOTES]).orEmpty()) }
-        .stateIn(scope, SharingStarted.Eagerly, HiddenEmotes.NONE)
+    private val storedEmotes = store.data.map { p -> HiddenEmotes(decode(p[HIDDEN_EMOTES]).orEmpty()) }
+
+    val hidden: StateFlow<HiddenEmotes> = storedEmotes.stateIn(scope, SharingStarted.Eagerly, HiddenEmotes.NONE)
+
+    /** The hidden emotes as stored, where [hidden] would still be empty right after the start. */
+    suspend fun stored(): List<HiddenEmote> = storedEmotes.first().list
 
     /**
      * Hides [emote] in [channel], or everywhere for null. Replaces an earlier choice for it. False

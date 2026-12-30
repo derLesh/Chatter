@@ -8,8 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -109,6 +111,19 @@ class BackupRoundTripTest {
         new.restore(old.backups.export().decodeToString())
 
         new.liveAlertsReach(expected)
+    }
+
+    /** As when Android ended the app behind its file picker, and the file chosen there is written right after the start. */
+    @Test
+    fun aBackupMadeRightAfterTheStartHasEverything() = runBlocking {
+        val full = atItsLimits()
+        val store = MemoryStore()
+        Phone(store).restore(SettingsBackup.encode(full).decodeToString())
+
+        val restarted = Phone(SlowlyReadStore(store))
+        val backup = SettingsBackup.decode(restarted.backups.export().decodeToString())
+
+        assertEquals(full, backup.copy(createdAt = 1))
     }
 
     @Test
@@ -333,6 +348,10 @@ class BackupRoundTripTest {
 
         assertEquals(setOf(BackupPart.Rules), failed)
         assertEquals(mapOf("forsen" to "F"), withTimeout(5_000) { phone.nicknames.nicknames.first { it.isNotEmpty() } })
+    }
+
+    private class SlowlyReadStore(store: DataStore<Preferences>) : DataStore<Preferences> by store {
+        override val data = store.data.onStart { delay(100) }
     }
 
     /** Writes only once [gate] is open. */

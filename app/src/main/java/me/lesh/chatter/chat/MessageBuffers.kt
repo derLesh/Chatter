@@ -218,32 +218,47 @@ class MessageBuffers(
     }
 
     /**
-     * Drops the user's unconfirmed local copies of [own] messages fetched from history: Twitch took
-     * them after all, and only the answer naming their id was lost with the connection.
+     * Drops the user's unconfirmed local copies of messages that are among [items], which Twitch sent
+     * back: it took them after all, and only the answer naming their id was lost with the connection.
+     * Returns the ids of the copies. Has to run before [items] are added.
      */
-    fun dropEchoesOf(channel: String, own: List<ChatItem>) {
-        if (own.isEmpty()) return
-        val buffer = buffers[channel] ?: return
-        val known = ids[channel]
-        val removed = buffer.removeAll { echo ->
-            echo.isOwn && echo.id.startsWith("local-") &&
-                own.any { sameWords(it.text, echo.text) && abs(it.timestamp - echo.timestamp) < ECHO_MATCH_MS }
-                    .also { if (it) known?.remove(echo.id) }
+    fun dropEchoesOf(channel: String, items: List<ChatItem>): Set<String> {
+        val echoes = buffers[channel].orEmpty().filterTo(ArrayList()) { it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) }
+        if (echoes.isEmpty()) return emptySet()
+        val known = ids[channel].orEmpty()
+        val dropped = HashSet<String>()
+        for (item in items) {
+            // One the chat already has is another message with the same words.
+            if (item.id in known) continue
+            // Each stands for one copy only: the same words may have been sent again and lost.
+            val echo = echoes.filter { isEcho(it, of = item) }.minByOrNull { abs(item.timestamp - it.timestamp) } ?: continue
+            echoes.remove(echo)
+            dropped += echo.id
         }
-        if (removed) reshape(channel)
+        dropped.forEach { remove(channel, it) }
+        return dropped
     }
+
+    /** By login, as after an account switch the message is no longer the user's own. */
+    private fun isEcho(echo: ChatItem, of: ChatItem): Boolean =
+        of.kind != MessageKind.UserNotice && of.sourceRoomId == null && of.login.equals(echo.login, ignoreCase = true) &&
+            of.timestamp - echo.timestamp in -ECHO_EARLIER_MS..ECHO_MATCH_MS && sameWords(of.text, echo.text)
 
     /**
      * Whether the user's own [message] went out from this phone. Twitch can still send one back: when a
-     * mod lets through what AutoMod held, or when the connection changed while it was on its way.
+     * mod lets through what AutoMod held, however much later, or when the connection changed while it was
+     * on its way. [refused] has the ids of the lines Twitch refused, and whether AutoMod holds them.
      */
-    fun wasSentHere(message: ChatItem): Boolean = buffers[message.channel].orEmpty().any {
+    fun wasSentHere(message: ChatItem, refused: Map<String, Boolean>): Boolean = buffers[message.channel].orEmpty().any {
         it.isOwn && !it.historical &&
-            (it.id == message.id || it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && sameWords(it.text, message.text))
+            (
+                it.id == message.id || it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && sameWords(it.text, message.text) &&
+                    (refused[it.id] ?: (abs(it.timestamp - message.timestamp) < ECHO_MATCH_MS))
+                )
     }
 
     /** Equal but for spacing: a repeated line went out with an extra space; see [RepeatedMessages]. */
-    private fun sameWords(a: String, b: String): Boolean {
+    fun sameWords(a: String, b: String): Boolean {
         fun String.words() = filterNot { it.isWhitespace() || it == RepeatedMessages.SUFFIX.last() }
         return a.words() == b.words()
     }
@@ -474,7 +489,7 @@ class MessageBuffers(
 
     private fun trim(channel: String, buffer: ArrayDeque<ChatItem>, limit: Int = settings.value.messageLimit) {
         val known = ids[channel]
-        while (buffer.size > limit) known?.remove(buffer.removeFirst().id)
+        while (buffer.size > limit) known?.remove(buffer.removeAt(buffer.nextToTrim { it }).id)
     }
 
     private fun snapshot(channel: String): List<ChatItem> {
@@ -650,7 +665,7 @@ class MessageBuffers(
 
         fun trimTo(limit: Int) {
             while (rows.size > limit) {
-                val row = rows.removeFirst()
+                val row = rows.removeAt(rows.nextToTrim { it.source })
                 byId.remove(row.source.id)
                 row.source.sharedId?.let { shared -= it }
             }
@@ -766,7 +781,13 @@ class MessageBuffers(
          */
         const val PUBLISH_INTERVAL_MS = 100L
 
-        /** How far apart an echo and Twitch's copy of it may be timed, both on Twitch's clock. */
+        /**
+         * How much earlier than an echo Twitch's copy of it may be timed. Twitch cannot have it before
+         * it was sent, but the echo's time is an estimate, and history has its service's clock.
+         */
+        const val ECHO_EARLIER_MS = 5_000L
+
+        /** The same for later: a slow network can hold a message up. */
         const val ECHO_MATCH_MS = 30_000L
     }
 }

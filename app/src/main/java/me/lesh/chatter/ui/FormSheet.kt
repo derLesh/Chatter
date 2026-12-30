@@ -259,6 +259,7 @@ fun SheetText(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVa
 /**
  * Keys of the sheet's own rows. A string key such as "title" would crash the sheet as soon as
  * [FormSheet]'s content picks the same one; no content can make an item of this private type.
- * An enum, because a lazy list key has to fit into a Bundle.
+ * An enum, because a lazy list key has to fit into a Bundle. Its hash is another one in every
+ * process, so nothing in these rows can be saved; see [SavedPlace].
  */
 private enum class OwnRow { Title, Text }
