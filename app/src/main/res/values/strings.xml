@@ -1412,6 +1412,8 @@
     <string name="block_user_title">Block user</string>
     <string name="block_user_name">Twitch username</string>
     <string name="block_user_none_found">No results. You can still block the exact username.</string>
+    <string name="block_user_login">Log in to block someone</string>
+    <string name="block_user_search_failed">Couldn\'t search Twitch. You can still block the exact username.</string>
     <string name="block_user_named">Block %1$s</string>
     <string name="unblock_confirm_title">Unblock?</string>
     <string name="unblock_confirm_text">You will see messages from %s again</string>

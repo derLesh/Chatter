@@ -1395,6 +1395,8 @@
     <string name="block_user_title">Nutzer blockieren</string>
     <string name="block_user_name">Twitch-Nutzername</string>
     <string name="block_user_none_found">Keine Treffer. Den genauen Nutzernamen kannst du trotzdem blockieren.</string>
+    <string name="block_user_login">Melde dich an, um jemanden zu blockieren</string>
+    <string name="block_user_search_failed">Suche auf Twitch fehlgeschlagen. Den genauen Nutzernamen kannst du trotzdem blockieren.</string>
     <string name="block_user_named">%1$s blockieren</string>
     <string name="unblock_confirm_title">Blockierung aufheben?</string>
     <string name="unblock_confirm_text">Du siehst dann wieder Nachrichten von %s</string>
