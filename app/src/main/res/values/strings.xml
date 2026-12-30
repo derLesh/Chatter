@@ -143,6 +143,7 @@
     <string name="unban_requests_deny_text">%1$s stays banned.</string>
     <string name="unban_requests_answer">Response (optional)</string>
     <string name="unban_requests_answer_hint">%1$s can see your response.</string>
+    <string name="unban_requests_unban_failed">Couldn\'t unban %1$s. The request is back in the list.</string>
     <string name="unban_requests_answer_failed">Couldn\'t submit your response. The request is back in the list.</string>
     <string name="chat_history_loading">Loading recent messages…</string>
     <string name="chat_history_failed">Couldn\'t load recent messages</string>
@@ -157,6 +158,10 @@
     <plurals name="missed_mentions_open">
         <item quantity="one">Go to the missed mention</item>
         <item quantity="other">Go to the oldest of %s missed mentions</item>
+    </plurals>
+    <plurals name="held_messages_open">
+        <item quantity="one">Go to the message held by AutoMod</item>
+        <item quantity="other">Go to the next of %s messages held by AutoMod</item>
     </plurals>
     <string name="unseen_line">New</string>
     <string name="draft_waiting">Unsent message</string>
@@ -329,6 +334,8 @@
     <string name="add_channel">Add channel</string>
     <string name="channel_name">Channel name</string>
     <string name="add_channel_none_found">No results. You can still add the exact channel name.</string>
+    <string name="add_channel_search_login">Log in to search. You can still add the exact channel name.</string>
+    <string name="add_channel_search_failed">Couldn\'t search Twitch. You can still add the exact channel name.</string>
     <string name="add_channel_named">Add %1$s</string>
     <string name="add_channel_moderated">Mod</string>
     <string name="live">LIVE</string>
@@ -990,7 +997,7 @@
     <string name="channels_own_order">Your own order</string>
     <string name="channels_own_order_hint">Decides between channels that are otherwise tied</string>
     <string name="settings_read_only">Read only</string>
-    <string name="settings_read_only_hint">Hides the message field</string>
+    <string name="settings_read_only_hint">Hides the message field.\nSearch moves to the channel\'s menu.</string>
     <string name="settings_emote_suggestions">Emote suggestions</string>
     <string name="settings_emote_suggestions_hint">Also suggests emoji after a colon, e.g. :smile</string>
     <string name="settings_typed_emote_names">Emotes as you type</string>
@@ -1017,6 +1024,8 @@
     <string name="settings_group_sending">Sending</string>
     <string name="settings_always_count_characters">Character counter</string>
     <string name="settings_always_count_characters_hint">From the first character instead of from 400</string>
+    <string name="settings_chat_above_reply">Move the chat up for replies</string>
+    <string name="settings_chat_above_reply_hint">New messages stay visible above the message you reply to</string>
     <string name="settings_build_stripe">Build stripe</string>
     <string name="settings_build_stripe_hint">Shows a stripe on the left of the message field, matching this app\'s icon</string>
     <string-array name="input_preview_sent">
@@ -1590,7 +1599,7 @@
     <string name="recap_next">Next page</string>
     <string name="recap_intro_kicker">Your year in Chatter</string>
     <string name="recap_intro_hint">Tap to continue</string>
-    <string name="recap_messages_kicker">This year you sent</string>
+    <string name="recap_messages_kicker">In %1$s you sent</string>
     <plurals name="recap_messages_unit">
         <item quantity="one">message</item>
         <item quantity="other">messages</item>

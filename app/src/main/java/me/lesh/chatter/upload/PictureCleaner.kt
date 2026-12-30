@@ -13,10 +13,11 @@ class UnreadablePictureException(message: String) : IOException(message)
 
 /**
  * Takes out of a picture what can tell where, when and with what it was taken: EXIF (with the
- * location, all but how the picture is turned), XMP, IPTC, comments and the like. JPEG, PNG, WebP
- * and GIF are cleaned without touching the image data, so nothing is recompressed and animations
- * stay; [clean] returns null for every other format, which then has to be drawn anew. Free of
- * Android for the tests.
+ * location, all but how the picture is turned), XMP, IPTC, Content Credentials, comments and the
+ * like. PNG, WebP and GIF keep only the parts known to draw the picture, so what an app adds of its
+ * own goes too. The image data is not touched, so nothing is recompressed and animations stay;
+ * [clean] returns null for every format but these three and JPEG, which then has to be drawn anew.
+ * Free of Android for the tests.
  */
 object PictureCleaner {
     /** The format [bytes] are in, read from their first bytes; null for anything but the four above. */
@@ -180,8 +181,12 @@ object PictureCleaner {
 
     private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
-    /** Text, the time it was made and EXIF; the rest draws the picture. */
-    private val PNG_DROPPED = setOf("tEXt", "zTXt", "iTXt", "eXIf", "tIME")
+    /** Optional chunks that change how the picture looks: colours, see-through parts, pixel density and frames. */
+    private val PNG_KEPT = setOf(
+        "cHRM", "cICP", "cLLI", "gAMA", "iCCP", "mDCV", "sBIT", "sRGB",
+        "bKGD", "pHYs", "tRNS",
+        "acTL", "fcTL", "fdAT",
+    )
 
     private fun png(bytes: ByteArray): ByteArray {
         if (!startsWith(bytes, 0, PNG_SIGNATURE)) throw UnreadablePictureException("Not a PNG")
@@ -194,7 +199,8 @@ object PictureCleaner {
             val end = pos + 12 + length
             if (length < 0 || end > bytes.size) throw UnreadablePictureException("Broken PNG chunk")
             val kind = String(bytes, pos + 4, 4, Charsets.ISO_8859_1)
-            if (kind !in PNG_DROPPED) out.write(bytes, pos, end - pos)
+            // PNG marks a chunk no picture can be drawn without by a capital first letter.
+            if (kind[0] in 'A'..'Z' || kind in PNG_KEPT) out.write(bytes, pos, end - pos)
             if (kind == "eXIf") exifOrientation(bytes, pos + 8, end - 4)?.takeIf { it != 1 }?.let { out.write(pngOrientation(it)) }
             pos = end
             if (kind == "IEND") {
@@ -232,6 +238,9 @@ object PictureCleaner {
 
     private const val VP8X_EXIF = 0x08
     private const val VP8X_XMP = 0x04
+
+    /** The image data, see-through parts, colour profile and frames. */
+    private val WEBP_KEPT = setOf("VP8 ", "VP8L", "ALPH", "ICCP", "ANIM", "ANMF")
     private val VP8X = "VP8X".toByteArray(Charsets.ISO_8859_1)
 
     private fun webp(bytes: ByteArray): ByteArray {
@@ -257,14 +266,13 @@ object PictureCleaner {
                         turned = true
                     }
                 }
-                "XMP " -> Unit
                 "VP8X" -> {
                     val chunk = bytes.copyOfRange(pos, padded)
                     // The header says which chunks follow; it must not promise the ones taken out.
                     chunk[8] = (chunk[8].toInt() and (VP8X_EXIF or VP8X_XMP).inv()).toByte()
                     chunks.write(chunk)
                 }
-                else -> chunks.write(bytes, pos, padded - pos)
+                in WEBP_KEPT -> chunks.write(bytes, pos, padded - pos)
             }
             pos = end
         }
@@ -279,8 +287,11 @@ object PictureCleaner {
     private const val GIF_EXTENSION = 0x21
     private const val GIF_IMAGE = 0x2C
     private const val GIF_TRAILER = 0x3B
-    private const val GIF_COMMENT = 0xFE
+    private const val GIF_FRAME_CONTROL = 0xF9
     private const val GIF_APPLICATION = 0xFF
+
+    /** The loop count under its two names, and the colour profile. */
+    private val GIF_APPLICATIONS_KEPT = setOf("NETSCAPE2.0", "ANIMEXTS1.0", "ICCRGBG1012")
 
     private fun gif(bytes: ByteArray): ByteArray {
         if (bytes.size < 13 || !String(bytes, 0, 3, Charsets.ISO_8859_1).equals("GIF", ignoreCase = false)) {
@@ -301,10 +312,9 @@ object PictureCleaner {
                     if (pos + 2 > bytes.size) throw UnreadablePictureException("Broken GIF extension")
                     val label = u8(bytes, pos + 1)
                     val end = skipSubBlocks(bytes, pos + 2)
-                    // Loop counts (NETSCAPE2.0) and frame timing stay; comments and XMP go.
-                    val drop = label == GIF_COMMENT ||
-                        (label == GIF_APPLICATION && pos + 14 <= bytes.size && String(bytes, pos + 3, 11, Charsets.ISO_8859_1) == "XMP DataXMP")
-                    if (!drop) out.write(bytes, pos, end - pos)
+                    val keep = label == GIF_FRAME_CONTROL ||
+                        (label == GIF_APPLICATION && pos + 14 <= bytes.size && String(bytes, pos + 3, 11, Charsets.ISO_8859_1) in GIF_APPLICATIONS_KEPT)
+                    if (keep) out.write(bytes, pos, end - pos)
                     pos = end
                 }
                 GIF_IMAGE -> {

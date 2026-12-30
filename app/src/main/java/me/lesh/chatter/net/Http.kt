@@ -44,6 +44,10 @@ class HttpException(val code: Int, val body: String) : IOException("HTTP $code: 
 
     /** Whether Twitch says the login lacks a permission, which only another login brings. */
     val missesScope: Boolean get() = code == 401 && apiMessage?.contains("scope", ignoreCase = true) == true
+
+    /** Whether Twitch no longer takes the token. A 401 can also be about a permission, or the phone number a whisper needs. */
+    val refusesToken: Boolean
+        get() = code == 401 && !missesScope && apiMessage?.contains("phone", ignoreCase = true) != true
 }
 
 /** Runs the request and returns the body as text. Throws [HttpException] on non-2xx. */

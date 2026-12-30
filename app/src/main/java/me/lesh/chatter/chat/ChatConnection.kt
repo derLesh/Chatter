@@ -58,6 +58,9 @@ interface ChatStats {
     fun countReceived(channel: String)
     /** [by] is the chatter who wrote the mention, null when unknown. */
     fun countMention(by: TalkedTo?)
-    /** [emotes] are the ones in the message and [people] the chatters it speaks to, each once. */
-    fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>)
+    /**
+     * [emotes] are the ones in the message and [people] the chatters it speaks to, each once. [at] is
+     * when it went out, epoch millis on the phone's clock: it is counted later, maybe after midnight.
+     */
+    fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long)
 }

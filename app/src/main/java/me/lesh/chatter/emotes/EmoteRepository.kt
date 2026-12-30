@@ -1,6 +1,7 @@
 package me.lesh.chatter.emotes
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -41,6 +42,8 @@ class EmoteRepository(
     private val trouble: ServiceTrouble = ServiceTrouble(),
     /** The providers the user has switched on; the others are never asked. */
     private val providersOn: () -> Set<EmoteProvider> = { EmoteProvider.entries.toSet() },
+    /** Returns once [providersOn] is what the user chose: right after the start it still holds every provider. */
+    private val awaitSettings: suspend () -> Unit = {},
     /** The lists of the last start; none in tests. */
     private val files: EmoteListFiles? = null,
     /** The Twitch emotes each account may use, as last loaded; none in tests. */
@@ -228,9 +231,12 @@ class EmoteRepository(
      */
     private suspend fun loadGlobal(wanted: Set<EmoteProvider>?): Set<EmoteProvider> = globalLock.withLock {
         globalAsked = true
-        val asked = (wanted ?: globalMissing).thatAreOn()
+        val candidates = wanted ?: globalMissing
+        // Before the settings are waited for, as messages may already show them.
+        if (global.byName.isEmpty() && candidates.thatAreOn().isNotEmpty()) restoreGlobal()
+        awaitSettings()
+        val asked = candidates.thatAreOn()
         if (asked.isEmpty()) return@withLock emptySet()
-        if (global.byName.isEmpty()) restoreGlobal()
         val loaded = global.merge(ask(asked) { fetchGlobal(it) })
         val changed = global.byName != loaded.emotes.byName
         global = loaded.emotes
@@ -499,20 +505,25 @@ class EmoteRepository(
         wanted: Set<EmoteProvider>,
         expectedLifetime: Any?,
         sevenTvState: SevenTvSetState? = null,
-    ) {
+    ): Unit = coroutineScope {
         val account = accountChanges
         if (expectedLifetime == null) restoreChannel(channelId)
+        val lifetime = synchronized(channelLock) {
+            if (expectedLifetime != null && channelLifetimes[channelId] !== expectedLifetime) return@coroutineScope
+            channelLifetimes.getOrPut(channelId) { Any() }
+        }
+        val follower = launch { if (userId != null) loadFollowerEmotes(channelId, userId, account, lifetime) }
+        awaitSettings()
         val asked = wanted.thatAreOn()
         var sevenTvLoad: SevenTvLoad? = null
         // Registered with the lifetime check, so a load of a channel removed meanwhile cannot outrank
         // the load of its rejoin.
-        val lifetime = synchronized(channelLock) {
-            if (expectedLifetime != null && channelLifetimes[channelId] !== expectedLifetime) return
+        synchronized(channelLock) {
+            if (channelLifetimes[channelId] !== lifetime) return@coroutineScope
             if (EmoteProvider.SevenTv in asked) sevenTvLoad = SevenTvLoad(sevenTvState).also { sevenTvLoads[channelId] = it }
-            channelLifetimes.getOrPut(channelId) { Any() }
         }
         try {
-            loadChannelFrom(channelId, userId, account, asked, lifetime, sevenTvLoad)
+            loadChannelFrom(channelId, follower, asked, lifetime, sevenTvLoad)
         } finally {
             synchronized(channelLock) { if (sevenTvLoad != null && sevenTvLoads[channelId] === sevenTvLoad) sevenTvLoads.remove(channelId) }
         }
@@ -520,21 +531,18 @@ class EmoteRepository(
 
     private suspend fun loadChannelFrom(
         channelId: String,
-        userId: String?,
-        /** [accountChanges] when the load began. */
-        account: Int,
+        follower: Job,
         asked: Set<EmoteProvider>,
         lifetime: Any,
         sevenTvLoad: SevenTvLoad?,
     ) = coroutineScope {
-        val follower = async { if (userId != null) loadFollowerEmotes(channelId, userId, account, lifetime) }
         // Taken over with the emotes, so a load cancelled in between leaves both as they were.
         var sevenTvIds: SevenTvIds? = null
         val answers = ask(asked) { fetchChannel(channelId, it, lifetime, sevenTvLoad?.state) { ids -> sevenTvIds = ids } }
         // Merged into the current emotes once the answers are in, not into a snapshot from before
         // the request. Otherwise a 7TV change or another provider's retry finishing in between is
         // lost.
-        follower.await()
+        follower.join()
         val toKeep = synchronized(channelLock) {
             if (channelLifetimes[channelId] !== lifetime) return@coroutineScope
             // A refresh replaced by a newer one is cancelled; it may have got here after its last await.

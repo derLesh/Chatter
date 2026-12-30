@@ -82,6 +82,9 @@ internal fun TypingPage(settings: Settings, vm: SettingsViewModel, open: (Settin
             item(R.string.settings_always_count_characters) {
                 SwitchItem(R.string.settings_always_count_characters, settings.alwaysCountCharacters, vm::setAlwaysCountCharacters, R.string.settings_always_count_characters_hint)
             }
+            item(R.string.settings_chat_above_reply) {
+                SwitchItem(R.string.settings_chat_above_reply, settings.chatAboveReply, vm::setChatAboveReply, R.string.settings_chat_above_reply_hint)
+            }
             if (BuildStripe.offered) {
                 item(R.string.settings_build_stripe) {
                     SwitchItem(R.string.settings_build_stripe, settings.buildStripe, vm::setBuildStripe, R.string.settings_build_stripe_hint)

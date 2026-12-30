@@ -40,11 +40,16 @@ internal fun showing(content: @Composable () -> Unit, test: () -> Unit) {
  * Where a screen reader stops, sheets included. Read from the semantics Compose hands to Android, so
  * TalkBack need not be installed.
  */
-internal fun screenReaderStops(): List<SemanticsNode> {
+internal fun screenReaderStops(): List<SemanticsNode> = nodes(merged = true)
+
+/** Every text by itself, also one that is part of a stop. */
+internal fun texts(): List<SemanticsNode> = nodes(merged = false).filter { SemanticsProperties.Text in it.config }
+
+private fun nodes(merged: Boolean): List<SemanticsNode> {
     var found = emptyList<SemanticsNode>()
     instrumentation.runOnMainSync {
         found = WindowInspector.getGlobalWindowViews().flatMap { it.composeRoots() }
-            .flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+            .flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = merged) }
     }
     return found
 }

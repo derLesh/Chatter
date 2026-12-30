@@ -112,6 +112,32 @@ class ChatWindowsTest {
     }
 
     @Test
+    fun aBubbleTellsOfMentionsInItsOwnChannelOnly() {
+        windows.setVisible(bubble, visible = true, channels = setOf("moondye7"), inBubble = true)
+        assertTrue(windows.tellsOfMention("moondye7"))
+        assertFalse("nothing in the bubble shows it", windows.tellsOfMention("forsen"))
+
+        windows.setVisible(bubble, visible = false, channels = setOf("moondye7"), inBubble = true)
+        assertFalse("the bubble is collapsed", windows.tellsOfMention("moondye7"))
+    }
+
+    @Test
+    fun theAppTellsOfMentionsInEveryChannel() {
+        windows.setVisible(app, visible = true, channels = setOf("moondye7"))
+        assertTrue(windows.tellsOfMention("forsen"))
+        assertTrue(windows.tellsOfWhisper(whispersInChat = false))
+    }
+
+    @Test
+    fun aBubbleTellsOfAWhisperOnlyWhenItsChatShowsWhispers() {
+        assertFalse("no window is open", windows.tellsOfWhisper(whispersInChat = true))
+
+        windows.setVisible(bubble, visible = true, channels = setOf("moondye7"), inBubble = true)
+        assertTrue(windows.tellsOfWhisper(whispersInChat = true))
+        assertFalse(windows.tellsOfWhisper(whispersInChat = false))
+    }
+
+    @Test
     fun aWindowIsVisibleOnlyWhileItIsOnScreen() {
         windows.setVisible(app, visible = true, channels = setOf("forsen"))
         assertTrue(windows.isVisible(app))

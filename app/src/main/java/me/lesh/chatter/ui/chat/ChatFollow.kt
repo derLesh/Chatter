@@ -87,7 +87,9 @@ internal class NewSinceLeft {
         }
         // From the start as long as possible: after a while in the background the newest messages
         // come first and the ones before them a moment later.
-        val reachesBack = items.isNotEmpty() && items.first().timestamp <= from
+        // A message AutoMod holds stays on top after the ones below it are gone.
+        val oldest = items.firstOrNull { !it.awaitsDecision }
+        val reachesBack = oldest != null && oldest.timestamp <= from
         count = if (reachesBack) items.newerThan(from) else count + items.newerThan(countedUntil)
         countedUntil = maxOf(countedUntil, newest)
     }

@@ -12,18 +12,27 @@ import kotlin.math.abs
 /**
  * Where a chat is read further up: the message at the bottom of the screen, by its [key] and
  * [timestamp], with [offset] pixels of it out of sight. [newestWhenLeft] is the time of the newest
- * message when the user left the bottom, which the button counts from.
+ * message when the user left the bottom, which the button counts from. [showsHeld]: a message AutoMod
+ * holds was on screen too.
  */
-data class ReadingPlace(val key: String, val timestamp: Long, val offset: Int, val newestWhenLeft: Long?) {
+data class ReadingPlace(
+    val key: String,
+    val timestamp: Long,
+    val offset: Int,
+    val newestWhenLeft: Long?,
+    val showsHeld: Boolean = false,
+) {
     /**
      * The row of this place in a list of [items], newest first. If its message was deleted, the next
-     * newer one stands in; null once the chat no longer reaches back that far.
+     * newer one stands in; null once the chat no longer reaches back that far. A held message stays on
+     * top while a busy chat runs through below it: whoever is reading it stays there until it is decided.
      */
     fun rowIn(items: List<ChatItem>): Int? {
         val at = items.indexOfLast { it.listKey == key }
         if (at >= 0) return items.lastIndex - at
         val next = items.indexOfFirst { it.timestamp >= timestamp }
-        return if (next > 0) items.lastIndex - next else null
+        val reachesBack = next > 0 && (showsHeld || items.subList(0, next).any { !it.awaitsDecision })
+        return if (reachesBack) items.lastIndex - next else null
     }
 }
 
@@ -98,7 +107,8 @@ private class HeldPlace(var place: ReadingPlace?)
 private fun LazyListState.placeIn(items: List<ChatItem>, newestWhenLeft: Long?): ReadingPlace? {
     val key = layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }?.key
     val item = items.lastOrNull { it.listKey == key } ?: return null
-    return ReadingPlace(item.listKey, item.timestamp, firstVisibleItemScrollOffset, newestWhenLeft)
+    val showsHeld = items.any { held -> held.awaitsDecision && layoutInfo.visibleItemsInfo.any { it.key == held.listKey } }
+    return ReadingPlace(item.listKey, item.timestamp, firstVisibleItemScrollOffset, newestWhenLeft, showsHeld)
 }
 
 /**

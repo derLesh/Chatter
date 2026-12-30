@@ -105,6 +105,7 @@ fun ChannelTopBar(
     /** A channel's menu opened; the place to find out early whether its page will have a Settings tab. */
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
     /** Null for a guest, who has no inbox. */
     onInbox: (() -> Unit)?,
     inboxUnread: Int,
@@ -178,6 +179,7 @@ fun ChannelTopBar(
                     onMove = onMove,
                     onMenuOpen = onMenuOpen,
                     onOpenChannel = { expanded = false; onOpenChannel(it) },
+                    reading = reading,
                 )
             }
         },
@@ -273,6 +275,7 @@ private fun ChannelDropdown(
     onMove: ((String, Int) -> Unit)?,
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
 ) {
     // The window's width, not the screen's: they differ in split screen and on foldables.
     val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - DROPDOWN_MARGIN * 2
@@ -358,6 +361,13 @@ private fun ChannelDropdown(
                                     leadingIcon = { Icon(Icons.Default.Info, null) },
                                     onClick = { menu = false; onOpenChannel(page) },
                                 )
+                                reading(page).forEach { entry ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(entry.label)) },
+                                        leadingIcon = { Icon(painterResource(entry.icon), null) },
+                                        onClick = { menu = false; onDismiss(); entry.onClick() },
+                                    )
+                                }
                                 if (onMove != null && index > 0) DropdownMenuItem(
                                     text = { Text(stringResource(R.string.move_up)) },
                                     leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, null) },

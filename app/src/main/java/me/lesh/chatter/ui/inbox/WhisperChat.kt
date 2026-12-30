@@ -84,6 +84,7 @@ import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.chat.ChatStyle
 import me.lesh.chatter.ui.chat.FollowNewest
 import me.lesh.chatter.ui.chat.MessageText
+import me.lesh.chatter.ui.chat.saidBy
 import me.lesh.chatter.ui.chat.scrollToRow
 import me.lesh.chatter.ui.phoneTimeFormat
 import me.lesh.chatter.ui.pill.MessagePillHost
@@ -212,7 +213,7 @@ internal fun WhisperChat(
             }
         } else {
             Bubbles(
-                messages, unsent, drawn, style, imageLoader, jumpTo, onJumped,
+                name, messages, unsent, drawn, style, imageLoader, jumpTo, onJumped,
                 onRetry = onRetry,
                 onDeleteUnsent = onDeleteUnsent,
                 selectedIds = selectedShown,
@@ -273,6 +274,7 @@ internal fun whispersToCopy(whispers: List<InboxWhisper>, nameOf: (InboxWhisper)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Bubbles(
+    name: String,
     messages: List<InboxWhisper>,
     unsent: List<OutgoingWhisper>,
     drawn: Map<String, DrawnWhisper>,
@@ -312,6 +314,7 @@ private fun Bubbles(
     val selectionColor = MaterialTheme.colorScheme.primary.copy(alpha = SELECTION_ALPHA)
     val selecting = selectedIds.isNotEmpty()
     val uriHandler = LocalUriHandler.current
+    val you = stringResource(R.string.inbox_you)
     val selectLabel = stringResource(R.string.whisper_select)
     val unselectLabel = stringResource(R.string.whisper_unselect)
     val zone = LocalTimeZone.current
@@ -369,10 +372,13 @@ private fun Bubbles(
                         ),
                 ) {
                     Bubble(
-                        whisper, drawn[whisper.id]?.segments, style, imageLoader, timeFormat, joinsOlder = joinsOlder, joinsNewer = joinsNewer,
+                        whisper,
+                        author = if (whisper.outgoing) you else name,
+                        drawn[whisper.id]?.segments, style, imageLoader, timeFormat, joinsOlder = joinsOlder, joinsNewer = joinsNewer,
                         unsent = unsentById[whisper.id],
                         // While selecting, a tap on a link selects like a tap anywhere else.
                         onLinkTap = { url -> if (!selecting) uriHandler.openUri(url) },
+                        linkStops = !selecting,
                     )
                 }
                 unsentById[whisper.id]?.refusal?.let { refusal ->
@@ -412,6 +418,8 @@ internal fun WhisperHistoryNote(modifier: Modifier = Modifier) {
 @Composable
 private fun Bubble(
     whisper: InboxWhisper,
+    /** Only said by a screen reader; on the screen the side and the color tell. */
+    author: String,
     segments: List<Segment>?,
     style: ChatStyle,
     imageLoader: ImageLoader,
@@ -421,6 +429,7 @@ private fun Bubble(
     /** Set while Twitch has not accepted the whisper. */
     unsent: OutgoingWhisper?,
     onLinkTap: (url: String) -> Unit,
+    linkStops: Boolean,
 ) {
     val mine = whisper.outgoing
     val colors = MaterialTheme.colorScheme
@@ -454,9 +463,21 @@ private fun Bubble(
             }
             TextWithTime(meta, Modifier.padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) { onTextLayout ->
                 if (segments == null) {
-                    Text(whisper.text, style = MaterialTheme.typography.bodyLarge, color = textColor, onTextLayout = onTextLayout)
+                    Text(
+                        whisper.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = textColor,
+                        onTextLayout = onTextLayout,
+                        modifier = Modifier.saidBy(author, whisper.text),
+                    )
                 } else {
-                    MessageText(segments, style, imageLoader, MaterialTheme.typography.bodyLarge, textColor, onLinkTap = onLinkTap, onTextLayout = onTextLayout)
+                    MessageText(
+                        segments, style, imageLoader, MaterialTheme.typography.bodyLarge, textColor,
+                        onLinkTap = onLinkTap,
+                        linkStops = linkStops,
+                        author = author,
+                        onTextLayout = onTextLayout,
+                    )
                 }
             }
         }

@@ -56,13 +56,16 @@ class UnbanRequests(
     /** Whether the login lets Chatter read and answer them; older logins do not. */
     val allowed: Boolean get() = TwitchScopes.allows(auth.account?.scopes, EventSubPlan.UNBAN_REQUESTS_SCOPE)
 
-    /** Asks Twitch for the open requests of [channel]; false when that failed. */
+    /**
+     * Asks Twitch for the open requests of [channel]; false when that failed. Those before a page
+     * that failed are shown, next to the ones already known.
+     */
     suspend fun load(channel: String): Boolean {
         val account = auth.account ?: return false
         val channelId = rooms.id(channel) ?: return false
         if (!allowed) return false
         val before = pending.value[channel].orEmpty().mapTo(HashSet()) { it.id }
-        val requests = try {
+        val pages = try {
             helix.pendingUnbanRequests(channelId, account.userId)
         } catch (e: CancellationException) {
             throw e
@@ -70,15 +73,18 @@ class UnbanRequests(
             AppLog.d(TAG, "No unban requests for ${AppLog.channel(channel)}: ${e.message}")
             return false
         }
+        val requests = pages.entries
+        val failed = pages.cutShort != null && !pages.isEndless
+        if (failed) AppLog.d(TAG, "Not all unban requests for ${AppLog.channel(channel)}: ${pages.cutShort.message}")
         val bans = if (account.userId == channelId) bansOf(channelId, requests) else emptyMap()
         val loaded = requests.map { it.toRequest(bans[it.userId]) }
         _pending.update { all ->
             if (!isStillFor(account.userId, channel)) return@update all
             val closed = answered.value + answering.value
-            val arrivedMeanwhile = all[channel].orEmpty().filter { it.id !in before }
-            all + (channel to (loaded + arrivedMeanwhile).distinctBy { it.id }.filterNot { it.id in closed }.sortedBy { it.askedAt })
+            val kept = all[channel].orEmpty().filter { failed || it.id !in before }
+            all + (channel to (loaded + kept).distinctBy { it.id }.filterNot { it.id in closed }.sortedBy { it.askedAt })
         }
-        return auth.account?.userId == account.userId
+        return !failed && auth.account?.userId == account.userId
     }
 
     fun onRequested(channel: String, event: EventSubEvent.UnbanRequested) {

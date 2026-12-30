@@ -74,6 +74,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -374,17 +375,21 @@ fun MessageRow(
                 lineHeightStyle = LINES_FIT_EMOTES,
             )
             val bodyText = remember(built, style.lineSpacing, emoteEm) { built.bodyText(style.lineSpacing, emoteEm) }
-            if (paint == null) {
-                Text(
-                    text = bodyText,
-                    inlineContent = inlineContent,
-                    style = bodyStyle,
-                    onTextLayout = { textLayout.result = it },
-                    modifier = lineModifier,
-                )
-            } else {
-                PaintedLine(built, bodyText, paint, inlineContent, rowStyle, bodyStyle, imageLoader, lineModifier, onTextLayout = { textLayout.result = it })
+            val line = @Composable {
+                if (paint == null) {
+                    Text(
+                        text = bodyText,
+                        inlineContent = inlineContent,
+                        style = bodyStyle,
+                        onTextLayout = { textLayout.result = it },
+                        modifier = lineModifier,
+                    )
+                } else {
+                    PaintedLine(built, bodyText, paint, inlineContent, rowStyle, bodyStyle, imageLoader, lineModifier, onTextLayout = { textLayout.result = it })
+                }
             }
+            val links = remember(built, selectable) { if (selectable) built.text.plainLinks() else emptyList() }
+            if (links.isEmpty()) line() else LinkStops(links, textLayout, uriHandler::openUri, text = line)
         }
         if ((built.images.isNotEmpty() || built.gifs.isNotEmpty()) && bodyShown) {
             // Side by side while they fit; two pictures in a message usually belong together.
@@ -409,7 +414,9 @@ fun MessageRow(
  * A message's text alone, with its emotes, for a place that draws its own frame around it, such as
  * a whisper's bubble. Emotes keep the size they have in the chat, whatever [textStyle]'s size.
  * With [onLinkTap], a short tap on a link calls it instead of opening the link, and a hold passes
- * through to whatever holds the text: a Compose link takes the whole touch.
+ * through to whatever holds the text: a Compose link takes the whole touch. [linkStops]: TalkBack
+ * and the Tab key reach those links too. [author] is said in front of the text, for a place that
+ * shows who wrote it by other means.
  */
 @Composable
 fun MessageText(
@@ -420,6 +427,8 @@ fun MessageText(
     color: Color,
     modifier: Modifier = Modifier,
     onLinkTap: ((url: String) -> Unit)? = null,
+    linkStops: Boolean = true,
+    author: String? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val plainLinks = onLinkTap != null
@@ -437,19 +446,30 @@ fun MessageText(
     val textLayout = remember { TextLayoutHolder() }
     val currentOnLinkTap by rememberUpdatedState(onLinkTap)
     // Only text with a link listens for taps; most has none.
-    val hasLinks = plainLinks && remember(text) { text.hasStringAnnotations(URL_TAG, 0, text.length) }
-    Text(
-        text = text,
-        inlineContent = inlineContent,
-        color = color,
-        style = textStyle.copy(lineHeightStyle = LINES_FIT_EMOTES),
-        onTextLayout = {
-            textLayout.result = it
-            onTextLayout?.invoke(it)
-        },
-        modifier = if (!hasLinks) modifier else modifier.openLinksOnTap(text, textLayout) { currentOnLinkTap?.invoke(it) },
-    )
+    val links = remember(text, plainLinks) { if (plainLinks) text.plainLinks() else emptyList() }
+    val openLink = { url: String -> currentOnLinkTap?.invoke(url); Unit }
+    val line = @Composable { lineModifier: Modifier ->
+        Text(
+            text = text,
+            inlineContent = inlineContent,
+            color = color,
+            style = textStyle.copy(lineHeightStyle = LINES_FIT_EMOTES),
+            onTextLayout = {
+                textLayout.result = it
+                onTextLayout?.invoke(it)
+            },
+            modifier = if (author == null) lineModifier else lineModifier.saidBy(author, text.text),
+        )
+    }
+    if (links.isEmpty()) line(modifier)
+    // Wrapped without stops too: a text that moves into or out of the wrapper starts over, its emotes included.
+    else LinkStops(if (linkStops) links else emptyList(), textLayout, openLink, modifier) {
+        line(Modifier.openLinksOnTap(text, textLayout, openLink))
+    }
 }
+
+/** Lets a screen reader say [text] as the chat writes a message, "[author]: [text]". */
+internal fun Modifier.saidBy(author: String, text: String): Modifier = semantics { contentDescription = "$author: $text" }
 
 /**
  * Each line is as tall as the line spacing asks, and a line with an emote as tall as its emote.
@@ -581,9 +601,6 @@ private fun PaintedLine(
         modifier = modifier,
     )
 }
-
-/** The last layout of a line, read only when it is touched, so keeping it recomposes nothing. */
-private class TextLayoutHolder(var result: TextLayoutResult? = null)
 
 /**
  * Opens the link under a short tap on a line built to be selected, whose links are only styled

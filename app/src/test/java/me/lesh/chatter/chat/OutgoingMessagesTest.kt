@@ -54,11 +54,11 @@ class OutgoingMessagesTest {
     }
 
     private val stats = object : ChatStats {
-        var sent = 0
+        val sent = mutableListOf<String>()
         override fun countReceived(channel: String) = Unit
         override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) {
-            sent++
+        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) {
+            sent += "$channel ${emotes.map { it.name }} ${people.map { it.login }}"
         }
     }
 
@@ -111,7 +111,6 @@ class OutgoingMessagesTest {
             modLog = ModLog(buffers, { _, _ -> null }),
             penalized = PenalizedChatters(),
             commands = CommandExecutor(context, twitch.helix, twitch.auth, WhisperSender(context, twitch.helix, twitch.auth), blocked),
-            stats = stats,
             settings = settings,
             account = { active },
             say = { _, _, _ -> },
@@ -137,6 +136,15 @@ class OutgoingMessagesTest {
     }
 
     @Test
+    fun aMessageIsCountedWithItsEmotesAndPeopleOnceTwitchTookIt() = scope.runTest {
+        buffers.open("forsen")
+        send("forsen", "Kappa @nymn Kappa")
+        assertEquals(emptyList<String>(), stats.sent)
+        incoming.handle(IrcMessage.parse("@id=real :tmi.twitch.tv USERSTATE #forsen")!!)
+        assertEquals(listOf("forsen [Kappa] [nymn]"), stats.sent)
+    }
+
+    @Test
     fun aMessageGoesOutOnlyAsTheAccountItWasWrittenAs() = scope.runTest {
         assertEquals(SendResult.NotConnected, send("forsen", "hello", account = "2"))
         assertEquals(SendResult.NotConnected, send("forsen", "hello", account = null))
@@ -154,7 +162,6 @@ class OutgoingMessagesTest {
         assertEquals(listOf(SendResult.Ok, SendResult.Ok, SendResult.Ok), listOf(first, second, elsewhere).map { it.await() })
 
         assertEquals(listOf("0 forsen one", "0 xqc three", "1000 forsen two"), connection.sent.sorted())
-        assertEquals(3, stats.sent)
     }
 
     @Test

@@ -1,7 +1,9 @@
 package me.lesh.chatter.ui.chat
 
+import me.lesh.chatter.chat.AutoModHold
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
+import me.lesh.chatter.eventsub.HoldReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -172,5 +174,13 @@ class ChatFollowTest {
         assertTrue(pace.isCalmAfter(arrived = 1, now = 1_000))
         val calm = (0L..2_000L step 100).map { pace.isCalmAfter(arrived = 5, now = 10_000 + it) }
         assertFalse("50 a second", calm.drop(3).any { it })
+    }
+
+    /** A message AutoMod holds stays on top of a busy chat after the ones the count started from are gone. */
+    @Test
+    fun theCountGoesOnBelowAHeldMessage() {
+        val held = at(50).map { it.copy(autoMod = AutoModHold("50", HoldReason.Other, owner = "me")) }
+        val counts = NewSinceLeft().counts(held + at(100, 200), held + at(200, 300), held + at(400, 500), held + at(500, 600))
+        assertEquals(listOf(0, 1, 3, 4), counts)
     }
 }
