@@ -906,7 +906,7 @@ class MainViewModel(
         c.missedMentions.onSeen(ids)
         // Called on every scroll that changes visible mentions, almost always read ones; only
         // unread ones are worth a write.
-        if (c.inbox.mentions.value.none { !it.read && it.id in ids }) return
+        if (c.inbox.mentions.value.none { !it.read && it.isAmong(ids) }) return
         viewModelScope.launch { c.inbox.markRead(ids) }
     }
 

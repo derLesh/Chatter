@@ -52,6 +52,11 @@ class IncomingMessages(
      * for (null when that account is gone).
      */
     private val onMention: (item: ChatItem, watched: Boolean, owner: String?) -> Unit,
+    /**
+     * A Shared Chat copy of a mention given to [onMention] already. [countedIn] is the channel that
+     * counts the mention as unread, set when this copy is the first one seen arriving.
+     */
+    private val onMentionCopy: (item: ChatItem, watched: Boolean, owner: String?, countedIn: String?) -> Unit = { _, _, _, _ -> },
     /** Notifies about a mention not on screen; false where its channel or a rule keeps it quiet. */
     private val alert: (item: ChatItem, owner: String?) -> Boolean = { _, _ -> true },
     /**
@@ -90,12 +95,19 @@ class IncomingMessages(
 ) {
     private val whisperCopies = WhisperCopies(now)
 
+    private class ReportedMention(
+        /** The channel that counts it as unread; null once a copy was seen. */
+        var countedIn: String?,
+        /** Whether the user was alerted or a copy was on screen. */
+        var noticed: Boolean = false,
+    )
+
     /**
-     * Recently reported mentions by shared id, and whether the user was alerted or saw one. A
-     * Shared Chat message arrives in every channel of the session and would otherwise notify once
-     * per open channel, but a quiet channel's copy must not silence the others.
+     * Recently reported mentions by shared id. A Shared Chat message arrives in every channel of the
+     * session and would otherwise notify once per open channel, but a quiet channel's copy must not
+     * silence the others.
      */
-    private val mentionedShared = LinkedHashMap<String, Boolean>()
+    private val mentionedShared = LinkedHashMap<String, ReportedMention>()
 
     /** The [ChatSnapshot.account] that [mentionedShared] belongs to. */
     private var mentionedAccount: String? = null
@@ -376,16 +388,21 @@ class IncomingMessages(
             mentionedShared.clear()
             mentionedAccount = current.account
         }
-        val noticed = item.sharedId?.let(mentionedShared::get)
-        if (noticed == true) return
+        val reported = item.sharedId?.let(mentionedShared::get)
         // Null once the account was removed while this ran: its inbox is gone.
         val owner = accountOf(current.login)
-        if (noticed == null) {
+        if (reported == null) {
             stats.countMention(item.login?.let { TalkedTo(it.lowercase(), item.displayName ?: it) })
             onMention(item, watched, owner)
+        } else {
+            val seen = watched && !item.historical
+            onMentionCopy(item, watched, owner, reported.countedIn.takeIf { seen })
+            if (seen) reported.countedIn = null
         }
-        val noticedNow = watched || alert(item, owner)
-        item.sharedId?.let { mentionedShared[it] = noticedNow }
+        if (reported?.noticed == true) return
+        val mention = reported ?: ReportedMention(countedIn = item.channel.takeIf { !watched })
+        mention.noticed = watched || alert(item, owner)
+        item.sharedId?.let { mentionedShared[it] = mention }
         if (mentionedShared.size > MENTIONS_REMEMBERED) mentionedShared.remove(mentionedShared.keys.first())
     }
 
