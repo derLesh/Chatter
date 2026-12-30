@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.storage.waitToSave
 
 /** One mention, kept after the message has left the buffer. */
 @Serializable
@@ -55,7 +55,7 @@ class MentionInboxRepository(
     private val owner: StateFlow<String?>,
     private val scope: CoroutineScope,
     /** Whether the app is on screen, which decides how soon a change is saved. */
-    private val inFront: () -> Boolean = { true },
+    private val inFront: () -> StateFlow<Boolean> = { MutableStateFlow(true) },
 ) {
     /**
      * Every account's mentions, newest first. Null until read from the store, and for good if the
@@ -163,7 +163,7 @@ class MentionInboxRepository(
             while (isActive) {
                 // Wait for a change, then let more pile up.
                 changed.receive()
-                delay(if (inFront()) SAVE_DELAY_MS else BACKGROUND_SAVE_DELAY_MS)
+                waitToSave(inFront(), SAVE_DELAY_MS, BACKGROUND_SAVE_DELAY_MS)
                 save()
             }
         }

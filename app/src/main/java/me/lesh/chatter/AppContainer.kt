@@ -354,7 +354,7 @@ class AppContainer(
     /** The active account's user id; null for a guest or nobody. */
     private val activeUserId: StateFlow<String?> =
         auth.state.map { (it as? AuthState.LoggedIn)?.account?.userId }.stateIn(scope, SharingStarted.Eagerly, null)
-    val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
+    val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible }
     val missedMentions = MissedMentions(activeUserId, scope)
     val whisperInbox = WhisperInboxRepository(WhisperFiles(context.filesDir.resolve("whispers"), unsaved), inboxStore, activeUserId, auth.knownUserIds, scope)
     val sevenTvEditing = SevenTvEditing(
