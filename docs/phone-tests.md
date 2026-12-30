@@ -74,8 +74,8 @@ into them, five a second, while it scrolls up, switches tabs, opens the settings
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
 
-`CoveredChatTest` checks that a chat behind the settings is not watched, so a mention that arrives
-there stays unread.
+`CoveredChatTest` checks that a chat behind the settings or a picture shown full screen is not
+watched, so a mention that arrives there stays unread and gets its button once the chat is back.
 
 ## The button for missed mentions
 
@@ -150,6 +150,14 @@ a switch of its own:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.settings.NamedControlsTest
+```
+
+`WhisperWithoutTouchTest` checks that every whisper says who wrote it, and that the links in whispers
+and on the user card open in TalkBack and with a keyboard, while a finger still opens or holds them
+as before. Run it after a change to the bubbles or to `LinkStops`, and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.inbox.WhisperWithoutTouchTest
 ```
 
 ## The baseline profile

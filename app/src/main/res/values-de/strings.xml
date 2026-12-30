@@ -143,6 +143,7 @@
     <string name="unban_requests_deny_text">%1$s bleibt gebannt.</string>
     <string name="unban_requests_answer">Antwort (optional)</string>
     <string name="unban_requests_answer_hint">%1$s kann deine Antwort sehen.</string>
+    <string name="unban_requests_unban_failed">%1$s konnte nicht entbannt werden. Die Anfrage ist wieder in der Liste.</string>
     <string name="unban_requests_answer_failed">Die Antwort konnte nicht gesendet werden. Die Anfrage ist wieder in der Liste.</string>
     <string name="chat_history_loading">Letzte Nachrichten werden geladen …</string>
     <string name="chat_history_failed">Die letzten Nachrichten konnten nicht geladen werden</string>
@@ -996,7 +997,7 @@
     <string name="channels_own_order">Deine eigene Reihenfolge</string>
     <string name="channels_own_order_hint">Entscheidet zwischen Kanälen, die sonst gleichauf wären</string>
     <string name="settings_read_only">Nur lesen</string>
-    <string name="settings_read_only_hint">Blendet das Eingabefeld aus</string>
+    <string name="settings_read_only_hint">Blendet das Eingabefeld aus.\nDie Suche ist dann im Kanalmenü.</string>
     <string name="settings_emote_suggestions">Emote-Vorschläge</string>
     <string name="settings_emote_suggestions_hint">Schlägt nach einem Doppelpunkt auch Emoji vor, z. B. :smile</string>
     <string name="settings_typed_emote_names">Emotes beim Tippen</string>
@@ -1594,7 +1595,7 @@
     <string name="recap_next">Nächste Seite</string>
     <string name="recap_intro_kicker">Dein Jahr in Chatter</string>
     <string name="recap_intro_hint">Tippe zum Fortfahren</string>
-    <string name="recap_messages_kicker">Dieses Jahr hast du</string>
+    <string name="recap_messages_kicker">%1$s hast du</string>
     <plurals name="recap_messages_unit">
         <item quantity="one">Nachricht gesendet</item>
         <item quantity="other">Nachrichten gesendet</item>

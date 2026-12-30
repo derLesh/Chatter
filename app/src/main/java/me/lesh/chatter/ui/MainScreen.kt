@@ -78,6 +78,7 @@ import me.lesh.chatter.ui.channels.ChannelPages
 import me.lesh.chatter.ui.channels.ChannelTabBar
 import me.lesh.chatter.ui.channels.ChannelTopBar
 import me.lesh.chatter.ui.channels.NoChannels
+import me.lesh.chatter.ui.channels.readingEntries
 import me.lesh.chatter.ui.chat.ChannelMark
 import me.lesh.chatter.ui.chat.ChatActivity
 import me.lesh.chatter.ui.chat.ChatList
@@ -85,6 +86,7 @@ import me.lesh.chatter.ui.chat.EmoteFrameRate
 import me.lesh.chatter.ui.chat.GuestBar
 import me.lesh.chatter.ui.chat.InputBar
 import me.lesh.chatter.ui.chat.KeptPicturesHint
+import me.lesh.chatter.ui.chat.LocalImageViewer
 import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.PinnedBar
@@ -197,11 +199,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     }
 
     val sheets = rememberChatSheetState()
+    val imageViewer = LocalImageViewer.current
     // Called before the page changes, as the conversation shares the input of the page it was opened on.
     val uncoverChat = {
         if (sheets.threadOf != null) vm.leaveConversation()
         sheets.closeMessageSheets()
         vm.closeCatchUp()
+        imageViewer?.close()
     }
     val account = (auth as? AuthState.LoggedIn)?.account
     LaunchedEffect(account) {
@@ -365,6 +369,15 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
             val role = activeChannel?.let { roles[it] }
             // The tabs show the role as the color of the tab's underline, the menu bar as its badge.
             val roleBadge = activeChannel?.let { ch -> role?.let { vm.roleBadge(ch, it) } }
+            val reading = { page: String ->
+                if (!settings.readOnly) emptyList() else readingEntries(
+                    moderates = page in modChannels,
+                    listsChatters = vm.listsChatters,
+                    onSearch = { vm.chatSearch.open(page) },
+                    onModActivity = { vm.openModActivity.value = page },
+                    onChatters = { vm.openChatters.value = page },
+                )
+            }
             if (settings.channelTabs) ChannelTabBar(
                 pages = pageKeys,
                 groups = groups,
@@ -388,6 +401,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onMove = onMove,
                 onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
+                reading = reading,
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
                 onSettings = onSettings,
@@ -418,6 +432,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onMove = onMove,
                 onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
+                reading = reading,
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
                 onSettings = onSettings,
@@ -472,11 +487,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                         modifier = Modifier.fillMaxSize(),
                     ) { page ->
                         val channel = pages.channelAt(page)?.let(pageKeys::getOrNull) ?: return@HorizontalPager
+                        val inSight = channel == active && !vm.chatCovered
                         // The channel of each message is only shown where channels mix.
                         val members = groups[channel]?.channels
                         val marks = remember(members, info) {
                             members?.associateWith { ChannelMark(info[it]?.avatarUrl, info[it]?.displayName ?: it) }
                         }
+                        var floatingTopHeight by remember { mutableIntStateOf(0) }
                         // The pin floats over the chat, which keeps its full height behind it.
                         Box(Modifier.fillMaxSize()) {
                             ChatList(
@@ -484,10 +501,10 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 channels = marks,
                                 partners = partnerMarks,
                                 readMark = vm.readMark(channel),
-                                onSeen = if (channel == active) { mark -> vm.onSeen(channel, mark) } else null,
+                                onSeen = if (inSight) { mark -> vm.onSeen(channel, mark) } else null,
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
-                                onMentionsSeen = if (channel == active) vm::onMentionsSeen else null,
+                                onMentionsSeen = if (inSight) vm::onMentionsSeen else null,
                                 missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
                                 status = vm.chatStatuses.shownFor(channel),
@@ -547,10 +564,11 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 onBadgeHold = { sheets.badgeToHide = it },
                                 bottomInset = { if (floatingInput) with(density) { floatingInputHeight.toDp() } else 0.dp },
                                 overlayInset = { if (floatingInput) with(density) { floatingOverlayHeight.toDp() } else 0.dp },
+                                topInset = { with(density) { floatingTopHeight.toDp() } },
                                 // The page, not the channel: a wrapping pager may show the channel twice.
                                 snackbar = snackbar.takeIf { page == pagerState.currentPage },
                             )
-                            Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
+                            Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).onSizeChanged { floatingTopHeight = it.height }) {
                                 PinnedBar(
                                     pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
                                     style = chatStyle,

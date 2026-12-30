@@ -13,12 +13,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
@@ -40,7 +42,7 @@ internal fun BackupPage(vm: BackupViewModel) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<Int?>(null) }
     val lastBackupAt by vm.lastBackupAt.collectAsStateWithLifecycle()
-    var pending by remember { mutableStateOf<CheckedBackup?>(null) }
+    var pending by retain { mutableStateOf<CheckedBackup?>(null) }
     val restoring by vm.restoring.collectAsStateWithLifecycle()
     // Kept while the restore runs, so whoever leaves meanwhile finds its result here.
     DisposableEffect(Unit) { onDispose { vm.dismissRestoreResult() } }
@@ -56,16 +58,14 @@ internal fun BackupPage(vm: BackupViewModel) {
         exported = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val bytes = checked ?: vm.export()
-            if (bytes.size > BackupCheck.MAX_FILE_BYTES) {
-                status = R.string.backup_too_large
-                return@launch
-            }
-            status = withContext(Dispatchers.IO) {
+            // The picker has made the file already: whoever leaves now would keep an empty one.
+            status = withContext(NonCancellable + Dispatchers.IO) {
+                val bytes = checked ?: vm.export()
+                if (bytes.size > BackupCheck.MAX_FILE_BYTES) return@withContext R.string.backup_too_large
                 runCatching { context.contentResolver.replaceContent(uri, bytes) }
+                    .onSuccess { vm.markSaved() }
                     .fold({ R.string.backup_exported }, { R.string.backup_save_failed })
             }
-            if (status == R.string.backup_exported) vm.markSaved()
         }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
