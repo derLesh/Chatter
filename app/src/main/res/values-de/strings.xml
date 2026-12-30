@@ -1800,7 +1800,7 @@
     <string name="rule_channel">Kanal</string>
     <string name="rule_channel_hint">Leer lassen, damit die Regel in jedem Kanal gilt</string>
     <string name="rule_regex">Regulärer Ausdruck</string>
-    <string name="rule_regex_hint">Das Muster so verwenden, wie es dasteht, statt ein Wort zu suchen</string>
+    <string name="rule_regex_hint">Sucht nach einem Muster statt nach einem Wort, unabhängig von Groß- und Kleinschreibung</string>
     <string name="rule_try">Ausprobieren</string>
     <string name="rule_try_hint">Gib eine Beispielnachricht ein, um die Regel zu testen. Es wird nichts gesendet.</string>
     <string name="rule_try_in_channel">In %s</string>

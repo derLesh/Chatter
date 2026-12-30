@@ -1820,7 +1820,7 @@
     <string name="rule_channel">Channel</string>
     <string name="rule_channel_hint">Leave empty to use the rule in every channel</string>
     <string name="rule_regex">Regular expression</string>
-    <string name="rule_regex_hint">Use the pattern as written instead of matching a word</string>
+    <string name="rule_regex_hint">Looks for a pattern instead of a word, ignoring case</string>
     <string name="rule_try">Try it</string>
     <string name="rule_try_hint">Enter a sample message to preview this rule. Nothing is sent.</string>
     <string name="rule_try_in_channel">In %s</string>
