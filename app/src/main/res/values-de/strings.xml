@@ -143,6 +143,7 @@
     <string name="unban_requests_deny_text">%1$s bleibt gebannt.</string>
     <string name="unban_requests_answer">Antwort (optional)</string>
     <string name="unban_requests_answer_hint">%1$s kann deine Antwort sehen.</string>
+    <string name="unban_requests_unban_failed">%1$s konnte nicht entbannt werden. Die Anfrage ist wieder in der Liste.</string>
     <string name="unban_requests_answer_failed">Die Antwort konnte nicht gesendet werden. Die Anfrage ist wieder in der Liste.</string>
     <string name="chat_history_loading">Letzte Nachrichten werden geladen …</string>
     <string name="chat_history_failed">Die letzten Nachrichten konnten nicht geladen werden</string>
@@ -1579,7 +1580,7 @@
     <string name="recap_next">Nächste Seite</string>
     <string name="recap_intro_kicker">Dein Jahr in Chatter</string>
     <string name="recap_intro_hint">Tippe zum Fortfahren</string>
-    <string name="recap_messages_kicker">Dieses Jahr hast du</string>
+    <string name="recap_messages_kicker">%1$s hast du</string>
     <plurals name="recap_messages_unit">
         <item quantity="one">Nachricht gesendet</item>
         <item quantity="other">Nachrichten gesendet</item>

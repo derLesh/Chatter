@@ -3,6 +3,7 @@ package me.lesh.chatter.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.autoSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,7 +17,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
  */
 @Composable
 internal fun <T> rememberSaveableFor(
-    target: Any,
+    target: String,
     stateSaver: Saver<T, out Any> = autoSaver(),
     init: () -> MutableState<T>,
 ): MutableState<T> = key(target) { rememberSaveable(stateSaver = stateSaver, init = init) }
+
+/**
+ * Keeps what [content] saves while it is not on screen, until [name] is forgotten, and after Android
+ * ended the app.
+ *
+ * Text only: Compose finds saved state again by the hash codes of the keys above it, and an enum, or
+ * anything that holds one, has another hash code in every process. Everything below such a key is
+ * lost when Android ends the app, also the file picked in Android's file picker.
+ */
+@Composable
+internal fun SaveableStateHolder.SavedPlace(name: String, content: @Composable () -> Unit) {
+    @Suppress("ForbiddenMethodCall")
+    SaveableStateProvider(name, content)
+}

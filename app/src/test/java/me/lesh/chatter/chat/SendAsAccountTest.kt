@@ -140,6 +140,6 @@ class SendAsAccountTest {
     private object NoStats : ChatStats {
         override fun countReceived(channel: String) = Unit
         override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) = Unit
+        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) = Unit
     }
 }

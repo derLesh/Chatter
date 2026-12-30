@@ -89,6 +89,16 @@ style:
         reason: 'Confirmations and questions are bottom sheets built on FormSheet.'
       - value: 'androidx.compose.material3.BasicAlertDialog'
         reason: 'Confirmations and questions are bottom sheets built on FormSheet.'
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      # Setting this list drops detekt's own.
+      - value: 'kotlin.io.print'
+        reason: 'Log through AppLog, which feeds the log people put into bug reports.'
+      - value: 'kotlin.io.println'
+        reason: 'Log through AppLog, which feeds the log people put into bug reports.'
+      - value: 'androidx.compose.runtime.saveable.SaveableStateHolder.SaveableStateProvider'
+        reason: 'Use SavedPlace. Below a key that is or holds an enum, nothing saved is found again once Android ended the app.'
   LoopWithTooManyJumpStatements:
     active: false
   # Sizes, colors and durations in Compose code.

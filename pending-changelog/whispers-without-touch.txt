@@ -1,0 +1,2 @@
+patch: Hear in TalkBack who wrote a whisper
+patch: Open links in whispers and on the user card with TalkBack or a connected keyboard

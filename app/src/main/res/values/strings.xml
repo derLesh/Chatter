@@ -143,6 +143,7 @@
     <string name="unban_requests_deny_text">%1$s stays banned.</string>
     <string name="unban_requests_answer">Response (optional)</string>
     <string name="unban_requests_answer_hint">%1$s can see your response.</string>
+    <string name="unban_requests_unban_failed">Couldn\'t unban %1$s. The request is back in the list.</string>
     <string name="unban_requests_answer_failed">Couldn\'t submit your response. The request is back in the list.</string>
     <string name="chat_history_loading">Loading recent messages…</string>
     <string name="chat_history_failed">Couldn\'t load recent messages</string>
@@ -1590,7 +1591,7 @@
     <string name="recap_next">Next page</string>
     <string name="recap_intro_kicker">Your year in Chatter</string>
     <string name="recap_intro_hint">Tap to continue</string>
-    <string name="recap_messages_kicker">This year you sent</string>
+    <string name="recap_messages_kicker">In %1$s you sent</string>
     <plurals name="recap_messages_unit">
         <item quantity="one">message</item>
         <item quantity="other">messages</item>
