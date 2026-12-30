@@ -520,7 +520,16 @@ class AppContainer(
         channelIcons,
         scope,
     )
-    val liveAlerts = LiveAlerts(helix, auth, channels, settings.liveNotifications, chat.windows.anyVisible, notifier, scope)
+    val liveAlerts = LiveAlerts(
+        helix,
+        auth,
+        channels,
+        settings.liveNotifications,
+        chat.windows.anyVisible,
+        notifier,
+        scope,
+        connected = irc.state.map { it == ConnectionState.Connected },
+    )
 
     /** What each account loads, and what goes with it; see [AccountLifecycle]. */
     private val accountData = object : AccountBound {

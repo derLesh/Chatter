@@ -1,0 +1,1 @@
+patch: See which channels are live soon after the network is back when Chatter started without one

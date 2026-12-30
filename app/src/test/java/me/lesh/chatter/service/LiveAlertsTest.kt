@@ -135,6 +135,7 @@ class LiveAlertsTest {
     private val visible = MutableStateFlow(true)
     private val notified = mutableListOf<String>()
     private var afterNotify: suspend () -> Unit = {}
+    private val connected = MutableStateFlow(true)
 
     /** The phone's own list, which outlives [LiveAlerts]. */
     private val phone = object : LiveNotifications {
@@ -167,6 +168,7 @@ class LiveAlertsTest {
         visible,
         phone,
         backgroundScope,
+        connected,
         clock = { testScheduler.currentTime + 5_000 },
     )
 
@@ -413,6 +415,44 @@ class LiveAlertsTest {
         visible.value = true
         advanceTimeBy(1_000)
         assertEquals(2, streams.asked.size)
+    }
+
+    @Test
+    fun theTabsShowWhoIsLiveSoonAfterAStartWithoutANetwork() = runTest {
+        twitch.logIn("1")
+        streams.live = setOf("forsen")
+        connected.value = false
+        start()
+        withoutNetwork(50_000) {
+            assertEquals("not asked again while offline", 1, streams.asked.size)
+        }
+        connected.value = true
+        advanceTimeBy(5_000)
+        assertEquals(true, channels.info.value["forsen"]?.isLive)
+        assertEquals(2, streams.asked.size)
+        advanceTimeBy(60_000)
+        assertEquals("answered, so not asked before it is due", 2, streams.asked.size)
+        assertEquals("it was live already", emptyList<String>(), notified)
+    }
+
+    @Test
+    fun whileTwitchFailsItIsAskedAgainWithGrowingWaits() = runTest {
+        twitch.logIn("1")
+        start()
+        withoutNetwork(29_000) { assertEquals("after 0, 2, 6 and 14 s", 4, streams.asked.size) }
+    }
+
+    @Test
+    fun aFailedLookIsNotMadeAgainEarlierInTheBackgroundButOnComingBack() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        streams.live = setOf("forsen")
+        start()
+        withoutNetwork(100_000) { assertEquals(1, streams.asked.size) }
+        visible.value = true
+        advanceTimeBy(5_000)
+        assertEquals(2, streams.asked.size)
+        assertEquals(true, channels.info.value["forsen"]?.isLive)
     }
 
     /** The notification stays when Android ends the app, and a tap starts a new process. */
