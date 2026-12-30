@@ -22,9 +22,14 @@ internal class ChatFollow(private val held: () -> Boolean = { false }) {
     var newestShown: String? = null
         private set
 
+    /** The key of the message the user jumped to, while new ones carry it up to the middle. */
+    var carried: String? by mutableStateOf(null)
+        private set
+
     /** The list came to its newest message, [key], and stays with the newest from now on. */
     fun followFrom(key: String?) {
         leftNewest = false
+        carried = null
         newestShown = key
     }
 
@@ -34,6 +39,14 @@ internal class ChatFollow(private val held: () -> Boolean = { false }) {
     /** The user goes to a message, and the chat stays there until they scroll. */
     fun leave() {
         leftNewest = true
+        carried = null
+    }
+
+    /** Like [leave], but the message [key] still goes up with the new ones. The list is at its [newest] message. */
+    fun carry(key: String, newest: String?) {
+        leftNewest = true
+        carried = key
+        newestShown = newest
     }
 
     /**
@@ -44,6 +57,7 @@ internal class ChatFollow(private val held: () -> Boolean = { false }) {
      */
     fun settledAt(index: Int, offset: Int, key: Any?) {
         leftNewest = offset != 0 || (index != 0 && (leftNewest || key == null || key != newestShown))
+        carried = null
         if (!leftNewest && key is String) newestShown = key
     }
 }
@@ -70,6 +84,12 @@ internal class NewSinceLeft {
     /** The chat stands still at the bottom of [items]. */
     fun startOverAt(items: List<ChatItem>) {
         startOver()
+        countIn(items)
+    }
+
+    /** The user saw [items] up to the time [seen]. */
+    fun sawUpTo(seen: Long, items: List<ChatItem>) {
+        since = maxOf(seen, since ?: seen)
         countIn(items)
     }
 

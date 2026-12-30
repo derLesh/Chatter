@@ -6,6 +6,7 @@ import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.eventsub.HoldReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -148,6 +149,35 @@ class ChatFollowTest {
         new.counts(at(100), at(100, 200))
         new.startOverAt(at(100, 200))
         assertEquals(listOf(0, 1), new.counts(at(100, 200), at(100, 200, 300)))
+    }
+
+    @Test
+    fun aMessageIsCarriedUntilTheUserScrollsOrGoesElsewhere() {
+        val ends = mapOf<String, ChatFollow.() -> Unit>(
+            "scrolled up" to { settledAt(index = 0, offset = 5, key = "newest") },
+            "scrolled to the bottom" to { settledAt(index = 0, offset = 0, key = "newest") },
+            "to the newest" to { followFrom("newest") },
+            "another jump" to { leave() },
+        )
+        for ((how, end) in ends) {
+            follow.carry("mention", newest = "newest")
+            assertFalse(how, follow.following)
+            assertEquals(how, "mention", follow.carried)
+            follow.end()
+            assertNull(how, follow.carried)
+        }
+    }
+
+    @Test
+    fun whatWasSeenOnTheWayUpIsNotNew() {
+        val new = NewSinceLeft()
+        new.startOverAt(at(100, 200))
+        val now = at(100, 200, 300, 400, 500)
+        new.countIn(now)
+        new.sawUpTo(300, now)
+        assertEquals(2, new.count)
+        new.sawUpTo(200, now)
+        assertEquals("scrolled up again", 2, new.count)
     }
 
     @Test

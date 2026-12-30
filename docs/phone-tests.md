@@ -89,6 +89,11 @@ Run it after a change to how `ChatList` jumps, to what counts as on screen or to
 `NewMessagesButtonTest`, run the same way, checks what a screen reader says on the button to the newest
 messages.
 
+`JumpedMessageTest` jumps to one of the newest messages and follows it frame by frame: the new ones
+carry it up to the middle and no further, also in a short chat, with the keyboard open and after the
+chat was left on the way. Run it the same way after a change to how `ChatList` jumps or follows new
+messages, and after a Compose update.
+
 ## Lists with the newest on top
 
 `NewestOnTopTest` lets entries arrive in the mentions, the whispers and the mod activity: at the top

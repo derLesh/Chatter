@@ -273,8 +273,11 @@ fun ChatList(
         glide?.end()
         listState.scrollToRow(index, below = 0.5f)
         // At the bottom, as after a jump to one of the newest messages, only what comes from now on is
-        // new. The chat does not follow it, or a busy one would push the message out of sight again.
-        if (!listState.canScrollBackward) newSinceLeft.startOverAt(rows)
+        // new. It takes the message along to the middle, or that would stay half behind the buttons.
+        if (!listState.canScrollBackward) {
+            newSinceLeft.startOverAt(rows)
+            follow.carry(rows[rows.lastIndex - index].listKey, newest = rows.last().listKey)
+        }
         chipDoneFor = currentMark
         // Its own coroutine: clearing jumpTo restarts the effect below, which must not cut the flash short.
         scope.launch {
@@ -302,6 +305,7 @@ fun ChatList(
         showAndFlash(target, found)
         currentOnJumped(true)
     }
+    CarryJumpedMessage(items, chat, listState, follow, newSinceLeft, glide)
     val missedHere = remember(items, missedMentions) { items.missedMentions(missedMentions) }
     val heldHere = remember(items) { items.heldOffScreen(emptyList()) }
     val heldOffScreen by remember(listState, heldHere) {
