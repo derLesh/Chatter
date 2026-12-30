@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
@@ -103,6 +104,35 @@ class SmoothScrollingTest {
         assertEquals(held, chat.topNow(before))
     }
 
+    @Test
+    fun aChatThatDoesNotFillTheScreenFollowsManyMessagesAtOnce() {
+        for (smooth in listOf(false, true)) for (before in listOf(1, 12)) {
+            messages.value = List(before) { message(it) }
+            inChat(smooth) { chat ->
+                for (count in listOf(MORE_THAN_A_SCREEN, 1)) {
+                    instrumentation.runOnMainSync { arrive(count) }
+                    SystemClock.sleep(SETTLED_MS)
+                    assertTrue("Stopped following, smooth=$smooth, before=$before, count=$count", chat.shows(messages.value.last().text))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aChatThatFillsUpMessageByMessageIsFollowed() {
+        for (smooth in listOf(false, true)) {
+            messages.value = List(1) { message(it) }
+            inChat(smooth) { chat ->
+                repeat(MORE_THAN_A_SCREEN) {
+                    instrumentation.runOnMainSync { arrive(1) }
+                    SystemClock.sleep(100)
+                }
+                SystemClock.sleep(SETTLED_MS)
+                assertTrue("Stopped following, smooth=$smooth", chat.shows(messages.value.last().text))
+            }
+        }
+    }
+
     private fun arrive(count: Int) {
         val next = messages.value.size
         messages.value += List(count) { message(next + it) }
@@ -175,6 +205,13 @@ class SmoothScrollingTest {
             return drawn
         }
 
+        /** Compose lists rows out of sight too, with nothing left of them. */
+        fun shows(text: String): Boolean {
+            var shown = false
+            instrumentation.runOnMainSync { shown = (nodeOf(text)?.boundsInWindow?.height ?: 0f) > 0f }
+            return shown
+        }
+
         fun topNow(text: String): Float? {
             var top: Float? = null
             instrumentation.runOnMainSync { top = topOf(text) }
@@ -191,10 +228,11 @@ class SmoothScrollingTest {
             event.recycle()
         }
 
-        private fun topOf(text: String): Float? = content.composeRoot()?.semanticsOwner
+        private fun topOf(text: String): Float? = nodeOf(text)?.positionInRoot?.y
+
+        private fun nodeOf(text: String): SemanticsNode? = content.composeRoot()?.semanticsOwner
             ?.getAllSemanticsNodes(mergingEnabled = false)
             ?.firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(text) } == true }
-            ?.positionInRoot?.y
 
         private fun View.composeRoot(): RootForTest? = when (this) {
             is RootForTest -> this
@@ -219,6 +257,7 @@ class SmoothScrollingTest {
 
     private companion object {
         const val FILLED = 60
+        const val MORE_THAN_A_SCREEN = 60
         const val SETTLED_MS = 1_500L
         const val RESTED_MS = 300L
         const val CLOSED_MS = 12_000L
