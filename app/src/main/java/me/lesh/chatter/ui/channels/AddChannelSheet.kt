@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,7 +47,7 @@ import me.lesh.chatter.ui.theme.LiveRed
  */
 @Composable
 fun AddChannelSheet(
-    search: suspend (String) -> List<HelixChannelSearch>,
+    search: suspend (String) -> ChannelSearch,
     loadModerated: suspend () -> List<HelixChannelSearch>,
     imageLoader: ImageLoader,
     /** Without what was found for a name that was typed. */
@@ -57,6 +58,7 @@ fun AddChannelSheet(
     var results by remember { mutableStateOf<List<HelixChannelSearch>>(emptyList()) }
     // The query the results belong to; until they arrive, "nothing found" would be a lie.
     var resultsFor by remember { mutableStateOf<String?>(null) }
+    var whyNone by remember { mutableIntStateOf(R.string.add_channel_none_found) }
     var moderated by remember { mutableStateOf<List<HelixChannelSearch>>(emptyList()) }
     val suggestions = remember(query, moderated, results, resultsFor) { channelSuggestions(query, moderated, results, resultsFor) }
     val focus = remember { FocusRequester() }
@@ -64,7 +66,13 @@ fun AddChannelSheet(
     LaunchedEffect(Unit) { moderated = loadModerated() }
     LaunchedEffect(query) {
         delay(300) // debounce typing
-        results = search(query)
+        val answer = search(query)
+        results = (answer as? ChannelSearch.Found)?.channels.orEmpty()
+        whyNone = when (answer) {
+            is ChannelSearch.Found -> R.string.add_channel_none_found
+            ChannelSearch.NeedsLogin -> R.string.add_channel_search_login
+            ChannelSearch.Failed -> R.string.add_channel_search_failed
+        }
         resultsFor = query
     }
 
@@ -90,7 +98,7 @@ fun AddChannelSheet(
         if (suggestions.isEmpty() && query.isNotBlank() && resultsFor == query) {
             item(key = "none") {
                 Text(
-                    stringResource(R.string.add_channel_none_found),
+                    stringResource(whyNone),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),

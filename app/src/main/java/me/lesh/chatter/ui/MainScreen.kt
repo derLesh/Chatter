@@ -585,7 +585,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                     }
                 }
             }
-            if (!floatingInput && !linkTabShowing) ChatInput(
+            // Without channels there is nowhere to write; a guest can still log in.
+            if (!floatingInput && !linkTabShowing && (guest || pageKeys.isNotEmpty())) ChatInput(
                 vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = false,
                 sendChannels = activeGroup?.channels.orEmpty(), channelInfo = info,
             )

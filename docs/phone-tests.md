@@ -86,6 +86,9 @@ Run it after a change to how `ChatList` jumps, to what counts as on screen or to
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MissedMentionsButtonTest
 ```
 
+`NewMessagesButtonTest`, run the same way, checks what a screen reader says on the button to the newest
+messages.
+
 ## Lists with the newest on top
 
 `NewestOnTopTest` lets entries arrive in the mentions, the whispers and the mod activity: at the top
