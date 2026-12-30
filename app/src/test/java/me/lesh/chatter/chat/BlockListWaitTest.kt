@@ -154,7 +154,7 @@ class BlockListWaitTest {
             arrivedAt += scope.currentTime
         }
         override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) = Unit
+        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) = Unit
     }
 
     private val notices = object : ChatNotices {
