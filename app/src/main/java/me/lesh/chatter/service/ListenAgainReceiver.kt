@@ -29,7 +29,7 @@ class ListenAgainReceiver : BroadcastReceiver() {
             try {
                 val again = container.backgroundHealth.shouldListenAgain()
                 AppLog.i(TAG, "$why, ${if (again) "listening again" else "was not listening before"}")
-                // Without a channel or a login the service stops on its own.
+                // Without a reason to run, see [BackgroundUse], the service stops on its own.
                 if (again && !ChatService.start(context)) {
                     container.notifier.notifyNotListening(R.string.notif_not_listening_service)
                 }

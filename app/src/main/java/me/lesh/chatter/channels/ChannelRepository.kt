@@ -149,10 +149,13 @@ class ChannelRepository(
         .map { p -> p[MUTED].orEmpty().split(',').filter { it.isNotEmpty() }.toSet() }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
-    /** Which channels notify when they go live; see [LiveAlertChoices]. */
-    val liveAlerts: StateFlow<LiveAlertChoices> = store.data
+    /** [liveAlerts] as stored from the first value on, like [savedChannels]. */
+    val savedLiveAlerts: Flow<LiveAlertChoices> = store.data
         .map { p -> LiveAlertChoices(on = split(p[LIVE_ON]).toSet(), off = split(p[LIVE_OFF]).toSet()) }
         .distinctUntilChanged()
+
+    /** Which channels notify when they go live; see [LiveAlertChoices]. */
+    val liveAlerts: StateFlow<LiveAlertChoices> = savedLiveAlerts
         .stateIn(scope, SharingStarted.Eagerly, LiveAlertChoices())
 
     /** Read from the store, since [liveAlerts] can still be empty when a tap starts the app. */

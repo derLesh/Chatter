@@ -10,6 +10,7 @@
         <item quantity="one">Mit %d Kanal verbunden</item>
         <item quantity="other">Mit %d Kanälen verbunden</item>
     </plurals>
+    <string name="notif_live_alerts">Wartet darauf, dass Kanäle live gehen</string>
     <string name="notif_disconnect">Trennen</string>
     <string name="notif_reply">Antworten</string>
     <string name="notif_reply_failed">Deine Antwort konnte nicht gesendet werden</string>

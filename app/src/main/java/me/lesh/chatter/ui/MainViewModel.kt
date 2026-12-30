@@ -147,6 +147,7 @@ class MainViewModel(
     /** Whether Gemini Nano can write catch-up summaries on this phone. */
     val onDeviceModel = c.onDeviceModel.state
     val saveData = c.dataSaving.active
+    val backgroundUse = c.backgroundUse
     val backgroundStop = c.backgroundHealth.lastStop
     val batteryRestrictions = c.backgroundHealth.restrictions
     val roomStates = c.chat.rooms.states

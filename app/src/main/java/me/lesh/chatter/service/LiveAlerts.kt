@@ -3,8 +3,9 @@ package me.lesh.chatter.service
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -13,7 +14,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.TwitchScopes
@@ -73,7 +77,10 @@ class LiveAlerts(
     private var lookedAs: String? = null
 
     /** By [clock]; null before the first look as [lookedAs]. */
-    private var lastLook: Long? = null
+    @Volatile private var lastLook: Long? = null
+
+    private val woken = Channel<Unit>(Channel.CONFLATED)
+    private val looksDone = MutableStateFlow(0)
 
     fun start() {
         // Not before the login is read, which would count as a look that found nothing.
@@ -99,16 +106,35 @@ class LiveAlerts(
                 if (account == null || (userId == null && !onScreen)) return@collectLatest
                 val interval = if (onScreen) ON_SCREEN_POLL_MS else POLL_MS
                 // Coming to the screen or leaving it does not ask again before it is due.
-                delay(untilNextLook(lastLook, interval, clock()))
                 while (true) {
+                    awaitNextLook(interval)
                     val startedAt = clock()
                     look(userId, onScreen)
                     // Not before: one called off by the app coming to the screen is due again at once.
                     lastLook = startedAt
-                    delay(interval)
+                    looksDone.update { it + 1 }
                 }
             }
         }
+    }
+
+    private suspend fun awaitNextLook(interval: Long) {
+        while (true) {
+            val left = untilNextLook(lastLook, interval, clock())
+            if (left == 0L) return
+            // The wait stands still while the phone sleeps, [clock] does not.
+            withTimeoutOrNull(left) { woken.receive() }
+        }
+    }
+
+    fun untilNextBackgroundLook(): Long = untilNextLook(lastLook, POLL_MS, clock())
+
+    /** Makes the look that came due while the phone slept, if one did, and returns once it is made. */
+    suspend fun lookIfDue() {
+        val before = looksDone.value
+        if (untilNextBackgroundLook() > 0) return
+        woken.trySend(Unit)
+        looksDone.first { it != before }
     }
 
     private suspend fun look(userId: String?, onScreen: Boolean) {
@@ -120,8 +146,7 @@ class LiveAlerts(
             ask("Live status") { helix.liveStreams(list) }?.also { channels.applyLive(list, it) } ?: return
         }
         if (userId == null) return
-        val followsReadable = TwitchScopes.allows(auth.account?.scopes, "user:read:follows")
-        val askFollowed = followsReadable && followedWanted(choices, list)
+        val askFollowed = followsReadable(auth.account) && followedWanted(choices, list)
         val followed = if (!askFollowed) emptyList() else {
             // Unknown is not offline: what was live still counts as live.
             ask("Followed streams") { helix.followedStreams(userId) } ?: return
@@ -180,5 +205,7 @@ class LiveAlerts(
          * that was turned on needs them, and by default none is.
          */
         fun followedWanted(choices: LiveAlertChoices, list: List<String>): Boolean = choices.on.any { it !in list }
+
+        fun followsReadable(account: Account?): Boolean = TwitchScopes.allows(account?.scopes, "user:read:follows")
     }
 }

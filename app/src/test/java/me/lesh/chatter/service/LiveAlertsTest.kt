@@ -130,6 +130,7 @@ class LiveAlertsTest {
     private val visible = MutableStateFlow(true)
     private val notified = mutableListOf<String>()
     private var afterNotify: suspend () -> Unit = {}
+    private var slept = 0L
 
     private lateinit var channels: ChannelRepository
 
@@ -147,7 +148,7 @@ class LiveAlertsTest {
             afterNotify()
         },
         backgroundScope,
-        clock = { testScheduler.currentTime + 5_000 },
+        clock = { testScheduler.currentTime + 5_000 + slept },
     )
 
     private fun TestScope.start(
@@ -373,6 +374,30 @@ class LiveAlertsTest {
         visible.value = true
         advanceTimeBy(1_000)
         assertEquals(2, streams.asked.size)
+    }
+
+    /** While the phone sleeps the clock runs on, and waits in the app stand still. */
+    @Test
+    fun wokenAfterASleepItLooksAtOnceAndOnlyIfDue() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        val alerts = alerts()
+        alerts.start()
+        advanceTimeBy(1_000)
+        assertEquals(1, streams.asked.size)
+        alerts.lookIfDue()
+        assertEquals("not due yet", 1, streams.asked.size)
+
+        slept = 3 * 60_000L
+        streams.live = setOf("forsen")
+        assertEquals(0L, alerts.untilNextBackgroundLook())
+        alerts.lookIfDue()
+        assertEquals(2, streams.asked.size)
+        assertEquals("made by the time the phone may sleep again", listOf("forsen"), notified)
+
+        advanceTimeBy(1_000)
+        assertEquals("the next is due three minutes later", 2, streams.asked.size)
+        assertEquals(179_000L, alerts.untilNextBackgroundLook())
     }
 
     /** The notification stays when Android ends the app, and a tap starts a new process. */

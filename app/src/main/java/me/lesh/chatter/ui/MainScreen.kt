@@ -60,7 +60,6 @@ import coil3.ImageLoader
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
-import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
 import me.lesh.chatter.ai.ModelState
 import me.lesh.chatter.auth.AuthState
@@ -71,7 +70,6 @@ import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.irc.ConnectionState
-import me.lesh.chatter.service.ChatService
 import me.lesh.chatter.settings.ChannelOrder
 import me.lesh.chatter.settings.TapAction
 import me.lesh.chatter.ui.channels.ChannelPages
@@ -106,7 +104,6 @@ import java.io.IOException
 
 @Composable
 fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, onOpenChannel: (String) -> Unit) {
-    val channels by vm.channels.collectAsStateWithLifecycle()
     val sortedPages by vm.sortedPages.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
@@ -158,7 +155,6 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val restriction = vm.sendChannel?.let { ch -> SendLimits.restriction(roomStates[ch], roles[ch], ch in subscribed) }
     val penalty = vm.sendChannel?.let { penalties[it] }
 
-    val context = LocalContext.current
     // Not context.resources: only this follows configuration changes, so a snackbar after a
     // language switch uses the new language.
     val resources = LocalResources.current
@@ -248,13 +244,6 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     }
     DisposableEffect(view) {
         onDispose { view.keepScreenOn = false }
-    }
-
-    // Keeps the chat service and connection running while there are channels. Profiling builds run
-    // it for a guest too; see ChatService.
-    LifecycleStartEffect(channels.isNotEmpty(), guest) {
-        if (channels.isNotEmpty() && (!guest || BuildConfig.PROFILING)) ChatService.start(context)
-        onStopOrDispose { }
     }
 
     // Only for the channel on screen, and only while the app is in front: Twitch announces no pin,

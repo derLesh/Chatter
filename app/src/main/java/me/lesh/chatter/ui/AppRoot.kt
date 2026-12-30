@@ -20,9 +20,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.badges.BadgeProvider
+import me.lesh.chatter.service.ChatService
 import me.lesh.chatter.ui.changelog.UpdateNotesSheet
 import me.lesh.chatter.ui.channels.ChannelScreen
 import me.lesh.chatter.ui.inbox.InboxScreen
@@ -39,8 +41,24 @@ import me.lesh.chatter.ui.settings.CrashOfferSheet
 /** The screens after login: the chat and those it opens over itself, deepest last for the slide's direction. */
 private enum class Screen { Chat, Search, Channel, ModActivity, Chatters, UnbanRequests, Inbox, Picture, Settings, Recap }
 
+/**
+ * Starts the service while there is something to run for. Not in the chat screen: a live alert is
+ * turned on in the settings, and the app may be left from there.
+ */
+@Composable
+private fun KeepRunningInBackground(vm: MainViewModel) {
+    val context = LocalContext.current
+    val use by vm.backgroundUse.collectAsStateWithLifecycle(null)
+    val needed = use != null
+    LifecycleStartEffect(needed) {
+        if (needed) ChatService.start(context)
+        onStopOrDispose { }
+    }
+}
+
 @Composable
 fun AppRoot(vm: MainViewModel) {
+    KeepRunningInBackground(vm)
     val auth by vm.authState.collectAsStateWithLifecycle()
     // Saved, so turning the phone does not drop the user back into the chat.
     var showSettings by rememberSaveable { mutableStateOf(false) }

@@ -17,22 +17,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
-import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.R
-import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.util.AppIcon
 
 /**
  * Keeps the process and the chat WebSocket alive in the background so mentions arrive in real time.
- * Besides its notification it does nothing; the idle socket costs little battery.
+ * Besides its notification it does nothing; the idle socket costs little battery. Without channels
+ * in the list it may run for live alerts alone, see [BackgroundUse].
  */
 class ChatService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -52,7 +53,7 @@ class ChatService : Service() {
     override fun onCreate() {
         super.onCreate()
         try {
-            val notification = buildNotification(0, ConnectionState.Connecting)
+            val notification = buildNotification(getString(R.string.notif_connecting))
             // The special-use type exists since Android 14; Android 13 takes the service without a
             // type.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -73,8 +74,6 @@ class ChatService : Service() {
         container.notifier.clearNotListening()
         listening = true
         container.backgroundHealth.setListening(true)
-        // Opening the app has connected already; a start without it must not undo a Disconnect.
-        container.connectUnlessClosedByUser()
 
         // With the app in front, a notification would cover what the user is reading; they get a
         // vibration and the unread counts instead.
@@ -104,31 +103,41 @@ class ChatService : Service() {
                 if (owner != null) container.notifier.keepWhisperShortcuts(owner, conversations)
             }
         }
-        // Runs while someone is logged in with at least one channel. Logging out keeps the
-        // channels, so the login is watched as well. A guest gets no mentions or whispers and needs
-        // no service, except in the profiling builds, which measure a night in the background as one.
-        // A refused login is no reason to stop: it is renewed, or the next account takes over.
-        // A new launcher icon needs the notification again, which opens the app through the icon.
-        scope.launch(Dispatchers.Default) {
-            // Not before the channels are read: after Android restarted the service, the list is
-            // empty for a moment, which would read as the user leaving the last channel.
-            combine(
-                container.channels.savedChannels.filterNotNull(),
-                container.irc.state,
-                container.auth.state,
-                container.appIcons.current,
-            ) { ch, st, auth, icon -> Triple(ch.size, st, auth) to icon }
-                .distinctUntilChanged()
-                .collect { (now, _) ->
-                    val (count, state, auth) = now
-                    if (count == 0 || auth is AuthState.LoggedOut || (auth is AuthState.Guest && !BuildConfig.PROFILING)) {
-                        // Logout closes the socket itself; running out of channels does not.
-                        if (count == 0) container.disconnect()
-                        stopSelf()
-                    } else {
-                        updateNotification(buildNotification(count, state))
-                    }
-                }
+        scope.launch(Dispatchers.Default) { container.backgroundUse.collectLatest(::runFor) }
+    }
+
+    private var lastUse: BackgroundUse? = null
+
+    private suspend fun runFor(use: BackgroundUse?) {
+        val previous = lastUse
+        lastUse = use
+        when (use) {
+            BackgroundUse.Chat -> {
+                // Opening the app has connected already; a start without it must not undo a Disconnect.
+                container.connectUnlessClosedByUser()
+                // A new launcher icon needs the notification again, which opens the app through the icon.
+                combine(container.channels.savedChannels.filterNotNull(), container.irc.state, container.appIcons.current, ::Triple)
+                    .distinctUntilChanged()
+                    .collect { (channels, state, _) -> updateNotification(buildNotification(connectionText(channels.size, state))) }
+            }
+            BackgroundUse.LiveChecks -> coroutineScope {
+                launch { container.appIcons.current.collect { updateNotification(buildNotification(getString(R.string.notif_live_alerts))) } }
+                container.chat.windows.anyVisible.collectLatest { onScreen -> if (!onScreen) checkLiveOnly() }
+            }
+            null -> {
+                // Logout closes the socket itself; running out of channels does not.
+                if (previous != BackgroundUse.LiveChecks && container.channels.savedChannels.value?.isEmpty() == true) container.disconnect()
+                stopSelf()
+            }
+        }
+    }
+
+    /** With no chat to read, the connection stays closed until the app is opened, which connects again. */
+    private suspend fun checkLiveOnly(): Unit = coroutineScope {
+        launch { wakeForLiveChecks(this@ChatService, container.liveAlerts) }
+        // Whatever opens it meanwhile, such as the login being read after a restart of the phone.
+        container.irc.state.collect { state ->
+            if (state != ConnectionState.Disconnected && !container.chat.windows.anyVisible.value) container.disconnect()
         }
     }
 
@@ -192,12 +201,13 @@ class ChatService : Service() {
         }
     }
 
-    private fun buildNotification(channelCount: Int, state: ConnectionState): Notification {
-        val text = when (state) {
-            ConnectionState.Connected -> resources.getQuantityString(R.plurals.notif_connected, channelCount, channelCount)
-            ConnectionState.WaitingForNetwork -> getString(R.string.notif_waiting_network)
-            else -> getString(R.string.notif_connecting)
-        }
+    private fun connectionText(channelCount: Int, state: ConnectionState): String = when (state) {
+        ConnectionState.Connected -> resources.getQuantityString(R.plurals.notif_connected, channelCount, channelCount)
+        ConnectionState.WaitingForNetwork -> getString(R.string.notif_waiting_network)
+        else -> getString(R.string.notif_connecting)
+    }
+
+    private fun buildNotification(text: String): Notification {
         val disconnect = PendingIntent.getService(
             this,
             1,

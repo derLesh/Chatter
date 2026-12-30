@@ -10,6 +10,7 @@
         <item quantity="one">Connected to %d channel</item>
         <item quantity="other">Connected to %d channels</item>
     </plurals>
+    <string name="notif_live_alerts">Waiting for channels to go live</string>
     <string name="notif_disconnect">Disconnect</string>
     <string name="notif_reply">Reply</string>
     <string name="notif_reply_failed">Couldn\'t send your reply</string>

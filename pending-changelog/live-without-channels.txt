@@ -1,0 +1,1 @@
+patch: Get live notifications for a channel you follow even with no channel added to Chatter

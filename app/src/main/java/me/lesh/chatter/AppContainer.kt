@@ -146,6 +146,7 @@ import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.net.YouTubeApi
 import me.lesh.chatter.net.sendWithin
 import me.lesh.chatter.service.BackgroundHealth
+import me.lesh.chatter.service.BackgroundUse
 import me.lesh.chatter.service.ChatNotifier
 import me.lesh.chatter.service.LiveAlerts
 import me.lesh.chatter.service.NotificationAnswers
@@ -370,6 +371,7 @@ class AppContainer(
     val channelAbout = ChannelAboutSource(helix)
     val rules = RuleRepository(ruleStore, scope)
     val stats = StatsRepository(statsStore, scope)
+    val backgroundUse: Flow<BackgroundUse?> = BackgroundUse.follow(auth.state, channels, settings.liveNotifications)
     val backgroundHealth = BackgroundHealth(context, healthStore, scope)
     val backup = BackupManager(settings, rules, nicknames, notes, saved, hiddenEmotes, hiddenBadges, channels, scope)
     val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, firstStart, scope)
