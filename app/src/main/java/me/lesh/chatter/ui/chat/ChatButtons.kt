@@ -28,7 +28,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -114,6 +116,28 @@ private fun ChatButton(visible: MutableTransitionState<Boolean>, button: @Compos
     ) { button() }
 }
 
+@Composable
+private fun newMessagesText(count: Int): String =
+    if (count > 0) pluralStringResource(R.plurals.new_messages_count, count, formatCount(count)) else stringResource(R.string.more_messages)
+
+/** [count], changing at once after a pause but no more than every few seconds: a screen reader can read out each change. */
+@Composable
+private fun rarely(count: Int): Int {
+    val newest by rememberUpdatedState(count)
+    var shown by remember { mutableIntStateOf(count) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { newest }.collect {
+            // What it began with is no change, and the first message is said at once.
+            if (it == shown) return@collect
+            shown = it
+            delay(SPOKEN_EVERY_MS)
+        }
+    }
+    return shown
+}
+
+private const val SPOKEN_EVERY_MS = 10_000L
+
 /** Back to the newest message. Counts what arrived since the user left it, growing with the number. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -121,7 +145,8 @@ private fun NewMessagesButton(count: Int, onClick: () -> Unit) {
     val motion = MaterialTheme.motionScheme
     ExtendedFloatingActionButton(
         onClick = onClick,
-        icon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) },
+        // The button keeps its text from screen readers.
+        icon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = newMessagesText(rarely(count))) },
         text = {
             // The new number rolls in from below, like a counter.
             AnimatedContent(
@@ -133,10 +158,7 @@ private fun NewMessagesButton(count: Int, onClick: () -> Unit) {
                 },
                 label = "new-messages",
             ) { n ->
-                Text(
-                    if (n > 0) pluralStringResource(R.plurals.new_messages_count, n, formatCount(n))
-                    else stringResource(R.string.more_messages),
-                )
+                Text(newMessagesText(n))
             }
         },
         containerColor = MaterialTheme.colorScheme.primary,
