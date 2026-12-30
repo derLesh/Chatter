@@ -4,8 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelInfo
@@ -13,10 +17,14 @@ import me.lesh.chatter.chat.UnbanRequest
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.partOf
 
+/** The open requests as last known, oldest first, null before Twitch listed any, and whether the page's load still runs. */
+internal data class LoadedUnbanRequests(val list: List<UnbanRequest>?, val loading: Boolean)
+
 /** The open unban requests of [channel], asked for again when the page opens. */
 internal class UnbanRequestsViewModel(
     channel: String,
     channelInfo: StateFlow<Map<String, ChannelInfo>>,
+    /** Without a list for a channel until Twitch gave one. */
     pending: StateFlow<Map<String, List<UnbanRequest>>>,
     /** Whether the login lets Chatter read and answer them; older logins do not. */
     private val loginAllows: () -> Boolean,
@@ -29,19 +37,25 @@ internal class UnbanRequestsViewModel(
 ) : ViewModel() {
     val channelName = viewModelScope.partOf(channelInfo) { it[channel]?.displayName ?: channel }
 
-    /** Oldest first. */
-    val requests = viewModelScope.partOf(pending) { it[channel].orEmpty() }
+    private val loading = MutableStateFlow(loginAllows())
+
+    val requests: StateFlow<LoadedUnbanRequests> = combine(pending, loading) { all, loading -> LoadedUnbanRequests(all[channel], loading) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), LoadedUnbanRequests(pending.value[channel], loading.value))
 
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)
 
-    /** What did not work, for the page's pill. */
+    /** What did not work, for the page's pill. Without a list, the page itself says that it did not load. */
     val messages = _messages.receiveAsFlow()
 
     /** Asked each time: logging in again can happen over the open page. */
     val allowed: Boolean get() = loginAllows()
 
     init {
-        if (allowed) viewModelScope.launch { if (!load()) _messages.send(UiMessage(R.string.unban_requests_failed)) }
+        if (allowed) viewModelScope.launch {
+            val loaded = load()
+            loading.value = false
+            if (!loaded && pending.value[channel] != null) _messages.send(UiMessage(R.string.unban_requests_failed))
+        }
     }
 
     /** Unbans the chatter of [request] or turns them down, with [answer] for them. */

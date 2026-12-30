@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -86,9 +87,11 @@ fun UnbanRequestsScreen(channel: String, onBack: () -> Unit) {
     LaunchedEffect(vm, resources) {
         vm.messages.collect { launch { snackbar.showPill(pillOf(it, resources)) } }
     }
+    val requests by vm.requests.collectAsStateWithLifecycle()
     UnbanRequestsPage(
         channelName = vm.channelName.collectAsStateWithLifecycle().value,
-        requests = vm.requests.collectAsStateWithLifecycle().value,
+        requests = requests.list,
+        loading = requests.loading,
         allowed = vm.allowed,
         onAnswer = vm::answer,
         onBack = onBack,
@@ -108,14 +111,16 @@ private val PendingAnswerSaver = Saver<PendingAnswer?, String>(
 
 /**
  * [requests] waiting in [channelName], oldest first, each with what the chatter wrote and, for the
- * broadcaster, when and why they were banned. Unbanning or turning one down asks first and takes an
- * answer the chatter sees. Without [allowed] the login is too old, and the page says how to fix that.
+ * broadcaster, when and why they were banned. Null when Twitch did not list them, or not yet while
+ * [loading]. Unbanning or turning one down asks first and takes an answer the chatter sees. Without
+ * [allowed] the login is too old, and the page says how to fix that.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UnbanRequestsPage(
     channelName: String,
-    requests: List<UnbanRequest>,
+    requests: List<UnbanRequest>?,
+    loading: Boolean,
     allowed: Boolean,
     onAnswer: (UnbanRequest, approve: Boolean, answer: String?) -> Unit,
     onBack: () -> Unit,
@@ -150,8 +155,13 @@ internal fun UnbanRequestsPage(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                !allowed -> NoRequests(stringResource(R.string.unban_requests_scopes))
-                requests.isEmpty() -> NoRequests(stringResource(R.string.unban_requests_empty_hint, channelName))
+                !allowed -> Message(stringResource(R.string.unban_requests_scopes))
+                requests == null && loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                requests == null -> Message(stringResource(R.string.unban_requests_failed))
+                requests.isEmpty() -> Message(
+                    stringResource(R.string.unban_requests_empty_hint, channelName),
+                    title = stringResource(R.string.unban_requests_empty),
+                )
                 else -> LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -240,7 +250,7 @@ private fun AnswerSheet(pending: PendingAnswer, onConfirm: (String?) -> Unit, on
 }
 
 @Composable
-private fun NoRequests(hint: String) {
+private fun Message(text: String, title: String? = null) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(
@@ -249,9 +259,9 @@ private fun NoRequests(hint: String) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(40.dp),
             )
-            Text(stringResource(R.string.unban_requests_empty), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            title?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
             Text(
-                hint,
+                text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
