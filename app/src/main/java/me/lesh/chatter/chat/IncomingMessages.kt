@@ -200,15 +200,29 @@ class IncomingMessages(
     fun isUnconfirmed(channel: String, id: String): Boolean = unconfirmed[channel]?.any { it.item.id == id } == true
 
     /**
+     * Twitch sent [items] of [channel] back, not added yet. A message the user sent that is among them
+     * was taken, though its answer may be lost: it gives way to Twitch's copy and is waited for no longer.
+     */
+    fun sentBack(channel: String, items: List<ChatItem>) {
+        val taken = buffers.dropEchoesOf(channel, items)
+        val waiting = unconfirmed[channel] ?: return
+        waiting.filter { it.item.id in taken }.forEach {
+            it.answer.complete(TwitchAnswer.Taken)
+            // An answer still on its way has to find it, or it would be taken for the next message's.
+            if (it.answerLost) waiting.remove(it)
+        }
+    }
+
+    /**
      * Gives up on the sent message [id] if Twitch still has not answered: it is struck out, the chat
-     * says so, and it goes back into the input like a refused one. Should Twitch have taken it after
-     * all, the history after the reconnect brings it back; see [MessageBuffers.dropEchoesOf].
+     * says so, and it goes back into the input like a refused one. Nothing happens if Twitch sent it
+     * back meanwhile; see [sentBack].
      */
     fun expire(channel: String, id: String) {
         val waiting = unconfirmed[channel] ?: return
         val pending = waiting.firstOrNull { it.item.id == id } ?: return
         waiting.remove(pending)
-        pending.answer.complete(TwitchAnswer.None)
+        if (!pending.answer.complete(TwitchAnswer.None)) return
         // The user left the channel or switched accounts, which is why no answer came.
         if (channel !in buffers.channels() || !pending.item.login.equals(state().login, ignoreCase = true)) countSent(pending)
         buffers.markDeleted(channel) { it.id == id }
@@ -314,6 +328,8 @@ class IncomingMessages(
         countIfTurnedUp(built)
         // Before the mute list and the rules, which can hide the user's own messages too.
         if (isFromAnotherDevice(built)) onWroteElsewhere(channel, accountOf(current.login))
+        // On its way while the connection changed, a message of the user's comes back live.
+        if (unconfirmed[channel]?.any { it.answerLost } == true) sentBack(channel, listOf(built))
         // A partner's message says nothing about this channel's bans.
         if (built.sourceRoomId == null) built.login?.let { penalized?.lifted(channel, it) }
         if (current.filters.hides(built)) return

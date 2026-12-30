@@ -1292,7 +1292,7 @@ class ChatRepository(
         // What was here before the drop may have been deleted since.
         buffers.markDeleted(channel, predicate = history::deletes)
         val items = if (missedOnly) buffers.neverIn(channel, built) else built
-        buffers.dropEchoesOf(channel, items.filter { it.isOwn })
+        incoming.sentBack(channel, items)
         val opened = openedAt[channel]?.let(incoming::onTwitchClock)
         val gapFrom = missed.missedFrom(channel)
         // Before it was opened nothing was missed, and a first load can bring more than the last gap.

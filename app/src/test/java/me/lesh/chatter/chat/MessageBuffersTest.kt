@@ -81,6 +81,25 @@ class MessageBuffersTest {
     }
 
     @Test
+    fun aMessageTheChatAlreadyHasIsNotTakenForTheEcho() = watching("forsen") { shown ->
+        val first = message("forsen", "real-1", text = "gg", login = "lukas").copy(isOwn = true, timestamp = 10_000)
+        buffers.add(first)
+        buffers.add(first.copy(id = "local-2", timestamp = 11_000))
+        buffers.dropEchoesOf("forsen", listOf(first))
+        advanceUntilIdle()
+        assertEquals(listOf("real-1", "local-2"), shown("forsen").map { it.id })
+    }
+
+    @Test
+    fun aMessageFromASharedChatPartnerOrAnAnnouncementIsNotTakenForTheEcho() = watching("forsen") { shown ->
+        val echo = message("forsen", "local-1", text = "gg", login = "lukas").copy(isOwn = true, timestamp = 10_000)
+        buffers.add(echo)
+        buffers.dropEchoesOf("forsen", listOf(echo.copy(id = "copy", sourceRoomId = "77"), echo.copy(id = "notice", kind = MessageKind.UserNotice)))
+        advanceUntilIdle()
+        assertEquals(listOf("local-1"), shown("forsen").map { it.id })
+    }
+
+    @Test
     fun emotesThatArriveLateAreDrawnIntoTheMessagesAlreadyOnScreen() = watching("forsen") { shown ->
         // Stands in for the emote tables: empty until the provider answers.
         var known = emptySet<String>()

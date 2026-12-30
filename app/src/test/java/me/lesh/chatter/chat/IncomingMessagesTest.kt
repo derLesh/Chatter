@@ -466,6 +466,41 @@ class IncomingMessagesTest {
     }
 
     @Test
+    fun aMessageTheHistoryHasBeforeItsAnswerCameLeavesTheNextOneItsOwnAnswer() = runTest(dispatcher) {
+        buffers.open("forsen")
+        val watcher = launch { buffers.messages("forsen").collect {} }
+        val first = incoming.sent(own("local-1", text = "one"))
+        val second = incoming.sent(own("local-2", text = "two"))
+        val history = listOf(own("real-1", text = "one", sentAt = System.currentTimeMillis() - 1_000))
+        incoming.sentBack("forsen", history)
+        buffers.merge("forsen", history)
+        incoming.handle(line("@badges=;id=real-1 :tmi.twitch.tv USERSTATE #forsen"))
+        assertFalse(second.isCompleted)
+        incoming.handle(line("@badges=;id=real-2 :tmi.twitch.tv USERSTATE #forsen"))
+        advanceUntilIdle()
+        assertEquals(listOf("real-1", "real-2"), ids())
+        assertEquals(listOf(TwitchAnswer.Taken, TwitchAnswer.Taken), listOf(first.await(), second.await()))
+        watcher.cancel()
+    }
+
+    @Test
+    fun aMessageOfTheAccountUsedBeforeIsFoundInTheHistoryToo() = runTest(dispatcher) {
+        buffers.open("forsen")
+        val watcher = launch { buffers.messages("forsen").collect {} }
+        incoming.sent(own("local-1", text = "hello"))
+        self = "second"
+        incoming.connectionLost()
+        incoming.sentBack("forsen", listOf(own("other", text = "hello").copy(login = "second")))
+        assertTrue("somebody else's words", incoming.isUnconfirmed("forsen", "local-1"))
+        incoming.sentBack("forsen", listOf(own("real-1", text = "hello").copy(isOwn = false)))
+        incoming.expire("forsen", "local-1")
+        advanceUntilIdle()
+        assertTrue(refused.isEmpty())
+        assertEquals("the history brings Twitch's copy", emptyList<String>(), ids())
+        watcher.cancel()
+    }
+
+    @Test
     fun ownMessagesAreTimedOnTwitchsClock() = runTest(dispatcher) {
         buffers.open("forsen")
         // Twitch's clock is 5 s ahead of the phone's; the line took 100 ms to arrive.
