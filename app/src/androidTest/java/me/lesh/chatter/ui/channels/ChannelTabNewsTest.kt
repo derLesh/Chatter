@@ -53,6 +53,7 @@ class ChannelTabNewsTest {
             connection = ConnectionState.Connected,
             showUnread = true,
             hiddenUnread = emptySet(),
+            reading = { emptyList() },
             imageLoader = remember { ImageLoader(context) },
             onSelect = {},
             onAdd = {},
