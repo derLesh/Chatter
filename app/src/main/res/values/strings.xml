@@ -537,6 +537,7 @@
     <string name="cmd_blocked">%1$s is blocked.</string>
     <string name="cmd_unblocked">%1$s is no longer blocked.</string>
     <string name="cmd_error_scope">Chatter needs permission for this action. Log in again under Settings → Account.</string>
+    <string name="cmd_error_login">Twitch didn\'t accept your login. Log in again under Settings → Account.</string>
     <string name="cmd_error_permission">Not allowed: %1$s</string>
     <string name="cmd_error_generic">Command failed: %1$s</string>
     <string name="cmd_error_not_confirmed">Twitch didn\'t confirm this. It may still have gone through.</string>
