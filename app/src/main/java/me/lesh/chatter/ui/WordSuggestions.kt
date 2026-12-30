@@ -3,6 +3,7 @@ package me.lesh.chatter.ui
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.flow.StateFlow
+import me.lesh.chatter.chat.KnownChatter
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.EmojiCatalog
 import me.lesh.chatter.emotes.Emote
@@ -93,8 +94,13 @@ internal class WordSuggestions(
         else Autocomplete.rankEmotes(typed, emotesFor(channel)).map { Suggestion.EmoteSuggestion(it) }
 
     /** The names matching [typed], best first; none while the user has them turned off. */
-    suspend fun names(channel: String?, typed: String, limit: Int = 30): List<String> =
+    private suspend fun names(channel: String?, typed: String, limit: Int = 30): List<String> =
         if (!settings.value.userSuggestions) emptyList() else Autocomplete.rankUsers(typed, namesIn(channel), limit)
+
+    /** Like [names], for those of [chatters] whose name or login matches [typed]. */
+    fun people(typed: String, chatters: List<KnownChatter>, limit: Int): List<KnownChatter> =
+        if (!settings.value.userSuggestions) emptyList()
+        else Autocomplete.rankUsers(typed, chatters, limit) { listOf(it.displayName, it.login) }
 
     /** [typed] with the word at the cursor replaced by [s]; null if there is no word to replace. */
     fun apply(typed: TextFieldValue, s: Suggestion): TextFieldValue? {
@@ -121,19 +127,22 @@ internal class WordSuggestions(
         return if (s is Suggestion.EmoteSuggestion) applied.withPicked(value, word.start) else applied
     }
 
-    /** [typed] with an emote or emoji from the picker put in at the cursor. */
+    /** [typed] with an emote or emoji from the picker put in at the cursor or for the selected text. */
     fun insert(typed: TextFieldValue, value: String): TextFieldValue {
-        val (text, cursor) = Autocomplete.insert(typed.text, typed.selection.start, value)
+        val (text, cursor) = typed.replacingSelection(value)
         rememberEmote(value)
         // The cursor is behind the space after it.
         return TextFieldValue(text, TextRange(cursor)).keepingPicked(typed).withPicked(value, cursor - 1 - value.length)
     }
 
-    /** [typed] with @[name] put in at the cursor. */
+    /** Like [insert], for @[name]. */
     fun insertMention(typed: TextFieldValue, name: String): TextFieldValue {
-        val (text, cursor) = Autocomplete.insert(typed.text, typed.selection.start, "@$name")
+        val (text, cursor) = typed.replacingSelection("@$name")
         return TextFieldValue(text, TextRange(cursor)).keepingPicked(typed)
     }
+
+    private fun TextFieldValue.replacingSelection(value: String): Pair<String, Int> =
+        Autocomplete.insert(text.removeRange(selection.min, selection.max), selection.min, value)
 
     private companion object {
         /** Ordinary words are one letter from an emote too, so a wrong guess stays small. */

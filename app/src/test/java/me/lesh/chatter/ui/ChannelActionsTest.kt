@@ -96,6 +96,24 @@ class ChannelActionsTest {
     }
 
     @Test
+    fun severalAddedAtOnceOpenTheFirst() = runTest {
+        val picked = listOf("forsen", "lirik").map { HelixChannelSearch("id-$it", it, it, thumbnailUrl = "https://$it") }
+        actions("").addAll(picked)
+        assertEquals(listOf("forsen", "lirik"), channels.channels.value)
+        assertEquals(listOf("forsen"), opened)
+    }
+
+    @Test
+    fun aRemovedChannelIsRememberedUntilItIsPutBack() = runTest {
+        val actions = actions("xqc", "forsen")
+        actions.remove("xqc")
+        actions.remove("forsen")
+        assertEquals(setOf("xqc", "forsen"), actions.removedPages)
+        actions.undo(removals.last())
+        assertEquals(setOf("xqc"), actions.removedPages)
+    }
+
+    @Test
     fun onlyANewCombinedChatOpens() = runTest {
         val actions = actions("xqc", "forsen", "lirik")
         actions.saveGroup(null, "Both", listOf("xqc", "forsen"))

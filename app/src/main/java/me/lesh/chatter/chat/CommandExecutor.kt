@@ -8,6 +8,7 @@ import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.eventsub.EventSubPlan
+import me.lesh.chatter.net.AnswerLostException
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixRoleHolder
@@ -81,6 +82,7 @@ class CommandExecutor(
 
     private fun failure(e: Exception): CommandOutcome = when {
         e is NotLoggedInException -> failed(R.string.notif_reply_other_account)
+        e is AnswerLostException -> failed(R.string.cmd_error_not_confirmed)
         e !is HttpException -> failed(R.string.cmd_error_generic, e.message ?: e.toString())
         e.missesScope -> failed(R.string.cmd_error_scope)
         e.code == 401 || e.code == 403 -> failed(R.string.cmd_error_permission, e.apiMessage ?: "")

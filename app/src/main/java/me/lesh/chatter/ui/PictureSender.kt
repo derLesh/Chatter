@@ -19,9 +19,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.SavedReply
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.net.AnswerLostException
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.ui.pill.PillTone
@@ -33,6 +35,7 @@ import me.lesh.chatter.upload.PictureTooLargeException
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
 import java.io.File
+import java.util.UUID
 
 /** What the send screen needs from the app: the upload site, the list of uploads and the chat. */
 internal interface PictureOutbox {
@@ -44,8 +47,8 @@ internal interface PictureOutbox {
     /** The user id the chat writes as now; null for a guest. */
     val account: String?
 
-    /** Sends as [account] or not at all, even if another account is active by then. */
-    suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?): SendResult
+    /** Sends as [account] or not at all, even if another account is active by then; [sendId] as in [Outbox.send]. */
+    suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult
 
     /** Tells the user why a message did not go out. */
     suspend fun report(result: SendResult)
@@ -70,7 +73,23 @@ internal sealed interface PictureStep {
     data object TooLong : PictureStep
 }
 
-internal enum class UploadFailure { NoConnection, SiteError, TooLarge }
+internal enum class UploadFailure {
+    NoConnection,
+
+    /** The picture may be online, but its link never came. */
+    NotConfirmed,
+    SiteError,
+    TooLarge,
+}
+
+/** A message with pictures the chat took, which Twitch may still refuse; [text] has the links in it. */
+internal class SentPictures(
+    val channel: String,
+    val text: String,
+    val replyTo: ChatItem?,
+    val sendId: String,
+    val account: String?,
+)
 
 /** One picture on the send screen, with its link once it is online. */
 internal data class SendingPicture(
@@ -90,13 +109,12 @@ internal class EditedFrom(val original: Picture, val steps: List<PictureEdit>)
  * not show the pictures in chat. A picture's [UploadedPicture] is kept once it is there, so trying
  * again after a failure never uploads the same picture twice.
  *
- * [onSent] gets the channel and the answered message once the chat took the message; the screen
- * then closes.
+ * [onSent] gets the message once the chat took it; the screen then closes.
  */
 internal class PictureSender(
     private val scope: CoroutineScope,
     private val outbox: PictureOutbox,
-    private val onSent: (channel: String, replyTo: ChatItem?) -> Unit,
+    private val onSent: (SentPictures) -> Unit,
 ) {
     var pictures by mutableStateOf<List<SendingPicture>>(emptyList())
         private set
@@ -271,12 +289,13 @@ internal class PictureSender(
                 return@launch
             }
             step = PictureStep.Sending
-            val result = outbox.send(channel, message, replyTo, account)
+            val sendId = UUID.randomUUID().toString()
+            val result = outbox.send(channel, message, replyTo, sendId, account)
             if (result == SendResult.Ok) {
                 // Cleared first, so closing does not cancel this very send.
                 job = null
                 close()
-                onSent(channel, replyTo)
+                onSent(SentPictures(channel, message, replyTo, sendId, account))
             } else {
                 step = PictureStep.NotSent
                 outbox.report(result)
@@ -299,6 +318,7 @@ internal class PictureSender(
                 step = PictureStep.UploadFailed(
                     when (e) {
                         is PictureTooLargeException -> UploadFailure.TooLarge
+                        is AnswerLostException -> UploadFailure.NotConfirmed
                         is HttpException, is NoLinkException -> UploadFailure.SiteError
                         else -> UploadFailure.NoConnection
                     },
@@ -329,7 +349,13 @@ internal class PictureSender(
     private fun uploading(index: Int, progress: Float) = PictureStep.Uploading(index + 1, pictures.size, progress)
 
     /** The typed text with the [links] after it. */
-    fun messageWith(links: List<String>): String = (listOf(text.text.trim()) + links).filter { it.isNotEmpty() }.joinToString(" ")
+    fun messageWith(links: List<String>): String {
+        fun joined(parts: List<String>) = parts.filter { it.isNotEmpty() }.joinToString(" ")
+        val typed = text.text.trim()
+        val message = joined(listOf(typed) + links)
+        // The chat would run "/ban name" as a command, and Twitch drops a message that starts like one.
+        return if (CommandParser.parse(message) == null) message else joined(links + typed)
+    }
 
     /** Stops an upload or send on its way; what was uploaded stays, for Send to use. */
     fun cancel() {
@@ -357,12 +383,13 @@ internal class PictureSender(
      * The open pictures as text, for when Android ends the app in the background; null if none. An
      * edited one comes back as it looks now, without the steps: they can outgrow what Android keeps.
      * With [editUnsaved] the editor holds changes that are lost then, and [restore] says so: the
-     * picture that comes back may show what they were to hide.
+     * picture that comes back may show what they were to hide. A text without [room] is left out.
      */
-    fun save(editUnsaved: Boolean = false): String? {
+    fun save(editUnsaved: Boolean = false, room: SavedRoom = SavedRoom()): String? {
         if (!isOpen) return null
+        val message = text.text.takeIf { room.take(AppJson.encodeToString(it)) }.orEmpty()
         val saved = pictures.map { SavedPicture(it.picture.file.path, it.picture.type, it.uploaded?.link, it.uploaded?.deletion) }
-        return AppJson.encodeToString(SavedPictures(saved, shown, text.text, channel, uploader?.id, replyTo?.let(SavedReply::of), editUnsaved))
+        return AppJson.encodeToString(SavedPictures(saved, shown, message, channel, uploader?.id, replyTo?.let(SavedReply::of), editUnsaved))
     }
 
     /**

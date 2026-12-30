@@ -69,6 +69,14 @@ internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (Sett
         item(R.string.settings_whispers_in_chat) {
             SwitchItem(R.string.settings_whispers_in_chat, settings.whispersInChat, vm::setWhispersInChat)
         }
+        item(R.string.settings_missed_mentions_button) {
+            SwitchItem(
+                R.string.settings_missed_mentions_button,
+                settings.missedMentionsButton,
+                vm::setMissedMentionsButton,
+                R.string.settings_missed_mentions_button_hint,
+            )
+        }
     }
     SettingsGroup(R.string.settings_group_history) {
         item(R.string.settings_message_limit) {

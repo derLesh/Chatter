@@ -30,6 +30,17 @@ class TypedEmotesTest {
     private val TextFieldValue.marked get() = text.replaceRange(selection.start, selection.start, "|")
     private fun changed(before: String, after: String) = typing.changed(at(before), at(after), "room").marked
 
+    @Test fun whatIsPickedReplacesTheSelectedText() {
+        // Selected backwards too, as when dragging to the left.
+        for (selection in listOf(TextRange(6, 10), TextRange(10, 6))) {
+            assertEquals("hello Kappa |", words.insert(TextFieldValue("hello wrld", selection), "Kappa").marked)
+            assertEquals("hello @Alice |", words.insertMention(TextFieldValue("hello wrld", selection), "Alice").marked)
+        }
+        assertEquals("a Kappa |b", words.insert(TextFieldValue("a wrld b", TextRange(2, 6)), "Kappa").marked)
+        assertEquals("Kappa |", words.insert(TextFieldValue("everything", TextRange(0, 10)), "Kappa").marked)
+        assertEquals("nothing selected", "hello wrld Kappa |", words.insert(at("hello wrld|"), "Kappa").marked)
+    }
+
     @Test fun aSpaceAfterTheNameTurnsIt() {
         assertEquals("hi Kappa |", changed("hi kappa|", "hi kappa |"))
         assertEquals("the keyboard completed the word", "PausersHype |", changed("Paus|", "Pausershype |"))

@@ -35,6 +35,7 @@ internal fun SettingsViewModel.setSeasonalAppIcons(v: Boolean) = save { setSeaso
 internal fun SettingsViewModel.setBubbles(v: Boolean) = save { setBubbles(v) }
 internal fun SettingsViewModel.setCloseWithApp(v: Boolean) = save { setCloseWithApp(v) }
 internal fun SettingsViewModel.setLiveNotifications(v: Boolean) = save { setLiveNotifications(v) }
+internal fun SettingsViewModel.setReadWhenWritingElsewhere(v: Boolean) = save { setReadWhenWritingElsewhere(v) }
 internal fun SettingsViewModel.setSenderAvatars(v: Boolean) = save { setSenderAvatars(v) }
 
 internal fun SettingsViewModel.setBadgeProvider(provider: BadgeProvider, enabled: Boolean) {
@@ -125,6 +126,7 @@ internal fun SettingsViewModel.setSiteIconSource(source: SiteIconSource, on: Boo
 internal fun SettingsViewModel.moveSiteIconSource(source: SiteIconSource, by: Int) = save { moveSiteIconSource(source, by) }
 internal fun SettingsViewModel.setUserCardAttachments(v: Boolean) = save { setUserCardAttachments(v) }
 internal fun SettingsViewModel.setWhispersInChat(v: Boolean) = save { setWhispersInChat(v) }
+internal fun SettingsViewModel.setMissedMentionsButton(v: Boolean) = save { setMissedMentionsButton(v) }
 
 /** Turns whatever was pasted into bare hosts. */
 internal fun SettingsViewModel.addImageHost(input: String) {

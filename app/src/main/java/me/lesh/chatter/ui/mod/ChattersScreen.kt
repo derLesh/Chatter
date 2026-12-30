@@ -54,7 +54,7 @@ import me.lesh.chatter.ui.screenViewModel
  * goes to [onMention] and back to the chat, which the menu opened it from.
  */
 @Composable
-fun ChattersScreen(channel: String, onMention: (name: String) -> Unit, onBack: () -> Unit) {
+fun ChattersScreen(channel: String, onMention: (ChatterList.Entry) -> Unit, onBack: () -> Unit) {
     val vm = screenViewModel(key = channel) { c ->
         ChattersViewModel(channel, c.channels.info, loginAllows = { c.chat.listsChatters }) { c.chat.chattersIn(channel) }
     }
@@ -66,8 +66,8 @@ fun ChattersScreen(channel: String, onMention: (name: String) -> Unit, onBack: (
         failed = chatters.failed,
         allowed = vm.allowed,
         onRefresh = vm::refresh,
-        onPick = { name ->
-            onMention(name)
+        onPick = { chatter ->
+            onMention(chatter)
             onBack()
         },
         onBack = onBack,
@@ -87,7 +87,7 @@ internal fun ChattersPage(
     failed: Boolean,
     allowed: Boolean,
     onRefresh: () -> Unit,
-    onPick: (name: String) -> Unit,
+    onPick: (ChatterList.Entry) -> Unit,
     onBack: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -167,7 +167,7 @@ internal fun ChattersPage(
                             headlineContent = { Text(chatter.name) },
                             // Only where it differs, as for names in other scripts.
                             supportingContent = chatter.login.takeIf { !it.equals(chatter.name, ignoreCase = true) }?.let { { Text(it) } },
-                            modifier = Modifier.clickable { onPick(chatter.name) },
+                            modifier = Modifier.clickable { onPick(chatter) },
                         )
                     }
                 }

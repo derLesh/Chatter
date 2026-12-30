@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.TimeZone
 
@@ -34,6 +36,30 @@ fun rememberPhoneTimeZone(): ZoneId {
         onDispose { context.unregisterReceiver(receiver) }
     }
     return zone
+}
+
+/** Today in [LocalTimeZone]; the activity provides it. */
+val LocalToday = compositionLocalOf<LocalDate> { LocalDate.now() }
+
+@Composable
+fun rememberToday(zone: ZoneId): LocalDate {
+    val context = LocalContext.current
+    var today by remember(zone) { mutableStateOf(LocalDate.now(zone)) }
+    DisposableEffect(context, zone) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                today = LocalDate.now(zone)
+            }
+        }
+        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_DATE_CHANGED))
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    // Android tells an app in the background late, and nobody when the clock was set by hand.
+    LifecycleResumeEffect(zone) {
+        today = LocalDate.now(zone)
+        onPauseOrDispose { }
+    }
+    return today
 }
 
 /** The time of day the way the phone is set to show it, in [zone]. */

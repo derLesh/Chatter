@@ -30,9 +30,9 @@ data class TwitchCommand(
  * are typed. [describe] gives the text of a command's [TwitchCommand.about].
  */
 class TwitchCommands(private val describe: (Int) -> String) {
-    /** The commands [role] can run whose name starts like [typed], e.g. "/ti" for /timeout. */
+    /** The commands [role] can run whose name starts like [typed], e.g. "/ti" or "／ti" for /timeout. */
     fun suggest(typed: String, role: ChatRole): List<TwitchCommand> {
-        if (!typed.startsWith('/')) return emptyList()
+        if (!typed.startsWith('/') && !typed.startsWith('／')) return emptyList()
         val start = typed.substring(1)
         return ALL.filter { it.name.startsWith(start, ignoreCase = true) && it.access.allows(role) }
     }
@@ -108,7 +108,7 @@ class TwitchCommands(private val describe: (Int) -> String) {
             TwitchCommand("unvip", listOf(USER), R.string.cmd_about_unvip, OWNER),
             TwitchCommand("mods", emptyList(), R.string.cmd_about_mods, OWNER),
             TwitchCommand("vips", emptyList(), R.string.cmd_about_vips, OWNER),
-            TwitchCommand("raid", listOf(BotArgument("<channel>")), R.string.cmd_about_raid, OWNER),
+            TwitchCommand("raid", listOf(BotArgument("<channel>", namesSomeone = true)), R.string.cmd_about_raid, OWNER),
             TwitchCommand("unraid", emptyList(), R.string.cmd_about_unraid, OWNER),
             TwitchCommand(
                 "commercial",

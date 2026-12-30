@@ -127,7 +127,7 @@ private fun LeftOut(messages: List<ChatItem>) {
         }
         if (open) messages.forEach { item ->
             Text(
-                "${item.displayName ?: item.login ?: ""}: ${item.text.ifBlank { item.systemText.orEmpty() }}",
+                "${item.displayName ?: item.login ?: ""}: ${item.textOrNotice}",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(start = 8.dp, top = 4.dp),
             )

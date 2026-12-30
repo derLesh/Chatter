@@ -32,3 +32,9 @@ private fun Tabs(selected: Int = INBOX_TAB_MENTIONS, mentionUnread: Int = 12, wh
 
 @PreviewTest @Preview(widthDp = 360)
 @Composable fun InboxTabsEnglishNoneUnread() = Tabs(mentionUnread = 0, whisperUnread = 0)
+
+@PreviewTest @Preview(widthDp = 360, locale = "ar")
+@Composable fun InboxTabsRightToLeft() = Tabs(selected = INBOX_TAB_WHISPERS)
+
+@PreviewTest @Preview(widthDp = 360, locale = "ar")
+@Composable fun InboxTabsRightToLeftFirst() = Tabs()

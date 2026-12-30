@@ -203,6 +203,8 @@ fun ChatSheets(
         )
     }
     vm.catchUp?.let { CatchUpSheet(it, onDismiss = vm::closeCatchUp) }
+    // The sheet may have gone without being closed, as when the phone was turned.
+    LaunchedEffect(Unit) { if (sheets.threadOf == null) vm.leaveConversation() }
     sheets.threadOf?.let { opened ->
         val answerLabels = rememberAnswerGestureLabels(canAnswer = !guest && !settings.readOnly)
         // After an answer is sent, the next one goes to the last answered message, in the same
@@ -222,7 +224,7 @@ fun ChatSheets(
             onAnswer = { if (vm.startReply(it)) target = it },
             onDismiss = {
                 sheets.threadOf = null
-                vm.cancelReply()
+                vm.closeConversation()
             },
             input = threadInput,
         )
@@ -257,7 +259,7 @@ fun ChatSheets(
             emotes = tap.seg.all,
             channel = tap.channel,
             imageLoader = loader,
-            onInsert = { vm.autocomplete.insertEmote(it) },
+            onInsert = if (guest || settings.readOnly) null else vm.autocomplete::insertEmote,
             onHide = vm::hideEmote,
             onDismiss = { sheets.emoteCard = null },
             editing = vm.sevenTv.editing,

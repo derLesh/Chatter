@@ -1,0 +1,1 @@
+patch: Keep the words of deleted messages out of replies and conversations when you hide deleted messages

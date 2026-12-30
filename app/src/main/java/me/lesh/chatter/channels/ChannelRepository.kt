@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.chat.TwitchPosts
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixApi
@@ -32,6 +33,7 @@ import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
 import me.lesh.chatter.util.runCatchingCancellable
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
 @Serializable
@@ -187,6 +189,9 @@ class ChannelRepository(
         }
     }
 
+    /** Channels Twitch did not answer for when asked for their name and picture. */
+    private val unanswered = ConcurrentHashMap.newKeySet<String>()
+
     private val cacheLock = Mutex()
     private var cacheRead = false
 
@@ -238,8 +243,11 @@ class ChannelRepository(
             if (!room) return@edit
             // Before the channel shows up in [channels], where its chat starts loading at once.
             if (found != null) _info.update {
-                it + (login to (it[login] ?: ChannelInfo(login)).copy(id = found.id, displayName = found.displayName, avatarUrl = found.thumbnailUrl))
+                val old = it[login] ?: ChannelInfo(login)
+                it + (login to old.copy(id = found.id, displayName = found.displayName, avatarUrl = found.thumbnailUrl.ifEmpty { old.avatarUrl }))
             }
+            // Offered without its picture, which [retryMissing] then gets.
+            if (found?.thumbnailUrl?.isEmpty() == true) unanswered += login
             p[CHANNELS] = (list + login).joinToString(",")
         }
         if (!room) return Added.NoRoom
@@ -391,8 +399,10 @@ class ChannelRepository(
             throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "users failed: ${e.message}")
+            unanswered += logins
             return emptyMap()
         }
+        unanswered -= logins.toSet()
         _info.update { current ->
             current + users.associate { u ->
                 val old = current[u.login] ?: ChannelInfo(u.login)
@@ -401,6 +411,11 @@ class ChannelRepository(
         }
         saveCache()
         return users.associate { it.login to it.id }
+    }
+
+    /** Asks once more for the channels still without a picture because Twitch did not answer. */
+    suspend fun retryMissing() {
+        refreshUsers(channels.value.filter { it in unanswered && _info.value[it]?.avatarUrl == null })
     }
 
     /**
@@ -513,11 +528,29 @@ class ChannelRepository(
 
         private val VALID = Regex("^[a-z0-9_]{1,25}$")
 
+        private val TWITCH_ADDRESS = Regex("(?:^|[^\\w.-])(?:([\\w-]+)\\.)?twitch\\.tv(?:/(\\S*))?$", RegexOption.IGNORE_CASE)
+
+        /** Whose addresses are about a channel, unlike those of clips.twitch.tv. */
+        private val CHANNEL_HOSTS = setOf("", "www", "m", "go", "player", "dashboard")
+
+        /** In front of a channel's name in the address of its chat alone, its moderator view or its dashboard. */
+        private val CHANNEL_VIEWS = setOf("popout", "moderator", "embed", "u")
+
+        /** The login [input] names, typed or as the address of a page of the channel. */
         fun normalize(input: String): String? {
-            val login = input.trim().removePrefix("#").removePrefix("@")
-                .substringAfterLast("twitch.tv/").substringBefore('/').substringBefore('?')
-                .lowercase()
-            return login.takeIf { VALID.matches(it) }
+            val typed = input.trim()
+            val address = TWITCH_ADDRESS.find(typed)
+            val name = if (address == null) typed.removePrefix("#").removePrefix("@") else channelIn(address)
+            return name?.lowercase()?.takeIf { VALID.matches(it) }
+        }
+
+        private fun channelIn(address: MatchResult): String? {
+            val (host, rest) = address.destructured
+            if (host.lowercase() !in CHANNEL_HOSTS) return null
+            if (host.equals("player", ignoreCase = true)) return rest.substringAfter("channel=", "").substringBefore('&')
+            return rest.substringBefore('?').substringBefore('#').split('/')
+                .firstOrNull { it.isNotEmpty() && it.lowercase() !in CHANNEL_VIEWS }
+                ?.takeUnless(TwitchPosts::isPageOfTwitch)
         }
     }
 }

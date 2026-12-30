@@ -1,0 +1,1 @@
+patch: Say in the inbox and the notification what happened when a rule notifies you about a sub, gift or raid

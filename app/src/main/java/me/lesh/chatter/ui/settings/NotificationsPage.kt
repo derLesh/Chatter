@@ -62,7 +62,7 @@ internal fun NotificationsPage(settings: Settings, vm: SettingsViewModel, main: 
     val stop by main.backgroundStop.collectAsStateWithLifecycle()
     if (!status.allowed) NotificationsOffCard()
     BackgroundCard(stop, status.battery, main::dismissBackgroundStop)
-    MentionSettings(settings, open, vm::setSenderAvatars, vm::setBubbles)
+    MentionSettings(settings, open, vm::setReadWhenWritingElsewhere, vm::setSenderAvatars, vm::setBubbles)
     SettingsGroup(R.string.settings_group_live) {
         item(R.string.settings_live_notifications) {
             SwitchItem(R.string.settings_live_notifications, settings.liveNotifications, vm::setLiveNotifications, R.string.settings_live_notifications_hint)
@@ -100,6 +100,7 @@ internal fun NotificationsPage(settings: Settings, vm: SettingsViewModel, main: 
 internal fun MentionSettings(
     settings: Settings,
     open: (SettingsSubPage) -> Unit,
+    onReadWhenWritingElsewhere: (Boolean) -> Unit,
     onSenderAvatars: (Boolean) -> Unit,
     onBubbles: (Boolean) -> Unit,
 ) {
@@ -111,6 +112,14 @@ internal fun MentionSettings(
                 trailingContent = { NavChevron() },
                 colors = transparentItem(),
                 modifier = Modifier.tileClickable { open(SettingsSubPage.MentionChannels) },
+            )
+        }
+        item(R.string.settings_read_elsewhere) {
+            SwitchItem(
+                R.string.settings_read_elsewhere,
+                settings.readWhenWritingElsewhere,
+                onReadWhenWritingElsewhere,
+                R.string.settings_read_elsewhere_hint,
             )
         }
         item(R.string.settings_sender_avatars) {

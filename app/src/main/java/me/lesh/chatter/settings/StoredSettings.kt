@@ -87,6 +87,7 @@ internal object StoredSettings {
         chatAboveLinks = p[CHAT_ABOVE_LINKS] ?: true,
         userCardAttachments = p[USER_CARD_ATTACHMENTS] ?: true,
         whispersInChat = p[WHISPERS_IN_CHAT] ?: true,
+        missedMentionsButton = p[MISSED_MENTIONS_BUTTON] ?: true,
         mobileData = p[MOBILE_DATA]?.let { v -> MobileData.entries.firstOrNull { it.name == v } } ?: MobileData.Normal,
         carouselChannels = p[CAROUSEL_CHANNELS] ?: false,
         channelOrder = p[CHANNEL_ORDER]?.let { v -> ChannelOrder.entries.firstOrNull { it.name == v } } ?: ChannelOrder.Own,
@@ -97,6 +98,7 @@ internal object StoredSettings {
         bubbles = p[BUBBLES] ?: false,
         closeWithApp = p[CLOSE_WITH_APP] ?: false,
         liveNotifications = p[LIVE_NOTIFICATIONS] ?: true,
+        readWhenWritingElsewhere = p[READ_WHEN_WRITING_ELSEWHERE] ?: false,
         senderAvatars = p[SENDER_AVATARS] ?: true,
         specialMessages = SpecialMessage.entries.toSet() - specialMessagesOff(p),
         nameColors = p[NAME_COLORS]?.let { v -> NameColorPalette.entries.firstOrNull { it.name == v } }
@@ -175,6 +177,7 @@ internal object StoredSettings {
         p[CHAT_ABOVE_LINKS] = s.chatAboveLinks
         p[USER_CARD_ATTACHMENTS] = s.userCardAttachments
         p[WHISPERS_IN_CHAT] = s.whispersInChat
+        p[MISSED_MENTIONS_BUTTON] = s.missedMentionsButton
         p[MOBILE_DATA] = s.mobileData.name
         p[CAROUSEL_CHANNELS] = s.carouselChannels
         p[CHANNEL_ORDER] = s.channelOrder.name
@@ -185,6 +188,7 @@ internal object StoredSettings {
         p[BUBBLES] = s.bubbles
         p[CLOSE_WITH_APP] = s.closeWithApp
         p[LIVE_NOTIFICATIONS] = s.liveNotifications
+        p[READ_WHEN_WRITING_ELSEWHERE] = s.readWhenWritingElsewhere
         p[SENDER_AVATARS] = s.senderAvatars
         p.remove(FIRST_MESSAGES)
         p[SPECIAL_MESSAGES_OFF] = (SpecialMessage.entries - s.specialMessages).joinToString(",") { it.name }
@@ -318,6 +322,7 @@ internal object StoredSettings {
     val CHAT_ABOVE_LINKS = booleanPreferencesKey("chat_above_links")
     val USER_CARD_ATTACHMENTS = booleanPreferencesKey("user_card_attachments")
     val WHISPERS_IN_CHAT = booleanPreferencesKey("whispers_in_chat")
+    val MISSED_MENTIONS_BUTTON = booleanPreferencesKey("missed_mentions_button")
     val MOBILE_DATA = stringPreferencesKey("mobile_data")
     val IMAGE_HOSTS = stringPreferencesKey("image_hosts")
     val UPLOADER = stringPreferencesKey("uploader")
@@ -333,6 +338,7 @@ internal object StoredSettings {
     val BUBBLES = booleanPreferencesKey("chat_bubbles")
     val CLOSE_WITH_APP = booleanPreferencesKey("close_with_app")
     val LIVE_NOTIFICATIONS = booleanPreferencesKey("live_notifications")
+    val READ_WHEN_WRITING_ELSEWHERE = booleanPreferencesKey("read_when_writing_elsewhere")
     val SENDER_AVATARS = booleanPreferencesKey("notification_sender_avatars")
     val EMOTE_PROVIDERS = stringPreferencesKey("emote_providers")
     val GLOBAL_EMOTES_OFF = stringPreferencesKey("global_emotes_off")

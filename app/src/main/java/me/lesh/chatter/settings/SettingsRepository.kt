@@ -169,6 +169,7 @@ class SettingsRepository(
     suspend fun setChatAboveLinks(v: Boolean) = edit { it[CHAT_ABOVE_LINKS] = v }
     suspend fun setUserCardAttachments(v: Boolean) = edit { it[USER_CARD_ATTACHMENTS] = v }
     suspend fun setWhispersInChat(v: Boolean) = edit { it[WHISPERS_IN_CHAT] = v }
+    suspend fun setMissedMentionsButton(v: Boolean) = edit { it[MISSED_MENTIONS_BUTTON] = v }
     suspend fun setMobileData(v: MobileData) = edit { it[MOBILE_DATA] = v.name }
     suspend fun setCarouselChannels(v: Boolean) = edit { it[CAROUSEL_CHANNELS] = v }
     suspend fun setChannelOrder(v: ChannelOrder) = edit { it[CHANNEL_ORDER] = v.name }
@@ -179,6 +180,7 @@ class SettingsRepository(
     suspend fun setBubbles(v: Boolean) = edit { it[BUBBLES] = v }
     suspend fun setCloseWithApp(v: Boolean) = edit { it[CLOSE_WITH_APP] = v }
     suspend fun setLiveNotifications(v: Boolean) = edit { it[LIVE_NOTIFICATIONS] = v }
+    suspend fun setReadWhenWritingElsewhere(v: Boolean) = edit { it[READ_WHEN_WRITING_ELSEWHERE] = v }
     suspend fun setSenderAvatars(v: Boolean) = edit { it[SENDER_AVATARS] = v }
     suspend fun setSpecialMessage(kind: SpecialMessage, on: Boolean) = edit { p ->
         val off = specialMessagesOff(p)
@@ -296,8 +298,13 @@ class SettingsRepository(
     suspend fun pendingAppIcon(): String? = store.data.first()[PENDING_APP_ICON]
     suspend fun setPendingAppIcon(name: String?) = edit { if (name == null) it.remove(PENDING_APP_ICON) else it[PENDING_APP_ICON] = name }
 
-    /** Writes every setting, for restoring a backup. */
-    suspend fun replaceAll(s: Settings) = edit { writeAll(it, s) }
+    /**
+     * Writes every setting, for restoring a backup. The number of uploads to keep only goes up: the
+     * next upload would drop the older ones with their deletion links, which no backup brings back.
+     */
+    suspend fun replaceAll(s: Settings) = edit { p ->
+        writeAll(p, s.copy(recentUploadsKept = maxOf(s.recentUploadsKept, read(p).recentUploadsKept)))
+    }
 
     /**
      * Names of the most recently used emotes, newest first. Not part of [settings]: they change with

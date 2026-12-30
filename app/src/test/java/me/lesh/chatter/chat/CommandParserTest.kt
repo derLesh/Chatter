@@ -54,6 +54,28 @@ class CommandParserTest {
     }
 
     @Test
+    fun commandsFromAJapaneseKeyboard() {
+        assertEquals(ChatCommand.Ban("troll", "spam bot"), CommandParser.parse("／ban troll spam bot"))
+        assertEquals(ChatCommand.Ban("troll", "spam bot"), CommandParser.parse("／ban　@Troll　spam　bot"))
+        assertEquals(ChatCommand.Timeout("troll", 3600, "calm down"), CommandParser.parse("/timeout　troll　1h　calm down"))
+        assertEquals(ChatCommand.Whisper("friend", "またね"), CommandParser.parse("　／W　friend　またね"))
+        assertEquals(ChatCommand.Usage("/w <user> <message>"), CommandParser.parse("／w　friend"))
+        assertEquals(ChatCommand.Clear, CommandParser.parse("／clear"))
+        for (action in listOf("／me waves", "／me　waves", "／Me　waves", "/me　waves")) {
+            assertTrue(action, CommandParser.isAction(action))
+            assertNull(action, CommandParser.parse(action))
+        }
+    }
+
+    @Test
+    fun aMessageWithAWideSlashIsNoCommand() {
+        for (message in listOf("／(^o^)＼", "／o＼", "／w＼", "／", "／　ban troll", "／／ban troll", "／www", "1／2", "ban／troll", "see ／ban troll")) {
+            assertNull(message, CommandParser.parse(message))
+            assertEquals(message, CommandParser.plain(message))
+        }
+    }
+
+    @Test
     fun warnings() {
         assertEquals(ChatCommand.Warn("troll", "no spoilers please"), CommandParser.parse("/warn @Troll no spoilers please"))
         // Twitch wants a reason.

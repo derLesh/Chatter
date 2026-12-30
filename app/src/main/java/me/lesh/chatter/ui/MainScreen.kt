@@ -9,26 +9,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,8 +47,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
@@ -84,6 +77,7 @@ import me.lesh.chatter.settings.TapAction
 import me.lesh.chatter.ui.channels.ChannelPages
 import me.lesh.chatter.ui.channels.ChannelTabBar
 import me.lesh.chatter.ui.channels.ChannelTopBar
+import me.lesh.chatter.ui.channels.NoChannels
 import me.lesh.chatter.ui.chat.ChannelMark
 import me.lesh.chatter.ui.chat.ChatActivity
 import me.lesh.chatter.ui.chat.ChatList
@@ -101,6 +95,7 @@ import me.lesh.chatter.ui.chat.rememberChatGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.chat.rememberEmoteFrameRate
 import me.lesh.chatter.ui.chat.screenOnWhileChatMoves
+import me.lesh.chatter.ui.chat.showingDeletedIn
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.PillTone
@@ -229,6 +224,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         settings, nicknames, rewardNames, powerSave, saveData, emoteFrameRate, hiddenEmotes, hiddenBadges,
         rememberChatGestureLabels(settings, guest),
     )
+    val chatStyle = style.showingDeletedIn(modChannels, settings)
     // Only while this screen is in front: the bubble draws the same shared emotes, and the main
     // window being idle should not slow them there.
     LifecycleStartEffect(emoteFrameRate) {
@@ -452,7 +448,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                     onCoveredHeight = { floatingInputHeight = it },
                 )
                 if (pageKeys.isEmpty()) {
-                    EmptyState(onAdd = { sheets.showAdd = true }, modifier = Modifier.fillMaxSize())
+                    NoChannels(
+                        vm.followedChannelOffers,
+                        vm.channelActions,
+                        vm.imageLoader,
+                        onAdd = { sheets.showAdd = true },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     // Undoing the removal of the last channel lands here.
                     MessagePillHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
                 } else {
@@ -483,6 +485,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
                                 onMentionsSeen = if (channel == active) vm::onMentionsSeen else null,
+                                missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
                                 status = vm.chatStatuses.shownFor(channel),
                                 unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
@@ -492,7 +495,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                     vm.requestedMessage.value = null
                                     if (!found) scope.launch { snackbar.showPill(resources.getString(R.string.jump_message_gone), PillTone.Info) }
                                 },
-                                style = style,
+                                style = chatStyle,
                                 imageLoader = loader,
                                 onGesture = { item, gesture ->
                                     // Holding always opens the user card, whatever taps are set to.
@@ -510,7 +513,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                             // keyboard back when it closes.
                                             focusManager.clearFocus()
                                             sheets.threadOf = item
-                                            vm.startReply(item)
+                                            vm.openConversation(item)
                                             return@ChatList
                                         }
                                     }
@@ -547,7 +550,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                             Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
                                 PinnedBar(
                                     pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
-                                    style = style,
+                                    style = chatStyle,
                                     imageLoader = loader,
                                     onHide = vm::hidePin,
                                     onUnpin = vm.moderation::unpin,
@@ -571,7 +574,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         }
     }
 
-    ChatSheets(vm, sheets, style, loader, guest, partnerMarks, snackbar) {
+    ChatSheets(vm, sheets, chatStyle, loader, guest, partnerMarks, snackbar) {
         ChatInput(vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = true)
     }
 }
@@ -620,10 +623,11 @@ private fun ChatInput(
     val chatModes = vm.sendChannel
         ?.takeIf { it in modChannels }
         ?.let { roomStates[it] ?: RoomState() }
+    val lostChannel = vm.lostChannel.takeIf { sendChannels.isNotEmpty() }
     InputBar(
         value = vm.input,
         onValueChange = { activity.note(); vm.autocomplete.onInputChange(it) },
-        enabled = vm.sendChannel != null,
+        enabled = vm.sendChannel != null || lostChannel != null,
         connected = connection == ConnectionState.Connected,
         sending = vm.sendingShown,
         replyTo = vm.replyTo.takeIf { inThread || sheets.threadOf == null },
@@ -650,6 +654,7 @@ private fun ChatInput(
         modifier = modifier.fillMaxWidth(),
         sendChannels = sendChannels,
         sendChannel = vm.sendChannel,
+        lostChannel = lostChannel,
         channelInfo = channelInfo,
         onSendChannel = vm::selectSendChannel,
         chatModes = chatModes,
@@ -777,23 +782,4 @@ internal fun sendLater(vm: MainViewModel): SendLater {
         onTakeBack = vm::takeBackScheduled,
         onDrop = vm::dropScheduled,
     )
-}
-
-@Composable
-private fun EmptyState(onAdd: () -> Unit, modifier: Modifier) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = modifier.fillMaxWidth().padding(32.dp),
-    ) {
-        Text(stringResource(R.string.no_channels_title), style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.no_channels_text),
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onAdd) { Text(stringResource(R.string.add_channel)) }
-    }
 }

@@ -242,16 +242,18 @@ class CrashLog(private val dir: File, val device: DeviceInfo) {
             ),
             CleaningRule(Regex("""(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+"""), needs = { it.contains("bearer", ignoreCase = true) }, ::keepName),
             CleaningRule(Regex("""(?i)\b(oauth:)[A-Za-z0-9._~+/=-]+"""), needs = { it.contains("oauth:", ignoreCase = true) }, ::keepName),
+            // The login redirect. Only as a parameter: "code=404" elsewhere helps find a bug.
+            CleaningRule(Regex("""(?i)([?&]code=)[^\s&"'#]+"""), needs = { it.contains("code=", ignoreCase = true) }, ::keepName),
             // As URL parameter, form field or JSON: access_token=…, "refresh_token":"…".
             CleaningRule(
-                Regex("""(?i)\b((?:access_|refresh_|id_)?token|client_secret|password|passwd)(["']?\s*[:=]\s*["']?)[^\s&"',;}#]+"""),
+                Regex("""(?i)\b((?:access_|refresh_|id_)?token|client_secret|code_verifier|password|passwd)(["']?\s*[:=]\s*["']?)[^\s&"',;}#]+"""),
                 needs = { text -> assigns(text) && SECRET_NAMES.any { text.contains(it, ignoreCase = true) } },
                 ::keepName,
             ),
         )
 
         /** What the last pattern of [SECRETS] needs one of; "word" and "wd" end "password" and "passwd". */
-        private val SECRET_NAMES = listOf("token", "client_secret", "word", "wd")
+        private val SECRET_NAMES = listOf("token", "client_secret", "verifier", "word", "wd")
 
         private fun assigns(text: String) = text.indexOf(':') >= 0 || text.indexOf('=') >= 0
 

@@ -153,7 +153,10 @@ class MessageBuffers(
         val buffer = buffers[item.channel] ?: return
         if (!ids.getOrPut(item.channel) { HashSet() }.add(item.id)) return
         val alternate = !(buffer.lastOrNull()?.alternate ?: true)
-        buffer.addLast(if (item.alternate == alternate) item else item.copy(alternate = alternate))
+        val parent = item.reply?.parentId
+        val parentDeleted = parent != null && buffer.any { it.deleted && it.id == parent }
+        val added = if (parentDeleted) item.withParentDeleted() else item
+        buffer.addLast(if (added.alternate == alternate) added else added.copy(alternate = alternate))
         // Trimming only removes messages older than the oldest a combined chat with the same limit
         // still shows, so this stays an append.
         trim(item.channel, buffer)
@@ -207,6 +210,7 @@ class MessageBuffers(
         buffer.clear()
         // Renumber the alternating backgrounds (only on join and reconnect).
         merged.forEachIndexed { i, m -> buffer.addLast(if (m.alternate == (i % 2 == 1)) m else m.copy(alternate = i % 2 == 1)) }
+        markDeletedParents(buffer)
         trim(channel, buffer)
         reshape(channel)
         pagesShowing(channel).filter { flows[it]?.value.isNullOrEmpty() }.forEach(::publishAtOnce)
@@ -227,6 +231,15 @@ class MessageBuffers(
                     .also { if (it) known?.remove(echo.id) }
         }
         if (removed) reshape(channel)
+    }
+
+    /**
+     * Whether the user's own [message] went out from this phone. Twitch can still send one back: when a
+     * mod lets through what AutoMod held, or when the connection changed while it was on its way.
+     */
+    fun wasSentHere(message: ChatItem): Boolean = buffers[message.channel].orEmpty().any {
+        it.isOwn && !it.historical &&
+            (it.id == message.id || it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && sameWords(it.text, message.text))
     }
 
     /** Equal but for spacing: a repeated line went out with an extra space; see [RepeatedMessages]. */
@@ -330,8 +343,22 @@ class MessageBuffers(
                 changed = true
             }
         }
-        if (changed) reshape(channel)
+        if (!changed) return
+        markDeletedParents(buffer)
+        reshape(channel)
     }
+
+    /** An answer quotes its parent, so it has to know when that is gone. */
+    private fun markDeletedParents(buffer: ArrayDeque<ChatItem>) {
+        val deleted = buffer.mapNotNullTo(HashSet()) { item -> item.id.takeIf { item.deleted } }
+        if (deleted.isEmpty()) return
+        for (i in buffer.indices) {
+            val reply = buffer[i].reply ?: continue
+            if (!reply.parentDeleted && reply.parentId in deleted) buffer[i] = buffer[i].withParentDeleted()
+        }
+    }
+
+    private fun ChatItem.withParentDeleted() = copy(reply = reply?.copy(parentDeleted = true))
 
     /** A retained Shared Chat copy still needs badges from the channel it was written in. */
     fun usesBadgeChannel(channelId: String): Boolean =

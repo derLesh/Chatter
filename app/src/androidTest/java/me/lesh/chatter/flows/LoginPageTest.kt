@@ -70,7 +70,7 @@ class LoginPageTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             expect(By.desc(app.getString(R.string.settings)))
-            scenario.onActivity { ViewModelProvider(it)[MainViewModel::class.java].requestedLogin.value = true }
+            scenario.onActivity { ViewModelProvider(it)[MainViewModel::class.java].logInAgain() }
             expect(loginPage)
             test(scenario)
         } finally {

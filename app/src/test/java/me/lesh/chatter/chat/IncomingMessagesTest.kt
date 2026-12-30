@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.eventsub.EventSubEvent
@@ -13,6 +14,7 @@ import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.stats.TalkedTo
 import me.lesh.chatter.stats.UsedEmote
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,6 +65,10 @@ class IncomingMessagesTest {
 
     private val mentioned = mutableListOf<Pair<ChatItem, Boolean>>()
     private val mentionOwners = mutableListOf<String?>()
+
+    /** Channels whose mentions do not notify, and the mentions that did, as "id@owner". */
+    private val quiet = mutableSetOf<String>()
+    private val alerted = mutableListOf<String>()
     private var self = "lukas"
     private var afterSnapshot: () -> Unit = {}
     private val whispered = mutableListOf<Pair<InboxWhisper, Boolean>>()
@@ -96,6 +102,7 @@ class IncomingMessagesTest {
             mentioned += item to watched
             mentionOwners += owner
         },
+        alert = { item, owner -> (item.channel !in quiet).also { if (it) alerted += "${item.id}@$owner" } },
         onWhisper = { whisper, watched -> whispered += whisper to watched },
         onWhisperEmotes = { whisperEmotes += it },
         onRoomFound = { roomsFound += it },
@@ -182,6 +189,44 @@ class IncomingMessagesTest {
         advanceUntilIdle()
         assertEquals(listOf("hello"), buffers.messages("forsen").value.map { it.text })
         watcher.cancel()
+    }
+
+    private fun notice(kind: String, says: String, writes: String? = null) = line(
+        "@badges=subscriber/12;display-name=Friend;id=$kind;login=friend;msg-id=$kind;system-msg=${says.replace(" ", "\\s")};user-id=7 " +
+            ":tmi.twitch.tv USERNOTICE #forsen" + writes?.let { " :$it" }.orEmpty(),
+    )
+
+    /** What the inbox shows once a [rule] that notifies matched Friend's sub, gift, raid and resub with a message. */
+    private suspend fun TestScope.inboxOfFriendsNotices(rule: ChatRule): List<String> {
+        buffers.open("forsen")
+        filters = filters.copy(rules = RuleEngine(listOf(rule)))
+        incoming.handle(notice("sub", "Friend subscribed at Tier 1."))
+        incoming.handle(notice("subgift", "Friend gifted a Tier 1 sub to Someone!"))
+        incoming.handle(notice("raid", "15 raiders from Friend have joined!"))
+        incoming.handle(notice("resub", "Friend subscribed at Tier 1. They've subscribed for 12 months!", writes = "a whole year"))
+        val inbox = MentionInboxRepository(MemoryStore(), MutableStateFlow("1"), backgroundScope)
+        mentioned.forEach { (item, watched) -> inbox.add(item, read = watched, account = "1") }
+        runCurrent()
+        return inbox.mentions.value.map { it.text }
+    }
+
+    private val friendsNotices = setOf(
+        "Friend subscribed at Tier 1.",
+        "Friend gifted a Tier 1 sub to Someone!",
+        "15 raiders from Friend have joined!",
+        "a whole year",
+    )
+
+    @Test
+    fun aNoticeMatchedByItsAuthorSaysInTheInboxWhatHappened() = runTest(dispatcher) {
+        val shown = inboxOfFriendsNotices(ChatRule(id = "r", pattern = "friend", action = RuleAction.Notify, target = RuleTarget.Author))
+        assertEquals(friendsNotices, shown.toSet())
+    }
+
+    @Test
+    fun aNoticeMatchedByARoleSaysInTheInboxWhatHappened() = runTest(dispatcher) {
+        val rule = ChatRule(id = "r", pattern = "", action = RuleAction.Notify, target = RuleTarget.Role, role = AuthorRole.Subscriber)
+        assertEquals(friendsNotices, inboxOfFriendsNotices(rule).toSet())
     }
 
     // ---- own messages ---------------------------------------------------------------------------
@@ -382,6 +427,16 @@ class IncomingMessagesTest {
     }
 
     @Test
+    fun aMentionBehindAnotherScreenIsUnread() = runTest(dispatcher) {
+        buffers.open("forsen")
+        windows.setVisible(window, visible = true, channels = setOf("forsen"))
+        windows.setCovered(window, true)
+        incoming.handle(privmsg("someone", "hey lukas"))
+
+        assertFalse(mentioned.single().second)
+    }
+
+    @Test
     fun aMentionBelongsToTheAccountItWasMatchedFor() = runTest(dispatcher) {
         buffers.open("forsen")
         incoming.handle(privmsg("someone", "hey lukas", id = "a"))
@@ -456,6 +511,20 @@ class IncomingMessagesTest {
 
         assertEquals(listOf("a", "b", "c"), mentioned.map { it.first.id })
         assertEquals(listOf("1", "2", "1"), mentionOwners)
+    }
+
+    @Test
+    fun aSharedMentionHeldBackForOneAccountAlertsOnlyTheNextOne() = runTest(dispatcher) {
+        buffers.open("forsen")
+        buffers.open("xqc")
+        quiet += "forsen"
+        val tags = "source-room-id=1;source-id=s1"
+        incoming.handle(line("@id=a;room-id=1;$tags :someone!someone@someone.tmi.twitch.tv PRIVMSG #forsen :hey lukas"))
+        switchTo("second")
+        incoming.handle(line("@id=b;room-id=2;$tags :someone!someone@someone.tmi.twitch.tv PRIVMSG #xqc :hey second"))
+
+        assertEquals(listOf("b@2"), alerted)
+        assertEquals(listOf("1", "2"), mentionOwners)
     }
 
     @Test
@@ -635,6 +704,22 @@ class IncomingMessagesTest {
     }
 
     @Test
+    fun aMissedCopyAlertsWhenTheLiveOneCameInAQuietChannel() = runTest(dispatcher) {
+        listOf("forsen", "xqc", "lirik").forEach(buffers::open)
+        quiet += "forsen"
+        fun copy(channel: String) = line(
+            "@id=$channel;room-id=1;source-room-id=1;source-id=s1 " +
+                ":someone!someone@someone.tmi.twitch.tv PRIVMSG #$channel :hey lukas",
+        )
+        incoming.handle(copy("forsen"))
+        history(copy("xqc").at(2_000))
+        history(copy("lirik").at(2_000))
+        assertEquals(listOf("xqc@1"), alerted)
+        assertEquals("one inbox entry", listOf("forsen"), mentioned.map { it.first.id })
+        assertEquals(1, stats.mentions)
+    }
+
+    @Test
     fun aMissedReplyInAFollowedThreadIsAMention() = runTest(dispatcher) {
         buffers.open("forsen")
         incoming.sent(own("local-1").copy(reply = ReplyInfo("root", "someone", "someone", "question", threadId = "root")))
@@ -700,10 +785,21 @@ class IncomingMessagesTest {
         watcher.cancel()
     }
 
+    /** Otherwise the input stays locked for as long as the clock was set back. */
+    @Test
+    fun aClockSetBackEndsTheTimeoutInsteadOfLengtheningIt() {
+        incoming.handle(line("@ban-duration=600;tmi-sent-ts=1 :tmi.twitch.tv CLEARCHAT #forsen :lukas"))
+        val timeout = rooms.penalties.value["forsen"] as Penalty.TimedOut
+        assertEquals(600L, timeout.secondsLeft(clock))
+        assertEquals("the last second shows as one", 1L, timeout.secondsLeft(clock + 599_999))
+        assertEquals(0L, timeout.secondsLeft(clock + 600_000))
+        assertEquals(0L, timeout.secondsLeft(clock - 900_000))
+    }
+
     @Test
     fun beingTimedOutCountsDownFromNow() {
         incoming.handle(line("@ban-duration=600 :tmi.twitch.tv CLEARCHAT #forsen :Lukas"))
-        assertEquals(mapOf("forsen" to Penalty.TimedOut(clock + 600_000)), rooms.penalties.value)
+        assertEquals(mapOf("forsen" to Penalty.TimedOut(clock, clock + 600_000)), rooms.penalties.value)
     }
 
     @Test
@@ -725,7 +821,7 @@ class IncomingMessagesTest {
         incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen :spammer"))
         incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen"))
         assertEquals(
-            mapOf("forsen" to mapOf("rulebreaker" to Penalty.TimedOut(clock + 600_000), "spammer" to Penalty.Banned)),
+            mapOf("forsen" to mapOf("rulebreaker" to Penalty.TimedOut(clock, clock + 600_000), "spammer" to Penalty.Banned)),
             penalized.penalties.value,
         )
     }
@@ -759,7 +855,7 @@ class IncomingMessagesTest {
     @Test
     fun aRefusalSaysHowLongTheTimeoutLasts() {
         incoming.handle(line("@msg-id=msg_timedout :tmi.twitch.tv NOTICE #forsen :You are timed out for 297 more seconds."))
-        assertEquals(Penalty.TimedOut(clock + 297_000), rooms.penalties.value["forsen"])
+        assertEquals(Penalty.TimedOut(clock, clock + 297_000), rooms.penalties.value["forsen"])
 
         incoming.handle(line("@msg-id=msg_banned :tmi.twitch.tv NOTICE #xqc :You are permanently banned from talking in xqc."))
         assertEquals(Penalty.Banned, rooms.penalties.value["xqc"])
