@@ -103,6 +103,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
@@ -536,7 +537,8 @@ private fun rememberLogSharing(
         if (uri == null || full == null) return@rememberLauncherForActivityResult
         scope.launch {
             val entries = snapshotFlow { shownLog() }.filterNotNull().first()
-            val saved = withContext(Dispatchers.IO) {
+            // The picker has made the file already: whoever leaves now would keep an empty one.
+            val saved = withContext(NonCancellable + Dispatchers.IO) {
                 runCatching { context.contentResolver.replaceContent(uri, LogReport.text(device, entries, full).toByteArray()) }.isSuccess
             }
             if (saved) snackbar.showPill(resources.getString(R.string.debug_log_saved), PillTone.Success)

@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
@@ -448,7 +447,12 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val opening = remember { booleanArrayOf(true) }
     SideEffect { opening[0] = false }
     SharedTransitionLayout {
-        rememberPredictiveTransition(place, backTo, onBack = goBack, label = "settings-page").AnimatedContent(
+        PredictiveScreens(
+            current = place,
+            backTo = backTo,
+            onBack = goBack,
+            label = "settings-page",
+            nameOf = { it.key },
             transitionSpec = {
                 // The search field grows into the bar while the rest fades.
                 if (targetState.isHomeOrSearch && initialState.isHomeOrSearch) {
@@ -471,15 +475,17 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             // Full screen with its own bars, so as much of the log as possible fits.
             if (currentSub == SettingsSubPage.Log) {
                 LogScreen(settingsVm.device, auth, vm.channels.collectAsStateWithLifecycle().value.size, onBack = goBack)
-                return@AnimatedContent
+                return@PredictiveScreens
             }
             if (currentRule != null) {
                 val filters = filtersViewModel(tell)
-                // Looked up once; the editor keeps its own copy from then on.
-                val editing = remember(currentRule) { filters.rules.value.find { it.id == currentRule } }
+                val savedRules by filters.rules.collectAsStateWithLifecycle()
+                // Looked up once; the editor keeps its own copy from then on. Again once the rules are
+                // read, which can take a moment after Android ended the app with the editor open.
+                val editing = remember(currentRule, savedRules.isEmpty()) { savedRules.find { it.id == currentRule } }
                 RuleEditorPage(
                     rule = editing,
-                    savedRules = filters.rules.collectAsStateWithLifecycle().value,
+                    savedRules = savedRules,
                     mentions = remember(filters.ownLogin, filters.ownShownName, settings.mentionKeywords) {
                         MentionMatcher(filters.ownLogin, settings.mentionKeywords, filters.ownShownName)
                     },
@@ -490,7 +496,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     },
                     onBack = goBack,
                 )
-                return@AnimatedContent
+                return@PredictiveScreens
             }
             if (current == null && currentSearching) {
                 SearchPage(
@@ -507,12 +513,12 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     },
                     onBack = goBack,
                 )
-                return@AnimatedContent
+                return@PredictiveScreens
             }
             // The about page shows the wordmark instead of a heading.
             val title = currentSub?.title ?: if (current == SettingsPage.About) null else current?.title ?: R.string.settings
             val home = current == null && currentSub == null
-            pageStates.SaveableStateProvider(shownPlace.key) {
+            pageStates.SavedPlace(shownPlace.key) {
                 SettingsPageScaffold(
                     title = title,
                     onBack = goBack,

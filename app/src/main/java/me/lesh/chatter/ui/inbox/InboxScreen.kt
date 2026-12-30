@@ -2,7 +2,6 @@ package me.lesh.chatter.ui.inbox
 
 import android.content.ClipData
 import android.text.format.DateFormat
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -132,6 +131,7 @@ import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.LocalTimeZone
 import me.lesh.chatter.ui.LocalToday
+import me.lesh.chatter.ui.PredictiveScreens
 import me.lesh.chatter.ui.ScreenViewModels
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.channels.ChannelAvatar
@@ -143,7 +143,6 @@ import me.lesh.chatter.ui.phoneTimeFormat
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.pillOf
-import me.lesh.chatter.ui.rememberPredictiveTransition
 import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
@@ -271,12 +270,14 @@ internal fun InboxScreen(
     }
 
     val page = target?.let { InboxPage.Chat(it) } ?: InboxPage.Lists
-    rememberPredictiveTransition(
+    PredictiveScreens(
         current = page,
         backTo = InboxPage.Lists.takeIf { page is InboxPage.Chat },
         onBack = navigation::closeWhisper,
         label = "inbox",
-    ).AnimatedContent(transitionSpec = { slideBetweenScreens(forward = targetState is InboxPage.Chat) }) { shown ->
+        nameOf = { it.toString() },
+        transitionSpec = { slideBetweenScreens(forward = targetState is InboxPage.Chat) },
+    ) { shown ->
         when (shown) {
             InboxPage.Lists -> InboxContent(
                 pager = pager,
