@@ -1,0 +1,1 @@
+minor: Keep new messages above the message you reply to, with Move the chat up for replies under Settings → Typing

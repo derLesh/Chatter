@@ -66,6 +66,7 @@ internal fun SettingsViewModel.setMentionWithAt(v: Boolean) = save { setMentionW
 
 internal fun SettingsViewModel.setBuildStripe(v: Boolean) = save { setBuildStripe(v) }
 internal fun SettingsViewModel.setAlwaysCountCharacters(v: Boolean) = save { setAlwaysCountCharacters(v) }
+internal fun SettingsViewModel.setChatAboveReply(v: Boolean) = save { setChatAboveReply(v) }
 internal fun SettingsViewModel.setReadOnly(v: Boolean) = save { setReadOnly(v) }
 internal fun SettingsViewModel.setUserSuggestions(v: Boolean) = save { setUserSuggestions(v) }
 internal fun SettingsViewModel.setBotCommands(bot: Bot, on: Boolean) = save { setBotCommands(bot, on) }

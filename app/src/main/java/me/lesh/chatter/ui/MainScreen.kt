@@ -691,6 +691,7 @@ private fun ChatInput(
         sendLater = sendLater(vm),
         replyPictureUrl = replyPictureUrl(vm, vm.replyTo),
         onCoveredHeight = onCoveredHeight,
+        replyOverChat = !settings.chatAboveReply,
         suggestionsOverChat = true,
         // A short conversation's sheet is lower than the menu and would cut off its top.
         menuOverChat = !inThread,
