@@ -152,4 +152,74 @@ class AutoModHoldsTest {
         holds.expireLost()
         assertEquals(listOf(AutoModHold.State.Expired), shown("forsen").states())
     }
+
+    private fun others(count: Int) = repeat(count) {
+        clock++
+        buffers.add(ChatItem(id = "$clock", channel = "forsen", kind = MessageKind.Chat, timestamp = clock, login = "x", text = "hi"))
+    }
+
+    @Test
+    fun aHeldMessageStaysOnTopOfABusyChatUntilItIsDecided() = chat { shown ->
+        holds.onHeld(held("a"), owner = "me")
+        others(1_200)
+        val list = shown("forsen")
+        assertEquals("a", list.first().autoMod?.messageId)
+        assertEquals("the chat is as long as ever", Settings().messageLimit, list.size)
+        assertEquals("no gap below it", List(499) { "${clock - 498 + it}" }, list.drop(1).map { it.id })
+
+        val hold = holds.decide(list.first())!!
+        others(600)
+        assertEquals("the decision is on its way", listOf(AutoModHold.State.Deciding), shown("forsen").states())
+        holds.decided(hold, "forsen", allowed = false, by = "Me")
+        assertEquals("whoever looks at it sees it decided", listOf(AutoModHold.State.Denied), shown("forsen").states())
+        others(1)
+        assertEquals("then it goes like any other", emptyList<AutoModHold.State>(), shown("forsen").states())
+        assertEquals(500, shown("forsen").size)
+    }
+
+    @Test
+    fun aHeldMessageOfABusyChatGoesOnceItExpired() = chat { shown ->
+        holds.onHeld(held("a"), owner = "me")
+        others(600)
+        assertEquals(listOf(AutoModHold.State.Pending), shown("forsen").states())
+        clock += AutoModHolds.LIFETIME_MS
+        holds.expireLost()
+        others(1)
+        assertEquals(emptyList<AutoModHold.State>(), shown("forsen").states())
+    }
+
+    @Test
+    fun ofVeryManyHeldMessagesTheNewestStay() = chat { shown ->
+        repeat(MAX_HOLDS_KEPT + 10) { holds.onHeld(held("h$it"), owner = "me") }
+        others(1_000)
+        val kept = shown("forsen").mapNotNull { it.autoMod?.messageId }
+        assertEquals(List(MAX_HOLDS_KEPT) { "h${it + 10}" }, kept)
+        assertEquals(500, shown("forsen").size)
+    }
+
+    @Test
+    fun historyAfterAReconnectGoesBetweenAHeldMessageAndTheNewestOnes() = chat { shown ->
+        holds.onHeld(held("a"), owner = "me")
+        others(600)
+        val missed = List(300) {
+            ChatItem(id = "missed$it", channel = "forsen", kind = MessageKind.Chat, timestamp = clock + it, login = "x", text = "hi")
+        }
+        clock += 1_000
+        others(10)
+        buffers.merge("forsen", missed)
+        val list = shown("forsen")
+        assertEquals("a", list.first().autoMod?.messageId)
+        assertEquals(500, list.size)
+        assertEquals(missed.map { it.id }, list.drop(1 + 189).take(300).map { it.id })
+        assertEquals(list.map { it.id }.toSet().size, list.size)
+    }
+
+    @Test
+    fun aSmallerChatKeepsItsHeldMessages() = chat { shown ->
+        holds.onHeld(held("a"), owner = "me")
+        others(300)
+        buffers.trimAll(100)
+        assertEquals(listOf(AutoModHold.State.Pending), shown("forsen").states())
+        assertEquals(100, shown("forsen").size)
+    }
 }

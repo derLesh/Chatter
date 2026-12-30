@@ -159,6 +159,10 @@
         <item quantity="one">Zur verpassten Erwähnung springen</item>
         <item quantity="other">Zur ältesten von %s verpassten Erwähnungen springen</item>
     </plurals>
+    <plurals name="held_messages_open">
+        <item quantity="one">Zu der von AutoMod zurückgehaltenen Nachricht springen</item>
+        <item quantity="other">Zur nächsten von %s Nachrichten springen, die AutoMod zurückhält</item>
+    </plurals>
     <string name="unseen_line">Neu</string>
     <string name="draft_waiting">Nicht gesendete Nachricht</string>
     <plurals name="unseen_messages">

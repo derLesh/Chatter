@@ -94,7 +94,8 @@ const val CHAT_LIST_TAG = "chat"
  * a chip that jumps there (see [ReadMark]). Only the page in front passes [onSeen], which receives
  * the newest message on screen, and [onMentionsSeen], which receives the visible mentions by id and,
  * for a Shared Chat copy, by [ChatItem.sharedId] too. [missedMentions] are the ones never on screen, by
- * [ChatItem.mentionKey]; a button goes through those in this chat.
+ * [ChatItem.mentionKey]; a button goes through those in this chat, and another one through the
+ * messages AutoMod holds until they are decided.
  * [onCatchUp] offers a summary of a long stretch of new messages and receives them, oldest first.
  *
  * [glideWatch] is told how well the chat glides with [smoothScrolling]; pausing it is up to the caller.
@@ -301,6 +302,10 @@ fun ChatList(
         currentOnJumped(true)
     }
     val missedHere = remember(items, missedMentions) { items.missedMentions(missedMentions) }
+    val heldHere = remember(items) { items.heldOffScreen(emptyList()) }
+    val heldOffScreen by remember(listState, heldHere) {
+        derivedStateOf { if (heldHere.isEmpty()) 0 else heldHere.heldOffScreen(listState.layoutInfo.keysOnScreen()).size }
+    }
     val flashColor = style.mentionBackground.copy(alpha = FLASH_ALPHA)
     val currentBottomInset by rememberUpdatedState(bottomInset)
     val currentOverlayInset by rememberUpdatedState(overlayInset)
@@ -407,6 +412,10 @@ fun ChatList(
                         }
                     }
                 },
+                heldMessages = heldOffScreen,
+                onHeldMessage = {
+                    items.nextHeld(listState.layoutInfo.keysOnScreen())?.let { scope.launch { showAndFlash(it.id, items) } }
+                },
             )
         }
     }
@@ -414,6 +423,9 @@ fun ChatList(
 
 /** Whether the middle of [row] is above the input and below the top edge. The rows count from the input up. */
 private fun LazyListLayoutInfo.showsMiddleOf(row: LazyListItemInfo): Boolean = row.offset + row.size / 2 in 0..viewportEndOffset
+
+/** The rows with their middle on screen, by key, newest first. */
+private fun LazyListLayoutInfo.keysOnScreen(): List<Any> = visibleItemsInfo.filter(::showsMiddleOf).map { it.key }
 
 /** The key of the lowest row on screen. */
 internal val LazyListState.bottomKey: String?
