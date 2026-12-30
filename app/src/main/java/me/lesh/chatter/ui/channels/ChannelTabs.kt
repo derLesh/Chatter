@@ -255,6 +255,7 @@ private fun ChannelTabs(
                         selected = isSelected,
                         // Said aloud for the tab whose underline shows it.
                         roleName = role?.label?.takeIf { isSelected }?.let { stringResource(it) },
+                        live = liveSaid(group, info[page], info),
                         mentions = mentions,
                         hasNew = hasNew,
                         hasDraft = page in drafts,
@@ -293,6 +294,17 @@ private class SelectedTab(var index: Int = 0)
 private class TabAction(val label: String, val icon: @Composable () -> Unit, val onClick: () -> Unit)
 
 /**
+ * What the red ring around a tab's picture says to a screen reader. Not [pageStatus]: with the
+ * viewers in it, each new count would be read out on the tab it is on.
+ */
+@Composable
+private fun liveSaid(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>): String? = when {
+    group != null -> pageStatus(group, channel, info)
+    channel?.isLive == true -> stringResource(R.string.live)
+    else -> null
+}
+
+/**
  * A page's live line under its name in the menu: a channel's viewers and category, or how many
  * of a combined chat's channels are live; null while nothing is.
  */
@@ -318,6 +330,7 @@ private fun ChannelTab(
     avatar: @Composable (Dp) -> Unit,
     selected: Boolean,
     roleName: String?,
+    live: String?,
     mentions: Int,
     hasNew: Boolean,
     hasDraft: Boolean,
@@ -348,7 +361,7 @@ private fun ChannelTab(
             .semantics {
                 role = Role.Tab
                 this.selected = selected
-                roleName?.let { stateDescription = it }
+                listOfNotNull(roleName, live).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString() }
             }
             .combinedClickable(
                 onLongClickLabel = stringResource(R.string.channel_options),

@@ -51,6 +51,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -397,6 +399,8 @@ private fun ChannelDropdown(
                     }
                 },
                 onClick = { onSelect(page) },
+                // Only on the open one: a false makes a screen reader say "not selected" on all the others.
+                modifier = if (page == active) Modifier.semantics { selected = true } else Modifier,
             )
         }
         if (pages.isNotEmpty()) HorizontalDivider()
