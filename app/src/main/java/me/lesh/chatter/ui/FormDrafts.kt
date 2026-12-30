@@ -88,24 +88,31 @@ class FormDraft internal constructor(private val drafts: FormDrafts?, private va
 
     /**
      * A field that starts with [current], or with what was typed the last time. It also survives
-     * Android recreating the screen, see [rememberSaveableFor].
+     * Android recreating the screen, see [rememberSaveableFor]; with [inMemoryOnly], as for a key,
+     * until Android ends the app.
      */
     @Composable
-    internal fun <T : Any> field(name: String, current: T, saver: Saver<T, out Any> = autoSaver()): MutableState<T> {
+    internal fun <T : Any> field(
+        name: String,
+        current: T,
+        saver: Saver<T, out Any> = autoSaver(),
+        inMemoryOnly: Boolean = false,
+    ): MutableState<T> {
         // A string, as the hash of an enum differs from process to process.
         val place = "${key.form}/${key.about}"
         // Saved too: right after a restart [current] may not be read yet, and the text would count as typed.
-        val start by rememberSaveableFor(place, saver) { mutableStateOf(current) }
-        val state = rememberSaveableFor(place, saver) {
-            @Suppress("UNCHECKED_CAST")
-            mutableStateOf(drafts?.valueOf(key, name) as T? ?: current)
-        }
+        val start = if (inMemoryOnly) current else rememberSaveableFor(place, saver) { mutableStateOf(current) }.value
+        val state = if (inMemoryOnly) remember(place, current) { firstState(name, current) }
+        else rememberSaveableFor(place, saver) { firstState(name, current) }
         val value = state.value
         SideEffect {
             if (!finished) drafts?.keep(key, name, value.takeIf { textOf(it) != textOf(start) })
         }
         return state
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> firstState(name: String, current: T) = mutableStateOf(drafts?.valueOf(key, name) as T? ?: current)
 
     /** The user confirmed or cancelled the form. */
     internal fun forget() {

@@ -135,6 +135,22 @@ class FormDraftsTest {
     }
 
     @Test
+    fun uploaderKeyStaysWhenThePhoneTurnsButIsNotSavedWithTheScreen() {
+        val uploader = OpenForm(Form.UploaderKey, "site", current = "stored")
+        type(uploader, "typed key")
+        turnPhone()
+        assertEquals("typed key", text!!.value)
+        assertFalse(saved.toString().contains("typed key"))
+
+        // Android ended the app: the drafts are empty, and the settings are read a moment later.
+        drafts.keepAccounts(emptyList())
+        form = uploader.copy(current = "")
+        turnPhone()
+        open(uploader)
+        assertEquals("stored", text!!.value)
+    }
+
+    @Test
     fun textEndsWithItsChannelAndItsAccount() {
         type(OpenForm(Form.ChannelName, "first", page = "first"), "Best channel")
         type(note("alice"), "owes me a game")
@@ -197,7 +213,7 @@ class FormDraftsTest {
     private fun FormOnScreen(shown: OpenForm) {
         val opened = rememberFormDraft(shown.form, shown.about, shown.page)
         draft = opened
-        text = opened.field("text", shown.current)
+        text = opened.field("text", shown.current, inMemoryOnly = shown.form == Form.UploaderKey)
         MakesWay { form = null }
     }
 

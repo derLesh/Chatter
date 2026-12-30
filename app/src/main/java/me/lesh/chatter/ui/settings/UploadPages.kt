@@ -224,7 +224,7 @@ private fun UploaderRow(target: UploadTarget?, favicon: Int?, name: String, sele
 @Composable
 private fun PresetUploaderSheet(preset: PresetUploader, key: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     val draft = rememberFormDraft(Form.UploaderKey, preset.title)
-    var entered by draft.field("key", key)
+    var entered by draft.field("key", key, inMemoryOnly = true)
     val target = UploadTarget.of(preset, entered)
     val siteKey = preset.key
     FormSheet(
@@ -292,7 +292,7 @@ private fun CustomUploaderSheet(existing: CustomUploader?, onSave: (UploadHost) 
     var field by draft.field("field", start.field)
     var link by draft.field("link", start.linkKey)
     var delete by draft.field("delete", start.deleteKey)
-    var header by draft.field("header", start.headers.entries.firstOrNull()?.let { "${it.key}: ${it.value}" }.orEmpty())
+    var header by draft.field("header", start.headers.entries.firstOrNull()?.let { "${it.key}: ${it.value}" }.orEmpty(), inMemoryOnly = true)
     val parsedHeader = UploadAnswer.header(header)
     val headerWrong = header.isNotBlank() && parsedHeader == null
     val host = UploadHost(
