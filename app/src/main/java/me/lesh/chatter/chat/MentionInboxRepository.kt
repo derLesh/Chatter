@@ -37,9 +37,16 @@ data class InboxMention(
     val owner: String? = null,
     /** See [ChatItem.sharedId]. */
     val sharedId: String? = null,
+    /** The other channels its Shared Chat copies came to. Empty for rows from before these were stored. */
+    val alsoIn: Set<String> = emptySet(),
 ) {
     /** See [ChatItem.mentionKey]. */
     val mentionKey: String get() = sharedId ?: id
+
+    /** Whether [ids] name this mention or one of its Shared Chat copies. */
+    fun isAmong(ids: Set<String>): Boolean = id in ids || mentionKey in ids
+
+    fun isIn(channel: String): Boolean = channel == this.channel || channel in alsoIn
 }
 
 /**
@@ -100,6 +107,20 @@ class MentionInboxRepository(
         }
     }
 
+    /**
+     * The Shared Chat message of a mention in the inbox came to another channel too. Changes nothing
+     * once the mention was deleted from the inbox.
+     */
+    suspend fun addCopy(item: ChatItem, read: Boolean, account: String) = update { list ->
+        val at = list.indexOfFirst { it.owner == account && it.mentionKey == item.mentionKey }
+        val mention = list.getOrNull(at) ?: return@update list
+        val merged = mention.copy(
+            read = mention.read || read,
+            alsoIn = if (mention.isIn(item.channel)) mention.alsoIn else mention.alsoIn + item.channel,
+        )
+        if (merged == mention) list else list.toMutableList().also { it[at] = merged }
+    }
+
     /** [list] with at most [LIMIT] mentions of [account]. Each account has its own, or a busy one pushes out another's unread ones. */
     private fun newestOf(account: String, list: List<InboxMention>): List<InboxMention> {
         var kept = 0
@@ -108,10 +129,11 @@ class MentionInboxRepository(
 
     suspend fun markRead(id: String) = markRead(setOf(id))
 
-    /** Leaves the store alone when all [ids] are already read, the usual case. */
+    /** Reads the active account's mentions [ids] name. Leaves the store alone when all are already read, the usual case. */
     suspend fun markRead(ids: Set<String>) = update { list ->
-        if (list.none { !it.read && it.id in ids }) list
-        else list.map { if (it.id in ids) it.copy(read = true) else it }
+        val me = owner.value
+        if (list.none { it.owner == me && !it.read && it.isAmong(ids) }) list
+        else list.map { if (it.owner == me && it.isAmong(ids)) it.copy(read = true) else it }
     }
 
     /**
@@ -122,9 +144,9 @@ class MentionInboxRepository(
         var unread = emptyList<InboxMention>()
         update { list ->
             val me = account ?: owner.value
-            unread = list.filter { it.owner == me && it.channel == channel && !it.read }
+            unread = list.filter { it.owner == me && it.isIn(channel) && !it.read }
             if (unread.isEmpty()) list
-            else list.map { if (it.owner == me && it.channel == channel) it.copy(read = true) else it }
+            else list.map { if (it.owner == me && it.isIn(channel)) it.copy(read = true) else it }
         }
         return unread
     }

@@ -42,6 +42,7 @@ class WrittenElsewhereTest : JoinGapSetup() {
             inboxChanges.forEach {
                 when (it) {
                     is MentionEvent -> inbox.add(it.item, read = it.seen, account = it.owner!!)
+                    is MentionCopy -> inbox.addCopy(it.item, read = it.seen, account = it.owner!!)
                     is AnsweredElsewhere -> inbox.markChannelRead(it.channel, it.owner)
                 }
             }
