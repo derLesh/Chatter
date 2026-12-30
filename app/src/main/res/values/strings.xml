@@ -1714,6 +1714,7 @@
     <string name="whisper_error_login">Chatter can\'t send whispers with this login. Log in again under Settings → Account.</string>
     <string name="whisper_error_phone">Whispers need a verified phone number on your Twitch account. Add and verify one in Twitch\'s settings under Security and Privacy.</string>
     <string name="whisper_error_restricted">Your Twitch account can\'t send whispers while it is suspended or restricted.</string>
+    <string name="whisper_error_turned_off">Your Twitch account doesn\'t allow sending whispers. Check this in Twitch\'s settings under Security and Privacy.</string>
     <string name="whisper_error_not_accepted">%1$s doesn\'t accept whispers from you.</string>
     <string name="whisper_error_gone">%1$s\'s Twitch account is suspended or no longer exists.</string>
     <string name="whisper_error_blocked_words">Twitch doesn\'t allow some of the words in this whisper.</string>

@@ -1695,6 +1695,7 @@
     <string name="whisper_error_login">Mit dieser Anmeldung kann Chatter keine Flüsternachrichten senden. Melde dich unter Einstellungen → Konto erneut an.</string>
     <string name="whisper_error_phone">Für Flüsternachrichten braucht dein Twitch-Konto eine bestätigte Telefonnummer. Hinterlege und bestätige sie in den Twitch-Einstellungen.</string>
     <string name="whisper_error_restricted">Dein Twitch-Konto kann keine Flüsternachrichten senden, solange es gesperrt oder eingeschränkt ist.</string>
+    <string name="whisper_error_turned_off">Dein Twitch-Konto lässt das Senden von Flüsternachrichten nicht zu. Prüfe das in den Twitch-Einstellungen.</string>
     <string name="whisper_error_not_accepted">%1$s nimmt keine Flüsternachrichten von dir an.</string>
     <string name="whisper_error_gone">Das Twitch-Konto von %1$s ist gesperrt oder existiert nicht mehr.</string>
     <string name="whisper_error_blocked_words">Twitch lässt einige Wörter in dieser Flüsternachricht nicht zu.</string>

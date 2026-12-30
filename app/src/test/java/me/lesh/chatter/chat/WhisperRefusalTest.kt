@@ -25,6 +25,10 @@ class WhisperRefusalTest {
             WhisperRefusal.of(403, "The user that you're sending the whisper to doesn't accept whispers from the sender."),
         )
         assertEquals(WhisperRefusal.NOT_ACCEPTED, WhisperRefusal.of(403, null))
+        assertEquals(
+            WhisperRefusal.SENDER_TURNED_OFF,
+            WhisperRefusal.of(403, "The account that's sending the message doesn't allow sending whispers."),
+        )
     }
 
     @Test
