@@ -1173,10 +1173,11 @@
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>
     <string name="settings_emotes_enabled">Emotes anzeigen</string>
-    <string name="settings_emotes_new_messages_hint">Als Bild statt als Text</string>
+    <string name="settings_emotes_new_messages_hint">Als Bild statt als Text. Gilt für neue Nachrichten.</string>
     <string name="settings_zero_width">Zero-Width-Emotes</string>
-    <string name="settings_zero_width_hint">Manche Emotes werden über das Emote davor gelegt</string>
+    <string name="settings_zero_width_hint">Manche Emotes werden über das Emote davor gelegt. Gilt für neue Nachrichten.</string>
     <string name="settings_unlisted_7tv">Nicht gelistete 7TV-Emotes</string>
+    <string name="settings_unlisted_7tv_hint">Gilt für neue Nachrichten</string>
 
     <!-- Emote card -->
     <string name="emote_channel">Kanal-Emote</string>
@@ -1431,6 +1432,7 @@
     <string name="settings_provider_emotes_and_badges">Emotes und Badges</string>
     <string name="settings_provider_only_emotes">Nur Emotes</string>
     <string name="settings_provider_only_badges">Nur Badges</string>
+    <string name="settings_provider_note">Änderungen gelten für neue Nachrichten</string>
     <string name="settings_provider_emotes">Emotes</string>
     <string name="settings_provider_emotes_hint">In Nachrichten und in der Emote-Auswahl</string>
     <string name="settings_provider_emotes_all_off">„Emotes anzeigen“ ist unter „Emotes &amp; Badges“ ausgeschaltet.</string>

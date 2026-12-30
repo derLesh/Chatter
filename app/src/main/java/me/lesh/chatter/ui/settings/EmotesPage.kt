@@ -135,7 +135,7 @@ private fun providerSummary(provider: Provider, settings: Settings): Int {
 /** One provider: whether its emotes and badges show, which of its badges do, and for 7TV what else it brings. */
 @Composable
 internal fun ProviderPage(provider: Provider, settings: Settings, vm: SettingsViewModel, lists: HiddenListsViewModel, main: MainViewModel) {
-    SettingsGroup(R.string.settings_group_provider_content) {
+    SettingsGroup(R.string.settings_group_provider_content, note = R.string.settings_provider_note) {
         provider.emotes?.let { emotes ->
             item(R.string.settings_provider_emotes) {
                 val hint = if (settings.emotesEnabled) R.string.settings_provider_emotes_hint else R.string.settings_provider_emotes_all_off
@@ -244,7 +244,7 @@ private fun SevenTvExtras(settings: Settings, vm: SettingsViewModel, main: MainV
     if (!emotes && !badges) return
     SettingsGroup(R.string.settings_group_seventv_more) {
         if (emotes) {
-            item(R.string.settings_unlisted_7tv) { SwitchItem(R.string.settings_unlisted_7tv, settings.showUnlisted7tv, vm::setShowUnlisted7tv) }
+            item(R.string.settings_unlisted_7tv) { SwitchItem(R.string.settings_unlisted_7tv, settings.showUnlisted7tv, vm::setShowUnlisted7tv, R.string.settings_unlisted_7tv_hint) }
             item(R.string.settings_seventv_events) { SwitchItem(R.string.settings_seventv_events, settings.sevenTvEvents, vm::setSevenTvEvents, R.string.settings_seventv_events_hint) }
         }
         if (badges) {

@@ -1190,10 +1190,11 @@
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>
     <string name="settings_emotes_enabled">Show emotes</string>
-    <string name="settings_emotes_new_messages_hint">Shows images instead of emote names</string>
+    <string name="settings_emotes_new_messages_hint">Shows images instead of emote names. Applies to new messages.</string>
     <string name="settings_zero_width">Zero-width emotes</string>
-    <string name="settings_zero_width_hint">Some emotes are placed on top of the emote before them</string>
+    <string name="settings_zero_width_hint">Some emotes are placed on top of the emote before them. Applies to new messages.</string>
     <string name="settings_unlisted_7tv">Unlisted 7TV emotes</string>
+    <string name="settings_unlisted_7tv_hint">Applies to new messages</string>
 
     <!-- Emote card -->
     <string name="emote_channel">Channel emote</string>
@@ -1448,6 +1449,7 @@
     <string name="settings_provider_emotes_and_badges">Emotes and badges</string>
     <string name="settings_provider_only_emotes">Only emotes</string>
     <string name="settings_provider_only_badges">Only badges</string>
+    <string name="settings_provider_note">Changes apply to new messages</string>
     <string name="settings_provider_emotes">Emotes</string>
     <string name="settings_provider_emotes_hint">In messages and in the emote list</string>
     <string name="settings_provider_emotes_all_off">“Show emotes” is off under “Emotes &amp; badges”.</string>
