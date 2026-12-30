@@ -18,6 +18,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -37,6 +38,10 @@ class RefusedTokenTest {
     private var checkAnswer: () -> Int? = { 200 }
     private var renewalAnswer = 200
     private var onRenewal: () -> Unit = {}
+    private var nextRenewalAnswerIsLost = false
+
+    /** Each works once. A second use also ends the token given out for the first. */
+    private val usedRefreshTokens: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
 
     /** What Helix answers instead of looking at the token. */
     private var helixAnswer: Pair<Int, String>? = null
@@ -56,8 +61,16 @@ class RefusedTokenTest {
             "/oauth2/token" -> {
                 val used = Buffer().also { request.body!!.writeTo(it) }.readUtf8().substringAfter("refresh_token=").substringBefore('&')
                 onRenewal()
-                if (renewalAnswer == 200) valid += "$used-token"
-                renewalAnswer to """{"access_token":"$used-token","refresh_token":"$used-next","expires_in":$FOUR_HOURS_S}"""
+                val code = when {
+                    renewalAnswer != 200 -> renewalAnswer
+                    usedRefreshTokens.add(used) -> 200.also { valid += "$used-token" }
+                    else -> 400.also { valid -= "$used-token" }
+                }
+                if (nextRenewalAnswerIsLost) {
+                    nextRenewalAnswerIsLost = false
+                    throw IOException("connection reset")
+                }
+                code to """{"access_token":"$used-token","refresh_token":"$used-next","expires_in":$FOUR_HOURS_S}"""
             }
             else -> helixAnswer ?: when {
                 token !in valid -> INVALID_TOKEN
@@ -83,6 +96,10 @@ class RefusedTokenTest {
     /** The first of [accounts] is the active one. What the start itself asks Twitch is left out of [requests]. */
     private suspend fun started(vararg accounts: StoredAccount): AuthRepository {
         store.edit { it[stringPreferencesKey("accounts")] = AccountStore.encode(accounts.toList()) }
+        return started()
+    }
+
+    private suspend fun started(): AuthRepository {
         val auth = AuthRepository(
             store,
             http,
@@ -140,6 +157,61 @@ class RefusedTokenTest {
 
         assertEquals(List(REQUESTS_TOGETHER) { null }, failuresTogether(auth.helix))
         assertEquals(1, count(VALIDATE))
+        assertEquals(1, count(TOKEN))
+    }
+
+    /** As when the chat's login is refused, or the token is about to end, at the same moment. */
+    @Test
+    fun refusedRequestsAndARegularRenewalUseTheRefreshTokenOnce() = runBlocking {
+        val auth = started(stored("1", "old"))
+        val before = auth.account
+        coroutineScope {
+            val requests = async { failuresTogether(auth.helix) }
+            val renewals = List(REQUESTS_TOGETHER) { async(Dispatchers.IO) { auth.refresh(before) } }
+            assertEquals(List(REQUESTS_TOGETHER) { null }, requests.await())
+            assertEquals(List(REQUESTS_TOGETHER) { true }, renewals.awaitAll())
+        }
+        assertEquals(1, count(TOKEN))
+        assertTrue(auth.token in valid)
+    }
+
+    @Test
+    fun theNextRefreshTokenIsThereAfterARestart() = runBlocking {
+        whisperFailure(started(stored("1", "old")).helix)
+        valid -= "refresh1-token"
+        val restarted = started()
+
+        assertEquals(null, whisperFailure(restarted.helix))
+        assertEquals("refresh1-next-token", restarted.token)
+    }
+
+    /** The refresh token is used up then, and nobody has the new one. */
+    @Test
+    fun aLostAnswerToTheRenewalEndsTheLoginWithoutAskingOnAndOn() = runBlocking {
+        nextRenewalAnswerIsLost = true
+        val auth = started(stored("1", "old"))
+        repeat(20) { assertEquals(401, (whisperFailure(auth.helix) as HttpException).code) }
+        assertEquals("not used again by every request", 1, count(TOKEN))
+        assertEquals("none is repeated", 20, count(WHISPERS))
+
+        assertFalse(auth.refresh())
+        assertEquals(listOf("1"), auth.ended.value.map { it.userId })
+        repeat(20) { assertTrue(whisperFailure(auth.helix) is NotLoggedInException) }
+        assertEquals(2, count(TOKEN))
+        assertEquals(20, count(WHISPERS))
+    }
+
+    @Test
+    fun aRefreshTokenThatIsUsedUpEndsOnlyItsOwnLogin() = runBlocking {
+        valid += "other"
+        usedRefreshTokens += "refresh1"
+        val auth = started(stored("1", "old"), stored("2", "other"))
+        val asFirst = auth.helix.onlyWhile { auth.account?.userId == "1" }
+
+        assertTrue(whisperFailure(asFirst) != null)
+        assertEquals(listOf("1"), auth.ended.value.map { it.userId })
+        assertEquals("other", auth.token)
+        assertEquals("$WHISPERS old", requests.single { it.startsWith(WHISPERS) })
         assertEquals(1, count(TOKEN))
     }
 
