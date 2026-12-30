@@ -268,7 +268,7 @@ class AppContainer(
     /** False while a setting is only in memory, for where no toast of [unsaved] shows. */
     val settingsSaved: Boolean get() = settingsStore.saved
     val auth = AuthRepository(authStore, http)
-    val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
+    val helix = HelixApi(http, renew = auth::renewed) { auth.freshToken() }.also { auth.helix = it }
     /** Logins that end within a week and cannot renew themselves. */
     val endingLogins: StateFlow<List<Account>> =
         LoginTimes.endingSoon(auth.accounts).stateIn(scope, SharingStarted.Eagerly, emptyList())
