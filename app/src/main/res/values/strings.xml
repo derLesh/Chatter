@@ -2049,6 +2049,7 @@
     <string name="settings_live_channels_summary">On for your added channels by default. Turn on alerts for other channels here.</string>
     <string name="live_channels_in_list">Your channels</string>
     <string name="live_channels_followed">Other followed channels</string>
+    <string name="live_channels_background_hint">To get alerts in the background, add a channel.</string>
     <string name="live_channels_loading">Loading followed channels…</string>
     <string name="live_channels_none">No other followed channels</string>
     <string name="live_channels_failed">Couldn\'t load followed channels</string>
