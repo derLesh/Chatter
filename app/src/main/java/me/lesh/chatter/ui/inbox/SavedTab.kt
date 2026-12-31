@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,11 +59,13 @@ import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.Snippet
 import me.lesh.chatter.settings.TimestampFormat
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.chat.ChatStyle
 import me.lesh.chatter.ui.chat.MessageRow
 import me.lesh.chatter.ui.chat.over
 import me.lesh.chatter.ui.chat.withoutAttachments
+import me.lesh.chatter.ui.rememberFormDraft
 
 /** What a saved message's menu can do with it. */
 internal class SavedMessageActions(
@@ -290,15 +291,15 @@ internal fun SnippetSheet(
     onDismiss: () -> Unit,
 ) {
     val initial = snippet?.text.orEmpty()
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
-    }
+    val draft = rememberFormDraft(Form.Snippet, snippet?.id.orEmpty())
+    var text by draft.field("text", TextFieldValue(initial, TextRange(initial.length)), TextFieldValue.Saver)
     val focus = remember { FocusRequester() }
     FormSheet(
         title = stringResource(if (snippet == null) R.string.snippet_new else R.string.snippet_edit),
         confirmLabel = stringResource(R.string.save),
         onConfirm = { onSave(text.text) },
         onDismiss = onDismiss,
+        draft = draft,
         confirmEnabled = text.text.isNotBlank(),
         focusOnOpen = focus,
         titleAction = if (snippet == null) null else (

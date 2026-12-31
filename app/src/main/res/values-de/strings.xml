@@ -169,6 +169,7 @@
     </plurals>
     <string name="unseen_line">Neu</string>
     <string name="draft_waiting">Nicht gesendete Nachricht</string>
+    <string name="form_entry_kept">Deine Eingabe bleibt erhalten</string>
     <plurals name="unseen_messages">
         <item quantity="one">%d neue Nachricht</item>
         <item quantity="other">%d neue Nachrichten</item>

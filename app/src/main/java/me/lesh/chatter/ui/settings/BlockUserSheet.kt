@@ -21,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,8 +37,10 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixChannelSearch
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.channels.ChannelSearch
+import me.lesh.chatter.ui.rememberFormDraft
 
 /**
  * Blocks someone who is not on screen. Twitch has no user search, so the channel search stands in;
@@ -53,7 +54,8 @@ fun BlockUserSheet(
     onBlock: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val draft = rememberFormDraft(Form.BlockUser)
+    var query by draft.field("name", "")
     var results by remember { mutableStateOf<List<HelixChannelSearch>>(emptyList()) }
     // The query the results belong to; until they arrive, "nothing found" would be a lie.
     var resultsFor by remember { mutableStateOf<String?>(null) }
@@ -77,6 +79,7 @@ fun BlockUserSheet(
         confirmLabel = stringResource(R.string.action_block),
         onConfirm = { onBlock(query) },
         onDismiss = onDismiss,
+        draft = draft,
         confirmEnabled = query.isNotBlank(),
         focusOnOpen = focus,
     ) { finish ->

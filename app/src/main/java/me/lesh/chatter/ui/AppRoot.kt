@@ -114,6 +114,7 @@ fun AppRoot(vm: MainViewModel) {
     val devLink by vm.requestedDevLink.collectAsStateWithLifecycle()
     LaunchedEffect(devLink) {
         val link = devLink ?: return@LaunchedEffect
+        vm.formDrafts.makeWay()
         vm.closeRecap()
         vm.inbox.closeWhisper()
         showSettings = link is DevLink.Settings
@@ -271,7 +272,7 @@ fun AppRoot(vm: MainViewModel) {
                 transitionSpec = { slideBetweenScreens(forward = targetState.ordinal > initialState.ordinal) },
             ) { shown ->
                 val leaving = transition.targetState != EnterExitState.Visible
-                CompositionLocalProvider(LocalScreenLeaving provides leaving) {
+                CompositionLocalProvider(LocalScreenLeaving provides leaving, LocalFormDrafts provides vm.formDrafts) {
                     ScreenViewModels {
                         when (shown) {
                             Screen.Recap -> RecapScreen(vm, shownRecapYear, onClose = vm::closeRecap)

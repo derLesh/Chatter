@@ -58,10 +58,12 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.UnbanRequest
 import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.pillOf
+import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.ui.screenViewModel
 import java.util.Locale
 
@@ -228,13 +230,15 @@ private fun RequestCard(request: UnbanRequest, now: Long, onUnban: () -> Unit, o
 @Composable
 private fun AnswerSheet(pending: PendingAnswer, onConfirm: (String?) -> Unit, onDismiss: () -> Unit) {
     val name = pending.request.name
-    var answer by rememberSaveable(pending.request.id) { mutableStateOf("") }
+    val draft = rememberFormDraft(Form.UnbanAnswer, "${pending.request.id}/${pending.approve}")
+    var answer by draft.field("answer", "")
     FormSheet(
         title = stringResource(if (pending.approve) R.string.unban_requests_unban_title else R.string.unban_requests_deny_title, name),
         text = if (pending.approve) null else stringResource(R.string.unban_requests_deny_text, name),
         confirmLabel = stringResource(if (pending.approve) R.string.unban_requests_unban else R.string.unban_requests_deny),
         onConfirm = { onConfirm(answer.trim().ifEmpty { null }) },
         onDismiss = onDismiss,
+        draft = draft,
     ) {
         item(key = "answer") {
             OutlinedTextField(

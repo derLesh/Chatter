@@ -52,6 +52,9 @@ import me.lesh.chatter.util.EXTRA_PROFILING_PURE_BLACK
 import me.lesh.chatter.util.EXTRA_PROFILING_SMOOTH_SCROLLING
 import me.lesh.chatter.util.EXTRA_WHISPER_LOGIN
 
+/** The extras that ask for a chat, a whisper or an inbox tab. */
+private val REQUESTS = listOf(EXTRA_CHANNEL, EXTRA_LIVE_CHANNEL, EXTRA_WHISPER_LOGIN, EXTRA_INBOX_TAB)
+
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels(
         // Without the intent's extras: SavedStateHandle would unpack them all, and a broken share crashes it.
@@ -139,7 +142,10 @@ class MainActivity : ComponentActivity() {
                 // A sharing app can put a broken parcelable in the extra; ignore that share.
                 emptyList()
             }
-            shared.takeIf { it.isNotEmpty() }?.let(vm.pictureInput::openShared)
+            if (shared.isNotEmpty()) {
+                vm.formDrafts.makeWay()
+                vm.pictureInput.openShared(shared)
+            }
         }
         if (!fromRecents) openRequested(intent)
         // Any app can start this activity, so only the debug build follows these links.
@@ -155,6 +161,7 @@ class MainActivity : ComponentActivity() {
     private fun openRequested(intent: Intent) {
         val channel = intent.getStringExtra(EXTRA_CHANNEL)
         val message = intent.getStringExtra(EXTRA_MESSAGE)
+        if (REQUESTS.any(intent::hasExtra)) vm.formDrafts.makeWay()
         // What a notification asks for would open behind the look back at the year, and a chat behind
         // the settings, the inbox and the pictures being sent too.
         if (channel != null || intent.hasExtra(EXTRA_LIVE_CHANNEL)) vm.uncoverChat(channel ?: intent.getStringExtra(EXTRA_LIVE_CHANNEL))

@@ -8,7 +8,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -21,8 +20,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.rememberSaveableFor
+import me.lesh.chatter.ui.rememberFormDraft
 
 /**
  * Asks for one list entry; [title] and [hint] name the list (highlight words, muted words, image
@@ -38,10 +38,10 @@ fun KeywordSheet(
     label: Int = R.string.keyword_word,
     confirmLabel: Int = R.string.add,
 ) {
+    // The title tells the lists apart.
+    val draft = rememberFormDraft(Form.ListEntry, "$title/$initial")
     // Cursor at the end, to continue typing.
-    var word by rememberSaveableFor(initial, stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
-    }
+    var word by draft.field("word", TextFieldValue(initial, TextRange(initial.length)), TextFieldValue.Saver)
     val focus = remember { FocusRequester() }
 
     FormSheet(
@@ -49,6 +49,7 @@ fun KeywordSheet(
         confirmLabel = stringResource(confirmLabel),
         onConfirm = { onAdd(word.text) },
         onDismiss = onDismiss,
+        draft = draft,
         focusOnOpen = focus,
         confirmEnabled = word.text.isNotBlank(),
     ) { finish ->

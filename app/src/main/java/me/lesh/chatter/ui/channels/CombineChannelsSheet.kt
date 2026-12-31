@@ -16,9 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +32,9 @@ import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.channels.displayName
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.rememberFormDraft
 
 /**
  * Picks a combined chat's channels and name, for a new one or for [group]. A new one starts with
@@ -50,18 +50,21 @@ fun CombineChannelsSheet(
     onDismiss: () -> Unit,
     preselected: String? = null,
 ) {
-    var name by rememberSaveable { mutableStateOf(group?.name.orEmpty()) }
-    var chosen by rememberSaveable(stateSaver = ChosenSaver) {
-        mutableStateOf(group?.channels?.toSet() ?: setOfNotNull(preselected))
-    }
-    val preview = ChannelGroup("", channels = channels.filter { it in chosen }).displayName(info)
+    val about = group?.key ?: preselected
+    val draft = rememberFormDraft(Form.CombinedChat, about.orEmpty(), page = about)
+    var name by draft.field("name", group?.name.orEmpty())
+    var chosen by draft.field("channels", group?.channels?.toSet() ?: setOfNotNull(preselected), ChosenSaver)
+    // A channel picked before may have been removed since.
+    val members = channels.filter { it in chosen }
+    val preview = ChannelGroup("", channels = members).displayName(info)
 
     FormSheet(
         title = stringResource(if (group == null) R.string.combine_channels else R.string.combined_chat_edit),
         confirmLabel = stringResource(if (group == null) R.string.combined_chat_create else R.string.save),
         onConfirm = { onSave(name, chosen) },
         onDismiss = onDismiss,
-        confirmEnabled = chosen.size >= 2,
+        draft = draft,
+        confirmEnabled = members.size >= 2,
         text = stringResource(R.string.combined_chat_pick),
     ) {
         item(key = "name") {
