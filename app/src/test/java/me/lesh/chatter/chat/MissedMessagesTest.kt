@@ -159,7 +159,7 @@ class MissedMessagesTest {
 
         assertEquals(emptyList<ChatItem>(), missed.fill("a"))
         assertEquals(texts(1..100), shown("a"))
-        assertFalse("not asked for again", missed.hasGap("a"))
+        assertTrue("the service was only down", missed.hasGap("a"))
     }
 
     @Test

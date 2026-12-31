@@ -166,12 +166,12 @@ class JoinGapRandomTest(private val seed: Int) : JoinGapSetup() {
     }
 
     /**
-     * As before this test: a refused request is not repeated, so its messages and those until the
-     * JOIN are missing. A channel never joined has only what was written before the last request.
+     * Only a refused request is not repeated, so its messages and those until the JOIN are missing.
+     * A channel never joined has only what was written before the last request.
      */
     private fun excused(message: Said): Boolean {
         val (later, earlier) = askedFor(message.channel).partition { START + it.at - storedAfterMs >= message.at }
-        return later.any { it.status != 200 } || earlier.lastOrNull()?.let { it.status != 200 } == true ||
+        return later.any { it.status in REFUSALS } || earlier.lastOrNull()?.let { it.status in REFUSALS } == true ||
             message.channel in neverConfirmed && later.isEmpty()
     }
 
@@ -186,6 +186,8 @@ class JoinGapRandomTest(private val seed: Int) : JoinGapSetup() {
 
     companion object {
         private const val SERVICE = "recent-messages.robotty.de"
+
+        private val REFUSALS = setOf(429, 403)
 
         /** Often enough for a channel removed and put back again and again. */
         private const val PUT_BACK = 5

@@ -88,7 +88,12 @@ open class JoinGapSetup protected constructor() {
                     url.queryParameter("after")?.toLong(),
                     url.queryParameter("limit")!!.toInt(),
                 )
-                url.encodedPath == "/oauth2/validate" -> 200 to """{"login":"me","user_id":"9","scopes":[]}"""
+                url.encodedPath == "/oauth2/validate" ->
+                    200 to if (chain.request().header("Authorization").orEmpty().endsWith(SECOND_TOKEN)) {
+                        """{"login":"second","user_id":"10","scopes":[]}"""
+                    } else {
+                        """{"login":"me","user_id":"9","scopes":[]}"""
+                    }
                 else -> 404 to ""
             }
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("").code(code)
@@ -289,15 +294,20 @@ open class JoinGapSetup protected constructor() {
     protected fun askedFor(channel: String) = asked.filter { it.channel == channel }
 
     /** Chatter's own lines, such as that messages are missing. */
-    protected fun noticesIn(channel: String): List<String> {
+    protected fun noticesIn(channel: String): List<String> = rowsIn(channel).filter { it.kind == MessageKind.Notice }.map { it.text }
+
+    protected fun rowsIn(channel: String): List<ChatItem> {
         val watcher = scope.launch { chat.messages(channel).collect {} }
         pass(200)
         watcher.cancel()
-        return chat.messages(channel).value.filter { it.kind == MessageKind.Notice }.map { it.text }
+        return chat.messages(channel).value
     }
 
     protected companion object {
         /** The phone's time of day when a test starts. */
         const val START = 1_000_000_000L
+
+        /** Logs in the account `second` instead of `me`. */
+        const val SECOND_TOKEN = "token-of-second"
     }
 }

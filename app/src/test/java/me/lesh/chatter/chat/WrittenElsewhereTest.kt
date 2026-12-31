@@ -90,6 +90,29 @@ class WrittenElsewhereTest : JoinGapSetup() {
     }
 
     @Test
+    fun aMentionTheHistoryBringsAfterItIsRead() {
+        mention("known", channel = "c3")
+        pass(15_000)
+        say("c2", "known-too")
+        pass(1_000)
+        chat.clearUnread("c2")
+        serviceStatus = 500
+        reconnect { mention("missed") }
+        pass(2_000)
+        writeElsewhere()
+        mention("after")
+        pass(1_000)
+        serviceStatus = 200
+        pass(130_000)
+
+        assertTrue("missed" in shown("c2"))
+        assertEquals(mapOf("known" to false, "missed" to true, "after" to false), inbox())
+        assertEquals("no notification", listOf("known", "after"), events.map { it.item.id })
+        assertEquals(1, unreadMentions())
+        assertEquals(1, unreadMessages())
+    }
+
+    @Test
     fun nothingHappensWithTheSwitchOff() {
         settings.value = Settings()
         mention("m")
