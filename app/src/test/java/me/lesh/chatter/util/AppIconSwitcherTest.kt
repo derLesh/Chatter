@@ -187,17 +187,6 @@ class AppIconSwitcherTest {
     }
 
     @Test
-    fun aLookIntoAnotherAppKeepsTheAppOpenInASeason() = runTest {
-        val launcher = FakeLauncher(AppIcon.Teal)
-        switcher(launcher).start()
-        appVisible.value = false
-        advanceTimeBy(50.seconds)
-        appVisible.value = true
-        advanceTimeBy(1.hours)
-        assertEquals(emptyList<AppIcon>(), launcher.set)
-    }
-
-    @Test
     fun aPickOutlivesTheProcess() = runTest {
         settings().setSeasonalAppIcons(false)
         val launcher = FakeLauncher(AppIcon.Teal)

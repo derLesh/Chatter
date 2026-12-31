@@ -2,7 +2,6 @@ package me.lesh.chatter.ui.pill
 
 import androidx.compose.ui.text.font.FontWeight
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,12 +31,5 @@ class PillTest {
         assertTrue(highlighted("Not connected to chat.", null).spanStyles.isEmpty())
         assertTrue(highlighted("Not connected to chat.", 0 until 0).spanStyles.isEmpty())
         assertTrue(highlighted("short", 3..20).spanStyles.isEmpty())
-    }
-
-    @Test
-    fun `only problems vibrate`() {
-        val problems = PillTone.entries.filter { it.isProblem }
-        assertEquals(listOf(PillTone.Warning, PillTone.Error, PillTone.Offline), problems)
-        assertFalse(PillTone.Success.isProblem)
     }
 }

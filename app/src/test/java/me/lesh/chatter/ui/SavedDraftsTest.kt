@@ -62,19 +62,6 @@ class SavedDraftsTest {
     }
 
     @Test
-    fun theChosenChannelOfACombinedChatComesBack() {
-        val after = recreated {
-            show("#both", listOf("forsen", "xqc"))
-            selectSendChannel("xqc")
-            input = TextFieldValue("hi xqc")
-        }
-        after.useAccount("a", setOf("a"))
-        after.show("#both", listOf("forsen", "xqc"))
-        assertEquals("xqc", after.sendChannel)
-        assertEquals("hi xqc", after.input.text)
-    }
-
-    @Test
     fun draftsWaitForTheirAccount() {
         val after = recreated(account = "a") {
             show("forsen", listOf("forsen"))

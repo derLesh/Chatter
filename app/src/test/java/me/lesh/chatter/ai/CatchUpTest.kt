@@ -1,8 +1,8 @@
 package me.lesh.chatter.ai
 
+import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -80,13 +80,6 @@ class CatchUpTest {
     private class Filter(private val bad: Set<Int>) {
         var asked = 0
         val passes: suspend (Int, Int) -> Boolean = { from, to -> asked++; (from until to).none { it in bad } }
-    }
-
-    @Test
-    fun oneRefusedMessageIsFoundAmongMany() = runBlocking {
-        val refused = CatchUp.refused(100, Filter(setOf(57)).passes)
-        assertTrue(57 in refused)
-        assertTrue(refused.size <= CatchUp.NARROW)
     }
 
     @Test

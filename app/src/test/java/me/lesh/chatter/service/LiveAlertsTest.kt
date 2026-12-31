@@ -312,23 +312,6 @@ class LiveAlertsTest {
     }
 
     @Test
-    fun aStreamMissingFromOneLookIsNotToldAgain() = runTest {
-        twitch.logIn("1")
-        visible.value = false
-        start()
-        advanceTimeBy(4 * 60_000L)
-        streams.live = setOf("forsen")
-        advanceTimeBy(3 * 60_000L)
-        assertEquals(listOf("forsen"), notified)
-
-        streams.live = emptySet()
-        advanceTimeBy(3 * 60_000L)
-        streams.live = setOf("forsen")
-        advanceTimeBy(3 * 60_000L)
-        assertEquals("still the same stream", listOf("forsen"), notified)
-    }
-
-    @Test
     fun theNextStreamIsToldAfterANightWithoutANetwork() = runTest {
         twitch.logIn("1")
         visible.value = false

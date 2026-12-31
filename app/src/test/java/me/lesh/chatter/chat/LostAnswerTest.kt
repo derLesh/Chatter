@@ -75,16 +75,6 @@ class LostAnswerTest : JoinGapSetup() {
     }
 
     @Test
-    fun aMessageTwitchNeverGotIsStillHandedBack() {
-        send("mine")
-        changeNetwork()
-        pass(20_000)
-        assertEquals(listOf("mine"), handedBack)
-        assertEquals(listOf("local-mine" to true), own())
-        assertEquals(1, noticesIn("c1").size)
-    }
-
-    @Test
     fun oneLineOfTheHistoryStandsForOneOfTwoEqualMessages() {
         send("one")
         twitchTakes("real")
@@ -120,6 +110,7 @@ class LostAnswerTest : JoinGapSetup() {
         pass(20_000)
         assertEquals(listOf("mine"), handedBack)
         assertEquals(listOf("older" to false, "local-mine" to true), own())
+        assertEquals(1, noticesIn("c1").size)
     }
 
     /** Twitch only got to it once the new connection was up, and sends it there like any other. */

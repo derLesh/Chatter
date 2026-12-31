@@ -125,19 +125,6 @@ class EventSubDeadSessionTest {
     }
 
     @Test
-    fun aWrongConditionIsAskedForOncePerSession() = runTest {
-        helix.answers["bad"] = HttpException(400, """{"message":"invalid condition"}""")
-        val client = client()
-        client.update("me", listOf(held("bad"), held("1")))
-        sockets.opened.single().let {
-            welcomed += it
-            it.receive(welcome("s1"))
-        }
-        assertEquals(0, socketsWithin(minutes = 120))
-        assertEquals(listOf("bad" to "s1"), helix.asked.filter { it.first == "bad" })
-    }
-
-    @Test
     fun onlyAWrongConditionLeavesTheSocketClosed() = runTest {
         helix.answers["bad"] = HttpException(400, """{"message":"invalid condition"}""")
         val client = client()

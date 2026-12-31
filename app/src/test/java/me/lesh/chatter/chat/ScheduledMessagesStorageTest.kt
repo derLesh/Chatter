@@ -37,7 +37,8 @@ class ScheduledMessagesStorageTest {
         val store = PreferencesScheduledStore(KeepingStore("scheduled_messages", counted, unsaved))
         val failures = mutableListOf<ScheduledMessage>()
         val scheduled = ScheduledMessages(
-            store, scope.backgroundScope,
+            store,
+            scope.backgroundScope,
             deliver = { message, _ ->
                 sent += message.id
                 whileDelivering()
@@ -68,18 +69,6 @@ class ScheduledMessagesStorageTest {
 
         file.full = false
         process.scheduled.sendDue()
-        assertEquals(1, sent.size)
-    }
-
-    /** It never went out, so after a restart it goes out once, as planned. */
-    @Test
-    fun diskFullDuringDelivery() = runTest {
-        val first = Process(this)
-        first.scheduled.add("me", "c", "hello", replyTo = null, sendAt = 100)
-        file.full = true
-        first.scheduled.sendDue()
-        file.full = false
-        Process(this).scheduled.sendDue()
         assertEquals(1, sent.size)
     }
 

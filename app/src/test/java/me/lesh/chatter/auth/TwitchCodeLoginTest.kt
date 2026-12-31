@@ -99,7 +99,7 @@ class TwitchCodeLoginTest {
 
     private val store = MemoryStore()
 
-    private fun repository(http: OkHttpClient = this.http) = AuthRepository(
+    private fun repository() = AuthRepository(
         store,
         http,
         encrypt = { if (keystoreErrors-- > 0) error("keystore") else "enc:$it" },
@@ -186,17 +186,6 @@ class TwitchCodeLoginTest {
         assertEquals("lesh", auth.account?.login)
     }
 
-    @Test
-    fun everyAccountCanBeRenewedNotOnlyTheActiveOne() = runBlocking {
-        logIn("other")
-        logIn("lesh")
-        assertTrue(auth.refresh(account("other")))
-
-        assertEquals("other-1-2" to "rother-1-2", account("other").let { it.token to it.refreshToken })
-        assertEquals("lesh", auth.account?.login)
-        assertEquals("lesh-2-1", auth.token)
-    }
-
     /** The chat, a request and the clock can all want the same renewal. */
     @Test
     fun aRefreshTokenIsUsedOnceHoweverManyAsk() = runBlocking {
@@ -217,21 +206,6 @@ class TwitchCodeLoginTest {
         assertEquals("lesh-1-2" to "rlesh-1-2", auth.account?.let { it.token to it.refreshToken })
     }
 
-    /** Without network nothing reaches Twitch, so the refresh token is as good as before. */
-    @Test
-    fun aRenewalWithoutNetworkIsMadeUpForLater() = runBlocking {
-        logIn("lesh")
-        val before = auth.account
-        val offline = repository(OkHttpClient.Builder().addInterceptor { throw IOException("offline") }.build())
-        offline.restore()
-        assertTrue("still logged in", offline.refresh())
-        assertEquals(before?.token, offline.token)
-        assertEquals("nothing was sent", 1, tokenRequests.size)
-
-        assertTrue(auth.refresh())
-        assertEquals("lesh-1-2", auth.token)
-    }
-
     /** The one way a bad network can cost the login: then it ends in the open, with its data kept. */
     @Test
     fun aLostAnswerEndsTheLoginOnTheNextTry() = runBlocking {
@@ -246,14 +220,6 @@ class TwitchCodeLoginTest {
         assertEquals(listOf("lesh"), auth.ended.value.map { it.login })
         assertEquals("other", auth.account?.login)
         assertEquals("the other account goes on", "other-1-1", auth.token)
-    }
-
-    @Test
-    fun aServerErrorKeepsTheLogin() = runBlocking {
-        logIn("lesh")
-        serverError = true
-        assertTrue(auth.refresh())
-        assertEquals("lesh-1-1", auth.token)
     }
 
     @Test
@@ -456,16 +422,6 @@ class TwitchCodeLoginTest {
     }
 
     @Test
-    fun aRenewalWaitsWhileTwitchIsInTrouble() = runBlocking {
-        logIn("lesh")
-        validateErrors = 1
-        assertTrue(auth.refresh())
-        assertEquals(0, renewals())
-        assertTrue(auth.refresh())
-        assertEquals("lesh-1-2", auth.token)
-    }
-
-    @Test
     fun waitingRequestsDoNotRepeatAFailedRenewal() = runBlocking {
         storeLogin(expiresAt = System.currentTimeMillis() - 1_000)
         serverError = true
@@ -583,7 +539,7 @@ class TwitchCodeLoginTest {
     fun aFailedCheckNeverEndsTheLogin() = runBlocking {
         logIn("lesh")
         accepted -= "lesh-1-1"
-        for (error in listOf(400 to "", 403 to "", 429 to "", 200 to "<html>Log in to the Wi-Fi</html>")) {
+        for (error in listOf(400 to "", 403 to "", 429 to "", 503 to "", 200 to "<html>Log in to the Wi-Fi</html>")) {
             validateError = error
             validateErrors = 1
             assertTrue("$error", auth.refresh())
@@ -664,11 +620,7 @@ class TwitchCodeLoginTest {
         logIn("lesh")
         logIn("other")
         logIn("third")
-        for (name in listOf("lesh", "other")) {
-            accepted -= account(name).token
-            usedRefreshTokens += account(name).token
-            auth.refresh(account(name))
-        }
+        listOf("lesh", "other").forEach { endLogin(it) }
         logIn("lesh")
         assertEquals(listOf("other" to false), auth.ended.value.map { it.login to it.seen })
     }

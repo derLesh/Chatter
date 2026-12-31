@@ -25,8 +25,6 @@ class PictureCleanerTest {
         }
     }.toByteArray()
 
-    private fun ByteArray.has(text: String) = String(this, Charsets.ISO_8859_1).contains(text)
-
     private fun jpegSegment(marker: Int, body: ByteArray) =
         bytes(0xFF, marker, (body.size + 2) shr 8, (body.size + 2) and 0xFF, body)
 
@@ -45,20 +43,18 @@ class PictureCleanerTest {
 
     @Test
     fun aJpegKeepsOnlyItsRotation() {
-        val photo = bytes(
-            0xFF, 0xD8, jfif, jpegSegment(0xE1, exif), jpegSegment(0xFE, bytes("SECRET comment")),
-            jpegSegment(0xED, bytes("Photoshop 3.0 SECRET")), jpegSegment(0xE2, bytes("ICC_PROFILE", 0, "colours")),
-            quantization, scan,
+        val profile = jpegSegment(0xE2, bytes("ICC_PROFILE", 0, "colours"))
+        val rest = bytes(
+            jpegSegment(0xE1, exif),
+            jpegSegment(0xFE, bytes("SECRET comment")),
+            jpegSegment(0xED, bytes("Photoshop 3.0 SECRET")),
+            profile,
+            quantization,
+            scan,
         )
-        val clean = PictureCleaner.clean(photo, "image/jpeg")!!
-        assertFalse(clean.has("SECRET"))
-        assertTrue(clean.has("ICC_PROFILE"))
-        assertTrue(clean.has("IMAGEDATA"))
-        // Start, JFIF first, then the rotation alone, then the rest as it was.
         val rotation = jpegSegment(0xE1, bytes("Exif", 0, 0, "MM", 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0))
-        val expectedStart = bytes(0xFF, 0xD8, jfif, rotation)
-        assertArrayEquals(expectedStart, clean.copyOf(expectedStart.size))
-        assertTrue(clean.copyOfRange(clean.size - scan.size, clean.size).contentEquals(scan))
+        assertCleaned(bytes(0xFF, 0xD8, jfif, rotation, profile, quantization, scan), bytes(0xFF, 0xD8, jfif, rest), "image/jpeg")
+        assertCleaned(bytes(0xFF, 0xD8, rotation, profile, quantization, scan), bytes(0xFF, 0xD8, rest), "image/jpeg")
     }
 
     /** An Ultra HDR photo: the gain map after the first picture brings metadata of its own. */
@@ -167,42 +163,6 @@ class PictureCleanerTest {
     private val gifStart = bytes("GIF89a", 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255)
     private val gifFrame = bytes(0x21, 0xF9, 4, 0, 10, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0)
 
-    @Test
-    fun aGifKeepsItsLoopButLosesCommentsAndXmp() {
-        val loop = bytes(0x21, 0xFF, 11, "NETSCAPE2.0", 3, 1, 0, 0, 0)
-        val gif = bytes(
-            gifStart,
-            loop,
-            bytes(0x21, 0xFE, 6, "SECRET", 0),
-            bytes(0x21, 0xFF, 11, "XMP DataXMP", 6, "SECRET", 0),
-            gifFrame,
-            0x3B,
-        )
-        assertArrayEquals(bytes(gifStart, loop, gifFrame, 0x3B), PictureCleaner.clean(gif, "image/gif"))
-    }
-
-    // Content Credentials (C2PA) can say which app or AI made a picture, and who.
-
-    @Test
-    fun aPngLosesItsContentCredentials() {
-        val header = pngChunk("IHDR", ByteArray(13))
-        val image = bytes(pngChunk("IDAT", bytes("IMAGEDATA")), pngChunk("IEND", ByteArray(0)))
-        val credentials = pngChunk("caBX", bytes("jumb SECRET"))
-        assertCleaned(bytes(pngSignature, header, image), bytes(pngSignature, header, credentials, image), "image/png")
-    }
-
-    @Test
-    fun aWebpLosesItsContentCredentials() {
-        val image = webpChunk("VP8L", bytes("DATA"))
-        assertCleaned(riff(image), riff(bytes(image, webpChunk("C2PA", bytes("jumb SECRET")))), "image/webp")
-    }
-
-    @Test
-    fun aGifLosesItsContentCredentials() {
-        val credentials = bytes(0x21, 0xFF, 11, "C2PA_GIF", 1, 0, 0, 11, "jumb SECRET", 0)
-        assertCleaned(bytes(gifStart, gifFrame, 0x3B), bytes(gifStart, credentials, gifFrame, 0x3B), "image/gif")
-    }
-
     private fun assertCleaned(expected: ByteArray, picture: ByteArray, type: String) =
         assertArrayEquals(type, expected, PictureCleaner.clean(picture, type))
 
@@ -212,7 +172,8 @@ class PictureCleanerTest {
         val start = chunks("IHDR", "cICP", "mDCV", "cLLI", "iCCP", "sRGB", "gAMA", "cHRM", "sBIT", "acTL")
         val image = chunks("PLTE", "tRNS", "bKGD", "pHYs", "fcTL", "IDAT", "fcTL", "fdAT")
         // Apple's screenshots and Android's nine-patches have chunks of their own.
-        val dropped = chunks("iDOT", "npTc", "zTXt", "prVt", "sPLT")
+        // caBX, like C2PA in the other formats, can say which app or AI made a picture, and who.
+        val dropped = chunks("iDOT", "npTc", "zTXt", "prVt", "sPLT", "caBX")
         // A capital first letter means that nobody can draw the picture without this chunk.
         val needed = chunks("CgBI")
         val end = chunks("IEND")
@@ -225,7 +186,7 @@ class PictureCleanerTest {
         val body = bytes(webpChunk("ICCP", bytes("colours")), webpChunk("ANIM", ByteArray(6)), webpChunk("ANMF", bytes("ONE")), webpChunk("ANMF", bytes("TWO!")))
         fun header(flags: Int) = webpChunk("VP8X", bytes(flags, 0, 0, 0, 1, 0, 0, 1, 0, 0))
         val still = bytes(webpChunk("ALPH", bytes("SEE-THROUGH")), webpChunk("VP8 ", bytes("DATA")))
-        val unknown = webpChunk("mine", bytes("SECRET"))
+        val unknown = bytes(webpChunk("mine", bytes("SECRET")), webpChunk("C2PA", bytes("SECRET")))
         assertCleaned(riff(bytes(header(flags), body)), riff(bytes(header(flags or 0x04), unknown, body, webpChunk("XMP ", bytes("SECRET")), unknown)), "image/webp")
         assertCleaned(riff(bytes(header(0x10), still)), riff(bytes(header(0x10), unknown, still, unknown)), "image/webp")
     }
@@ -238,9 +199,11 @@ class PictureCleanerTest {
         val dropped = bytes(application("MGKIPTC0000", "SECRET"), application("MGK8BIM0000", "SECRET"), application("ImageMagick", "gamma"))
         val text = bytes(0x21, 0x01, 12, ByteArray(12), 6, "SECRET", 0)
         val unknown = bytes(0x21, 0x77, 6, "SECRET", 0)
+        val comment = bytes(0x21, 0xFE, 6, "SECRET", 0)
+        val credentials = application("C2PA_GIF\u0001\u0000\u0000", "SECRET")
         assertCleaned(
             bytes(gifStart, kept, gifFrame, gifFrame, 0x3B),
-            bytes(gifStart, kept, dropped, gifFrame, text, unknown, gifFrame, 0x3B),
+            bytes(gifStart, kept, dropped, credentials, gifFrame, text, comment, unknown, gifFrame, 0x3B),
             "image/gif",
         )
     }
@@ -265,19 +228,6 @@ class PictureCleanerTest {
     @Test(expected = UnreadablePictureException::class)
     fun aGifWithoutEndIsRefused() {
         PictureCleaner.clean(bytes("GIF89a", 1, 0, 1, 0, 0, 0, 0, 0x21, 0xFE, 6, "SECRET"), "image/gif")
-    }
-
-    /** Byte for byte what the version that copied the segments together made of it. */
-    @Test
-    fun aCleanJpegStaysTheSameToTheByte() {
-        val plain = bytes(0xFF, 0xD8, jfif, quantization, scan)
-        assertArrayEquals(plain, PictureCleaner.clean(plain, "image/jpeg"))
-        val profile = jpegSegment(0xE2, bytes("ICC_PROFILE", 0, "colours"))
-        val rotation = jpegSegment(0xE1, bytes("Exif", 0, 0, "MM", 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0))
-        val withJfif = bytes(0xFF, 0xD8, jfif, jpegSegment(0xE1, exif), profile, quantization, scan)
-        assertArrayEquals(bytes(0xFF, 0xD8, jfif, rotation, profile, quantization, scan), PictureCleaner.clean(withJfif, "image/jpeg"))
-        val withoutJfif = bytes(0xFF, 0xD8, jpegSegment(0xE1, exif), profile, quantization, scan)
-        assertArrayEquals(bytes(0xFF, 0xD8, rotation, profile, quantization, scan), PictureCleaner.clean(withoutJfif, "image/jpeg"))
     }
 
     private val pngStart = bytes(0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, "IHDR", ByteArray(13), "CRC.")

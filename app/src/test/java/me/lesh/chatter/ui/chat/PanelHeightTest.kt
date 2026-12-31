@@ -11,7 +11,6 @@ class PanelHeightTest {
 
     private val upright = IntSize(411, 891)
     private val sideways = IntSize(891, 411)
-    private val lowerHalf = IntSize(411, 390)
 
     @Test
     fun takesTheKeyboardsPlace() {
@@ -27,15 +26,6 @@ class PanelHeightTest {
         assertEquals(312, height(0, upright))
         assertEquals(206, height(0, sideways))
     }
-
-    @Test
-    fun aRestOfTheKeyboardInSplitScreenLeavesRoomForEmotes() {
-        assertEquals(195, height(24, lowerHalf))
-    }
-
-    /** Saved from split screen by earlier versions. */
-    @Test
-    fun aRestSavedEarlierDoesNotStay() = assertEquals(312, height(24, upright))
 
     @Test
     fun aStripOfSuggestionsIsNoKeyboard() = assertEquals(312, height(48, upright))

@@ -172,7 +172,7 @@ class PictureInputTest {
 
     private val swipeOn = {
         chat = "second"
-        reply = null
+        reply = question.copy(id = "q2", channel = "second")
     }
 
     @Test fun aPictureGoesToTheChatItCameInWhenTheUserSwipesOn() {
@@ -181,15 +181,6 @@ class PictureInputTest {
         whileCopying({ input.openShared(listOf(Uri.EMPTY)) }, swipeOn)
         assertEquals(listOf("first", "first", "first"), opened.map { it.second })
         assertEquals("a share answers nothing", listOf(question, question, null), answered)
-    }
-
-    @Test fun aReplyStartedInTheNextChatIsNotTheOneThePictureAnswers() {
-        val other = question.copy(id = "q2", channel = "second")
-        whileCopying({ input.openPicked(listOf(Uri.EMPTY)) }) {
-            chat = "second"
-            reply = other
-        }
-        assertEquals(question, answered.single())
     }
 
     @Test fun aReplyCancelledWhileThePictureIsCopiedStaysCancelled() {

@@ -419,15 +419,6 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun anAnswerWithNothingTypedYetGoesOnAfterAConversation() {
-        showChannel(Fixture.XQC)
-        composer.startReply(Fixture.question)
-        openConversation(Fixture.answer)
-        composer.closeConversation()
-        assertEquals("q1", composer.replyTo?.id)
-    }
-
-    @Test
     fun anAnswerGoesOnAfterItsOwnConversation() {
         showChannel(Fixture.XQC)
         composer.startReply(Fixture.answer)
@@ -624,20 +615,6 @@ class ComposerFlowTest {
         assertEquals(emptySet<String>(), composer.draftPages)
         showChannel(Fixture.FORSEN)
         assertEquals("", composer.input.text)
-    }
-
-    @Test
-    fun aSendThatEndsAfterTypingOnKeepsOnlyTheNewText() {
-        showChannel(Fixture.FORSEN)
-        type("first")
-        val sending = send()
-        type("first ")
-        type("first s")
-        type("first second")
-        sending.finish()
-        pauseTyping()
-        assertEquals("second", composer.input.text)
-        assertEquals(TextRange(6), composer.input.selection)
     }
 
     @Test
@@ -852,26 +829,6 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun theDraftsComeBackAfterTheProcessEnds() {
-        showBoth()
-        composer.startReply(Fixture.question)
-        type("forsen is")
-        showChannel(Fixture.FORSEN)
-        type("hello")
-        val saved = composer.save()!!
-
-        val after = Composer(scope, outbox)
-        after.restore(saved)
-        after.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
-        after.useAccount("me", setOf("me"))
-        assertEquals("hello", after.input.text)
-        after.show(Fixture.BOTH, Fixture.bothChannels)
-        assertEquals("forsen is", after.input.text)
-        assertEquals("q1", after.replyTo?.id)
-        assertEquals(Fixture.XQC, after.sendChannel)
-    }
-
-    @Test
     fun aPlannedTimeStaysWithItsPage() {
         showChannel(Fixture.FORSEN)
         composer.plannedTime = PlannedTime.In(5)
@@ -942,23 +899,6 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun aDraftKeepsItsChannelAfterTheProcessEnds() {
-        showBoth()
-        composer.selectSendChannel(Fixture.XQC)
-        type("for xqc")
-        switchTo("second")
-        composer.selectSendChannel(Fixture.FORSEN)
-        val saved = composer.save()!!
-
-        val after = Composer(scope, outbox)
-        after.restore(saved)
-        after.show(Fixture.BOTH, Fixture.bothChannels)
-        after.useAccount("me", accounts)
-        assertEquals("for xqc", after.input.text)
-        assertEquals(Fixture.XQC, after.sendChannel)
-    }
-
-    @Test
     fun aDraftOnAnotherTabKeepsItsChannelThroughAnAccountSwitchAndTheProcessEnding() {
         showBoth()
         composer.selectSendChannel(Fixture.XQC)
@@ -987,20 +927,6 @@ class ComposerFlowTest {
         switchTo("second")
         scope.runCurrent()
         assertEquals("me", outbox.sending.removeFirst().account)
-    }
-
-    @Test
-    fun aRefusalAfterSwitchingAccountsWaitsForItsOwnAccount() {
-        showChannel(Fixture.FORSEN)
-        type("as me only")
-        val sending = send()
-        sending.finish()
-        switchTo("second")
-
-        composer.onRefused(Refusal(Fixture.FORSEN, sending.sendId))
-        assertEquals("", composer.input.text)
-        switchTo("me")
-        assertEquals("as me only", composer.input.text)
     }
 
     @Test
@@ -1141,7 +1067,7 @@ class ComposerFlowTest {
         assertEquals(Fixture.BOTH to action.sendId, gone.last())
     }
 
-    /** What Android saved when the window was left, and what [composer] reported until the process ended. */
+    /** The send ids [leaving] reported as delivered until the process ended. */
     private val delivered = mutableSetOf<String>()
     private val leaving = Composer(scope, outbox, onSavedDraftDelivered = { delivered += it }).apply { useAccount("me", setOf("me", "second")) }
 

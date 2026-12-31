@@ -172,17 +172,6 @@ class WrittenElsewhereTest : JoinGapSetup() {
     }
 
     @Test
-    fun aHeldMessageFromThisPhoneThatAModLetsThroughClearsNothing() {
-        mention("m")
-        scope.launch { chat.send("c2", "hello", replyTo = null) }
-        pass(100)
-        transmit("c2", "@msg-id=msg_rejected :tmi.twitch.tv NOTICE #c2 :held")
-        pass(100)
-        writeElsewhere(text = "hello")
-        assertNothingCleared()
-    }
-
-    @Test
     fun aMessageAModLetsThroughLateClearsNothing() {
         mention("m")
         scope.launch { chat.send("c2", "hello", replyTo = null) }

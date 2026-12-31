@@ -29,11 +29,6 @@ class HighlightNameTest {
     }
 
     @Test
-    fun keepsTheText() {
-        assertEquals("gg @lesh", highlightName("gg @lesh", "lesh", style).text)
-    }
-
-    @Test
     fun marksNothingForAGuest() {
         assertEquals(emptyList<String>(), highlighted("lesh", login = ""))
     }

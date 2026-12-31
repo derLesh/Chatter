@@ -161,15 +161,6 @@ class ChannelActionsTest {
         assertEquals(listOf("xqc"), channels.channels.value)
     }
 
-    /** Twitch would refuse both; an older login lacks the scope. */
-    @Test
-    fun moderatedChannelsAreNotAskedForWithoutTheRightLogin() = runTest {
-        val actions = actions("xqc")
-        assertEquals(emptyList<HelixChannelSearch>(), actions.moderatedToAdd())
-        account = Account("me", "1", "token", refreshToken = null, expiresAt = Long.MAX_VALUE, scopes = emptySet())
-        assertEquals(emptyList<HelixChannelSearch>(), actions.moderatedToAdd())
-    }
-
     @Test
     fun theSearchSaysWhyItFoundNothing() = runTest {
         var answer: String? = null

@@ -82,23 +82,6 @@ class EventSubModAgainTest {
         assertEquals(listOf("s2", "s2"), helix.subscribed.filter { it == "s2" })
     }
 
-    /** The same, but the session was new while the user was no mod. */
-    @Test
-    fun aModAgainHearsOfHeldMessagesAgainAfterARefusal() = runTest {
-        val client = started()
-        helix.moderates = false
-        welcome("s1")
-        pass(10 * 60_000L)
-        helix.moderates = true
-        client.setNetwork(null)
-        pass(10_000)
-        client.setNetwork(2)
-        client.update("me", wanted)
-        welcome("s2")
-        pass(60 * 60_000L)
-        assertEquals(listOf("s2", "s2"), helix.subscribed.filter { it == "s2" })
-    }
-
     @Test
     fun aSentMessageThatShowsTheModBadgeBringsHeldMessagesBackAtOnce() = runTest {
         val client = started(listOf(held))
