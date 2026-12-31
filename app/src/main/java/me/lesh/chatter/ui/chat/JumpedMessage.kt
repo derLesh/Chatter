@@ -24,6 +24,7 @@ internal fun CarryJumpedMessage(
     follow: ChatFollow,
     newSinceLeft: NewSinceLeft,
     glide: ChatGlide?,
+    coveredAbove: () -> Int,
 ) {
     val pace = remember { ArrivalPace() }
     val currentItems by rememberUpdatedState(items)
@@ -37,7 +38,7 @@ internal fun CarryJumpedMessage(
         val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == carried }
         if (carried != null && row != null && !chat.isHeld && !listState.isScrollInProgress) {
             val index = items.lastIndex - items.indexOfLast { it.listKey == carried }
-            val middle = listState.layoutInfo.roomAround(row, coveredAbove = glide?.extraHeight ?: 0) / 2
+            val middle = listState.layoutInfo.roomAround(row, coveredAbove = coveredAbove() + (glide?.extraHeight ?: 0)) / 2
             if (index > items.lastIndex || listState.canScrollBackward || row.offset >= middle) {
                 countBelowTheScreen()
                 follow.leave()
@@ -61,7 +62,7 @@ internal fun CarryJumpedMessage(
         val rows = currentItems
         val at = rows.indexOfLast { it.listKey == follow.carried }
         if (at < 0) return@LaunchedEffect
-        listState.scrollToRow(rows.lastIndex - at, below = 0.5f)
+        listState.scrollToRow(rows.lastIndex - at, below = 0.5f, coveredAbove = coveredAbove())
         follow.carry(rows[at].listKey, newest = rows.last().listKey)
     }
 }
