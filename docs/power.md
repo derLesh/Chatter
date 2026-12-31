@@ -21,6 +21,14 @@ Chatter 0.8.0 (177ba52), the `benchmarkRelease` build, reading as a guest.
   second, a build like the release: a chat of text only drew **120 mW** more with it on (672 instead
   of 552 mW, all rails but the modem's), one with animated emotes, which draws all the time anyway,
   40 mW more (848 instead of 806 mW). That is CPU and memory; the display drew the same.
+- **Moving emotes cost more than the first run shows** when many different ones are on screen: the
+  RenderThread changes each at its own moment, and each change draws the whole window. Three seconds
+  after the last touch Chatter shows changes that come close together at once. Measured on December
+  31 on a Pixel 6 Pro with a made-up chat, 3 messages a second, a build like the release, all rails
+  together: **926 instead of 1087 mW** with about a dozen of them, 809 instead of 896 mW with about
+  three. With none it is about 515 mW either way. This moves the decoding to the main thread, so
+  `StepBudget` stops it where that takes too long: 55 large emotes at once would keep that thread
+  busy for 0.7 seconds of every second and save less than a tenth.
 - **A night in the background** with a busy channel costs about **90 mW** more than the same phone
   without Chatter, 0.7 Wh over eight hours. Nearly all of it is Wi-Fi: the channel sends some 20
   packets a second, so the radio never gets to rest. The CPU rails do not move; the app's own CPU
@@ -31,9 +39,9 @@ What that means for the other battery issues:
 - **#134** (let the screen turn off when the chat is quiet) is worth doing first. The display alone
   draws about 220 mW, more than anything Chatter does itself, and with the screen off the drawing
   stops as well.
-- **#131** (a lower frame rate for a busy chat) is not worth doing on a phone like this one: the
-  frame rate is not 120, and the GPU draws under 10 mW. A phone that keeps 120 Hz fixed might tell
-  a different story.
+- **#131** (a lower frame rate for a busy chat) did not look worth doing on this phone: the frame
+  rate is not 120, and the GPU draws under 10 mW. For moving emotes in a chat at rest it is, as the
+  Pixel 6 Pro showed later.
 - In the background, only less traffic would save anything, and the traffic is the chat itself.
 
 ## An open chat: `PowerBenchmark`

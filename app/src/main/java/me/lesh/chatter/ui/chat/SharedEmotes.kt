@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
+import android.os.Debug
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -64,10 +65,10 @@ import java.util.WeakHashMap
  *
  * Main thread only, like drawables.
  *
- * Normally the RenderThread animates an emote at its file's pace, which the app cannot change. For
- * a lower rate ([setFrameRate]) the app steps the animations itself: each is drawn in software into
- * a small bitmap at its own pace (drawn less often it would play slower, not skip), and one shared
- * tick puts the changes on screen as a single window frame at the lower rate.
+ * While the chat is touched the RenderThread animates an emote at its file's pace, which the app
+ * cannot change. At rest ([setPace]) the app steps the animations itself: each is drawn in software
+ * into a small bitmap at its own pace (drawn less often it would play slower, not skip), and one
+ * shared tick puts the changes on screen as a single window frame.
  */
 object SharedEmotes {
     /**
@@ -107,13 +108,19 @@ object SharedEmotes {
         /** While stepped: draws the next frame when the animation says it is due. */
         val advance = Runnable {
             frame?.let {
+                val before = Debug.threadCpuTimeNanos()
                 drawFrame(this, it)
                 changed = true
+                if (!stepHandler.hasCallbacks(tick)) stepHandler.postDelayed(tick, tickMs)
+                val isOver = budget.isOverAfter(Debug.threadCpuTimeNanos() - before, SystemClock.uptimeMillis()) {
+                    byDrawable.values.count { it.frame != null }
+                }
+                // Better one jump back than a main thread too busy for a touch.
+                if (isOver && pace != EmotePace.Idle) stopStepping()
             }
         }
 
-        private val animated = drawable.isAnimatedImage()
-        val stepped: Boolean get() = frameIntervalMs > 0 && animated
+        val animated = drawable.isAnimatedImage()
     }
 
     /** Coil wraps animated images in a [ScaleDrawable]. */
@@ -140,25 +147,61 @@ object SharedEmotes {
     private val byDrawable = IdentityHashMap<Drawable, Shown>()
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** How often stepped animations are shown, or 0 while the RenderThread animates them. */
-    private var frameIntervalMs = 0L
+    /**
+     * Async: other messages wait while a window frame is pending, up to 33 ms at 30 Hz, and an
+     * emote with shorter frames than that would play slower.
+     */
+    private val stepHandler = Handler.createAsync(Looper.getMainLooper())
+
+    private var pace = EmotePace.Own
+    private val budget = StepBudget()
+
+    /** Whether an emote drawn for the first time is stepped. */
+    private var stepsNew = false
+
+    /** Longest a stepped animation's change waits for others, to be shown with them. */
+    private var tickMs = EmotePace.Rest.stepMs
     private val tick = Runnable { present() }
 
     /**
-     * Frames per second for animated emotes: [EmoteFrameRate.ACTIVE] or more leaves them to the
-     * RenderThread, less steps them at that rate.
+     * [EmotePace.Own] holds for emotes drawn from now on. Those stepped already stay so until they
+     * leave the screen: the RenderThread still has two frames from before it stopped animating them
+     * and would show those first, so they would jump back at every touch. Only more than the budget
+     * allows, as [EmotePace.Idle] leaves behind, are handed back at once.
      */
-    fun setFrameRate(fps: Float) {
-        val interval = if (fps >= EmoteFrameRate.ACTIVE) 0L else (1000f / fps).toLong()
-        if (interval == frameIntervalMs) return
-        frameIntervalMs = interval
-        mainHandler.removeCallbacks(tick)
+    fun setPace(pace: EmotePace) {
+        this.pace = pace
+        tickMs = if (pace == EmotePace.Own) EmotePace.Rest.stepMs else pace.stepMs
+        val stepped = byDrawable.values.count { it.frame != null }
+        if (pace != EmotePace.Idle && !budget.fits(stepped, stepping = true)) stopStepping()
+        stepIfItFits()
+    }
+
+    /** Again for every moving emote that comes or goes, as their number decides. */
+    private fun stepIfItFits() {
+        val steppedBefore = stepsNew
+        stepsNew = when (pace) {
+            EmotePace.Own -> false
+            EmotePace.Rest -> budget.fits(byDrawable.values.count { it.animated }, stepping = stepsNew)
+            // Nobody waits for the main thread then, and this is the only way to slow them down.
+            EmotePace.Idle -> true
+        }
+        if (!stepsNew || steppedBefore) return
+        budget.startMeasuring(SystemClock.uptimeMillis())
+        // Drawn once more, into their bitmaps.
+        byDrawable.values.forEach { if (it.animated && it.frame == null) it.invalidate() }
+    }
+
+    /** Leaves all emotes to the RenderThread at once. They jump back a few frames, see [setPace]. */
+    fun stopStepping() {
+        stepsNew = false
+        stepHandler.removeCallbacks(tick)
         byDrawable.forEach { (drawable, shown) ->
-            mainHandler.removeCallbacks(shown.advance, drawable)
+            if (shown.frame == null) return@forEach
+            stepHandler.removeCallbacks(shown.advance, drawable)
             // Dropped, not recycled: a frame may still be on its way to the screen.
             shown.frame = null
             shown.changed = false
-            // Drawn once more either way: into its bitmap, or by the RenderThread again.
             shown.invalidate()
         }
     }
@@ -168,8 +211,9 @@ object SharedEmotes {
      * the first frame on first call.
      */
     fun steppedFrame(drawable: Drawable): Bitmap? {
-        val shown = byDrawable[drawable]?.takeIf { it.stepped } ?: return null
+        val shown = byDrawable[drawable] ?: return null
         shown.frame?.let { return it }
+        if (!stepsNew || !shown.animated) return null
         // Loads are bounded, but a frame is a bitmap of its own; one this large is left to the
         // RenderThread.
         if (drawable.pixels() > MAX_WIDTH * MAX_HEIGHT) return null
@@ -178,7 +222,6 @@ object SharedEmotes {
         val frame = createBitmap(width, height)
         shown.frame = frame
         drawFrame(shown, frame)
-        if (!mainHandler.hasCallbacks(tick)) mainHandler.postDelayed(tick, frameIntervalMs)
         return frame
     }
 
@@ -191,10 +234,10 @@ object SharedEmotes {
         shown.scheduled = false
         frame.eraseColor(Color.TRANSPARENT)
         shown.drawable.draw(Canvas(frame))
-        // The drawable counts nanoseconds and the handler milliseconds: drawn just before its frame
-        // is due, it computes 0 ms, schedules nothing and would stop. A running one is asked again.
+        // Drawn less than a millisecond before its frame is due, the drawable computes 0 ms,
+        // schedules nothing and would stop. A running one is asked again.
         if (!shown.scheduled && (shown.drawable as? Animatable)?.isRunning == true) {
-            mainHandler.postAtTime(shown.advance, shown.drawable, SystemClock.uptimeMillis() + RETRY_MS)
+            stepHandler.postAtTime(shown.advance, shown.drawable, SystemClock.uptimeMillis() + RETRY_MS)
         }
     }
 
@@ -202,23 +245,23 @@ object SharedEmotes {
     private const val RETRY_MS = 4L
 
     /**
+     * What the drawable loses by rounding the time now and the time left down to milliseconds.
+     * Without it nearly every draw came too early and was done twice.
+     */
+    private const val ROUNDED_OFF_MS = 2L
+
+    /**
      * Shows what the stepped animations advanced to, in one window frame. Decoding small emotes at
      * their own pace is cheap; drawing the window for each of their frames is what the lower rate
      * saves.
      */
     private fun present() {
-        if (frameIntervalMs <= 0) return
-        var any = false
         byDrawable.values.forEach { shown ->
-            if (shown.frame == null) return@forEach
-            any = true
             if (shown.changed) {
                 shown.changed = false
                 shown.invalidate()
             }
         }
-        // Nothing stepped on screen: no tick until the next one starts.
-        if (any) mainHandler.postDelayed(tick, frameIntervalMs)
     }
 
     private fun store(loader: ImageLoader) = stores.getOrPut(loader) { Store() }
@@ -233,15 +276,15 @@ object SharedEmotes {
             // A stepped animation's next frame goes into its bitmap when due; [present] shows them
             // all at the lower rate.
             val shown = byDrawable[who]
-            if (shown != null && shown.stepped && shown.frame != null) {
+            if (shown?.frame != null) {
                 shown.scheduled = true
-                mainHandler.postAtTime(shown.advance, who, `when`)
+                stepHandler.postAtTime(shown.advance, who, `when` + ROUNDED_OFF_MS)
             } else mainHandler.postAtTime(what, who, `when`)
         }
 
         override fun unscheduleDrawable(who: Drawable, what: Runnable) {
             mainHandler.removeCallbacks(what, who)
-            byDrawable[who]?.let { mainHandler.removeCallbacks(it.advance, who) }
+            byDrawable[who]?.let { stepHandler.removeCallbacks(it.advance, who) }
         }
     }
 
@@ -316,6 +359,7 @@ object SharedEmotes {
             drawable.setVisible(true, true)
             // Only the first occurrence starts it; a later one must not restart the animation.
             (drawable as? Animatable)?.start()
+            if (shown.animated) stepIfItFits()
         }
     }
 
@@ -326,13 +370,14 @@ object SharedEmotes {
         if (shown.listeners.isEmpty()) {
             store.shown.remove(url)
             byDrawable.remove(drawable)
-            mainHandler.removeCallbacks(shown.advance, drawable)
+            stepHandler.removeCallbacks(shown.advance, drawable)
             shown.frame = null
             store.recent.put(url, drawable)
             // AnimatedImageDrawable keeps animating on the RenderThread when nothing draws it.
             (drawable as? Animatable)?.stop()
             drawable.setVisible(false, false)
             drawable.callback = null
+            if (shown.animated) stepIfItFits()
         }
     }
 }
@@ -388,7 +433,7 @@ fun SharedEmoteImage(
 /**
  * Scaled on the canvas instead of via bounds: the drawable is shared, and bounds set for one place
  * would move the others. [frame] is the current frame while stepping (see
- * [SharedEmotes.setFrameRate]), drawn instead.
+ * [SharedEmotes.setPace]), drawn instead.
  */
 private fun DrawScope.drawFitted(drawable: Drawable, frame: Bitmap?) {
     val width = drawable.bounds.width().toFloat()
