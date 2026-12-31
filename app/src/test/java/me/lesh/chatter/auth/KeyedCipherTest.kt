@@ -65,7 +65,7 @@ class KeyedCipherTest {
         val read = secrets.map { keystore.cipher.open(it.get(10, TimeUnit.SECONDS)) }
         pool.shutdown()
         assertEquals(1, keystore.created)
-        assertEquals(List(threads) { "token $it" }, read)
+        assertEquals(List(threads) { Decrypted.Plain("token $it") }, read)
     }
 
     @Test

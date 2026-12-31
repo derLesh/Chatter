@@ -1,6 +1,7 @@
 package me.lesh.chatter.chat
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -21,6 +22,7 @@ import java.io.IOException
  * The bots' lists, read the way the app reads them, what the input suggests from them, and how
  * rarely a bot's server is asked.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class BotCommandsTest {
     private inline fun <reified T> read(json: String): T = AppJson.decodeFromJsonElement(AppJson.parseToJsonElement(json))
 
