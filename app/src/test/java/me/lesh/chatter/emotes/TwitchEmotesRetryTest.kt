@@ -206,7 +206,7 @@ class TwitchEmotesRetryTest {
         assertEquals("nor is it asked for again", 2, twitch.asked)
     }
 
-    // ---- the names of the channels they belong to ----------------------------------------------
+    // The names of the channels they belong to
 
     private fun channelNames() = emotes.twitchOwners.values.map { it.name }.toSet()
 

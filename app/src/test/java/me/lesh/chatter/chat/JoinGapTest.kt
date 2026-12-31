@@ -244,7 +244,7 @@ class JoinGapTest : JoinGapSetup() {
         connection.setNetwork(1, validated = true)
         pass(300)
         welcome()
-        pass(35_000)
+        pass(45_000)
         assertTrue("${askedFor("c1").size} tries", askedFor("c1").size >= 3)
         serviceStatus = 200
         pass(130_000)

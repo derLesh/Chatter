@@ -1,7 +1,6 @@
 package me.lesh.chatter.chat
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -12,7 +11,6 @@ import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixList
 import me.lesh.chatter.net.HelixUnbanRequest
 import me.lesh.chatter.net.HttpException
-import me.lesh.chatter.testing.FakeKeystore
 import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.answer
 import me.lesh.chatter.testing.readableAuth
@@ -149,58 +147,36 @@ class UnbanRequestsTest {
     }
 
     /** A login whose unban responses can be held while another account takes over. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private inner class Switches {
+    private inner class Switches(refusing: Boolean = false) {
         val answered = CompletableDeferred<Unit>()
         val open = CompletableDeferred<Unit>()
-        var path = ""
-        var status = 200
 
-        private val client = OkHttpClient.Builder().addInterceptor { chain ->
-            val request = chain.request()
-            val token = request.header("Authorization").orEmpty().substringAfter(' ')
-            val body = when (request.url.encodedPath) {
-                "/oauth2/validate" -> {
-                    val id = token.substringAfter("token-")
-                    """{"login":"user$id","user_id":"$id","scopes":["${EventSubPlan.UNBAN_REQUESTS_SCOPE}"]}"""
-                }
-                "/helix/users" -> """{"data":[]}"""
-                "/helix/channels/followed" -> """{"total":0}"""
-                path -> {
-                    answered.complete(Unit)
-                    runBlocking { open.await() }
-                    if (status == 200) {
-                        """{"data":[{"id":"old","user_id":"42","user_login":"viewer","user_name":"Viewer","text":"please","created_at":"2026-11-03T19:59:00Z"}],"pagination":{}}"""
-                    } else ""
-                }
-                else -> """{"data":[]}"""
-            }
-            chain.answer(body, if (request.url.encodedPath == path) status else 200)
-        }.build()
-
-        val auth = readableAuth(client)
-        val rooms = whereIModerate()
-        val requests = UnbanRequests(HelixApi(client) { auth.freshToken() }, auth, rooms).also { auth.helix = HelixApi(client) { auth.freshToken() } }
+        private val login = FakeTwitchLogin(setOf(EventSubPlan.UNBAN_REQUESTS_SCOPE)) { request ->
+            if (request.url.encodedPath != "/helix/moderation/unban_requests") return@FakeTwitchLogin null
+            answered.complete(Unit)
+            runBlocking { open.await() }
+            if (refusing) null else page("old")
+        }
+        val requests = UnbanRequests(login.helix, login.auth, whereIModerate())
 
         init {
-            FakeKeystore.install()
             runBlocking {
-                auth.addToken("token-old").getOrThrow()
-                auth.addToken("token-new").getOrThrow()
-                auth.switchTo("old")
+                login.logIn("old")
+                login.logIn("new")
             }
+            switchTo("old")
         }
 
-        fun switch() = runBlocking { auth.switchTo("new") }
+        fun switchTo(id: String) = runBlocking { login.auth.switchTo(id) }
     }
 
     @Test
     fun aLateLoadCannotRestoreRowsAfterAnAccountSwitch() = runTest {
-        val fixture = Switches().apply { path = "/helix/moderation/unban_requests" }
+        val fixture = Switches()
         val loading = async { fixture.requests.load("channel") }
         fixture.answered.await()
         fixture.requests.onRequested("channel", asked("current", 2_000L))
-        fixture.switch()
+        fixture.switchTo("new")
         fixture.requests.clear()
         fixture.open.complete(Unit)
 
@@ -210,15 +186,12 @@ class UnbanRequestsTest {
 
     @Test
     fun aLateFailureCannotRestoreAnAnsweredRowAfterAnAccountSwitch() = runTest {
-        val fixture = Switches().apply {
-            path = "/helix/moderation/unban_requests"
-            status = 500
-        }
+        val fixture = Switches(refusing = true)
         fixture.requests.onRequested("channel", asked("old", 1_000L))
         val row = fixture.requests.pending.value.getValue("channel").single()
         val resolving = async { fixture.requests.resolve("channel", row, approve = true, answer = null, asAccount = "old") }
         fixture.answered.await()
-        fixture.switch()
+        fixture.switchTo("new")
         fixture.requests.clear()
         fixture.open.complete(Unit)
 
@@ -228,11 +201,11 @@ class UnbanRequestsTest {
 
     @Test
     fun anAnswerIsNeverSentAsTheNextAccount() = runTest {
-        val fixture = Switches().apply { path = "/helix/moderation/unban_requests" }
+        val fixture = Switches()
         fixture.open.complete(Unit)
         fixture.requests.onRequested("channel", asked("r1", 1_000L))
         val row = fixture.requests.pending.value.getValue("channel").single()
-        fixture.switch()
+        fixture.switchTo("new")
 
         assertFalse(fixture.requests.resolve("channel", row, approve = true, answer = null, asAccount = "old"))
         assertFalse("nothing may reach Twitch", fixture.answered.isCompleted)
@@ -241,7 +214,7 @@ class UnbanRequestsTest {
 
     @Test
     fun aLoadedListKeepsWhatHappenedWhileItWasOnItsWay() = runTest {
-        val fixture = Switches().apply { path = "/helix/moderation/unban_requests" }
+        val fixture = Switches()
         val loading = async { fixture.requests.load("channel") }
         fixture.answered.await()
         fixture.requests.onResolved("channel", "old")
@@ -254,10 +227,7 @@ class UnbanRequestsTest {
 
     @Test
     fun aRequestAnotherModAnsweredStaysAwayWhenTwitchRefusesTheAnswer() = runTest {
-        val fixture = Switches().apply {
-            path = "/helix/moderation/unban_requests"
-            status = 400
-        }
+        val fixture = Switches(refusing = true)
         fixture.requests.onRequested("channel", asked("old", 1_000L))
         val row = fixture.requests.pending.value.getValue("channel").single()
         val resolving = async { fixture.requests.resolve("channel", row, approve = true, answer = null, asAccount = "old") }

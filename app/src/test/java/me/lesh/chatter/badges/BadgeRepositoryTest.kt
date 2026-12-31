@@ -44,9 +44,24 @@ class BadgeRepositoryTest {
     private var switchedOn = BadgeProvider.entries.toSet()
 
     @get:Rule val folder = TemporaryFolder()
-    private val badges = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble, online = { online }, switchedOn = { switchedOn }) { clock }
+    private val badges = repository()
 
-    // ---- the fakes --------------------------------------------------------------------------
+    private fun repository(cosmeticsFile: SevenTvCosmeticsFile? = null, twitchFiles: TwitchBadgeFiles? = null, ffzRoomFromEmotes: Boolean = false) =
+        BadgeRepository(
+            twitch,
+            others,
+            chatter,
+            supporterTitle = { "Supporter" },
+            contributorTitle = { "Contributor" },
+            trouble,
+            ffzRoomFromEmotes = { ffzRoomFromEmotes },
+            cosmeticsFile = cosmeticsFile,
+            twitchFiles = twitchFiles,
+            online = { online },
+            switchedOn = { switchedOn },
+        ) { clock }
+
+    // The fakes
 
     private class FakeTwitchBadges : TwitchBadgeApi {
         var global: List<HelixBadgeSet>? = listOf(badgeSet("subscriber", "0", "Subscriber"))
@@ -159,7 +174,7 @@ class BadgeRepositoryTest {
         override fun imageUrl(path: String) = "https://api.lesh.me$path"
     }
 
-    // ---- reading the tag ----------------------------------------------------------------------
+    // Reading the tag
 
     @Test
     fun theChannelsOwnVersionOfABadgeWinsOverTheGlobalOne() = runTest {
@@ -202,7 +217,7 @@ class BadgeRepositoryTest {
         assertEquals(1, others.ffzRoomCalls)
         assertEquals("https://cdn.frankerfacez.com/room-badge/vip/id/1/v/b/2", badges.resolve("1", "vip/1", userId = null).single().url)
 
-        val withEmotes = BadgeRepository(twitch, others, chatter, supporterTitle = { "Supporter" }, contributorTitle = { "Contributor" }, trouble, ffzRoomFromEmotes = { true }) { clock }
+        val withEmotes = repository(ffzRoomFromEmotes = true)
         withEmotes.loadChannel("1")
         assertEquals(1, others.ffzRoomCalls)
 
@@ -258,7 +273,7 @@ class BadgeRepositoryTest {
         assertEquals(listOf("Chatterino Fan"), badges.resolve(null, null, userId = "42").map { it.title })
     }
 
-    // ---- kinds of badges ----------------------------------------------------------------------
+    // Kinds of badges
 
     @Test
     fun everyLoadedKindIsKnownOnce() = runTest {
@@ -280,7 +295,7 @@ class BadgeRepositoryTest {
         assertEquals("the first version stands for the set", "Subscriber", known.first { it.kind == "Twitch/subscriber" }.title)
     }
 
-    // ---- lists that did not answer --------------------------------------------------------------
+    // Lists that did not answer
 
     @Test
     fun theGlobalBadgesAreTriedAgainUntilTheyAreThere() = runTest {
@@ -418,7 +433,7 @@ class BadgeRepositoryTest {
         assertEquals(1, others.chatterinoCalls)
     }
 
-    // ---- who supports Chatter ----------------------------------------------------------------------
+    // Who supports Chatter
 
     @Test
     fun aSupporterWearsTheBadgeTheApiServes() = runTest {
@@ -466,7 +481,7 @@ class BadgeRepositoryTest {
         )
     }
 
-    // ---- who helped build Chatter -------------------------------------------------------------------
+    // Who helped build Chatter
 
     @Test
     fun aContributorWearsTheContributorBadge() = runTest {
@@ -524,7 +539,7 @@ class BadgeRepositoryTest {
         assertTrue(badges.resolve(null, null, userId = "").isEmpty())
     }
 
-    // ---- FFZ's list ------------------------------------------------------------------------------------
+    // FFZ's list
 
     @Test
     fun anFfzBadgeIsFoundForEveryoneOnItsList() = runTest {
@@ -584,7 +599,7 @@ class BadgeRepositoryTest {
         assertEquals(null, cssColor(null))
     }
 
-    // ---- what 7TV pushes over the socket ---------------------------------------------------------
+    // What 7TV pushes over the socket
 
     @Test
     fun aSevenTvBadgeShowsUpOnceItIsKnownAndWorn() = runTest {
@@ -608,7 +623,7 @@ class BadgeRepositoryTest {
         assertTrue(badges.resolve(null, null, userId = "42").isEmpty())
     }
 
-    // ---- 7TV badges and paints between starts ---------------------------------------------------
+    // 7TV badges and paints between starts
 
     private val paint = NamePaint(
         "paint",
@@ -622,15 +637,7 @@ class BadgeRepositoryTest {
     private fun keptFile() = SevenTvCosmeticsFile(folder.root.resolve("cache/names.json.gz"))
 
     /** The repository as a start of the app makes it, with what the last one kept. */
-    private fun started() = BadgeRepository(
-        twitch,
-        others,
-        chatter,
-        { "Supporter" },
-        { "Contributor" },
-        trouble,
-        cosmeticsFile = keptFile(),
-    ) { clock }.also { it.restoreCosmetics() }
+    private fun started() = repository(cosmeticsFile = keptFile()).also { it.restoreCosmetics() }
 
     private fun BadgeRepository.hearOf(userId: String) {
         sevenTvBadge("badge", name = "Subscriber", tooltip = "7TV Subscriber")
@@ -682,15 +689,7 @@ class BadgeRepositoryTest {
     @Test
     fun aMessageBuiltBeforeTheRestoreWaitsForIt() = runTest {
         started().apply { hearOf("42") }.keepCosmetics()
-        val next = BadgeRepository(
-            twitch,
-            others,
-            chatter,
-            { "Supporter" },
-            { "Contributor" },
-            trouble,
-            cosmeticsFile = keptFile(),
-        ) { clock }
+        val next = repository(cosmeticsFile = keptFile())
         next.loadGlobal()
         assertFalse(next.complete(null))
         val body = MessageBody.from(object : MessageBody.Source {
@@ -821,6 +820,8 @@ class BadgeRepositoryTest {
         assertTrue("${next.keptCosmeticsSize()} bytes", next.keptCosmeticsSize() < 300_000)
     }
 
+    // Removed channels
+
     @Test
     fun removingAChannelDropsOnlyItsBadges() = runTest {
         badges.loadGlobal()
@@ -879,20 +880,11 @@ class BadgeRepositoryTest {
         assertEquals("paint-5999", badges.paint("43")?.id)
     }
 
-    // ---- Twitch's lists of the last start -----------------------------------------------------
+    // Twitch's lists of the last start
 
     private val twitchFiles by lazy { TwitchBadgeFiles(folder.root.resolve("twitch-badges")) }
 
-    private fun nextStart() = BadgeRepository(
-        twitch,
-        others,
-        chatter,
-        { "Supporter" },
-        { "Contributor" },
-        trouble,
-        twitchFiles = twitchFiles,
-        online = { online },
-    ) { clock }
+    private fun nextStart() = repository(twitchFiles = twitchFiles)
 
     private fun BadgeRepository.titles(channelId: String?, tag: String = "subscriber/0") = resolve(channelId, tag, userId = null).map { it.title }
 
