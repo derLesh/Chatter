@@ -150,6 +150,7 @@
 
     <!-- Chat -->
     <string name="reply_to">↪ Replying to @%1$s: %2$s</string>
+    <string name="reply_to_blocked">↪ Replying to someone you blocked</string>
     <string name="more_messages">New messages</string>
     <plurals name="new_messages_count">
         <item quantity="one">%s new message</item>
@@ -232,6 +233,8 @@
     <string name="replying_to">Replying to @%1$s: %2$s</string>
     <string name="thread_title">Conversation</string>
     <string name="thread_open">Open conversation</string>
+    <string name="thread_blocked_message">Message from someone you blocked</string>
+    <string name="thread_blocked_show">Show</string>
     <string name="thread_follow">Follow</string>
     <string name="thread_unfollow">Unfollow</string>
     <string name="cancel">Cancel</string>

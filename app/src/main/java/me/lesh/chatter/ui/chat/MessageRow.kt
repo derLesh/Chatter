@@ -319,7 +319,8 @@ fun MessageRow(
         // With the text replaced, only the author is left of it.
         item.reply?.takeIf { deletedLook != DeletedMessages.TextReplaced }?.let { reply ->
             // The quote is inserted where the string puts it, whatever order a language uses.
-            val template = stringResource(R.string.reply_to, style.nameOf(reply.parentLogin, reply.parentDisplayName), QUOTE_MARK)
+            val template = if (style.answersBlocked(reply)) stringResource(R.string.reply_to_blocked)
+            else stringResource(R.string.reply_to, style.nameOf(reply.parentLogin, reply.parentDisplayName), QUOTE_MARK)
             val quote = remember(template, item, rowStyle) { buildQuote(template, item.quote, reply.parentBody, rowStyle, item.channel) }
             val quoteMeasured = pendingAspects(quote)
             val quoteContent = remember(quote, imageLoader, quoteMeasured, style.smallEmotes, style.emoteFrameRate) {

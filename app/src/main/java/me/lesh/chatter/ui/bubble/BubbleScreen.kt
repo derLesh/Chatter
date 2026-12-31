@@ -72,6 +72,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
     val auth by vm.authState.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
+    val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
     val hiddenEmotes by vm.hiddenEmotes.collectAsStateWithLifecycle()
     val hiddenBadges by vm.hiddenBadgeKinds.collectAsStateWithLifecycle()
     val rewardNames by vm.rewardNames.collectAsStateWithLifecycle()
@@ -100,6 +101,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
         hiddenEmotes = hiddenEmotes,
         hiddenBadges = hiddenBadges,
         gestureLabels = rememberAnswerGestureLabels(canAnswer = !settings.readOnly),
+        blocked = blockedLogins,
     )
     val loader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
     var emoteCard by remember { mutableStateOf<EmoteTap?>(null) }
