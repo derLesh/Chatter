@@ -155,6 +155,10 @@
         <item quantity="one">%s neue Nachricht</item>
         <item quantity="other">%s neue Nachrichten</item>
     </plurals>
+    <plurals name="unread_mentions">
+        <item quantity="one">%s ungelesene Erwähnung</item>
+        <item quantity="other">%s ungelesene Erwähnungen</item>
+    </plurals>
     <plurals name="missed_mentions_open">
         <item quantity="one">Zur verpassten Erwähnung springen</item>
         <item quantity="other">Zur ältesten von %s verpassten Erwähnungen springen</item>
@@ -358,6 +362,7 @@
     <string name="login_session_expired">Deine Anmeldung bei Twitch ist abgelaufen. Melde dich erneut an.</string>
     <string name="login_ended_title">Die Anmeldung von %1$s wurde beendet</string>
     <string name="login_ended_text">Du chattest jetzt als %1$s. Melde dich neu an, um das andere Konto und seine Flüsternachrichten zurückzubekommen.</string>
+    <string name="login_beside">Erneut angemeldet. Du chattest weiter als %1$s.</string>
     <string name="login_ending_title">Die Anmeldung von %1$s endet bald</string>
     <string name="login_ending_text">Twitch beendet diese Anmeldung am %1$s. Melde dich neu an, dann erneuert Chatter sie, solange du die App nutzt.</string>
     <string name="login_ending_later">Nicht jetzt</string>
@@ -533,6 +538,7 @@
     <string name="cmd_blocked">%1$s ist blockiert.</string>
     <string name="cmd_unblocked">%1$s ist nicht mehr blockiert.</string>
     <string name="cmd_error_scope">Chatter braucht eine Berechtigung für diese Aktion. Melde dich unter Einstellungen → Konto erneut an.</string>
+    <string name="cmd_error_login">Twitch hat deine Anmeldung nicht akzeptiert. Melde dich unter Einstellungen → Konto erneut an.</string>
     <string name="cmd_error_permission">Nicht erlaubt: %1$s</string>
     <string name="cmd_error_generic">Befehl fehlgeschlagen: %1$s</string>
     <string name="cmd_error_not_confirmed">Twitch hat das nicht bestätigt. Möglicherweise hat es trotzdem geklappt.</string>
@@ -690,6 +696,7 @@
     <string name="settings_channels">Kanäle</string>
     <string name="settings_channels_summary">Reihenfolge, Namen, Tabs</string>
     <string name="reorder_channel">Zum Sortieren ziehen</string>
+    <string name="reorder_channel_named">%1$s verschieben</string>
     <string name="channel_notify">Benachrichtigungen bei Erwähnungen in %1$s</string>
     <string name="channel_notification_settings">Ton &amp; Vibration</string>
     <string name="channel_in_title_bar">Ungelesene anzeigen</string>
@@ -871,6 +878,7 @@
     <string name="upload_copy">Link %1$s kopieren</string>
     <string name="upload_delete">Löschen</string>
     <string name="upload_delete_one">Bild %1$s löschen</string>
+    <string name="upload_deleting_one">Bild %1$s wird gelöscht …</string>
     <string name="upload_delete_title">Bild löschen?</string>
     <string name="upload_delete_in_browser">Im Browser löschen</string>
     <string name="upload_delete_failed">Das Bild ließ sich nicht löschen</string>
@@ -1173,10 +1181,11 @@
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>
     <string name="settings_emotes_enabled">Emotes anzeigen</string>
-    <string name="settings_emotes_new_messages_hint">Als Bild statt als Text</string>
+    <string name="settings_emotes_new_messages_hint">Als Bild statt als Text. Gilt für neue Nachrichten.</string>
     <string name="settings_zero_width">Zero-Width-Emotes</string>
-    <string name="settings_zero_width_hint">Manche Emotes werden über das Emote davor gelegt</string>
+    <string name="settings_zero_width_hint">Manche Emotes werden über das Emote davor gelegt. Gilt für neue Nachrichten.</string>
     <string name="settings_unlisted_7tv">Nicht gelistete 7TV-Emotes</string>
+    <string name="settings_unlisted_7tv_hint">Gilt für neue Nachrichten</string>
 
     <!-- Emote card -->
     <string name="emote_channel">Kanal-Emote</string>
@@ -1403,6 +1412,8 @@
     <string name="block_user_title">Nutzer blockieren</string>
     <string name="block_user_name">Twitch-Nutzername</string>
     <string name="block_user_none_found">Keine Treffer. Den genauen Nutzernamen kannst du trotzdem blockieren.</string>
+    <string name="block_user_login">Melde dich an, um jemanden zu blockieren</string>
+    <string name="block_user_search_failed">Suche auf Twitch fehlgeschlagen. Den genauen Nutzernamen kannst du trotzdem blockieren.</string>
     <string name="block_user_named">%1$s blockieren</string>
     <string name="unblock_confirm_title">Blockierung aufheben?</string>
     <string name="unblock_confirm_text">Du siehst dann wieder Nachrichten von %s</string>
@@ -1431,6 +1442,7 @@
     <string name="settings_provider_emotes_and_badges">Emotes und Badges</string>
     <string name="settings_provider_only_emotes">Nur Emotes</string>
     <string name="settings_provider_only_badges">Nur Badges</string>
+    <string name="settings_provider_note">Änderungen gelten für neue Nachrichten</string>
     <string name="settings_provider_emotes">Emotes</string>
     <string name="settings_provider_emotes_hint">In Nachrichten und in der Emote-Auswahl</string>
     <string name="settings_provider_emotes_all_off">„Emotes anzeigen“ ist unter „Emotes &amp; Badges“ ausgeschaltet.</string>
@@ -1796,11 +1808,12 @@
     <string name="rule_action_unmention">Keine Erwähnung</string>
     <string name="rule_keep_mention">Als Erwähnung behalten</string>
     <string name="rule_keep_mention_hint">Hervorgehoben und im Postfach, nur ohne Benachrichtigung</string>
+    <string name="rule_hide_whispers">Flüsternachrichten bleiben sichtbar</string>
     <string name="rule_color">Farbe</string>
     <string name="rule_channel">Kanal</string>
     <string name="rule_channel_hint">Leer lassen, damit die Regel in jedem Kanal gilt</string>
     <string name="rule_regex">Regulärer Ausdruck</string>
-    <string name="rule_regex_hint">Das Muster so verwenden, wie es dasteht, statt ein Wort zu suchen</string>
+    <string name="rule_regex_hint">Sucht nach einem Muster statt nach einem Wort, unabhängig von Groß- und Kleinschreibung</string>
     <string name="rule_try">Ausprobieren</string>
     <string name="rule_try_hint">Gib eine Beispielnachricht ein, um die Regel zu testen. Es wird nichts gesendet.</string>
     <string name="rule_try_in_channel">In %s</string>
@@ -1809,6 +1822,7 @@
     <string name="rule_try_matches">Diese Nachricht passt zur Regel</string>
     <string name="rule_try_no_match">Diese Nachricht passt nicht zur Regel</string>
     <string name="rule_try_other">Diese Nachricht passt, aber die Regel gilt nur in %s</string>
+    <string name="rule_try_own">Regeln gelten nicht für deine eigenen Nachrichten</string>
     <string name="rule_try_unusable">Die Regel lässt sich nicht testen, weil das Muster ungültig ist oder nicht unterstützt wird</string>
     <string name="rule_try_shown">Im Chat: ganz normal angezeigt</string>
     <string name="rule_try_highlighted">Im Chat: hervorgehoben</string>
@@ -2027,6 +2041,7 @@
     <string name="settings_live_channels_summary">Für hinzugefügte Kanäle standardmäßig an. Schalte hier Benachrichtigungen für andere Kanäle ein.</string>
     <string name="live_channels_in_list">Deine Kanäle</string>
     <string name="live_channels_followed">Andere gefolgte Kanäle</string>
+    <string name="live_channels_background_hint">Um im Hintergrund benachrichtigt zu werden, füge einen Kanal hinzu.</string>
     <string name="live_channels_loading">Gefolgte Kanäle werden geladen …</string>
     <string name="live_channels_none">Keine weiteren gefolgten Kanäle</string>
     <string name="live_channels_failed">Die gefolgten Kanäle konnten nicht geladen werden</string>
@@ -2042,6 +2057,8 @@
     <string name="settings_catch_up_hint">Ab 30 neuen Nachrichten kann Gemini Nano den Chat auf deinem Handy zusammenfassen. Google bekommt Nutzungs- und Diagnosedaten, aber nicht den Chat.</string>
     <string name="settings_send_repeats">Gleiche Nachricht nochmal senden</string>
     <string name="settings_send_repeats_hint">Twitch blockiert Wiederholungen 30 Sekunden lang. Chatter umgeht das mit einem unsichtbaren Leerzeichen.</string>
+    <string name="settings_newest_after_sending">Nach dem Senden zur neuesten Nachricht</string>
+    <string name="settings_newest_after_sending_hint">Wenn du hochgescrollt hast oder zu einer Nachricht gesprungen bist</string>
     <string name="send_later">Später senden</string>
     <string name="send_later_in_minutes">In %d Min.</string>
     <string name="send_later_in_hours">In %d Std.</string>

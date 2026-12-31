@@ -40,6 +40,8 @@ data class EndedLogin(
     val avatarUrl: String = "",
     /** Whether the user was told that it ended. */
     val seen: Boolean = false,
+    /** Whether it was the account in use until then. */
+    val wasActive: Boolean = false,
 ) {
     /** The display name, or the login if Twitch has none. */
     val name: String get() = displayName.ifEmpty { login }

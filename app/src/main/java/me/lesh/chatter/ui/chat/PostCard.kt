@@ -60,8 +60,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
@@ -215,18 +215,25 @@ private const val NSFW_SHORT = "NSFW"
 private const val LIVE = "LIVE"
 
 /**
- * A post in place of its link. Tapping opens the post. Shows the link while the post loads, and for
- * good if it cannot be read.
+ * A post in place of its link. Tapping opens the post. Shows the link while the post loads or its site
+ * cannot be reached, and for good if there is no such post.
  */
 @Composable
 internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loader: ImageLoader, channel: String, sourceRoomId: String?) {
     val repository = LocalPosts.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Starts from the cache, so a card scrolled back into view does not shrink to a link for a frame.
     // One due to be asked again stays on screen until the answer comes, and if none does.
     // Keyed, as the state would otherwise keep the post of the link that stood here before.
     val fetched by key(link) {
         produceState(repository?.known(link), repository) {
-            if (repository != null && !repository.isFresh(link)) value = repository.post(link) ?: value
+            if (repository == null) return@produceState
+            if (!repository.isFresh(link)) value = repository.post(link) ?: value
+            val waits = PictureWaits()
+            while (value == null && repository.mayComeLater(link)) {
+                waits.next(lifecycle)
+                value = repository.post(link)
+            }
         }
     }
     val post = fetched
@@ -247,7 +254,7 @@ internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loa
         null
     }
     PostCardContent(post, link.site, card, style, open = { uriHandler.openUri(link.url) }, action = action) { url, description, modifier ->
-        AsyncImage(url, description, loader, modifier, contentScale = ContentScale.Crop)
+        RetriedImage(url, description, loader, modifier, contentScale = ContentScale.Crop)
     }
 }
 

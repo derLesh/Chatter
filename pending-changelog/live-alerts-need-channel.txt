@@ -1,0 +1,1 @@
+patch: Say that live alerts in the background need an added channel when you have none

@@ -137,6 +137,10 @@ class AuthRepository(
     /** Each login the moment it ends, after the next account took over. */
     val loginEnded: SharedFlow<EndedLogin> = _loginEnded
 
+    private val _loggedInBeside = MutableSharedFlow<Account>(extraBufferCapacity = 8)
+    /** The account still in use, each time another one was logged in again without taking over. */
+    val loggedInBeside: SharedFlow<Account> = _loggedInBeside
+
     private val _knownUserIds = MutableStateFlow<List<String>>(emptyList())
     /** Every account on the phone, the [unreadable] and [ended] ones included. */
     val knownUserIds: StateFlow<List<String>> = _knownUserIds
@@ -215,7 +219,9 @@ class AuthRepository(
             _accounts.value = accounts
             sealedTokens = sealedTokens(accounts, entries)
             unreadable = read.unreadable
-            val lost = read.lost.map { EndedLogin(it.login, it.userId, it.displayName, it.avatarUrl) }
+            val lost = read.lost.map {
+                EndedLogin(it.login, it.userId, it.displayName, it.avatarUrl, wasActive = it.userId == p[ACTIVE_KEY])
+            }
             _ended.value = (AccountStore.decodeEnded(p[ENDED_KEY]) + lost).distinctBy { it.userId }
             _removed.value = AccountStore.decodeQueue(p[REMOVED_KEY]).toSet()
             activeId = AccountStore.activeIn(accounts.map { it.userId }, p[ACTIVE_KEY])
@@ -272,11 +278,14 @@ class AuthRepository(
 
     fun loginPage(): TwitchLoginPage = TwitchLoginPage.create()
 
-    /** For another account; Twitch would otherwise hand out a login for the one already logged in. */
-    fun addAccountPage(): TwitchLoginPage {
+    /**
+     * For another account; Twitch would otherwise hand out a login for the one already logged in. A new
+     * account becomes the active one, one of the [ended] ones only if it is [returning].
+     */
+    fun addAccountPage(returning: String? = null): TwitchLoginPage {
         // Somebody may log in on the page and then turn back.
         webSessionOwner = NOBODY_KNOWN
-        return TwitchLoginPage.create(forceVerify = true, signedOut = true)
+        return TwitchLoginPage.create(forceVerify = true, signedOut = true, returning = returning)
     }
 
     /** For the active login when it lacks scopes, which Twitch then asks about. */
@@ -314,7 +323,7 @@ class AuthRepository(
         return withContext(NonCancellable) {
             val tokens = runCatchingCancellable { exchange(code, page.verifier) }
                 .getOrElse { return@withContext Result.failure(it) }
-            addToken(tokens.accessToken, refreshToken = tokens.refreshToken, onlyFor = page.onlyFor)
+            addToken(tokens.accessToken, refreshToken = tokens.refreshToken, onlyFor = page.onlyFor, returning = page.returning)
                 // Not the active account: the user may have switched by now.
                 .onSuccess { rememberWebSession(_accounts.value.firstOrNull { acc -> acc.token == tokens.accessToken }?.userId) }
         }
@@ -412,12 +421,14 @@ class AuthRepository(
      * [requireClient]: a token made for another client ID fails every Helix call, so it is refused.
      * [onlyFor]: the user id of the account that is logged in again. Another one is refused with
      * [WrongAccountException], and the active account stays the active one.
+     * [returning]: see [TwitchLoginPage.returning].
      */
     internal suspend fun addToken(
         token: String,
         requireClient: String? = null,
         refreshToken: String? = null,
         onlyFor: String? = null,
+        returning: String? = null,
     ): Result<Unit> {
         val account = runCatchingCancellable {
             val v = if (refreshToken == null) helix.validate(token) else validateNew(token, refreshToken)
@@ -443,9 +454,12 @@ class AuthRepository(
                 switchTo(account.userId)
                 return@withContext Result.success(Unit)
             }
-            val saved = runCatchingCancellable { saveAccount(account, keepActive = onlyFor != null) }
-            // Afterwards, so a failed picture download cannot fail the login.
-            if (saved.isSuccess) refreshProfiles()
+            val saved = runCatchingCancellable { saveAccount(account, keepActive = onlyFor != null, returning) }
+            if (saved.isSuccess) {
+                // Afterwards, so a failed picture download cannot fail the login.
+                refreshProfiles()
+                this@AuthRepository.account?.takeIf { it.userId != account.userId }?.let(_loggedInBeside::tryEmit)
+            }
             saved
         }
     }
@@ -560,8 +574,10 @@ class AuthRepository(
     private suspend fun end(acc: Account): Boolean {
         writeLock.withLock {
             if (_accounts.value.none { it.userId == acc.userId && it.token == acc.token }) return false
+            // The one that took over from another ended account was not the user's choice.
+            val wasActive = activeId == acc.userId && _ended.value.none { it.wasActive && !it.seen }
             takeOut(acc.userId)
-            val ended = EndedLogin(acc.login, acc.userId, acc.displayName, acc.avatarUrl)
+            val ended = EndedLogin(acc.login, acc.userId, acc.displayName, acc.avatarUrl, wasActive = wasActive)
             _ended.value = _ended.value.filter { it.userId != acc.userId } + ended
             AppLog.i(TAG, "Twitch ended the login of ${AppLog.user(acc.login)}, ${_accounts.value.size} account(s) left")
             persist()
@@ -910,11 +926,12 @@ class AuthRepository(
         }
 
     /**
-     * Adds [account] and makes it the active one, or with [keepActive] leaves that as it is. Logged
+     * Adds [account] and makes it the active one, or with [keepActive] leaves that as it is, like for
+     * one of the [ended] accounts other than [returning]: the user goes on with the one in use. Logged
      * into again, an account that is already here has its old tokens revoked, also those the keystore
      * would not decrypt: kept, they would bring the account back after a logout.
      */
-    private suspend fun saveAccount(account: Account, keepActive: Boolean) {
+    private suspend fun saveAccount(account: Account, keepActive: Boolean, returning: String?) {
         var unread = emptyList<StoredAccount>()
         writeLock.withLock {
             // Replaced in place: the list order is the switcher's order.
@@ -926,7 +943,8 @@ class AuthRepository(
                 else _accounts.value.toMutableList().also { it[at] = account }
             unread = unreadable.filter { it.userId == account.userId }
             unreadable -= unread
-            if (!keepActive || activeId == null) {
+            val comesBack = account.userId != returning && _ended.value.any { it.userId == account.userId }
+            if (activeId == null || !keepActive && !comesBack) {
                 activeId = account.userId
                 unreadableActiveId = null
             }

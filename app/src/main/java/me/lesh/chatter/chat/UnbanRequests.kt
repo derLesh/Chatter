@@ -57,8 +57,8 @@ class UnbanRequests(
     val allowed: Boolean get() = TwitchScopes.allows(auth.account?.scopes, EventSubPlan.UNBAN_REQUESTS_SCOPE)
 
     /**
-     * Asks Twitch for the open requests of [channel]; false when that failed. Those before a page
-     * that failed are shown, next to the ones already known.
+     * Asks Twitch for the open requests of [channel]; false when that failed. Of a list that broke off
+     * or never ends, what came is shown next to the ones already known: those missing are not answered.
      */
     suspend fun load(channel: String): Boolean {
         val account = auth.account ?: return false
@@ -81,7 +81,7 @@ class UnbanRequests(
         _pending.update { all ->
             if (!isStillFor(account.userId, channel)) return@update all
             val closed = answered.value + answering.value
-            val kept = all[channel].orEmpty().filter { failed || it.id !in before }
+            val kept = all[channel].orEmpty().filter { pages.cutShort != null || it.id !in before }
             all + (channel to (loaded + kept).distinctBy { it.id }.filterNot { it.id in closed }.sortedBy { it.askedAt })
         }
         return !failed && auth.account?.userId == account.userId

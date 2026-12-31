@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -15,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.MemoryStore
 import okhttp3.MediaType.Companion.toMediaType
@@ -270,6 +272,105 @@ class TwitchCodeLoginTest {
         assertEquals("other", auth.account?.login)
         assertEquals("in its old place", listOf("lesh", "other"), auth.accounts.value.map { it.login })
         assertTrue("the old token is given back", "lesh-0-1" in revoked)
+    }
+
+    private suspend fun endLogin(name: String) {
+        accepted.removeAll { it.startsWith("$name-") }
+        usedRefreshTokens += account(name).token
+        assertFalse(auth.refresh(account(name)))
+    }
+
+    @Test
+    fun anEndedAccountLoggedInAgainLeavesTheOneInUseActive() = runBlocking {
+        logIn("lesh")
+        logIn("other")
+        endLogin("lesh")
+        logIn("lesh")
+        assertEquals("other", auth.account?.login)
+        assertEquals(listOf("other", "lesh"), auth.accounts.value.map { it.login })
+        assertEquals(emptyList<EndedLogin>(), auth.ended.value)
+
+        endLogin("lesh")
+        logInWithPastedToken("lesh")
+        assertEquals("by token too", "other", auth.account?.login)
+        assertEquals("other", repository().also { it.restore() }.account?.login)
+    }
+
+    /** What the sheet's "Log in again" does right after the login in use ended. */
+    @Test
+    fun theAccountInUseIsInUseAgainAfterItsLoginEnded() = runBlocking {
+        listOf("third", "other", "lesh").forEach { logIn(it) }
+        endLogin("lesh")
+        // The one that took over ends too, before the user was told.
+        endLogin("third")
+        assertEquals("other", auth.account?.login)
+        val restarted = repository().also { it.restore() }
+        assertEquals(listOf("lesh" to true, "third" to false), restarted.ended.value.map { it.login to it.wasActive })
+
+        user = "third"
+        answer(auth.addAccountPage(returning = "id-lesh")).getOrThrow()
+        assertEquals("not the one that returns", "other", auth.account?.login)
+        user = "lesh"
+        answer(auth.addAccountPage(returning = "id-lesh")).getOrThrow()
+        assertEquals("lesh", auth.account?.login)
+    }
+
+    @Test
+    fun theUserIsToldWhoIsStillInUse() = runBlocking {
+        val told = mutableListOf<String>()
+        val listening = launch(start = CoroutineStart.UNDISPATCHED) { auth.loggedInBeside.collect { told += it.login } }
+        logIn("lesh")
+        logIn("other")
+        endLogin("lesh")
+        yield()
+        assertEquals("both took over", emptyList<String>(), told)
+        logIn("lesh")
+        yield()
+        assertEquals(listOf("other"), told)
+        listening.cancel()
+    }
+
+    @Test
+    fun aNewAccountIsSwitchedToAlsoWhileAnotherOnesLoginHasEnded() = runBlocking {
+        logIn("lesh")
+        logIn("other")
+        assertEquals("other", auth.account?.login)
+        endLogin("lesh")
+        logIn("third")
+        assertEquals("third", auth.account?.login)
+        assertEquals("still offered", listOf("lesh"), auth.ended.value.map { it.login })
+        logInWithPastedToken("fourth")
+        assertEquals("fourth", auth.account?.login)
+        logIn("other")
+        assertEquals("already here and logged in", "other", auth.account?.login)
+    }
+
+    @Test
+    fun anEndedAccountIsActiveAgainWhenNobodyElseIs() = runBlocking {
+        logIn("lesh")
+        logIn("other")
+        endLogin("other")
+        endLogin("lesh")
+        assertEquals(AuthState.LoggedOut, auth.state.value)
+        logIn("lesh")
+        assertEquals("lesh", auth.account?.login)
+
+        endLogin("lesh")
+        auth.continueAsGuest()
+        logIn("other")
+        assertEquals("other", auth.account?.login)
+    }
+
+    /** Twitch may have ended the login in use as well, without Chatter knowing yet. */
+    @Test
+    fun theAccountLoggedInAgainTakesOverOnceTheOneInUseTurnsOutToHaveEnded() = runBlocking {
+        logIn("lesh")
+        logIn("other")
+        endLogin("lesh")
+        logIn("lesh")
+        endLogin("other")
+        assertEquals("lesh", auth.account?.login)
+        assertEquals("a sheet says so", listOf("other" to false), auth.ended.value.map { it.login to it.seen })
     }
 
     /** From the website or pasted, such a token only lasts some weeks. */

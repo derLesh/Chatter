@@ -22,13 +22,20 @@ data class TwitchLoginPage(
     val signedOut: Boolean = false,
     /** The user id of the account logged in again here; a login as anyone else is refused. */
     val onlyFor: String? = null,
+    /** The user id of the account that was in use until its login ended. Logged in here, it is again. */
+    val returning: String? = null,
 ) {
     /** Leaves out the verifier; see [Account.toString]. */
-    override fun toString(): String = "TwitchLoginPage(signedOut=$signedOut, onlyFor=$onlyFor)"
+    override fun toString(): String = "TwitchLoginPage(signedOut=$signedOut, onlyFor=$onlyFor, returning=$returning)"
 
     companion object {
         /** [forceVerify] makes Twitch ask who is logging in even if its session already knows. */
-        fun create(forceVerify: Boolean = false, signedOut: Boolean = false, onlyFor: String? = null): TwitchLoginPage {
+        fun create(
+            forceVerify: Boolean = false,
+            signedOut: Boolean = false,
+            onlyFor: String? = null,
+            returning: String? = null,
+        ): TwitchLoginPage {
             val verifier = base64Url(ByteArray(VERIFIER_BYTES).also(SecureRandom()::nextBytes))
             val url = "https://id.twitch.tv/oauth2/authorize".toHttpUrl().newBuilder()
                 .addQueryParameter("response_type", "code")
@@ -40,7 +47,7 @@ data class TwitchLoginPage(
                 .addQueryParameter("code_challenge_method", "S256")
                 .apply { if (forceVerify) addQueryParameter("force_verify", "true") }
                 .build().toString()
-            return TwitchLoginPage(url, verifier, signedOut, onlyFor)
+            return TwitchLoginPage(url, verifier, signedOut, onlyFor, returning)
         }
 
         fun challengeOf(verifier: String): String =

@@ -32,8 +32,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.ImageLoader
 import coil3.asDrawable
+import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.size.Precision
@@ -43,6 +46,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.emote
 import me.lesh.chatter.emotes.emoteFile
@@ -123,7 +128,7 @@ object SharedEmotes {
         val shown = HashMap<String, Shown>()
 
         /** One load per emote, shared by every place waiting for it. */
-        val loading = HashMap<String, Deferred<Drawable?>>()
+        val loading = HashMap<String, Deferred<Drawable>>()
         val recent = object : LruCache<String, Drawable>(KEEP_BYTES) {
             override fun sizeOf(key: String, value: Drawable) = value.pixels() * 4
         }
@@ -256,14 +261,24 @@ object SharedEmotes {
      */
     private val loads = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    suspend fun load(context: Context, loader: ImageLoader, url: String, still: String?): Drawable? {
+    /** Addresses as they load: a new message with an emote ends the wait of older ones that miss it. */
+    private val arrivals = MutableSharedFlow<String>(extraBufferCapacity = 64)
+
+    /** Asks again until it has loaded, see [PictureWaits]; null if there is no such emote. */
+    suspend fun load(context: Context, loader: ImageLoader, url: String, still: String?, lifecycle: Lifecycle): Drawable? =
+        PictureWaits().untilLoaded(lifecycle, sooner = arrivals.filter { it == url }) { loadOnce(context, loader, url, still) }
+
+    private suspend fun loadOnce(context: Context, loader: ImageLoader, url: String, still: String?): Drawable {
         cached(loader, url)?.let { return it }
         val store = store(loader)
         val load = store.loading.getOrPut(url) {
             val app = context.applicationContext
             loads.async {
                 try {
-                    decode(app, loader, url, still)?.also { store.recent.put(url, it) }
+                    decode(app, loader, url, still).also {
+                        store.recent.put(url, it)
+                        arrivals.tryEmit(url)
+                    }
                 } finally {
                     store.loading.remove(url)
                 }
@@ -272,14 +287,17 @@ object SharedEmotes {
         return load.await()
     }
 
-    private suspend fun decode(context: Context, loader: ImageLoader, url: String, still: String?): Drawable? {
+    private suspend fun decode(context: Context, loader: ImageLoader, url: String, still: String?): Drawable {
         val request = ImageRequest.Builder(context)
             .emoteFile(url, still)
             .size(MAX_WIDTH, MAX_HEIGHT)
             // Only ever scaled down; exact would blow every emote up to the limit.
             .precision(Precision.INEXACT)
             .build()
-        val result = loader.execute(request) as? SuccessResult ?: return null
+        val result = when (val result = loader.execute(request)) {
+            is SuccessResult -> result
+            is ErrorResult -> throw result.throwable
+        }
         val drawable = result.image.asDrawable(context.resources)
         drawable.setBounds(0, 0, drawable.intrinsicWidth.coerceAtLeast(1), drawable.intrinsicHeight.coerceAtLeast(1))
         return drawable
@@ -343,7 +361,10 @@ fun SharedEmoteImage(
     var drawable by remember(url, loader) { mutableStateOf(SharedEmotes.cached(loader, url)) }
     val loaded = drawable
     // Only then: nearly every emote of a chat is there already, and each effect is a coroutine.
-    if (loaded == null) LaunchedEffect(url, loader) { drawable = SharedEmotes.load(context, loader, url, still) }
+    if (loaded == null) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(url, loader) { drawable = SharedEmotes.load(context, loader, url, still, lifecycle) }
+    }
     // Read while drawing, so an invalidation redraws without recomposing.
     var invalidations by remember { mutableIntStateOf(0) }
     if (loaded != null) {

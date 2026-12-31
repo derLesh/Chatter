@@ -84,9 +84,7 @@ class CommandExecutor(
         e is NotLoggedInException -> failed(R.string.notif_reply_other_account)
         e is AnswerLostException -> failed(R.string.cmd_error_not_confirmed)
         e !is HttpException -> failed(R.string.cmd_error_generic, e.message ?: e.toString())
-        e.missesScope -> failed(R.string.cmd_error_scope)
-        e.code == 401 || e.code == 403 -> failed(R.string.cmd_error_permission, e.apiMessage ?: "")
-        else -> failed(R.string.cmd_error_generic, e.apiMessage ?: "HTTP ${e.code}")
+        else -> failed(refusalText(e), e.apiMessage ?: "HTTP ${e.code}")
     }
 
     private suspend fun run(command: ChatCommand, channel: String, me: String, helix: HelixApi): CommandOutcome = when (command) {
@@ -248,4 +246,14 @@ class CommandExecutor(
     private fun str(res: Int, vararg args: Any) = context.getString(res, *args)
 
     private fun plural(res: Int, count: Int, vararg args: Any) = context.resources.getQuantityString(res, count, *args)
+}
+
+/** The string for a command Twitch refused with [e]; those without a next step take Twitch's reason. */
+internal fun refusalText(e: HttpException): Int = when {
+    e.missesScope -> R.string.cmd_error_scope
+    // Another 401 can be about a permission: "The ID in broadcaster_id must match the user ID found
+    // in the request's OAuth token".
+    e.code == 401 && e.apiMessage?.contains("invalid oauth token", ignoreCase = true) == true -> R.string.cmd_error_login
+    e.code == 401 || e.code == 403 -> R.string.cmd_error_permission
+    else -> R.string.cmd_error_generic
 }

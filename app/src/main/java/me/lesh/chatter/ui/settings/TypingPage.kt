@@ -36,7 +36,8 @@ internal val TYPED_EMOTE_NAMES = listOf(
 
 /**
  * Writing messages: whether there is an input at all, suggestions as you type and how a mention is
- * written, how the input looks, with a preview of it, and how a repeated message is sent.
+ * written, how the input looks, with a preview of it, how a repeated message is sent and
+ * where the chat goes after sending.
  */
 @Composable
 internal fun TypingPage(settings: Settings, vm: SettingsViewModel, open: (SettingsSubPage) -> Unit) {
@@ -95,6 +96,11 @@ internal fun TypingPage(settings: Settings, vm: SettingsViewModel, open: (Settin
     SettingsGroup(R.string.settings_group_sending) {
         item(R.string.settings_send_repeats) {
             SwitchItem(R.string.settings_send_repeats, settings.sendRepeats, vm::setSendRepeats, R.string.settings_send_repeats_hint)
+        }
+        if (!settings.readOnly) {
+            item(R.string.settings_newest_after_sending) {
+                SwitchItem(R.string.settings_newest_after_sending, settings.newestAfterSending, vm::setNewestAfterSending, R.string.settings_newest_after_sending_hint)
+            }
         }
     }
 }
