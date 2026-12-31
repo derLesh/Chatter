@@ -102,6 +102,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
         hiddenBadges = hiddenBadges,
         gestureLabels = rememberAnswerGestureLabels(canAnswer = !settings.readOnly),
         blocked = blockedLogins,
+        swipeToReply = settings.swipeReplies,
     )
     val loader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
     var emoteCard by remember { mutableStateOf<EmoteTap?>(null) }
@@ -218,7 +219,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                         when (gesture) {
                             MessageGesture.Allow, MessageGesture.Deny ->
                                 vm.resolveHeld(item, allow = gesture == MessageGesture.Allow)
-                            MessageGesture.Tap, MessageGesture.NameTap, MessageGesture.Hold, MessageGesture.Thread ->
+                            MessageGesture.Tap, MessageGesture.NameTap, MessageGesture.Hold, MessageGesture.Thread, MessageGesture.Swipe ->
                                 vm.startReply(item)
                         }
                     },

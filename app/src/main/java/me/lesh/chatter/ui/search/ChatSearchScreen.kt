@@ -315,7 +315,7 @@ internal fun ChatSearchPage(
                                         MessageGesture.Tap, MessageGesture.Thread -> onOpen(hit)
                                         MessageGesture.Allow -> onResolveHeld(hit.item, true)
                                         MessageGesture.Deny -> onResolveHeld(hit.item, false)
-                                        MessageGesture.Hold -> Unit
+                                        MessageGesture.Hold, MessageGesture.Swipe -> Unit
                                     }
                                 },
                                 channel = marks(item),

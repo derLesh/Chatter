@@ -103,6 +103,7 @@ internal object StoredSettings {
         nameColors = p[NAME_COLORS]?.let { v -> NameColorPalette.entries.firstOrNull { it.name == v } }
             ?: NameColorPalette.HslLuma,
         messageTap = p[MESSAGE_TAP]?.let { v -> TapAction.entries.firstOrNull { it.name == v } } ?: TapAction.Reply,
+        swipeToReply = p[SWIPE_TO_REPLY] ?: false,
         copyFirst = p[COPY_FIRST] ?: false,
         userCardButtonsFirst = p[USER_CARD_BUTTONS_FIRST] ?: false,
         catchUpSummary = p[CATCH_UP_SUMMARY] ?: false,
@@ -196,6 +197,7 @@ internal object StoredSettings {
         p[NAME_COLORS] = s.nameColors.name
         p[MESSAGE_TAP] = s.messageTap.name
         p[NAME_TAP] = s.nameTap.name
+        p[SWIPE_TO_REPLY] = s.swipeToReply
         p[COPY_FIRST] = s.copyFirst
         p[USER_CARD_BUTTONS_FIRST] = s.userCardButtonsFirst
         p[CATCH_UP_SUMMARY] = s.catchUpSummary
@@ -342,6 +344,7 @@ internal object StoredSettings {
     val SPECIAL_MESSAGES_OFF = stringPreferencesKey("special_messages_off")
     val MESSAGE_TAP = stringPreferencesKey("message_tap")
     val NAME_TAP = stringPreferencesKey("name_tap")
+    val SWIPE_TO_REPLY = booleanPreferencesKey("swipe_to_reply")
     val COPY_FIRST = booleanPreferencesKey("copy_first")
     val USER_CARD_BUTTONS_FIRST = booleanPreferencesKey("user_card_buttons_first")
     val CATCH_UP_SUMMARY = booleanPreferencesKey("catch_up_summary")

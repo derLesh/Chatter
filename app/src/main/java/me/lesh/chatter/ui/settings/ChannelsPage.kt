@@ -30,7 +30,7 @@ internal val CHANNEL_ORDERS = listOf(
 )
 
 @Composable
-internal fun ChannelsPage(settings: Settings, vm: SettingsViewModel, list: ChannelsViewModel, actions: ChannelActions) {
+internal fun ChannelsPage(settings: Settings, vm: SettingsViewModel, list: ChannelsViewModel, actions: ChannelActions, guest: Boolean) {
     val context = LocalContext.current
     val channels by list.channels.collectAsStateWithLifecycle()
     val pages by list.pages.collectAsStateWithLifecycle()
@@ -66,7 +66,7 @@ internal fun ChannelsPage(settings: Settings, vm: SettingsViewModel, list: Chann
                 R.string.settings_carousel,
                 settings.carouselChannels,
                 vm::setCarouselChannels,
-                R.string.settings_carousel_hint,
+                if (settings.swipeReplies && !guest) R.string.settings_carousel_swipe_replies else R.string.settings_carousel_hint,
             )
         }
         item(R.string.settings_channel_order) {

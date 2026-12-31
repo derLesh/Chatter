@@ -253,6 +253,8 @@ data class Settings(
     /** How user-picked name colors are adjusted for readability. */
     val nameColors: NameColorPalette = NameColorPalette.HslLuma,
     val messageTap: TapAction = TapAction.Reply,
+    /** Pull a message aside to answer it. Swiping then no longer switches channels; see [swipeReplies]. */
+    val swipeToReply: Boolean = false,
     val nameTap: TapAction = TapAction.UserCard,
     /**
      * Copy instead of Reply as the first action on the user card, for people who reply by tapping.
@@ -279,6 +281,9 @@ data class Settings(
 ) {
     /** The emote providers whose lists are loaded: none while emotes are off. */
     val emoteProvidersOn: Set<EmoteProvider> get() = if (emotesEnabled) emoteProviders else emptySet()
+
+    /** Whether swiping answers a message: not while the user only reads, when it switches channels. */
+    val swipeReplies: Boolean get() = swipeToReply && !readOnly
 
     /**
      * Whether every chat has a row for deleted messages, whatever it shows of them. If not,

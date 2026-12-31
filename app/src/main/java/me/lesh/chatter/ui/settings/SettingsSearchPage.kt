@@ -177,6 +177,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         val controls = SearchPlace(SettingsPage.Messages, R.string.settings_group_controls)
         add(SearchEntry(R.string.settings_message_tap, controls))
         add(SearchEntry(R.string.settings_name_tap, controls))
+        add(SearchEntry(R.string.settings_swipe_to_reply, controls, R.string.settings_swipe_to_reply_hint))
         add(SearchEntry(R.string.settings_haptics, controls, R.string.settings_haptics_hint))
         val userCard = SearchPlace(SettingsPage.Messages, R.string.settings_group_user_card)
         add(SearchEntry(R.string.settings_user_card_buttons_first, userCard, R.string.settings_user_card_buttons_first_hint))

@@ -25,6 +25,7 @@ import coil3.ImageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.chat.MessageBody
+import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.inWindow
@@ -184,6 +185,122 @@ class MovingChatTouchTest {
         assertEquals(held.y, chat.textOf(row).y, 2f)
     }
 
+    @Test
+    fun aSwipeToEitherSideAnswersTheMessageUnderTheFinger() = inChat(swipeToReply = true) { chat ->
+        for (side in listOf(1, -1)) {
+            done.clear()
+            val row = newest - 6
+            chat.down(chat.textOf(row))
+            repeat(10) { chat.moveBy(x = side * chat.dp(8f)) }
+            arrive(3)
+            chat.up()
+            assertEquals(listOf("Swipe $row"), done)
+            chat.assertFollowing()
+        }
+    }
+
+    @Test
+    fun aSwipeThatIsShortOrPulledBackDoesNothing() = inChat(swipeToReply = true) { chat ->
+        chat.down(chat.textOf(newest - 6))
+        repeat(5) { chat.moveBy(x = chat.dp(8f)) }
+        chat.up()
+        chat.down(chat.textOf(newest - 6))
+        repeat(10) { chat.moveBy(x = chat.dp(8f)) }
+        repeat(6) { chat.moveBy(x = -chat.dp(8f)) }
+        chat.up()
+        chat.down(chat.textOf(newest - 6))
+        repeat(10) { chat.moveBy(x = chat.dp(8f)) }
+        chat.cancel()
+        assertEquals(emptyList<String>(), done)
+        chat.assertFollowing()
+    }
+
+    @Test
+    fun aQuickScrollThatDriftsSidewaysScrolls() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        chat.down(chat.textOf(row))
+        repeat(4) { chat.moveBy(x = chat.dp(20f), y = chat.dp(30f)) }
+        // By now the list scrolls, and the finger may go anywhere.
+        repeat(6) { chat.moveBy(x = -chat.dp(30f), y = chat.dp(3f)) }
+        chat.up()
+        assertEquals(emptyList<String>(), done)
+        assertNull("Did not scroll", chat.find(newest))
+    }
+
+    @Test
+    fun theChatDoesNotScrollWhileAMessageIsPulledAside() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        val other = chat.textOf(row - 1)
+        chat.down(chat.textOf(row))
+        repeat(10) { chat.moveBy(x = chat.dp(8f)) }
+        repeat(5) { chat.moveBy(y = chat.dp(30f)) }
+        assertEquals(other, chat.textOf(row - 1))
+        chat.up()
+        assertEquals(listOf("Swipe $row"), done)
+        chat.assertFollowing()
+    }
+
+    /** A finger at rest still sends events, as its pressure changes. The list takes over from one nobody wants. */
+    @Test
+    fun theChatDoesNotScrollAfterAFingerRestedWithAMessagePulledAside() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        val other = chat.textOf(row - 1)
+        chat.down(chat.textOf(row))
+        repeat(5) { chat.moveBy(x = chat.dp(8f), y = chat.dp(2f)) }
+        repeat(5) { chat.moveBy() }
+        repeat(5) { chat.moveBy(x = -chat.dp(4f), y = chat.dp(6f)) }
+        assertEquals(other, chat.textOf(row - 1))
+        chat.up()
+        assertEquals(emptyList<String>(), done)
+        chat.assertFollowing()
+    }
+
+    @Test
+    fun theSecondOfTwoFingersScrollsOnceTheFirstIsLifted() = inChat(swipeToReply = true) { chat ->
+        val from = chat.textOf(newest - 6)
+        chat.down(from)
+        chat.down(from + Offset(chat.dp(120f), 0f))
+        chat.up()
+        repeat(6) { chat.moveBy(y = chat.dp(30f)) }
+        chat.up()
+        assertEquals(emptyList<String>(), done)
+    }
+
+    @Test
+    fun aMessageThatCannotBeAnsweredStaysInPlace() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        messages.value = messages.value.map { if (it.id == "$row") it.copy(kind = MessageKind.UserNotice) else it }
+        SystemClock.sleep(SETTLED_MS)
+        chat.down(chat.textOf(row))
+        repeat(10) { chat.moveBy(x = chat.dp(8f)) }
+        chat.up()
+        assertEquals(emptyList<String>(), done.filter { it.startsWith("Swipe") })
+    }
+
+    @Test
+    fun aSwipeThatStartsOnALinkAnswersInsteadOfOpeningIt() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        chat.down(chat.linkOf(row))
+        chat.tremble()
+        chat.up()
+        chat.down(chat.linkOf(row))
+        repeat(10) { chat.moveBy(x = -chat.dp(8f)) }
+        chat.up()
+        assertEquals(listOf("Link $row", "Swipe $row"), done)
+    }
+
+    @Test
+    fun aTapAndAHoldStillWorkWhereAMessageCanBeSwiped() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        chat.down(chat.textOf(row))
+        chat.tremble()
+        chat.up()
+        chat.down(chat.textOf(row))
+        SystemClock.sleep(HOLD_MS + 300)
+        chat.up()
+        assertEquals(listOf("Tap $row", "Hold $row"), done)
+    }
+
     private val newest get() = messages.value.last().id.toInt()
 
     private fun arrive(count: Int, waitMs: Long = SETTLED_MS) {
@@ -191,15 +308,15 @@ class MovingChatTouchTest {
         SystemClock.sleep(waitMs)
     }
 
-    private fun inChat(test: (Chat) -> Unit) = inWindow { activity ->
+    private fun inChat(swipeToReply: Boolean = false, test: (Chat) -> Unit) = inWindow { activity ->
         for (smooth in listOf(false, true)) {
             done.clear()
-            show(activity, smooth)
+            show(activity, smooth, swipeToReply)
             test(Chat(activity))
         }
     }
 
-    private fun show(activity: MainActivity, smooth: Boolean) {
+    private fun show(activity: MainActivity, smooth: Boolean, swipeToReply: Boolean) {
         val imageLoader = ImageLoader(activity)
         val links = object : UriHandler {
             override fun openUri(uri: String) {
@@ -219,7 +336,7 @@ class MovingChatTouchTest {
                         key(smooth) {
                             ChatList(
                                 messages = messages,
-                                style = rememberChatStyle(Settings(), emptyMap()),
+                                style = rememberChatStyle(Settings(), emptyMap(), swipeToReply = swipeToReply),
                                 imageLoader = imageLoader,
                                 onGesture = { item, gesture -> done += "$gesture ${item.id}" },
                                 modifier = Modifier.fillMaxSize(),
@@ -263,8 +380,10 @@ class MovingChatTouchTest {
             instrumentation.runOnMainSync { content.viewTreeObserver.removeOnDrawListener(listener) }
         }
 
-        fun moveBy(y: Float) {
-            fingers[0] = fingers[0].let { (id, at) -> id to at + Offset(0f, y) }
+        fun dp(dp: Float): Float = dp * activity.resources.displayMetrics.density
+
+        fun moveBy(y: Float = 0f, x: Float = 0f) {
+            fingers[0] = fingers[0].let { (id, at) -> id to at + Offset(x, y) }
             send(MotionEvent.ACTION_MOVE)
             SystemClock.sleep(FRAME_MS)
         }
