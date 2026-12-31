@@ -2,11 +2,8 @@ package me.lesh.chatter.chat
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.eventsub.HoldReason
 import me.lesh.chatter.eventsub.HoldStatus
@@ -36,16 +33,7 @@ class AutoModHoldsTest {
     private fun resolved(id: String, status: HoldStatus, by: String? = "OtherMod") =
         EventSubEvent.AutoModResolved("1", id, status, moderator = by)
 
-    private fun chat(body: (shown: (String) -> List<ChatItem>) -> Unit) = runTest(dispatcher) {
-        buffers.open("forsen")
-        buffers.open("xqc")
-        val watchers = listOf("forsen", "xqc").map { ch -> launch { buffers.messages(ch).collect {} } }
-        body { channel ->
-            advanceUntilIdle()
-            buffers.messages(channel).value
-        }
-        watchers.forEach { it.cancel() }
-    }
+    private fun chat(body: (shown: (String) -> List<ChatItem>) -> Unit) = buffers.watched(dispatcher, "forsen", "xqc", body = body)
 
     private fun List<ChatItem>.states() = mapNotNull { it.autoMod?.state }
 

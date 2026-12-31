@@ -15,7 +15,6 @@ import okhttp3.Response
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
 
 /**
  * The user closing the chat connection, and what may open it again while the process lives on: a
@@ -108,7 +107,7 @@ class ChatConnectorTest {
         // Open again, so the next renewal is handed over like before.
         auth.value = account(token = "third")
         runCurrent()
-        reopened.listener.onFailure(reopened, IOException("gone"), null)
+        reopened.fail()
         pass(3_000)
         assertEquals("PASS oauth:third", sockets.opened.last().password())
     }
@@ -125,7 +124,7 @@ class ChatConnectorTest {
         assertEquals("the running session stays", 1, sockets.opened.size)
         assertEquals(ConnectionState.Connected, irc.state.value)
 
-        first.listener.onFailure(first, IOException("gone"), null)
+        first.fail()
         pass(3_000)
         assertEquals(2, sockets.opened.size)
         assertEquals("PASS oauth:renewed", sockets.opened.last().password())
