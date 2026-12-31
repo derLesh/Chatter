@@ -36,8 +36,9 @@ for an open form, `BlockUserSheetTest` what the search for someone to block says
 ## Smooth scrolling
 
 `SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they
-move into place with smooth scrolling on, and jump with it off or when many come at once. Run it
-after a change to how `ChatList` follows new messages and after a Compose update:
+move into place with smooth scrolling on, and jump with it off or when many come at once. A chat that
+fills the screen only then is followed too. Run it after a change to how `ChatList` follows new
+messages and after a Compose update:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.SmoothScrollingTest

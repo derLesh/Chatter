@@ -243,29 +243,20 @@ fun ChatList(
     val glide = if (!smoothScrolling) null else remember(glideWatch, window) {
         ChatGlide(listState, scope, if (window != null && glideWatch != null) GlideFrames(window, glideWatch) else null)
     }
-    // followsFromHere: the scrolling may have ended just now, unnoticed so far, and a jump would undo it.
-    if (glide != null) {
-        val pace = remember { ArrivalPace() }
-        // Before the new rows are laid out, so that no frame shows them anywhere else.
-        DisposableEffect(items) {
-            if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress && followsFromHere()) {
-                if (pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) glide.startFrom(follow.newestShown)
-                listState.requestScrollToItem(0)
-                follow.followFrom(items.last().listKey)
-            }
-            // Already here, as nothing jumps after the rows are laid out.
-            chat.settled(items)
-            onDispose {}
-        }
-    } else {
-        LaunchedEffect(items) {
-            if (!follow.following || items.isEmpty() || listState.isScrollInProgress || !followsFromHere()) return@LaunchedEffect
-            listState.scrollToItem(0)
+    val pace = remember { ArrivalPace() }
+    // Before the new rows are laid out, so that no frame shows them anywhere else. Many at once
+    // also move a chat that did not fill the screen, which then looks like the user scrolling up.
+    DisposableEffect(items) {
+        // followsFromHere: the scrolling may have ended just now, unnoticed so far, and a jump would undo it.
+        if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress && followsFromHere()) {
+            if (glide != null && pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) glide.startFrom(follow.newestShown)
+            listState.requestScrollToItem(0)
             follow.followFrom(items.last().listKey)
         }
+        // Already here, as nothing jumps after the rows are laid out.
+        chat.settled(items)
+        onDispose {}
     }
-    // Has to stay below the jump: effects run in the order they are written.
-    LaunchedEffect(items) { chat.settled(items) }
 
     var flashing by remember { mutableStateOf<String?>(null) }
     val flash = remember { Animatable(0f) }
