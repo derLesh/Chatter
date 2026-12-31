@@ -578,7 +578,7 @@ class MainViewModel(
 
     init {
         // A bubble stays open when the app is closed.
-        c.chat.windows.watchUnfinished(this) { !inBubble && (composer.hasUnsent || picture.isOpen || !whisperDrafts.isEmpty || !formDrafts.isEmpty) }
+        c.chat.windows.watchUnfinished(this) { !inBubble && (composer.hasUnsent || picture.isOpen || !whisperDrafts.isEmpty) }
         // Each new one keeps the pill up a little longer, so an outage of several shows them together.
         viewModelScope.launch {
             c.trouble.unreachable.collectLatest { service ->
@@ -632,6 +632,7 @@ class MainViewModel(
             }
         }
         viewModelScope.launch { pages.collect(formDrafts::keepPages) }
+        c.chat.windows.watchUnfinished(formDrafts) { !inBubble && !formDrafts.isEmpty }
         viewModelScope.launch {
             c.auth.state.filter { it != AuthState.Loading }.map { (it as? AuthState.LoggedIn)?.account?.userId }.distinctUntilChanged().drop(1).collect {
                 // An answer given there was meant to come from the account before.
@@ -882,6 +883,7 @@ class MainViewModel(
         c.chat.windows.setVisible(this, visible = false, channels = emptySet())
         c.chat.windows.setCovered(this, false)
         c.chat.windows.forgetUnfinished(this)
+        c.chat.windows.forgetUnfinished(formDrafts)
         super.onCleared()
     }
 
