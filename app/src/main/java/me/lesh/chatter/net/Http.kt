@@ -132,10 +132,11 @@ suspend fun <T> retryTransient(
  * Timeouts, dropped connections and server errors. Not 429: a provider that asks to slow down gets
  * the longer wait of the app's own retries. Not 408 either, which OkHttp already repeats once.
  */
-private fun IOException.isTransientFailure(): Boolean = when (this) {
+internal fun Throwable.isTransientFailure(): Boolean = when (this) {
     is HttpException -> code in 500..599
     is SSLPeerUnverifiedException -> false
-    else -> generateSequence<Throwable>(this) { it.cause }.none { it is CertificateException }
+    is IOException -> generateSequence<Throwable>(this) { it.cause }.none { it is CertificateException }
+    else -> false
 }
 
 /** Like [getJson], but null for a 404, e.g. a channel without a BTTV or 7TV account. */

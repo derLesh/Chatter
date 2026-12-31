@@ -1,0 +1,1 @@
+patch: Try again when missed or recent messages could not be loaded, instead of leaving them out of the chat

@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.RecentMessages
+import me.lesh.chatter.net.isTransientFailure
 
 /**
  * Fetches what was said while the connection was down or before Twitch confirmed a JOIN, and puts a
@@ -91,17 +92,20 @@ class MissedMessages(
     /**
      * Fills the gap of [channel] and returns the messages that were missed. Without [joined] Twitch
      * has not confirmed the JOIN yet, so what is written until then stays a gap to fill later.
-     * Refused, it is not asked for again.
+     * The gap stays open when the service was only down, and is closed when it refused.
      */
     suspend fun fill(channel: String, joined: Boolean = true): List<ChatItem> {
         val gap = withContext(worker) { gaps[channel] } ?: return emptyList()
         val since = gap.since
         val limit = if (since == null) FIRST_LOAD else minOf(MOST_PER_REQUEST, messageLimit())
+        var serviceDown = false
         val answer = try {
             fetch(channel, limit, since?.minus(OVERLAP_MS)?.coerceAtLeast(0))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
             AppLog.w(TAG, "Missed messages for ${AppLog.channel(channel)} failed: ${e.message}")
+            serviceDown = e.isTransientFailure()
             null
         }
         return withContext(worker) {
@@ -109,7 +113,7 @@ class MissedMessages(
             if (gaps[channel] !== gap) return@withContext emptyList()
             // Before the gap is closed: merging asks [missedFrom].
             val fresh = answer?.let { merge(channel, it.messages) }.orEmpty()
-            gaps.remove(channel)
+            if (!serviceDown) gaps.remove(channel)
             if (since != null) mark(channel, since, gap, answer, limit)
             if (!joined && answer != null) {
                 val newest = maxOf(since ?: 0L, answer.messages.mapNotNull(::sentAt).maxOrNull() ?: 0L)

@@ -81,8 +81,9 @@ class IncomingMessages(
     private val onReward: (rewardId: String, channelId: String?) -> Unit = { _, _ -> },
     /** Twitch took a message of the user's, with the Twitch ids of the account it went out as and of the channel. */
     private val onWrote: (userId: String, channelId: String) -> Unit = { _, _ -> },
-    /** The account [owner] just wrote in [channel] on another device. */
-    private val onWroteElsewhere: (channel: String, owner: String?) -> Unit = { _, _ -> },
+    /** The account [owner] just wrote in [channel] on another device, [at] Twitch's time. */
+    private val onWroteElsewhere: (channel: String, owner: String?, at: Long) -> Unit = { _, _, _ -> },
+    private val wasReadElsewhere: (missed: ChatItem) -> Boolean = { false },
     private val threads: FollowedThreads = FollowedThreads(),
     /** Where the user moderates, timeouts, bans, clears and deletions go through it; see [ModLog]. */
     private val modLog: ModLog? = null,
@@ -345,7 +346,7 @@ class IncomingMessages(
         }
         countIfTurnedUp(built)
         // Before the mute list and the rules, which can hide the user's own messages too.
-        if (isFromAnotherDevice(built)) onWroteElsewhere(channel, accountOf(current.login))
+        if (isFromAnotherDevice(built)) onWroteElsewhere(channel, accountOf(current.login), built.timestamp)
         // On its way while the connection changed, a message of the user's comes back live.
         if (unconfirmed[channel]?.any { it.answerLost } == true) sentBack(channel, listOf(built))
         // A partner's message says nothing about this channel's bans.
@@ -383,7 +384,7 @@ class IncomingMessages(
         for (item in fresh) {
             countIfTurnedUp(item)
             if (item.deleted || item.timestamp < missedFrom) continue
-            if (!item.isOwn && !watched) buffers.countUnread(channel)
+            if (!item.isOwn && !watched && !wasReadElsewhere(item)) buffers.countUnread(channel)
             if (item.isMention) reportMention(item, watched, current)
         }
         return fresh

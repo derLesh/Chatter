@@ -53,10 +53,12 @@ import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ThirdPartyApi
+import me.lesh.chatter.net.isTransientFailure
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.random.Random
 
 /** What the mention and mute filters are built from. */
 private data class FilterWords(
@@ -279,6 +281,7 @@ class ChatRepository(
         onReward = rewards::seen,
         onWrote = onWrote,
         onWroteElsewhere = ::onWroteElsewhere,
+        wasReadElsewhere = ::wasReadElsewhere,
         threads = threads,
         modLog = modLog,
         suspicious = suspicious,
@@ -349,6 +352,9 @@ class ChatRepository(
     /** Per channel, the [newestMention] at the time the user last wrote there on another device. */
     private val answeredUpTo = ConcurrentHashMap<String, Long>()
 
+    /** The same by Twitch's clock, for mentions the history only brings afterwards; of [unreadOwner]. Worker only. */
+    private val answeredAt = HashMap<String, Long>()
+
     /** By shared id, the mentions whose alert waits for a copy to come on screen; see [alert]. Worker only. */
     private val waitingAlerts = HashMap<String, Job>()
 
@@ -369,8 +375,8 @@ class ChatRepository(
     /** The channels whose recent messages are loading for the first time. */
     val historyLoading: StateFlow<Set<String>> = _historyLoading
 
-    /** Channels whose recent messages could not be loaded; tried again on the next connect. */
-    private val historyMissing = ConcurrentHashMap.newKeySet<String>()
+    /** Channels whose recent messages could not be loaded, and why; tried again on the next connect at the latest. */
+    private val historyMissing: MutableMap<String, Exception> = ConcurrentHashMap()
 
     private val _historyFailed = MutableSharedFlow<String>(extraBufferCapacity = 16)
     /** A channel whose recent messages could not be loaded. */
@@ -514,7 +520,7 @@ class ChatRepository(
                         // Twitch refuses them to a guest, who may have logged in now.
                         if (auth.account != null) scope.launch { cheermotes.retryMissing() }
                         // Offline at the start, or the service was down: the network is back now.
-                        val missing = historyMissing.toSet()
+                        val missing = historyMissing.keys.toSet()
                         if (wasConnected) {
                             cancelCatchUps()
                             // Channels opened while the connection was down.
@@ -934,6 +940,7 @@ class ChatRepository(
     private fun countUnreadFor(account: String?) {
         if (account == unreadOwner) return
         unreadOwner = account
+        answeredAt.clear()
         _unreadMentions.value = emptyMap()
     }
 
@@ -1221,8 +1228,10 @@ class ChatRepository(
     private fun historyDone(channel: String) {
         historyNotAsked.remove(channel)
         _historyLoading.update { it - channel }
-        if (catchUps[channel]?.isActive != true && channel !in historyMissing && missed.hasGap(channel)) {
-            catchUps[channel] = scope.launch(worker) { fillOnceJoined(channel) }
+        if (catchUps[channel]?.isActive == true) return
+        catchUps[channel] = scope.launch(worker) {
+            retryFirstLoad(channel)
+            fillOnceJoined(channel)
         }
     }
 
@@ -1258,10 +1267,10 @@ class ChatRepository(
 
     /**
      * The recent messages of [channel], or null when the service failed. It is often unavailable,
-     * and an empty channel looks broken, so a failure is reported to [historyFailed] and tried again
-     * on the next connect. Null as well when the history turns out to be switched off.
+     * and an empty channel looks broken, so a failure is reported to [historyFailed], but not for each
+     * [retry]. Null as well when the history turns out to be switched off.
      */
-    private suspend fun requestHistory(channel: String): List<String>? {
+    private suspend fun requestHistory(channel: String, retry: Boolean = false): List<String>? {
         historyNotAsked.remove(channel)
         awaitSettings()
         if (!settings.value.loadHistory) return null
@@ -1273,8 +1282,8 @@ class ChatRepository(
             AppLog.w(TAG, "History for ${AppLog.channel(channel)} failed: ${e.message}")
             withContext(worker) {
                 if (channel in joinedChannels) {
-                    historyMissing.add(channel)
-                    _historyFailed.tryEmit(channel)
+                    historyMissing[channel] = e
+                    if (!retry) _historyFailed.tryEmit(channel)
                 }
             }
             return null
@@ -1330,23 +1339,48 @@ class ChatRepository(
         val answered = Job()
         val canWait = notCaughtUp.add(channel)
         if (firstLoad) announceHistory(channel)
+        // Offline at the start, a retry waits for this connection and would load the same.
+        catchUps[channel]?.cancel()
         catchUps[channel] = scope.launch(worker) {
             if (firstLoad) loadHistory(channel, canWait)
             else fillGap(channel, joined = canWait && awaitJoinUnlessUrgent(channel))
             notCaughtUp.remove(channel)
             answered.complete()
-            // Still missing after a refusal: not asked again before the next connect.
-            if (channel !in historyMissing) fillOnceJoined(channel, report = !firstLoad)
+            retryFirstLoad(channel)
+            fillOnceJoined(channel, report = !firstLoad)
         }.apply { invokeOnCompletion { answered.complete() } }
         return answered
     }
 
-    /** What was written between an answer asked for early and the JOIN. */
+    /** A service that refused is not asked again before the next connect. */
+    private suspend fun retryFirstLoad(channel: String) {
+        for (wait in HISTORY_RETRIES_MS) {
+            if (historyMissing[channel]?.isTransientFailure() != true) return
+            delayRetry(wait)
+            awaitJoin(channel)
+            val lines = requestHistory(channel, retry = true) ?: continue
+            mergeFirstLoad(channel, lines, joined = true)
+        }
+    }
+
+    /**
+     * What was written between an answer asked for early and the JOIN, or while the service was down.
+     * It is often back within seconds, long before the next connect.
+     */
     private suspend fun fillOnceJoined(channel: String, report: Boolean = false) {
-        if (!missed.hasGap(channel)) return
+        // A first load still missing covers the gap too.
+        if (channel in historyMissing || !missed.hasGap(channel)) return
         awaitJoin(channel)
         fillGap(channel, joined = true, report)
+        for (wait in HISTORY_RETRIES_MS) {
+            if (!missed.hasGap(channel)) return
+            delayRetry(wait)
+            fillGap(channel, joined = true, report)
+        }
     }
+
+    /** With some jitter, so that not all channels ask a service that just came back at the same moment. */
+    private suspend fun delayRetry(ms: Long) = delay(ms + Random.nextLong(ms / 2))
 
     /**
      * With [report] a channel where something was missed goes to [gapsFilled]; where nothing was,
@@ -1456,10 +1490,11 @@ class ChatRepository(
     private fun onMention(item: ChatItem, watched: Boolean, owner: String?) {
         // The inbox gets every mention; one seen arriving is already read. A missed one can be far up
         // in the open chat, so it stays unread until it is on screen.
-        val mention = MentionEvent(item, seen = watched && !item.historical, owner = owner, number = ++newestMention)
+        val readElsewhere = wasReadElsewhere(item)
+        val mention = MentionEvent(item, seen = readElsewhere || (watched && !item.historical), owner = owner, number = ++newestMention)
         _inboxChanges.trySend(mention)
         _allMentions.tryEmit(mention)
-        if (watched) return
+        if (watched || readElsewhere) return
         // One matched for the previous account goes to its inbox only, like a late whisper: the
         // unread counts and the notifications are the active account's.
         if (owner == null || owner != auth.account?.userId) return
@@ -1489,7 +1524,7 @@ class ChatRepository(
     private fun alert(item: ChatItem, owner: String?): Boolean {
         if (owner == null || owner != auth.account?.userId) return false
         // Muted channels and rules that silence still count mentions, without notifying.
-        if (item.channel in channelRepo.mutedChannels.value || item.silenced != null) return false
+        if (item.channel in channelRepo.mutedChannels.value || item.silenced != null || wasReadElsewhere(item)) return false
         // A number of its own: the copy from a Shared Chat partner can come after an answer there.
         val mention = MentionEvent(item, seen = false, owner = owner, number = ++newestMention)
         val shared = item.sharedId
@@ -1506,7 +1541,7 @@ class ChatRepository(
         it in sharedChats.sessions.value || (shared.sourceRoomId != null && rooms.id(it) == shared.sourceRoomId)
     }
 
-    private fun onWroteElsewhere(channel: String, owner: String?) {
+    private fun onWroteElsewhere(channel: String, owner: String?, at: Long) {
         if (owner == null || !settings.value.readWhenWritingElsewhere) return
         AppLog.d(TAG, "Written in ${AppLog.channel(channel)} on another device, so its mentions are read")
         _inboxChanges.trySend(AnsweredElsewhere(channel, owner))
@@ -1515,9 +1550,14 @@ class ChatRepository(
         _unreadMentions.update { it - channel }
         buffers.clearUnread(channel)
         answeredUpTo[channel] = newestMention
+        answeredAt[channel] = at
         // One on screen has no notification but a bubble's, and taking that away would close the bubble.
         if (!windows.isWatching(channel)) onAnsweredElsewhere(channel)
     }
+
+    /** Whether the history brings [item] only after the user wrote below it on another device. */
+    private fun wasReadElsewhere(item: ChatItem): Boolean =
+        item.historical && item.timestamp < (answeredAt[item.channel] ?: 0L)
 
     /** Whether the user wrote in the channel of [mention] on another device after it arrived. */
     fun isAnsweredElsewhere(mention: MentionEvent): Boolean = mention.number <= (answeredUpTo[mention.item.channel] ?: 0L)
@@ -1589,6 +1629,9 @@ class ChatRepository(
         const val COPY_ON_SCREEN_WAIT_MS = 1_000L
 
         const val CONNECTION_HOLDS_MS = 60_000L
+
+        /** The waits before a history service that was down is asked again. */
+        val HISTORY_RETRIES_MS = listOf(5_000L, 15_000L, 60_000L, 300_000L)
 
         /** So that many moderated channels are not all asked for at once. */
         const val BETWEEN_UNBAN_LOADS_MS = 500L

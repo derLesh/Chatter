@@ -170,6 +170,163 @@ class JoinGapTest : JoinGapSetup() {
     }
 
     @Test
+    fun aServiceThatIsBackAfterADropFillsTheGapWithoutANewConnection() {
+        openApp()
+        pass(15_000)
+        names.forEach { say(it, "before-$it") }
+        pass(1_000)
+        serviceStatus = 500
+        reconnect { names.forEach { say(it, "offline-$it") } }
+        pass(2_000)
+        say("c1", "live-c1")
+        pass(30_000)
+        assertTrue("tried several times", askedFor("c1").count { it.status == 500 } >= 3)
+        assertEquals(listOf("before-c1", "maybe missing", "live-c1"), rowsIn("c1").map { it.text })
+        serviceStatus = 200
+        pass(130_000)
+        assertEquals(listOf("before-c1", "offline-c1", "live-c1"), rowsIn("c1").map { it.text })
+        names.drop(1).forEach { assertEquals(listOf("before-$it", "offline-$it"), shown(it)) }
+        assertEquals("the unread line stands above what was missed", names.toSet(), gaps.map { it.channel }.toSet())
+        asked.clear()
+        keepAlive(minutes = 10)
+        assertEquals(emptyList<Asked>(), asked)
+    }
+
+    @Test
+    fun aServiceThatIsBackAfterTheStartBringsTheHistoryWithoutANewConnection() {
+        val failures = mutableListOf<String>()
+        scope.launch { chat.historyFailed.collect(failures::add) }
+        names.forEach { say(it, "before-$it") }
+        serviceStatus = 500
+        openApp()
+        say("c1", "live-c1")
+        pass(20_000)
+        assertEquals(emptyList<String>(), shown("c2"))
+        serviceStatus = 200
+        pass(150_000)
+        assertEquals(listOf("before-c1", "live-c1"), shown("c1"))
+        names.drop(1).forEach { assertEquals(listOf("before-$it"), shown(it)) }
+        assertEquals("told once, not for each try", 1, failures.count { it == "c2" })
+        asked.clear()
+        keepAlive(minutes = 10)
+        assertEquals(emptyList<Asked>(), asked)
+    }
+
+    @Test
+    fun aServiceThatStaysDownIsGivenUpUntilTheNextConnection() {
+        serviceStatus = 500
+        openApp()
+        keepAlive(minutes = 12)
+        names.drop(1).forEach { assertEquals("the first and four more", 5, askedFor(it).size) }
+        asked.clear()
+        keepAlive(minutes = 30)
+        assertEquals(emptyList<Asked>(), asked)
+
+        reconnect { say("c2", "offline") }
+        pass(25_000)
+        assertTrue("a new connection starts over", askedFor("c2").size >= 2)
+        serviceStatus = 200
+        pass(130_000)
+        assertEquals(listOf("offline"), shown("c2"))
+    }
+
+    @Test
+    fun timeWithoutANetworkUsesUpNoTries() {
+        names.forEach { say(it, "before-$it") }
+        serviceStatus = 500
+        runBlocking { auth.addToken("token").getOrThrow() }
+        connection.setNetwork(null, validated = false)
+        connection.connect("me", "token")
+        chat.resync()
+        pass(900_000)
+        names.forEach { assertTrue("only the first try", askedFor(it).size <= 1) }
+        asked.clear()
+        connection.setNetwork(1, validated = true)
+        pass(300)
+        welcome()
+        pass(35_000)
+        assertTrue("${askedFor("c1").size} tries", askedFor("c1").size >= 3)
+        serviceStatus = 200
+        pass(130_000)
+        names.forEach { assertEquals(listOf("before-$it"), shown(it)) }
+    }
+
+    @Test
+    fun aLogoutOrARemovedChannelEndsTheTries() {
+        serviceStatus = 500
+        openApp()
+        pass(15_000)
+        scope.launch { channels.remove("c2") }
+        pass(1_000)
+        asked.clear()
+        keepAlive(minutes = 3)
+        assertEquals(emptyList<Asked>(), askedFor("c2"))
+        assertTrue(askedFor("c3").isNotEmpty())
+        connection.disconnect()
+        chat.reset()
+        pass(1_000)
+        asked.clear()
+        pass(900_000)
+        assertEquals(emptyList<Asked>(), asked)
+    }
+
+    @Test
+    fun aMentionFoundLateIsReportedOnceWithItsOwnTime() {
+        settings.value = Settings(mentionKeywords = listOf("ping"))
+        openApp()
+        pass(15_000)
+        say("c2", "before")
+        pass(1_000)
+        serviceStatus = 500
+        reconnect { say("c2", "missed", "ping") }
+        val writtenAt = said.single { "id=missed;" in it.line }.at
+        pass(30_000)
+        assertEquals(emptyList<String>(), mentions)
+        serviceStatus = 200
+        pass(130_000)
+        assertEquals(listOf("missed"), mentions)
+        assertEquals(listOf("missed"), notified)
+        assertEquals(writtenAt, inboxChanges.filterIsInstance<MentionEvent>().single().item.timestamp)
+        assertEquals(mapOf("c2" to 1), chat.unreadMentions.value)
+        reconnect()
+        pass(30_000)
+        assertEquals(listOf("missed"), mentions)
+    }
+
+    @Test
+    fun afterAnAccountSwitchTheMissedMentionsAreTheNewAccounts() {
+        openApp()
+        pass(15_000)
+        say("c2", "before")
+        pass(1_000)
+        serviceStatus = 500
+        reconnect {
+            say("c2", "for-me", "@me")
+            say("c2", "for-second", "@second")
+        }
+        pass(10_000)
+        runBlocking { auth.addToken(SECOND_TOKEN).getOrThrow() }
+        assertEquals("10", auth.account?.userId)
+        connection.connect("second", SECOND_TOKEN)
+        confirmed.clear()
+        chat.resync()
+        pass(300)
+        welcome()
+        pass(2_000)
+        serviceStatus = 200
+        pass(130_000)
+        assertEquals(listOf("before", "for-me", "for-second"), shown("c2"))
+        assertEquals(listOf("for-second" to "10"), inboxChanges.filterIsInstance<MentionEvent>().map { it.item.id to it.owner })
+        assertEquals(listOf("for-second"), notified)
+    }
+
+    /** Twitch's own PING keeps the connection from counting as dead. */
+    private fun keepAlive(minutes: Int) = repeat(minutes) {
+        sockets.opened.last().receive("PING :tmi.twitch.tv\r\n")
+        pass(60_000)
+    }
+
+    @Test
     fun aConnectionLostBeforeTheJoinKeepsTheGapOpen() {
         say("c1", "before")
         confirming = false
