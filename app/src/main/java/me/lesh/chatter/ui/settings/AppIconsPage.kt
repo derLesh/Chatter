@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -153,15 +152,11 @@ internal fun AppIconPreview(icon: AppIcon, size: Dp, modifier: Modifier = Modifi
                 CircleShape,
             ),
     ) {
-        // The launcher shows the middle 72 of the 108dp background, and the glyph below is drawn
-        // 1.5 times the launcher's size as well.
-        Image(painterResource(icon.background), contentDescription = null, modifier = Modifier.matchParentSize().scale(1.5f))
-        Icon(
-            painterResource(R.drawable.ic_chatter_monochrome),
-            contentDescription = null,
-            tint = if (icon.blackGlyph) Color(0xFF111111) else Color.White,
-            modifier = Modifier.size(size),
-        )
+        // The launcher shows the middle 72 of the 108dp that both layers fill.
+        val glyph = if (icon.blackGlyph) R.drawable.ic_launcher_foreground else R.drawable.ic_launcher_foreground_dark
+        for (layer in listOf(icon.background, glyph)) {
+            Image(painterResource(layer), contentDescription = null, modifier = Modifier.matchParentSize().scale(1.5f))
+        }
     }
 }
 
