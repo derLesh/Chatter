@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.settings
 
-import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,15 +28,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -49,13 +45,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.UploaderIcon
+import me.lesh.chatter.ui.chat.copyText
 import me.lesh.chatter.ui.chat.openLink
 import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.upload.CustomUploader
@@ -406,8 +402,6 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
     val uploads by vm.recent.collectAsStateWithLifecycle()
     val deleting by vm.deleting.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     var askingAbout by rememberSaveable { mutableStateOf<String?>(null) }
     var shown by rememberSaveable { mutableIntStateOf(ROWS_AT_ONCE) }
     val open = { url: String -> context.openLink(url) }
@@ -431,9 +425,7 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
                         },
                         trailingContent = {
                             Row {
-                                IconButton(onClick = {
-                                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(upload.link, upload.link))) }
-                                }) {
+                                IconButton(onClick = { context.copyText(upload.link) }) {
                                     Icon(painterResource(R.drawable.ic_content_copy), contentDescription = stringResource(R.string.upload_copy, address))
                                 }
                                 // Kept as room when the site cannot delete, so the copy buttons stay in line.

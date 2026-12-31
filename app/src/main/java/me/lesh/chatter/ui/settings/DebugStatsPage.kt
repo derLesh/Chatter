@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.settings
 
-import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,8 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -30,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.debug.DebugSection
+import me.lesh.chatter.ui.chat.copyText
 
 /** What the running app looks like from inside, refreshed while open. Only in debug builds. */
 @Composable
@@ -44,15 +43,12 @@ internal fun DebugStatsPage(vm: DeveloperViewModel) {
         }
     }
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
     val resources = LocalResources.current
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
         OutlinedButton(
-            onClick = {
-                val text = asText(sections) { resources.getString(it) }
-                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(text, text))) }
-            },
+            onClick = { context.copyText(asText(sections) { resources.getString(it) }) },
         ) { Text(stringResource(R.string.debug_copy)) }
         OutlinedButton(
             onClick = {

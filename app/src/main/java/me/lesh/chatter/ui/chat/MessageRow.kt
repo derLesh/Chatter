@@ -264,40 +264,8 @@ fun MessageRow(
             },
     ) {
         hold?.let { AutoModMark(it, style, rowStyle) }
-        item.suspicion?.let { suspicion ->
-            val labelSize = (style.fontSize - 2).sp
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    ImageVector.vectorResource(R.drawable.ic_visibility),
-                    contentDescription = null,
-                    tint = rowStyle.warning,
-                    modifier = Modifier.size(with(LocalDensity.current) { labelSize.toDp() }),
-                )
-                Text(
-                    text = suspicionMark(suspicion),
-                    color = rowStyle.warning,
-                    fontSize = labelSize,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-        if (firstMessage) {
-            val labelSize = (style.fontSize - 2).sp
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    ImageVector.vectorResource(R.drawable.ic_waving_hand),
-                    contentDescription = null,
-                    tint = rowStyle.accent,
-                    modifier = Modifier.size(with(LocalDensity.current) { labelSize.toDp() }),
-                )
-                Text(
-                    text = stringResource(R.string.first_message),
-                    color = rowStyle.accent,
-                    fontSize = labelSize,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
+        item.suspicion?.let { LineMark(R.drawable.ic_visibility, suspicionMark(it), rowStyle.warning, style) }
+        if (firstMessage) LineMark(R.drawable.ic_waving_hand, stringResource(R.string.first_message), rowStyle.accent, style)
         if (item.rewardId != null && SpecialMessage.Reward in style.specialMessages) {
             Text(
                 text = style.rewardNames[item.rewardId]?.let { stringResource(R.string.reward_redeemed_named, it) }

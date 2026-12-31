@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -49,7 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,6 +63,7 @@ import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.LocalTimeZone
+import me.lesh.chatter.ui.chat.copyText
 import me.lesh.chatter.ui.chat.formatDate
 import me.lesh.chatter.util.longDay
 import java.time.Instant
@@ -257,11 +256,10 @@ internal fun AccountAction(auth: AuthState, imageLoader: ImageLoader, onOpen: ()
     }
 }
 
-@Suppress("DEPRECATION")
 @Composable
 private fun copyIdAction(account: Account): () -> Unit {
-    val clipboard = LocalClipboardManager.current
-    return { clipboard.setText(AnnotatedString(account.userId)) }
+    val context = LocalContext.current
+    return { context.copyText(account.userId) }
 }
 
 /** Holding the profile card copies the Twitch id for bug reports and supporter claims. */

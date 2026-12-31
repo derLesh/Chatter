@@ -80,7 +80,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -89,7 +88,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -230,8 +228,6 @@ fun UserCardSheet(
     }
 
     val context = LocalContext.current
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
     val isUserMessage = item.login != null
     val textReplaced = style.deletedMessages.lookOf(item) == DeletedMessages.TextReplaced
     val canReply = !guest && onReply != null && style.deletedMessages.canAnswer(item)
@@ -262,7 +258,7 @@ fun UserCardSheet(
             val reply = ButtonAction(R.string.action_reply, Icons.AutoMirrored.Filled.Send) { onReply?.invoke(); onDismiss() }
                 .takeIf { canReply }
             fun copyAndClose(text: String) {
-                clipboard.setText(AnnotatedString(text))
+                context.copyText(text)
                 onDismiss()
             }
             val copyMessage = { copyAndClose(item.text.ifEmpty { item.systemText.orEmpty() }) }
@@ -321,7 +317,6 @@ fun UserCardSheet(
             // with the harsh actions in a group of their own.
             val uriHandler = LocalUriHandler.current
             val openIcon = ImageVector.vectorResource(R.drawable.ic_open_in_new)
-            val reportIcon = ImageVector.vectorResource(R.drawable.ic_report_flag)
             val menu = listOf(
                 listOfNotNull(
                     ButtonAction(R.string.action_whisper, Icons.Default.MailOutline) {
@@ -333,17 +328,7 @@ fun UserCardSheet(
                         ButtonAction(R.string.action_open_on_twitch, openIcon) { uriHandler.openUri("https://www.twitch.tv/$login") }
                     },
                 ),
-                if (item.isOwn) emptyList() else listOfNotNull(
-                    // Blocking needs the profile's Twitch id; reporting works without it.
-                    user?.let { user ->
-                        ButtonAction(
-                            label = if (blocked) R.string.action_unblock else R.string.action_block,
-                            icon = if (blocked) Icons.Default.Check else Icons.Default.Clear,
-                            danger = !blocked,
-                        ) { onBlock(user, !blocked); onDismiss() }
-                    },
-                    ButtonAction(R.string.action_report, reportIcon, danger = true) { reporting = true },
-                ),
+                if (item.isOwn) emptyList() else blockAndReport(user, blocked, { user, block -> onBlock(user, block); onDismiss() }) { reporting = true },
             ).filter { it.isNotEmpty() }
             Header(
                 item.login, item.displayName, item.color, item.badges, user, style, imageLoader, menu,
@@ -701,6 +686,20 @@ internal fun AvatarDialog(user: HelixUser?, name: String, imageLoader: ImageLoad
         )
     }
 }
+
+@Composable
+internal fun blockAndReport(user: HelixUser?, blocked: Boolean, onBlock: (HelixUser, Boolean) -> Unit, onReport: () -> Unit): List<ButtonAction> =
+    listOfNotNull(
+        // Blocking needs the profile's Twitch id; reporting works without it.
+        user?.let {
+            ButtonAction(
+                label = if (blocked) R.string.action_unblock else R.string.action_block,
+                icon = if (blocked) Icons.Default.Check else Icons.Default.Clear,
+                danger = !blocked,
+            ) { onBlock(user, !blocked) }
+        },
+        ButtonAction(R.string.action_report, ImageVector.vectorResource(R.drawable.ic_report_flag), danger = true, onClick = onReport),
+    )
 
 @Composable
 private fun SheetHandle(color: Color, modifier: Modifier = Modifier) {

@@ -235,14 +235,17 @@ internal fun PostPreview(settings: Settings, vm: SettingsViewModel, text: Int? =
     val post = remember(postText, site) {
         if (site == PostSite.SevenTv) {
             Post(
-                name = PREVIEW_EMOTE_NAME, handle = "", avatarUrl = null, text = "",
-                replies = 0, reposts = 0, likes = 0, postedAt = 0, nsfw = false, media = null,
+                name = PREVIEW_EMOTE_NAME,
+                handle = "",
+                avatarUrl = null,
+                text = "",
+                nsfw = false,
                 emote = PostEmote(id = "preview", pictureUrl = PREVIEW_PICTURE, creator = "Chatter", aspectRatio = 1f),
             )
         } else if (site.videos) {
             Post(
                 name = "Chatter", handle = "", avatarUrl = PREVIEW_AVATAR, text = postText,
-                replies = 0, reposts = 0, likes = 0, views = 13370, postedAt = System.currentTimeMillis(), nsfw = false,
+                views = 13370, postedAt = System.currentTimeMillis(), nsfw = false,
                 label = PostLabel.Clip.takeIf { site == PostSite.Twitch },
                 media = PostMedia(
                     PREVIEW_PICTURE,

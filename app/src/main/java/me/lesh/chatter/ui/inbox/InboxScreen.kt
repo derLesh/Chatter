@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.inbox
 
-import android.content.ClipData
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -15,18 +14,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -36,11 +30,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
@@ -51,11 +42,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
@@ -71,18 +59,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -95,7 +78,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,8 +113,10 @@ import me.lesh.chatter.ui.LocalTimeZone
 import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.PredictiveScreens
 import me.lesh.chatter.ui.ScreenViewModels
+import me.lesh.chatter.ui.SearchBar
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.channels.ChannelAvatar
+import me.lesh.chatter.ui.chat.copyText
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.fixedTopRow
 import me.lesh.chatter.ui.notInList
@@ -224,6 +208,7 @@ internal fun InboxScreen(
 
     val pager = place.pager
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
@@ -247,7 +232,6 @@ internal fun InboxScreen(
     LaunchedEffect(savedMessages, onSaved, emoteVersion) {
         if (onSaved) drawnSaved = vm.drawSaved(savedMessages).associateBy { it.id }
     }
-    val clipboard = LocalClipboard.current
     val fullText = pluralStringResource(R.plurals.snippets_full, SavedMessages.MAX_SNIPPETS, SavedMessages.MAX_SNIPPETS)
     val keptText = stringResource(R.string.snippet_kept)
     // Only a message turned into a snippet says so: one written in the sheet shows up right there.
@@ -326,9 +310,7 @@ internal fun InboxScreen(
                         },
                         onEditSnippet = { snippetSheet = it.id },
                         actions = SavedMessageActions(
-                            onCopy = { message ->
-                                scope.launch { clipboard.setClipEntry(ClipData.newPlainText(null, message.text).toClipEntry()) }
-                            },
+                            onCopy = { message -> context.copyText(message.text) },
                             onOpen = { message -> onOpenSaved(message.channel, message.id) },
                             onKeepAsSnippet = { message -> putSnippet(message.typed, null, true) },
                             onRemove = { message -> vm.unsaveMessage(message.id) },
@@ -471,7 +453,7 @@ internal fun InboxContent(
         },
         topBar = {
             if (searching) {
-                WhisperSearchBar(whisperQuery.orEmpty(), onQuery = onWhisperQuery, onClose = { onWhisperQuery(null) })
+                SearchBar(R.string.inbox_whispers_search, whisperQuery.orEmpty(), onQuery = onWhisperQuery, onClose = { onWhisperQuery(null) })
             } else TopAppBar(
                 title = { Text(stringResource(R.string.inbox_title)) },
                 navigationIcon = {
@@ -706,46 +688,6 @@ private fun withSender(whisper: InboxWhisper, you: String, text: AnnotatedString
         append(": ")
         append(text)
     }
-
-/**
- * The top bar while the whispers are searched: back closes the search, the field takes the focus
- * when it opens empty.
- */
-@Composable
-private fun WhisperSearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    // Not on the way back from a conversation the search opened; the keyboard would cover the results.
-    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
-    Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-        ) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-            TextField(
-                value = query,
-                onValueChange = onQuery,
-                placeholder = { Text(stringResource(R.string.inbox_whispers_search)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier.weight(1f).focusRequester(focus),
-            )
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, stringResource(R.string.settings_search_clear)) }
-            }
-        }
-    }
-}
 
 /**
  * The people whose name matches [query], then the whispers that contain it, newest first, the

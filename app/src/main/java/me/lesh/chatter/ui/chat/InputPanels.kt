@@ -518,14 +518,7 @@ private fun InputPanelSurface(
     ) {
         Column(Modifier.padding(bottom = 4.dp)) {
             if (onClose != null) {
-                Box(
-                    Modifier
-                        .padding(top = 8.dp)
-                        .size(width = 32.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                        .align(Alignment.CenterHorizontally),
-                )
+                PullHandle(Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
             }
             if (title != null) {
                 Text(
@@ -643,18 +636,7 @@ internal fun RecentlySentPanel(texts: List<String>, onPick: (String) -> Unit, on
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
-        texts.forEach { text ->
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onPick(text) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
+        texts.forEach { text -> PanelLine(AnnotatedString(text)) { onPick(text) } }
     }
 }
 
@@ -691,6 +673,17 @@ internal fun SavedPanel(saved: SavedTexts, onPick: (String) -> Unit, onEdit: () 
             Text(stringResource(R.string.edit))
         }
     }
+}
+
+/** Shows that what is under it can be pulled down. */
+@Composable
+internal fun PullHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(width = 32.dp, height = 4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+    )
 }
 
 @Composable

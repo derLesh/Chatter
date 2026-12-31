@@ -1041,14 +1041,7 @@ private fun EmotePanel(
             .draggable(drag, Orientation.Vertical, onDragStopped = { letGo(it) }),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .padding(top = 8.dp)
-                    .size(width = 32.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                    .align(Alignment.CenterHorizontally),
-            )
+            PullHandle(Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
             content(Modifier.fillMaxWidth().weight(1f), settled::value)
         }
     }
@@ -1576,12 +1569,7 @@ private fun ArgumentHintBar(
         // Outside the scrolling part, so an opened hint can still be pulled down by it.
         if (onTuck != null) {
             Box(Modifier.fillMaxWidth().height(HINT_PEEK), contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier
-                        .size(width = 32.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
-                )
+                PullHandle()
             }
         }
         Column(

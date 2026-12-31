@@ -48,7 +48,6 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -316,22 +315,9 @@ private fun ChannelDropdown(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (group != null) {
-                            val live = group.channels.count { info[it]?.isLive == true }
-                            if (live > 0) Text(
-                                text = pluralStringResource(R.plurals.combined_chat_live, live, live),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LiveRed,
-                                maxLines = 1,
-                            )
-                        } else if (i?.isLive == true) Text(
-                            text = listOf(stringResource(R.string.status_live, formatViewers(i.viewers)), i.game)
-                                .filter { it.isNotEmpty() }.joinToString(" \u00B7 "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = LiveRed,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        pageStatus(group, i, info)?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = LiveRed, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 },
                 trailingIcon = {

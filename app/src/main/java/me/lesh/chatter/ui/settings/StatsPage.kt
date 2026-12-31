@@ -144,7 +144,7 @@ internal fun StatsPage(vm: StatsViewModel, openRecap: (year: Int) -> Unit, onCha
                 ListItem(
                     leadingContent = { ChannelAvatar(info[login], vm.imageLoader, 36.dp, showLive = false) },
                     headlineContent = { Text(info[login]?.displayName ?: login, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { ShareBar(count.toFloat() / most) },
+                    supportingContent = { ShareBar(count.toFloat() / most, Modifier.padding(top = 6.dp)) },
                     trailingContent = { Text(formatNumber(count), fontWeight = FontWeight.Medium) },
                     colors = transparentItem(),
                 )
@@ -434,26 +434,12 @@ private fun PeopleGroup(
                 ListItem(
                     leadingContent = { PersonAvatar(person.name, readableNameColor(null, login, dark), pictures[login], imageLoader, size = 36.dp) },
                     headlineContent = { Text(person.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { ShareBar(person.atLeast.toFloat() / most) },
+                    supportingContent = { ShareBar(person.atLeast.toFloat() / most, Modifier.padding(top = 6.dp)) },
                     trailingContent = { Text(formatNumber(person.atLeast), fontWeight = FontWeight.Medium) },
                     colors = transparentItem(),
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ShareBar(share: Float) {
-    Box(
-        Modifier
-            .padding(top = 6.dp)
-            .fillMaxWidth()
-            .height(6.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-    ) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(share.coerceIn(0.03f, 1f)).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
     }
 }
 
