@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -97,6 +98,19 @@ internal fun emotePaces(activity: ChatActivity, slowWhenIdle: Boolean): Flow<Emo
 }.distinctUntilChanged()
 
 /**
+ * The bubble and whispers draw the same emotes, and this chat at rest says nothing about them.
+ * [stopStepping] alone would not do: the next emote that comes or goes starts it again by the pace.
+ */
+internal suspend fun Flow<EmotePace>.setUntilLeft(setPace: (EmotePace) -> Unit, stopStepping: () -> Unit) {
+    try {
+        collect { setPace(it) }
+    } finally {
+        stopStepping()
+        setPace(EmotePace.Own)
+    }
+}
+
+/**
  * Sets the [EmotePace] of the shared emotes while this screen is in front, and returns the
  * [EmoteFrameRate] to ask for. Coming to rest and the touch after it leave that rate as it is: it
  * is part of the chat's style, and a new one builds every row again.
@@ -107,15 +121,9 @@ fun rememberEmoteFrameRate(activity: ChatActivity, slowWhenIdle: Boolean): Float
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(activity, slowWhenIdle, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            try {
-                emotePaces(activity, slowWhenIdle).collect {
-                    SharedEmotes.setPace(it)
-                    idle = it == EmotePace.Idle
-                }
-            } finally {
-                // The bubble draws the same emotes, and this chat at rest says nothing about it.
-                SharedEmotes.stopStepping()
-            }
+            emotePaces(activity, slowWhenIdle)
+                .onEach { idle = it == EmotePace.Idle }
+                .setUntilLeft(SharedEmotes::setPace, SharedEmotes::stopStepping)
         }
     }
     return if (idle) EmoteFrameRate.IDLE else EmoteFrameRate.ACTIVE
