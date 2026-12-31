@@ -488,10 +488,13 @@ class ChatNotifier(
 
     /**
      * Removes the notification of a [channel] whose mentions were answered on another device. That
-     * something was not sent is told nowhere else, so with such a line only the mentions go.
+     * something was not sent is told nowhere else, so with such a line only the mentions go. With a
+     * bubble it stays as it is: removing it would delete the text written there, and posting it
+     * again would make Android announce it again.
      */
     fun clearAnswered(channel: String) {
         scope.launch(worker) {
+            if (hasBubble(channel)) return@launch
             val left = notSentLines(recent[channel].orEmpty())
             val icon = conversations[channel]?.second
             if (left.isEmpty() || icon == null || !isShown(channel)) return@launch clearNow(channel)
