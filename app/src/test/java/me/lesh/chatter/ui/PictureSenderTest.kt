@@ -450,6 +450,7 @@ class PictureSenderTest {
         assertEquals(long.link.length + 1, sender.attachedLength)
 
         sender.text = TextFieldValue("short")
+        assertEquals(PictureStep.Ready, sender.step)
         sender.send()
         scope.runCurrent()
         assertTrue(outbox.uploads.isEmpty())
@@ -535,20 +536,6 @@ class PictureSenderTest {
         scope.runCurrent()
         assertEquals(PictureStep.Ready, sender.step)
         assertFalse(sender.isBusy)
-    }
-
-    @Test
-    fun shortenedTextClearsTheWordThatItIsTooLong() {
-        sender.open(listOf(picture), "forsen", kappa)
-        sender.text = TextFieldValue("a".repeat(450))
-        sender.send()
-        scope.runCurrent()
-        outbox.uploads.removeFirst().complete(UploadedPicture("https://img.example/" + "x".repeat(60), null))
-        scope.runCurrent()
-        assertEquals(PictureStep.TooLong, sender.step)
-
-        sender.text = TextFieldValue("short")
-        assertEquals(PictureStep.Ready, sender.step)
     }
 
     /** "link1 link2" has no space before the first link. */

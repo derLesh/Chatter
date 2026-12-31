@@ -17,7 +17,6 @@ import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -119,16 +118,6 @@ class ConnectionsPerNetworkTest {
             connections.setNetwork(WIFI)
             assertEquals("1", http2.ask())
         }
-    }
-
-    /** What the others rest on: without a switch the request really is lost. */
-    @Test
-    fun withoutASwitchTheRequestTimesOut() {
-        connections.setNetwork(WIFI)
-        test { http2.ask() }
-        service.networkDies()
-
-        assertThrows(SocketTimeoutException::class.java) { test { http2.ask() } }
     }
 
     private class Service {

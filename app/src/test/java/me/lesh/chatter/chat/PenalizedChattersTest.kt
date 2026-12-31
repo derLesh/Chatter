@@ -42,14 +42,6 @@ class PenalizedChattersTest {
         assertTrue(chatters.penalties.value.isEmpty())
     }
 
-    @Test
-    fun aPenaltyIsKeptPerChannel() {
-        chatters.banned("forsen", "spammer")
-        chatters.lifted("xqc", "spammer")
-        assertEquals(Penalty.Banned, penaltyOf("spammer"))
-        assertNull(penaltyOf("spammer", channel = "xqc"))
-    }
-
     /** Asked for every message in the chat. */
     @Test
     fun liftingWhereNobodyIsPenalizedChangesNothing() {

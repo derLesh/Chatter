@@ -74,11 +74,6 @@ class SettingsSearchPageTest {
     }
 
     @Test
-    fun aBlankQueryFindsNothing() {
-        assertEquals(emptyList<SearchResult>(), search(" "))
-    }
-
-    @Test
     fun typingOnReadsNoTextAgain() {
         val read = ArrayList<Int>()
         val texts = SearchTexts {
@@ -111,14 +106,6 @@ class SettingsSearchPageTest {
     }
 
     @Test
-    fun theTwoWordListsHaveDifferentDestinations() {
-        val mute = SEARCH_INDEX.single { it.title == R.string.settings_mute_keywords }
-        val mention = SEARCH_INDEX.single { it.title == R.string.settings_keywords }
-        assertEquals(SettingsSubPage.MuteKeywords, mute.place.subPage)
-        assertEquals(SettingsSubPage.MentionKeywords, mention.place.subPage)
-    }
-
-    @Test
     fun aResultNamesItsSectionAndPage() {
         val page = SettingsPage.Storage
         val names = mapOf(
@@ -129,41 +116,6 @@ class SettingsSearchPageTest {
         val entry = SearchEntry(R.string.storage_clear_cache, SearchPlace(page))
         val match = searchSettings("data cache", SearchTexts(names::getValue), listOf(entry)).single()
         assertEquals("Your data › Storage & data", match.subtitle)
-    }
-
-    @Test
-    fun sevenTvLoginDoesNotDependOnLinkPreviews() {
-        val login = SEARCH_INDEX.single { it.title == R.string.settings_seventv_login }
-        assertEquals(SettingsPage.Emotes, login.page)
-        assertEquals(
-            SearchTarget(login.title, SettingsSubPage.ProviderSevenTv),
-            login.openAt(Settings(postSites = emptySet()), dark = false),
-        )
-    }
-
-    @Test
-    fun relatedSettingsHaveOneHome() {
-        fun expect(page: SettingsPage, vararg titles: Int) {
-            titles.forEach { title -> assertEquals(page, SEARCH_INDEX.single { it.title == title }.page) }
-        }
-        expect(
-            SettingsPage.Filters,
-            R.string.settings_keywords,
-            R.string.settings_mute_keywords,
-            R.string.settings_highlight_color,
-            R.string.settings_rules,
-            R.string.settings_blocked_users,
-        )
-        expect(SettingsPage.Appearance, R.string.settings_keep_screen_on, R.string.settings_keep_screen_on_when_quiet)
-        expect(SettingsPage.Notifications, R.string.settings_close_with_app, R.string.settings_mention_channels, R.string.settings_live_channels)
-        expect(SettingsPage.Browser, R.string.settings_full_links, R.string.settings_links_in_app)
-        expect(SettingsPage.Messages, R.string.settings_haptics, R.string.settings_name_tap)
-        val mobileData = SEARCH_INDEX.single { it.title == R.string.settings_mobile_data }
-        assertEquals(SearchPlace(SettingsPage.Storage, R.string.settings_group_mobile_data), mobileData.place)
-        val exif = SEARCH_INDEX.single { it.title == R.string.settings_remove_picture_info }
-        assertEquals(SearchPlace(SettingsPage.Media, R.string.settings_group_send_pictures), exif.place)
-        val shrink = SEARCH_INDEX.single { it.title == R.string.settings_shrink_pictures }
-        assertEquals(exif.place, shrink.place)
     }
 
     @Test

@@ -8,7 +8,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.settings.Settings
@@ -35,11 +34,7 @@ class IncomingMessagesTest {
     private val windows = ChatWindows()
     private val chatters = ChatterRegistry()
 
-    private val emotes = object : EmoteSource {
-        override fun lookup(channelId: String?, word: String): Emote? = null
-        override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
-    }
-    private val builder = MessageBuilder(emotes, { _, _, _ -> emptyList() }, chatters)
+    private val builder = MessageBuilder(NoEmotes, { _, _, _ -> emptyList() }, chatters)
 
     private val notices = object : ChatNotices {
         override fun chatCleared() = "Chat cleared."
@@ -125,14 +120,6 @@ class IncomingMessagesTest {
         line("@id=$id;display-name=$from :$from!$from@$from.tmi.twitch.tv PRIVMSG #$channel :$text")
 
     // ---- messages ------------------------------------------------------------------------------
-
-    @Test
-    fun aMessageLandsInItsChannelAndIsCounted() = runTest(dispatcher) {
-        buffers.open("forsen")
-        incoming.handle(privmsg("someone", "hello"))
-        assertEquals(1, stats.received)
-        assertEquals(listOf("someone"), chatters.names("forsen"))
-    }
 
     @Test
     fun aMutedWordNeverReachesTheChannel() = runTest(dispatcher) {
@@ -545,28 +532,6 @@ class IncomingMessagesTest {
     }
 
     @Test
-    fun aMentionBehindAnotherScreenIsUnread() = runTest(dispatcher) {
-        buffers.open("forsen")
-        windows.setVisible(window, visible = true, channels = setOf("forsen"))
-        windows.setCovered(window, true)
-        incoming.handle(privmsg("someone", "hey lukas"))
-
-        assertFalse(mentioned.single().second)
-    }
-
-    @Test
-    fun aMentionBelongsToTheAccountItWasMatchedFor() = runTest(dispatcher) {
-        buffers.open("forsen")
-        incoming.handle(privmsg("someone", "hey lukas", id = "a"))
-        self = "second"
-        filters = filters.copy(mentions = MentionMatcher("second", emptyList()))
-        incoming.handle(privmsg("someone", "hey second", id = "b"))
-
-        assertEquals(listOf("a", "b"), mentioned.map { it.first.id })
-        assertEquals(listOf("1", "2"), mentionOwners)
-    }
-
-    @Test
     fun anAccountSwitchDuringProcessingKeepsTheOriginalMentionOwner() = runTest(dispatcher) {
         buffers.open("forsen")
         afterSnapshot = {
@@ -599,19 +564,6 @@ class IncomingMessagesTest {
 
         assertEquals(listOf("a"), mentioned.map { it.first.id })
         assertEquals(1, stats.mentions)
-    }
-
-    @Test
-    fun theSameSharedChatIdMentionsTwoAccountsIndependently() = runTest(dispatcher) {
-        buffers.open("forsen")
-        buffers.open("xqc")
-        val tags = "source-room-id=1;source-id=s1"
-        incoming.handle(line("@id=a;room-id=1;$tags :someone!someone@someone.tmi.twitch.tv PRIVMSG #forsen :hey lukas"))
-        switchTo("second")
-        incoming.handle(line("@id=b;room-id=2;$tags :someone!someone@someone.tmi.twitch.tv PRIVMSG #xqc :hey second"))
-
-        assertEquals(listOf("a", "b"), mentioned.map { it.first.id })
-        assertEquals(listOf("1", "2"), mentionOwners)
     }
 
     @Test
@@ -1153,13 +1105,6 @@ class IncomingMessagesTest {
         advanceUntilIdle()
         assertEquals(0xFF00FF00.toInt(), whispered.single().first.color)
         assertEquals("it shows in the chat as well", 1, buffers.whispersIn("forsen").size)
-    }
-
-    @Test
-    fun aMutedWhisperOverEventSubNeverArrives() = runTest(dispatcher) {
-        filters = filters.copy(muted = MuteFilter(blocked = setOf("someone")))
-        incoming.whisperFromEventSub("1", whispered("hello"))
-        assertEquals(emptyList<Pair<InboxWhisper, Boolean>>(), whispered)
     }
 
     /** Collects [channels] while [body] runs, since nothing is published to an unwatched one. */

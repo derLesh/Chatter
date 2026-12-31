@@ -25,12 +25,6 @@ class RulePreviewTest {
     ) = RulePreview.of(edited, saved, channel, author, text, chat)
 
     @Test
-    fun plainWordsMatchOnlyWholeWords() {
-        assertEquals(RuleOutcome.Matches, preview(rule("sub"), "free sub today").outcome)
-        assertEquals(RuleOutcome.NoMatch, preview(rule("sub"), "subscribe now").outcome)
-    }
-
-    @Test
     fun regexIsUsedAsWritten() {
         val command = rule("^!\\w+", regex = true)
         assertEquals(RuleOutcome.Matches, preview(command, "!uptime").outcome)

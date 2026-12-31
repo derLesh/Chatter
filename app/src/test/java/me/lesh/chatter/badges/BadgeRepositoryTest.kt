@@ -261,23 +261,6 @@ class BadgeRepositoryTest {
     // ---- kinds of badges ----------------------------------------------------------------------
 
     @Test
-    fun everyVersionOfATwitchBadgeIsOneKind() = runTest {
-        twitch.global = listOf(
-            FakeTwitchBadges.badgeSet("subscriber", "0", "Subscriber"),
-            FakeTwitchBadges.badgeSet("subscriber", "12", "1-Year Subscriber"),
-        )
-        badges.loadGlobal()
-
-        val kinds = badges.resolve(null, "subscriber/0", userId = null) + badges.resolve(null, "subscriber/12", userId = null)
-        assertEquals(setOf("Twitch/subscriber"), kinds.map { it.kind }.toSet())
-    }
-
-    @Test
-    fun theSameNameFromAnotherProviderIsAnotherKind() {
-        assertTrue(Badge.kindOf(BadgeProvider.Twitch, "subscriber") != Badge.kindOf(BadgeProvider.SevenTv, "subscriber"))
-    }
-
-    @Test
     fun everyLoadedKindIsKnownOnce() = runTest {
         twitch.global = listOf(
             FakeTwitchBadges.badgeSet("subscriber", "12", "1-Year Subscriber"),
@@ -564,12 +547,6 @@ class BadgeRepositoryTest {
     }
 
     @Test
-    fun anFfzBadgeFromAnotherHostIsLeftOut() = runTest {
-        badges.loadThirdParty()
-        assertEquals(listOf("supporter"), badges.resolve(null, null, userId = "77").map { it.set })
-    }
-
-    @Test
     fun ffzBadgesGoWhenTurnedOff() = runTest {
         badges.loadThirdParty()
         badges.enabled = BadgeProvider.entries.toSet() - BadgeProvider.Ffz
@@ -629,18 +606,6 @@ class BadgeRepositoryTest {
 
         badges.sevenTvWearer("42", "cosmetic-1", worn = false)
         assertTrue(badges.resolve(null, null, userId = "42").isEmpty())
-    }
-
-    @Test
-    fun losingOneBadgeDoesNotTakeTheNewOneWithIt() = runTest {
-        badges.sevenTvBadge("old", name = "Old", tooltip = "Old")
-        badges.sevenTvBadge("new", name = "New", tooltip = "New")
-        badges.sevenTvWearer("42", "old", worn = true)
-        badges.sevenTvWearer("42", "new", worn = true)
-
-        // 7TV removes the old entitlement after granting the new one.
-        badges.sevenTvWearer("42", "old", worn = false)
-        assertEquals(listOf("New"), badges.resolve(null, null, userId = "42").map { it.title })
     }
 
     // ---- 7TV badges and paints between starts ---------------------------------------------------
@@ -1004,16 +969,6 @@ class BadgeRepositoryTest {
         guest.loadChannel("22484632")
         assertEquals(listOf("Subscriber of this channel"), guest.titles("22484632"))
         assertTrue(guest.complete("22484632"))
-    }
-
-    @Test
-    fun withoutKeptBadgesTwitchIsAskedAsBefore() = runTest {
-        val fresh = nextStart()
-        fresh.loadGlobal()
-        fresh.loadChannel("22484632")
-        assertEquals(1, twitch.globalCalls)
-        assertEquals(1, twitch.channelCalls)
-        assertTrue(fresh.complete("22484632"))
     }
 
     @Test

@@ -10,10 +10,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.R
-import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.SendResult
-import me.lesh.chatter.ui.PictureOutbox
 import me.lesh.chatter.ui.PictureSender
+import me.lesh.chatter.ui.QuietOutbox
 import me.lesh.chatter.upload.AnimatedPictureException
 import me.lesh.chatter.upload.MarkPainter
 import me.lesh.chatter.upload.OpenPicture
@@ -44,12 +42,8 @@ class PictureEditingTest {
 
     private val sender = PictureSender(
         scope,
-        object : PictureOutbox {
+        object : QuietOutbox() {
             override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit): UploadedPicture = awaitCancellation()
-            override suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget) = Unit
-            override val account: String? = "me"
-            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = SendResult.Ok
-            override suspend fun report(result: SendResult) = Unit
             override fun discard(picture: Picture) { discarded += picture }
         },
         onSent = { },

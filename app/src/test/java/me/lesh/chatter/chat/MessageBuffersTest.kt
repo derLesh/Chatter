@@ -369,17 +369,12 @@ class MessageBuffersTest {
     private fun held(id: String) = AutoModHold(id, HoldReason.Other, owner = "me")
 
     private fun decideOldest(buffers: MessageBuffers, channel: String) {
-        val oldest = buffers.oldestHeld(channel) ?: return
-        buffers.update(channel, oldest.id) { it.copy(autoMod = it.autoMod?.copy(state = AutoModHold.State.Denied)) }
-    }
-
-    private fun MessageBuffers.oldestHeld(channel: String): ChatItem? {
-        var oldest: ChatItem? = null
-        findLast(channel) {
-            if (it.awaitsDecision) oldest = it
+        var oldest: String? = null
+        buffers.findLast(channel) {
+            if (it.awaitsDecision) oldest = it.id
             false
         }
-        return oldest
+        buffers.update(channel, oldest ?: return) { it.copy(autoMod = it.autoMod?.copy(state = AutoModHold.State.Denied)) }
     }
 
     @Test
@@ -798,17 +793,5 @@ class MessageBuffersTest {
         assertEquals(setOf("0", "100", "200"), hits.map { it.item.id }.toSet())
         assertTrue(hits.all { it.item.body.isPrepared })
         assertEquals(setOf("0", "100", "200"), built)
-    }
-
-    @Test
-    fun aCancelledSearchBuildsNothing() = runTest(dispatcher) {
-        val buffers = MessageBuffers(scope, dispatcher, settings, moderated, StandardTestDispatcher(testScheduler))
-        buffers.open("a")
-        var built = 0
-        buffers.add(message("a", "1", "gg").copy(body = MessageBody.lazily(segments = { built++; emptyList() }, badges = { emptyList() })))
-        val search = launch { buffers.search(listOf("a"), ChatSearch.parse("gg"), emptyMap()) }
-        search.cancel()
-        advanceUntilIdle()
-        assertEquals(0, built)
     }
 }

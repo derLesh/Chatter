@@ -18,10 +18,6 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoModHoldsTest {
-    private val emotes = object : EmoteSource {
-        override fun lookup(channelId: String?, word: String) = null
-        override fun lookupOwnTwitch(channelId: String?, word: String) = null
-    }
     private val rooms = Rooms().apply {
         setId("forsen", "1")
         onUserState("forsen", mapOf("badges" to "moderator/1"))
@@ -30,7 +26,7 @@ class AutoModHoldsTest {
     private val dispatcher = StandardTestDispatcher()
     private val buffers = MessageBuffers(TestScope(dispatcher), dispatcher, MutableStateFlow(Settings()))
     private var clock = 1_000_000L
-    private val holds = AutoModHolds(buffers, MessageBuilder(emotes, { _, _, _ -> emptyList() }), rooms, now = { clock })
+    private val holds = AutoModHolds(buffers, MessageBuilder(NoEmotes, { _, _, _ -> emptyList() }), rooms, now = { clock })
 
     private fun held(id: String, channelId: String = "1", at: Long = clock) = EventSubEvent.AutoModHeld(
         channelId = channelId, messageId = id, userId = "9", login = "viewer", displayName = "Viewer",

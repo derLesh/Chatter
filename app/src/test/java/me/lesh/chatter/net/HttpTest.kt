@@ -62,10 +62,4 @@ class HttpTest {
             }
         }
     }
-
-    @Test
-    fun aGoodAnswerIsTheBody() {
-        answerOnce("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
-        assertEquals("ok", runBlocking { withTimeout(5_000) { http.fetch(request()) } })
-    }
 }

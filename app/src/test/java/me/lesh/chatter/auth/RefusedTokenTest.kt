@@ -11,11 +11,9 @@ import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.NotLoggedInException
 import me.lesh.chatter.testing.MemoryStore
-import okhttp3.MediaType.Companion.toMediaType
+import me.lesh.chatter.testing.answer
+import me.lesh.chatter.testing.readableAuth
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,8 +76,7 @@ class RefusedTokenTest {
                 else -> 200 to """{"data":[]}"""
             }
         }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
-            .body(body.toResponseBody("application/json".toMediaType())).build()
+        chain.answer(body, code)
     }.build()
 
     /** By default the stored end lies ahead although [token] is over, as after the phone's clock was set. */
@@ -100,13 +97,7 @@ class RefusedTokenTest {
     }
 
     private suspend fun started(): AuthRepository {
-        val auth = AuthRepository(
-            store,
-            http,
-            encrypt = { "enc:$it" },
-            decrypt = { Decrypted.Plain(it.removePrefix("enc:")) },
-            clearWebSession = {},
-        )
+        val auth = readableAuth(http, store)
         // Without the profiles, whose requests would renew the login before the test does.
         auth.helix = HelixApi(http) { null }
         auth.restore()

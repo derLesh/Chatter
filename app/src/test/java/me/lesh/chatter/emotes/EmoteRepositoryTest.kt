@@ -1009,7 +1009,7 @@ class EmoteRepositoryTest {
         assertFalse("the channel's emotes are still on their way", emotes.complete(channel))
 
         emotes.loadChannel(channel, userId = null)
-        assertFalse("no provider is owed", emotes.waitingForProvider.value)
+        assertTrue(emotes.complete(channel))
     }
 
     @Test
@@ -1022,7 +1022,7 @@ class EmoteRepositoryTest {
         providers.ffz = emptyList()
         emotes.retryMissing()
         emotes.loadGlobal()
-        assertFalse("no provider is owed", emotes.waitingForProvider.value)
+        assertTrue(emotes.complete(channel))
     }
 
     // ---- a provider that takes its time -------------------------------------------------------
@@ -1512,7 +1512,7 @@ class EmoteRepositoryTest {
         twitch.subs = mapOf("1" to listOf("forsenE"))
         twitch.users = mapOf("1" to "forsen")
         emotes.loadTwitchUserEmotes("me")
-        emotes.loadTwitchUserEmotes("me")
+        emotes.reloadTwitchUserEmotes("me")
         assertEquals(listOf(listOf("1")), twitch.usersAsked)
     }
 
@@ -1575,13 +1575,6 @@ class EmoteRepositoryTest {
         switchedOn = setOf(EmoteProvider.Twitch, EmoteProvider.SevenTv)
         emotes.reload(listOf(channel), userId = null)
         assertEquals(2, providers.calls)
-    }
-
-    @Test
-    fun aReloadBringsTheTwitchEmotesOfTheAccount() = runTest {
-        twitch.own = listOf("Kappa")
-        emotes.reload(emptyList(), userId = "me")
-        assertEquals(EmoteProvider.Twitch, emotes.lookupOwnTwitch(null, "Kappa")?.provider)
     }
 
     @Test

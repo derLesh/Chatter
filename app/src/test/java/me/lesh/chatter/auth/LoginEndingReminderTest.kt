@@ -4,9 +4,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.testing.pass
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -28,11 +28,6 @@ class LoginEndingReminderTest {
             markNotified = { id -> ending.value = ending.value.map { if (it.userId == id) it.copy(endingNotified = true) else it } },
         )
         backgroundScope.launch { reminder.watch(ending, visible) }
-        runCurrent()
-    }
-
-    private fun TestScope.pass(millis: Long) {
-        advanceTimeBy(millis)
         runCurrent()
     }
 

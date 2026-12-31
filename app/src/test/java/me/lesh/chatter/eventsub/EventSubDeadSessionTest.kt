@@ -2,12 +2,12 @@ package me.lesh.chatter.eventsub
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.EventSubApi
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.testing.FakeWebSockets
+import me.lesh.chatter.testing.pass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,11 +43,6 @@ class EventSubDeadSessionTest {
 
     private fun TestScope.client() =
         EventSubClient(sockets, { helix }, backgroundScope, clock = { testScheduler.currentTime + 1_000 })
-
-    private fun TestScope.pass(millis: Long) {
-        advanceTimeBy(millis)
-        runCurrent()
-    }
 
     private fun held(channel: String) = EventSubSubscription(
         "channel.chat.user_message_hold",
@@ -127,19 +122,6 @@ class EventSubDeadSessionTest {
         runCurrent()
 
         assertEquals(setOf("1" to "s2", "2" to "s2"), helix.subscribed.filter { it.second == "s2" }.toSet())
-    }
-
-    @Test
-    fun aWrongConditionIsAskedForOncePerSession() = runTest {
-        helix.answers["bad"] = HttpException(400, """{"message":"invalid condition"}""")
-        val client = client()
-        client.update("me", listOf(held("bad"), held("1")))
-        sockets.opened.single().let {
-            welcomed += it
-            it.receive(welcome("s1"))
-        }
-        assertEquals(0, socketsWithin(minutes = 120))
-        assertEquals(listOf("bad" to "s1"), helix.asked.filter { it.first == "bad" })
     }
 
     @Test

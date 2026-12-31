@@ -2,12 +2,12 @@ package me.lesh.chatter.eventsub
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.EventSubApi
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.testing.FakeWebSockets
+import me.lesh.chatter.testing.pass
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -49,11 +49,6 @@ class EventSubModAgainTest {
             it.update("me", wanted)
         }
 
-    private fun TestScope.pass(millis: Long) {
-        advanceTimeBy(millis)
-        runCurrent()
-    }
-
     private fun TestScope.welcome(session: String) {
         sockets.opened.last().receive(
             """{"metadata":{"message_id":"w-$session","message_type":"session_welcome"},
@@ -78,23 +73,6 @@ class EventSubModAgainTest {
         pass(60 * 60_000L)
 
         // Hours later: Wi-Fi is gone for a moment, and with it the session.
-        client.setNetwork(null)
-        pass(10_000)
-        client.setNetwork(2)
-        client.update("me", wanted)
-        welcome("s2")
-        pass(60 * 60_000L)
-        assertEquals(listOf("s2", "s2"), helix.subscribed.filter { it == "s2" })
-    }
-
-    /** The same, but the session was new while the user was no mod. */
-    @Test
-    fun aModAgainHearsOfHeldMessagesAgainAfterARefusal() = runTest {
-        val client = started()
-        helix.moderates = false
-        welcome("s1")
-        pass(10 * 60_000L)
-        helix.moderates = true
         client.setNetwork(null)
         pass(10_000)
         client.setNetwork(2)

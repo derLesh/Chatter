@@ -4,11 +4,8 @@ import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.chat.Bot
 import me.lesh.chatter.chat.BotCommand
 import me.lesh.chatter.chat.ChannelBot
-import okhttp3.MediaType.Companion.toMediaType
+import me.lesh.chatter.testing.answer
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -22,8 +19,7 @@ class PotatBotApiTest {
         OkHttpClient.Builder().addInterceptor { chain ->
             val path = chain.request().url.encodedPath
             val (code, body) = if (path == "/channels/northlight") channelAnswer else 418 to NO_TOKEN
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
-                .body(body.toResponseBody("application/json".toMediaType())).build()
+            chain.answer(body, code)
         }.build(),
     )
 

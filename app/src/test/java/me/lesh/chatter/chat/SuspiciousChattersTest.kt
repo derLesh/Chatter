@@ -19,11 +19,7 @@ class SuspiciousChattersTest {
     private val dispatcher = StandardTestDispatcher()
     private val scope = TestScope(dispatcher)
     private val buffers = MessageBuffers(scope, dispatcher, MutableStateFlow(Settings()))
-    private val emotes = object : EmoteSource {
-        override fun lookup(channelId: String?, word: String) = null
-        override fun lookupOwnTwitch(channelId: String?, word: String) = null
-    }
-    private val chatters = SuspiciousChatters(buffers, MessageBuilder(emotes, { _, _, _ -> emptyList() }), addWithheld = buffers::add)
+    private val chatters = SuspiciousChatters(buffers, MessageBuilder(NoEmotes, { _, _, _ -> emptyList() }), addWithheld = buffers::add)
 
     private val monitored = Suspicion(LowTrust.Monitored, BanEvasion.Likely)
 

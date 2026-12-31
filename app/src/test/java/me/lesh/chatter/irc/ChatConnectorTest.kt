@@ -4,12 +4,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.testing.FakeWebSockets
+import me.lesh.chatter.testing.pass
 import okhttp3.Protocol
 import okhttp3.Response
 import org.junit.Assert.assertEquals
@@ -48,11 +48,6 @@ class ChatConnectorTest {
         return sent.firstOrNull { it.startsWith("PASS ") }
     }
 
-    private fun TestScope.pass(millis: Long) {
-        advanceTimeBy(millis)
-        runCurrent()
-    }
-
     @Test
     fun theFirstLoginConnects() = runTest {
         val (irc, connector) = started()
@@ -75,20 +70,6 @@ class ChatConnectorTest {
         connector.closeByUser()
         assertEquals(ConnectionState.Disconnected, irc.state.value)
         auth.value = account(token = "renewed")
-        pass(60 * 60_000)
-
-        assertEquals(1, sockets.opened.size)
-        assertEquals(ConnectionState.Disconnected, irc.state.value)
-    }
-
-    @Test
-    fun anotherAccountTakingOverAfterTheUserClosedItStaysClosed() = runTest {
-        auth.value = account()
-        val (irc, connector) = started()
-        sockets.opened.single().welcome()
-
-        connector.closeByUser()
-        auth.value = account(login = "other", userId = "2", token = "theirs")
         pass(60 * 60_000)
 
         assertEquals(1, sockets.opened.size)

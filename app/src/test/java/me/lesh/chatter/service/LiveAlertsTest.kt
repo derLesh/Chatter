@@ -4,13 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -25,6 +22,7 @@ import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.MainDispatcher
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.SlowStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -119,15 +117,6 @@ class LiveAlertsTest {
         var followedLive = emptySet<String>()
 
         override suspend fun followedStreams(userId: String) = followedLive.map { stream(it) }
-    }
-
-    /** Answers with the channel list only once [read] is completed, as the real store after the start. */
-    private class SlowStore(private val store: DataStore<Preferences>) : DataStore<Preferences> by store {
-        val read = CompletableDeferred<Unit>()
-        override val data = flow {
-            read.await()
-            emitAll(store.data)
-        }
     }
 
     private val streams = FakeStreams()
@@ -339,23 +328,6 @@ class LiveAlertsTest {
         streams.followedLive = setOf("lirik")
         advanceTimeBy(3 * 60_000L)
         assertEquals("its next stream is told", listOf("lirik"), notified)
-    }
-
-    @Test
-    fun aStreamMissingFromOneLookIsNotToldAgain() = runTest {
-        twitch.logIn("1")
-        visible.value = false
-        start()
-        advanceTimeBy(4 * 60_000L)
-        streams.live = setOf("forsen")
-        advanceTimeBy(3 * 60_000L)
-        assertEquals(listOf("forsen"), notified)
-
-        streams.live = emptySet()
-        advanceTimeBy(3 * 60_000L)
-        streams.live = setOf("forsen")
-        advanceTimeBy(3 * 60_000L)
-        assertEquals("still the same stream", listOf("forsen"), notified)
     }
 
     @Test

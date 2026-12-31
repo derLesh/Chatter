@@ -2,14 +2,12 @@ package me.lesh.chatter.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -33,12 +31,12 @@ import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.RightHere
+import me.lesh.chatter.testing.SlowStore
+import me.lesh.chatter.testing.answer
 import me.lesh.chatter.update.UpdateRepository
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -46,8 +44,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
-import java.util.concurrent.AbstractExecutorService
-import java.util.concurrent.TimeUnit
 
 /**
  * What goes out while the settings are still being read, right after the start: until then their
@@ -64,29 +60,11 @@ class RequestsAtStartTest {
         .dispatcher(Dispatcher(RightHere()))
         .addInterceptor { chain ->
             asked += chain.request().url.host
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("").code(404).body("".toResponseBody()).build()
+            chain.answer("", 404)
         }
         .build()
 
     /** Runs each request where it is made, so the test's clock covers it. */
-    private class RightHere : AbstractExecutorService() {
-        override fun execute(command: Runnable) = command.run()
-        override fun shutdown() = Unit
-        override fun shutdownNow(): List<Runnable> = emptyList()
-        override fun isShutdown() = false
-        override fun isTerminated() = false
-        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
-    }
-
-    /** The file as the last start left it, readable only once [read] is completed. */
-    private class SlowStore(private val store: DataStore<Preferences> = MemoryStore()) : DataStore<Preferences> by store {
-        val read = CompletableDeferred<Unit>()
-        override val data = flow {
-            read.await()
-            emitAll(store.data)
-        }
-    }
-
     private lateinit var file: SlowStore
 
     /** The settings of a start whose user had made [choice] before. */

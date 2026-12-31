@@ -37,14 +37,8 @@ class SharedMentionAlertsTest : JoinGapSetup() {
         alertsOff("c2")
         sayShared("c2", "c3")
         assertEquals(listOf("c3-copy"), notified)
-    }
-
-    @Test
-    fun aMentionNotifiesWhenTheOtherCopyComesFirst() {
-        open()
-        alertsOff("c2")
-        sayShared("c3", "c2")
-        assertEquals(listOf("c3-copy"), notified)
+        assertEquals(listOf("c2-copy"), mentions)
+        assertEquals(mapOf("c2" to 1), chat.unreadMentions.value)
     }
 
     @Test
@@ -56,27 +50,10 @@ class SharedMentionAlertsTest : JoinGapSetup() {
     }
 
     @Test
-    fun aRuleThatUnmentionsInOneChannelLeavesTheOtherLoud() {
-        rules.value = listOf(ChatRule(id = "1", pattern = "hello", action = RuleAction.Unmention, channel = "c2"))
-        open()
-        sayShared("c2", "c3")
-        assertEquals(listOf("c3-copy"), notified)
-    }
-
-    @Test
     fun withBothLoudItNotifiesOnce() {
         open()
         sayShared("c2", "c3")
         assertEquals(listOf("c2-copy"), notified)
-    }
-
-    @Test
-    fun theLaterCopyIsNotAnotherEntryOrUnreadMention() {
-        open()
-        alertsOff("c2")
-        sayShared("c2", "c3")
-        assertEquals(listOf("c2-copy"), mentions)
-        assertEquals(mapOf("c2" to 1), chat.unreadMentions.value)
     }
 
     @Test

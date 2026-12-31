@@ -30,15 +30,11 @@ import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.FakeWebSockets
 import me.lesh.chatter.testing.MemoryStore
-import okhttp3.MediaType.Companion.toMediaType
+import me.lesh.chatter.testing.answer
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
@@ -83,8 +79,7 @@ class AccountLifecycleTest {
             }
             else -> 200 to """{"data":[]}"""
         }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
-            .body(body.toResponseBody("application/json".toMediaType())).build()
+        chain.answer(body, code)
     }.build()
 
     private val auth = AuthRepository(
@@ -151,16 +146,6 @@ class AccountLifecycleTest {
     private suspend fun logIn(token: String) {
         valid += token
         auth.addToken(token).getOrThrow()
-    }
-
-    /** Twitch answers on a thread of its own. Suspending for it would let the test's clock run on. */
-    private fun TestScope.renewedWithin(millis: Int): Boolean {
-        repeat(millis) {
-            runCurrent()
-            if (auth.token == "lesh-renewed") return true
-            Thread.sleep(1)
-        }
-        return false
     }
 
     @Test
@@ -275,20 +260,17 @@ class AccountLifecycleTest {
     @Test
     fun theTokenIsRenewedShortlyBeforeItExpires() = runTest {
         val start = System.currentTimeMillis()
-        store.edit {
-            it[ACCOUNTS] = AccountStore.encode(
-                listOf(StoredAccount("lesh", "id-lesh", "enc:lesh-1", refreshToken = "enc:r", expiresAt = start + 60 * 60_000L)),
-            )
-        }
+        store(StoredAccount("lesh", "id-lesh", "enc:lesh-1", refreshToken = "enc:r", expiresAt = start + 60 * 60_000L))
         valid += "lesh-1"
         auth.restore()
-        AccountLifecycle(auth, ChatConnector(irc, auth.state), irc.state, bound, backgroundScope, clock = { start + testScheduler.currentTime }).start()
+        startAt(start, MutableStateFlow(ConnectionState.Connecting))
 
         // Not connected here, so ten minutes ahead.
         advanceTimeBy(50 * 60_000L - 1)
-        assertFalse("not yet", renewedWithin(millis = 50))
+        takeInTheAnswer()
+        assertEquals("not yet", "lesh-1", auth.token)
         advanceTimeBy(2)
-        assertTrue(renewedWithin(millis = 5_000))
+        waitFor("the renewal") { auth.token == "lesh-renewed" }
         runCurrent()
         assertEquals(listOf("enter id-lesh"), told)
     }

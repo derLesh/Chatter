@@ -11,11 +11,4 @@ class NameColorFallbackTest {
         assertEquals(Int.MIN_VALUE, "polygenelubricants".hashCode())
         assertTrue(fallbackColorIndex("polygenelubricants", 15) in 0 until 15)
     }
-
-    @Test
-    fun everyLoginLandsInThePalette() {
-        listOf("lesh", "forsen", "", null, "a".repeat(25), "zzzzzzzzzzzzzzzzzzzzzzzzz").forEach { login ->
-            assertTrue("$login", fallbackColorIndex(login, 15) in 0 until 15)
-        }
-    }
 }

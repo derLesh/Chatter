@@ -13,7 +13,7 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.ui.Composer
-import me.lesh.chatter.ui.Outbox
+import me.lesh.chatter.ui.QuietOutbox
 import me.lesh.chatter.ui.chat.PlannedTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -26,10 +26,8 @@ class BubbleDraftsTest {
     private val scope = TestScope()
     private val bubbleScope = CoroutineScope(scope.coroutineContext + Job())
     private var answer = CompletableDeferred(SendResult.Ok)
-    private val outbox = object : Outbox {
+    private val outbox = object : QuietOutbox() {
         override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = answer.await()
-        override fun slowSeconds(channel: String) = 0
-        override suspend fun report(result: SendResult) = Unit
     }
     private val accounts = setOf("me", "alt")
     private val app = Composer(scope, outbox).apply { useAccount("me", accounts) }

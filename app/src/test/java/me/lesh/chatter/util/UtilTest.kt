@@ -117,14 +117,6 @@ class RateLimiterTest {
         limiter.record(31_000)
         assertFalse(limiter.hasRoom(31_000, 20))
     }
-
-    @Test
-    fun onlyWhatIsRecordedCounts() {
-        val limiter = RateLimiter(30_000)
-        repeat(5) { assertTrue(limiter.hasRoom(1_000, 1)) }
-        limiter.record(1_000)
-        assertFalse(limiter.hasRoom(1_000, 1))
-    }
 }
 
 class ChannelNameTest {

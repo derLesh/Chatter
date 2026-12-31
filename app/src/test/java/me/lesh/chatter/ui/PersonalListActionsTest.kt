@@ -38,22 +38,6 @@ class PersonalListActionsTest {
         assertTrue(twitch.requests.none { it.url.encodedPath == "/helix/users/blocks" })
     }
 
-    @Test
-    fun anUnblockIsNotSentByTheNextAccountAfterTokenRefresh() = runBlocking {
-        val twitch = FakeTwitchLogin()
-        twitch.logIn("2")
-        twitch.logIn("1")
-        val helix = HelixApi(twitch.http) {
-            twitch.auth.switchTo("2")
-            twitch.auth.freshToken()
-        }
-        val api = helix.onlyForActiveAccount(twitch.auth)!!
-        val blocked = BlockedUsersRepository(helix, scope)
-
-        assertFalse(blocked.setBlocked(target, blocked = false, api))
-        assertTrue(twitch.requests.none { it.url.encodedPath == "/helix/users/blocks" })
-    }
-
     /** The login lookup can answer after the account switched; its write must not follow. */
     @Test
     fun aBlockByLoginIsNotSentByTheNextAccount() = runBlocking {

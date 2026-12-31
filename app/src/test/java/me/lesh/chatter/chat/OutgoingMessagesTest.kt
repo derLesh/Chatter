@@ -43,20 +43,12 @@ class OutgoingMessagesTest {
         chatters,
     )
 
-    private val notices = object : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
+    private val notices = object : ChatNotices by NoNotices {
         override fun notConfirmed() = "Not confirmed."
-        override fun messagesMissing() = ""
-        override fun messagesMaybeMissing() = ""
-        override fun chatNotOpened(channel: String) = ""
     }
 
-    private val stats = object : ChatStats {
+    private val stats = object : ChatStats by NoStats {
         val sent = mutableListOf<String>()
-        override fun countReceived(channel: String) = Unit
-        override fun countMention(by: TalkedTo?) = Unit
         override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) {
             sent += "$channel ${emotes.map { it.name }} ${people.map { it.login }}"
         }
@@ -189,11 +181,13 @@ class OutgoingMessagesTest {
         send("forsen", "same", sendId = "b")
         settings.value = Settings(sendRepeats = true)
         send("forsen", "same", sendId = "c")
+        send("forsen", "same", sendId = "d")
 
         val texts = connection.sent.map { it.substringAfter("forsen ") }
         assertEquals(listOf("same", "same"), texts.take(2))
         assertNotEquals("same", texts[2])
         assertEquals(RepeatedMessages.vary("same"), texts[2])
+        assertEquals("it differs from the one before it, which is all Twitch compares", "same", texts[3])
     }
 
     @Test
@@ -244,8 +238,7 @@ class OutgoingMessagesTest {
         send("nymn", "／(^o^)＼\nhi")
         assertEquals(
             listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc \u0001ACTION waves\u0001", "0 nymn ／(^o^)＼ hi"),
-            // IRC has no line breaks: everybody else reads a space.
-            connection.sent.map { it.replace('\n', ' ') },
+            connection.sent,
         )
     }
 

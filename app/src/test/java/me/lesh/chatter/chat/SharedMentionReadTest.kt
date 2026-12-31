@@ -43,30 +43,14 @@ class SharedMentionReadTest : JoinGapSetup() {
 
     private fun sendInOrder(vararg channels: String, writtenIn: String) = channels.forEach { send(it, writtenIn) }
 
-    /** As AppContainer does it. */
-    private fun fillInbox() {
-        val changes = inboxChanges.toList()
-        inboxChanges.clear()
-        scope.launch {
-            changes.forEach {
-                when (it) {
-                    is MentionEvent -> inbox.add(it.item, read = it.seen, account = it.owner!!)
-                    is MentionCopy -> inbox.addCopy(it.item, read = it.seen, account = it.owner!!)
-                    is AnsweredElsewhere -> inbox.markChannelRead(it.channel, it.owner)
-                }
-            }
-        }
-        scope.runCurrent()
-    }
-
     private fun unread(): Int {
-        fillInbox()
+        fillInbox(inbox)
         return inbox.unreadCount.value
     }
 
     /** Opens [channel] and returns what its @ button goes through, as in MainViewModel.readMentionsOf. */
     private fun missedOnOpening(channel: String): List<String> {
-        fillInbox()
+        fillInbox(inbox)
         scope.launch { missed.add(inbox.markChannelRead(channel).map { it.mentionKey }, "9") }
         scope.runCurrent()
         return items(channel).missedMentions(missed.keys.value).map { it.id }

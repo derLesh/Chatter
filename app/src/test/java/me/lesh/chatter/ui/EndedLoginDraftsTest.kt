@@ -3,80 +3,43 @@ package me.lesh.chatter.ui
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
-import me.lesh.chatter.BuildConfig
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.Refusal
 import me.lesh.chatter.chat.SendResult
-import me.lesh.chatter.net.HelixApi
-import me.lesh.chatter.testing.MemoryStore
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import me.lesh.chatter.testing.FakeTwitchLogin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What was typed under an account whose login Twitch ended, e.g. after a password change. */
 class EndedLoginDraftsTest {
-    private val accepted = mutableSetOf<String>()
-
-    private val http = OkHttpClient.Builder().addInterceptor { chain ->
-        val request = chain.request()
-        val token = request.header("Authorization").orEmpty().substringAfter(' ')
-        val name = token.substringBefore('-')
-        val (code, body) = when (request.url.encodedPath) {
-            // https://dev.twitch.tv/docs/authentication/validate-tokens: 401 for a token that is no longer valid.
-            "/oauth2/validate" -> if (token in accepted) {
-                200 to """{"login":"$name","user_id":"id-$name","client_id":"${BuildConfig.TWITCH_CLIENT_ID}","scopes":[],"expires_in":0}"""
-            } else {
-                401 to """{"status":401,"message":"invalid access token"}"""
-            }
-            "/oauth2/token" -> 400 to """{"status":400,"message":"Invalid refresh token"}"""
-            else -> 200 to """{"data":[]}"""
-        }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
-            .body(body.toResponseBody("application/json".toMediaType())).build()
-    }.build()
-
-    private val auth = AuthRepository(
-        MemoryStore(),
-        http,
-        encrypt = { it },
-        decrypt = { Decrypted.Plain(it) },
-        clearWebSession = {},
-    ).also { auth -> auth.helix = HelixApi(http) { auth.freshToken() } }
+    private val twitch = FakeTwitchLogin()
+    private val auth = twitch.auth
 
     private val scope = TestScope()
     private val sendIds = mutableListOf<String>()
 
     private fun composer() = Composer(
         scope,
-        object : Outbox {
+        object : QuietOutbox() {
             override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult {
                 sendIds += sendId
                 return SendResult.Ok
             }
-            override fun slowSeconds(channel: String) = 0
-            override suspend fun report(result: SendResult) = Unit
         },
     )
 
     private var composer = composer()
 
-    private suspend fun logIn(token: String, returning: String? = null) {
-        accepted += token
-        assertTrue(auth.addToken(token, returning = returning).isSuccess)
+    private suspend fun logIn(id: String, returning: String? = null) {
+        twitch.ended -= id
+        auth.addToken(twitch.token(id), returning = returning).getOrThrow()
         followAccounts()
     }
 
-    private suspend fun endLogin(token: String) {
-        accepted -= token
+    private suspend fun endLogin(id: String) {
+        twitch.ended += id
         assertFalse(auth.refresh())
         followAccounts()
     }
@@ -86,7 +49,7 @@ class EndedLoginDraftsTest {
 
     private suspend fun writeAs(vararg accounts: String) {
         auth.restore()
-        accounts.forEach { logIn("$it-1") }
+        accounts.forEach { logIn(it) }
         composer.show("forsen", listOf("forsen"))
         composer.input = TextFieldValue("a long thought")
     }
@@ -94,41 +57,41 @@ class EndedLoginDraftsTest {
     @Test
     fun aDraftIsBackAfterLoggingInAgain() = runBlocking {
         writeAs("lesh")
-        endLogin("lesh-1")
+        endLogin("lesh")
         assertEquals("", composer.input.text)
 
-        logIn("lesh-2")
+        logIn("lesh")
         assertEquals("a long thought", composer.input.text)
     }
 
     @Test
     fun aDraftIsBackWhenAnotherAccountTookOverMeanwhile() = runBlocking {
         writeAs("leshbot", "lesh")
-        endLogin("lesh-1")
-        assertEquals("id-leshbot", auth.account?.userId)
+        endLogin("lesh")
+        assertEquals("leshbot", auth.account?.userId)
         assertEquals("", composer.input.text)
 
-        logIn("lesh-2", returning = "id-lesh")
+        logIn("lesh", returning = "lesh")
         assertEquals("a long thought", composer.input.text)
     }
 
     @Test
     fun aGuestDoesNotSeeTheDraft() = runBlocking {
         writeAs("lesh")
-        endLogin("lesh-1")
+        endLogin("lesh")
         auth.continueAsGuest()
         followAccounts()
         assertEquals("", composer.input.text)
         assertEquals(emptySet<String>(), composer.draftPages)
 
-        logIn("lesh-2")
+        logIn("lesh")
         assertEquals("a long thought", composer.input.text)
     }
 
     @Test
     fun aDraftIsBackWhenTheProcessEndedBeforeLoggingInAgain() = runBlocking {
         writeAs("lesh")
-        endLogin("lesh-1")
+        endLogin("lesh")
         val saved = composer.save()!!
 
         composer = composer().apply { restore(saved) }
@@ -136,7 +99,7 @@ class EndedLoginDraftsTest {
         composer.show("forsen", listOf("forsen"))
         assertEquals("", composer.input.text)
 
-        logIn("lesh-2")
+        logIn("lesh")
         assertEquals("a long thought", composer.input.text)
     }
 
@@ -146,23 +109,23 @@ class EndedLoginDraftsTest {
         composer.send()
         scope.testScheduler.runCurrent()
         assertEquals("", composer.input.text)
-        endLogin("lesh-1")
+        endLogin("lesh")
         composer.onRefused(Refusal("forsen", sendIds.single()))
 
-        logIn("lesh-2")
+        logIn("lesh")
         assertEquals("a long thought", composer.input.text)
     }
 
     @Test
     fun removingTheAccountDropsItsDraftAtOnce() = runBlocking {
         writeAs("lesh")
-        endLogin("lesh-1")
-        auth.remove("id-lesh")
+        endLogin("lesh")
+        auth.remove("lesh")
         followAccounts()
         assertNull(composer.save())
         assertFalse(composer.hasUnsent)
 
-        logIn("lesh-2")
+        logIn("lesh")
         assertEquals("", composer.input.text)
     }
 
@@ -173,7 +136,7 @@ class EndedLoginDraftsTest {
         followAccounts()
         assertNull(composer.save())
 
-        logIn("lesh-2")
+        logIn("lesh")
         assertEquals("", composer.input.text)
     }
 }

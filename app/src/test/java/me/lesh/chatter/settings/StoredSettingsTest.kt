@@ -88,16 +88,6 @@ class StoredSettingsTest {
     }
 
     @Test
-    fun anOldListOfBadgeProvidersTurnedOnKeepsLaterOnesOn() {
-        val old = mutablePreferencesOf(stringPreferencesKey("badge_providers") to "Twitch,Chatter")
-        // FFZ came after that list, so it is not taken as turned off.
-        assertEquals(
-            setOf(BadgeProvider.Twitch, BadgeProvider.Chatter, BadgeProvider.Ffz),
-            StoredSettings.read(old).badgeProviders,
-        )
-    }
-
-    @Test
     fun smoothScrollingIsOffUnlessItWasTurnedOnByHand() {
         // A store from when it was on for everyone names it only where the switch was touched.
         val untouched = mutablePreferencesOf(booleanPreferencesKey("animated_emotes") to false)

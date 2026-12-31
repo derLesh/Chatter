@@ -14,8 +14,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.channels.ChannelRepository
@@ -27,21 +25,16 @@ import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.stats.TalkedTo
-import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.RightHere
+import me.lesh.chatter.testing.answer
+import me.lesh.chatter.testing.readableAuth
 import okhttp3.Dispatcher
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import java.util.concurrent.AbstractExecutorService
-import java.util.concurrent.TimeUnit
 
 /**
  * Followed threads and unread mentions belong to the account they were made by: after a switch,
@@ -74,21 +67,11 @@ class AccountSwitchThreadsTest {
                 }
                 else -> 404 to ""
             }
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
-                .body(body.toResponseBody("application/json".toMediaType())).build()
+            chain.answer(body, code)
         }
         .build()
 
     /** Runs each request where it is made, so the test's clock covers it. */
-    private class RightHere : AbstractExecutorService() {
-        override fun execute(command: Runnable) = command.run()
-        override fun shutdown() = Unit
-        override fun shutdownNow(): List<Runnable> = emptyList()
-        override fun isShutdown() = false
-        override fun isTerminated() = false
-        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
-    }
-
     private class FakeConnection : ChatConnection {
         override val confirmedJoins = MutableStateFlow(emptySet<String>())
         override val messages = MutableSharedFlow<IrcMessage>(extraBufferCapacity = 16)
@@ -98,31 +81,9 @@ class AccountSwitchThreadsTest {
         override fun sendMessage(login: String, channel: String, text: String, replyParentId: String?) = false
     }
 
-    private val notices = object : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
-        override fun notConfirmed() = ""
-        override fun messagesMissing() = ""
-        override fun messagesMaybeMissing() = ""
-        override fun chatNotOpened(channel: String) = ""
-    }
-
-    private val stats = object : ChatStats {
-        override fun countReceived(channel: String) = Unit
-        override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) = Unit
-    }
-
     private val connection = FakeConnection()
     private val context = ContextWrapper(null)
-    private val auth = AuthRepository(
-        MemoryStore(),
-        http,
-        encrypt = { "enc:$it" },
-        decrypt = { Decrypted.Plain(it.removePrefix("enc:")) },
-        clearWebSession = {},
-    )
+    private val auth = readableAuth(http)
     private val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
     private val thirdParty = ThirdPartyApi(http)
     private val emotes = EmoteRepository(helix, thirdParty)
@@ -131,8 +92,8 @@ class AccountSwitchThreadsTest {
     private val chat = ChatRepository(
         context, connection, MessageBuilder(emotes, badges), emotes, badges, CheermoteRepository(helix),
         ChannelRepository(MemoryStore(preferencesOf(stringPreferencesKey("channels") to "forsen")), helix, scope),
-        thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
-        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
+        thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), NoNotices,
+        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, NoStats,
         MutableStateFlow(emptyList()), MutableStateFlow(Settings()), emptyFlow(), scope, onWrote = { _, _ -> }, worker = dispatcher,
     )
 

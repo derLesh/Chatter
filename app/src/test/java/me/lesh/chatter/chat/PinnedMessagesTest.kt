@@ -17,10 +17,7 @@ import org.junit.Test
 class PinnedMessagesTest {
     private fun text(t: String) = HelixFragment("text", t)
     private val builder = MessageBuilder(
-        object : EmoteSource {
-            override fun lookup(channelId: String?, word: String) = null
-            override fun lookupOwnTwitch(channelId: String?, word: String) = null
-        },
+        NoEmotes,
         { _, _, _ -> emptyList() },
     )
 

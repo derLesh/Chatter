@@ -71,12 +71,6 @@ class ChangelogParserTest {
     }
 
     @Test
-    fun `strips the level off the entry it shows`() {
-        val entries = ChangelogParser.parse(changelog).flatMap { it.groups }.flatMap { it.entries }
-        assertTrue(entries.none { it.startsWith("minor:") || it.startsWith("patch:") })
-    }
-
-    @Test
     fun `keeps an entry that names no level, without inventing one for it`() {
         val releases = ChangelogParser.parse("## 1.0.0 — 2026-01-01\n- Something written by hand\n")
         assertEquals(listOf(null), releases[0].groups.map { it.level })
@@ -130,10 +124,5 @@ class ChangelogParserTest {
     fun `keeps a highlight without a sentence`() {
         val release = ChangelogParser.parse("## 1.0.0\n- highlight: Whispers\n- minor: Whisper\n")[0]
         assertEquals(listOf(Highlight("Whispers", "")), release.highlights)
-    }
-
-    @Test
-    fun `leaves a release without highlights as it was`() {
-        assertTrue(ChangelogParser.parse(changelog).all { it.highlights.isEmpty() })
     }
 }

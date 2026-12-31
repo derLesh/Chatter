@@ -32,10 +32,8 @@ class RefusedPictureTest {
 
     private val composer = Composer(
         scope,
-        object : Outbox {
-            override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = SendResult.Ok
+        object : QuietOutbox() {
             override fun slowSeconds(channel: String) = slowSeconds
-            override suspend fun report(result: SendResult) = Unit
         },
         onSending = { page, sendId -> shownBy[sendId] = page },
         now = { clock++ },
@@ -43,16 +41,12 @@ class RefusedPictureTest {
 
     private val sender = PictureSender(
         scope,
-        object : PictureOutbox {
+        object : QuietOutbox() {
             override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit) = UploadedPicture(LINK, null)
-            override suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget) = Unit
-            override val account = "me"
             override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult {
                 lastSendId = sendId
                 return SendResult.Ok
             }
-            override suspend fun report(result: SendResult) = Unit
-            override fun discard(picture: Picture) = Unit
         },
         onSent = composer::sentPictures,
     )

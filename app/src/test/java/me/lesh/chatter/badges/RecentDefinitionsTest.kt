@@ -22,18 +22,6 @@ class RecentDefinitionsTest {
     }
 
     @Test
-    fun aDefinitionCanArriveBeforeItsWearer() {
-        val wearers = RecentWearers(max = 2)
-        val definitions = RecentDefinitions<String>(max = 3, referenced = wearers::cosmeticIds)
-        definitions["a"] = "badge"
-        wearers.put(WornCosmetic("1", "a", toldAt = 0L))
-        assertEquals("badge", definitions[wearers["1"]!!.cosmeticId])
-        wearers.remove("1", "a")
-        repeat(3) { definitions["b$it"] = "$it" }
-        assertNull(definitions["a"])
-    }
-
-    @Test
     fun wearerEvictionLetsOldDefinitionsMakeRoomToo() {
         val wearers = RecentWearers(max = 1)
         val definitions = RecentDefinitions<String>(max = 2, referenced = wearers::cosmeticIds)

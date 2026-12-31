@@ -4,11 +4,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -16,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.SlowStore
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -98,39 +96,23 @@ class ChatRequestsTest {
 
     @Test
     fun aRequestWaitsWhileTheChannelsAreStillRead() = runTest {
-        val stored = stored("xqc", "forsen")
-        val read = CompletableDeferred<Unit>()
-        watch(
-            object : DataStore<Preferences> by stored {
-                override val data = flow {
-                    read.await()
-                    emitAll(stored.data)
-                }
-            },
-        )
+        val slow = SlowStore(stored("xqc", "forsen"))
+        watch(slow)
         openMessage("forsen")
         assertEquals(emptyList<String>(), channels.pages.value)
         assertEquals("forsen", page.value)
 
-        read.complete(Unit)
+        slow.read.complete(Unit)
         assertEquals("forsen", page.value)
         assertEquals(emptyList<UiMessage>(), told)
     }
 
     @Test
     fun aRequestForARemovedChannelIsDroppedOnceTheChannelsAreRead() = runTest {
-        val stored = stored("xqc")
-        val read = CompletableDeferred<Unit>()
-        watch(
-            object : DataStore<Preferences> by stored {
-                override val data = flow {
-                    read.await()
-                    emitAll(stored.data)
-                }
-            },
-        )
+        val slow = SlowStore(stored("xqc"))
+        watch(slow)
         openMessage("forsen")
-        read.complete(Unit)
+        slow.read.complete(Unit)
         assertNull(page.value)
         assertEquals(listOf(notInList("forsen")), told)
     }

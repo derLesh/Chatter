@@ -17,14 +17,12 @@ import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.KnownChatter
-import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.TwitchCommands
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.upload.Picture
 import me.lesh.chatter.upload.UploadTarget
-import me.lesh.chatter.upload.UploadedPicture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -238,13 +236,8 @@ class InputSuggestionsTest {
         }
     }
 
-    private object NoSending : Outbox, PictureOutbox {
-        override val account = "me"
-        override fun slowSeconds(channel: String) = 0
+    private object NoSending : QuietOutbox() {
         override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = error("Unexpected send")
         override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit) = error("Unexpected upload")
-        override suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget) = Unit
-        override suspend fun report(result: SendResult) = Unit
-        override fun discard(picture: Picture) = Unit
     }
 }

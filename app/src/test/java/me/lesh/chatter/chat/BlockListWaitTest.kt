@@ -22,8 +22,6 @@ import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.auth.AccountBound
 import me.lesh.chatter.auth.AccountLifecycle
 import me.lesh.chatter.auth.AccountStore
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.auth.StoredAccount
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.channels.BlockListFiles
@@ -38,16 +36,13 @@ import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.stats.TalkedTo
-import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.testing.FakeWebSockets
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.RightHere
+import me.lesh.chatter.testing.answer
+import me.lesh.chatter.testing.readableAuth
 import okhttp3.Dispatcher
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -55,8 +50,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
-import java.util.concurrent.AbstractExecutorService
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -110,31 +103,15 @@ class BlockListWaitTest {
                 }
                 else -> 404 to ""
             }
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
-                .body(body.toResponseBody("application/json".toMediaType())).build()
+            chain.answer(body, code)
         }
         .build()
 
     private fun loginOf(token: String) = if (token.startsWith(LESH)) "lesh" else "other"
 
     /** Runs each request where it is made, so the test's clock covers it. */
-    private class RightHere : AbstractExecutorService() {
-        override fun execute(command: Runnable) = command.run()
-        override fun shutdown() = Unit
-        override fun shutdownNow(): List<Runnable> = emptyList()
-        override fun isShutdown() = false
-        override fun isTerminated() = false
-        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
-    }
-
     private val store = MemoryStore()
-    private val auth = AuthRepository(
-        store,
-        http,
-        encrypt = { "enc:$it" },
-        decrypt = { Decrypted.Plain(it.removePrefix("enc:")) },
-        clearWebSession = {},
-    )
+    private val auth = readableAuth(http, store)
     private val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
     private val sockets = FakeWebSockets()
     private val irc = IrcConnection(sockets, scope, clock = { scope.currentTime })
@@ -149,22 +126,10 @@ class BlockListWaitTest {
     /** When each message somebody not blocked wrote was taken into the chat. */
     private val arrivedAt = mutableListOf<Long>()
 
-    private val stats = object : ChatStats {
+    private val stats = object : ChatStats by NoStats {
         override fun countReceived(channel: String) {
             arrivedAt += scope.currentTime
         }
-        override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) = Unit
-    }
-
-    private val notices = object : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
-        override fun notConfirmed() = ""
-        override fun messagesMissing() = ""
-        override fun messagesMaybeMissing() = ""
-        override fun chatNotOpened(channel: String) = ""
     }
 
     private val chat = run {
@@ -184,7 +149,7 @@ class BlockListWaitTest {
                 helix,
                 scope,
             ),
-            thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
+            thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), NoNotices,
             { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
             MutableStateFlow(emptyList()), MutableStateFlow(Settings()), emptyFlow(), scope, onWrote = { _, _ -> },
             worker = dispatcher, io = dispatcher,

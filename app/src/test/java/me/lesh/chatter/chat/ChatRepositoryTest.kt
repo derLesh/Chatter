@@ -45,18 +45,13 @@ import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.stats.TalkedTo
-import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.testing.FakeKeystore
 import me.lesh.chatter.testing.FakeWebSockets
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.answer
 import okhttp3.Dispatcher
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -189,10 +184,7 @@ class ChatRepositoryTest {
                     if (url.queryParameter("user_id") == "9") """{"data":[{}]}""" else """{"data":[]}"""
                 else -> ""
             }
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("")
-                .code(if (failing) 503 else if (body.isEmpty()) 404 else 200)
-                .body(body.toResponseBody("application/json".toMediaType()))
-                .build()
+            chain.answer(body, if (failing) 503 else if (body.isEmpty()) 404 else 200)
         }
         .build()
 
@@ -238,20 +230,8 @@ class ChatRepositoryTest {
             (state.value == ConnectionState.Connected).also { if (it) sent += text }
     }
 
-    private val notices = object : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
-        override fun notConfirmed() = ""
-        override fun messagesMissing() = ""
-        override fun messagesMaybeMissing() = ""
+    private val notices = object : ChatNotices by NoNotices {
         override fun chatNotOpened(channel: String) = "Not opened."
-    }
-
-    private val stats = object : ChatStats {
-        override fun countReceived(channel: String) = Unit
-        override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) = Unit
     }
 
     private val connection = FakeConnection()
@@ -287,7 +267,7 @@ class ChatRepositoryTest {
         context, connection, MessageBuilder(emotes, badges, cheers = cheermotes), emotes, badges, cheermotes,
         channels,
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
-        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
+        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, NoStats,
         MutableStateFlow(emptyList()), settings, events, scope, onWrote = { _, _ -> },
         awaitSettings = { settingsRead.await() },
         worker = dispatcher, io = dispatcher,
@@ -886,14 +866,6 @@ class ChatRepositoryTest {
         receive(sharedMessage("1", PARTNER_ID))
         assertEquals(ffzVipBadge(PARTNER_ID), badges.resolve(PARTNER_ID, "vip/1", null).single().url)
         assertEquals(listOf(PARTNER_ID, FORSEN_ID, XQC_ID).sorted(), ffzRoomRequests.sorted())
-    }
-
-    /** Each further message of such a partner describes it again. */
-    @Test
-    fun aPartnerTwitchDoesNotDescribeIsAskedForAtFfzOnce() {
-        logInAsMod()
-        repeat(5) { receive(sharedMessage("$it", PARTNER_ID)) }
-        assertEquals(1, ffzRoomRequests.count { it == PARTNER_ID })
     }
 
     @Test

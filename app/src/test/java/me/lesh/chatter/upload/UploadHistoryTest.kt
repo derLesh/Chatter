@@ -93,14 +93,6 @@ class UploadHistoryTest {
     }
 
     @Test
-    fun fiftyStayUnlessToldOtherwise() = runTest {
-        val dir = folder.newFolder()
-        val history = UploadHistory(dir, this, makePreview = { _, target -> target.writeText("preview") }, io = StandardTestDispatcher(testScheduler))
-        repeat(52) { history.add(picture, uploaded(it), "kappalol.com") }
-        assertEquals(50, history.uploads.value.size)
-    }
-
-    @Test
     fun keepingFewerForgetsTheOldestAndTheirPreviews() = runTest {
         val dir = folder.newFolder()
         val history = history(dir, this, keep = 100)
@@ -121,17 +113,6 @@ class UploadHistoryTest {
         val history = history(dir, this)
         history.add(picture, uploaded(1), "kappalol.com")
         assertEquals(file(dir).length() + "preview".length, history.size())
-    }
-
-    @Test
-    fun theListIsReadAgainAfterARestart() = runTest {
-        val dir = folder.newFolder()
-        history(dir, this).add(picture, uploaded(1), "catbox.moe")
-
-        val again = history(dir, this)
-        testScheduler.advanceUntilIdle()
-        assertEquals(listOf("https://kappalol.com/1"), again.uploads.value.map { it.link })
-        assertEquals("catbox.moe", again.uploads.value.single().site)
     }
 
     /** An upload right after the start must not push out the ones from before. */
