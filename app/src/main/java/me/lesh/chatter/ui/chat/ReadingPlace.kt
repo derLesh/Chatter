@@ -13,7 +13,8 @@ import kotlin.math.abs
  * Where a chat is read further up: the message at the bottom of the screen, by its [key] and
  * [timestamp], with [offset] pixels of it out of sight. [newestWhenLeft] is the time of the newest
  * message when the user left the bottom, which the button counts from. [showsHeld]: a message AutoMod
- * holds was on screen too.
+ * holds was on screen too. [carried] is the message the user jumped to, if it was still on its way up
+ * to the middle.
  */
 data class ReadingPlace(
     val key: String,
@@ -21,6 +22,7 @@ data class ReadingPlace(
     val offset: Int,
     val newestWhenLeft: Long?,
     val showsHeld: Boolean = false,
+    val carried: String? = null,
 ) {
     /**
      * The row of this place in a list of [items], newest first. If its message was deleted, the next
@@ -38,8 +40,8 @@ data class ReadingPlace(
 
 /**
  * Where each page of a window is read further up while it is off screen: behind another tab, behind
- * another screen, or while the phone turns. In memory only. A page left at its newest message has
- * no place here and opens at the newest again.
+ * another screen, or while the phone turns. In memory only. A page that followed its newest message
+ * has no place here and opens at the newest again.
  */
 class ReadingPlaces {
     private var pages: Set<String> = emptySet()
@@ -63,7 +65,7 @@ class ReadingPlaces {
 /**
  * Holds the place in [listState] while the user reads further up. Opens the list at [start] instead
  * of at its newest message, and passes the place to [onLeave] when the list leaves the screen, or
- * null if it was at its newest message.
+ * null if it followed its newest message.
  */
 @Composable
 internal fun HoldReadingPlace(
@@ -78,7 +80,8 @@ internal fun HoldReadingPlace(
     val currentItems by rememberUpdatedState(items)
     val currentOnLeave by rememberUpdatedState(onLeave)
     fun placeNow(rows: List<ChatItem>) =
-        if (!follow.leftNewest) null else listState.placeIn(rows, newSinceLeft.since) ?: held.place
+        if (!follow.leftNewest) null
+        else listState.placeIn(rows, newSinceLeft.since)?.copy(carried = follow.carried) ?: held.place
     DisposableEffect(Unit) {
         onDispose { currentOnLeave(placeNow(currentItems)) }
     }
@@ -91,7 +94,7 @@ internal fun HoldReadingPlace(
                 follow.followFrom(items.lastOrNull()?.listKey)
             } else if (!follow.leftNewest) {
                 // The chat just opened.
-                follow.leave()
+                if (place.carried == null) follow.leave() else follow.carry(place.carried, newest = null)
                 newSinceLeft.goOnFrom(place.newestWhenLeft)
                 listState.requestScrollToItem(row, place.offset)
             } else if (abs(row - listState.firstVisibleItemIndex) > FOUND_BY_COMPOSE) {
