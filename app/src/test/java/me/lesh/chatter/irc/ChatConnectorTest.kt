@@ -4,12 +4,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.testing.FakeWebSockets
+import me.lesh.chatter.testing.pass
 import okhttp3.Protocol
 import okhttp3.Response
 import org.junit.Assert.assertEquals
@@ -46,11 +46,6 @@ class ChatConnectorTest {
             listener.onOpen(this, Response.Builder().request(request()).protocol(Protocol.HTTP_1_1).code(101).message("").build())
         }
         return sent.firstOrNull { it.startsWith("PASS ") }
-    }
-
-    private fun TestScope.pass(millis: Long) {
-        advanceTimeBy(millis)
-        runCurrent()
     }
 
     @Test

@@ -2,12 +2,11 @@ package me.lesh.chatter.ui
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.TestScope
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.ReplyInfo
-import me.lesh.chatter.chat.SendResult
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -16,17 +15,16 @@ import org.junit.Test
 class SavedDraftsTest {
     private val scope = TestScope()
 
-    private val outbox = object : Outbox {
-        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = SendResult.Ok
-        override fun slowSeconds(channel: String) = 0
-        override suspend fun report(result: SendResult) = Unit
-    }
-
-    private fun composer(scope: CoroutineScope = this.scope) = Composer(scope, outbox)
+    private fun composer(scope: CoroutineScope = this.scope) = Composer(scope, QuietOutbox())
 
     private val question = ChatItem(
-        id = "q", channel = "xqc", kind = MessageKind.Chat, timestamp = 7, login = "asker",
-        displayName = "Asker", text = "who won?",
+        id = "q",
+        channel = "xqc",
+        kind = MessageKind.Chat,
+        timestamp = 7,
+        login = "asker",
+        displayName = "Asker",
+        text = "who won?",
         reply = ReplyInfo("p", "first", "First", "earlier", threadId = "root"),
     )
 

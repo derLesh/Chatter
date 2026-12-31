@@ -4,14 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -20,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.storage.UnsavedChanges
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.SlowStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,17 +55,6 @@ class WhisperInboxTest {
         perAccount = perAccount,
     )
 
-    /** Holds the old list back until [open], like a slow disk at the start. */
-    private class HeldStore(private val store: DataStore<Preferences> = MemoryStore()) : DataStore<Preferences> by store {
-        private val gate = CompletableDeferred<Unit>()
-        fun open() = gate.complete(Unit)
-
-        override val data: Flow<Preferences> = flow {
-            gate.await()
-            emitAll(store.data)
-        }
-    }
-
     private fun whisper(id: String, owner: String?, login: String = "friend", userId: String? = "7", at: Long = 0) =
         InboxWhisper(id = id, login = login, userId = userId, displayName = login, text = "secret", timestamp = at, owner = owner)
 
@@ -94,13 +80,13 @@ class WhisperInboxTest {
 
     @Test
     fun aWhisperWaitingForTheStoreWhileItsAccountIsRemovedIsDropped() = runTest {
-        val legacy = HeldStore()
+        val legacy = SlowStore()
         val inbox = inbox(backgroundScope, legacy)
         launch { inbox.add(whisper("1", owner = "a")) }
         runCurrent()
 
         accounts.value = listOf("b")
-        legacy.open()
+        legacy.read.complete(Unit)
         runCurrent()
 
         active.value = "a"

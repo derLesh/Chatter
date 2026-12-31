@@ -3,7 +3,6 @@ package me.lesh.chatter.chat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runCurrent
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
@@ -38,16 +37,7 @@ class WrittenElsewhereTest : JoinGapSetup() {
     /** The inbox as AppContainer fills it: each mention's id and whether it is read. */
     private fun inbox(): Map<String, Boolean> {
         val inbox = MentionInboxRepository(MemoryStore(), MutableStateFlow("9"), scope)
-        scope.launch {
-            inboxChanges.forEach {
-                when (it) {
-                    is MentionEvent -> inbox.add(it.item, read = it.seen, account = it.owner!!)
-                    is MentionCopy -> inbox.addCopy(it.item, read = it.seen, account = it.owner!!)
-                    is AnsweredElsewhere -> inbox.markChannelRead(it.channel, it.owner)
-                }
-            }
-        }
-        scope.runCurrent()
+        fillInbox(inbox)
         return inbox.mentions.value.associate { it.id to it.read }
     }
 

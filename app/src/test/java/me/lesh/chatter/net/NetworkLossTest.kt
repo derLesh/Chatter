@@ -2,9 +2,8 @@ package me.lesh.chatter.net
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.testing.pass
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,11 +12,6 @@ class NetworkLossTest {
     private var reported = 0
 
     private fun TestScope.networkLoss() = NetworkLoss(backgroundScope) { reported++ }
-
-    private fun TestScope.pass(ms: Long) {
-        advanceTimeBy(ms)
-        runCurrent()
-    }
 
     @Test
     fun aLossWithoutAnotherNetworkIsReportedOnce() = runTest {

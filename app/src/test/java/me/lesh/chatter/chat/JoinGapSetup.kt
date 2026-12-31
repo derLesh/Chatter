@@ -28,18 +28,13 @@ import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.stats.TalkedTo
-import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.testing.FakeKeystore
 import me.lesh.chatter.testing.FakeWebSockets
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.answer
 import okhttp3.Dispatcher
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Before
 import java.util.concurrent.AbstractExecutorService
@@ -97,8 +92,7 @@ open class JoinGapSetup protected constructor() {
                     }
                 else -> 404 to ""
             }
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("").code(code)
-                .body(body.toResponseBody("application/json".toMediaType())).build()
+            chain.answer(body, code)
         }
         .build()
 
@@ -151,20 +145,9 @@ open class JoinGapSetup protected constructor() {
         override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
     }
 
-    protected val notices = object : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
-        override fun notConfirmed() = ""
+    protected val notices = object : ChatNotices by NoNotices {
         override fun messagesMissing() = "missing"
         override fun messagesMaybeMissing() = "maybe missing"
-        override fun chatNotOpened(channel: String) = ""
-    }
-
-    protected val stats = object : ChatStats {
-        override fun countReceived(channel: String) = Unit
-        override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) = Unit
     }
 
     protected val sockets = FakeWebSockets()
@@ -194,13 +177,29 @@ open class JoinGapSetup protected constructor() {
     protected val chat: ChatRepository = ChatRepository(
         context, connection, MessageBuilder(emotes, badges, cheers = cheermotes), emotes, badges, cheermotes, channels,
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
-        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
+        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, NoStats,
         rules, settings, emptyFlow(), scope, onWrote = { _, _ -> },
         onAnsweredElsewhere = { answered += it },
         now = ::phoneTime, worker = dispatcher, io = dispatcher,
     )
 
     protected val inboxChanges = mutableListOf<InboxChange>()
+
+    /** What came in since the last call, as AppContainer hands it on. */
+    protected fun fillInbox(inbox: MentionInboxRepository) {
+        val changes = inboxChanges.toList()
+        inboxChanges.clear()
+        scope.launch {
+            changes.forEach {
+                when (it) {
+                    is MentionEvent -> inbox.add(it.item, read = it.seen, account = it.owner!!)
+                    is MentionCopy -> inbox.addCopy(it.item, read = it.seen, account = it.owner!!)
+                    is AnsweredElsewhere -> inbox.markChannelRead(it.channel, it.owner)
+                }
+            }
+        }
+        scope.runCurrent()
+    }
     protected val mentions = mutableListOf<String>()
     protected val notified = mutableListOf<String>()
     /** Channels whose mentions were answered on another device. */

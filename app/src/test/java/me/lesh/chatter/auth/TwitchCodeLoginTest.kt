@@ -19,11 +19,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.MemoryStore
-import okhttp3.MediaType.Companion.toMediaType
+import me.lesh.chatter.testing.answer
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,8 +71,7 @@ class TwitchCodeLoginTest {
             }
             else -> 200 to """{"data":[]}"""
         }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
-            .body(body.toResponseBody("application/json".toMediaType())).build()
+        chain.answer(body, code)
     }.build()
 
     private fun validate(token: String): Pair<Int, String> {

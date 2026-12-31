@@ -46,16 +46,13 @@ class IncomingPicturesTest {
         private suspend fun nextCopy() = CompletableDeferred<Picture>().also(copying::addLast).await()
     }
 
-    private val outbox = object : PictureOutbox {
-        override var account: String? = "me"
+    private val outbox = object : QuietOutbox() {
         override suspend fun upload(picture: Picture, target: UploadTarget, onProgress: (Float) -> Unit) =
             UploadedPicture("https://kappa.lol/${picture.file.nameWithoutExtension}", null)
-        override suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget) = Unit
         override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult {
             sent += "$channel: $text"
             return SendResult.Ok
         }
-        override suspend fun report(result: SendResult) = Unit
         override fun discard(picture: Picture) = files.discard(picture)
     }
 

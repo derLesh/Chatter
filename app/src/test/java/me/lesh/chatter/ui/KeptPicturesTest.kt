@@ -33,8 +33,7 @@ class KeptPicturesTest {
     private val catbox = UploadTarget.of(PresetUploader.Catbox, null)!!
     private val scope = TestScope()
 
-    private class RecordingOutbox : PictureOutbox {
-        override var account: String? = "me"
+    private class RecordingOutbox : QuietOutbox() {
         var sendsResult = SendResult.Ok
         val uploads = mutableListOf<String>()
         val sent = mutableListOf<String>()
@@ -43,12 +42,10 @@ class KeptPicturesTest {
             uploads += "${picture.file.name} to ${target.name}"
             return UploadedPicture("https://img.example/${picture.file.name}", null)
         }
-        override suspend fun remember(picture: Picture, uploaded: UploadedPicture, target: UploadTarget) = Unit
         override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult {
             sent += "$account in $channel answers ${replyTo?.id}: $text"
             return sendsResult
         }
-        override suspend fun report(result: SendResult) = Unit
         override fun discard(picture: Picture) { discarded += picture.file.name }
     }
 

@@ -19,10 +19,8 @@ import org.junit.Test
 class SentDraftAfterRestartTest {
     private val scope = TestScope()
     private val result = CompletableDeferred<SendResult>()
-    private val outbox = object : Outbox {
+    private val outbox = object : QuietOutbox() {
         override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = result.await()
-        override fun slowSeconds(channel: String) = 0
-        override suspend fun report(result: SendResult) = Unit
     }
     private val delivered = mutableSetOf<String>()
     private val leaving = Composer(scope, outbox, onSavedDraftDelivered = { delivered += it }).apply {

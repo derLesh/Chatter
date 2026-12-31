@@ -3,8 +3,6 @@ package me.lesh.chatter.ui
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.test.TestScope
-import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.SendResult
 import me.lesh.chatter.chat.WhisperPartner
 import me.lesh.chatter.ui.inbox.WhisperDrafts
 import org.junit.Assert.assertEquals
@@ -20,11 +18,7 @@ class SavedStateSizeTest {
     /** As long as the log Chatter itself copies at most; see LogReport.CLIPBOARD_CHARS. */
     private val log = "12:34:56 D/Chat: Loaded the list of a channel\n".repeat(4_348)
 
-    private val chat = object : Outbox {
-        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?) = SendResult.Ok
-        override fun slowSeconds(channel: String) = 0
-        override suspend fun report(result: SendResult) = Unit
-    }
+    private val chat = QuietOutbox()
 
     private fun assertFits(what: String, vararg saved: String?) {
         val bytes = saved.sumOf { it.orEmpty().length } * 2

@@ -8,7 +8,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.settings.Settings
@@ -35,11 +34,7 @@ class IncomingMessagesTest {
     private val windows = ChatWindows()
     private val chatters = ChatterRegistry()
 
-    private val emotes = object : EmoteSource {
-        override fun lookup(channelId: String?, word: String): Emote? = null
-        override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
-    }
-    private val builder = MessageBuilder(emotes, { _, _, _ -> emptyList() }, chatters)
+    private val builder = MessageBuilder(NoEmotes, { _, _, _ -> emptyList() }, chatters)
 
     private val notices = object : ChatNotices {
         override fun chatCleared() = "Chat cleared."

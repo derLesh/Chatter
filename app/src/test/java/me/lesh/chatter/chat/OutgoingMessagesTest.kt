@@ -43,20 +43,12 @@ class OutgoingMessagesTest {
         chatters,
     )
 
-    private val notices = object : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
+    private val notices = object : ChatNotices by NoNotices {
         override fun notConfirmed() = "Not confirmed."
-        override fun messagesMissing() = ""
-        override fun messagesMaybeMissing() = ""
-        override fun chatNotOpened(channel: String) = ""
     }
 
-    private val stats = object : ChatStats {
+    private val stats = object : ChatStats by NoStats {
         val sent = mutableListOf<String>()
-        override fun countReceived(channel: String) = Unit
-        override fun countMention(by: TalkedTo?) = Unit
         override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) {
             sent += "$channel ${emotes.map { it.name }} ${people.map { it.login }}"
         }

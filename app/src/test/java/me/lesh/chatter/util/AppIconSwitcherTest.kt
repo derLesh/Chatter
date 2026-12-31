@@ -2,14 +2,11 @@ package me.lesh.chatter.util
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -20,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.channels.ChannelIdentity
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.SlowStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -40,15 +38,6 @@ class AppIconSwitcherTest {
         override fun set(icon: AppIcon) {
             this.icon = icon
             set += icon
-        }
-    }
-
-    /** A store that answers only once [read] is completed, as the real one right after the start. */
-    private class SlowStore(private val store: DataStore<Preferences>) : DataStore<Preferences> by store {
-        val read = CompletableDeferred<Unit>()
-        override val data = flow {
-            read.await()
-            emitAll(store.data)
         }
     }
 
@@ -76,6 +65,16 @@ class AppIconSwitcherTest {
         today = { LocalDate.of(2026, 12, 24) },
         io = UnconfinedTestDispatcher(testScheduler),
     )
+
+    /** With seasons off, as one would set an icon of its own on the day these tests run. */
+    private suspend fun TestScope.pickRed(launcher: LauncherIcon): AppIconSwitcher {
+        settings().setSeasonalAppIcons(false)
+        return switcher(launcher).also {
+            it.start()
+            runCurrent()
+            it.pick(AppIcon.Red)
+        }
+    }
 
     @Test
     fun aSeasonalIconPickedByHandStaysWhileSeasonsAreOff() = runTest {
@@ -115,12 +114,8 @@ class AppIconSwitcherTest {
 
     @Test
     fun aPickedIconWaitsUntilTheAppIsLeft() = runTest {
-        settings().setSeasonalAppIcons(false)
         val launcher = FakeLauncher(AppIcon.Teal)
-        val switcher = switcher(launcher)
-        switcher.start()
-        runCurrent()
-        switcher.pick(AppIcon.Red)
+        val switcher = pickRed(launcher)
         advanceTimeBy(1.hours)
         assertEquals("the picker shows it right away", AppIcon.Red, switcher.chosen.value)
         assertEquals("shortcuts still go through the old one", AppIcon.Teal, switcher.current.value)
@@ -133,12 +128,8 @@ class AppIconSwitcherTest {
 
     @Test
     fun comingStraightBackKeepsTheAppOpen() = runTest {
-        settings().setSeasonalAppIcons(false)
         val launcher = FakeLauncher(AppIcon.Teal)
-        val switcher = switcher(launcher)
-        switcher.start()
-        runCurrent()
-        switcher.pick(AppIcon.Red)
+        pickRed(launcher)
         appVisible.value = false
         advanceTimeBy(500.milliseconds)
         appVisible.value = true
@@ -148,12 +139,8 @@ class AppIconSwitcherTest {
 
     @Test
     fun pickingTheOldIconAgainChangesNothing() = runTest {
-        settings().setSeasonalAppIcons(false)
         val launcher = FakeLauncher(AppIcon.Teal)
-        val switcher = switcher(launcher)
-        switcher.start()
-        runCurrent()
-        switcher.pick(AppIcon.Red)
+        val switcher = pickRed(launcher)
         switcher.pick(AppIcon.Teal)
         leaveApp()
         assertEquals(emptyList<AppIcon>(), launcher.set)
@@ -162,12 +149,8 @@ class AppIconSwitcherTest {
 
     @Test
     fun anOpenFilePickerOrALockedPhonePutsTheChangeOff() = runTest {
-        settings().setSeasonalAppIcons(false)
         val launcher = FakeLauncher(AppIcon.Teal).apply { closable = false }
-        val switcher = switcher(launcher)
-        switcher.start()
-        runCurrent()
-        switcher.pick(AppIcon.Red)
+        pickRed(launcher)
         leaveApp()
         assertEquals(emptyList<AppIcon>(), launcher.set)
 
@@ -178,13 +161,9 @@ class AppIconSwitcherTest {
 
     @Test
     fun aDraftOrALoginPutsTheChangeOff() = runTest {
-        settings().setSeasonalAppIcons(false)
         unfinished = true
         val launcher = FakeLauncher(AppIcon.Teal)
-        val switcher = switcher(launcher)
-        switcher.start()
-        runCurrent()
-        switcher.pick(AppIcon.Red)
+        pickRed(launcher)
         leaveApp()
         advanceTimeBy(1.hours)
         assertEquals(emptyList<AppIcon>(), launcher.set)

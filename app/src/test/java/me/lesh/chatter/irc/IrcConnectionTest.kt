@@ -3,11 +3,11 @@ package me.lesh.chatter.irc
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.chat.ChatWindows
 import me.lesh.chatter.testing.FakeWebSockets
+import me.lesh.chatter.testing.pass
 import okhttp3.Protocol
 import okhttp3.Response
 import org.junit.Assert.assertEquals
@@ -35,11 +35,6 @@ class IrcConnectionTest {
     private fun IrcConnection.connected(): FakeWebSockets.Socket {
         connectAnonymously()
         return sockets.opened.last().also { it.receive(":tmi.twitch.tv 001 justinfan :Welcome, GLHF!\r\n") }
-    }
-
-    private fun TestScope.pass(millis: Long) {
-        advanceTimeBy(millis)
-        runCurrent()
     }
 
     @Test

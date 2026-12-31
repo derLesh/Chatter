@@ -2,12 +2,12 @@ package me.lesh.chatter.eventsub
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.EventSubApi
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.testing.FakeWebSockets
+import me.lesh.chatter.testing.pass
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -48,11 +48,6 @@ class EventSubModAgainTest {
             it.setNetwork(1)
             it.update("me", wanted)
         }
-
-    private fun TestScope.pass(millis: Long) {
-        advanceTimeBy(millis)
-        runCurrent()
-    }
 
     private fun TestScope.welcome(session: String) {
         sockets.opened.last().receive(
