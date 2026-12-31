@@ -44,6 +44,17 @@ messages and after a Compose update:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.SmoothScrollingTest
 ```
 
+## A chat that opens
+
+`OpeningChatTest` reads what a chat draws from its first frame on: the newest rows first, then the
+older ones above them, and none of them moves. A chat left further up, and one opened for a jump to a
+message, has all its rows at once. Run it after a change to `OpeningRows` or to how `ChatList` jumps,
+and after a Compose update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.OpeningChatTest
+```
+
 ## What a log line costs
 
 `LogCostBenchmark`, in the same package, measures what one line in the app's log costs: on the

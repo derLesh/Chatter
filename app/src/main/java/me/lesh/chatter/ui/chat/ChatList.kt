@@ -108,6 +108,8 @@ const val CHAT_LIST_TAG = "chat"
  * [sentHere] is the [ChatItem.listKey] of a message sent from this window: once it is in the chat, that
  * goes to its newest message and calls [onSentShown].
  *
+ * While it is [slidingIn], the older rows follow over the next frames; see [OpeningRows].
+ *
  * [status] shows a pill above the input while the connection comes back or the history loads;
  * between those it names the outside services in [unreachable].
  *
@@ -150,6 +152,7 @@ fun ChatList(
     bottomInset: () -> Dp = { 0.dp },
     overlayInset: () -> Dp = bottomInset,
     topInset: () -> Dp = { 0.dp },
+    slidingIn: () -> Boolean = { false },
     /** Shown above the status, so neither covers the input or the other. */
     snackbar: SnackbarHostState? = null,
 ) {
@@ -161,12 +164,27 @@ fun ChatList(
     // ahead of it, and a row number worked out here would then be another message's.
     val items by rememberUpdatedState(shown)
     val listState = rememberLazyListState()
+    val currentSlidingIn by rememberUpdatedState(slidingIn)
+    val opening = remember(listState) {
+        Snapshot.withoutReadObservation {
+            val atNewest = place == null && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+            OpeningRows(all = !atNewest || !slidingIn())
+        }
+    }
     val scope = rememberCoroutineScope()
     val currentChat by rememberUpdatedState(chat)
     val follow = remember { ChatFollow(held = { currentChat.isHeld }) }
     // For the button; one effect per time away, not one per batch of messages.
     val newSinceLeft = remember { NewSinceLeft() }
     HoldReadingPlace(items, listState, follow, newSinceLeft, start = place, onLeave = onLeave)
+    LaunchedEffect(opening) {
+        opening.fill(
+            count = { items.size },
+            laidOut = { listState.layoutInfo.totalItemsCount },
+            screenFull = { listState.canScrollForward },
+            allNeeded = { currentChat.isHeld || listState.isScrollInProgress || !currentSlidingIn() },
+        )
+    }
     LaunchedEffect(follow.leftNewest) {
         if (!follow.leftNewest) newSinceLeft.startOver() else snapshotFlow { items }.collect(newSinceLeft::countIn)
     }
@@ -180,6 +198,10 @@ fun ChatList(
         derivedStateOf { lineIndex != null && listState.layoutInfo.visibleItemsInfo.any { it.index == lineIndex } }
     }
     LaunchedEffect(lineShown, readMark) { if (lineShown) chipDoneFor = currentMark }
+    // Until then the chip would flash up for a line that is about to come on screen.
+    val lineOffered by remember(listState, opening, lineIndex) {
+        derivedStateOf { lineIndex != null && opening.offered(lineIndex, laidOut = listState.layoutInfo.totalItemsCount) }
+    }
     // Back at the place the chat was left at further up, the line comes right after it.
     val lineBelow by remember(listState, lineIndex) {
         derivedStateOf { lineIndex != null && lineIndex < listState.firstVisibleItemIndex }
@@ -270,6 +292,7 @@ fun ChatList(
 
     suspend fun showAndFlash(target: String, rows: List<ChatItem>) {
         val index = rows.size - 1 - rows.indexOfLast { it.id == target }
+        opening.buildAll()
         follow.leave()
         glide?.end()
         listState.scrollToRow(index, below = 0.5f, coveredAbove = coveredAbove())
@@ -346,7 +369,7 @@ fun ChatList(
             // reverseLayout: index i is the i-th newest message.
             val count = items.size
             items(
-                count = count,
+                count = opening.of(count),
                 key = { items[count - 1 - it].listKey },
                 contentType = { items[count - 1 - it].kind },
             ) { index ->
@@ -378,12 +401,13 @@ fun ChatList(
                 .offset { IntOffset(0, currentTopInset().roundToPx()) }
                 .padding(top = 8.dp),
         ) {
-            if (unseen != null && lineIndex != null && chipDoneFor != readMark && !lineShown) {
+            if (unseen != null && lineIndex != null && chipDoneFor != readMark && lineOffered && !lineShown) {
                 UnseenChip(
                     unseen = unseen,
                     below = lineBelow,
                     onClick = {
                         scope.launch {
+                            opening.buildAll()
                             follow.leave()
                             glide?.end()
                             listState.scrollToRow(lineIndex, below = 1f, coveredAbove = coveredAbove())
