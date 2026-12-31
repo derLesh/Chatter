@@ -198,7 +198,7 @@ internal fun ScheduledBar(
         removedChannel != null -> stringResource(R.string.scheduled_failed_in, removedChannel, message.text)
         message.failed -> stringResource(R.string.scheduled_failed, message.text)
         message.sending -> stringResource(R.string.scheduled_sending, message.text)
-        else -> stringResource(R.string.scheduled_at, sendTime(message.sendAt), message.text)
+        else -> stringResource(R.string.scheduled_at, plannedClock(message.sendAt, seconds = true), message.text)
     }
     val content = if (message.failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     Row(
@@ -280,22 +280,17 @@ internal fun PlannedTimeBar(time: PlannedTime, onChange: () -> Unit, onStop: () 
     }
 }
 
-/** The time alone today, with the date on any other day; to the minute, as it was picked. */
+/**
+ * The time alone today, with the date on any other day. To the minute, as it was picked; with
+ * [seconds] for one on its way, which goes out to the millisecond.
+ */
 @Composable
-private fun plannedClock(sendAt: Long): String {
+private fun plannedClock(sendAt: Long, seconds: Boolean = false): String {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val at = Instant.ofEpochMilli(sendAt).atZone(zone)
-    return clockFormat(context, if (at.toLocalDate() == LocalDate.now(zone)) "hm" else "dMMMhm").format(at)
-}
-
-/** The time alone today, with the date on any other day; to the second, as it goes out to the millisecond. */
-@Composable
-private fun sendTime(sendAt: Long): String {
-    val context = LocalContext.current
-    val zone = ZoneId.systemDefault()
-    val at = Instant.ofEpochMilli(sendAt).atZone(zone)
-    return clockFormat(context, if (at.toLocalDate() == LocalDate.now(zone)) "hms" else "dMMMhms").format(at)
+    val time = if (seconds) "hms" else "hm"
+    return clockFormat(context, if (at.toLocalDate() == LocalDate.now(zone)) time else "dMMM$time").format(at)
 }
 
 /** [skeleton] on the 12 or 24 hour clock the phone is set to, like the time picker; its "h" is the hour. */

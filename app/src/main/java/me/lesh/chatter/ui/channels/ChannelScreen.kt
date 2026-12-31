@@ -81,8 +81,8 @@ import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.PredictiveScreens
 import me.lesh.chatter.ui.pill.MessagePillHost
-import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.ui.pillOf
 import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.theme.LiveRed
@@ -177,11 +177,7 @@ fun ChannelScreen(
     LaunchedEffect(resources, leaving) {
         if (leaving) return@LaunchedEffect
         vm.messages.collect { message ->
-            snackbar.showPill(
-                message.fill
-                    ?.let { fill -> PillContent.filled(fill, message.tone) { resources.getString(message.text, it) } }
-                    ?: PillContent(resources.getString(message.text), message.tone),
-            )
+            snackbar.showPill(pillOf(message, resources))
         }
     }
     val channelOf: (PostedIn) -> ChannelInfo? = if (group != null) ({ info[it.channel] ?: ChannelInfo(it.channel) }) else ({ null })

@@ -308,7 +308,7 @@ private fun liveSaid(group: ChannelGroup?, channel: ChannelInfo?, info: Map<Stri
  * of a combined chat's channels are live; null while nothing is.
  */
 @Composable
-private fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>): String? {
+internal fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>): String? {
     if (group != null) {
         val live = group.channels.count { info[it]?.isLive == true }
         return if (live > 0) pluralStringResource(R.plurals.combined_chat_live, live, live) else null

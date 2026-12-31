@@ -93,17 +93,12 @@ object TwitchPosts {
         handle = user.login.takeUnless { it.equals(user.displayName, ignoreCase = true) }.orEmpty(),
         avatarUrl = picture(user.profileImageUrl),
         text = (live?.title ?: user.description).trim(),
-        replies = 0,
-        reposts = 0,
-        likes = 0,
         viewers = live?.viewerCount?.toLong() ?: 0,
         followers = followers,
         category = live?.gameName.orEmpty(),
         profile = true,
         live = live != null,
-        postedAt = 0,
         nsfw = false,
-        media = null,
     )
 
     fun clip(clip: HelixClip, avatarUrl: String?) = video(
@@ -147,9 +142,6 @@ object TwitchPosts {
         handle = "",
         avatarUrl = avatarUrl,
         text = title.trim(),
-        replies = 0,
-        reposts = 0,
-        likes = 0,
         views = views,
         label = label,
         postedAt = runCatching { OffsetDateTime.parse(createdAt).toInstant().toEpochMilli() }.getOrDefault(0),

@@ -150,7 +150,7 @@ private fun SizeRow(title: Int, hint: String, bytes: Long?, total: Long?) {
 
 /** Only for the eye: the sizes next to it say the same. Anything above nothing shows as a dot. */
 @Composable
-private fun ShareBar(share: Float, modifier: Modifier) {
+internal fun ShareBar(share: Float, modifier: Modifier) {
     val shown by animateFloatAsState(share.coerceIn(0f, 1f), MaterialTheme.motionScheme.slowEffectsSpec(), label = "share")
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val bar = MaterialTheme.colorScheme.primary

@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -28,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -43,6 +46,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -52,6 +56,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.filter
@@ -159,26 +165,10 @@ fun FormSheet(
         // Beside the content a long label wraps.
         val labelAlign = TextAlign.Center.takeIf { low }
         val cancelButton: @Composable (Modifier) -> Unit = { modifier ->
-            OutlinedButton(
-                onClick = { close(onCancel) },
-                // The default outline nearly vanishes on the sheet's surface.
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = modifier.heightIn(min = 48.dp),
-            ) { Text(cancelLabel, textAlign = labelAlign) }
+            SheetCancelButton(cancelLabel, { close(onCancel) }, modifier, labelAlign)
         }
         val confirmButton: @Composable (Modifier) -> Unit = { modifier ->
-            Button(
-                onClick = { close(onConfirm) },
-                enabled = confirmEnabled,
-                // Disabled, the default grey on grey hardly reads as a button with a label.
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    contentColor = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                modifier = modifier.heightIn(min = 48.dp),
-            ) { Text(confirmLabel, textAlign = labelAlign) }
+            SheetConfirmButton(confirmLabel, { close(onConfirm) }, modifier, confirmEnabled, destructive, labelAlign)
         }
         Row(Modifier.padding(bottom = if (low) 8.dp else 24.dp)) {
             // The list keeps its place in here either way, so the field in it keeps the focus.
@@ -253,6 +243,66 @@ private fun LowDragHandle() {
             .size(width = 32.dp, height = 4.dp)
             .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
     )
+}
+
+@Composable
+internal fun SheetCancelButton(label: String, onClick: () -> Unit, modifier: Modifier, labelAlign: TextAlign? = null) {
+    OutlinedButton(
+        onClick = onClick,
+        // The default outline nearly vanishes on the sheet's surface.
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.heightIn(min = 48.dp),
+    ) { Text(label, textAlign = labelAlign) }
+}
+
+@Composable
+internal fun SheetConfirmButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    labelAlign: TextAlign? = null,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        // Disabled, the default grey on grey hardly reads as a button with a label.
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            contentColor = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        modifier = modifier.heightIn(min = 48.dp),
+    ) { Text(label, textAlign = labelAlign) }
+}
+
+/** The field of a [FormSheet] that looks up someone by name. */
+internal fun LazyListScope.nameField(label: Int, name: String, onName: (String) -> Unit, focus: FocusRequester, onDone: () -> Unit) {
+    item(key = "field") {
+        OutlinedTextField(
+            value = name,
+            onValueChange = onName,
+            singleLine = true,
+            label = { Text(stringResource(label)) },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).focusRequester(focus),
+        )
+    }
+}
+
+/** Why there is nobody under the [nameField]. */
+internal fun LazyListScope.noneFound(text: Int) {
+    item(key = "none") {
+        Text(
+            stringResource(text),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+        )
+    }
 }
 
 /** A paragraph in a [FormSheet] below its title, such as what a confirmation is about. */

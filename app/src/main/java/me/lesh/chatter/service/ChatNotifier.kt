@@ -241,13 +241,15 @@ class ChatNotifier(
             .setAutoCancel(true)
             .setContentIntent(openChannelIntent(context, null))
             .build()
-        return try {
-            manager.notify(tag, id, notification)
-            true
-        } catch (e: SecurityException) {
-            // Permission revoked in the meantime.
-            false
-        }
+        return tryToPost(tag, id, notification)
+    }
+
+    /** False if it could not: the permission can be revoked in the meantime. */
+    private fun tryToPost(tag: String?, id: Int, notification: Notification): Boolean = try {
+        manager.notify(tag, id, notification)
+        true
+    } catch (e: SecurityException) {
+        false
     }
 
     /** [stream] went live: its title and category, and a tap opens its chat. */
@@ -270,11 +272,7 @@ class ChatNotifier(
         val tag = LIVE_TAG_PREFIX + stream.userLogin
         withContext(worker) {
             makeRoom(LIVE_NOTIFICATION_ID, tag)
-            try {
-                manager.notify(tag, LIVE_NOTIFICATION_ID, notification)
-            } catch (e: SecurityException) {
-                // Permission revoked in the meantime.
-            }
+            tryToPost(tag, LIVE_NOTIFICATION_ID, notification)
         }
     }
 
@@ -457,16 +455,12 @@ class ChatNotifier(
             .setShortcutId(shortcutId)
             .setLocusId(LocusIdCompat(shortcutId))
             .setContentIntent(openChannelIntent(context, channel, jumpTo))
-            .addAction(replyAction(channel, account))
+            .addAction(mentionReplyAction(channel, account))
             .setOnlyAlertOnce(!alert)
             .apply { if (settings.value.bubbles) setBubbleMetadata(bubbleMetadata(channel, icon, jumpTo)) }
             .build()
         makeRoom(MENTION_NOTIFICATION_ID, mentionTag(channel))
-        try {
-            manager.notify(mentionTag(channel), MENTION_NOTIFICATION_ID, notification)
-        } catch (e: SecurityException) {
-            // Permission revoked in the meantime.
-        }
+        tryToPost(mentionTag(channel), MENTION_NOTIFICATION_ID, notification)
     }
 
     /**
@@ -822,13 +816,7 @@ class ChatNotifier(
             )
             .build()
         makeRoom(WHISPER_NOTIFICATION_ID, tag)
-        return try {
-            manager.notify(tag, WHISPER_NOTIFICATION_ID, notification)
-            shortcutId
-        } catch (e: SecurityException) {
-            // Permission revoked in the meantime.
-            null
-        }
+        return shortcutId.takeIf { tryToPost(tag, WHISPER_NOTIFICATION_ID, notification) }
     }
 
     /** Whether a notification with these [extras] shows the conversation with this person. */
@@ -858,12 +846,7 @@ class ChatNotifier(
             .setData(contentUri("whisper", login))
             .putExtra(EXTRA_INBOX_TAB, INBOX_TAB_WHISPERS)
             .putExtra(EXTRA_WHISPER_LOGIN, login)
-        return PendingIntent.getActivity(
-            context,
-            CONTENT_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        return contentIntent(context, intent)
     }
 
     /** Answers as [owner], the account the whisper was sent to. */
@@ -873,20 +856,7 @@ class ChatNotifier(
             .putExtra(EXTRA_WHISPER, login)
             .putExtra(EXTRA_WHISPER_USER_ID, userId)
             .putExtra(EXTRA_ACCOUNT, owner)
-        val pending = PendingIntent.getBroadcast(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-        )
-        val label = context.getString(R.string.notif_reply)
-        return NotificationCompat.Action.Builder(R.drawable.ic_notification, label, pending)
-            .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel(label).build())
-            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
-            .setShowsUserInterface(false)
-            // It writes as the user, so a locked phone asks to unlock first.
-            .setAuthenticationRequired(true)
-            .build()
+        return replyAction(intent)
     }
 
     /**
@@ -905,15 +875,19 @@ class ChatNotifier(
         return channelShortcutId(channel)
     }
 
-    /**
-     * Reply without opening the app. The intent must be mutable: Android writes the typed text into
-     * it before handing it to [ReplyReceiver].
-     */
-    private fun replyAction(channel: String, account: String?): NotificationCompat.Action {
+    private fun mentionReplyAction(channel: String, account: String?): NotificationCompat.Action {
         val intent = Intent(context, ReplyReceiver::class.java)
             .setData(replyUri(REPLY_CHANNEL, channel))
             .putExtra(EXTRA_CHANNEL, channel)
             .putExtra(EXTRA_ACCOUNT, account)
+        return replyAction(intent)
+    }
+
+    /**
+     * Reply without opening the app. The intent must be mutable: Android writes the typed text into
+     * it before handing it to [ReplyReceiver].
+     */
+    private fun replyAction(intent: Intent): NotificationCompat.Action {
         val pending = PendingIntent.getBroadcast(
             context,
             0,
@@ -1016,17 +990,15 @@ class ChatNotifier(
                 .apply { listOfNotNull(target, message).forEach(::appendPath) }
                 .build()
 
+        private fun contentIntent(context: Context, intent: Intent): PendingIntent =
+            PendingIntent.getActivity(context, CONTENT_REQUEST_CODE, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
         /** Opens [channel]'s chat, adding it to the list if it is not there; see LiveAlerts. */
         fun openLiveIntent(context: Context, channel: String): PendingIntent {
             val intent = appLaunchIntent(context, null)
                 .setData(contentUri("live", channel))
                 .putExtra(EXTRA_LIVE_CHANNEL, channel)
-            return PendingIntent.getActivity(
-                context,
-                CONTENT_REQUEST_CODE,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            return contentIntent(context, intent)
         }
 
         /** Opens [channel]'s chat, scrolled to [message] if given. */
@@ -1034,12 +1006,7 @@ class ChatNotifier(
             val intent = appLaunchIntent(context, channel)
                 .setData(contentUri("channel", channel, message))
                 .putExtra(EXTRA_MESSAGE, message)
-            return PendingIntent.getActivity(
-                context,
-                CONTENT_REQUEST_CODE,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            return contentIntent(context, intent)
         }
     }
 }

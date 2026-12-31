@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.chat
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,15 +24,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -54,7 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
@@ -63,7 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -83,6 +77,9 @@ import me.lesh.chatter.emotes.EmoteSetChoice
 import me.lesh.chatter.emotes.label
 import me.lesh.chatter.ui.KeepAppWhileOpen
 import me.lesh.chatter.ui.SevenTvEdits
+import me.lesh.chatter.ui.SheetCancelButton
+import me.lesh.chatter.ui.SheetConfirmButton
+import me.lesh.chatter.ui.SheetText
 import me.lesh.chatter.ui.settings.Provider
 
 /** An emote tapped in a message, and the [channel] login that message is in. */
@@ -222,8 +219,7 @@ private fun CardContent(
     editorButtons: @Composable () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     // Scrolls in landscape, where the editor buttons at the end would otherwise be cut off.
     Column(
         modifier = Modifier
@@ -265,7 +261,7 @@ private fun CardContent(
         Spacer(Modifier.height(20.dp))
         val actions = listOfNotNull(
             onInsert?.let { insert -> ButtonAction(R.string.emote_insert) { insert(emote); onDismiss() } },
-            ButtonAction(R.string.emote_copy_name) { clipboard.setText(AnnotatedString(emote.name)) },
+            ButtonAction(R.string.emote_copy_name) { context.copyText(emote.name) },
             emote.pageUrl?.let { url ->
                 ButtonAction(R.string.emote_open_page) { uriHandler.openUri(url) }
             },
@@ -444,36 +440,15 @@ private fun CardStepLayout(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            SheetText(text)
             content()
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp),
         ) {
-            OutlinedButton(
-                onClick = onCancel,
-                // The default outline nearly vanishes on the sheet's surface.
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.cancel)) }
-            Button(
-                onClick = onConfirm,
-                enabled = confirmEnabled,
-                // Disabled, the default grey on grey hardly reads as a button with a label.
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    contentColor = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            ) { Text(confirmLabel) }
+            SheetCancelButton(stringResource(R.string.cancel), onCancel, Modifier.weight(1f))
+            SheetConfirmButton(confirmLabel, onConfirm, Modifier.weight(1f), confirmEnabled, destructive)
         }
     }
 }

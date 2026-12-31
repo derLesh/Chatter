@@ -143,16 +143,12 @@ class HelixApi(
 
     /** Without those of [logins] that cannot be one: Twitch refuses the whole request for a name like "다니엘". */
     suspend fun users(logins: List<String>): List<HelixUser> = logins.filter(LOGIN::matches).chunked(100).flatMap { batch ->
-        val u = "https://api.twitch.tv/helix/users".toHttpUrl().newBuilder()
-            .apply { batch.forEach { addQueryParameter("login", it) } }.build().toString()
-        get<HelixList<HelixUser>>(u).data
+        get<HelixList<HelixUser>>(url("users", *batch.map { "login" to it }.toTypedArray())).data
     }
 
     /** Like [users], for channels only known by id, e.g. Shared Chat partners. */
     override suspend fun usersById(ids: List<String>): List<HelixUser> = ids.chunked(100).flatMap { batch ->
-        val u = "https://api.twitch.tv/helix/users".toHttpUrl().newBuilder()
-            .apply { batch.forEach { addQueryParameter("id", it) } }.build().toString()
-        get<HelixList<HelixUser>>(u).data
+        get<HelixList<HelixUser>>(url("users", *batch.map { "id" to it }.toTypedArray())).data
     }
 
     /** The Shared Chat session of [broadcasterId], or null if it is not sharing its chat. */
@@ -161,10 +157,7 @@ class HelixApi(
             .data.firstOrNull()
 
     override suspend fun liveStreams(logins: List<String>): List<HelixStream> = logins.chunked(100).flatMap { batch ->
-        val u = "https://api.twitch.tv/helix/streams".toHttpUrl().newBuilder()
-            .addQueryParameter("first", "100")
-            .apply { batch.forEach { addQueryParameter("user_login", it) } }.build().toString()
-        get<HelixList<HelixStream>>(u).data
+        get<HelixList<HelixStream>>(url("streams", "first" to "100", *batch.map { "user_login" to it }.toTypedArray())).data
     }
 
     /** Paginated; needs user:read:follows. */

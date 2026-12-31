@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,10 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -40,6 +34,8 @@ import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.nameField
+import me.lesh.chatter.ui.noneFound
 import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.ui.theme.LiveRed
 
@@ -88,26 +84,9 @@ fun AddChannelSheet(
         confirmEnabled = query.isNotBlank(),
         focusOnOpen = focus,
     ) { finish ->
-        item(key = "field") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                label = { Text(stringResource(R.string.channel_name)) },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) finish { onAdd(query, null) } }),
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).focusRequester(focus),
-            )
-        }
+        nameField(R.string.channel_name, query, { query = it }, focus) { if (query.isNotBlank()) finish { onAdd(query, null) } }
         if (suggestions.isEmpty() && query.isNotBlank() && resultsFor == query) {
-            item(key = "none") {
-                Text(
-                    stringResource(whyNone),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                )
-            }
+            noneFound(whyNone)
         }
         items(suggestions, key = { "result:${it.channel.id}" }) { suggestion ->
             val r = suggestion.channel
