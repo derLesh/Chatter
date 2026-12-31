@@ -1,10 +1,8 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -20,30 +18,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
-import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.RoomState
+import me.lesh.chatter.ui.inWindow
+import me.lesh.chatter.ui.onMain
+import me.lesh.chatter.ui.semanticsNodes
 import me.lesh.chatter.ui.theme.ChatterTheme
+import me.lesh.chatter.ui.waitFor
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -64,13 +58,6 @@ class InputMenuRoomTest {
     /** What was tapped, one of [entries], or 0 for the tabs. */
     private val tapped = mutableListOf<Int>()
 
-    @Before
-    fun readAsGuest() = runBlocking {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
-
     @Test
     fun uprightEveryEntryTakesATap() = assertAllTapped(heightDp = 780)
 
@@ -80,23 +67,14 @@ class InputMenuRoomTest {
     @Test
     fun inASmallSplitScreenEveryEntryTakesATap() = assertAllTapped(heightDp = 260)
 
-    private fun assertAllTapped(heightDp: Int) {
-        val activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
-        try {
-            val missed = mutableListOf<String>()
-            for (fontScale in listOf(1f, 2f)) for (reply in listOf(false, true)) {
-                show(activity, heightDp, fontScale, reply)
-                val reached = entries.filter { activity.tapInMenu(it) }
-                if (reached != entries) missed += "font $fontScale, reply $reply: only ${reached.size} of ${entries.size}"
-            }
-            assertEquals(emptyList<String>(), missed)
-        } finally {
-            instrumentation.runOnMainSync { activity.finish() }
-            // The benchmark runner waits 45 seconds for nothing while this one is still closing.
-            waitUntil { activity.isDestroyed }
+    private fun assertAllTapped(heightDp: Int) = inWindow { activity ->
+        val missed = mutableListOf<String>()
+        for (fontScale in listOf(1f, 2f)) for (reply in listOf(false, true)) {
+            show(activity, heightDp, fontScale, reply)
+            val reached = entries.filter { activity.tapInMenu(it) }
+            if (reached != entries) missed += "font $fontScale, reply $reply: only ${reached.size} of ${entries.size}"
         }
+        assertEquals(emptyList<String>(), missed)
     }
 
     /** The input below tabs, as in the chat, in the top [heightDp] of the screen. */
@@ -144,7 +122,7 @@ class InputMenuRoomTest {
                 }
             }
         }
-        waitUntil { activity.node { it.says(R.string.input_menu) } != null }
+        waitFor { activity.node { it.says(R.string.input_menu) } != null }
     }
 
     private fun MainActivity.tapInMenu(entry: Int): Boolean {
@@ -164,7 +142,7 @@ class InputMenuRoomTest {
     /** The node once it has stopped moving. */
     private fun MainActivity.settledNode(which: (SemanticsNode) -> Boolean): SemanticsNode? {
         var last: Pair<Offset, Rect>? = null
-        waitUntil {
+        waitFor {
             SystemClock.sleep(FRAME_MS * 3)
             val now = node(which)?.let { it.positionInWindow to it.boundsInWindow }
             (now != null && now == last).also { last = now }
@@ -172,14 +150,8 @@ class InputMenuRoomTest {
         return node(which)
     }
 
-    private fun MainActivity.node(which: (SemanticsNode) -> Boolean): SemanticsNode? {
-        var found: SemanticsNode? = null
-        instrumentation.runOnMainSync {
-            found = findViewById<View>(android.R.id.content).composeRoot()?.semanticsOwner
-                ?.getAllSemanticsNodes(mergingEnabled = false)?.lastOrNull(which)
-        }
-        return found
-    }
+    private fun MainActivity.node(which: (SemanticsNode) -> Boolean): SemanticsNode? =
+        onMain { findViewById<View>(android.R.id.content).semanticsNodes().lastOrNull(which) }
 
     private fun SemanticsNode.says(text: Int): Boolean {
         val wanted = instrumentation.targetContext.getString(text)
@@ -199,29 +171,9 @@ class InputMenuRoomTest {
         }
     }
 
-    private fun View.composeRoot(): RootForTest? = when (this) {
-        is RootForTest -> this
-        is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).composeRoot() }
-        else -> null
-    }
-
-    private fun waitUntil(done: () -> Boolean) {
-        val until = SystemClock.uptimeMillis() + WAIT_MS
-        while (!done() && SystemClock.uptimeMillis() < until) SystemClock.sleep(FRAME_MS)
-    }
-
-    private val answered = ChatItem(
-        id = "1",
-        channel = "channel",
-        kind = MessageKind.Chat,
-        timestamp = 1_790_000_000_000L,
-        login = "chatter",
-        displayName = "Chatter",
-        text = "a message",
-    )
+    private val answered = chatMessage(1)
 
     private companion object {
         const val FRAME_MS = 16L
-        const val WAIT_MS = 5_000L
     }
 }

@@ -6,13 +6,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.R
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
@@ -27,7 +24,6 @@ import me.lesh.chatter.ui.said
 import me.lesh.chatter.ui.screenReaderStops
 import me.lesh.chatter.ui.showing
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -36,13 +32,6 @@ import org.junit.runner.RunWith
 class BlockedInThreadTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private var answered = 0
-
-    @Before
-    fun readAsGuest() = runBlocking {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
 
     @Test
     fun theButtonShowsWhatTheBlockedPersonWrote() = withTheSheet {

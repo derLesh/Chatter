@@ -1,11 +1,9 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,10 +15,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -34,11 +30,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.MessageBody
-import me.lesh.chatter.chat.MessageKind
-import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.closeWindow
+import me.lesh.chatter.ui.onMain
+import me.lesh.chatter.ui.openWindow
+import me.lesh.chatter.ui.semanticsNodes
 import me.lesh.chatter.ui.theme.ChatterTheme
+import me.lesh.chatter.ui.waitFor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,9 +68,7 @@ class JumpedMessageTest {
     @Before
     fun openTheWindow() {
         Configurator.getInstance().waitForIdleTimeout = 0
-        activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
+        activity = openWindow()
         val imageLoader = ImageLoader(activity)
         instrumentation.runOnMainSync {
             activity.setContent {
@@ -99,10 +95,7 @@ class JumpedMessageTest {
 
     @After
     fun closeTheWindow() {
-        instrumentation.runOnMainSync { activity.finish() }
-        // The benchmark runner brings back its own activity before the next test, and waits 45
-        // seconds for nothing while this one is still closing.
-        waitFor(CLOSED_MS) { activity.isDestroyed }
+        activity.closeWindow()
     }
 
     @Test
@@ -318,14 +311,7 @@ class JumpedMessageTest {
 
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
 
-    private fun nodes(): List<SemanticsNode> = activity.findViewById<View>(android.R.id.content).composeRoot()
-        ?.semanticsOwner?.getAllSemanticsNodes(mergingEnabled = false).orEmpty()
-
-    private fun View.composeRoot(): RootForTest? = when (this) {
-        is RootForTest -> this
-        is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).composeRoot() }
-        else -> null
-    }
+    private fun nodes() = activity.findViewById<View>(android.R.id.content).semanticsNodes()
 
     private fun assertFollows() {
         SystemClock.sleep(SETTLED_MS)
@@ -360,47 +346,18 @@ class JumpedMessageTest {
         SystemClock.sleep(SETTLED_MS)
     }
 
-    private fun waitFor(timeoutMs: Long = TIMEOUT_MS, condition: () -> Boolean): Boolean {
-        val until = SystemClock.uptimeMillis() + timeoutMs
-        while (SystemClock.uptimeMillis() < until) {
-            if (condition()) return true
-            SystemClock.sleep(50)
-        }
-        return false
-    }
-
-    private fun <T : Any> onMain(read: () -> T): T {
-        lateinit var result: T
-        instrumentation.runOnMainSync { result = read() }
-        return result
-    }
-
     /** As many lines as fill about two thirds of the chat. */
     private fun tallLines(): Int = activity.resources.displayMetrics.run { (heightPixels / density / 20 * 0.6f).toInt() }
 
     private fun textOf(number: Int) = "message $number."
 
-    private fun message(number: Int, lines: Int = 1): ChatItem {
-        val text = textOf(number) + "\nand on".repeat(lines - 1)
-        return ChatItem(
-            id = "$number",
-            channel = "channel",
-            kind = MessageKind.Chat,
-            timestamp = number.toLong(),
-            login = "chatter",
-            displayName = "Chatter",
-            text = text,
-            body = MessageBody.of(listOf(Segment.Text(text))),
-        )
-    }
+    private fun message(number: Int, lines: Int = 1) = chatMessage(number, textOf(number) + "\nand on".repeat(lines - 1))
 
     private companion object {
         const val LOADED = 400
         const val MORE_THAN_A_SCREEN = 60
         val SHORTER = 300.dp
         const val SETTLED_MS = 800L
-        const val TIMEOUT_MS = 5_000L
-        const val CLOSED_MS = 12_000L
         /** Pixels: the rounding of half a room, and the gap at the top edge of the list. */
         const val ALMOST = 8f
     }

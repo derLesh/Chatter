@@ -32,43 +32,37 @@ private annotation class SheetPreviews
 @Composable
 private fun Light(content: @Composable () -> Unit) = ChatterTheme(themeMode = ThemeMode.Light, dynamicColor = false, content = content)
 
+@PreviewTest
+@SheetPreviews
 @Composable
-private fun Word() = Light { KeywordSheet(R.string.settings_mute_keywords, R.string.settings_mute_keywords_hint, {}, {}, initial = "gg") }
+fun SheetWord() = Light { KeywordSheet(R.string.settings_mute_keywords, R.string.settings_mute_keywords_hint, {}, {}, initial = "gg") }
 
+@PreviewTest
+@SheetPreviews
 @Composable
-private fun Note() = Light { NoteSheet("alex", "Knows every speedrun\nAsk about the next one", {}, {}) }
+fun SheetNote() = Light { NoteSheet("alex", "Knows every speedrun\nAsk about the next one", {}, {}) }
 
+@PreviewTest
+@SheetPreviews
 @Composable
-private fun Nickname() = Light { NicknameSheet("alex", "Lexi", "Alex", {}, {}) }
+fun SheetNickname() = Light { NicknameSheet("alex", "Lexi", "Alex", {}, {}) }
 
+@PreviewTest
+@SheetPreviews
 @Composable
-private fun Later() = Light { SendLaterSheet({}, {}) }
+fun SheetLater() = Light { SendLaterSheet({}, {}) }
 
+@PreviewTest
+@SheetPreviews
 @Composable
-private fun Channel() = Light {
+fun SheetChannel() = Light {
     val moderated = listOf("alex", "robin").map { HelixChannelSearch(id = it, login = it, displayName = it) }
     AddChannelSheet({ ChannelSearch.Found(emptyList()) }, { moderated }, ImageLoader(LocalContext.current), { _, _ -> }, {})
 }
 
+@PreviewTest
+@SheetPreviews
 @Composable
-private fun Question() = Light {
+fun SheetQuestion() = Light {
     FormSheet("Unban Alex?", "Unban", {}, {}, text = "Alex can write in the chat again.", destructive = true)
 }
-
-@PreviewTest @SheetPreviews
-@Composable fun SheetWord() = Word()
-
-@PreviewTest @SheetPreviews
-@Composable fun SheetNote() = Note()
-
-@PreviewTest @SheetPreviews
-@Composable fun SheetNickname() = Nickname()
-
-@PreviewTest @SheetPreviews
-@Composable fun SheetLater() = Later()
-
-@PreviewTest @SheetPreviews
-@Composable fun SheetChannel() = Channel()
-
-@PreviewTest @SheetPreviews
-@Composable fun SheetQuestion() = Question()

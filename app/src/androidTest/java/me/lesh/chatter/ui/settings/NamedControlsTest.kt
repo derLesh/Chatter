@@ -1,22 +1,14 @@
 package me.lesh.chatter.ui.settings
 
-import android.content.Intent
 import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
-import android.view.inspector.WindowInspector
-import androidx.activity.compose.setContent
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.lifecycle.ViewModelProvider
@@ -25,7 +17,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
-import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.ChatSnapshot
@@ -35,9 +26,13 @@ import me.lesh.chatter.ui.DevLink
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.SettingsPage
 import me.lesh.chatter.ui.SettingsSubPage
+import me.lesh.chatter.ui.buttons
 import me.lesh.chatter.ui.chat.ReportSheet
 import me.lesh.chatter.ui.chat.ScheduledBar
-import me.lesh.chatter.ui.theme.ChatterTheme
+import me.lesh.chatter.ui.inWindow
+import me.lesh.chatter.ui.nodes
+import me.lesh.chatter.ui.screenReaderStops
+import me.lesh.chatter.ui.showing
 import me.lesh.chatter.upload.CustomUploader
 import me.lesh.chatter.upload.Deletion
 import me.lesh.chatter.upload.Picture
@@ -61,14 +56,10 @@ class NamedControlsTest {
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
 
     @Before
-    fun readAsGuest() = runBlocking<Unit> {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-        app.container.rules.replaceAll(listOf(ChatRule("1", "giveaway")))
-    }
+    fun addARule() = runBlocking<Unit> { app.container.rules.replaceAll(listOf(ChatRule("1", "giveaway"))) }
 
     @Test
-    fun everyControlOnTheSettingsPagesHasAName() = inActivity { activity ->
+    fun everyControlOnTheSettingsPagesHasAName() = inWindow { activity ->
         val vm = ViewModelProvider(activity)[MainViewModel::class.java]
         val pages = SettingsPage.entries.filter { it.inThisBuild }.map { DevLink.Settings(it, null) } +
             SettingsSubPage.entries.map { DevLink.Settings(null, it) }
@@ -216,32 +207,10 @@ class NamedControlsTest {
 
     private fun text(id: Int, vararg arguments: Any): String = app.getString(id, *arguments)
 
-    private fun showing(content: @Composable () -> Unit, test: () -> Unit) = inActivity { activity ->
-        instrumentation.runOnMainSync {
-            activity.setContent { ChatterTheme { content() } }
-        }
-        SystemClock.sleep(PAGE_MS)
-        test()
-    }
-
-    private fun onPage(page: SettingsSubPage, test: () -> Unit) = inActivity { activity ->
+    private fun onPage(page: SettingsSubPage, test: () -> Unit) = inWindow { activity ->
         instrumentation.runOnMainSync { ViewModelProvider(activity)[MainViewModel::class.java].requestedDevLink.value = DevLink.Settings(null, page) }
         SystemClock.sleep(PAGE_MS)
         test()
-    }
-
-    private fun inActivity(test: (MainActivity) -> Unit) {
-        // Not an ActivityScenario: closing one takes 45 seconds here; see MovingChatTouchTest.
-        val activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
-        try {
-            test(activity)
-        } finally {
-            instrumentation.runOnMainSync { activity.finish() }
-            val closedBy = SystemClock.uptimeMillis() + CLOSED_MS
-            while (!activity.isDestroyed && SystemClock.uptimeMillis() < closedBy) SystemClock.sleep(50)
-        }
     }
 
     /** A place a screen reader stops at, with the texts it reads there. */
@@ -265,37 +234,19 @@ class NamedControlsTest {
     }
 
     private fun controls(): List<Control> {
-        val switchesAndChoices = nodes(merged = true).filter {
+        val switchesAndChoices = screenReaderStops().map(::Control).filter {
             it.role == Role.Switch || it.role == Role.Checkbox || it.role == Role.RadioButton || it.toggled != null
         }
         // The row around a slider would lend it its title; a screen reader stops at the slider itself.
-        val sliders = nodes(merged = false).filter { SemanticsActions.SetProgress in it.node.config }
+        val sliders = nodes(merged = false).filter { SemanticsActions.SetProgress in it.config }.map(::Control)
         return switchesAndChoices + sliders
     }
 
-    private fun clickable() = nodes(merged = true).filter { SemanticsActions.OnClick in it.node.config }
-
-    private fun nodes(merged: Boolean): List<Control> {
-        var found = emptyList<Control>()
-        instrumentation.runOnMainSync {
-            // Sheets have a window of their own.
-            found = WindowInspector.getGlobalWindowViews().flatMap { it.composeRoots() }
-                .flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = merged) }
-                .map { Control(it) }
-        }
-        return found
-    }
-
-    private fun View.composeRoots(): List<RootForTest> = when (this) {
-        is RootForTest -> listOf(this)
-        is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).composeRoots() }
-        else -> emptyList()
-    }
+    private fun clickable() = buttons().map(::Control)
 
     private companion object {
         const val GREEN = 0xFF4CAF50.toInt()
         const val PAGE_MS = 1_500L
         const val SETTLED_MS = 500L
-        const val CLOSED_MS = 10_000L
     }
 }

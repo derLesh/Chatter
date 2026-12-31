@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.core.graphics.createBitmap
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
@@ -20,8 +18,6 @@ import coil3.serviceLoaderEnabled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
@@ -35,7 +31,10 @@ import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.closeWindow
+import me.lesh.chatter.ui.openWindow
 import me.lesh.chatter.ui.theme.ChatterTheme
+import me.lesh.chatter.ui.waitFor
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -110,23 +109,13 @@ class PicturesAfterOutageTest {
 
     @Before
     fun open() {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        // The login screen moves all the time, and a test waits for the screen to come to rest.
-        runBlocking {
-            app.container.settings.setOnboardingSeen(true)
-            app.container.auth.continueAsGuest()
-        }
-        activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
+        activity = openWindow()
     }
 
     @After
     fun close() {
         scope.cancel()
-        instrumentation.runOnMainSync { activity.finish() }
-        // The benchmark runner waits 45 seconds for an activity that is still closing.
-        waitFor(12_000) { activity.isDestroyed }
+        activity.closeWindow()
     }
 
     @Test
@@ -213,11 +202,6 @@ class PicturesAfterOutageTest {
         screen.getPixels(pixels, 0, screen.width, 0, 0, screen.width, screen.height)
         val counts = pixels.asList().groupingBy { it }.eachCount()
         return Picture.entries.filterTo(mutableSetOf()) { (counts[it.color] ?: 0) > ENOUGH_PIXELS }
-    }
-
-    private fun waitFor(millis: Long, condition: () -> Boolean) {
-        val until = SystemClock.uptimeMillis() + millis
-        while (!condition() && SystemClock.uptimeMillis() < until) SystemClock.sleep(200)
     }
 
     private fun png(color: Int): ByteArray {

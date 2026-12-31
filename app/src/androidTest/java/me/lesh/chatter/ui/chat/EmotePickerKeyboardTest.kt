@@ -14,20 +14,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import coil3.ImageLoader
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.buttons
@@ -38,7 +34,6 @@ import me.lesh.chatter.ui.showing
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -46,12 +41,6 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class EmotePickerKeyboardTest {
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-
-    @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
 
     @Test
     fun theButtonBringsTheKeyboardInPlaceOfThePicker() = theButtonClosesThePicker(keyboardOnScreen = true)
@@ -64,23 +53,7 @@ class EmotePickerKeyboardTest {
         var draft by mutableStateOf(TextFieldValue(""))
         var keyboardSeen = false
         showing({
-            val context = LocalContext.current
-            val input = @Composable {
-                InputBar(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    enabled = true,
-                    replyTo = null,
-                    suggestions = emptyList(),
-                    imageLoader = remember { ImageLoader(context) },
-                    onSuggestion = {},
-                    onCancelReply = null,
-                    emotePicker = { modifier, _ -> Box(modifier) { Text("All emotes") } },
-                    onSend = {},
-                    recentlySent = { emptyList() },
-                    onReuseSent = {},
-                )
-            }
+            val input = @Composable { PlainInputBar(draft, { draft = it }) { modifier, _ -> Box(modifier) { Text("All emotes") } } }
             if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) SideEffect { keyboardSeen = true }
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
                 if (keyboardOnScreen) input() else WithRealKeyboard(input)

@@ -1,38 +1,28 @@
 package me.lesh.chatter.ui.chat
 
 import android.animation.ValueAnimator
-import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
-import me.lesh.chatter.MainActivity
-import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.MessageBody
-import me.lesh.chatter.chat.MessageKind
-import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.inWindow
+import me.lesh.chatter.ui.onMain
+import me.lesh.chatter.ui.semanticsNodes
 import me.lesh.chatter.ui.theme.ChatterTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -40,15 +30,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SmoothScrollingTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val messages = MutableStateFlow(List(FILLED) { message(it) })
-
-    /** The login screen moves all the time, and a test waits for the screen to come to rest. */
-    @Before
-    fun readAsGuest() = runBlocking {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
+    private val messages = MutableStateFlow(List(FILLED) { chatMessage(it) })
 
     @Test
     fun aNewMessageMovesTheRowsUp() = inChat(smooth = true) { chat ->
@@ -107,7 +89,7 @@ class SmoothScrollingTest {
     @Test
     fun aChatThatDoesNotFillTheScreenFollowsManyMessagesAtOnce() {
         for (smooth in listOf(false, true)) for (before in listOf(1, 12)) {
-            messages.value = List(before) { message(it) }
+            messages.value = List(before) { chatMessage(it) }
             inChat(smooth) { chat ->
                 for (count in listOf(MORE_THAN_A_SCREEN, 1)) {
                     instrumentation.runOnMainSync { arrive(count) }
@@ -121,7 +103,7 @@ class SmoothScrollingTest {
     @Test
     fun aChatThatFillsUpMessageByMessageIsFollowed() {
         for (smooth in listOf(false, true)) {
-            messages.value = List(1) { message(it) }
+            messages.value = List(1) { chatMessage(it) }
             inChat(smooth) { chat ->
                 repeat(MORE_THAN_A_SCREEN) {
                     instrumentation.runOnMainSync { arrive(1) }
@@ -135,43 +117,30 @@ class SmoothScrollingTest {
 
     private fun arrive(count: Int) {
         val next = messages.value.size
-        messages.value += List(count) { message(next + it) }
+        messages.value += List(count) { chatMessage(next + it) }
     }
 
     /** What was drawn on the way from the first place to the last. */
     private fun between(drawn: List<Float>) = drawn.filter { it < drawn.first() - 1 && it > drawn.last() + 1 }
 
-    private fun inChat(smooth: Boolean, test: (Chat) -> Unit) {
-        // Not an ActivityScenario: closing one takes 45 seconds here, as the activity it opens for
-        // that crashes without the test library, which only the app's APK has.
-        val activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
-        try {
-            val imageLoader = ImageLoader(activity)
-            instrumentation.runOnMainSync {
-                activity.setContent {
-                    ChatterTheme {
-                        ChatList(
-                            messages = messages,
-                            style = rememberChatStyle(Settings(), emptyMap()),
-                            imageLoader = imageLoader,
-                            onGesture = { _, _ -> },
-                            modifier = Modifier.fillMaxSize(),
-                            smoothScrolling = smooth,
-                        )
-                    }
+    private fun inChat(smooth: Boolean, test: (Chat) -> Unit) = inWindow { activity ->
+        val imageLoader = ImageLoader(activity)
+        instrumentation.runOnMainSync {
+            activity.setContent {
+                ChatterTheme {
+                    ChatList(
+                        messages = messages,
+                        style = rememberChatStyle(Settings(), emptyMap()),
+                        imageLoader = imageLoader,
+                        onGesture = { _, _ -> },
+                        modifier = Modifier.fillMaxSize(),
+                        smoothScrolling = smooth,
+                    )
                 }
             }
-            SystemClock.sleep(SETTLED_MS)
-            test(Chat(activity.findViewById(android.R.id.content)))
-        } finally {
-            instrumentation.runOnMainSync { activity.finish() }
-            // The benchmark runner brings back its own activity before the next test, and waits
-            // 45 seconds for nothing while this one is still closing.
-            val closedBy = SystemClock.uptimeMillis() + CLOSED_MS
-            while (!activity.isDestroyed && SystemClock.uptimeMillis() < closedBy) SystemClock.sleep(50)
         }
+        SystemClock.sleep(SETTLED_MS)
+        test(Chat(activity.findViewById(android.R.id.content)))
     }
 
     private inner class Chat(private val content: View) {
@@ -206,17 +175,9 @@ class SmoothScrollingTest {
         }
 
         /** Compose lists rows out of sight too, with nothing left of them. */
-        fun shows(text: String): Boolean {
-            var shown = false
-            instrumentation.runOnMainSync { shown = (nodeOf(text)?.boundsInWindow?.height ?: 0f) > 0f }
-            return shown
-        }
+        fun shows(text: String): Boolean = onMain { (nodeOf(text)?.boundsInWindow?.height ?: 0f) > 0f }
 
-        fun topNow(text: String): Float? {
-            var top: Float? = null
-            instrumentation.runOnMainSync { top = topOf(text) }
-            return top
-        }
+        fun topNow(text: String): Float? = onMain { topOf(text) }
 
         fun touch(action: Int, movedDown: Float) = instrumentation.runOnMainSync { dispatch(action, movedDown) }
 
@@ -230,29 +191,8 @@ class SmoothScrollingTest {
 
         private fun topOf(text: String): Float? = nodeOf(text)?.positionInRoot?.y
 
-        private fun nodeOf(text: String): SemanticsNode? = content.composeRoot()?.semanticsOwner
-            ?.getAllSemanticsNodes(mergingEnabled = false)
-            ?.firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(text) } == true }
-
-        private fun View.composeRoot(): RootForTest? = when (this) {
-            is RootForTest -> this
-            is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).composeRoot() }
-            else -> null
-        }
-    }
-
-    private fun message(number: Int): ChatItem {
-        val text = "message $number."
-        return ChatItem(
-            id = "id-$number",
-            channel = "channel",
-            kind = MessageKind.Chat,
-            timestamp = 1_790_000_000_000L + number * 1_000L,
-            login = "chatter",
-            displayName = "Chatter",
-            text = text,
-            body = MessageBody.of(listOf(Segment.Text(text)), emptyList()),
-        )
+        private fun nodeOf(text: String): SemanticsNode? = content.semanticsNodes()
+            .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(text) } == true }
     }
 
     private companion object {
@@ -260,6 +200,5 @@ class SmoothScrollingTest {
         const val MORE_THAN_A_SCREEN = 60
         const val SETTLED_MS = 1_500L
         const val RESTED_MS = 300L
-        const val CLOSED_MS = 12_000L
     }
 }

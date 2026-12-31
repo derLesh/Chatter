@@ -7,13 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.chat.ChatSnapshot
 import me.lesh.chatter.ui.settings.RuleEditorPage
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -22,12 +19,6 @@ import org.junit.runner.RunWith
 class UnfinishedFormsTest {
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
     private var open by mutableStateOf(true)
-
-    @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
 
     @Test
     fun aRuleBeingWritten() = showing({
@@ -46,9 +37,5 @@ class UnfinishedFormsTest {
         assertEquals("once closed", false, unfinished())
     }
 
-    private fun unfinished(): Boolean {
-        var unfinished = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { unfinished = app.container.chat.windows.hasUnfinished() }
-        return unfinished
-    }
+    private fun unfinished() = onMain { app.container.chat.windows.hasUnfinished() }
 }

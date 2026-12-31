@@ -1,11 +1,9 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.Intent
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,33 +13,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
-import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBody
-import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.inWindow
+import me.lesh.chatter.ui.semanticsNodes
 import me.lesh.chatter.ui.theme.ChatterTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
@@ -55,14 +47,6 @@ class MovingChatTouchTest {
 
     /** What the chat did, such as "Hold 57". */
     private val done = mutableListOf<String>()
-
-    /** The login screen moves all the time, and a test waits for the screen to come to rest. */
-    @Before
-    fun readAsGuest() = runBlocking {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
 
     @Test
     fun aHoldGetsTheMessageUnderTheFinger() = inChat { chat ->
@@ -207,24 +191,11 @@ class MovingChatTouchTest {
         SystemClock.sleep(waitMs)
     }
 
-    private fun inChat(test: (Chat) -> Unit) {
-        // Not an ActivityScenario: closing one takes 45 seconds here, as the activity it opens for
-        // that crashes without the test library, which only the app's APK has.
-        val activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
-        try {
-            for (smooth in listOf(false, true)) {
-                done.clear()
-                show(activity, smooth)
-                test(Chat(activity))
-            }
-        } finally {
-            instrumentation.runOnMainSync { activity.finish() }
-            // The benchmark runner brings back its own activity before the next test, and waits
-            // 45 seconds for nothing while this one is still closing.
-            val closedBy = SystemClock.uptimeMillis() + CLOSED_MS
-            while (!activity.isDestroyed && SystemClock.uptimeMillis() < closedBy) SystemClock.sleep(50)
+    private fun inChat(test: (Chat) -> Unit) = inWindow { activity ->
+        for (smooth in listOf(false, true)) {
+            done.clear()
+            show(activity, smooth)
+            test(Chat(activity))
         }
     }
 
@@ -361,9 +332,8 @@ class MovingChatTouchTest {
         fun find(message: Int): Rect? {
             var found: Rect? = null
             onMain {
-                found = content.composeRoot()?.semanticsOwner
-                    ?.getAllSemanticsNodes(mergingEnabled = false)
-                    ?.firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(textOfMessage(message)) } == true }
+                found = content.semanticsNodes()
+                    .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(textOfMessage(message)) } == true }
                     ?.boundsInWindow
             }
             return found
@@ -383,26 +353,10 @@ class MovingChatTouchTest {
         private fun onMain(run: () -> Unit) {
             if (Looper.getMainLooper().isCurrentThread) run() else instrumentation.runOnMainSync(run)
         }
-
-        private fun View.composeRoot(): RootForTest? = when (this) {
-            is RootForTest -> this
-            is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).composeRoot() }
-            else -> null
-        }
     }
 
-    private fun message(number: Int) = ChatItem(
-        id = "$number",
-        channel = "channel",
-        kind = MessageKind.Chat,
-        timestamp = 1_790_000_000_000L + number * 1_000L,
-        login = "chatter",
-        displayName = "Chatter",
-        text = textOfMessage(number),
-        body = MessageBody.of(
-            listOf(Segment.Text("message $number, see "), Segment.Link("example.com/$number", "https://example.com/$number")),
-            emptyList(),
-        ),
+    private fun message(number: Int) = chatMessage(number, textOfMessage(number)).copy(
+        body = MessageBody.of(listOf(Segment.Text(textOfMessage(number)), Segment.Link("example.com/$number", "https://example.com/$number"))),
     )
 
     private fun textOfMessage(number: Int) = "message $number, see "
@@ -416,6 +370,5 @@ class MovingChatTouchTest {
 
         /** Longer than on a phone: on a slow emulator a tap would otherwise count as a hold. */
         const val HOLD_MS = 1_000L
-        const val CLOSED_MS = 12_000L
     }
 }

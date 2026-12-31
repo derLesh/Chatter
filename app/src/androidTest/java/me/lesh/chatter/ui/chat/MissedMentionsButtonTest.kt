@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,12 +30,14 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.AutoModHold
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBody
-import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.MissedMentions
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.eventsub.HoldReason
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.closeWindow
+import me.lesh.chatter.ui.openWindow
 import me.lesh.chatter.ui.theme.ChatterTheme
+import me.lesh.chatter.ui.waitFor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,29 +61,19 @@ class MissedMentionsButtonTest {
     private var pinned by mutableStateOf(0.dp)
     private var leftAt: ReadingPlace? = null
 
-    private fun message(number: Int, mention: Boolean = false): ChatItem {
-        val text = if (mention) "@you mention $number." else "message $number."
-        return ChatItem(
-            id = "$number", channel = "channel", kind = MessageKind.Chat, timestamp = number.toLong(), login = "chatter",
-            displayName = "Chatter", text = text, body = MessageBody.of(listOf(Segment.Text(text))), isMention = mention,
-        )
-    }
+    private fun message(number: Int, mention: Boolean = false): ChatItem =
+        if (mention) chatMessage(number, "@you mention $number.").copy(isMention = true) else chatMessage(number)
 
     @Before
     fun openTheWindow() {
         Configurator.getInstance().waitForIdleTimeout = 0
-        activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
+        activity = openWindow()
     }
 
     @After
     fun closeTheWindow() {
         scope.cancel()
-        instrumentation.runOnMainSync { activity.finish() }
-        // The benchmark runner brings back its own activity before the next test, and waits 45
-        // seconds for nothing while this one is still closing.
-        waitFor { activity.isDestroyed }
+        activity.closeWindow()
     }
 
     @Test
@@ -443,20 +434,10 @@ class MissedMentionsButtonTest {
 
     private fun assertOnScreen(text: String) = assertTrue("Not on screen: $text", waitFor { device.hasObject(By.textContains(text)) })
 
-    private fun waitFor(condition: () -> Boolean): Boolean {
-        val until = SystemClock.uptimeMillis() + TIMEOUT_MS
-        while (SystemClock.uptimeMillis() < until) {
-            if (condition()) return true
-            SystemClock.sleep(50)
-        }
-        return false
-    }
-
     private companion object {
         const val LOADED = 400
         /** A little more than fits on the screen. */
         const val SHORT = 50
         const val SETTLED_MS = 800L
-        const val TIMEOUT_MS = 5_000L
     }
 }

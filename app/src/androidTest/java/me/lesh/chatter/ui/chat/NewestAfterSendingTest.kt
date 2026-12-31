@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,12 +16,11 @@ import androidx.test.uiautomator.UiDevice
 import coil3.ImageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.lesh.chatter.MainActivity
-import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.MessageBody
-import me.lesh.chatter.chat.MessageKind
-import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.closeWindow
+import me.lesh.chatter.ui.openWindow
 import me.lesh.chatter.ui.theme.ChatterTheme
+import me.lesh.chatter.ui.waitFor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -39,7 +37,7 @@ import org.junit.runner.RunWith
 class NewestAfterSendingTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
-    private val messages = MutableStateFlow(List(LOADED) { message(it) })
+    private val messages = MutableStateFlow(List(LOADED) { chatMessage(it) })
     private var smooth by mutableStateOf(false)
     private var chatShown by mutableStateOf(true)
     private var jumpTo by mutableStateOf<String?>(null)
@@ -50,9 +48,7 @@ class NewestAfterSendingTest {
     @Before
     fun openTheChat() {
         Configurator.getInstance().waitForIdleTimeout = 0
-        activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
+        activity = openWindow()
         val imageLoader = ImageLoader(activity)
         change {
             activity.setContent {
@@ -78,10 +74,7 @@ class NewestAfterSendingTest {
 
     @After
     fun closeTheWindow() {
-        instrumentation.runOnMainSync { activity.finish() }
-        // The benchmark runner brings back its own activity before the next test, and waits 45
-        // seconds for nothing while this one is still closing.
-        waitFor(CLOSED_MS) { activity.isDestroyed }
+        activity.closeWindow()
     }
 
     @Test
@@ -134,7 +127,7 @@ class NewestAfterSendingTest {
         assertTrue("Did not jump", offersTheWayBack())
     }
 
-    private fun arrive(own: Boolean) = instrumentation.runOnMainSync { messages.value += message(messages.value.size, own) }
+    private fun arrive(own: Boolean) = instrumentation.runOnMainSync { messages.value += chatMessage(messages.value.size).copy(isOwn = own) }
 
     private fun assertStays() {
         repeat(OTHERS) { arrive(own = false) }
@@ -162,28 +155,9 @@ class NewestAfterSendingTest {
         SystemClock.sleep(SETTLED_MS)
     }
 
-    private fun waitFor(timeoutMs: Long = TIMEOUT_MS, condition: () -> Boolean): Boolean {
-        val until = SystemClock.uptimeMillis() + timeoutMs
-        while (SystemClock.uptimeMillis() < until) {
-            if (condition()) return true
-            SystemClock.sleep(50)
-        }
-        return false
-    }
-
-    private fun message(number: Int, own: Boolean = false): ChatItem {
-        val text = "message $number."
-        return ChatItem(
-            id = "$number", channel = "channel", kind = MessageKind.Chat, timestamp = number.toLong(), login = "chatter",
-            displayName = "Chatter", text = text, body = MessageBody.of(listOf(Segment.Text(text))), isOwn = own,
-        )
-    }
-
     private companion object {
         const val LOADED = 400
         const val OTHERS = 3
         const val SETTLED_MS = 800L
-        const val TIMEOUT_MS = 5_000L
-        const val CLOSED_MS = 12_000L
     }
 }

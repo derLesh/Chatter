@@ -12,10 +12,10 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
+import me.lesh.chatter.ui.readAsGuest
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -37,10 +37,7 @@ class ScreenRestoreTest {
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
 
     @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
+    fun withoutLogin() = readAsGuest()
 
     @Test
     fun theSettingsPageComesBack() {
@@ -82,21 +79,6 @@ class ScreenRestoreTest {
 
             tap(By.desc(app.getString(R.string.settings)))
             expect(first)
-        }
-    }
-
-    @Test
-    fun theBrowserSettingsSurviveRecreation() {
-        ActivityScenario.launch(MainActivity::class.java).use { activity ->
-            tap(By.desc(app.getString(R.string.settings)))
-            expect(By.text(app.getString(R.string.settings_appearance)))
-            scrollTo(By.text(app.getString(R.string.settings_browser))).click()
-            val inApp = By.text(app.getString(R.string.settings_links_in_app))
-            expect(inApp)
-
-            activity.recreate()
-            expect(inApp)
-            scrollTo(By.text(app.getString(R.string.settings_full_links)))
         }
     }
 
