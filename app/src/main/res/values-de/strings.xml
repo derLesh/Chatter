@@ -985,6 +985,7 @@
     <string name="settings_group_history">Verlauf</string>
     <string name="settings_carousel">Endlos durch Kanäle wischen</string>
     <string name="settings_carousel_hint">Nach dem letzten Kanal kommt wieder der erste</string>
+    <string name="settings_carousel_swipe_replies">Ohne Wirkung, solange Wischen auf Nachrichten antwortet</string>
     <string name="settings_channel_order">Reihenfolge der Kanäle</string>
     <string name="settings_channel_order_hint">Deine eigene Reihenfolge bleibt erhalten, du kannst jederzeit zu ihr zurück</string>
     <string name="channel_order_own">Eigene Reihenfolge</string>
@@ -1045,6 +1046,8 @@
     <string name="settings_group_in_chat">Nachrichten anzeigen</string>
     <string name="settings_group_screen">Bildschirm</string>
     <string name="settings_message_tap">Tippen auf eine Nachricht</string>
+    <string name="settings_swipe_to_reply">Wischen zum Antworten</string>
+    <string name="settings_swipe_to_reply_hint">Statt den Kanal zu wechseln</string>
     <string name="settings_name_tap">Tippen auf einen Namen</string>
     <string name="settings_tap_hint">Gedrückt halten öffnet immer die Nutzerkarte</string>
     <string name="tap_action_reply">Antworten</string>
@@ -1480,7 +1483,7 @@
     <string name="bubble_unavailable">Chatter öffnen, um diesen Kanal zu lesen</string>
     <string name="jump_message_gone">Diese Nachricht ist nicht mehr im Chat</string>
 
-    <string name="settings_group_controls">Antippen &amp; Vibration</string>
+    <string name="settings_group_controls">Gesten &amp; Vibration</string>
     <string name="settings_group_user_card">Nutzerkarte</string>
     <string name="settings_haptics">Vibration im Chat</string>
     <string name="settings_haptics_hint">Bei Erwähnungen im offenen Chat und manchen Berührungen</string>

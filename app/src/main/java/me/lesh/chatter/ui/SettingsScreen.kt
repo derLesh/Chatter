@@ -77,6 +77,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.launch
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
+import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.WrongAccountException
 import me.lesh.chatter.chat.ChatFilters
 import me.lesh.chatter.chat.ChatSnapshot
@@ -628,7 +629,13 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 SettingsPage.Emotes -> EmotesPage(settings, settingsVm, hiddenListsViewModel(tell)) { subPage = it }
                                 SettingsPage.Filters -> FiltersPage(settings, settingsVm, filtersViewModel(tell)) { subPage = it }
                                 SettingsPage.Notifications -> NotificationsPage(settings, settingsVm, vm) { subPage = it }
-                                SettingsPage.Channels -> ChannelsPage(settings, settingsVm, channelsViewModel(), vm.channelActions)
+                                SettingsPage.Channels -> ChannelsPage(
+                                    settings,
+                                    settingsVm,
+                                    channelsViewModel(),
+                                    vm.channelActions,
+                                    guest = auth is AuthState.Guest,
+                                )
                                 SettingsPage.Stats -> StatsPage(statsViewModel(), vm::openRecap) { page = SettingsPage.Channels }
                                 SettingsPage.Storage -> StoragePage(settings, settingsVm, storageViewModel())
                                 SettingsPage.Backup -> BackupPage(backupViewModel())

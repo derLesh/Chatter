@@ -125,8 +125,8 @@ Compose update.
 ## Touches in a moving chat
 
 `MovingChatTouchTest` puts fingers on a chat while messages arrive: a hold, a tap and a tap on a
-link reach the message under the finger, a flick up stays up, and the chat follows again once the
-finger lifts at the bottom. Run it after a change to how `ChatList` follows new messages or takes
+link reach the message under the finger, a swipe answers it, a flick up stays up, and the chat
+follows again once the finger lifts at the bottom. Run it after a change to how `ChatList` follows new messages or takes
 touches, and after a Compose update.
 
 ## Pictures after an outage

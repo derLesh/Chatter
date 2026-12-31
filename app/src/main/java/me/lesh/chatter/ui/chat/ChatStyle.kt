@@ -120,6 +120,8 @@ data class ChatStyle(
     val deletedByNote: String = "",
     /** What TalkBack says touching a message does; null where messages are display only. */
     val gestureLabels: GestureLabels? = null,
+    /** Whether a message can be pulled aside to answer it, where touching one does anything at all. */
+    val swipeToReply: Boolean = false,
     /** What the rows are drawn on, under every row's tint: the chat, or a sheet's surface; see [over]. */
     val background: Color = Color.Unspecified,
     /**
@@ -229,6 +231,7 @@ fun rememberChatStyle(
     hiddenBadges: Set<String> = emptySet(),
     gestureLabels: GestureLabels? = null,
     blocked: Set<String> = emptySet(),
+    swipeToReply: Boolean = false,
 ): ChatStyle {
     val dark = isAppInDarkTheme()
     val timeZone = LocalTimeZone.current
@@ -243,7 +246,7 @@ fun rememberChatStyle(
         settings.fontSize, settings.lineSpacing, settings.emoteSize, settings.timestamps, settings.nameStyle, settings.highlightColor,
         settings.alternateBackground, settings.messageDividers,
         settings.nameColors, settings.haptics, postCardStyle(settings),
-        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.siteIcons, settings.siteIconSources, settings.siteIconOrder, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, blocked, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, deletedByText, deletedByNote, gestureLabels, dark, timeZone, colors,
+        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.siteIcons, settings.siteIconSources, settings.siteIconOrder, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, blocked, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, deletedByText, deletedByNote, gestureLabels, swipeToReply, dark, timeZone, colors,
     ) {
         ChatStyle(
             fontSize = settings.fontSize,
@@ -301,6 +304,7 @@ fun rememberChatStyle(
             deletedByText = deletedByText,
             deletedByNote = deletedByNote,
             gestureLabels = gestureLabels,
+            swipeToReply = swipeToReply,
             background = colors.background,
         )
     }

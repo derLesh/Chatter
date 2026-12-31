@@ -999,6 +999,7 @@
     <string name="settings_group_history">History</string>
     <string name="settings_carousel">Loop through channels</string>
     <string name="settings_carousel_hint">Goes back to the first channel after the last one</string>
+    <string name="settings_carousel_swipe_replies">No effect while swiping replies to messages</string>
     <string name="settings_channel_order">Channel order</string>
     <string name="settings_channel_order_hint">Your own order is kept, so you can go back to it</string>
     <string name="channel_order_own">Own order</string>
@@ -1067,6 +1068,8 @@
     <string name="settings_group_in_chat">Message display</string>
     <string name="settings_group_screen">Screen</string>
     <string name="settings_message_tap">Tap a message</string>
+    <string name="settings_swipe_to_reply">Swipe to reply</string>
+    <string name="settings_swipe_to_reply_hint">Instead of switching channels</string>
     <string name="settings_name_tap">Tap a name</string>
     <string name="settings_tap_hint">Holding a message always opens the user card</string>
     <string name="tap_action_reply">Reply</string>

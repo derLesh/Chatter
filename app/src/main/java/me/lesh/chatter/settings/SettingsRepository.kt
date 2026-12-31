@@ -79,6 +79,7 @@ class SettingsRepository(
     suspend fun setTimestamps(v: TimestampFormat) = edit { it[TIMESTAMP_FORMAT] = v.name }
     suspend fun setNameStyle(v: NameStyle) = edit { it[NAME_STYLE] = v.name }
     suspend fun setMessageTap(v: TapAction) = edit { it[MESSAGE_TAP] = v.name }
+    suspend fun setSwipeToReply(v: Boolean) = edit { it[SWIPE_TO_REPLY] = v }
     suspend fun setNameTap(v: TapAction) = edit { it[NAME_TAP] = v.name }
     suspend fun setCopyFirst(v: Boolean) = edit { it[COPY_FIRST] = v }
     suspend fun setUserCardButtonsFirst(v: Boolean) = edit { it[USER_CARD_BUTTONS_FIRST] = v }

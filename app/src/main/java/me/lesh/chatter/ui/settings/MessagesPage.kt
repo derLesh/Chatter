@@ -15,7 +15,7 @@ import me.lesh.chatter.settings.TapAction
 import me.lesh.chatter.ui.SettingsSubPage
 import kotlin.math.roundToInt
 
-/** Message types, history and what happens when tapping a message or name. */
+/** Message types, history and what tapping or swiping a message does. */
 @Composable
 internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (SettingsSubPage) -> Unit) {
     val smoothScrollingPaused by vm.smoothScrollingPaused.collectAsStateWithLifecycle()
@@ -87,6 +87,9 @@ internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (Sett
     SettingsGroup(R.string.settings_group_controls, note = R.string.settings_tap_hint) {
         item(R.string.settings_message_tap) { TapActionPicker(R.string.settings_message_tap, settings.messageTap, vm::setMessageTap) }
         item(R.string.settings_name_tap) { TapActionPicker(R.string.settings_name_tap, settings.nameTap, vm::setNameTap) }
+        item(R.string.settings_swipe_to_reply) {
+            SwitchItem(R.string.settings_swipe_to_reply, settings.swipeToReply, vm::setSwipeToReply, R.string.settings_swipe_to_reply_hint)
+        }
         item(R.string.settings_haptics) {
             SwitchItem(R.string.settings_haptics, settings.haptics, vm::setHaptics, R.string.settings_haptics_hint)
         }

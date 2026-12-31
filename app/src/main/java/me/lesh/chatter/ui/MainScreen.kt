@@ -224,10 +224,12 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     // An idle chat next to a stream keeps animating, at a lower frame rate.
     val activity = remember { ChatActivity() }
     val emoteFrameRate = rememberEmoteFrameRate(activity, settings.slowIdleEmotes)
+    val swipeReplies = settings.swipeReplies && !guest
     val style = rememberChatStyle(
         settings, nicknames, rewardNames, powerSave, saveData, emoteFrameRate, hiddenEmotes, hiddenBadges,
         rememberChatGestureLabels(settings, guest),
         blockedLogins,
+        swipeReplies,
     )
     val chatStyle = style.showingDeletedIn(modChannels, settings)
 
@@ -478,6 +480,9 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                             if (pages.wrapping) "$page $shown" else shown
                         },
                         modifier = Modifier.fillMaxSize(),
+                        // Off everywhere, also beside a message that cannot be answered: the same
+                        // swipe must not answer on one row and switch the channel on the next.
+                        userScrollEnabled = !swipeReplies,
                     ) { page ->
                         val channel = pages.channelAt(page)?.let(pageKeys::getOrNull) ?: return@HorizontalPager
                         val inSight = channel == active && !vm.chatCovered
@@ -544,6 +549,10 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                         MessageGesture.Hold -> TapAction.UserCard
                                         MessageGesture.Allow, MessageGesture.Deny -> {
                                             vm.resolveHeld(item, allow = gesture == MessageGesture.Allow)
+                                            return@ChatList
+                                        }
+                                        MessageGesture.Swipe -> {
+                                            vm.startReply(item)
                                             return@ChatList
                                         }
                                         // A tap on the reply line.

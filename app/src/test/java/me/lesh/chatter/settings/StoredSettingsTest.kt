@@ -50,6 +50,7 @@ class StoredSettingsTest {
             nameColors = NameColorPalette.entries.last(),
             messageTap = TapAction.Nothing,
             nameTap = TapAction.Mention,
+            swipeToReply = true,
             sendRepeats = true,
             newestAfterSending = true,
             badgeProviders = setOf(BadgeProvider.Twitch),

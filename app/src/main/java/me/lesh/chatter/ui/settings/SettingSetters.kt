@@ -51,6 +51,7 @@ internal fun SettingsViewModel.setGlobalEmotes(provider: EmoteProvider, on: Bool
 internal fun SettingsViewModel.setTimestamps(v: TimestampFormat) = save { setTimestamps(v) }
 internal fun SettingsViewModel.setNameStyle(v: NameStyle) = save { setNameStyle(v) }
 internal fun SettingsViewModel.setMessageTap(v: TapAction) = save { setMessageTap(v) }
+internal fun SettingsViewModel.setSwipeToReply(v: Boolean) = save { setSwipeToReply(v) }
 internal fun SettingsViewModel.setNameTap(v: TapAction) = save { setNameTap(v) }
 internal fun SettingsViewModel.setCopyFirst(v: Boolean) = save { setCopyFirst(v) }
 internal fun SettingsViewModel.setUserCardButtonsFirst(v: Boolean) = save { setUserCardButtonsFirst(v) }

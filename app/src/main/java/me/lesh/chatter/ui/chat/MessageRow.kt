@@ -165,9 +165,10 @@ private val LINK_SIGN_GAP = 6.dp
 
 /**
  * How a message was touched; the screen decides what each does. [Thread] is a tap on the reply
- * line; [Allow] and [Deny] are the buttons under a message AutoMod holds.
+ * line; [Swipe] pulled the message aside and let go; [Allow] and [Deny] are the buttons under a
+ * message AutoMod holds.
  */
-enum class MessageGesture { Tap, NameTap, Hold, Thread, Allow, Deny }
+enum class MessageGesture { Tap, NameTap, Hold, Thread, Swipe, Allow, Deny }
 
 /**
  * One message. [onGesture] receives taps, holds and name taps; without it the row is display only,
@@ -233,8 +234,14 @@ fun MessageRow(
     // Pictures and posts show as their link until they have loaded.
     val attachmentStyle = remember(rowStyle, deletedLook) { rowStyle.withLinksFor(deletedLook) }
 
+    val swipe = if (onGesture == null || !style.swipeToReply || !style.deletedMessages.canAnswer(item)) Modifier
+    else {
+        val reply = remember { { currentGesture?.invoke(currentItem, MessageGesture.Swipe); Unit } }
+        Modifier.swipeToReply(style.haptics, near = style.secondaryText, far = style.accent, onReply = reply)
+    }
+
     Column(
-        Modifier
+        swipe
             .fillMaxWidth()
             .background(background)
             .then(style.dividerColor?.let { color -> Modifier.drawBehind { drawDivider(color) } } ?: Modifier)
