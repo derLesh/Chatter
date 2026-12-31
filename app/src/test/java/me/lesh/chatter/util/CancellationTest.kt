@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+class CancellationTest {
     @Test
     fun aCancelledCoroutineStopsInsteadOfGoingOnWithAFailure() = runTest {
         var wentOn = false
