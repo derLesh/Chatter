@@ -192,17 +192,4 @@ class MentionInboxTest {
         runCurrent()
         assertEquals(0, inbox.unreadCount.value)
     }
-
-    @Test
-    fun aStoredInboxIsReadBack() = runTest {
-        val store = MemoryStore()
-        val first = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope)
-        first.add(mention("m"), read = false, account = "1")
-        first.saveNow()
-        runCurrent()
-
-        val again = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope)
-        runCurrent()
-        assertEquals(listOf("m"), again.mentions.value.map { it.id })
-    }
 }

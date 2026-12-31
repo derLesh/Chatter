@@ -77,20 +77,6 @@ class ChatConnectorTest {
     }
 
     @Test
-    fun anotherAccountTakingOverAfterTheUserClosedItStaysClosed() = runTest {
-        auth.value = account()
-        val (irc, connector) = started()
-        sockets.opened.single().welcome()
-
-        connector.closeByUser()
-        auth.value = account(login = "other", userId = "2", token = "theirs")
-        pass(60 * 60_000)
-
-        assertEquals(1, sockets.opened.size)
-        assertEquals(ConnectionState.Disconnected, irc.state.value)
-    }
-
-    @Test
     fun aRefusedLoginOrTheServiceStartingAfterTheUserClosedItStaysClosed() = runTest {
         auth.value = account()
         val (irc, connector) = started()

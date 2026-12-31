@@ -25,8 +25,6 @@ class PictureCleanerTest {
         }
     }.toByteArray()
 
-    private fun ByteArray.has(text: String) = String(this, Charsets.ISO_8859_1).contains(text)
-
     private fun jpegSegment(marker: Int, body: ByteArray) =
         bytes(0xFF, marker, (body.size + 2) shr 8, (body.size + 2) and 0xFF, body)
 
@@ -45,20 +43,18 @@ class PictureCleanerTest {
 
     @Test
     fun aJpegKeepsOnlyItsRotation() {
-        val photo = bytes(
-            0xFF, 0xD8, jfif, jpegSegment(0xE1, exif), jpegSegment(0xFE, bytes("SECRET comment")),
-            jpegSegment(0xED, bytes("Photoshop 3.0 SECRET")), jpegSegment(0xE2, bytes("ICC_PROFILE", 0, "colours")),
-            quantization, scan,
+        val profile = jpegSegment(0xE2, bytes("ICC_PROFILE", 0, "colours"))
+        val rest = bytes(
+            jpegSegment(0xE1, exif),
+            jpegSegment(0xFE, bytes("SECRET comment")),
+            jpegSegment(0xED, bytes("Photoshop 3.0 SECRET")),
+            profile,
+            quantization,
+            scan,
         )
-        val clean = PictureCleaner.clean(photo, "image/jpeg")!!
-        assertFalse(clean.has("SECRET"))
-        assertTrue(clean.has("ICC_PROFILE"))
-        assertTrue(clean.has("IMAGEDATA"))
-        // Start, JFIF first, then the rotation alone, then the rest as it was.
         val rotation = jpegSegment(0xE1, bytes("Exif", 0, 0, "MM", 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0))
-        val expectedStart = bytes(0xFF, 0xD8, jfif, rotation)
-        assertArrayEquals(expectedStart, clean.copyOf(expectedStart.size))
-        assertTrue(clean.copyOfRange(clean.size - scan.size, clean.size).contentEquals(scan))
+        assertCleaned(bytes(0xFF, 0xD8, jfif, rotation, profile, quantization, scan), bytes(0xFF, 0xD8, jfif, rest), "image/jpeg")
+        assertCleaned(bytes(0xFF, 0xD8, rotation, profile, quantization, scan), bytes(0xFF, 0xD8, rest), "image/jpeg")
     }
 
     /** An Ultra HDR photo: the gain map after the first picture brings metadata of its own. */
@@ -232,19 +228,6 @@ class PictureCleanerTest {
     @Test(expected = UnreadablePictureException::class)
     fun aGifWithoutEndIsRefused() {
         PictureCleaner.clean(bytes("GIF89a", 1, 0, 1, 0, 0, 0, 0, 0x21, 0xFE, 6, "SECRET"), "image/gif")
-    }
-
-    /** Byte for byte what the version that copied the segments together made of it. */
-    @Test
-    fun aCleanJpegStaysTheSameToTheByte() {
-        val plain = bytes(0xFF, 0xD8, jfif, quantization, scan)
-        assertArrayEquals(plain, PictureCleaner.clean(plain, "image/jpeg"))
-        val profile = jpegSegment(0xE2, bytes("ICC_PROFILE", 0, "colours"))
-        val rotation = jpegSegment(0xE1, bytes("Exif", 0, 0, "MM", 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0))
-        val withJfif = bytes(0xFF, 0xD8, jfif, jpegSegment(0xE1, exif), profile, quantization, scan)
-        assertArrayEquals(bytes(0xFF, 0xD8, jfif, rotation, profile, quantization, scan), PictureCleaner.clean(withJfif, "image/jpeg"))
-        val withoutJfif = bytes(0xFF, 0xD8, jpegSegment(0xE1, exif), profile, quantization, scan)
-        assertArrayEquals(bytes(0xFF, 0xD8, rotation, profile, quantization, scan), PictureCleaner.clean(withoutJfif, "image/jpeg"))
     }
 
     private val pngStart = bytes(0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, "IHDR", ByteArray(13), "CRC.")

@@ -152,7 +152,7 @@ class CrashLogTest {
 
     @Test
     fun theLogTailKeepsTheNewestLines() {
-        val entries = (1L..1_000L).map { AppLog.Entry(it, 0L, AppLog.Level.Info, "Chat", "main", "line $it", "line $it") }
+        val entries = (1L..1_000L).map { AppLog.Entry(it, 0L, AppLog.Level.Info, "Chat", "main", "line $it".padStart(500), "line $it".padStart(500)) }
         val tail = CrashLog.logTail(entries)
         assertTrue(tail.size in 1..200)
         assertTrue(tail.last().endsWith("line 1000"))

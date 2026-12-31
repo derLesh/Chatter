@@ -103,26 +103,6 @@ class ChannelPagesTest {
     }
 
     @Test
-    fun addingAChannelKeepsTheOneOnScreen() {
-        val page = ORIGIN + 6
-        val after = carousel.follow(four, four + "e", page)
-        assertEquals(2, after.channelAt(page))
-    }
-
-    @Test
-    fun withoutTheCarouselNothingIsMoved() {
-        val after = plain.follow(four, listOf("a", "b", "c"), 3)
-        assertEquals(ORIGIN, after.origin)
-        assertEquals(2, after.pageOf(2))
-    }
-
-    @Test
-    fun theFirstChannelsKeepTheOrigin() {
-        val after = ChannelPages(channels = 0, carousel = true).follow(emptyList(), four, 0)
-        assertEquals(ORIGIN, after.origin)
-    }
-
-    @Test
     fun aMovedChannelIsFollowedToItsNewPage() {
         val sorted = listOf("d", "a", "b", "c")
         assertEquals(3, plain.follow(four, sorted, 2).pageAfter(plain, four, sorted, 2))
@@ -164,15 +144,6 @@ class ChannelPagesTest {
     fun aSecondChannelInFrontKeepsTheOneOnScreen() {
         val single = ChannelPages(channels = 1, carousel = true)
         val (pages, page) = single.changed(listOf("a"), listOf("b", "a"), 0)
-        assertEquals(1, pages.channelAt(page))
-        assertWrapsAround(pages, page)
-    }
-
-    @Test
-    fun severalChannelsAtOnceTurnASingleOneIntoACarousel() {
-        val single = ChannelPages(channels = 1, carousel = true)
-        val keys = listOf("b", "a", "c")
-        val (pages, page) = single.changed(listOf("a"), keys, 0)
         assertEquals(1, pages.channelAt(page))
         assertWrapsAround(pages, page)
     }

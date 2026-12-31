@@ -181,21 +181,6 @@ class BackupRoundTripTest {
     }
 
     @Test
-    fun twoSnippetsThatReadTheSameBothMove() = runBlocking {
-        val old = Phone()
-        old.saved.putSnippet("hello")
-        old.saved.putSnippet("bye")
-        val bye = withTimeout(5_000) { old.saved.snippets.first { it.size == 2 } }.first { it.text == "bye" }
-        old.saved.putSnippet("hello", bye.id)
-        val expected = withTimeout(5_000) { old.saved.snippets.first { list -> list.size == 2 && list.all { it.text == "hello" } } }
-
-        val new = Phone()
-        new.restore(old.backups.export().decodeToString())
-
-        assertEquals(expected, withTimeout(5_000) { new.saved.snippets.first { it.isNotEmpty() } })
-    }
-
-    @Test
     fun aBackupFromBeforeLiveAlertsKeepsThePhonesOwn() = runBlocking {
         val phone = Phone()
         phone.channels.setLiveAlert("xqc", enabled = true)

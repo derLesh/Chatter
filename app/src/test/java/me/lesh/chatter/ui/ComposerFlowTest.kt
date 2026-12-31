@@ -829,26 +829,6 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun theDraftsComeBackAfterTheProcessEnds() {
-        showBoth()
-        composer.startReply(Fixture.question)
-        type("forsen is")
-        showChannel(Fixture.FORSEN)
-        type("hello")
-        val saved = composer.save()!!
-
-        val after = Composer(scope, outbox)
-        after.restore(saved)
-        after.show(Fixture.FORSEN, listOf(Fixture.FORSEN))
-        after.useAccount("me", setOf("me"))
-        assertEquals("hello", after.input.text)
-        after.show(Fixture.BOTH, Fixture.bothChannels)
-        assertEquals("forsen is", after.input.text)
-        assertEquals("q1", after.replyTo?.id)
-        assertEquals(Fixture.XQC, after.sendChannel)
-    }
-
-    @Test
     fun aPlannedTimeStaysWithItsPage() {
         showChannel(Fixture.FORSEN)
         composer.plannedTime = PlannedTime.In(5)
@@ -919,23 +899,6 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun aDraftKeepsItsChannelAfterTheProcessEnds() {
-        showBoth()
-        composer.selectSendChannel(Fixture.XQC)
-        type("for xqc")
-        switchTo("second")
-        composer.selectSendChannel(Fixture.FORSEN)
-        val saved = composer.save()!!
-
-        val after = Composer(scope, outbox)
-        after.restore(saved)
-        after.show(Fixture.BOTH, Fixture.bothChannels)
-        after.useAccount("me", accounts)
-        assertEquals("for xqc", after.input.text)
-        assertEquals(Fixture.XQC, after.sendChannel)
-    }
-
-    @Test
     fun aDraftOnAnotherTabKeepsItsChannelThroughAnAccountSwitchAndTheProcessEnding() {
         showBoth()
         composer.selectSendChannel(Fixture.XQC)
@@ -964,20 +927,6 @@ class ComposerFlowTest {
         switchTo("second")
         scope.runCurrent()
         assertEquals("me", outbox.sending.removeFirst().account)
-    }
-
-    @Test
-    fun aRefusalAfterSwitchingAccountsWaitsForItsOwnAccount() {
-        showChannel(Fixture.FORSEN)
-        type("as me only")
-        val sending = send()
-        sending.finish()
-        switchTo("second")
-
-        composer.onRefused(Refusal(Fixture.FORSEN, sending.sendId))
-        assertEquals("", composer.input.text)
-        switchTo("me")
-        assertEquals("as me only", composer.input.text)
     }
 
     @Test

@@ -181,11 +181,13 @@ class OutgoingMessagesTest {
         send("forsen", "same", sendId = "b")
         settings.value = Settings(sendRepeats = true)
         send("forsen", "same", sendId = "c")
+        send("forsen", "same", sendId = "d")
 
         val texts = connection.sent.map { it.substringAfter("forsen ") }
         assertEquals(listOf("same", "same"), texts.take(2))
         assertNotEquals("same", texts[2])
         assertEquals(RepeatedMessages.vary("same"), texts[2])
+        assertEquals("it differs from the one before it, which is all Twitch compares", "same", texts[3])
     }
 
     @Test
