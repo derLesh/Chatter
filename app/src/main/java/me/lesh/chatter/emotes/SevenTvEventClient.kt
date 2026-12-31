@@ -424,7 +424,7 @@ class SevenTvEventClient(
         /** A connection held this long was a working one; the next loss starts the waits over. */
         private const val STABLE_AFTER_MS = 60_000L
 
-        /** 7TV's interval so far, used until the hello says otherwise. */
+        /** Used until the hello says otherwise. */
         private const val DEFAULT_HEARTBEAT_MS = 30_000L
 
         /**
@@ -475,9 +475,9 @@ class SevenTvEventClient(
 
         /**
          * The event in a dispatch (op 0), or null for one that cannot be read. Thrown out of the
-         * listener, that would end the connection. Internal for tests.
+         * listener, that would end the connection.
          */
-        internal fun dispatched(msg: JsonObject): SevenTvEvent? =
+        private fun dispatched(msg: JsonObject): SevenTvEvent? =
             runCatching { (msg["d"] as? JsonObject)?.let(::parseDispatch) }
                 .onFailure { AppLog.w(TAG, "An event could not be read (${it.javaClass.simpleName})") }
                 .getOrNull()

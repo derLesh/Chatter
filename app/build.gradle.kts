@@ -153,9 +153,8 @@ android {
         // True only in profilingBuildTypes.
         buildConfigField("boolean", "PROFILING", "false")
 
-        // The androidTest microbenchmark (see testBuildType). Emulators are allowed because CI has
-        // nothing else; their numbers are only compared with each other, as the Benchmark workflow
-        // does.
+        // The androidTest microbenchmark (see testBuildType). Emulators are allowed, but
+        // their numbers can only be compared with each other.
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR"
 

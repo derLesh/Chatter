@@ -33,21 +33,17 @@ internal sealed interface DevLink {
     /** The page of a channel or combined chat, over the chat. */
     data class ChannelPage(val channel: String) : DevLink
 
-    /** What mods did in [channel], over the chat. */
     data class ModActivity(val channel: String) : DevLink
 
-    /** Who is in [channel]'s chat, over the chat. */
     data class Chatters(val channel: String) : DevLink
 
     /** The search of the chat [page], a channel or a combined chat's key. */
     data class Search(val page: String) : DevLink
 
-    /** The open unban requests of [channel], over the chat. */
     data class UnbanRequests(val channel: String) : DevLink
 
     data class Inbox(val tab: Int) : DevLink
 
-    /** The whisper conversation with [login], in the inbox. */
     data class Whisper(val login: String) : DevLink
 
     /** The settings home without [page] or [subPage]; a [subPage] alone goes back to the home. */

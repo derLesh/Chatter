@@ -1255,7 +1255,7 @@
     <string name="settings_seasonal_icons">Automatisch wechseln</string>
     <string name="settings_seasonal_icons_hint">Verwendet an besonderen Tagen ein passendes Icon und stellt danach deine Auswahl wieder her</string>
 
-    <!-- Namensfarben -->
+    <!-- Name colors -->
     <string name="settings_name_colors">Namensfarben</string>
     <string name="settings_name_colors_hint">Passt die Namensfarben an, damit sie besser lesbar sind</string>
     <string name="settings_name_colors_sample">Aa</string>
@@ -1356,7 +1356,6 @@
         <item quantity="other">%d Wörter</item>
     </plurals>
 
-    <!-- Blockierte Nutzer -->
     <!-- Reporting -->
     <string name="action_report">Melden</string>
     <string name="report_title">%1$s melden</string>
@@ -1398,11 +1397,11 @@
     <string name="error_block_failed">Die Twitch-Blockierliste konnte nicht aktualisiert werden. Versuche es erneut.</string>
     <string name="error_user_unknown">Kein Twitch-Nutzer mit diesem Namen</string>
 
-    <!-- Spitznamen -->
+    <!-- Nicknames -->
     <string name="nickname_title">Spitzname</string>
     <string name="nickname_hint">Wird statt des Twitch-Namens angezeigt. Leer lassen, um ihn zu entfernen</string>
 
-    <!-- Notizen -->
+    <!-- Notes -->
     <string name="note_title">Notiz</string>
     <string name="note_add">Notiz hinzufügen</string>
     <string name="note_example">Zum Beispiel: der Bruder des Streamers</string>
@@ -1475,13 +1474,12 @@
         <item quantity="other">Alle %d Änderungen zeigen</item>
     </plurals>
 
-    <!-- Chat-Bubble -->
+    <!-- Chat bubble -->
     <string name="settings_bubbles">Chat-Bubbles</string>
     <string name="settings_bubbles_hint">Öffne den Chat aus einer Erwähnung in einem schwebenden Fenster</string>
     <string name="bubble_unavailable">Chatter öffnen, um diesen Kanal zu lesen</string>
     <string name="jump_message_gone">Diese Nachricht ist nicht mehr im Chat</string>
 
-    <!-- Erwähnungen -->
     <string name="settings_group_controls">Antippen &amp; Vibration</string>
     <string name="settings_group_user_card">Nutzerkarte</string>
     <string name="settings_haptics">Vibration im Chat</string>
@@ -1493,7 +1491,7 @@
     <string name="notif_login_ended">Du chattest jetzt als %1$s. Öffne Chatter, um dich neu anzumelden.</string>
     <string name="notif_login_ending">Sie endet am %1$s. Öffne Chatter, um dich neu anzumelden.</string>
     <string name="notif_not_listening_login">Deine Anmeldung ist abgelaufen. Melde dich erneut an.</string>
-    <!-- Statistik -->
+    <!-- Stats -->
     <string name="settings_stats">Statistik</string>
     <string name="settings_stats_summary">Nachrichten, Kanäle, aktive Tage</string>
 
@@ -1560,7 +1558,7 @@
     <string name="settings_show_recap">Jahresrückblick zeigen</string>
     <string name="settings_show_recap_hint">Öffnet den Rückblick auf dieses Jahr, auch vor Dezember</string>
 
-    <!-- Jahresrückblick -->
+    <!-- Year in review -->
     <string name="recap_title">Dein %1$d in Chatter</string>
     <string name="recap_ready">Dein Jahr in Chatter ist da</string>
     <string name="recap_card_open">Zurückblicken</string>
@@ -1734,7 +1732,7 @@
         <item quantity="other">%d ungelesen</item>
     </plurals>
 
-    <!-- Regeln -->
+    <!-- Highlight rules -->
     <string name="settings_rules">Regeln</string>
     <string name="settings_rules_summary">Passende Nachrichten hervorheben, ausblenden oder als Erwähnung behandeln</string>
     <plurals name="settings_rules_count">

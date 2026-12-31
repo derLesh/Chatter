@@ -1029,8 +1029,8 @@ private fun BoxScope.CornerBadge(ring: Color, picture: @Composable () -> Unit) {
 }
 
 /**
- * Whispers have no picture; the sender's initial in their color stands in. The letter leans towards
- * the text color, since a name color is tuned for the screen background, not for its own tint.
+ * Shows until the profile picture is loaded, or where there is none. The letter leans towards the
+ * text color, since a name color is tuned for the screen background, not for its own tint.
  */
 @Composable
 internal fun InitialAvatar(name: String, color: Color, size: Dp = AVATAR_SIZE) {

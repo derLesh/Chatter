@@ -547,11 +547,11 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                         MessageGesture.Tap -> settings.messageTap
                                         MessageGesture.NameTap -> settings.nameTap
                                         MessageGesture.Hold -> TapAction.UserCard
-                                        // A tap on the reply line opens the conversation.
                                         MessageGesture.Allow, MessageGesture.Deny -> {
                                             vm.resolveHeld(item, allow = gesture == MessageGesture.Allow)
                                             return@ChatList
                                         }
+                                        // A tap on the reply line.
                                         MessageGesture.Thread -> {
                                             // Otherwise the input keeps focus under the sheet and gets the
                                             // keyboard back when it closes.
@@ -613,17 +613,17 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
 }
 
 /**
- * The input, the login prompt for a guest, or nothing if the user only reads. [inThread]: the one
- * in the conversation sheet, which always shows the answered message; the chat's own hides it
- * meanwhile, so two inputs do not fight over the keyboard. [sendChannels] are a combined chat's
- * channels to pick from.
- */
-/**
  * The channel list the pages were last laid out for. Not state: it changes only together with the
  * list, which recomposes anyway.
  */
 private class PageAnchor(var keys: List<String>, var pages: ChannelPages)
 
+/**
+ * The input, the login prompt for a guest, or nothing if the user only reads. [inThread]: the one
+ * in the conversation sheet, which always shows the answered message; the chat's own hides it
+ * meanwhile, so two inputs do not fight over the keyboard. [sendChannels] are a combined chat's
+ * channels to pick from.
+ */
 @Composable
 private fun ChatInput(
     vm: MainViewModel,

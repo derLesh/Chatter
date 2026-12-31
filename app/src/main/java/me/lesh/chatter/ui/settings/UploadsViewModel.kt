@@ -35,10 +35,8 @@ internal class UploadsViewModel(
 ) : ViewModel() {
     val imageLoader: ImageLoader get() = images()
 
-    /** The upload sites, the user's own ones and the keys given to the preset ones. */
     val setup: StateFlow<UploaderSetup> = uploaders.setup
 
-    /** The last pictures uploaded, newest first. */
     val recent: StateFlow<List<RecentUpload>> = history.uploads
 
     val deleting: StateFlow<Set<String>> = history.deleting

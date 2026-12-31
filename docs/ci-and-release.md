@@ -122,8 +122,8 @@ request scans only the workflows, and only when it changes one. Default setup mu
 ## Pinned actions
 
 Every action in the workflows is named by a commit, not by a tag, with the version in a comment
-next to it. A tag can be moved by whoever controls the action, and the release job hands actions
-the upload key and the Play credentials. Dependabot (`.github/dependabot.yml`) opens a pull request
+next to it. A tag can be moved by whoever controls the action, and the release job hands one
+the Play credentials. Dependabot (`.github/dependabot.yml`) opens a pull request
 when one of them has a new version; read what changed before merging it, and pin a new action the
 same way.
 

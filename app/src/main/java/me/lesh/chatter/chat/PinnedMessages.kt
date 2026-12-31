@@ -42,7 +42,6 @@ class PinnedMessages(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _pins = MutableStateFlow<Map<String, PinnedMessage>>(emptyMap())
-    /** The pinned message per channel. */
     val pins: StateFlow<Map<String, PinnedMessage>> = _pins
 
     /** Keeps the pin of [channel] current for as long as the caller lets this run. */

@@ -74,7 +74,6 @@ enum class LineSpacing(val factor: Float) { Compact(1.2f), Normal(1.45f), Roomy(
 /** How a chatter's name is shown; see [me.lesh.chatter.chat.chatterName]. */
 enum class NameStyle { DisplayName, Login, OtherScripts, Both }
 
-/** How tall emotes are drawn in a message. */
 enum class EmoteSize { Normal, Large }
 
 /** What tapping a message or its name does. Holding always opens the user card. */
@@ -125,9 +124,7 @@ data class Settings(
     val dynamicColor: Boolean = true,
     /** Black instead of dark grey behind the chat, for OLED screens. Dark theme only. */
     val pureBlack: Boolean = false,
-    /** Different background on every other message. */
     val alternateBackground: Boolean = false,
-    /** A thin line under every message. */
     val messageDividers: Boolean = false,
     /** Mention highlight: [HIGHLIGHT_DEFAULT] (red), [HIGHLIGHT_ACCENT] (theme color) or an ARGB color. */
     val highlightColor: Int = HIGHLIGHT_DEFAULT,
@@ -153,7 +150,6 @@ data class Settings(
     val channelTabs: Boolean = true,
     /** No send bar: for reading a chat without writing in it, like a streamer watching their own. */
     val readOnly: Boolean = false,
-    /** Suggest emotes while typing. */
     val emoteSuggestions: Boolean = true,
     val typedEmoteNames: TypedEmoteNames = TypedEmoteNames.Off,
     /** Suggest recent chatters after an "@". */
@@ -196,7 +192,6 @@ data class Settings(
     val blurNsfwPosts: Boolean = true,
     /** What the cards of each site show; read through [postCard]. */
     val postCards: Map<PostSite, PostCardSettings> = PostCardSettings.DEFAULTS,
-    /** Write links in full instead of shortening them. */
     val fullLinks: Boolean = false,
     /** Draw the site's icon in front of a link; see [me.lesh.chatter.chat.SiteIcons]. */
     val siteIcons: Boolean = false,
@@ -224,7 +219,6 @@ data class Settings(
     /** Swiping past the last channel wraps around to the first. */
     val carouselChannels: Boolean = false,
     val channelOrder: ChannelOrder = ChannelOrder.Own,
-    /** Badge providers shown in front of names. */
     @SerialName("badgeProvidersOff") @Serializable(OffList.Badges::class)
     val badgeProviders: Set<BadgeProvider> = BadgeProvider.entries.toSet(),
     /** Emote providers shown; the others stay text. */
@@ -258,9 +252,7 @@ data class Settings(
     val specialMessages: Set<SpecialMessage> = SpecialMessage.entries.toSet(),
     /** How user-picked name colors are adjusted for readability. */
     val nameColors: NameColorPalette = NameColorPalette.HslLuma,
-    /** Tap on a message. */
     val messageTap: TapAction = TapAction.Reply,
-    /** Tap on the name in front of a message. */
     val nameTap: TapAction = TapAction.UserCard,
     /**
      * Copy instead of Reply as the first action on the user card, for people who reply by tapping.

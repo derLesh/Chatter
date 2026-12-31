@@ -28,7 +28,6 @@ class Rooms {
     val states: StateFlow<Map<String, RoomState>> = _states
 
     private val _roles = MutableStateFlow<Map<String, ChatRole>>(emptyMap())
-    /** The user's role per channel. */
     val roles: StateFlow<Map<String, ChatRole>> = _roles
 
     private val _moderated = MutableStateFlow<Set<String>>(emptySet())

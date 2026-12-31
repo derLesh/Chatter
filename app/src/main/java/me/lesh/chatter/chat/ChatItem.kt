@@ -5,7 +5,7 @@ import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.NamePaint
 import me.lesh.chatter.emotes.Emote
 
-/** A piece of a chat message, computed once when the message arrives. */
+/** A piece of a chat message, computed once when the message is first drawn. */
 sealed interface Segment {
     data class Text(val text: String) : Segment
     /** [modifiers] are FFZ effect emotes that follow it; see [me.lesh.chatter.emotes.FfzEffects]. */

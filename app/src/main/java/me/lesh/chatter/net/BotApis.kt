@@ -13,7 +13,7 @@ import me.lesh.chatter.chat.BotUsage
 import me.lesh.chatter.chat.ChannelBot
 import okhttp3.OkHttpClient
 
-// ---- Supibot -------------------------------------------------------------------
+// Supibot
 
 @Serializable
 data class SupibotCommands(val data: List<SupibotCommand> = emptyList())
@@ -54,7 +54,7 @@ data class SupibotChannels(val data: List<SupibotChannel> = emptyList())
 @Serializable
 data class SupibotChannel(val mode: String = "")
 
-// ---- PotatBot ------------------------------------------------------------------
+// PotatBot
 
 @Serializable
 data class PotatCommand(
@@ -104,7 +104,7 @@ data class PotatChannelCommand(
     @SerialName("reward_id") val rewardId: JsonElement? = null,
 )
 
-// ---- ChronophylosBot -------------------------------------------------------------
+// ChronophylosBot
 
 /** [channel] is the one channel the bot is in; its commands are not that channel's own. */
 @Serializable
@@ -123,7 +123,7 @@ data class ChronophylosCommand(
     val usage: String = "",
 )
 
-// ---- StreamElements --------------------------------------------------------------
+// StreamElements
 
 @Serializable
 data class StreamElementsChannel(@SerialName("_id") val id: String)
@@ -139,7 +139,7 @@ data class StreamElementsCommand(
     val accessLevel: Int = 100,
 )
 
-// ---- Fossabot -------------------------------------------------------------------
+// Fossabot
 
 @Serializable
 data class FossabotChannel(val channel: FossabotChannelId)
@@ -161,7 +161,7 @@ data class FossabotCommand(
     @SerialName("role_ids") val roleIds: List<String> = emptyList(),
 )
 
-// ---- Nightbot ---------------------------------------------------------------------
+// Nightbot
 
 @Serializable
 data class NightbotChannel(val channel: NightbotChannelId)
@@ -175,7 +175,7 @@ data class NightbotCommands(val commands: List<NightbotCommand> = emptyList())
 @Serializable
 data class NightbotCommand(val name: String, val message: String = "", val userLevel: String = "everyone")
 
-// ---- Moobot ---------------------------------------------------------------------
+// Moobot
 
 /** Empty for a name Moobot does not know. */
 @Serializable
@@ -199,7 +199,7 @@ data class MoobotCommand(
     val command: String? = null,
 )
 
-// ---- Streamlabs -------------------------------------------------------------------
+// Streamlabs
 
 /** [token] stands for the channel in every other request. */
 @Serializable

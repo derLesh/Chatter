@@ -786,7 +786,7 @@ class EmoteRepository(
     fun channelsForSevenTvSet(setId: String): List<String> = sevenTvSets.entries.filter { it.value == setId }.map { it.key }
     fun channelsForSevenTvUser(userId: String): List<String> = sevenTvUsers.entries.filter { it.value == userId }.map { it.key }
 
-    /** Applies a pushed 7TV set change. Returns the added emotes. */
+    /** Applies a pushed 7TV set change. */
     fun applySevenTvUpdate(channelId: String, event: SevenTvEvent.EmoteSetUpdate): SevenTvUpdate = synchronized(channelLock) {
         // The set may have been switched since the event was routed here.
         if (channelId !in channelLifetimes || sevenTvSets[channelId] != event.setId) return SevenTvUpdate(emptyList(), needsReload = false)

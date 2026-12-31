@@ -110,7 +110,8 @@ class ChatNotifier(
     private val manager = NotificationManagerCompat.from(context)
     private val nm = context.getSystemService(NotificationManager::class.java)
 
-    // --- state touched only on `worker` ---
+    // Touched only on `worker`, down to `jumpTargets`
+
     private val recent = HashMap<String, ArrayDeque<ChatItem>>()
     /**
      * The name and picture each channel's conversation was last set up with; setting it up again
@@ -119,7 +120,6 @@ class ChatNotifier(
     private val conversations = HashMap<String, Pair<String, IconCompat>>()
     /** The newest mention in each channel's notification, by id; a tap scrolls to it. */
     private val jumpTargets = HashMap<String, String>()
-    // --- up to here ---
 
     /** Twitch avatars of chatters in the notifications, by lowercase login. */
     private val senderIcons = ConcurrentHashMap<String, IconCompat>()
@@ -307,7 +307,6 @@ class ChatNotifier(
         else -> NotificationRoom.Kind.Other
     }
 
-    /** Removes that notice once the connection is back. */
     fun clearNotListening() = manager.cancel(NOT_LISTENING_ID)
 
     /**
@@ -542,7 +541,7 @@ class ChatNotifier(
         }
     }
 
-    // ---- Whispers --------------------------------------------------------------------------
+    // Whispers
     //
     // A whisper notification is built from the inbox, so it holds what arrived before the app
     // restarted and the answers written in the app. Who has one up, and as which account, is kept
@@ -824,7 +823,6 @@ class ChatNotifier(
             .build()
         makeRoom(WHISPER_NOTIFICATION_ID, tag)
         return try {
-            // One notification per person, told apart from the mentions, which have no tag.
             manager.notify(tag, WHISPER_NOTIFICATION_ID, notification)
             shortcutId
         } catch (e: SecurityException) {
@@ -890,8 +888,6 @@ class ChatNotifier(
             .setAuthenticationRequired(true)
             .build()
     }
-
-    // ------------------------------------------------------------------------------------------
 
     /**
      * The notification channel and the conversation shortcut a notification points to, set up when

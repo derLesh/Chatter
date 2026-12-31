@@ -4,7 +4,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-/** Someone a mod acted on. */
 data class ModTarget(val login: String, val name: String)
 
 /**

@@ -183,7 +183,6 @@ class ScheduledMessages(
         store.update { all -> all.filterNot { it.account in userIds } }
     }
 
-    /** Sends every message whose time has come. */
     suspend fun sendDue() = sending.withLock {
         val at = now()
         var due = emptyList<ScheduledMessage>()

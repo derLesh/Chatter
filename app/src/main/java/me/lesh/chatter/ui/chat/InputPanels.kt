@@ -137,7 +137,6 @@ internal class InputPanels(private val scope: CoroutineScope) {
         open = null
     }
 
-    /** Closes the open panel if it is one of [panels]. */
     fun closeIfOpen(vararg panels: InputPanel) {
         if (open in panels) open = null
     }
@@ -286,8 +285,9 @@ internal fun GrowingFromDots(visible: Boolean, dots: Offset, overChat: Boolean, 
  * messages are only there while there are any, [scheduled] of them. What does not fit in one row,
  * at least [MENU_ENTRY_MIN_WIDTH] an entry, goes on in the next, and the rows share the entries
  * evenly across the panel's width (see [menuRows]): six on a phone are three and three, not five
- * and a lone one. Above the mod entries they fill as many columns as those have. What only a mod may do ([onChatModes], [onModActivity], [onChatters]) follows below a line, in
- * the same columns.
+ * and a lone one. Above the mod entries they fill as many columns as those have. What only a mod may
+ * do ([onChatModes], [onModActivity], [onChatters], [onUnbanRequests]) follows below a line, in the
+ * same columns.
  */
 @Composable
 internal fun InputMenu(
@@ -380,7 +380,6 @@ internal fun <T> menuRows(entries: List<T>, fit: Int): List<List<T>> {
 /** Room for "Gespeichert" at the usual font size, and four columns on a 360dp phone. */
 private val MENU_ENTRY_MIN_WIDTH = 80.dp
 
-/** One of the menu's round buttons. */
 @Composable
 private fun MenuEntry(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, count: Int = 0) {
     Column(

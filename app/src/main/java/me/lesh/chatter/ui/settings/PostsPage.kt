@@ -62,7 +62,6 @@ internal val POST_PICTURE_SIZES = listOf(
     PostPictureSize.Large to R.string.post_picture_large,
 )
 
-/** What turning a site on means, above all where its posts are fetched from. */
 private fun siteHint(site: PostSite): Int = when (site) {
     PostSite.X -> R.string.settings_post_site_x_hint
     PostSite.Bluesky -> R.string.settings_post_site_bluesky_hint
@@ -80,7 +79,6 @@ private fun siteTitle(site: PostSite): String = when (site) {
     else -> stringResource(R.string.settings_post_site, stringResource(siteName(site)))
 }
 
-/** The page of each site's own settings. */
 internal fun postSitePage(site: PostSite): SettingsSubPage = when (site) {
     PostSite.X -> SettingsSubPage.PostsX
     PostSite.Bluesky -> SettingsSubPage.PostsBluesky

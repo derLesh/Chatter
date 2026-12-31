@@ -933,10 +933,6 @@ class AppContainer(
     /** Closes the chat connection until the app, a reply or a planned message opens it again. */
     fun closeByUser() = connector.closeByUser()
 
-    /**
-     * Android's battery saver. While it is on, emotes are drawn as stills regardless of the
-     * setting.
-     */
     private fun situation(): String = AppWatch.situation(context, appVisible = chat.windows.anyVisible.value)
 
     /** Screen, Doze and charging explain most connections that end while the phone lies still. */
