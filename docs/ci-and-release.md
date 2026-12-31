@@ -165,8 +165,8 @@ Dependabot's branch, after which Dependabot no longer rebases it on its own — 
 `.github/workflows/release.yml` is started by hand from the Actions tab. Nobody picks a version
 there — it runs `releaseVersion`, so the pending entries decide it. It then builds and signs both
 the APK and the Play bundle, pushes the release commit and the `v<version>` tag, and publishes a
-GitHub release carrying that version's changelog section, grouped by level in English, the APK,
-its SHA-256 and its R8 mapping. GitHub attests the APK and the bundle as built by that run. Both
+GitHub release carrying that version's changelog section, grouped by level in English, the APK and
+its SHA-256. GitHub attests the APK and the bundle as built by that run. Both
 the release and the nightly stop when the APK is not signed with the certificate whose SHA-256 is in
 their workflow; a new key means changing it there.
 
@@ -212,7 +212,20 @@ the hash is in the version name, `0.9.0-nightly+6d134cb`.
 
 There is one release, tagged `nightly`, which every run deletes and creates again on the new
 commit, as a pre-release so the update check never sees it. Release tags are `v*` for that reason;
-anything reading the last release asks for `--match 'v*'`.
+anything reading the last release asks for `--match 'v*'`. Its notes list only `feat`, `fix`, `perf`
+and `revert` commits, and any with a `!`.
+
+## Reading a crash report
+
+R8 shortens the names in a release and a nightly, so a stack trace needs the mapping of exactly that
+build. It is an artifact of the run that built it, `chatter-<version>-mapping` or
+`chatter-nightly-<hash>-mapping`, and GitHub deletes it after 90 days. Up to 0.20.0 it is a file on
+the release. Android's `retrace` reads the trace with it:
+
+```sh
+gh run download <run> -n chatter-<version>-mapping
+"$ANDROID_HOME/cmdline-tools/latest/bin/retrace" mapping.txt trace.txt
+```
 
 ## Secrets
 
