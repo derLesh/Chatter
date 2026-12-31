@@ -90,4 +90,26 @@ class EmotePaceTest {
         collectPaces(activity)
         assertEquals(listOf(70_000L to EmotePace.Rest), paces)
     }
+
+    @Test
+    fun aChatLeftWhileIdleLeavesEmotesElsewhereTheirOwnPace() = runTest {
+        assertEquals(listOf("Own", "Rest", "Idle", "stop", "Own"), callsForAChatLeftAfter(200_000))
+    }
+
+    @Test
+    fun aChatLeftAtRestLeavesEmotesElsewhereTheirOwnPace() = runTest {
+        assertEquals(listOf("Own", "Rest", "stop", "Own"), callsForAChatLeftAfter(10_000))
+    }
+
+    private fun TestScope.callsForAChatLeftAfter(ms: Long): List<String> {
+        val calls = mutableListOf<String>()
+        val activity = ChatActivity { currentTime }
+        val front = backgroundScope.launch {
+            emotePaces(activity, slowWhenIdle = true).setUntilLeft({ calls += it.name }, { calls += "stop" })
+        }
+        advance(ms)
+        front.cancel()
+        advance(1)
+        return calls
+    }
 }
