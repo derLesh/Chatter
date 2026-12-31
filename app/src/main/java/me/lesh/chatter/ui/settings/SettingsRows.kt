@@ -163,13 +163,29 @@ internal fun <T> ChoiceSheet(
 }
 
 @Composable
-internal fun SwitchItem(res: Int, checked: Boolean, onChange: (Boolean) -> Unit, hint: Int? = null) {
+internal fun SwitchItem(res: Int, checked: Boolean, onChange: (Boolean) -> Unit, hint: Int? = null) =
+    SwitchItem(stringResource(res), checked, onChange, hint?.let { stringResource(it) })
+
+@Composable
+internal fun SwitchItem(title: String, checked: Boolean, onChange: (Boolean) -> Unit, hint: String? = null) {
     ListItem(
-        headlineContent = { Text(stringResource(res)) },
-        supportingContent = hint?.let { { Text(stringResource(it)) } },
+        headlineContent = { Text(title) },
+        supportingContent = hint?.let { { Text(it) } },
         trailingContent = { SettingsSwitch(checked = checked, onCheckedChange = null) },
         colors = transparentItem(),
         modifier = Modifier.tileToggleable(checked, onChange = onChange),
+    )
+}
+
+/** A row that opens a page. */
+@Composable
+internal fun NavItem(title: Int, summary: String? = null, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = summary?.let { { Text(it) } },
+        trailingContent = { NavChevron() },
+        colors = transparentItem(),
+        modifier = Modifier.tileClickable(onClick = onClick),
     )
 }
 
@@ -219,7 +235,7 @@ internal fun KeywordsPage(
 
     SettingsLazyList {
         group {
-            if (words.isEmpty()) tile("none") { NoKeywordsItem(emptyText, hint) }
+            if (words.isEmpty()) tile("none") { EmptyItem(emptyText, hint) }
             tiles("word", words, key = { it }) { word -> KeywordItem(word) { onRemove(word) } }
             tile("add") { AddItem(addTitle) { adding = true } }
         }
@@ -240,18 +256,19 @@ internal fun KeywordsGroup(
     var adding by rememberSaveable { mutableStateOf(false) }
 
     SettingsGroup {
-        if (words.isEmpty()) item { NoKeywordsItem(emptyText, hint) }
+        if (words.isEmpty()) item { EmptyItem(emptyText, hint) }
         words.forEach { word -> item { KeywordItem(word) { onRemove(word) } } }
         item { AddItem(addTitle) { adding = true } }
     }
     if (adding) KeywordSheet(title = addTitle, hint = hint, onAdd = onAdd, onDismiss = { adding = false })
 }
 
+/** The only row of a list with nothing in it yet. */
 @Composable
-private fun NoKeywordsItem(emptyText: Int, hint: Int) {
+internal fun EmptyItem(text: Int, hint: Int? = null) {
     ListItem(
-        headlineContent = { Text(stringResource(emptyText)) },
-        supportingContent = { Text(stringResource(hint)) },
+        headlineContent = { Text(stringResource(text)) },
+        supportingContent = hint?.let { { Text(stringResource(it)) } },
         colors = transparentItem(),
     )
 }

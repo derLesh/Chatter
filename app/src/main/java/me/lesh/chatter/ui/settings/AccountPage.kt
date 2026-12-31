@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,11 +65,9 @@ import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.LocalTimeZone
+import me.lesh.chatter.ui.chat.formatDate
 import me.lesh.chatter.util.longDay
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * The active account and the others to switch to. Chatter holds several Twitch logins at once (a
@@ -92,7 +91,13 @@ internal fun AccountPage(
     val ending by vm.endingLogins.collectAsStateWithLifecycle()
     val active = (auth as? AuthState.LoggedIn)?.account ?: run {
         if (auth is AuthState.Guest) {
-            GuestCard(onLogIn = vm::leaveGuest)
+            NoticeCard(
+                R.string.account_guest_title,
+                R.string.account_guest_text,
+                button = R.string.login_button,
+                titleStyle = MaterialTheme.typography.titleLarge,
+                onClick = vm::leaveGuest,
+            )
             EndedLogins(ended, vm.imageLoader, onLogIn = onAddAccount, onRemove = vm::remove)
         }
         return
@@ -111,8 +116,17 @@ internal fun AccountPage(
     )
     EndedLogins(ended, vm.imageLoader, onLogIn = onAddAccount, onRemove = vm::remove)
     ending.forEach { account -> EndingLoginCard(account, vm.imageLoader) { onLogInAgain(account.userId) } }
-    // Logging in again brings the missing scopes too.
-    if (active.missingScopes.isNotEmpty() && ending.none { it.userId == active.userId }) MissingScopesCard(onReauthorize)
+    // Tokens cannot gain scopes, so a login from an older version has to be made again. The card of
+    // an ending login asks for that already.
+    if (active.missingScopes.isNotEmpty() && ending.none { it.userId == active.userId }) {
+        NoticeCard(
+            R.string.account_scopes_title,
+            R.string.account_scopes_text,
+            button = R.string.account_reauthorize,
+            titleStyle = MaterialTheme.typography.titleMedium,
+            onClick = onReauthorize,
+        )
+    }
     SettingsGroup { item(R.string.logout) { LogoutItem(active.name) { loggingOutId = active.userId } } }
 
     accounts.firstOrNull { it.userId == loggingOutId }?.let { target ->
@@ -219,32 +233,6 @@ private fun LoginCard(
     }
 }
 
-/** Shown to guests instead of an account: what reading without one lacks, and the way to log in. */
-@Composable
-private fun GuestCard(onLogIn: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-            Text(
-                stringResource(R.string.account_guest_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.account_guest_text),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(14.dp))
-            Button(onClick = onLogIn) { Text(stringResource(R.string.login_button)) }
-        }
-    }
-}
-
 /** Keep the account in reach while scrolling. Profile details live on the account page. */
 @Composable
 internal fun AccountAction(auth: AuthState, imageLoader: ImageLoader, onOpen: () -> Unit) {
@@ -323,7 +311,7 @@ private fun ProfileCard(account: Account, imageLoader: ImageLoader) {
                         modifier = Modifier.alignByBaseline(),
                     )
                 }
-                formatDate(account.createdAt)?.let { created ->
+                runCatching { formatDate(Instant.parse(account.createdAt)) }.getOrNull()?.let { created ->
                     Text(
                         stringResource(R.string.user_created, created),
                         style = MaterialTheme.typography.bodyMedium,
@@ -404,31 +392,24 @@ internal fun LogoutItem(name: String, onClick: () -> Unit) {
     )
 }
 
-/**
- * Shown when the active login lacks scopes Chatter uses (a login from an older version). Tokens
- * cannot gain scopes, so the user has to log in again; see [me.lesh.chatter.auth.TwitchScopes].
- */
+/** Something the account page asks for, with the [button] that does it. */
 @Composable
-private fun MissingScopesCard(onReauthorize: () -> Unit) {
+private fun NoticeCard(title: Int, text: Int, button: Int, titleStyle: TextStyle, onClick: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-            Text(
-                stringResource(R.string.account_scopes_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Text(stringResource(title), style = titleStyle, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(
-                stringResource(R.string.account_scopes_text),
+                stringResource(text),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(14.dp))
-            Button(onClick = onReauthorize) { Text(stringResource(R.string.account_reauthorize)) }
+            Button(onClick = onClick) { Text(stringResource(button)) }
         }
     }
 }
@@ -577,9 +558,3 @@ private fun Avatar(
     }
 }
 
-private fun formatDate(iso: String?): String? = iso?.takeIf { it.isNotEmpty() }?.let {
-    runCatching {
-        Instant.parse(it).atZone(ZoneId.systemDefault()).toLocalDate()
-            .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
-    }.getOrNull()
-}
