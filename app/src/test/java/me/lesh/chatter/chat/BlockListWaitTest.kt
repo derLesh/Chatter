@@ -205,7 +205,6 @@ class BlockListWaitTest {
             blocked.clear()
         }
         override suspend fun forget(userIds: Set<String>) = blocked.forget(userIds)
-        override suspend fun adoptOwnerless(userIds: List<String>) = Unit
     }
     private val lifecycle = AccountLifecycle(auth, ChatConnector(irc, auth.state), irc.state, bound, scope, clock = { scope.currentTime })
 
