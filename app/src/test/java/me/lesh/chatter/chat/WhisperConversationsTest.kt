@@ -38,8 +38,8 @@ class WhisperConversationsTest {
         userId: String? = "id-$login",
     ) = InboxWhisper(id = id, login = login, userId = userId, displayName = name, text = "hi", timestamp = 0, color = color, read = read)
 
-    private fun sent(id: String, login: String, userId: String? = null) =
-        InboxWhisper(id = id, login = login, userId = userId, displayName = login, text = "hey", timestamp = 0, read = true, outgoing = true)
+    private fun sent(id: String, login: String) =
+        InboxWhisper(id = id, login = login, userId = null, displayName = login, text = "hey", timestamp = 0, read = true, outgoing = true)
 
     @Test
     fun groupsByPersonWithTheMostRecentFirst() {

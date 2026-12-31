@@ -66,9 +66,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun aMessageThatCannotBeReadEndsNothing() = runTest {
-        val client = client()
-        client.setSubscriptions(setOf(emoteSet))
-        client.start()
+        val client = started()
         val connection = opened.single().apply { greets() }
 
         connection.receive("""{"op":"zero"}""")
@@ -82,9 +80,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun noEventIsLostWhileManyArriveAtOnce() = runTest {
-        val client = client()
-        client.setSubscriptions(setOf(emoteSet))
-        client.start()
+        val client = started()
         val connection = opened.single().apply { greets() }
 
         repeat(500) { connection.receive(renamed("name$it")) }
@@ -95,9 +91,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun aConnectionDroppedRightAfterItsHelloIsTriedAgainLessAndLessOften() = runTest {
-        val client = client()
-        client.setSubscriptions(setOf(emoteSet))
-        client.start()
+        val client = started()
 
         fun drop() = opened.last().let {
             it.greets()
@@ -119,9 +113,7 @@ class SevenTvEventClientTest {
     /** 7TV goes on sending a channel's badges and paints after an unsubscribe. */
     @Test
     fun leavingAChannelsBadgesTakesANewConnection() = runTest {
-        val client = client()
-        client.setSubscriptions(cosmetics("1") + cosmetics("2") + emoteSet)
-        client.start()
+        val client = started(cosmetics("1") + cosmetics("2") + emoteSet)
         opened.single().greets()
 
         client.setSubscriptions(cosmetics("1") + emoteSet)
@@ -145,9 +137,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun anotherEmoteSetKeepsTheConnection() = runTest {
-        val client = client()
-        client.setSubscriptions(cosmetics("1") + emoteSet)
-        client.start()
+        val client = started(cosmetics("1") + emoteSet)
         opened.single().greets()
 
         client.setSubscriptions(cosmetics("1") + SevenTvSubscription.ofObject("emote_set.update", "OTHER"))
@@ -159,9 +149,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun catchUpWaitsForEveryConfirmation() = runTest {
-        val client = client()
-        client.setSubscriptions(cosmetics("1") + emoteSet)
-        client.start()
+        val client = started(cosmetics("1") + emoteSet)
         opened.last().greets()
         opened.last().confirms(3)
         assertEquals("one is still to come", 0, client.catchUps.value)
@@ -183,18 +171,14 @@ class SevenTvEventClientTest {
 
     @Test
     fun aHelloThatMakesNoSenseStillSubscribes() = runTest {
-        val client = client()
-        client.setSubscriptions(setOf(emoteSet))
-        client.start()
+        val client = started()
         opened.single().receive("""{"op":1,"d":{"heartbeat_interval":[],"subscription_limit":{}}}""")
         assertTrue(opened.single().subscribedTo("SET"))
     }
 
     @Test
     fun aFullConnectionTakesANewEmoteSetBeforeAChannelsBadges() = runTest {
-        val client = client()
-        client.setSubscriptions(cosmetics("1") + emoteSet)
-        client.start()
+        val client = started(cosmetics("1") + emoteSet)
         opened.single().greets(limit = 5)
         assertTrue(opened.single().subscribedTo("\"1\""))
 
@@ -234,11 +218,12 @@ class SevenTvEventClientTest {
         assertTrue(socket.cancelled)
     }
 
-    private fun TestScope.connectedClient() = client().apply {
-        setSubscriptions(setOf(emoteSet))
+    private fun TestScope.started(subscriptions: Set<SevenTvSubscription> = setOf(emoteSet)) = client().apply {
+        setSubscriptions(subscriptions)
         start()
-        opened.single().apply { greets(); confirms(1) }
     }
+
+    private fun TestScope.connectedClient() = started().also { opened.single().apply { greets(); confirms(1) } }
 
     @Test
     fun startWhileConnectedKeepsTheSocketAndTheNextReconnect() = runTest {
@@ -278,9 +263,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun queuedWearersFromDepartedChannelAreDiscarded() = runTest {
-        val client = client()
-        client.setSubscriptions(cosmetics("1"))
-        client.start()
+        val client = started(cosmetics("1"))
         opened.single().apply { greets(); receive(badge("old")) }
         client.setSubscriptions(cosmetics("2"))
         opened.last().apply { greets(); receive(badge("current")) }
@@ -289,9 +272,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun clearingTheCacheDiscardsQueuedAndLateEvents() = runTest {
-        val client = client()
-        client.setSubscriptions(cosmetics("1"))
-        client.start()
+        val client = started(cosmetics("1"))
         val wearers = mutableListOf("cached")
         backgroundScope.launch {
             client.collectEvents { wearers += (it as SevenTvEvent.EntitlementChanged).twitchUserId }
@@ -330,9 +311,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun replacingTheSocketCancelsItsConfirmationTimeout() = runTest {
-        val client = client()
-        client.setSubscriptions(setOf(emoteSet))
-        client.start()
+        val client = started()
         val old = opened.single().apply { greets() }
         advanceTimeBy(9_000)
         client.startOver()

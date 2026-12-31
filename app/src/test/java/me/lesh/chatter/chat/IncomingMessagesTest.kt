@@ -122,21 +122,19 @@ class IncomingMessagesTest {
     // ---- messages ------------------------------------------------------------------------------
 
     @Test
-    fun aMutedWordNeverReachesTheChannel() = runTest(dispatcher) {
+    fun aMutedWordNeverReachesTheChannel() = watching("forsen") {
         buffers.open("forsen")
         filters = filters.copy(muted = MuteFilter(keywords = listOf("spoiler")))
         incoming.handle(privmsg("someone", "spoiler ahead"))
         incoming.handle(privmsg("someone", "nothing to see"))
 
-        val watcher = launch { buffers.messages("forsen").collect {} }
         advanceUntilIdle()
         assertEquals(listOf("nothing to see"), buffers.messages("forsen").value.map { it.text })
         assertEquals("only what reaches the chat is counted", 1, stats.received)
-        watcher.cancel()
     }
 
     @Test
-    fun watchStreaksTurnedOffNeverReachTheChannel() = runTest(dispatcher) {
+    fun watchStreaksTurnedOffNeverReachTheChannel() = watching("forsen") {
         buffers.open("forsen")
         filters = filters.copy(watchStreaks = false)
         incoming.handle(
@@ -147,10 +145,8 @@ class IncomingMessagesTest {
         )
         incoming.handle(privmsg("someone", "hello"))
 
-        val watcher = launch { buffers.messages("forsen").collect {} }
         advanceUntilIdle()
         assertEquals(listOf("hello"), buffers.messages("forsen").value.map { it.text })
-        watcher.cancel()
     }
 
     @Test
@@ -165,7 +161,7 @@ class IncomingMessagesTest {
     }
 
     @Test
-    fun aRuleThatHidesAMessageHidesIt() = runTest(dispatcher) {
+    fun aRuleThatHidesAMessageHidesIt() = watching("forsen") {
         buffers.open("forsen")
         filters = filters.copy(
             rules = RuleEngine(listOf(ChatRule(id = "r1", pattern = "bet", action = RuleAction.Hide))),
@@ -173,10 +169,8 @@ class IncomingMessagesTest {
         incoming.handle(privmsg("someone", "bet"))
         incoming.handle(privmsg("someone", "hello"))
 
-        val watcher = launch { buffers.messages("forsen").collect {} }
         advanceUntilIdle()
         assertEquals(listOf("hello"), buffers.messages("forsen").value.map { it.text })
-        watcher.cancel()
     }
 
     private fun notice(kind: String, says: String, writes: String? = null) = line(
@@ -232,16 +226,14 @@ class IncomingMessagesTest {
     private fun ids() = buffers.messages("forsen").value.map { it.id }
 
     @Test
-    fun aSentMessageTakesTheIdTwitchAnswersWith() = runTest(dispatcher) {
+    fun aSentMessageTakesTheIdTwitchAnswersWith() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         incoming.sent(own("local-1"))
         incoming.handle(line("@badges=;id=real-1 :tmi.twitch.tv USERSTATE #forsen"))
         advanceUntilIdle()
         assertEquals(listOf("real-1"), ids())
         // The chat keeps the row it already drew.
         assertEquals("local-1", buffers.messages("forsen").value.single().listKey)
-        watcher.cancel()
     }
 
     @Test
@@ -273,40 +265,34 @@ class IncomingMessagesTest {
     }
 
     @Test
-    fun aJoinsUserstateNamesNoMessage() = runTest(dispatcher) {
+    fun aJoinsUserstateNamesNoMessage() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         incoming.sent(own("local-1"))
         incoming.handle(line("@badges= :tmi.twitch.tv USERSTATE #forsen"))
         incoming.handle(line("@badges=;id=real-1 :tmi.twitch.tv USERSTATE #forsen"))
         advanceUntilIdle()
         assertEquals(listOf("real-1"), ids())
-        watcher.cancel()
     }
 
     @Test
-    fun aRefusedMessageLeavesTheNextOneItsOwnId() = runTest(dispatcher) {
+    fun aRefusedMessageLeavesTheNextOneItsOwnId() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         incoming.sent(own("local-1"))
         incoming.sent(own("local-2"))
         incoming.handle(line("@msg-id=msg_duplicate :tmi.twitch.tv NOTICE #forsen :Your message is identical."))
         incoming.handle(line("@badges=;id=real-2 :tmi.twitch.tv USERSTATE #forsen"))
         advanceUntilIdle()
         assertEquals(listOf("local-1", "real-2"), ids().filter { it.startsWith("local-") || it.startsWith("real-") })
-        watcher.cancel()
     }
 
     @Test
-    fun aRefusedMessageIsStruckOutAndHandedBack() = runTest(dispatcher) {
+    fun aRefusedMessageIsStruckOutAndHandedBack() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         incoming.sent(own("local-1"))
         incoming.handle(line("@msg-id=msg_slowmode :tmi.twitch.tv NOTICE #forsen :This room is in slow mode."))
         advanceUntilIdle()
         assertEquals(listOf("forsen/local-1"), refused)
         assertTrue(buffers.messages("forsen").value.first { it.id == "local-1" }.deleted)
-        watcher.cancel()
     }
 
     @Test
@@ -316,22 +302,19 @@ class IncomingMessagesTest {
     }
 
     @Test
-    fun aMessageWhoseAnswerWasLostIsNotGivenTheNextOnesId() = runTest(dispatcher) {
+    fun aMessageWhoseAnswerWasLostIsNotGivenTheNextOnesId() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         incoming.sent(own("local-1", sentAt = System.currentTimeMillis() - 60_000))
         clock += 60_000
         incoming.sent(own("local-2"))
         incoming.handle(line("@badges=;id=real-2 :tmi.twitch.tv USERSTATE #forsen"))
         advanceUntilIdle()
         assertEquals(listOf("local-1", "real-2"), ids())
-        watcher.cancel()
     }
 
     @Test
-    fun aMessageOfALostConnectionIsNotGivenTheNextOnesId() = runTest(dispatcher) {
+    fun aMessageOfALostConnectionIsNotGivenTheNextOnesId() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         incoming.sent(own("local-1"))
         incoming.connectionLost()
         incoming.sent(own("local-2"))
@@ -339,13 +322,11 @@ class IncomingMessagesTest {
         advanceUntilIdle()
         assertEquals(listOf("local-1", "real-2"), ids())
         assertTrue("given up on like any other", incoming.isUnconfirmed("forsen", "local-1"))
-        watcher.cancel()
     }
 
     @Test
-    fun aMessageTwitchNeverAnsweredIsStruckOutSaidAndHandedBack() = runTest(dispatcher) {
+    fun aMessageTwitchNeverAnsweredIsStruckOutSaidAndHandedBack() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         incoming.sent(own("local-1"))
         incoming.expire("forsen", "local-1")
         advanceUntilIdle()
@@ -354,20 +335,17 @@ class IncomingMessagesTest {
         assertTrue(shown.first { it.id == "local-1" }.deleted)
         assertEquals("Not confirmed.", shown.last().systemText)
         assertFalse(incoming.isUnconfirmed("forsen", "local-1"))
-        watcher.cancel()
     }
 
     @Test
-    fun aConfirmedMessageIsNotGivenUpOn() = runTest(dispatcher) {
+    fun aConfirmedMessageIsNotGivenUpOn() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         incoming.sent(own("local-1"))
         incoming.handle(line("@badges=;id=real-1 :tmi.twitch.tv USERSTATE #forsen"))
         incoming.expire("forsen", "local-1")
         advanceUntilIdle()
         assertTrue(refused.isEmpty())
         assertEquals(listOf("real-1"), ids())
-        watcher.cancel()
     }
 
     private val taken = line("@badges=;id=real :tmi.twitch.tv USERSTATE #forsen")
@@ -453,9 +431,8 @@ class IncomingMessagesTest {
     }
 
     @Test
-    fun aMessageTheHistoryHasBeforeItsAnswerCameLeavesTheNextOneItsOwnAnswer() = runTest(dispatcher) {
+    fun aMessageTheHistoryHasBeforeItsAnswerCameLeavesTheNextOneItsOwnAnswer() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         val first = incoming.sent(own("local-1", text = "one"))
         val second = incoming.sent(own("local-2", text = "two"))
         val history = listOf(own("real-1", text = "one", sentAt = System.currentTimeMillis() - 1_000))
@@ -467,13 +444,11 @@ class IncomingMessagesTest {
         advanceUntilIdle()
         assertEquals(listOf("real-1", "real-2"), ids())
         assertEquals(listOf(TwitchAnswer.Taken, TwitchAnswer.Taken), listOf(first.await(), second.await()))
-        watcher.cancel()
     }
 
     @Test
-    fun aMessageOfTheAccountUsedBeforeIsFoundInTheHistoryToo() = runTest(dispatcher) {
+    fun aMessageOfTheAccountUsedBeforeIsFoundInTheHistoryToo() = watching("forsen") {
         buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
         incoming.sent(own("local-1", text = "hello"))
         self = "second"
         incoming.connectionLost()
@@ -484,7 +459,6 @@ class IncomingMessagesTest {
         advanceUntilIdle()
         assertTrue(refused.isEmpty())
         assertEquals("the history brings Twitch's copy", emptyList<String>(), ids())
-        watcher.cancel()
     }
 
     @Test
@@ -612,7 +586,7 @@ class IncomingMessagesTest {
     )
 
     @Test
-    fun aRuleThatUnmentionsKeepsTheMessageButNotTheMention() = runTest(dispatcher) {
+    fun aRuleThatUnmentionsKeepsTheMessageButNotTheMention() = watching("forsen") {
         buffers.open("forsen")
         filters = filters.copy(
             rules = RuleEngine(listOf(ChatRule(id = "r1", pattern = "chatter.lukas.me", action = RuleAction.Unmention))),
@@ -621,10 +595,8 @@ class IncomingMessagesTest {
         assertEquals(emptyList<Pair<ChatItem, Boolean>>(), mentioned)
         assertEquals(0, stats.mentions)
 
-        val watcher = launch { buffers.messages("forsen").collect {} }
         advanceUntilIdle()
         assertEquals(listOf("get it on chatter.lukas.me"), buffers.messages("forsen").value.map { it.text })
-        watcher.cancel()
     }
 
     @Test
@@ -829,30 +801,26 @@ class IncomingMessagesTest {
     // ---- moderation ------------------------------------------------------------------------------
 
     @Test
-    fun aBanStrikesThroughEverythingThatChatterSaidAndSaysSo() = runTest(dispatcher) {
+    fun aBanStrikesThroughEverythingThatChatterSaidAndSaysSo() = watching("forsen") {
         buffers.open("forsen")
         incoming.handle(privmsg("rulebreaker", "one"))
         incoming.handle(privmsg("rulebreaker", "two"))
         incoming.handle(privmsg("someone", "three"))
         incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen :rulebreaker"))
 
-        val watcher = launch { buffers.messages("forsen").collect {} }
         advanceUntilIdle()
         val shown = buffers.messages("forsen").value
         assertEquals(listOf(true, true, false, false), shown.map { it.deleted })
         assertEquals("rulebreaker banned.", shown.last().systemText)
-        watcher.cancel()
     }
 
     @Test
-    fun aTimeoutSaysHowLong() = runTest(dispatcher) {
+    fun aTimeoutSaysHowLong() = watching("forsen") {
         buffers.open("forsen")
         incoming.handle(line("@ban-duration=600 :tmi.twitch.tv CLEARCHAT #forsen :rulebreaker"))
 
-        val watcher = launch { buffers.messages("forsen").collect {} }
         advanceUntilIdle()
         assertEquals("rulebreaker timed out for 600 seconds.", buffers.messages("forsen").value.single().systemText)
-        watcher.cancel()
     }
 
     /** Otherwise the input stays locked for as long as the clock was set back. */
@@ -941,30 +909,26 @@ class IncomingMessagesTest {
     }
 
     @Test
-    fun aClearedChatKeepsItsMessagesAndSaysWhatHappened() = runTest(dispatcher) {
+    fun aClearedChatKeepsItsMessagesAndSaysWhatHappened() = watching("forsen") {
         buffers.open("forsen")
         incoming.handle(privmsg("someone", "hello"))
         incoming.handle(line(":tmi.twitch.tv CLEARCHAT #forsen"))
 
-        val watcher = launch { buffers.messages("forsen").collect {} }
         advanceUntilIdle()
         val shown = buffers.messages("forsen").value
         assertEquals(listOf("hello", "Chat cleared."), shown.map { it.text })
         assertFalse("clearing is not deleting, the user can still read back", shown.first().deleted)
-        watcher.cancel()
     }
 
     @Test
-    fun aDeletedMessageIsStruckThroughByItsId() = runTest(dispatcher) {
+    fun aDeletedMessageIsStruckThroughByItsId() = watching("forsen") {
         buffers.open("forsen")
         incoming.handle(privmsg("someone", "oops", id = "msg-1"))
         incoming.handle(privmsg("someone", "fine", id = "msg-2"))
         incoming.handle(line("@target-msg-id=msg-1 :tmi.twitch.tv CLEARMSG #forsen :oops"))
 
-        val watcher = launch { buffers.messages("forsen").collect {} }
         advanceUntilIdle()
         assertEquals(listOf(true, false), buffers.messages("forsen").value.map { it.deleted })
-        watcher.cancel()
     }
 
     // ---- what Twitch says about the room -----------------------------------------------------------

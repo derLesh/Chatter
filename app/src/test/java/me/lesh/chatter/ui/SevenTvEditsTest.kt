@@ -31,12 +31,10 @@ class SevenTvEditsTest {
     private val asked = mutableListOf<String>()
     private val told = mutableListOf<UiMessage>()
 
-    private class FakeEditor : SevenTvEditor {
+    private class FakeEditor(private val asked: MutableList<String>) : SevenTvEditor {
         var outcome = EmoteEditOutcome.Done
         var loginStarts = 0
         var loginStart: CompletableDeferred<SevenTvLoginStart>? = null
-        var loginWorks = true
-        var asked: MutableList<String> = mutableListOf()
 
         override val loggedIn: StateFlow<Boolean> = MutableStateFlow(false)
         override suspend fun button(channel: String, sourceRoomId: String?, emoteId: String) = EmoteButton.Hidden
@@ -67,12 +65,12 @@ class SevenTvEditsTest {
             return loginStart?.await() ?: SevenTvLoginStart("https://7tv.app/login", "verifier")
         }
 
-        override suspend fun finishLogin(start: SevenTvLoginStart, code: String, account: String) = loginWorks
+        override suspend fun finishLogin(start: SevenTvLoginStart, code: String, account: String) = true
 
         override fun logout() = Unit
     }
 
-    private val editor = FakeEditor().also { it.asked = asked }
+    private val editor = FakeEditor(asked)
 
     private fun TestScope.edits() =
         SevenTvEdits(editor, account, MutableStateFlow(0), backgroundScope) { told += it }

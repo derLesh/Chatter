@@ -2,7 +2,6 @@ package me.lesh.chatter.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,11 +11,6 @@ class ChatColorTest {
     /** Twitch's cheer tier colors and a pale 7TV paint stop; the grey and teal are too pale on white. */
     private val darkChatColors = listOf(0xFF979797, 0xFF9C3EE8, 0xFF1DB2A5, 0xFF0099FE, 0xFFF43021, 0xFF84CAD1, 0xFFFFF5A0)
         .map { it.toInt() }
-
-    private fun contrast(a: Color, b: Color): Float {
-        val (light, dark) = listOf(a.luminance(), b.luminance()).sortedDescending()
-        return (light + 0.05f) / (dark + 0.05f)
-    }
 
     @Test
     fun aLightThemeDarkensThemUntilTheyRead() {
