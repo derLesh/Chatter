@@ -155,6 +155,10 @@
         <item quantity="one">%s new message</item>
         <item quantity="other">%s new messages</item>
     </plurals>
+    <plurals name="unread_mentions">
+        <item quantity="one">%s unread mention</item>
+        <item quantity="other">%s unread mentions</item>
+    </plurals>
     <plurals name="missed_mentions_open">
         <item quantity="one">Go to the missed mention</item>
         <item quantity="other">Go to the oldest of %s missed mentions</item>
@@ -696,6 +700,7 @@
     <string name="settings_channels">Channels</string>
     <string name="settings_channels_summary">Order, names, tabs</string>
     <string name="reorder_channel">Drag to reorder</string>
+    <string name="reorder_channel_named">Reorder %1$s</string>
     <string name="channel_notify">Mention alerts in %1$s</string>
     <string name="channel_notification_settings">Sound &amp; vibration</string>
     <string name="channel_in_title_bar">Show unread</string>
@@ -877,6 +882,7 @@
     <string name="upload_copy">Copy link %1$s</string>
     <string name="upload_delete">Delete</string>
     <string name="upload_delete_one">Delete image %1$s</string>
+    <string name="upload_deleting_one">Deleting image %1$s…</string>
     <string name="upload_delete_title">Delete image?</string>
     <string name="upload_delete_in_browser">Delete in browser</string>
     <string name="upload_delete_failed">Couldn\'t delete the image</string>
@@ -1423,6 +1429,8 @@
     <string name="block_user_title">Block user</string>
     <string name="block_user_name">Twitch username</string>
     <string name="block_user_none_found">No results. You can still block the exact username.</string>
+    <string name="block_user_login">Log in to block someone</string>
+    <string name="block_user_search_failed">Couldn\'t search Twitch. You can still block the exact username.</string>
     <string name="block_user_named">Block %1$s</string>
     <string name="unblock_confirm_title">Unblock?</string>
     <string name="unblock_confirm_text">You will see messages from %s again</string>

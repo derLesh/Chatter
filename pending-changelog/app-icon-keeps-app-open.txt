@@ -1,1 +1,1 @@
-patch: Keep Chatter open when its icon changes; the new icon is on the home screen once you leave Chatter
+patch: Keep Chatter open when its icon changes; the new icon shows once you leave Chatter with nothing unsaved

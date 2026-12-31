@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +47,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,6 +103,8 @@ fun ManageChannelsPage(
         val to = channels[(channels.indexOf(page) + moved).coerceIn(0, channels.lastIndex)]
         onMove(page, pages.indexOf(to) - pages.indexOf(page))
     }
+    val moveUp = stringResource(R.string.move_up)
+    val moveDown = stringResource(R.string.move_down)
     val dragHandle = { page: String ->
         Modifier.pointerInput(page, channels) {
             detectDragGestures(
@@ -115,6 +121,12 @@ fun ManageChannelsPage(
                     dragOffset += amount.y
                 },
             )
+        }.semantics {
+            val index = channels.indexOf(page)
+            customActions = buildList {
+                if (index > 0) add(CustomAccessibilityAction(moveUp) { move(page, -1); true })
+                if (index < channels.lastIndex) add(CustomAccessibilityAction(moveDown) { move(page, 1); true })
+            }
         }
     }
 
@@ -134,48 +146,51 @@ fun ManageChannelsPage(
             )
         }
         channels.forEachIndexed { index, login ->
-            val held = dragging == login
-            // While a row is held, the others slide aside to show where it would land.
-            val shift = if (dragging == null || held) 0f else {
-                val from = channels.indexOf(dragging)
-                val to = (from + (dragOffset / rowHeightPx).roundToInt()).coerceIn(0, channels.lastIndex)
-                when {
-                    index in (from + 1)..to -> -rowHeightPx
-                    index in to..<from -> rowHeightPx
-                    else -> 0f
+            // A row keeps the focus of a screen reader when it moves.
+            key(login) {
+                val held = dragging == login
+                // While a row is held, the others slide aside to show where it would land.
+                val shift = if (dragging == null || held) 0f else {
+                    val from = channels.indexOf(dragging)
+                    val to = (from + (dragOffset / rowHeightPx).roundToInt()).coerceIn(0, channels.lastIndex)
+                    when {
+                        index in (from + 1)..to -> -rowHeightPx
+                        index in to..<from -> rowHeightPx
+                        else -> 0f
+                    }
                 }
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = tileShape(index, channels.size),
-                shadowElevation = if (held) 8.dp else 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(ROW_HEIGHT)
-                    .zIndex(if (held) 1f else 0f)
-                    .graphicsLayer { translationY = if (held) dragOffset else shift },
-            ) {
-                val group = groups[login]
-                if (group != null) GroupRow(
-                    group = group,
-                    info = info,
-                    imageLoader = imageLoader,
-                    onEdit = { onEditGroup(login) },
-                    onRemove = { onRemove(login) },
-                    dragHandle = dragHandle(login),
-                ) else ChannelRow(
-                    login = login,
-                    info = info[login],
-                    notify = login !in muted,
-                    inTitleBar = login !in hiddenUnread,
-                    imageLoader = imageLoader,
-                    onNotify = { onNotify(login, it) },
-                    onNotificationSettings = { onNotificationSettings(login) },
-                    onUnreadVisible = { onUnreadVisible(login, it) },
-                    onRename = { onRename(login) },
-                    onRemove = { onRemove(login) },
-                    dragHandle = dragHandle(login),
-                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = tileShape(index, channels.size),
+                    shadowElevation = if (held) 8.dp else 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ROW_HEIGHT)
+                        .zIndex(if (held) 1f else 0f)
+                        .graphicsLayer { translationY = if (held) dragOffset else shift },
+                ) {
+                    val group = groups[login]
+                    if (group != null) GroupRow(
+                        group = group,
+                        info = info,
+                        imageLoader = imageLoader,
+                        onEdit = { onEditGroup(login) },
+                        onRemove = { onRemove(login) },
+                        dragHandle = dragHandle(login),
+                    ) else ChannelRow(
+                        login = login,
+                        info = info[login],
+                        notify = login !in muted,
+                        inTitleBar = login !in hiddenUnread,
+                        imageLoader = imageLoader,
+                        onNotify = { onNotify(login, it) },
+                        onNotificationSettings = { onNotificationSettings(login) },
+                        onUnreadVisible = { onUnreadVisible(login, it) },
+                        onRename = { onRename(login) },
+                        onRemove = { onRemove(login) },
+                        dragHandle = dragHandle(login),
+                    )
+                }
             }
         }
     }
@@ -211,7 +226,7 @@ private fun GroupRow(
     ) {
         Icon(
             Icons.Default.Menu,
-            contentDescription = stringResource(R.string.reorder_channel),
+            contentDescription = stringResource(R.string.reorder_channel_named, group.displayName(info)),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = dragHandle.padding(horizontal = 12.dp),
         )
@@ -271,19 +286,19 @@ private fun ChannelRow(
     onRemove: () -> Unit,
     dragHandle: Modifier,
 ) {
+    val name = info?.displayName ?: login
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
     ) {
         Icon(
             Icons.Default.Menu,
-            contentDescription = stringResource(R.string.reorder_channel),
+            contentDescription = stringResource(R.string.reorder_channel_named, name),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = dragHandle.padding(horizontal = 12.dp),
         )
         ChannelAvatar(info, imageLoader, 36.dp)
         Spacer(Modifier.width(12.dp))
-        val name = info?.displayName ?: login
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // The login is only shown when a custom name hides it.

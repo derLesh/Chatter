@@ -28,6 +28,11 @@ picker's tabs or the input:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.RowButtonsTest,me.lesh.chatter.ui.chat.EmotePickerTabsTest,me.lesh.chatter.ui.chat.TabKeyTest
 ```
 
+`EmotePickerKeyboardTest`, run the same way, checks that the keyboard button of the emote picker closes
+it, with a keyboard on the screen and with a real one, `UnfinishedFormsTest` that a new app icon waits
+for an open form, `BlockUserSheetTest` what the search for someone to block says to a guest, and
+`ChannelTabNewsTest` that a tab says what is new in it.
+
 ## Smooth scrolling
 
 `SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they

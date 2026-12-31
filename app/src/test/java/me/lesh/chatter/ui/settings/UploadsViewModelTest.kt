@@ -94,6 +94,29 @@ class UploadsViewModelTest {
     }
 
     @Test
+    fun aPictureBeingDeletedIsNotAskedForAgain() = runTest {
+        val history = history()
+        val upload = history.addOne(Deletion("https://img.example/delete"))
+        val firstAnswer = CompletableDeferred<Boolean>()
+        // The site no longer knows the picture when asked a second time.
+        answer = { askedToDelete.size == 1 && firstAnswer.await() }
+
+        viewModel(history).delete(upload)
+        runCurrent()
+        assertEquals(setOf(upload.id), history.deleting.value)
+        // Left and opened again meanwhile.
+        viewModel(history).delete(upload)
+        runCurrent()
+        firstAnswer.complete(true)
+        runCurrent()
+
+        assertEquals(emptyList<Any>(), history.uploads.value)
+        assertEquals("told nothing", emptyList<Int>(), told)
+        assertEquals(1, askedToDelete.size)
+        assertEquals(emptySet<String>(), history.deleting.value)
+    }
+
+    @Test
     fun aPictureTheSiteDidNotDeleteStaysAndIsReported() = runTest {
         val history = history()
         val upload = history.addOne(Deletion("https://img.example/delete"))

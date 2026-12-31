@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,10 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.ui.FormSheet
-import kotlinx.coroutines.delay
+import me.lesh.chatter.ui.channels.ChannelSearch
 
 /**
  * Blocks someone who is not on screen. Twitch has no user search, so the channel search stands in;
@@ -45,7 +47,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun BlockUserSheet(
-    search: suspend (String) -> List<HelixChannelSearch>,
+    search: suspend (String) -> ChannelSearch,
     alreadyBlocked: Set<String>,
     imageLoader: ImageLoader,
     onBlock: (String) -> Unit,
@@ -55,11 +57,18 @@ fun BlockUserSheet(
     var results by remember { mutableStateOf<List<HelixChannelSearch>>(emptyList()) }
     // The query the results belong to; until they arrive, "nothing found" would be a lie.
     var resultsFor by remember { mutableStateOf<String?>(null) }
+    var whyNone by remember { mutableIntStateOf(R.string.block_user_none_found) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(query) {
         delay(300) // debounce typing
-        results = search(query).filterNot { it.login.lowercase() in alreadyBlocked }
+        val answer = search(query)
+        results = (answer as? ChannelSearch.Found)?.channels.orEmpty().filterNot { it.login.lowercase() in alreadyBlocked }
+        whyNone = when (answer) {
+            is ChannelSearch.Found -> R.string.block_user_none_found
+            ChannelSearch.NeedsLogin -> R.string.block_user_login
+            ChannelSearch.Failed -> R.string.block_user_search_failed
+        }
         resultsFor = query
     }
 
@@ -85,7 +94,7 @@ fun BlockUserSheet(
         if (results.isEmpty() && query.isNotBlank() && resultsFor == query) {
             item(key = "none") {
                 Text(
-                    stringResource(R.string.block_user_none_found),
+                    stringResource(whyNone),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),

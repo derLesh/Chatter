@@ -62,6 +62,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -332,6 +333,12 @@ private fun ChannelTab(
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
+    // Without the number of new messages: a screen reader reads out each change on the tab it is on.
+    val news = when {
+        mentions > 0 -> pluralStringResource(R.plurals.unread_mentions, mentions, formatCount(mentions))
+        hasNew -> stringResource(R.string.more_messages)
+        else -> null
+    }
     // Quiet tabs step well back on a dark theme, so a tab with new messages stands out even when
     // the accent is white and the dot has no color of its own; on a light one that grey would be
     // too faint to read.
@@ -348,7 +355,7 @@ private fun ChannelTab(
             .semantics {
                 role = Role.Tab
                 this.selected = selected
-                roleName?.let { stateDescription = it }
+                listOfNotNull(roleName, news).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString() }
             }
             .combinedClickable(
                 onLongClickLabel = stringResource(R.string.channel_options),
@@ -379,7 +386,7 @@ private fun ChannelTab(
                 }
                 if (mentions > 0) {
                     Spacer(Modifier.width(6.dp))
-                    Badge { Text(formatCount(mentions)) }
+                    Badge(Modifier.clearAndSetSemantics {}) { Text(formatCount(mentions)) }
                 } else if (hasNew) {
                     Spacer(Modifier.width(6.dp))
                     Box(

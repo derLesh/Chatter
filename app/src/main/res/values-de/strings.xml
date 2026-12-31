@@ -155,6 +155,10 @@
         <item quantity="one">%s neue Nachricht</item>
         <item quantity="other">%s neue Nachrichten</item>
     </plurals>
+    <plurals name="unread_mentions">
+        <item quantity="one">%s ungelesene Erwähnung</item>
+        <item quantity="other">%s ungelesene Erwähnungen</item>
+    </plurals>
     <plurals name="missed_mentions_open">
         <item quantity="one">Zur verpassten Erwähnung springen</item>
         <item quantity="other">Zur ältesten von %s verpassten Erwähnungen springen</item>
@@ -692,6 +696,7 @@
     <string name="settings_channels">Kanäle</string>
     <string name="settings_channels_summary">Reihenfolge, Namen, Tabs</string>
     <string name="reorder_channel">Zum Sortieren ziehen</string>
+    <string name="reorder_channel_named">%1$s verschieben</string>
     <string name="channel_notify">Benachrichtigungen bei Erwähnungen in %1$s</string>
     <string name="channel_notification_settings">Ton &amp; Vibration</string>
     <string name="channel_in_title_bar">Ungelesene anzeigen</string>
@@ -873,6 +878,7 @@
     <string name="upload_copy">Link %1$s kopieren</string>
     <string name="upload_delete">Löschen</string>
     <string name="upload_delete_one">Bild %1$s löschen</string>
+    <string name="upload_deleting_one">Bild %1$s wird gelöscht …</string>
     <string name="upload_delete_title">Bild löschen?</string>
     <string name="upload_delete_in_browser">Im Browser löschen</string>
     <string name="upload_delete_failed">Das Bild ließ sich nicht löschen</string>
@@ -1406,6 +1412,8 @@
     <string name="block_user_title">Nutzer blockieren</string>
     <string name="block_user_name">Twitch-Nutzername</string>
     <string name="block_user_none_found">Keine Treffer. Den genauen Nutzernamen kannst du trotzdem blockieren.</string>
+    <string name="block_user_login">Melde dich an, um jemanden zu blockieren</string>
+    <string name="block_user_search_failed">Suche auf Twitch fehlgeschlagen. Den genauen Nutzernamen kannst du trotzdem blockieren.</string>
     <string name="block_user_named">%1$s blockieren</string>
     <string name="unblock_confirm_title">Blockierung aufheben?</string>
     <string name="unblock_confirm_text">Du siehst dann wieder Nachrichten von %s</string>
