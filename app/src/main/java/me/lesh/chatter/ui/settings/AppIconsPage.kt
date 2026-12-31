@@ -153,8 +153,7 @@ internal fun AppIconPreview(icon: AppIcon, size: Dp, modifier: Modifier = Modifi
             ),
     ) {
         // The launcher shows the middle 72 of the 108dp that both layers fill.
-        val glyph = if (icon.blackGlyph) R.drawable.ic_launcher_foreground else R.drawable.ic_launcher_foreground_dark
-        for (layer in listOf(icon.background, glyph)) {
+        for (layer in listOf(icon.background, icon.foreground)) {
             Image(painterResource(layer), contentDescription = null, modifier = Modifier.matchParentSize().scale(1.5f))
         }
     }

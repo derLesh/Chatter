@@ -1,25 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Background of the Halloween icon: a ghost at dusk with the black glyph as its face. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M0,0 H108 V108 H0 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="54" android:startY="18" android:endX="54" android:endY="90"
-                android:startColor="#FF34164F" android:centerColor="#FF6A2A5E" android:endColor="#FFE8701C" />
-        </aapt:attr>
-    </path>
-    <group android:translateX="30" android:translateY="29" android:scaleX="0.7" android:scaleY="0.7" android:rotation="-12">
-        <path android:fillColor="#FF140A1C"
-            android:pathData="M0,-0.6 L-0.9,-2.2 L-1.2,-0.9 C-2,-1.6 -3.4,-2.2 -4.6,-2 C-5.6,-2.6 -6.8,-2.4 -7.6,-1.6 C-6.6,-1 -6.2,0 -6.4,1 C-5.4,0.4 -4.2,0.6 -3.6,1.4 C-2.8,0.8 -1.8,0.9 -1.2,1.8 L0,2.6 L1.2,1.8 C1.8,0.9 2.8,0.8 3.6,1.4 C4.2,0.6 5.4,0.4 6.4,1 C6.2,0 6.6,-1 7.6,-1.6 C6.8,-2.4 5.6,-2.6 4.6,-2 C3.4,-2.2 2,-1.6 1.2,-0.9 L0.9,-2.2 Z" />
-    </group>
-    <group android:translateX="80" android:translateY="31" android:scaleX="0.55" android:scaleY="0.55" android:rotation="10">
-        <path android:fillColor="#FF140A1C"
-            android:pathData="M0,-0.6 L-0.9,-2.2 L-1.2,-0.9 C-2,-1.6 -3.4,-2.2 -4.6,-2 C-5.6,-2.6 -6.8,-2.4 -7.6,-1.6 C-6.6,-1 -6.2,0 -6.4,1 C-5.4,0.4 -4.2,0.6 -3.6,1.4 C-2.8,0.8 -1.8,0.9 -1.2,1.8 L0,2.6 L1.2,1.8 C1.8,0.9 2.8,0.8 3.6,1.4 C4.2,0.6 5.4,0.4 6.4,1 C6.2,0 6.6,-1 7.6,-1.6 C6.8,-2.4 5.6,-2.6 4.6,-2 C3.4,-2.2 2,-1.6 1.2,-0.9 L0.9,-2.2 Z" />
-    </group>
-    <group android:pivotX="54" android:pivotY="53" android:scaleX="1.13" android:scaleY="1.13">
-        <path android:fillColor="#FF000000" android:fillAlpha="0.25"
-            android:pathData="M32.5,51 A23,23 0 0,1 78.5,51 V80 Q74.67,85 70.83,80 Q67,75 63.17,80 Q59.33,85 55.5,80 Q51.67,75 47.83,80 Q44,85 40.17,80 Q36.33,75 32.5,80 Z" />
-        <path android:fillColor="#FFF6F3FF"
-            android:pathData="M31,49 A23,23 0 0,1 77,49 V78 Q73.17,83 69.33,78 Q65.5,73 61.67,78 Q57.83,83 54,78 Q50.17,73 46.33,78 Q42.5,83 38.67,78 Q34.83,73 31,78 Z" />
+    <!-- The central 72 dp span 1024 drawing units, with 18 dp of bleed on each side. -->
+    <group android:scaleX="0.0703125" android:scaleY="0.0703125" android:translateX="18" android:translateY="18">
+        <path android:pathData="M-256,-256H1280V1280H-256Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="211" android:startY="10" android:endX="633" android:endY="754"
+                    android:startColor="#FF190E47" android:endColor="#FF7130A3" />
+            </aapt:attr>
+        </path>
+        <!-- Horizon -->
+        <path android:fillAlpha="0.84" android:pathData="M-256,48 C127,677 542,461 820,343 Q1113,228 1280,410V1280H-256Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="602" android:startY="364" android:endX="596" android:endY="844"
+                    android:startColor="#FF5324A0" android:endColor="#FFEC4287" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M-42,319a186,186 0 1,0 372,0a186,186 0 1,0 -372,0Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="164" android:startY="152" android:endX="183" android:endY="498"
+                    android:startColor="#FFFFF4B2" android:endColor="#FFFF9D3A" />
+            </aapt:attr>
+        </path>
+        <!-- Moonlight -->
+        <path android:fillColor="#FF1A0D3B"
+            android:pathData="M64,324 Q93,302 119,321 L119,310L130,315L136,305L142,315Q154,284 191,288Q176,301 184,317Q161,315 160,332Q143,328 140,352Q125,333 113,346Q103,331 85,345Q83,327 64,324Z M164,220 Q189,215 200,234 L203,227L208,234L215,229L216,237Q232,221 253,234Q240,238 241,250Q227,242 222,253Q212,245 204,259Q200,243 189,248Q187,236 171,239Q176,228 164,220Z" />
+        <path android:fillAlpha="0.74" android:pathData="M-256,358C-55,432 56,352 119,405 Q165,367 219,403Q233,394 254,416L252,591L-256,652Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="89" android:startY="364" android:endX="93" android:endY="546"
+                    android:startColor="#FFFCA5B0" android:endColor="#FFAE4A95" />
+            </aapt:attr>
+        </path>
+        <!-- Fog -->
+        <path android:pathData="M-256,522Q-25,394 129,478Q223,428 364,499 C654,644 843,493 1280,402 V1280 H-256Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="117" android:startY="440" android:endX="596" android:endY="687"
+                    android:startColor="#FFE175AF" android:endColor="#FF8C3187" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M-256,774 Q-53,525 235,646 Q461,758 614,742 C898,711 922,647 1280,462 V1280 H-256Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="943" android:startY="560" android:endX="664" android:endY="983"
+                    android:startColor="#FF973BAC" android:endColor="#FF3B1571" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M-256,659 Q-81,588 197,809 Q380,959 641,892 C911,822 926,564 1280,677V1280H-256Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="204" android:startY="670" android:endX="545" android:endY="1016"
+                    android:startColor="#FF5B2A88" android:endColor="#FF1D1046" />
+            </aapt:attr>
+        </path>
     </group>
 </vector>
