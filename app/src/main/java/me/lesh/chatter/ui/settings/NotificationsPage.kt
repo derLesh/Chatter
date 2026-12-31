@@ -186,7 +186,7 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
                 }
             }
         }
-        group(R.string.live_channels_followed) {
+        group(R.string.live_channels_followed, hint = liveAlertsHint(channels, others)) {
             when {
                 loading -> tile("loading") {
                     ListItem(headlineContent = { Text(stringResource(R.string.live_channels_loading)) }, colors = transparentItem())
@@ -210,6 +210,10 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
         }
     }
 }
+
+/** For whoever can turn on alerts but added no channel: nothing keeps Chatter running in the background then. */
+internal fun liveAlertsHint(channels: List<String>, others: List<HelixFollowedChannel>?): Int? =
+    R.string.live_channels_background_hint.takeIf { channels.isEmpty() && !others.isNullOrEmpty() }
 
 /** Followed channels outside the chat list come without a picture. */
 @Composable

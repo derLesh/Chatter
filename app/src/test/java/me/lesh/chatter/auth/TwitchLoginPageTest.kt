@@ -52,7 +52,7 @@ class TwitchLoginPageTest {
     @Test
     fun aPageOutlivesTheScreen() {
         val everything = SaverScope { true }
-        for (page in listOf(TwitchLoginPage.create(), TwitchLoginPage.create(signedOut = true, onlyFor = "1"))) {
+        for (page in listOf(TwitchLoginPage.create(), TwitchLoginPage.create(signedOut = true, onlyFor = "1"), TwitchLoginPage.create(returning = "2"))) {
             val saved = with(LoginPageSaver) { everything.save(page) }!!
             assertEquals(page, LoginPageSaver.restore(saved))
         }

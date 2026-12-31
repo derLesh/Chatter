@@ -89,12 +89,10 @@ class MovingChatTouchTest {
         chat.assertFollowing()
     }
 
-    /** The list jumps to a message only after the frame that lays it out. */
     @Test
-    fun aFingerJustBeforeTheJumpGetsItsMessage() = inChat { chat ->
+    fun aFingerRightAfterNewMessagesAreDrawnGetsTheMessageUnderIt() = inChat { chat ->
         val row = newest - 6
-        val at = chat.textOf(row)
-        chat.afterDrawing({ messages.value += List(3) { message(newest + 1 + it) } }) { chat.down(at) }
+        chat.afterDrawing({ messages.value += List(3) { message(newest + 1 + it) } }) { chat.down(chat.textOf(row)) }
         SystemClock.sleep(SETTLED_MS)
         chat.tremble()
         chat.up()
@@ -362,7 +360,7 @@ class MovingChatTouchTest {
 
         fun find(message: Int): Rect? {
             var found: Rect? = null
-            instrumentation.runOnMainSync {
+            onMain {
                 found = content.composeRoot()?.semanticsOwner
                     ?.getAllSemanticsNodes(mergingEnabled = false)
                     ?.firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(textOfMessage(message)) } == true }

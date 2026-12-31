@@ -25,7 +25,7 @@ internal class LoginViewModel(
 
     fun loginPage(): TwitchLoginPage = auth.loginPage()
 
-    fun addAccountPage(): TwitchLoginPage = opening(auth.addAccountPage())
+    fun addAccountPage(returning: String? = null): TwitchLoginPage = opening(auth.addAccountPage(returning))
 
     fun reauthorizePage(): TwitchLoginPage = opening(auth.reauthorizePage())
 
@@ -69,11 +69,11 @@ internal class LoginAnswer(val page: TwitchLoginPage, val result: Result<Unit>?)
 
 /** Keeps a login page while the phone turns or Android ends the app; see [TwitchLoginPage]. */
 internal val LoginPageSaver = listSaver<TwitchLoginPage?, Any?>(
-    save = { page -> page?.let { listOf(it.url, it.verifier, it.signedOut, it.onlyFor) }.orEmpty() },
+    save = { page -> page?.let { listOf(it.url, it.verifier, it.signedOut, it.onlyFor, it.returning) }.orEmpty() },
     restore = { saved ->
         // An older version of the app kept less and may have saved it right before the update.
-        if (saved.size != 4) null
-        else TwitchLoginPage(saved[0] as String, saved[1] as String, saved[2] as Boolean, saved[3] as String?)
+        if (saved.size != 5) null
+        else TwitchLoginPage(saved[0] as String, saved[1] as String, saved[2] as Boolean, saved[3] as String?, saved[4] as String?)
     },
 )
 

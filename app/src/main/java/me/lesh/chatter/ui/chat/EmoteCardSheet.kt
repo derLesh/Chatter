@@ -82,6 +82,7 @@ import me.lesh.chatter.emotes.EmoteAccess
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.EmoteSetChoice
 import me.lesh.chatter.emotes.label
+import me.lesh.chatter.ui.KeepAppWhileOpen
 import me.lesh.chatter.ui.settings.Provider
 
 /** An emote tapped in a message, and the [channel] login that message is in. */
@@ -506,6 +507,7 @@ private fun CardStepLayout(
 /** Asks for the emote's new name in [channel], with its [current] one filled in. */
 @Composable
 private fun RenameStep(current: String, channel: String, onRename: (String) -> Unit, onCancel: () -> Unit) {
+    KeepAppWhileOpen()
     var name by remember { mutableStateOf(current) }
     val newName = name.trim()
     val valid = newName.isNotEmpty() && newName != current && newName.none { it.isWhitespace() }

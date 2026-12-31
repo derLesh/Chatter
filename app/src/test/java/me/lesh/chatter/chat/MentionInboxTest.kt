@@ -56,9 +56,41 @@ class MentionInboxTest {
     }
 
     @Test
-    fun savingNowWritesWithoutWaiting() = runTest {
+    fun aMentionInTheBackgroundIsWrittenSoonAlsoWhileAReadOneWaits() = runTest {
         val store = CountingStore()
         val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
+        inbox.add(mention("first"), read = false, account = "1")
+        advanceTimeBy(5_000)
+        assertTrue("\"id\":\"first\"" in store.data.first()[mentionsKey].orEmpty())
+
+        inbox.markAllRead()
+        advanceTimeBy(30_000)
+        assertEquals("what is only read can wait", 1, store.writes)
+        inbox.add(mention("second"), read = false, account = "1")
+        advanceTimeBy(5_000)
+        assertTrue("\"id\":\"second\"" in store.data.first()[mentionsKey].orEmpty())
+    }
+
+    @Test
+    fun mentionsAllNightAreWrittenAboutOnceAMinute() = runTest {
+        val store = CountingStore()
+        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
+        repeat(60 * 12) {
+            inbox.add(mention("$it"), read = false, account = "1")
+            advanceTimeBy(5_000)
+        }
+        assertTrue("${store.writes} writes in an hour", store.writes in 55..65)
+
+        advanceTimeBy(180_000)
+        inbox.add(mention("later"), read = false, account = "1")
+        advanceTimeBy(5_000)
+        assertTrue("soon again after a quiet while", "\"id\":\"later\"" in store.data.first()[mentionsKey].orEmpty())
+    }
+
+    @Test
+    fun savingNowWritesWithoutWaiting() = runTest {
+        val store = CountingStore()
+        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { MutableStateFlow(false) }
         inbox.add(mention("m"), read = false, account = "1")
         inbox.saveNow()
         runCurrent()
@@ -70,9 +102,27 @@ class MentionInboxTest {
     }
 
     @Test
+    fun aMentionFromTheBackgroundIsWrittenSoonOnceTheAppIsOpened() = runTest {
+        val store = CountingStore()
+        val inFront = MutableStateFlow(false)
+        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { inFront }
+        inbox.add(mention("away"), read = false, account = "1")
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals("in the background it can wait", 0, store.writes)
+
+        inFront.value = true
+        inbox.add(mention("open"), read = true, account = "1")
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(1, store.writes)
+        assertTrue("\"id\":\"open\"" in store.data.first()[mentionsKey].orEmpty())
+    }
+
+    @Test
     fun theMentionsOfARemovedAccountAreGoneFromTheStoreToo() = runTest {
         val store = MemoryStore()
-        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
+        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { MutableStateFlow(false) }
         inbox.add(mention("m"), read = false, account = "1")
         inbox.add(mention("n"), read = false, account = "2")
         inbox.forget(setOf("1"))

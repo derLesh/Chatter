@@ -1,0 +1,1 @@
+patch: Leave blocked people out of the suggestions after an @

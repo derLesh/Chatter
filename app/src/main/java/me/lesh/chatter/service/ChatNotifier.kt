@@ -70,6 +70,7 @@ import me.lesh.chatter.util.runCatchingCancellable
 import me.lesh.chatter.util.whisperShortcut
 import me.lesh.chatter.util.whisperShortcutId
 import java.util.concurrent.ConcurrentHashMap
+import android.provider.Settings.System as SystemSettings
 
 /**
  * Notifications: one per channel for mentions, one per person for whispers.
@@ -342,9 +343,8 @@ class ChatNotifier(
      * banner over the chat.
      *
      * It respects the user's choices for that notification: no vibration for a silenced channel, on
-     * a silent phone or in Do Not Disturb. It is sent as touch feedback, though: while a watch takes
-     * over the notifications, Android drops their vibrations on the phone, and the watch gets
-     * nothing from this one.
+     * a silent phone or in Do Not Disturb. [buzzUsage] says which of Android's vibration switches
+     * applies.
      */
     fun buzz(channelId: String) {
         AppLog.d(TAG, "Mention while on screen: a short vibration")
@@ -359,9 +359,15 @@ class ChatNotifier(
         if (!vibrator.hasVibrator()) return
         vibrator.vibrate(
             VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK),
-            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH),
+            VibrationAttributes.createForUsage(buzzUsage { touchVibrationSetting() }),
         )
     }
+
+    // Deprecated because Android applies the switch by itself, but nothing else tells whether it will
+    // drop a vibration. Android's settings keep it in step with the strength of touch vibration.
+    @Suppress("DEPRECATION")
+    private fun touchVibrationSetting() =
+        SystemSettings.getInt(context.contentResolver, SystemSettings.HAPTIC_FEEDBACK_ENABLED, 1)
 
     /** Shows a message sent from the notification in that conversation. */
     suspend fun showSent(channel: String, text: String) = postLines(ownLine(channel, text))
@@ -1028,6 +1034,18 @@ class ChatNotifier(
             )
         }
     }
+}
+
+/**
+ * What [ChatNotifier.buzz] vibrates as. Touch feedback if it can: while a watch takes over the
+ * notifications, Android drops their vibrations on the phone, and the watch gets nothing from this
+ * one. With touch vibration off in Android ([touchVibration] is 0), Android would drop that instead,
+ * so its switch for notifications decides.
+ */
+internal fun buzzUsage(touchVibration: () -> Int): Int {
+    // Android refuses some settings to apps by throwing.
+    val off = runCatching(touchVibration).getOrNull() == 0
+    return if (off) VibrationAttributes.USAGE_NOTIFICATION else VibrationAttributes.USAGE_TOUCH
 }
 
 private const val TAG = "Notifications"

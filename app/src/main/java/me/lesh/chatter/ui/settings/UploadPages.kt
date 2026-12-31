@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -41,6 +42,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -403,10 +406,11 @@ internal fun RecentUploadsKeptAction(settings: Settings, vm: UploadsViewModel) {
 @Composable
 internal fun RecentUploadsPage(vm: UploadsViewModel) {
     val uploads by vm.recent.collectAsStateWithLifecycle()
+    val deleting by vm.deleting.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var askingAbout by rememberSaveable { mutableStateOf<String?>(null) }
     var shown by rememberSaveable { mutableIntStateOf(ROWS_AT_ONCE) }
     val open = { url: String -> context.openLink(url) }
 
@@ -436,8 +440,11 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
                                 }
                                 // Kept as room when the site cannot delete, so the copy buttons stay in line.
                                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                    if (upload.deletion != null) {
-                                        IconButton(onClick = { deleting = upload.id }) {
+                                    if (upload.id in deleting) {
+                                        val description = stringResource(R.string.upload_deleting_one, address)
+                                        CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = description })
+                                    } else if (upload.deletion != null) {
+                                        IconButton(onClick = { askingAbout = upload.id }) {
                                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.upload_delete_one, address), tint = MaterialTheme.colorScheme.error)
                                         }
                                     }
@@ -457,7 +464,7 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
         }
     }
 
-    uploads.firstOrNull { it.id == deleting }?.let { upload ->
+    uploads.firstOrNull { it.id == askingAbout }?.let { upload ->
         val deletion = upload.deletion ?: return@let
         FormSheet(
             title = stringResource(R.string.upload_delete_title),
@@ -467,7 +474,7 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
                 if (deletion.inBrowser) open(deletion.url)
                 vm.delete(upload)
             },
-            onDismiss = { deleting = null },
+            onDismiss = { askingAbout = null },
         ) {
             item(key = "picture") {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp)) {

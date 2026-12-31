@@ -27,6 +27,8 @@ class RefusedPictureTest {
     private var clock = 1_000L
     private var slowSeconds = 0
     private var lastSendId = ""
+    /** By send id, the page whose chat was told of the pictures. */
+    private val shownBy = HashMap<String, String>()
 
     private val composer = Composer(
         scope,
@@ -35,6 +37,7 @@ class RefusedPictureTest {
             override fun slowSeconds(channel: String) = slowSeconds
             override suspend fun report(result: SendResult) = Unit
         },
+        onSending = { page, sendId -> shownBy[sendId] = page },
         now = { clock++ },
     ).apply { useAccount("me", setOf("me", "second")) }
 
@@ -68,6 +71,16 @@ class RefusedPictureTest {
     }
 
     private fun refuse(channel: String = XQC) = composer.onRefused(Refusal(channel, lastSendId))
+
+    @Test
+    fun thePageThatOpensIsToldOfThePictures() {
+        showBoth()
+        sendPicture("look")
+        assertEquals(BOTH, shownBy[lastSendId])
+        showChannel(FORSEN)
+        sendPicture("look")
+        assertEquals(XQC, shownBy[lastSendId])
+    }
 
     @Test
     fun captionLinkAndReplyComeBackIntoTheChatThatOpened() {

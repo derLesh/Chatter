@@ -31,6 +31,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.ai.ModelFailure
 import me.lesh.chatter.ai.ModelTrouble
 import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.RemovedPage
@@ -40,6 +41,7 @@ import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.ChatSearch
 import me.lesh.chatter.chat.ChatterList
 import me.lesh.chatter.chat.GapFilled
+import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.RoomState
@@ -83,8 +85,12 @@ data class UiMessage(val text: Int, val fill: String? = null, val tone: PillTone
 /** A message to scroll to: [id] in [channel]'s chat. */
 data class MessageJump(val channel: String, val id: String)
 
-/** What can hide the chat, also both at once: [Screen] is another one, such as the settings, [Picture] one shown full screen. */
-enum class ChatCover { Screen, Picture }
+/**
+ * What can lie over the chat, also several at once: [Screen] is another one, such as the settings,
+ * [Picture] one shown full screen. A [UserCard] leaves some of the chat in sight, but people read
+ * the card then.
+ */
+enum class ChatCover { Screen, Picture, UserCard }
 
 /**
  * A catch-up summary of [count] messages in [page], growing while the model writes it. [trouble]
@@ -262,8 +268,8 @@ class MainViewModel(
         openRecap.value = null
     }
 
-    /** What was counted in [year] so far, straight from the counter. */
-    fun yearStats(year: Int): YearStats = c.stats.stats.value.year(year)
+    /** What was counted in [year] so far, straight from the counter, without mentions by blocked people. */
+    fun yearStats(year: Int): YearStats = c.stats.stats.value.year(year).withoutMentionsBy(blockedLogins.value)
 
     /**
      * The look back shown off from December 1 to January 10, with whether it was opened and whether
@@ -331,6 +337,9 @@ class MainViewModel(
         tell = { _messages.send(it) },
     )
 
+    /** By page, the row key of the last message sent from it that its chat still has to go to its newest message for. */
+    val sentHere = mutableStateMapOf<String, String>()
+
     private val composer = Composer(
         scope = viewModelScope,
         outbox = object : Outbox {
@@ -347,6 +356,7 @@ class MainViewModel(
             override suspend fun report(result: SendResult) = reportSendResult(result)
         },
         onInputReplaced = { autocomplete.refresh() },
+        onSending = { page, sendId -> if (settings.value.newestAfterSending) sentHere[page] = MessageBuilder.OWN_ID_PREFIX + sendId },
         onSavedDraftDelivered = c.deliveredSends::add,
     )
 
@@ -590,6 +600,13 @@ class MainViewModel(
         }
         viewModelScope.launch { c.chat.refused.collect(composer::onRefused) }
         viewModelScope.launch { dropUnopenable(requestedChannel, requestedMessage, c.channels, ::tell) }
+        // The settings and the chat would otherwise look as if nothing had happened.
+        viewModelScope.launch {
+            c.auth.loggedInBeside.collect { active ->
+                if (inBubble && !c.chat.windows.isVisible(this@MainViewModel)) return@collect
+                tell(UiMessage(R.string.login_beside, active.name, PillTone.Success))
+            }
+        }
         viewModelScope.launch {
             c.scheduledFailures.collect {
                 // Not on screen, a bubble would only say it when opened again; another window or a notification already did.
@@ -819,7 +836,7 @@ class MainViewModel(
 
     private val chatCovers = HashSet<ChatCover>()
 
-    /** Whether something hides the whole chat; what arrives behind it was not seen. */
+    /** Whether something lies over the chat, see [ChatCover]; what arrives behind it was not seen. */
     var chatCovered by mutableStateOf(false)
         private set
 
@@ -1119,9 +1136,14 @@ class MainViewModel(
         }
     }
 
-    /** Opens the login for an account whose login ended, or for [userId], whose login is about to. */
+    /** Opens the login for [userId], whose login is about to end, or for anyone when null. */
     fun logInAgain(userId: String? = null) {
         requestedLogin.value = RequestedLogin(userId)
+    }
+
+    /** Opens the login for an account whose login ended; one that was in use then is again after it. */
+    fun logInEnded(ended: EndedLogin) {
+        requestedLogin.value = RequestedLogin(returning = ended.userId.takeIf { ended.wasActive })
     }
 
     fun markEndedSeen(userId: String) {
@@ -1219,5 +1241,8 @@ private fun SavedStateHandle.keep(key: String, save: () -> String?, restore: (St
     setSavedStateProvider(key) { Bundle().apply { putString(key, save()) } }
 }
 
-/** Twitch's login page, to log the account with the user id [again] in once more, or for anyone when null. */
-internal data class RequestedLogin(val again: String?)
+/**
+ * Twitch's login page, to log the account with the user id [again] in once more, or for anyone when
+ * null. [returning]: see [me.lesh.chatter.auth.TwitchLoginPage.returning].
+ */
+internal data class RequestedLogin(val again: String? = null, val returning: String? = null)

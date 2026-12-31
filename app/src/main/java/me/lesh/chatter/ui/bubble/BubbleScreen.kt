@@ -226,6 +226,8 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     partners = partnerMarks,
                     place = vm.readingPlaces.of(channel),
                     onLeave = { vm.readingPlaces.keep(channel, it) },
+                    sentHere = vm.sentHere[channel],
+                    onSentShown = { vm.sentHere.remove(channel) },
                     onMentionsSeen = if (vm.chatCovered) null else vm::onMentionsSeen,
                     missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                     status = vm.chatStatuses.shownFor(channel),

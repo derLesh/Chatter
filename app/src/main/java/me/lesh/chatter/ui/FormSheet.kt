@@ -91,6 +91,7 @@ fun FormSheet(
     titleAction: (@Composable (finish: (() -> Unit) -> Unit) -> Unit)? = null,
     content: LazyListScope.(finish: (() -> Unit) -> Unit) -> Unit = {},
 ) {
+    KeepAppWhileOpen()
     // Full height right away: a half-open sheet would put the buttons under the keyboard.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
