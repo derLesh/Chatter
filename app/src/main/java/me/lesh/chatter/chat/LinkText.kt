@@ -35,7 +35,7 @@ object LinkText {
      */
     fun honest(url: String): String {
         val plain = url.replace(BIDI, "")
-        val (scheme, authority, rest) = split(plain) ?: return plain
+        val (scheme, authority, rest) = parts.find(plain)?.destructured ?: return plain
         val hostPort = authority.substringAfterLast('@')
         val host = hostPort.substringBefore(':')
         val port = hostPort.removePrefix(host)
@@ -47,7 +47,7 @@ object LinkText {
      * address before opening it.
      */
     fun isUnusual(url: String): Boolean {
-        val (_, authority, rest) = split(url) ?: return false
+        val (_, authority, rest) = parts.find(url)?.destructured ?: return false
         val host = authority.substringAfterLast('@').substringBefore(':')
         return '@' in authority || rest.startsWith('\\') || BIDI.containsMatchIn(url) || host.any { it.code > 0x7F } ||
             host.split('.').any { it.startsWith("xn--", ignoreCase = true) }
@@ -55,9 +55,6 @@ object LinkText {
 
     /** How a link is written in the chat: always [honest], and [shorten]ed when [short]. */
     fun display(url: String, short: Boolean): String = honest(url).let { if (short) shorten(it) else it }
-
-    private fun split(url: String): Triple<String, String, String>? =
-        parts.find(url)?.destructured?.let { (scheme, authority, rest) -> Triple(scheme, authority, rest) }
 
     private fun ascii(host: String): String =
         if (host.all { it.code <= 0x7F }) host

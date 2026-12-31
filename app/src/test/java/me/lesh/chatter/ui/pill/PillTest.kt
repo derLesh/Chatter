@@ -29,7 +29,5 @@ class PillTest {
         assertEquals("Not connected to chat.", content.text)
         assertNull(content.highlight)
         assertTrue(highlighted("Not connected to chat.", null).spanStyles.isEmpty())
-        assertTrue(highlighted("Not connected to chat.", 0 until 0).spanStyles.isEmpty())
-        assertTrue(highlighted("short", 3..20).spanStyles.isEmpty())
     }
 }

@@ -91,9 +91,9 @@ data class SevenTvOwnedSet(
 @Serializable
 data class SevenTvSetEmotes(val items: List<SevenTvSetEmote> = emptyList())
 
-/** [id] is the emote's, [alias] the name it has in the set. */
+/** [id] is the emote's. */
 @Serializable
-data class SevenTvSetEmote(val id: String = "", val alias: String = "")
+data class SevenTvSetEmote(val id: String = "")
 
 @Serializable
 private data class SetsData(val users: SetsUsers? = null)
@@ -252,14 +252,7 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
 
     /** Renames the emote [emoteId] in the set [setId] from [alias] to [newAlias]. */
     suspend fun renameEmote(token: String, setId: String, emoteId: String, alias: String, newAlias: String): SevenTvEditResult {
-        val variables = buildJsonObject {
-            put("setId", setId)
-            putJsonObject("emote") {
-                put("emoteId", emoteId)
-                put("alias", alias)
-            }
-            put("alias", newAlias)
-        }
+        val variables = JsonObject(setEmote(setId, emoteId, alias) + ("alias" to JsonPrimitive(newAlias)))
         return SevenTvAnswers.editResult(gql(token, RENAME_EMOTE, variables))
     }
 
@@ -337,7 +330,7 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
             query OwnedSets(${'$'}id: String!, ${'$'}search: String!) {
               users {
                 userByConnection(platform: TWITCH, platformId: ${'$'}id) {
-                  ownedEmoteSets { id name kind emotes(query: ${'$'}search, page: 1, perPage: 1000) { items { id alias } } }
+                  ownedEmoteSets { id name kind emotes(query: ${'$'}search, page: 1, perPage: 1000) { items { id } } }
                 }
               }
             }

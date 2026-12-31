@@ -143,16 +143,12 @@ class HelixApi(
 
     /** Without those of [logins] that cannot be one: Twitch refuses the whole request for a name like "다니엘". */
     suspend fun users(logins: List<String>): List<HelixUser> = logins.filter(LOGIN::matches).chunked(100).flatMap { batch ->
-        val u = "https://api.twitch.tv/helix/users".toHttpUrl().newBuilder()
-            .apply { batch.forEach { addQueryParameter("login", it) } }.build().toString()
-        get<HelixList<HelixUser>>(u).data
+        get<HelixList<HelixUser>>(url("users", *batch.map { "login" to it }.toTypedArray())).data
     }
 
     /** Like [users], for channels only known by id, e.g. Shared Chat partners. */
     override suspend fun usersById(ids: List<String>): List<HelixUser> = ids.chunked(100).flatMap { batch ->
-        val u = "https://api.twitch.tv/helix/users".toHttpUrl().newBuilder()
-            .apply { batch.forEach { addQueryParameter("id", it) } }.build().toString()
-        get<HelixList<HelixUser>>(u).data
+        get<HelixList<HelixUser>>(url("users", *batch.map { "id" to it }.toTypedArray())).data
     }
 
     /** The Shared Chat session of [broadcasterId], or null if it is not sharing its chat. */
@@ -161,10 +157,7 @@ class HelixApi(
             .data.firstOrNull()
 
     override suspend fun liveStreams(logins: List<String>): List<HelixStream> = logins.chunked(100).flatMap { batch ->
-        val u = "https://api.twitch.tv/helix/streams".toHttpUrl().newBuilder()
-            .addQueryParameter("first", "100")
-            .apply { batch.forEach { addQueryParameter("user_login", it) } }.build().toString()
-        get<HelixList<HelixStream>>(u).data
+        get<HelixList<HelixStream>>(url("streams", "first" to "100", *batch.map { "user_login" to it }.toTypedArray())).data
     }
 
     /** Paginated; needs user:read:follows. */
@@ -226,9 +219,6 @@ class HelixApi(
     override suspend fun userEmotes(userId: String): List<HelixEmote> =
         allPages<HelixEmote>("chat/emotes/user", "user_id" to userId).whole()
 
-    suspend fun globalEmotes(): List<HelixEmote> =
-        get<HelixList<HelixEmote>>(url("chat/emotes/global")).data
-
     /** All Twitch emotes of a channel (sub tiers, bits, follower). */
     override suspend fun channelEmotes(channelId: String): List<HelixEmote> =
         get<HelixList<HelixEmote>>(url("chat/emotes", "broadcaster_id" to channelId)).data
@@ -283,8 +273,7 @@ class HelixApi(
         get<HelixList<JsonObject>>(url("channels/followed", "user_id" to userId, "broadcaster_id" to channelId))
             .data.isNotEmpty()
 
-    // ---- Moderation (Twitch removed the IRC slash commands)
-    // ----------------------------------------
+    // Moderation (Twitch removed the IRC slash commands)
 
     /** [durationSeconds] null = permanent ban. */
     suspend fun ban(channelId: String, modId: String, userId: String, durationSeconds: Int?, reason: String?) {
@@ -598,7 +587,6 @@ data class HelixUser(
 
 @Serializable
 data class HelixSharedChatSession(
-    @SerialName("host_broadcaster_id") val hostId: String = "",
     val participants: List<HelixSharedChatParticipant> = emptyList(),
 )
 
@@ -619,7 +607,6 @@ data class HelixStream(
 
 @Serializable
 data class HelixClip(
-    val id: String,
     @SerialName("broadcaster_id") val broadcasterId: String = "",
     @SerialName("broadcaster_name") val broadcasterName: String = "",
     val title: String = "",
@@ -633,7 +620,6 @@ data class HelixClip(
 
 @Serializable
 data class HelixVideo(
-    val id: String,
     @SerialName("user_id") val userId: String = "",
     @SerialName("user_name") val userName: String = "",
     val title: String = "",
@@ -701,7 +687,6 @@ data class HelixBadgeVersion(
     val title: String = "",
     @SerialName("image_url_1x") val url1x: String = "",
     @SerialName("image_url_2x") val url2x: String = "",
-    @SerialName("image_url_4x") val url4x: String = "",
 )
 
 @Serializable
@@ -750,15 +735,12 @@ data class HelixBan(
     @SerialName("user_id") val userId: String,
     /** RFC 3339. */
     @SerialName("created_at") val createdAt: String? = null,
-    /** RFC 3339; empty for a ban without end. */
-    @SerialName("expires_at") val expiresAt: String? = null,
     val reason: String = "",
 )
 
 /** A mod or VIP of a channel. */
 @Serializable
 data class HelixRoleHolder(
-    @SerialName("user_id") val userId: String,
     @SerialName("user_login") val userLogin: String = "",
     @SerialName("user_name") val userName: String = "",
 )
@@ -801,7 +783,6 @@ data class HelixEmote(
     val name: String,
     @SerialName("emote_type") val emoteType: String = "",
     @SerialName("owner_id") val ownerId: String = "",
-    val format: List<String> = emptyList(),
 )
 
 @Serializable

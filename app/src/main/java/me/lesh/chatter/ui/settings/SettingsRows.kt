@@ -21,7 +21,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -101,7 +100,6 @@ internal fun <T> ChoiceItem(
 }
 
 /** The options of a [ChoiceItem] in a sheet, for a choice opened from elsewhere, such as an icon in the top bar. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T> ChoiceSheet(
     title: Int,
@@ -112,13 +110,44 @@ internal fun <T> ChoiceSheet(
     onDismiss: () -> Unit,
     hint: Int? = null,
     preview: (@Composable RowScope.(T) -> Unit)? = null,
+) = OptionSheet(
+    title = stringResource(title),
+    selected = value,
+    options = options,
+    label = label,
+    onPick = onPick,
+    onDismiss = onDismiss,
+    hint = hint?.let { stringResource(it) },
+    trailing = preview,
+)
+
+/**
+ * A sheet of options, one row each with a radio button. Picking one closes it. [footer] gets
+ * `close`, which slides the sheet away before running its action.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun <T> OptionSheet(
+    title: String,
+    selected: T?,
+    options: List<T>,
+    label: @Composable (T) -> String,
+    onPick: (T) -> Unit,
+    onDismiss: () -> Unit,
+    hint: String? = null,
+    icon: (@Composable (T) -> Unit)? = null,
+    trailing: (@Composable RowScope.(T) -> Unit)? = null,
+    footer: (@Composable (close: (() -> Unit) -> Unit) -> Unit)? = null,
 ) {
     val sheet = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
-    // Picking closes the sheet.
-    val pick = { option: T ->
-        onPick(option)
-        scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onDismiss() }
+    val close = { action: () -> Unit ->
+        scope.launch { sheet.hide() }.invokeOnCompletion {
+            if (!sheet.isVisible) {
+                onDismiss()
+                action()
+            }
+        }
         Unit
     }
     ModalBottomSheet(
@@ -133,44 +162,69 @@ internal fun <T> ChoiceSheet(
                 .padding(bottom = 32.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Text(stringResource(title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             hint?.let {
                 Text(
-                    stringResource(it),
+                    it,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
                 )
             }
             options.forEach { option ->
+                val pick = {
+                    onPick(option)
+                    close {}
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .selectable(selected = option == value, role = Role.RadioButton, onClick = { pick(option) })
+                        .selectable(selected = option == selected, role = Role.RadioButton, onClick = pick)
                         .padding(vertical = 4.dp),
                 ) {
-                    RadioButton(selected = option == value, onClick = null, modifier = Modifier.size(48.dp))
+                    RadioButton(selected = option == selected, onClick = null, modifier = Modifier.size(48.dp))
+                    icon?.let {
+                        it(option)
+                        Spacer(Modifier.width(12.dp))
+                    }
                     Text(label(option), style = MaterialTheme.typography.bodyLarge)
-                    preview?.let {
+                    trailing?.let {
                         Spacer(Modifier.width(12.dp))
                         it(option)
                     }
                 }
             }
+            footer?.invoke(close)
         }
     }
 }
 
 @Composable
-internal fun SwitchItem(res: Int, checked: Boolean, onChange: (Boolean) -> Unit, hint: Int? = null) {
+internal fun SwitchItem(res: Int, checked: Boolean, onChange: (Boolean) -> Unit, hint: Int? = null) =
+    SwitchItem(stringResource(res), checked, onChange, hint?.let { stringResource(it) })
+
+@Composable
+internal fun SwitchItem(title: String, checked: Boolean, onChange: (Boolean) -> Unit, hint: String? = null) {
     ListItem(
-        headlineContent = { Text(stringResource(res)) },
-        supportingContent = hint?.let { { Text(stringResource(it)) } },
+        headlineContent = { Text(title) },
+        supportingContent = hint?.let { { Text(it) } },
         trailingContent = { SettingsSwitch(checked = checked, onCheckedChange = null) },
         colors = transparentItem(),
         modifier = Modifier.tileToggleable(checked, onChange = onChange),
+    )
+}
+
+/** A row that opens a page. */
+@Composable
+internal fun NavItem(title: Int, summary: String? = null, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = summary?.let { { Text(it) } },
+        trailingContent = { NavChevron() },
+        colors = transparentItem(),
+        modifier = Modifier.tileClickable(onClick = onClick),
     )
 }
 
@@ -220,7 +274,7 @@ internal fun KeywordsPage(
 
     SettingsLazyList {
         group {
-            if (words.isEmpty()) tile("none") { NoKeywordsItem(emptyText, hint) }
+            if (words.isEmpty()) tile("none") { EmptyItem(emptyText, hint) }
             tiles("word", words, key = { it }) { word -> KeywordItem(word) { onRemove(word) } }
             tile("add") { AddItem(addTitle) { adding = true } }
         }
@@ -241,18 +295,19 @@ internal fun KeywordsGroup(
     var adding by rememberSaveable { mutableStateOf(false) }
 
     SettingsGroup {
-        if (words.isEmpty()) item { NoKeywordsItem(emptyText, hint) }
+        if (words.isEmpty()) item { EmptyItem(emptyText, hint) }
         words.forEach { word -> item { KeywordItem(word) { onRemove(word) } } }
         item { AddItem(addTitle) { adding = true } }
     }
     if (adding) KeywordSheet(title = addTitle, hint = hint, onAdd = onAdd, onDismiss = { adding = false })
 }
 
+/** The only row of a list with nothing in it yet. */
 @Composable
-private fun NoKeywordsItem(emptyText: Int, hint: Int) {
+internal fun EmptyItem(text: Int, hint: Int? = null) {
     ListItem(
-        headlineContent = { Text(stringResource(emptyText)) },
-        supportingContent = { Text(stringResource(hint)) },
+        headlineContent = { Text(stringResource(text)) },
+        supportingContent = hint?.let { { Text(stringResource(it)) } },
         colors = transparentItem(),
     )
 }
@@ -274,7 +329,6 @@ private fun KeywordItem(word: String, onRemove: () -> Unit) {
  * A number picked on a slider, its value at the end of the title line. [below] goes under the
  * slider, for a preview that follows the finger.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SliderItem(
     title: Int,

@@ -35,7 +35,6 @@ class UpdateRepository(
     /** Whether to save data under that setting, and so not check; see [DataSaving]. */
     private val savesData: (MobileData) -> Boolean,
     private val scope: CoroutineScope,
-    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val installed = Version.parse(versionName)
 
@@ -57,7 +56,7 @@ class UpdateRepository(
         checking = scope.launch {
             val chosen = settings.stored()
             if (!chosen.updateCheck || savesData(chosen.mobileData)) return@launch
-            val now = clock()
+            val now = System.currentTimeMillis()
             if (!UpdateCheck.isDue(settings.updateCheckedAt.first(), now)) return@launch
             val request = Request.Builder()
                 .url(UpdateCheck.LATEST_URL)

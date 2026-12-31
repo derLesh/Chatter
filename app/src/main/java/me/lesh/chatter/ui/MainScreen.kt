@@ -98,7 +98,6 @@ import me.lesh.chatter.ui.chat.rememberEmoteFrameRate
 import me.lesh.chatter.ui.chat.screenOnWhileChatMoves
 import me.lesh.chatter.ui.chat.showingDeletedIn
 import me.lesh.chatter.ui.pill.MessagePillHost
-import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.search.SearchHint
@@ -279,11 +278,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         if (leaving) return@LaunchedEffect
         vm.messages.collect { message ->
             if (settings.haptics && message.tone.isProblem) haptics.performHapticFeedback(HapticFeedbackType.Reject)
-            snackbar.showPill(
-                message.fill
-                    ?.let { fill -> PillContent.filled(fill, message.tone) { resources.getString(message.text, it) } }
-                    ?: PillContent(resources.getString(message.text), message.tone),
-            )
+            snackbar.showPill(pillOf(message, resources))
         }
     }
 
@@ -547,11 +542,11 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                         MessageGesture.Tap -> settings.messageTap
                                         MessageGesture.NameTap -> settings.nameTap
                                         MessageGesture.Hold -> TapAction.UserCard
-                                        // A tap on the reply line opens the conversation.
                                         MessageGesture.Allow, MessageGesture.Deny -> {
                                             vm.resolveHeld(item, allow = gesture == MessageGesture.Allow)
                                             return@ChatList
                                         }
+                                        // A tap on the reply line.
                                         MessageGesture.Thread -> {
                                             // Otherwise the input keeps focus under the sheet and gets the
                                             // keyboard back when it closes.
@@ -607,10 +602,16 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         }
     }
 
-    ChatSheets(vm, sheets, chatStyle, loader, guest, partnerMarks, snackbar) {
+    ChatSheets(vm, sheets, chatStyle, loader, guest, partnerMarks) {
         ChatInput(vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = true)
     }
 }
+
+/**
+ * The channel list the pages were last laid out for. Not state: it changes only together with the
+ * list, which recomposes anyway.
+ */
+private class PageAnchor(var keys: List<String>, var pages: ChannelPages)
 
 /**
  * The input, the login prompt for a guest, or nothing if the user only reads. [inThread]: the one
@@ -618,12 +619,6 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
  * meanwhile, so two inputs do not fight over the keyboard. [sendChannels] are a combined chat's
  * channels to pick from.
  */
-/**
- * The channel list the pages were last laid out for. Not state: it changes only together with the
- * list, which recomposes anyway.
- */
-private class PageAnchor(var keys: List<String>, var pages: ChannelPages)
-
 @Composable
 private fun ChatInput(
     vm: MainViewModel,

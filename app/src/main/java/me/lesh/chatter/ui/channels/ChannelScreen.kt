@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -82,8 +81,8 @@ import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.PredictiveScreens
 import me.lesh.chatter.ui.pill.MessagePillHost
-import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.ui.pillOf
 import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.theme.LiveRed
@@ -111,7 +110,6 @@ private val HEADER_AVATAR = 60.dp
  * Where the user may change the channel, a Settings tab beside it holds the title, category, tags,
  * language and 7TV set. Holding a picture or link goes to its message through [onJump].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelScreen(
     vm: MainViewModel,
@@ -179,11 +177,7 @@ fun ChannelScreen(
     LaunchedEffect(resources, leaving) {
         if (leaving) return@LaunchedEffect
         vm.messages.collect { message ->
-            snackbar.showPill(
-                message.fill
-                    ?.let { fill -> PillContent.filled(fill, message.tone) { resources.getString(message.text, it) } }
-                    ?: PillContent(resources.getString(message.text), message.tone),
-            )
+            snackbar.showPill(pillOf(message, resources))
         }
     }
     val channelOf: (PostedIn) -> ChannelInfo? = if (group != null) ({ info[it.channel] ?: ChannelInfo(it.channel) }) else ({ null })
@@ -196,7 +190,8 @@ fun ChannelScreen(
         nameOf = { all -> if (all) "all" else "page" },
         transitionSpec = { slideBetweenScreens(forward = targetState) },
     ) { all ->
-        if (!waited || shared == null) {
+        val sharedNow = shared
+        if (!waited || sharedNow == null) {
             // The bar with the name, so back works while the page waits.
             Column(Modifier.fillMaxSize()) {
                 PageBar(onBack, onTwitch = null, title = group?.displayName(info) ?: info[page]?.displayName ?: page)
@@ -210,7 +205,7 @@ fun ChannelScreen(
         }
         if (all) {
             MediaAndLinksScreen(
-                shared = shared ?: SharedItems.EMPTY,
+                shared = sharedNow,
                 startOnLinks = startOnLinks,
                 channelOf = channelOf,
                 imageLoader = vm.staticImageLoader,
@@ -289,7 +284,7 @@ fun ChannelScreen(
                 } else {
                     if (group == null) aboutItems(about)
                     sharedItems(
-                        shared = shared,
+                        shared = sharedNow,
                         channelOf = channelOf,
                         imageLoader = vm.staticImageLoader,
                         look = tileLook,
@@ -321,11 +316,11 @@ private fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout
     val name = info?.displayName ?: login
     val facts = listOfNotNull(
         when (about?.broadcasterType) {
-            "partner" -> stringResource(R.string.channel_partner)
-            "affiliate" -> stringResource(R.string.channel_affiliate)
+            "partner" -> stringResource(R.string.user_partner)
+            "affiliate" -> stringResource(R.string.user_affiliate)
             else -> null
         },
-        about?.followers?.let { pluralStringResource(R.plurals.channel_followers, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), formatViewers(it.toInt())) },
+        about?.followers?.let { pluralStringResource(R.plurals.followers, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), formatViewers(it.toInt())) },
     ).joinToString(" · ")
     // Title and category from the same answer: the channel's, which is newer than the live poll
     // after a save, or else the poll's.
@@ -349,7 +344,6 @@ private fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout
 }
 
 /** Back, and the channel on Twitch where [onTwitch] is set. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PageBar(onBack: () -> Unit, onTwitch: (() -> Unit)?, title: String = "") {
     TopAppBar(
@@ -484,7 +478,7 @@ private fun LazyListScope.aboutItems(about: ChannelAbout?) {
 
 /** The newest pictures and links of the chat, each heading opening all of them. */
 private fun LazyListScope.sharedItems(
-    shared: SharedItems?,
+    shared: SharedItems,
     channelOf: (PostedIn) -> ChannelInfo?,
     imageLoader: ImageLoader,
     look: TileLook,
@@ -492,12 +486,6 @@ private fun LazyListScope.sharedItems(
     onAll: (links: Boolean) -> Unit,
 ) {
     item(key = "shared-band") { Spacer(Modifier.fillMaxWidth().padding(top = 16.dp).height(8.dp).background(MaterialTheme.colorScheme.surfaceContainerLow)) }
-    if (shared == null) {
-        item(key = "shared-loading") {
-            Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
-        }
-        return
-    }
     item(key = "media-heading") {
         SectionHeading(stringResource(R.string.channel_media), count = shared.media.size.takeIf { it > 0 }) { onAll(false) }
     }

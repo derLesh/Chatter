@@ -166,14 +166,14 @@ data class Stats(
 
         /**
          * Channels in [counts] far above the rest: several times the median of the others and at
-         * least [minimum], so a quiet week does not single one out for a few dozen lines.
+         * least [OUTLIER_MINIMUM], so a quiet week does not single one out for a few dozen lines.
          */
-        fun outliers(counts: List<Pair<String, Long>>, minimum: Long = OUTLIER_MINIMUM): Set<String> {
+        fun outliers(counts: List<Pair<String, Long>>): Set<String> {
             if (counts.size < 2) return emptySet()
             return counts.filter { (login, n) ->
                 val others = counts.filter { it.first != login }.map { it.second }.sorted()
                 val median = others[others.size / 2].coerceAtLeast(1)
-                n >= minimum && n >= median * OUTLIER_FACTOR
+                n >= OUTLIER_MINIMUM && n >= median * OUTLIER_FACTOR
             }.map { it.first }.toSet()
         }
 
@@ -403,11 +403,11 @@ class StatsRepository(
     }
 
     /** Stats for a screen, updated while it is collecting. */
-    fun live(intervalMs: Long = LIVE_INTERVAL_MS): Flow<Stats> = flow {
+    fun live(): Flow<Stats> = flow {
         while (true) {
             fold()
             emit(_stats.value)
-            delay(intervalMs)
+            delay(LIVE_INTERVAL_MS)
         }
     }
 

@@ -122,7 +122,6 @@ class BadgeRepositoryTest {
         var badges = listOf(
             ChatterBadge(
                 id = "chatter",
-                title = "Chatter",
                 images = mapOf(
                     "dark" to mapOf("1x" to "/badges/chatter/dark/1x.png", "2x" to "/badges/chatter/dark/2x.png"),
                     "light" to mapOf("1x" to "/badges/chatter/light/1x.png", "2x" to "/badges/chatter/light/2x.png"),
@@ -130,7 +129,6 @@ class BadgeRepositoryTest {
             ),
             ChatterBadge(
                 id = "contributor",
-                title = "Chatter Contributor",
                 images = mapOf(
                     "dark" to mapOf("2x" to "/badges/contributor/dark/2x.png"),
                     "light" to mapOf("2x" to "/badges/contributor/light/2x.png"),

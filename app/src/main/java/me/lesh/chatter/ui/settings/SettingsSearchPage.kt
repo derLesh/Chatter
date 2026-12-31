@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -253,7 +252,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
             ),
         )
         val sevenTv = onPageOf(Provider.SevenTv)
-        add(SearchEntry(R.string.settings_seventv_login, sevenTv, R.string.settings_seventv_login_hint, also = listOf(R.string.settings_seventv_logout)))
+        add(SearchEntry(R.string.seventv_login_title, sevenTv, R.string.settings_seventv_login_hint, also = listOf(R.string.settings_seventv_logout)))
         val badgesOn = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.SevenTv in s.badgeProviders }
         val anyEmotes = ShownWhen(R.string.settings_emotes_enabled, onParent = true) { s, _ -> s.emotesEnabled }
         val emotesOn = ShownWhen(R.string.settings_provider_emotes, requires = anyEmotes) { s, _ -> EmoteProvider.SevenTv in s.emoteProviders }
@@ -328,7 +327,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.backup_export, backup, R.string.backup_export_hint))
         add(SearchEntry(R.string.backup_import, backup, R.string.backup_import_hint))
         val account = SearchPlace(SettingsPage.Account)
-        add(SearchEntry(R.string.settings_group_accounts, account, also = listOf(R.string.account_add_short)))
+        add(SearchEntry(R.string.settings_group_accounts, account, also = listOf(R.string.add)))
         add(SearchEntry(R.string.logout, account))
         val labs = SearchPlace(SettingsPage.Beta)
         add(SearchEntry(R.string.settings_catch_up, labs, R.string.settings_catch_up_hint))
@@ -362,7 +361,7 @@ internal class SearchTexts(private val string: (Int) -> String) {
     private val plain = HashMap<Int, String>()
     private val normalized = HashMap<Int, String>()
 
-    fun plain(res: Int): String = plain.getOrPut(res) { SettingsSearch.plainTitle(string(res)) }
+    fun plain(res: Int): String = plain.getOrPut(res) { string(res) }
 
     fun normalized(res: Int): String = normalized.getOrPut(res) { SettingsSearch.normalize(plain(res)) }
 }
@@ -401,7 +400,6 @@ internal fun searchSettings(query: String, texts: SearchTexts, index: List<Searc
  * Search over all settings: a field in the title bar and the matches below, each with its category.
  * A result opens its page or sub-page at the setting. [modifier] goes on the search bar.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchPage(modifier: Modifier, colorful: Boolean, query: String, onQuery: (String) -> Unit, onOpen: (SearchEntry) -> Unit, onBack: () -> Unit) {
     val resources = LocalResources.current

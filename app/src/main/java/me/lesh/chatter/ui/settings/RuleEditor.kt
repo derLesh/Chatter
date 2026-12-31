@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,7 +98,6 @@ private val RuleSaver = Saver<ChatRule, String>(
  * without saving. The rule can be tried on a made-up message, among [savedRules] and with what else
  * [chat] hides or makes a mention, and on [loadedMessages].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RuleEditorPage(
     rule: ChatRule?,

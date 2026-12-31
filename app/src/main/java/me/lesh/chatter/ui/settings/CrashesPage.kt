@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.settings
 
-import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -26,12 +25,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -39,13 +35,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.crash.Crash
 import me.lesh.chatter.crash.CrashReport
 import me.lesh.chatter.crash.DeviceInfo
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.MainViewModel
+import me.lesh.chatter.ui.chat.copyText
 import me.lesh.chatter.ui.chat.openLink
 import java.text.DateFormat
 import java.util.Date
@@ -65,14 +61,7 @@ internal fun CrashesPage(vm: CrashesViewModel, device: DeviceInfo) {
     val list = crashes ?: return
     val shown = list.firstOrNull { it.at == shownAt }
     SettingsGroup(hint = R.string.crashes_hint) {
-        if (list.isEmpty()) {
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.crashes_none)) },
-                    colors = transparentItem(),
-                )
-            }
-        }
+        if (list.isEmpty()) item { EmptyItem(R.string.crashes_none) }
         list.forEach { crash ->
             item {
                 ListItem(
@@ -109,7 +98,7 @@ internal fun CrashesPage(vm: CrashesViewModel, device: DeviceInfo) {
     if (confirmClear) {
         FormSheet(
             title = stringResource(R.string.crashes_clear_title),
-            confirmLabel = stringResource(R.string.crashes_clear_confirm),
+            confirmLabel = stringResource(R.string.delete),
             destructive = true,
             onConfirm = vm::clear,
             onDismiss = { confirmClear = false },
@@ -130,8 +119,6 @@ private fun crashSummary(crash: Crash): String {
 @Composable
 private fun CrashSheet(crash: Crash, onReport: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val clipLabel = stringResource(R.string.crash_clip_label)
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(
@@ -157,11 +144,9 @@ private fun CrashSheet(crash: Crash, onReport: () -> Unit, onDelete: () -> Unit,
                 modifier = Modifier.padding(top = 12.dp),
             ) {
                 Button(onClick = onReport) { Text(stringResource(R.string.crash_report)) }
-                OutlinedButton(onClick = {
-                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, crash.text))) }
-                }) { Text(stringResource(R.string.crash_copy)) }
-                OutlinedButton(onClick = { shareCrash(context, crash) }) { Text(stringResource(R.string.crash_share)) }
-                TextButton(onClick = onDelete) { Text(stringResource(R.string.crash_delete), color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(onClick = { context.copyText(crash.text, clipLabel) }) { Text(stringResource(R.string.action_copy)) }
+                OutlinedButton(onClick = { shareCrash(context, crash) }) { Text(stringResource(R.string.share)) }
+                TextButton(onClick = onDelete) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             }
             // Scrolls sideways, so the frames keep one line each and stay readable.
             SelectionContainer(Modifier.horizontalScroll(rememberScrollState())) {
@@ -184,13 +169,11 @@ private fun CrashSheet(crash: Crash, onReport: () -> Unit, onDelete: () -> Unit,
 @Composable
 internal fun rememberCrashReport(device: DeviceInfo): (Crash) -> Unit {
     val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val clipLabel = stringResource(R.string.crash_clip_label)
     return { crash ->
         val issue = CrashReport.forIssue(crash)
         if (!issue.whole) {
-            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, crash.text))) }
+            context.copyText(crash.text, clipLabel)
             Toast.makeText(context, R.string.crash_report_clipboard, Toast.LENGTH_LONG).show()
         }
         val url = bugReportUrl(device, crash = issue)

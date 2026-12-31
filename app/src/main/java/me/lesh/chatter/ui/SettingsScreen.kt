@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -205,11 +203,8 @@ internal enum class SettingsPage(
     About(R.string.settings_about, R.string.settings_about_summary, SettingsSection.App, { Icons.Default.Info }, CategoryHue.Gray),
     /** What is new and not finished; marked as beta wherever it shows. */
     Beta(R.string.settings_beta, R.string.settings_beta_summary, SettingsSection.App, { drawableIcon(R.drawable.ic_science) }, CategoryHue.Lime),
-    /** Only in builds with sponsoring enabled. */
     Support(R.string.settings_support, R.string.settings_support_summary, SettingsSection.App, { Icons.Default.Favorite }, CategoryHue.Pink),
-    /** Only in debug builds. */
     Developer(R.string.settings_developer, R.string.settings_developer_summary, SettingsSection.App, { Icons.Default.Build }, CategoryHue.Gray),
-    /** Opened from the toolbar. */
     Account(R.string.settings_account, R.string.settings_account_summary, null, { Icons.Default.AccountCircle }),
     ;
 
@@ -232,10 +227,10 @@ internal enum class SettingsSubPage(val title: Int, val scrollsItself: Boolean =
     ImageUploader(R.string.settings_uploader),
     RecentUploads(R.string.settings_recent_uploads),
     HiddenEmotes(R.string.settings_hidden_emotes, scrollsItself = true),
-    ProviderTwitch(R.string.settings_provider_twitch),
-    ProviderSevenTv(R.string.settings_provider_seventv),
-    ProviderBttv(R.string.settings_provider_bttv),
-    ProviderFfz(R.string.settings_provider_ffz),
+    ProviderTwitch(R.string.provider_twitch),
+    ProviderSevenTv(R.string.provider_seventv),
+    ProviderBttv(R.string.provider_bttv),
+    ProviderFfz(R.string.provider_ffz),
     ProviderChatterino(R.string.settings_provider_chatterino),
     ProviderChatter(R.string.settings_provider_chatter),
     PostsX(R.string.post_site_x),
@@ -278,7 +273,6 @@ private data class SettingsPlace(
     val key: String get() = "${page?.name}/${subPage?.name}/$searching/$rule"
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val tell = vm::tell
@@ -665,7 +659,6 @@ private const val SEARCH_BAR = "settings-search-bar"
  * The home keeps search and account in reach. Detail pages have a collapsing title. The [content]
  * of a page that [scrollsItself] is a [SettingsLazyList], which cannot sit in a scrolling column.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsPageScaffold(
     title: Int?,

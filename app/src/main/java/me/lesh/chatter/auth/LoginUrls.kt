@@ -50,7 +50,8 @@ object LoginUrls {
 
     private fun parse(url: String): URI? = runCatching { URI(url) }.getOrNull()
 
-    private fun parameters(encoded: String?): Map<String, String> =
+    /** The parameters of a query or fragment, decoded. */
+    internal fun parameters(encoded: String?): Map<String, String> =
         encoded.orEmpty().split('&').filter { it.isNotEmpty() }.associate { part ->
             decode(part.substringBefore('=')) to decode(part.substringAfter('=', ""))
         }

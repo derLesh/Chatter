@@ -1,9 +1,6 @@
 package me.lesh.chatter.ui.settings
 
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.SettingsSubPage
@@ -13,32 +10,12 @@ import java.time.LocalDate
 @Composable
 internal fun DeveloperPage(vm: DeveloperViewModel, openRecap: (year: Int) -> Unit, open: (SettingsSubPage) -> Unit) {
     SettingsGroup {
-        item(R.string.debug_stats) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.debug_stats)) },
-                supportingContent = { Text(stringResource(R.string.debug_stats_hint)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.DebugStats) },
-            )
-        }
+        item(R.string.debug_stats) { NavItem(R.string.debug_stats, stringResource(R.string.debug_stats_hint)) { open(SettingsSubPage.DebugStats) } }
         item(R.string.settings_show_onboarding) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_show_onboarding)) },
-                supportingContent = { Text(stringResource(R.string.settings_show_onboarding_hint)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable(onClick = vm::showOnboardingAgain),
-            )
+            NavItem(R.string.settings_show_onboarding, stringResource(R.string.settings_show_onboarding_hint), onClick = vm::showOnboardingAgain)
         }
         item(R.string.settings_show_recap) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_show_recap)) },
-                supportingContent = { Text(stringResource(R.string.settings_show_recap_hint)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { openRecap(LocalDate.now().year) },
-            )
+            NavItem(R.string.settings_show_recap, stringResource(R.string.settings_show_recap_hint)) { openRecap(LocalDate.now().year) }
         }
     }
 }

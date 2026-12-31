@@ -261,7 +261,7 @@ private fun GroupRow(
                     onClick = { menu = false; onEdit() },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.remove_channel)) },
+                    text = { Text(stringResource(R.string.remove)) },
                     leadingIcon = { Icon(Icons.Default.Delete, null) },
                     onClick = { menu = false; onRemove() },
                 )
@@ -342,7 +342,7 @@ private fun ChannelRow(
                     onClick = { menu = false; onUnreadVisible(!inTitleBar) },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.remove_channel)) },
+                    text = { Text(stringResource(R.string.remove)) },
                     leadingIcon = { Icon(Icons.Default.Delete, null) },
                     onClick = { menu = false; onRemove() },
                 )
@@ -373,12 +373,7 @@ private fun RowAction(
 
 /** Rounded like the settings tiles: strong outer corners, slight ones between rows. */
 private fun tileShape(index: Int, count: Int): RoundedCornerShape {
-    val outer = 24.dp
-    val inner = 4.dp
-    return RoundedCornerShape(
-        topStart = if (index == 0) outer else inner,
-        topEnd = if (index == 0) outer else inner,
-        bottomStart = if (index == count - 1) outer else inner,
-        bottomEnd = if (index == count - 1) outer else inner,
-    )
+    val top = if (index == 0) 24.dp else 4.dp
+    val bottom = if (index == count - 1) 24.dp else 4.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }

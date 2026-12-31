@@ -3,7 +3,6 @@ package me.lesh.chatter.ui.channels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,13 +78,15 @@ import java.util.Locale
 private const val TITLE_MAX = 140
 
 /**
- * What the user typed and picked on the channel page's Settings tab, starting from [form]. Kept
+ * What the user typed and picked on the channel page's Settings tab, starting from [opened]. Kept
  * above the tabs, so switching to the channel and back loses nothing.
  */
 @Stable
-class ChannelSettingsState(val form: ChannelSettingsForm) {
-    val stream = (form.stream as? SettingsPart.Ready)?.value
-    val sets = (form.emoteSets as? SettingsPart.Ready)?.value?.sets
+class ChannelSettingsState(opened: ChannelSettingsForm) {
+    var form by mutableStateOf(opened)
+        private set
+    val stream get() = (form.stream as? SettingsPart.Ready)?.value
+    val sets get() = (form.emoteSets as? SettingsPart.Ready)?.value?.sets
 
     var title by mutableStateOf(stream?.title.orEmpty())
     var category by mutableStateOf(stream?.category)
@@ -104,7 +104,7 @@ class ChannelSettingsState(val form: ChannelSettingsForm) {
     var setsOpen by mutableStateOf(false)
 
     val change: ChannelSettingsChange
-        get() = settingsChange(stream, title, category, category?.name.orEmpty(), chosenSet, tags, language)
+        get() = settingsChange(stream, title, category, chosenSet, tags, language)
 
     /** Twitch takes no empty title. */
     val canSave: Boolean get() = change != ChannelSettingsChange() && (stream == null || title.isNotBlank())
@@ -112,11 +112,10 @@ class ChannelSettingsState(val form: ChannelSettingsForm) {
     val hasUnsaved: Boolean get() = change != ChannelSettingsChange() || tagInput.isNotBlank()
 
     /**
-     * This state after [saved] went through: what was saved becomes the starting point, and whatever
-     * was typed or opened meanwhile stays.
+     * [saved] went through: what was saved becomes the starting point, and whatever was typed or
+     * opened meanwhile stays.
      */
-    fun saved(saved: ChannelSettingsChange): ChannelSettingsState {
-        val now = this
+    fun startFrom(saved: ChannelSettingsChange) {
         val stream = (form.stream as? SettingsPart.Ready)?.value?.let { old ->
             SettingsPart.Ready(
                 StreamDetails(
@@ -135,25 +134,13 @@ class ChannelSettingsState(val form: ChannelSettingsForm) {
             val switched = saved.emoteSet ?: return@let null
             SettingsPart.Ready(old.copy(sets = old.sets.map { it.copy(active = it.id == switched.id) }))
         } ?: form.emoteSets
-        return ChannelSettingsState(ChannelSettingsForm(stream, sets)).apply {
-            title = now.title
-            category = now.category
-            searching = now.searching
-            query = now.query
-            tags = now.tags
-            tagInput = now.tagInput
-            language = now.language
-            choosingLanguage = now.choosingLanguage
-            chosenSet = (sets as? SettingsPart.Ready)?.value?.sets?.firstOrNull { it.id == now.chosenSet?.id }
-            setsOpen = now.setsOpen
-        }
+        form = ChannelSettingsForm(stream, sets)
+        chosenSet = this.sets?.firstOrNull { it.id == chosenSet?.id }
     }
 
-    fun addTag(): Boolean {
-        val added = StreamTags.add(tags, tagInput) ?: return false
-        tags = added
+    fun addTag() {
+        tags = StreamTags.add(tags, tagInput) ?: return
         tagInput = ""
-        return true
     }
 }
 
@@ -186,7 +173,7 @@ internal class ChannelSettingsDraft : ViewModel() {
     }
 
     fun saved(page: String, account: String?, change: ChannelSettingsChange) {
-        of(page, account)?.let { state = it.saved(change) }
+        of(page, account)?.startFrom(change)
     }
 }
 
@@ -196,19 +183,11 @@ internal class ChannelSettingsDraft : ViewModel() {
  * editor. Parts they may not change do not show; Save sends only what changed.
  */
 fun LazyListScope.channelSettingsItems(
-    state: ChannelSettingsState?,
+    state: ChannelSettingsState,
     sevenTvLoggedIn: Boolean,
     imageLoader: ImageLoader,
     searchCategories: suspend (String) -> List<StreamCategory>,
 ) {
-    if (state == null) {
-        item(key = "settings-loading") {
-            Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(28.dp))
-            }
-        }
-        return
-    }
     val form = state.form
     if (form.stream == SettingsPart.Hidden && form.emoteSets == SettingsPart.Hidden) {
         item(key = "settings-nothing") { PageNote(stringResource(R.string.channel_settings_nothing)) }
@@ -548,8 +527,7 @@ private fun SetsHeader(summary: String, open: Boolean?, sevenTvUserId: String?, 
         }
         if (sevenTvUserId != null) {
             IconButton(onClick = {
-                // Without a browser there is nowhere to open it.
-                runCatching { uriHandler.openUri("https://7tv.app/users/$sevenTvUserId") }
+                uriHandler.openUri("https://7tv.app/users/$sevenTvUserId")
             }) {
                 Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = stringResource(R.string.channel_settings_open_seventv))
             }

@@ -1,6 +1,5 @@
 package me.lesh.chatter.chat
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import me.lesh.chatter.net.HelixApi
@@ -8,6 +7,7 @@ import me.lesh.chatter.net.HelixClip
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.net.HelixVideo
+import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.HttpUrl
 import java.time.OffsetDateTime
 import kotlin.math.roundToInt
@@ -83,13 +83,6 @@ object TwitchPosts {
 
     fun isClip(key: String) = key.startsWith("$CLIP/")
 
-    /** What kind of link [key] is, and the name, slug or number it carries. */
-    internal fun split(key: String): Pair<String, String>? {
-        val kind = key.substringBefore('/', "")
-        val id = key.substringAfter('/', "")
-        return if (kind.isEmpty() || id.isEmpty()) null else kind to id
-    }
-
     /**
      * A channel's card: the stream's title, viewers and category while it is [live], its description
      * otherwise. No date, since when the channel was made says nothing about it.
@@ -100,17 +93,12 @@ object TwitchPosts {
         handle = user.login.takeUnless { it.equals(user.displayName, ignoreCase = true) }.orEmpty(),
         avatarUrl = picture(user.profileImageUrl),
         text = (live?.title ?: user.description).trim(),
-        replies = 0,
-        reposts = 0,
-        likes = 0,
         viewers = live?.viewerCount?.toLong() ?: 0,
         followers = followers,
         category = live?.gameName.orEmpty(),
         profile = true,
         live = live != null,
-        postedAt = 0,
         nsfw = false,
-        media = null,
     )
 
     fun clip(clip: HelixClip, avatarUrl: String?) = video(
@@ -154,9 +142,6 @@ object TwitchPosts {
         handle = "",
         avatarUrl = avatarUrl,
         text = title.trim(),
-        replies = 0,
-        reposts = 0,
-        likes = 0,
         views = views,
         label = label,
         postedAt = runCatching { OffsetDateTime.parse(createdAt).toInstant().toEpochMilli() }.getOrDefault(0),
@@ -188,8 +173,8 @@ class TwitchPostSource(private val helix: HelixApi) : PostSource {
     override fun readyAfter(key: String): Long = if (TwitchPosts.isClip(key)) CLIP_READY_MS else 0
 
     override suspend fun fetch(key: String): Post? {
-        val (kind, id) = TwitchPosts.split(key) ?: return null
-        return when (kind) {
+        val id = key.substringAfter('/')
+        return when (key.substringBefore('/')) {
             TwitchPosts.CHANNEL -> channel(id)
             TwitchPosts.CLIP -> helix.clip(id)?.let { TwitchPosts.clip(it, avatar(it.broadcasterId)) }
             TwitchPosts.VIDEO -> helix.video(id)?.let { TwitchPosts.video(it, avatar(it.userId)) }
@@ -212,13 +197,9 @@ class TwitchPostSource(private val helix: HelixApi) : PostSource {
         if (userId.isEmpty()) null else optional { TwitchPosts.picture(helix.usersById(listOf(userId)).firstOrNull()?.profileImageUrl) }
 
     /** A card without its picture or follower count is still worth showing. */
-    private suspend fun <T> optional(ask: suspend () -> T): T? = try {
+    private suspend fun <T> optional(ask: suspend () -> T): T? = runCatchingCancellable {
         ask()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
-    }
+    }.getOrNull()
 
     private companion object {
         const val CHANNEL_FRESH_MS = 5 * 60 * 1000L

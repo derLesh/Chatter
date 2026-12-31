@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.ClipData
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
@@ -73,8 +72,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
@@ -258,7 +255,6 @@ private fun ImageViewerDialog(
             reveal.animateTo(1f, if (thumbnail != null) spatial else effects)
         }
         val uriHandler = LocalUriHandler.current
-        val clipboard = LocalClipboard.current
         val density = LocalDensity.current
         val dismissDistance = with(density) { DISMISS_DISTANCE.toPx() }
         val cornerRadius = with(density) { LINKED_IMAGE_CORNER.toPx() }
@@ -366,7 +362,7 @@ private fun ImageViewerDialog(
                     .padding(12.dp),
             ) {
                 Surface(onClick = ::close, shape = CircleShape, color = BUBBLE_COLOR, contentColor = Color.White) {
-                    Icon(Icons.Default.Close, stringResource(R.string.image_viewer_close), Modifier.padding(10.dp))
+                    Icon(Icons.Default.Close, stringResource(R.string.close), Modifier.padding(10.dp))
                 }
             }
             AnimatedVisibility(
@@ -380,7 +376,7 @@ private fun ImageViewerDialog(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ViewerBubble(R.drawable.ic_content_copy, R.string.image_viewer_copy_link) {
-                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(url, url))) }
+                        context.copyText(url)
                     }
                     ViewerBubble(R.drawable.ic_open_in_new, R.string.image_viewer_open_in_browser) {
                         // Closed at once: the browser covers it anyway, and the link check may ask

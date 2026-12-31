@@ -1,8 +1,6 @@
 package me.lesh.chatter.ui.channels
 
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -89,8 +87,9 @@ import me.lesh.chatter.ui.theme.isAppInDarkTheme
  * The bar above the chat in tab mode: every page in swipe order, the add button, inbox and settings
  * in one row. The user sees where a swipe will go before making it.
  *
- * The line under the tabs only shows the role, Shared Chat and chat modes; a channel
- * with none of them has no line. Holding a tab opens the same options as the channel menu.
+ * The line under the tabs shows Shared Chat and the chat modes, or the channels of a combined chat;
+ * without any of them there is no line. The user's role is the color of the tab's underline. Holding
+ * a tab opens the same options as the channel menu.
  */
 @Composable
 fun ChannelTabBar(
@@ -177,7 +176,6 @@ fun ChannelTabBar(
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ChannelTabs(
     pages: List<String>,
@@ -310,7 +308,7 @@ private fun liveSaid(group: ChannelGroup?, channel: ChannelInfo?, info: Map<Stri
  * of a combined chat's channels are live; null while nothing is.
  */
 @Composable
-private fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>): String? {
+internal fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>): String? {
     if (group != null) {
         val live = group.channels.count { info[it]?.isLive == true }
         return if (live > 0) pluralStringResource(R.plurals.combined_chat_live, live, live) else null
@@ -324,7 +322,6 @@ private fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<St
  * page itself as its header, which opens its channel page, then moving it, [actions] and removing.
  * [onMoveLeft] and [onMoveRight] are null at either end.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelTab(
     name: String,
@@ -432,7 +429,7 @@ private fun ChannelTab(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.remove_channel)) },
+                        text = { Text(stringResource(R.string.remove)) },
                         leadingIcon = { Icon(Icons.Default.Delete, null) },
                         colors = MenuDefaults.itemColors(
                             textColor = MaterialTheme.colorScheme.error,

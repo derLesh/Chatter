@@ -67,18 +67,10 @@ internal fun EmotesPage(settings: Settings, vm: SettingsViewModel, lists: Hidden
         item(R.string.settings_zero_width) { SwitchItem(R.string.settings_zero_width, settings.zeroWidthEmotes, vm::setZeroWidthEmotes, R.string.settings_zero_width_hint) }
         item(R.string.settings_hidden_emotes) {
             val hidden by lists.hiddenEmotes.collectAsStateWithLifecycle()
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_hidden_emotes)) },
-                supportingContent = {
-                    Text(
-                        if (hidden.isEmpty()) stringResource(R.string.settings_hidden_emotes_none)
-                        else pluralStringResource(R.plurals.settings_hidden_emotes_count, hidden.list.size, hidden.list.size),
-                    )
-                },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.HiddenEmotes) },
-            )
+            val count = hidden.list.size
+            val summary = if (count == 0) stringResource(R.string.settings_hidden_emotes_none)
+            else pluralStringResource(R.plurals.settings_hidden_emotes_count, count, count)
+            NavItem(R.string.settings_hidden_emotes, summary) { open(SettingsSubPage.HiddenEmotes) }
         }
     }
     val hiddenBadges by lists.hiddenBadges.collectAsStateWithLifecycle()
@@ -124,7 +116,7 @@ private fun providerSummary(provider: Provider, settings: Settings): Int {
     val emotes = provider.emotes != null && provider.emotes in settings.emoteProvidersOn
     val badges = provider.badges != null && provider.badges in settings.badgeProviders
     return when {
-        provider.emotes == null || provider.badges == null -> if (emotes || badges) R.string.settings_provider_on else R.string.settings_off
+        provider.emotes == null || provider.badges == null -> if (emotes || badges) R.string.settings_on else R.string.settings_off
         emotes && badges -> R.string.settings_provider_emotes_and_badges
         emotes -> R.string.settings_provider_only_emotes
         badges -> R.string.settings_provider_only_badges
@@ -184,14 +176,8 @@ private fun SevenTvAccountGroup(vm: MainViewModel) {
     val auth by vm.authState.collectAsStateWithLifecycle()
     if (auth !is AuthState.LoggedIn) {
         SettingsGroup(R.string.settings_group_seventv_status) {
-            item(R.string.settings_seventv_login) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_seventv_login)) },
-                    supportingContent = { Text(stringResource(R.string.settings_seventv_guest_hint)) },
-                    trailingContent = { NavChevron() },
-                    colors = transparentItem(),
-                    modifier = Modifier.tileClickable { vm.logInAgain() },
-                )
+            item(R.string.seventv_login_title) {
+                NavItem(R.string.seventv_login_title, stringResource(R.string.settings_seventv_guest_hint)) { vm.logInAgain() }
             }
         }
         return
@@ -216,9 +202,9 @@ private fun SevenTvAccountGroup(vm: MainViewModel) {
                 colors = transparentItem(),
             )
         }
-        item(R.string.settings_seventv_login) {
+        item(R.string.seventv_login_title) {
             ListItem(
-                headlineContent = { Text(stringResource(if (loggedIn) R.string.settings_seventv_logout else R.string.settings_seventv_login)) },
+                headlineContent = { Text(stringResource(if (loggedIn) R.string.settings_seventv_logout else R.string.seventv_login_title)) },
                 supportingContent = {
                     Text(stringResource(if (loggedIn) R.string.settings_seventv_logout_hint else R.string.settings_seventv_login_hint))
                 },
@@ -226,7 +212,7 @@ private fun SevenTvAccountGroup(vm: MainViewModel) {
                     if (loggedIn) {
                         OutlinedButton(onClick = vm.sevenTv::logout) { Text(stringResource(R.string.settings_seventv_logout_button)) }
                     } else {
-                        Button(onClick = { vm.sevenTv.openLogin() }) { Text(stringResource(R.string.settings_seventv_login_button)) }
+                        Button(onClick = { vm.sevenTv.openLogin() }) { Text(stringResource(R.string.log_in)) }
                     }
                 },
                 colors = transparentItem(),
@@ -275,10 +261,7 @@ private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, 
     // One shown again keeps its row, also when Chatter has not loaded that badge since the start.
     val everHidden = remember { LinkedHashMap<String, HiddenBadge>() }.apply { hidden.forEach { putIfAbsent(it.kind, it) } }
     var query by rememberSaveable { mutableStateOf("") }
-    val rows = (
-        everHidden.values.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) } +
-            known.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) }
-        )
+    val rows = (everHidden.values.map { Badge(it.url.orEmpty(), it.title, it.provider, it.set, it.urlOnLight, it.background) } + known)
         .filter { it.provider == provider && (searchable || it.kind in everHidden) }
         .distinctBy { it.kind }
     if (!searchable && rows.isEmpty()) return
@@ -311,7 +294,7 @@ private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, 
         named.forEach { (row, name) ->
             item {
                 val shown = row.kind !in hiddenKinds
-                val change = { show: Boolean -> if (show) vm.showBadge(row.kind) else vm.hideBadge(row.toBadge()) }
+                val change = { show: Boolean -> if (show) vm.showBadge(row.kind) else vm.hideBadge(row) }
                 ListItem(
                     headlineContent = { Text(name) },
                     leadingContent = {
@@ -341,18 +324,6 @@ private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, 
 
 private const val MAX_BADGE_ROWS = 50
 
-private class BadgeKindRow(
-    val kind: String,
-    val provider: BadgeProvider,
-    val set: String,
-    val title: String,
-    val url: String?,
-    val urlOnLight: String?,
-    val background: Int?,
-) {
-    fun toBadge() = Badge(url.orEmpty(), title, provider, set, urlOnLight, background)
-}
-
 /** The emotes the user hid, each with where it is hidden and a button to show it again. */
 @Composable
 internal fun HiddenEmotesPage(vm: HiddenListsViewModel) {
@@ -360,13 +331,7 @@ internal fun HiddenEmotesPage(vm: HiddenListsViewModel) {
     val byName = remember(hidden) { hidden.list.sortedBy { it.name.lowercase() } }
     SettingsLazyList {
         group {
-            if (byName.isEmpty()) tile("none") {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_hidden_emotes_none)) },
-                    supportingContent = { Text(stringResource(R.string.settings_hidden_emotes_hint)) },
-                    colors = transparentItem(),
-                )
-            }
+            if (byName.isEmpty()) tile("none") { EmptyItem(R.string.settings_hidden_emotes_none, R.string.settings_hidden_emotes_hint) }
             tiles("emote", byName, key = { "${it.key}:${it.channel}" }) { emote -> HiddenEmoteItem(emote, vm.imageLoader) { vm.showEmote(emote) } }
         }
     }
@@ -400,10 +365,10 @@ private fun HiddenEmoteItem(emote: HiddenEmote, imageLoader: ImageLoader, onShow
  * colors it is drawn in.
  */
 internal enum class Provider(val title: Int, val logo: Int, val tint: Color?, val emotes: EmoteProvider?, val badges: BadgeProvider?) {
-    Twitch(R.string.settings_provider_twitch, R.drawable.ic_site_twitch, Color(0xFF9146FF), EmoteProvider.Twitch, BadgeProvider.Twitch),
-    SevenTv(R.string.settings_provider_seventv, R.drawable.ic_provider_seventv, null, EmoteProvider.SevenTv, BadgeProvider.SevenTv),
-    Bttv(R.string.settings_provider_bttv, R.drawable.ic_provider_bttv, Color(0xFFD50014), EmoteProvider.Bttv, null),
-    Ffz(R.string.settings_provider_ffz, R.drawable.ic_provider_ffz, null, EmoteProvider.Ffz, BadgeProvider.Ffz),
+    Twitch(R.string.provider_twitch, R.drawable.ic_site_twitch, Color(0xFF9146FF), EmoteProvider.Twitch, BadgeProvider.Twitch),
+    SevenTv(R.string.provider_seventv, R.drawable.ic_provider_seventv, null, EmoteProvider.SevenTv, BadgeProvider.SevenTv),
+    Bttv(R.string.provider_bttv, R.drawable.ic_provider_bttv, Color(0xFFD50014), EmoteProvider.Bttv, null),
+    Ffz(R.string.provider_ffz, R.drawable.ic_provider_ffz, null, EmoteProvider.Ffz, BadgeProvider.Ffz),
     Chatterino(R.string.settings_provider_chatterino, R.drawable.ic_provider_chatterino, Color.Unspecified, null, BadgeProvider.Chatterino),
     Chatter(R.string.settings_provider_chatter, R.drawable.ic_notification, null, null, BadgeProvider.Chatter),
 }

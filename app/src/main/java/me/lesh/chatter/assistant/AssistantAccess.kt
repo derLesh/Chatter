@@ -2,9 +2,9 @@ package me.lesh.chatter.assistant
 
 import android.content.Context
 import android.os.Build
-import me.lesh.chatter.debug.AppLog
 import androidx.appfunctions.AppFunctionManager
-import kotlinx.coroutines.CancellationException
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.util.runCatchingCancellable
 
 /**
  * Enables the functions in [ChatterFunctions] exactly while the beta switch is on. Android keeps the
@@ -19,11 +19,9 @@ class AssistantAccess(private val context: Context) {
         val manager = AppFunctionManager.getInstance(context) ?: return
         val state = if (allowed) AppFunctionManager.APP_FUNCTION_STATE_ENABLED else AppFunctionManager.APP_FUNCTION_STATE_DISABLED
         for (function in FUNCTIONS) {
-            try {
+            runCatchingCancellable {
                 manager.setAppFunctionEnabled(function, state)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            }.onFailure { e ->
                 AppLog.w(TAG, "Could not switch $function", e)
             }
         }

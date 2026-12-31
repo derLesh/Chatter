@@ -61,7 +61,7 @@ class SupibotGuideTest {
     @Test
     fun anOptionalNameDoesNotHideTheChoicesAfterIt() {
         val fish = SupibotGuide.applyTo(BotCommand("fish"))
-        val suggestion = BotCommands.find("\$fish", listOf(BotCommands.Offered(Bot.Supibot, "$", listOf(fish))))!!
+        val suggestion = BotCommands.rank("\$fish", listOf(BotCommands.Offered(Bot.Supibot, "$", listOf(fish)))).single()
         val hint = BotUsage.hint(suggestion, TypedArguments("\$fish", listOf("show"), ""))!!
         assertEquals(listOf("fish", "junk"), hint.choices)
         assertTrue(hint.namesSomeone)
@@ -70,7 +70,7 @@ class SupibotGuideTest {
     @Test
     fun aSubcommandIsOfferedAndThenItsArgument() {
         val set = SupibotGuide.applyTo(BotCommand("set", listOf("unset")))
-        val suggestion = BotCommands.find("\$set", listOf(BotCommands.Offered(Bot.Supibot, "$", listOf(set))))!!
+        val suggestion = BotCommands.rank("\$set", listOf(BotCommands.Offered(Bot.Supibot, "$", listOf(set)))).single()
         val first = BotUsage.hint(suggestion, TypedArguments("\$set", emptyList(), "bi"))!!
         assertEquals(listOf("birthday"), first.choices)
         val then = BotUsage.hint(suggestion, TypedArguments("\$set", listOf("birthday"), ""))!!

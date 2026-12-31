@@ -140,7 +140,7 @@ class SettingsRepository(
     suspend fun setUserSuggestions(v: Boolean) = edit { it[USER_SUGGESTIONS] = v }
     suspend fun setForgiveTypos(v: Boolean) = edit { it[FORGIVE_TYPOS] = v }
     suspend fun setBotCommands(bot: Bot, on: Boolean) = edit { p ->
-        val off = botCommandsOff(p[BOT_COMMANDS_OFF])
+        val off = named<Bot>(p[BOT_COMMANDS_OFF])
         p[BOT_COMMANDS_OFF] = (if (on) off - bot else off + bot).joinToString(",") { it.name }
     }
     suspend fun setMentionWithAt(v: Boolean) = edit { it[MENTION_WITH_AT] = v }
@@ -171,7 +171,7 @@ class SettingsRepository(
     suspend fun updateImageHosts(change: (List<String>) -> List<String>): Boolean =
         updateList(StoredSettings.IMAGE_HOSTS, StoredSettings::hosts, MAX_IMAGE_HOSTS, change)
     suspend fun setPostSite(site: PostSite, on: Boolean) = edit { p ->
-        val sites = postSites(p[POST_SITES])
+        val sites = named<PostSite>(p[POST_SITES])
         p[POST_SITES] = (if (on) sites + site else sites - site).joinToString(",") { it.name }
     }
     suspend fun setBlurNsfwPosts(v: Boolean) = edit { it[BLUR_NSFW_POSTS] = v }
@@ -180,7 +180,7 @@ class SettingsRepository(
     suspend fun setFullLinks(v: Boolean) = edit { it[FULL_LINKS] = v }
     suspend fun setSiteIcons(v: Boolean) = edit { it[SITE_ICONS] = v }
     suspend fun setSiteIconSource(source: SiteIconSource, on: Boolean) = edit { p ->
-        val off = siteIconSourcesOff(p[SITE_ICON_SOURCES_OFF])
+        val off = named<SiteIconSource>(p[SITE_ICON_SOURCES_OFF])
         p[SITE_ICON_SOURCES_OFF] = (if (on) off - source else off + source).joinToString(",") { it.name }
     }
     /** Moves [source] by [by] places in the order the icon services are asked in. */
@@ -217,7 +217,7 @@ class SettingsRepository(
     suspend fun updateEmoteProviders(change: (Set<EmoteProvider>) -> Set<EmoteProvider>) =
         edit { p -> p[EMOTE_PROVIDERS] = change(emoteProviders(p[EMOTE_PROVIDERS])).joinToString(",") { it.name } }
     suspend fun setGlobalEmotes(provider: EmoteProvider, on: Boolean) = edit { p ->
-        val off = emoteProviderNames(p[GLOBAL_EMOTES_OFF].orEmpty())
+        val off = named<EmoteProvider>(p[GLOBAL_EMOTES_OFF])
         p[GLOBAL_EMOTES_OFF] = (if (on) off - provider else off + provider).joinToString(",") { it.name }
     }
 

@@ -1,11 +1,11 @@
 package me.lesh.chatter.channels
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.util.runCatchingCancellable
 import java.time.Instant
 
 /**
@@ -28,14 +28,11 @@ data class ChannelAbout(
 
 /** Asks Twitch what [ChannelAbout] holds. Needs a login; a guest gets null. */
 class ChannelAboutSource(private val helix: HelixApi) {
-    suspend fun load(login: String): ChannelAbout? = try {
+    suspend fun load(login: String): ChannelAbout? = runCatchingCancellable {
         helix.users(listOf(login)).firstOrNull()?.let { about(it) }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
+    }.onFailure { e ->
         AppLog.w(TAG, "Could not load the channel page of ${AppLog.channel(login)}: ${e.message}")
-        null
-    }
+    }.getOrNull()
 
     private suspend fun about(user: HelixUser): ChannelAbout = coroutineScope {
         val followers = async { orNull { helix.followerCount(user.id) } }
@@ -52,14 +49,11 @@ class ChannelAboutSource(private val helix: HelixApi) {
         )
     }
 
-    private suspend fun <T> orNull(block: suspend () -> T): T? = try {
+    private suspend fun <T> orNull(block: suspend () -> T): T? = runCatchingCancellable {
         block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
+    }.onFailure { e ->
         AppLog.w(TAG, "Part of a channel page did not load: ${e.message}")
-        null
-    }
+    }.getOrNull()
 
     private companion object {
         const val TAG = "ChannelAbout"

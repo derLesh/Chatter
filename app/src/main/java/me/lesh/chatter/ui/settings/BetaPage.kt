@@ -94,7 +94,7 @@ private fun ModelStateItem(vm: SettingsViewModel) {
         trailingContent = {
             when (state) {
                 ModelState.Unknown, ModelState.Downloading -> LoadingIndicator(Modifier.size(32.dp))
-                ModelState.Downloadable -> TextButton(onClick = vm::prepareOnDeviceModel) { Text(stringResource(R.string.model_download)) }
+                ModelState.Downloadable -> TextButton(onClick = vm::prepareOnDeviceModel) { Text(stringResource(R.string.download)) }
                 ModelState.Unsupported -> TextButton(onClick = vm::prepareOnDeviceModel) { Text(stringResource(R.string.model_check_again)) }
                 ModelState.Ready -> Unit
             }

@@ -34,8 +34,8 @@ internal fun InboxTabs(
 ) {
     InboxTabRow(selected, modifier) {
         InboxTab(R.string.inbox_tab_mentions, mentionUnread, selected == INBOX_TAB_MENTIONS) { onSelect(INBOX_TAB_MENTIONS) }
-        InboxTab(R.string.inbox_tab_whispers, whisperUnread, selected == INBOX_TAB_WHISPERS) { onSelect(INBOX_TAB_WHISPERS) }
-        InboxTab(R.string.inbox_tab_saved, 0, selected == INBOX_TAB_SAVED) { onSelect(INBOX_TAB_SAVED) }
+        InboxTab(R.string.whispers, whisperUnread, selected == INBOX_TAB_WHISPERS) { onSelect(INBOX_TAB_WHISPERS) }
+        InboxTab(R.string.saved_title, 0, selected == INBOX_TAB_SAVED) { onSelect(INBOX_TAB_SAVED) }
     }
 }
 

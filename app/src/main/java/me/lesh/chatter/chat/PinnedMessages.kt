@@ -10,11 +10,11 @@ import kotlinx.coroutines.withContext
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.eventsub.EventSubFrame
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixFragment
 import me.lesh.chatter.net.HelixPinnedMessage
 import me.lesh.chatter.net.HttpException
-import java.time.Instant
 
 /** A message a moderator pinned above a channel's chat. */
 data class PinnedMessage(
@@ -42,7 +42,6 @@ class PinnedMessages(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _pins = MutableStateFlow<Map<String, PinnedMessage>>(emptyMap())
-    /** The pinned message per channel. */
     val pins: StateFlow<Map<String, PinnedMessage>> = _pins
 
     /** Keeps the pin of [channel] current for as long as the caller lets this run. */
@@ -126,16 +125,13 @@ class PinnedMessages(
                 userId = pin.senderId.ifEmpty { null },
                 text = message.text,
                 emotesTag = emotesTag(message.fragments),
-                timestamp = parseTime(pin.startsAt) ?: now(),
+                timestamp = EventSubFrame.time(pin.startsAt) ?: now(),
                 badgesTag = ownState?.get("badges"),
                 color = MessageBuilder.parseColor(ownState?.get("color")),
             ).also { it.body.prepare() }
         } ?: return null
-        return PinnedMessage(item, pin.pinnedByName, parseTime(pin.endsAt))
+        return PinnedMessage(item, pin.pinnedByName, EventSubFrame.time(pin.endsAt))
     }
-
-    private fun parseTime(rfc3339: String?): Long? =
-        rfc3339?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
 
     private companion object {
         const val TAG = "PinnedMessages"

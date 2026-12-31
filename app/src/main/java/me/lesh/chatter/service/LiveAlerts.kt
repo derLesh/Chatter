@@ -1,7 +1,6 @@
 package me.lesh.chatter.service
 
 import android.os.SystemClock
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +22,7 @@ import me.lesh.chatter.channels.LiveAlertChoices
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.LiveStreamsApi
+import me.lesh.chatter.util.runCatchingCancellable
 import java.util.concurrent.ConcurrentHashMap
 
 /** The live notifications on the phone, by login. They outlive the process. */
@@ -205,14 +205,11 @@ class LiveAlerts(
         missing = missingNow.toSet()
     }
 
-    private suspend fun ask(what: String, request: suspend () -> List<HelixStream>): List<HelixStream>? = try {
+    private suspend fun ask(what: String, request: suspend () -> List<HelixStream>): List<HelixStream>? = runCatchingCancellable {
         request()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
+    }.onFailure { e ->
         AppLog.w(TAG, "$what failed: ${e.message}")
-        null
-    }
+    }.getOrNull()
 
     companion object {
         private const val TAG = "LiveAlerts"

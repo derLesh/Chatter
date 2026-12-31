@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,7 +48,6 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -76,7 +74,6 @@ import me.lesh.chatter.ui.theme.barColor
  * buttons for the inbox and settings. [pages] are channels and combined chats;
  * [active] is one of them.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelTopBar(
     pages: List<String>,
@@ -318,22 +315,9 @@ private fun ChannelDropdown(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (group != null) {
-                            val live = group.channels.count { info[it]?.isLive == true }
-                            if (live > 0) Text(
-                                text = pluralStringResource(R.plurals.combined_chat_live, live, live),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LiveRed,
-                                maxLines = 1,
-                            )
-                        } else if (i?.isLive == true) Text(
-                            text = listOf(stringResource(R.string.status_live, formatViewers(i.viewers)), i.game)
-                                .filter { it.isNotEmpty() }.joinToString(" \u00B7 "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = LiveRed,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        pageStatus(group, i, info)?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = LiveRed, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 },
                 trailingIcon = {
@@ -390,7 +374,7 @@ private fun ChannelDropdown(
                                     onClick = { menu = false; onRename(page) },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.remove_channel)) },
+                                    text = { Text(stringResource(R.string.remove)) },
                                     leadingIcon = { Icon(Icons.Default.Delete, null) },
                                     onClick = { menu = false; onRemove(page) },
                                 )

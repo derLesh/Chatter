@@ -35,7 +35,6 @@ import me.lesh.chatter.settings.ChannelBackup
 import me.lesh.chatter.util.runCatchingCancellable
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.cancellation.CancellationException
 
 @Serializable
 data class ChannelInfo(
@@ -85,7 +84,6 @@ class ChannelRepository(
      */
     val channels: StateFlow<List<String>> = store.data
         .map(::channelsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /**
@@ -94,21 +92,14 @@ class ChannelRepository(
      */
     val savedChannels: StateFlow<List<String>?> = store.data
         .map(::channelsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     private fun channelsIn(p: Preferences): List<String> =
         split(p[CHANNELS]).filterNot(ChannelGroup::isKey).filter { VALID.matches(it) }
 
-    /** Whether [channels] has been read; before that its empty list says nothing. */
-    val loaded: StateFlow<Boolean> = store.data
-        .map { true }
-        .stateIn(scope, SharingStarted.Eagerly, false)
-
     /** Combined chats by their key in [pages]. */
     val groups: StateFlow<Map<String, ChannelGroup>> = store.data
         .map(::groupsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     private fun groupsIn(p: Preferences): Map<String, ChannelGroup> = decodeGroups(p[GROUPS]).orEmpty().associateBy { it.key }
@@ -157,7 +148,6 @@ class ChannelRepository(
     /** Which channels notify when they go live; see [LiveAlertChoices]. */
     val liveAlerts: StateFlow<LiveAlertChoices> = store.data
         .map(::liveAlertsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, LiveAlertChoices())
 
     private fun liveAlertsIn(p: Preferences) = LiveAlertChoices(on = split(p[LIVE_ON]).toSet(), off = split(p[LIVE_OFF]).toSet())
@@ -180,19 +170,14 @@ class ChannelRepository(
         .map { p -> split(p[NO_TITLE_BAR]).toSet() }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
-    suspend fun setUnreadVisible(login: String, visible: Boolean) {
-        store.edit { p ->
-            val hidden = p[NO_TITLE_BAR].orEmpty().split(',').filter { it.isNotEmpty() }.toMutableSet()
-            if (visible) hidden -= login else hidden += login
-            p[NO_TITLE_BAR] = hidden.joinToString(",")
-        }
-    }
+    suspend fun setUnreadVisible(login: String, visible: Boolean) = setListed(NO_TITLE_BAR, login, !visible)
 
-    suspend fun setNotify(login: String, enabled: Boolean) {
+    suspend fun setNotify(login: String, enabled: Boolean) = setListed(MUTED, login, !enabled)
+
+    private suspend fun setListed(list: Preferences.Key<String>, login: String, listed: Boolean) {
         store.edit { p ->
-            val muted = p[MUTED].orEmpty().split(',').filter { it.isNotEmpty() }.toMutableSet()
-            if (enabled) muted -= login else muted += login
-            p[MUTED] = muted.joinToString(",")
+            val logins = split(p[list]).toSet()
+            p[list] = (if (listed) logins + login else logins - login).joinToString(",")
         }
     }
 
@@ -277,7 +262,6 @@ class ChannelRepository(
         return removed
     }
 
-    /** Undoes a [remove]. */
     suspend fun putBack(removed: RemovedPage) {
         store.edit { p -> p.lists()?.let { p.write(it.putBack(removed)) } }
     }
@@ -416,11 +400,9 @@ class ChannelRepository(
     /** Fetches id, display name and avatar. Returns the Twitch user id per login. */
     suspend fun refreshUsers(logins: List<String>): Map<String, String> {
         if (logins.isEmpty()) return emptyMap()
-        val users = try {
+        val users = runCatchingCancellable {
             helix.users(logins)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "users failed: ${e.message}")
             unanswered += logins
             return emptyMap()
@@ -459,11 +441,9 @@ class ChannelRepository(
     suspend fun refreshLive() {
         val logins = channels.value
         if (logins.isEmpty()) return
-        val streams = try {
+        val streams = runCatchingCancellable {
             helix.liveStreams(logins)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "streams failed: ${e.message}")
             return
         }

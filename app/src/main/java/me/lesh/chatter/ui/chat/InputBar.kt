@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
@@ -39,7 +38,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,7 +72,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.DropdownMenuPopupPositionProvider
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -202,6 +199,7 @@ import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.inbox.PersonAvatar
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.theme.readableNameColor
+import me.lesh.chatter.util.durationText
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -252,7 +250,7 @@ import kotlin.math.roundToInt
  * planned messages open as a panel from the menu; only failed ones show above the input.
  *
  * With [suggestionsOverChat] the suggestions take no room: they slide up above the input, over
- * the chat, so a chat that makes room for the input does not move while typing. A bot command's
+ * the chat, so a chat that makes room for the input does not move while typing. A command's
  * hint sits right on the input, below the suggestions and a reply, and can be pulled down behind it
  * for the rest of that command; only its edge then shows, and takes room.
  *
@@ -261,13 +259,11 @@ import kotlin.math.roundToInt
  *
  * With [drawnEmotes] the names of emotes in the typed text show as the emotes; see [EmotesInText].
  *
- * Without the chat [connected] the input stays usable and only the send button shows it, by a
- * cloud: a message sent then waits for the connection, with a ring around the button while
- * [sending]. The button pops once the connection is back, so the user sees they can send again.
+ * Without the chat [connected] a message sent waits for the connection, shown while [sending]; see
+ * [SendButton].
  *
  * With [sendHeld] everything but Send can be used.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun InputBar(
     value: TextFieldValue,
@@ -404,7 +400,7 @@ internal fun InputBar(
     // Without a channel to write in, the planned messages can still be dropped.
     val menuUsable = enabled || waiting.isNotEmpty()
     val scope = rememberCoroutineScope()
-    val panels = rememberInputPanels()
+    val panels = remember { InputPanels(scope) }
     val menuAnchor = remember { MenuAnchor() }
     var menuOrigin by remember { mutableStateOf(Offset.Unspecified) }
     // Typing changes or takes away the menu, and what the panels show belongs to the channel the
@@ -925,7 +921,6 @@ internal fun Density.panelHeight(keyboard: Int, window: IntSize): Int =
  * the input and closes once pulled far or flung, as the keyboard would go; a short pull springs
  * back.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EmotePanel(
     open: Boolean,
@@ -1046,14 +1041,7 @@ private fun EmotePanel(
             .draggable(drag, Orientation.Vertical, onDragStopped = { letGo(it) }),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .padding(top = 8.dp)
-                    .size(width = 32.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                    .align(Alignment.CenterHorizontally),
-            )
+            PullHandle(Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
             content(Modifier.fillMaxWidth().weight(1f), settled::value)
         }
     }
@@ -1147,7 +1135,6 @@ private fun InputField(
  * while a message is [waitingForConnection]. When the connection is back it fills again with a
  * pop, and with something [typed] the phone ticks too: the moment the user can send again.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SendButton(
     canSend: Boolean,
@@ -1159,7 +1146,6 @@ private fun SendButton(
     waitingForConnection: Boolean,
     typed: Boolean,
     onSend: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
@@ -1187,7 +1173,7 @@ private fun SendButton(
     }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.graphicsLayer {
+        modifier = Modifier.graphicsLayer {
             scaleX = pop.value
             scaleY = pop.value
         },
@@ -1375,14 +1361,9 @@ private class OnTopOfAnchor : DropdownMenuPopupPositionProvider {
 /** A timeout's rest: "4:32", "1:04:32", or whole days for the long ones Twitch allows (up to 14). */
 @Composable
 internal fun timeLeft(seconds: Long): String {
-    val hours = seconds / 3600
-    val minutes = seconds / 60 % 60
-    val secs = seconds % 60
-    return when {
-        hours >= 24 -> ((seconds + 86_399) / 86_400).toInt().let { pluralStringResource(R.plurals.timeout_days_left, it, it) }
-        hours > 0 -> "%d:%02d:%02d".format(hours, minutes, secs)
-        else -> "%d:%02d".format(minutes, secs)
-    }
+    if (seconds < 86_400) return durationText(seconds)
+    val days = ((seconds + 86_399) / 86_400).toInt()
+    return pluralStringResource(R.plurals.timeout_days_left, days, days)
 }
 
 /** Shown instead of the placeholder while this restriction applies. */
@@ -1525,7 +1506,7 @@ private fun CommandChip(typed: String, arguments: String, description: String, s
 }
 
 /**
- * How a bot command is written, with the argument the cursor is in picked out, and what the
+ * How a command is written, with the argument the cursor is in picked out, and what the
  * command does. Several ways of writing it are split by "|", three at most; a tap opens all of
  * them, one per line, with the whole description.
  *
@@ -1535,7 +1516,6 @@ private fun CommandChip(typed: String, arguments: String, description: String, s
  * so a chip growing into it disappears behind the field in one move. [surface] goes on the hint
  * itself, inside the gap to the screen's edges.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ArgumentHintBar(
     hint: ArgumentHint,
@@ -1574,7 +1554,7 @@ private fun ArgumentHintBar(
                     onClickLabel = stringResource(
                         when {
                             tucked -> R.string.bot_hint_show
-                            open -> R.string.bot_hint_collapse
+                            open -> R.string.show_less
                             else -> R.string.bot_hint_expand
                         },
                     ),
@@ -1589,12 +1569,7 @@ private fun ArgumentHintBar(
         // Outside the scrolling part, so an opened hint can still be pulled down by it.
         if (onTuck != null) {
             Box(Modifier.fillMaxWidth().height(HINT_PEEK), contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier
-                        .size(width = 32.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
-                )
+                PullHandle()
             }
         }
         Column(
@@ -1691,7 +1666,7 @@ private const val MORPH_STIFFNESS = Spring.StiffnessLow
 /** How much of a tucked command hint still shows above the input field: its handle. */
 private val HINT_PEEK = 14.dp
 
-/** What lies over the chat above the input: a bot command's hint, the suggestions, and the draft they belong to. */
+/** What lies over the chat above the input: a command's hint, the suggestions, and the draft they belong to. */
 private data class CommandOverlay(val hint: ArgumentHint?, val suggestions: List<Suggestion>, val tucked: Boolean, val draft: Int)
 
 /**
@@ -1748,7 +1723,6 @@ private const val TUCK_FLING_TRAVELS_PER_SECOND = 8f
  * It takes none while it is all out over the chat, and the edge once tucked, growing with the pull
  * so the chat moves up along with it instead of jumping at the end.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PullsDownBehindInput(
     pull: HintPull,
@@ -1807,15 +1781,13 @@ private fun PullsDownBehindInput(
  * Slides [value] up out from behind the input while there is one, and back down, with Material 3's
  * motion. It leaves showing what it showed last, not empty.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, takesRoom: Boolean = false, content: @Composable (T) -> Unit) {
+private fun <T : Any> RisingFromInput(value: T?, takesRoom: Boolean = false, content: @Composable (T) -> Unit) {
     val motion = MaterialTheme.motionScheme
     var shown by remember { mutableStateOf(value) }
     if (value != null) shown = value
     AnimatedVisibility(
         visible = value != null,
-        modifier = modifier,
         // Sliding takes the whole height at once, from which the chat would jump.
         enter = (if (takesRoom) expandVertically(expandFrom = Alignment.Top) else slideInVertically(motion.defaultSpatialSpec()) { it }) +
             fadeIn(motion.defaultEffectsSpec()),
@@ -1830,7 +1802,6 @@ private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, 
  * Who the message being written answers, as a card: the person's picture, "Replying to name" and
  * what they wrote, in two lines; a tap shows a longer message whole.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ReplyCard(item: ChatItem, pictureUrl: String?, imageLoader: ImageLoader, onCancel: (() -> Unit)?) {
     val motion = MaterialTheme.motionScheme
@@ -1851,7 +1822,7 @@ private fun ReplyCard(item: ChatItem, pictureUrl: String?, imageLoader: ImageLoa
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(
                 enabled = cutOff || expanded,
-                onClickLabel = stringResource(if (expanded) R.string.reply_card_collapse else R.string.reply_card_expand),
+                onClickLabel = stringResource(if (expanded) R.string.show_less else R.string.reply_card_expand),
             ) { expanded = !expanded }
             .animateContentSize(motion.defaultSpatialSpec())
             .padding(start = 8.dp, end = if (onCancel != null) 0.dp else 12.dp),
@@ -1900,6 +1871,6 @@ fun GuestBar(onLogIn: () -> Unit, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        FilledTonalButton(onClick = onLogIn) { Text(stringResource(R.string.guest_log_in)) }
+        FilledTonalButton(onClick = onLogIn) { Text(stringResource(R.string.log_in)) }
     }
 }

@@ -29,7 +29,7 @@ class UnbanRequestsTest {
     private val requests = UnbanRequests(HelixApi(http) { null }, auth, Rooms())
 
     private fun asked(id: String, at: Long) =
-        EventSubEvent.UnbanRequested("1337", id, "42", "viewer", "Viewer", "I am sorry", at)
+        EventSubEvent.UnbanRequested("1337", id, "Viewer", "I am sorry", at)
 
     @Test
     fun newRequestsComeLastAndOnlyOnce() {

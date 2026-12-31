@@ -18,6 +18,7 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.EventSubApi
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.NetworkSwitch
+import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -53,7 +54,7 @@ class EventSubClient(
 ) {
     private val lock = Any()
 
-    // --- guarded by lock ---
+    // Guarded by lock
     private var owner: String? = null
     /** Tells a new login of [owner] apart, which may be allowed what the last one was refused. */
     private var token: String? = null
@@ -407,13 +408,9 @@ class EventSubClient(
     private data object Failed : Outcome
 
     /** Empty if Twitch does not say; it then ends with the socket. */
-    private suspend fun existingId(api: EventSubApi, subscription: EventSubSubscription, session: String): String = try {
+    private suspend fun existingId(api: EventSubApi, subscription: EventSubSubscription, session: String): String = runCatchingCancellable {
         api.findSubscription(subscription.type, subscription.condition, session).orEmpty()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        ""
-    }
+    }.getOrDefault("")
 
     /** False if it may still run and should be ended again. */
     private suspend fun unsubscribe(api: EventSubApi, id: String): Boolean = try {

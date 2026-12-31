@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,7 +100,6 @@ internal fun List<ScheduledMessage>.leftBehind(channels: List<String>?): List<Sc
  * Picks when the message being written goes out: a tap on "in 5 min" takes that at once, a time
  * of day takes the button at the bottom.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SendLaterSheet(onPick: (PlannedTime) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -200,7 +198,7 @@ internal fun ScheduledBar(
         removedChannel != null -> stringResource(R.string.scheduled_failed_in, removedChannel, message.text)
         message.failed -> stringResource(R.string.scheduled_failed, message.text)
         message.sending -> stringResource(R.string.scheduled_sending, message.text)
-        else -> stringResource(R.string.scheduled_at, sendTime(message.sendAt), message.text)
+        else -> stringResource(R.string.scheduled_at, plannedClock(message.sendAt, seconds = true), message.text)
     }
     val content = if (message.failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     Row(
@@ -208,7 +206,7 @@ internal fun ScheduledBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (message.failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(enabled = !message.sending, onClickLabel = stringResource(R.string.scheduled_edit)) { if (canTakeBack) onTakeBack() else explaining = true }
+            .clickable(enabled = !message.sending, onClickLabel = stringResource(R.string.edit)) { if (canTakeBack) onTakeBack() else explaining = true }
             .semantics {
                 if (!canTakeBack) stateDescription = blocked
                 // TalkBack reads the reason out where it appears, as the eye finds it there.
@@ -282,22 +280,17 @@ internal fun PlannedTimeBar(time: PlannedTime, onChange: () -> Unit, onStop: () 
     }
 }
 
-/** The time alone today, with the date on any other day; to the minute, as it was picked. */
+/**
+ * The time alone today, with the date on any other day. To the minute, as it was picked; with
+ * [seconds] for one on its way, which goes out to the millisecond.
+ */
 @Composable
-private fun plannedClock(sendAt: Long): String {
+private fun plannedClock(sendAt: Long, seconds: Boolean = false): String {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val at = Instant.ofEpochMilli(sendAt).atZone(zone)
-    return clockFormat(context, if (at.toLocalDate() == LocalDate.now(zone)) "hm" else "dMMMhm").format(at)
-}
-
-/** The time alone today, with the date on any other day; to the second, as it goes out to the millisecond. */
-@Composable
-private fun sendTime(sendAt: Long): String {
-    val context = LocalContext.current
-    val zone = ZoneId.systemDefault()
-    val at = Instant.ofEpochMilli(sendAt).atZone(zone)
-    return clockFormat(context, if (at.toLocalDate() == LocalDate.now(zone)) "hms" else "dMMMhms").format(at)
+    val time = if (seconds) "hms" else "hm"
+    return clockFormat(context, if (at.toLocalDate() == LocalDate.now(zone)) time else "dMMM$time").format(at)
 }
 
 /** [skeleton] on the 12 or 24 hour clock the phone is set to, like the time picker; its "h" is the hour. */

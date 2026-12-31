@@ -110,9 +110,6 @@ open class KeyedCipher internal constructor(private val key: CipherKey) {
         else -> false
     }
 
-    /** The token, or null if it could not be read for whatever reason. */
-    fun decrypt(encoded: String): String? = (open(encoded) as? Decrypted.Plain)?.text
-
     private companion object {
         const val TAG = "TokenCipher"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

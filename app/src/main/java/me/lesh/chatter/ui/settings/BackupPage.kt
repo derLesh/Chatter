@@ -228,7 +228,7 @@ internal fun BackupGroup(lastBackupAt: Long?, status: String?, onSave: () -> Uni
             ListItem(
                 headlineContent = { Text(stringResource(R.string.backup_export)) },
                 supportingContent = { Text(stringResource(R.string.backup_export_hint)) },
-                trailingContent = { OutlinedButton(onClick = onSave, enabled = !restoring) { Text(stringResource(R.string.backup_save)) } },
+                trailingContent = { OutlinedButton(onClick = onSave, enabled = !restoring) { Text(stringResource(R.string.save)) } },
                 colors = transparentItem(),
             )
         }

@@ -36,7 +36,7 @@ import kotlin.random.Random
 
 /** A change to a 7TV emote set or user, pushed by the EventAPI. */
 sealed interface SevenTvEvent {
-    val actor: String?
+    val actor: String? get() = null
 
     data class EmoteSetUpdate(
         val setId: String,
@@ -51,7 +51,6 @@ sealed interface SevenTvEvent {
     data class ActiveSetChanged(
         val userId: String,
         override val actor: String?,
-        val newSetId: String?,
         val newSetName: String? = null,
     ) : SevenTvEvent
 
@@ -59,14 +58,10 @@ sealed interface SevenTvEvent {
      * A badge 7TV described for someone in a joined channel. [EntitlementChanged] says who wears
      * it.
      */
-    data class BadgeCreated(val id: String, val name: String, val tooltip: String) : SevenTvEvent {
-        override val actor: String? get() = null
-    }
+    data class BadgeCreated(val id: String, val name: String, val tooltip: String) : SevenTvEvent
 
     /** A paint 7TV described; like a badge, [EntitlementChanged] says who wears it. */
-    data class PaintCreated(val paint: NamePaint) : SevenTvEvent {
-        override val actor: String? get() = null
-    }
+    data class PaintCreated(val paint: NamePaint) : SevenTvEvent
 
     /** Someone started or stopped wearing the [cosmetic] [refId]. */
     data class EntitlementChanged(
@@ -76,9 +71,7 @@ sealed interface SevenTvEvent {
         val cosmetic: Cosmetic = Cosmetic.Badge,
         /** Finds the messages this person already sent; 7TV usually tells seconds after them. */
         val twitchLogin: String? = null,
-    ) : SevenTvEvent {
-        override val actor: String? get() = null
-    }
+    ) : SevenTvEvent
 
     /** The cosmetics Chatter draws. */
     enum class Cosmetic { Badge, Paint }
@@ -431,7 +424,7 @@ class SevenTvEventClient(
         /** A connection held this long was a working one; the next loss starts the waits over. */
         private const val STABLE_AFTER_MS = 60_000L
 
-        /** 7TV's interval so far, used until the hello says otherwise. */
+        /** Used until the hello says otherwise. */
         private const val DEFAULT_HEARTBEAT_MS = 30_000L
 
         /**
@@ -482,9 +475,9 @@ class SevenTvEventClient(
 
         /**
          * The event in a dispatch (op 0), or null for one that cannot be read. Thrown out of the
-         * listener, that would end the connection. Internal for tests.
+         * listener, that would end the connection.
          */
-        internal fun dispatched(msg: JsonObject): SevenTvEvent? =
+        private fun dispatched(msg: JsonObject): SevenTvEvent? =
             runCatching { (msg["d"] as? JsonObject)?.let(::parseDispatch) }
                 .onFailure { AppLog.w(TAG, "An event could not be read (${it.javaClass.simpleName})") }
                 .getOrNull()
@@ -529,7 +522,6 @@ class SevenTvEventClient(
                     SevenTvEvent.ActiveSetChanged(
                         id,
                         actor,
-                        newSetId = newSet?.get("id")?.jsonPrimitive?.contentOrNull,
                         newSetName = newSet?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
                     )
                 }

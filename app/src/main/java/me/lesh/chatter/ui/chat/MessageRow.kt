@@ -4,7 +4,6 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.util.LruCache
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -177,7 +176,6 @@ enum class MessageGesture { Tap, NameTap, Hold, Thread, Allow, Deny }
  * [selectable]: the row sits in a SelectionContainer, so a hold on a link selects text instead of
  * opening it; a tap still opens it.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageRow(
     item: ChatItem,
@@ -266,40 +264,8 @@ fun MessageRow(
             },
     ) {
         hold?.let { AutoModMark(it, style, rowStyle) }
-        item.suspicion?.let { suspicion ->
-            val labelSize = (style.fontSize - 2).sp
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    ImageVector.vectorResource(R.drawable.ic_visibility),
-                    contentDescription = null,
-                    tint = rowStyle.warning,
-                    modifier = Modifier.size(with(LocalDensity.current) { labelSize.toDp() }),
-                )
-                Text(
-                    text = suspicionMark(suspicion),
-                    color = rowStyle.warning,
-                    fontSize = labelSize,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-        if (firstMessage) {
-            val labelSize = (style.fontSize - 2).sp
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    ImageVector.vectorResource(R.drawable.ic_waving_hand),
-                    contentDescription = null,
-                    tint = rowStyle.accent,
-                    modifier = Modifier.size(with(LocalDensity.current) { labelSize.toDp() }),
-                )
-                Text(
-                    text = stringResource(R.string.first_message),
-                    color = rowStyle.accent,
-                    fontSize = labelSize,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
+        item.suspicion?.let { LineMark(R.drawable.ic_visibility, suspicionMark(it), rowStyle.warning, style) }
+        if (firstMessage) LineMark(R.drawable.ic_waving_hand, stringResource(R.string.first_message), rowStyle.accent, style)
         if (item.rewardId != null && SpecialMessage.Reward in style.specialMessages) {
             Text(
                 text = style.rewardNames[item.rewardId]?.let { stringResource(R.string.reward_redeemed_named, it) }
@@ -816,7 +782,6 @@ private fun Modifier.siteIcons(icons: SiteIconPictures?, layout: TextLayoutHolde
 /** What a badge in a line does when touched; kept stable so the inline content is not rebuilt. */
 private class BadgeGestures(val onTap: () -> Unit, val onHold: (Badge) -> Unit, val tapLabel: String?, val holdLabel: String?)
 
-@OptIn(ExperimentalFoundationApi::class)
 private fun inlineFor(
     data: InlineData,
     loader: ImageLoader,

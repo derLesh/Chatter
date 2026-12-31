@@ -64,12 +64,10 @@ class StoredSettingsTest {
     @Test
     fun oldSwitchesStillTurnTheirSettingsOff() {
         val old = mutablePreferencesOf(
-            booleanPreferencesKey("timestamps") to false,
             booleanPreferencesKey("show_deleted") to false,
             booleanPreferencesKey("highlight_first_messages") to false,
         )
         val read = StoredSettings.read(old)
-        assertEquals(TimestampFormat.Off, read.timestamps)
         assertEquals(DeletedMessages.Hidden, read.deletedMessages)
         assertEquals(SpecialMessage.entries.toSet() - SpecialMessage.FirstMessage, read.specialMessages)
     }
@@ -77,13 +75,10 @@ class StoredSettingsTest {
     @Test
     fun newerKeysWinOverTheOldSwitches() {
         val both = mutablePreferencesOf(
-            booleanPreferencesKey("timestamps") to false,
-            stringPreferencesKey("timestamp_format") to TimestampFormat.Twelve.name,
             booleanPreferencesKey("show_deleted") to false,
             stringPreferencesKey("deleted_messages") to DeletedMessages.GrayedOut.name,
         )
         val read = StoredSettings.read(both)
-        assertEquals(TimestampFormat.Twelve, read.timestamps)
         assertEquals(DeletedMessages.GrayedOut, read.deletedMessages)
     }
 

@@ -182,9 +182,6 @@ class MessageBuffers(
     /** When the oldest message in [channel] that Twitch sent was written; see [newestWritten]. */
     fun oldestWritten(channel: String): Long? = buffers[channel]?.firstOrNull(::isFromTwitch)?.timestamp
 
-    /** The whispers shown in [channel]. */
-    fun whispersIn(channel: String): List<ChatItem> = buffers[channel]?.filter { it.whisper != null }.orEmpty()
-
     /** What of [items] never was in [channel]. What is older than all it holds was there and got trimmed. */
     fun neverIn(channel: String, items: List<ChatItem>): List<ChatItem> {
         val oldest = buffers[channel]?.firstOrNull(::isFromTwitch)?.timestamp ?: return items
@@ -301,35 +298,34 @@ class MessageBuffers(
     /** Bodies are replaced so Compose redraws them; untouched channels keep their body objects. */
     fun rebuildAll(channelIds: Set<String>? = null) {
         buffers.forEach { (channel, buffer) ->
-            var changed = false
-            for (i in buffer.indices) {
-                val item = buffer[i]
-                val body = item.body.rebuilt(channelIds)
-                if (body !== item.body) {
-                    buffer[i] = item.copy(body = body)
-                    changed = true
-                }
-            }
-            if (changed) reshape(channel)
+            if (buffer.replaceEach { it.withBody(it.body.rebuilt(channelIds)) }) reshape(channel)
         }
     }
 
     /** Gives [login]'s messages the 7TV badge and paint they wear now. */
     fun restyle(login: String, badge: Badge?, paint: NamePaint?) {
         buffers.forEach { (channel, buffer) ->
-            var changed = false
-            for (i in buffer.indices) {
-                val item = buffer[i]
-                if (!login.equals(item.login, ignoreCase = true)) continue
-                val body = item.body.withSevenTv(badge, paint)
-                if (body !== item.body) {
-                    buffer[i] = item.copy(body = body)
-                    changed = true
-                }
+            val changed = buffer.replaceEach {
+                if (login.equals(it.login, ignoreCase = true)) it.withBody(it.body.withSevenTv(badge, paint)) else it
             }
             if (changed) reshape(channel)
         }
     }
+
+    /** Puts what [change] returns in each message's place. True if it returned another one for any. */
+    private inline fun ArrayDeque<ChatItem>.replaceEach(change: (ChatItem) -> ChatItem): Boolean {
+        var changed = false
+        for (i in indices) {
+            val item = this[i]
+            val new = change(item)
+            if (new === item) continue
+            this[i] = new
+            changed = true
+        }
+        return changed
+    }
+
+    private fun ChatItem.withBody(new: MessageBody): ChatItem = if (new === body) this else copy(body = new)
 
     /** The newest message in [channel] that [predicate] accepts. On the worker, unlike [find]. */
     fun findLast(channel: String, predicate: (ChatItem) -> Boolean): ChatItem? = buffers[channel]?.lastOrNull(predicate)
@@ -350,14 +346,7 @@ class MessageBuffers(
     /** Strikes through messages a moderator deleted; [deletedBy] is the mod, if known. */
     fun markDeleted(channel: String, deletedBy: String? = null, predicate: (ChatItem) -> Boolean) {
         val buffer = buffers[channel] ?: return
-        var changed = false
-        for (i in buffer.indices) {
-            val item = buffer[i]
-            if (!item.deleted && predicate(item)) {
-                buffer[i] = item.copy(deleted = true, deletedBy = deletedBy)
-                changed = true
-            }
-        }
+        val changed = buffer.replaceEach { if (!it.deleted && predicate(it)) it.copy(deleted = true, deletedBy = deletedBy) else it }
         if (!changed) return
         markDeletedParents(buffer)
         reshape(channel)
@@ -495,9 +484,7 @@ class MessageBuffers(
     private fun snapshot(channel: String): List<ChatItem> {
         groups[channel]?.let { return snapshotGroup(channel, it) }
         val buffer = buffers[channel] ?: return emptyList()
-        val out = if (showsDeleted(channel)) buffer.toList()
-        else buffer.filterTo(ArrayList(buffer.size)) { !it.deleted }
-        return out
+        return if (showsDeleted(channel)) buffer.toList() else buffer.filterTo(ArrayList(buffer.size)) { !it.deleted }
     }
 
     private fun showsDeleted(channel: String): Boolean =
@@ -672,11 +659,7 @@ class MessageBuffers(
         }
 
         /** A new list in display order; preparation happens before publication. */
-        fun publish(): List<ChatItem> {
-            val out = rows.map { it.shown }
-            published = out
-            return out
-        }
+        fun publish(): List<ChatItem> = rows.map { it.shown }.also { published = it }
     }
 
     /** Only worker-built bodies reach the UI, with older rows filled in between incoming messages. */

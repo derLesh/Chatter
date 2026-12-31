@@ -93,6 +93,6 @@ class PostRepositoryTest {
 
     private companion object {
         val CLIP = PostLink(PostSite.Twitch, "clip/AwkwardHelplessSalamanderSwiftRage", "")
-        val READY = TwitchPosts.clip(HelixClip(id = "AwkwardHelplessSalamanderSwiftRage", title = "A title"), avatarUrl = null)
+        val READY = TwitchPosts.clip(HelixClip(title = "A title"), avatarUrl = null)
     }
 }

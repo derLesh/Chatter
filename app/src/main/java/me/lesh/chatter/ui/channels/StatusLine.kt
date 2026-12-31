@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
@@ -109,7 +108,6 @@ internal fun groupStatus(group: ChannelGroup, info: Map<String, ChannelInfo>): S
  * fades in once it has opened. Each part comes and goes on its own, so the others stay still.
  * [padding] goes inside, so it folds away with the line.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun StatusLineView(
     line: StatusLine?,
@@ -225,7 +223,6 @@ private val fadeInSpec = tween<Float>(FADE_IN_MILLIS, delayMillis = FADE_OUT_MIL
 /** Closes the gap once the text has faded out. */
 private fun <T> closeSpec() = tween<T>(FADE_IN_MILLIS, delayMillis = FADE_OUT_MILLIS, easing = FastOutSlowInEasing)
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun partEnter(motion: MotionScheme): EnterTransition =
     expandHorizontally(motion.defaultSpatialSpec(), expandFrom = Alignment.Start) + fadeIn(fadeInSpec)
 

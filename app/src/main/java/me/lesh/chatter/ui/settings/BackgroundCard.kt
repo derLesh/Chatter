@@ -29,11 +29,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import me.lesh.chatter.R
 import me.lesh.chatter.service.BackgroundStop
 import me.lesh.chatter.service.BatteryRestrictions
 import me.lesh.chatter.service.StopReason
+import me.lesh.chatter.ui.chat.openLink
 import java.text.DateFormat
 import java.util.Date
 import android.provider.Settings as AndroidSettings
@@ -74,7 +74,6 @@ fun BackgroundCard(stop: BackgroundStop?, battery: BatteryRestrictions, onDismis
                             stringResource(R.string.background_stopped_text, date, stringResource(reasonText(it.reason))),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        // Force stops are the user's own doing, not a battery setting.
                         if (!battery.restricted && battery.optimized && it.reason != StopReason.UserRequest) {
                             Text(stringResource(R.string.background_unrestricted_hint), style = MaterialTheme.typography.bodyMedium)
                         }
@@ -88,7 +87,7 @@ fun BackgroundCard(stop: BackgroundStop?, battery: BatteryRestrictions, onDismis
                 if (stop != null) TextButton(onClick = onDismiss) { Text(stringResource(R.string.background_dismiss)) }
                 // A force stop was the user's own doing; no setting would have prevented it.
                 if (battery.restricted || stop?.reason != StopReason.UserRequest) {
-                    TextButton(onClick = { open(context, dontKillMyAppUrl()) }) { Text(stringResource(R.string.background_why)) }
+                    TextButton(onClick = { context.openLink(dontKillMyAppUrl()) }) { Text(stringResource(R.string.background_why)) }
                     if (battery.restricted) {
                         Button(onClick = { openAppSettings(context) }) { Text(stringResource(R.string.background_battery_settings)) }
                     } else {
@@ -117,10 +116,6 @@ internal fun openAppSettings(context: Context) {
             Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
         )
     }
-}
-
-private fun open(context: Context, url: String) {
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
 }
 
 /**

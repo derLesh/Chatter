@@ -17,11 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
@@ -47,8 +46,7 @@ fun ReportSheet(
 ) {
     // Through LinkGuard, which says so instead of crashing when no app opens a link.
     val uriHandler = LocalUriHandler.current
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     var alsoBlock by rememberSaveableFor(login) { mutableStateOf(!alreadyBlocked) }
 
     FormSheet(
@@ -57,7 +55,7 @@ fun ReportSheet(
         confirmLabel = stringResource(R.string.report_open_twitch),
         onConfirm = {
             if (alsoBlock && !alreadyBlocked) onBlock()
-            if (message.isNotBlank()) clipboard.setText(AnnotatedString(message))
+            if (message.isNotBlank()) context.copyText(message)
             uriHandler.openUri("https://www.twitch.tv/$login")
         },
         onDismiss = onDismiss,

@@ -82,8 +82,6 @@ import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.util.runCatchingCancellable
 import java.io.File
-import java.time.DayOfWeek
-import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.WeekFields
 import kotlin.math.roundToInt
@@ -201,7 +199,7 @@ internal fun SummaryPage(year: Int, stats: YearStats, info: Map<String, ChannelI
                     enabled = !sharing,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Ink),
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                ) { Text(stringResource(R.string.recap_share), fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.share), fontWeight = FontWeight.Bold) }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -330,7 +328,7 @@ private fun CardDays(year: Int, stats: YearStats, streak: Streak?, modifier: Mod
         Column(verticalArrangement = Arrangement.spacedBy(CALENDAR_GAP)) {
             CardLabel(stringResource(R.string.recap_summary_days_grid))
             if (perRow == null) {
-                WeekStrip(year, stats, streak, max, firstDay)
+                YearGrid(year, stats, streak, CardColors, locale, animated = false)
                 return@Column
             }
             (0 until 12).chunked(perRow).forEach { months ->
@@ -366,29 +364,6 @@ private fun CardDays(year: Int, stats: YearStats, streak: Streak?, modifier: Mod
                     }
                 }
             }
-        }
-    }
-}
-
-/** Every week of [year] as a column of seven days, like the streak page shows it. */
-@Composable
-private fun WeekStrip(year: Int, stats: YearStats, streak: Streak?, max: Long, firstDay: DayOfWeek) {
-    val jan1 = LocalDate.of(year, 1, 1)
-    val lead = Math.floorMod(jan1.dayOfWeek.value - firstDay.value, 7)
-    val weeks = (lead + jan1.lengthOfYear() + 6) / 7
-    Canvas(Modifier.fillMaxWidth().aspectRatio(weeks / 7f)) {
-        val cell = size.width / weeks
-        val gap = cell * 0.18f
-        for (d in 0 until jan1.lengthOfYear()) {
-            val date = jan1.plusDays(d.toLong())
-            val slot = lead + d
-            val inStreak = streak != null && !date.isBefore(streak.from) && !date.isAfter(streak.to)
-            drawRoundRect(
-                dayColor(stats.sentPerDay[date.toString()], max, inStreak, CardColors),
-                topLeft = Offset(slot / 7 * cell + gap / 2, slot % 7 * cell + gap / 2),
-                size = Size(cell - gap, cell - gap),
-                cornerRadius = CornerRadius(cell * 0.2f),
-            )
         }
     }
 }

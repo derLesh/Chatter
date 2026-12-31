@@ -272,7 +272,7 @@ internal class PickerLists private constructor(
 
     private val providers = listOf(
         twitchTab(emotes.filter { it.provider == EmoteProvider.Twitch }, owners),
-        PickerTab.plain(R.string.emotes_7tv, of(EmoteProvider.SevenTv)),
+        PickerTab.plain(R.string.provider_seventv, of(EmoteProvider.SevenTv)),
         PickerTab.plain(R.string.emotes_bttv, of(EmoteProvider.Bttv)),
         PickerTab.plain(R.string.emotes_ffz, of(EmoteProvider.Ffz)),
         PickerTab(
@@ -377,8 +377,8 @@ private fun twitchTab(emotes: List<Emote>, owners: Map<String, EmoteOwner>): Pic
             is TwitchEmoteGroup.Twitch -> PickerSection("twitch", SectionTitle.Twitch, items)
         }
     }
-    return if (sections.size > 1) PickerTab(R.string.emotes_twitch, sections, sideColumn = true)
-    else PickerTab.plain(R.string.emotes_twitch, sections.flatMap { it.items })
+    return if (sections.size > 1) PickerTab(R.string.provider_twitch, sections, sideColumn = true)
+    else PickerTab.plain(R.string.provider_twitch, sections.flatMap { it.items })
 }
 
 @Composable
@@ -557,7 +557,7 @@ private fun SectionHeader(title: SectionTitle) {
 private fun SectionTitle.label(): String = when (this) {
     is SectionTitle.Text -> stringResource(res)
     is SectionTitle.Channel -> owner.name
-    SectionTitle.Twitch -> stringResource(R.string.emotes_twitch)
+    SectionTitle.Twitch -> stringResource(R.string.provider_twitch)
     is SectionTitle.EmojiGroupTitle -> stringResource(group.title)
 }
 

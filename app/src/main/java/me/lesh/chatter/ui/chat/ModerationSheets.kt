@@ -3,7 +3,6 @@ package me.lesh.chatter.ui.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,7 +45,6 @@ private val QUICK_LENGTHS = listOf(1_800, 10_800, 43_200, 259_200, 604_800, Comm
  * `2h`, `3d`), with a reason they get to see. The message shows on top, so the mod sees what
  * they act on.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TimeoutSheet(
     item: ChatItem,
@@ -172,7 +170,7 @@ internal fun QuotedMessage(item: ChatItem, style: ChatStyle, imageLoader: ImageL
 }
 
 @Composable
-private fun ReasonField(reason: String, onChange: (String) -> Unit, name: String, modifier: Modifier = Modifier) {
+private fun ReasonField(reason: String, onChange: (String) -> Unit, name: String) {
     OutlinedTextField(
         value = reason,
         // Twitch takes a reason as long as a message, 500 characters; cut so no emoji is split.
@@ -181,7 +179,7 @@ private fun ReasonField(reason: String, onChange: (String) -> Unit, name: String
         label = { Text(stringResource(R.string.mod_reason_label)) },
         supportingText = { Text(stringResource(R.string.mod_reason_hint, name)) },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        modifier = modifier.fillMaxWidth().padding(top = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
     )
 }
 

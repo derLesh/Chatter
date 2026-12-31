@@ -13,11 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -26,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +73,6 @@ fun ChattersScreen(channel: String, onMention: ((ChatterList.Entry) -> Unit)?, o
  * The chatters of [list] in [channelName], by name, narrowed by the search above them. A
  * [failed] load keeps the list it had and says so; without [allowed] the login is too old.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChattersPage(
     channelName: String,
@@ -97,28 +93,17 @@ internal fun ChattersPage(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(R.string.chatters_title))
-                        Text(
-                            list?.let { pluralStringResource(R.plurals.chatters_count, it.total, it.total, channelName) } ?: channelName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            ChatPageBar(
+                R.string.chatters_title,
+                list?.let { pluralStringResource(R.plurals.chatters_count, it.total, it.total, channelName) } ?: channelName,
+                onBack,
+            ) {
+                if (allowed) {
+                    IconButton(onClick = onRefresh, enabled = !loading) {
+                        Icon(Icons.Default.Refresh, stringResource(R.string.chatters_refresh))
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                },
-                actions = {
-                    if (allowed) {
-                        IconButton(onClick = onRefresh, enabled = !loading) {
-                            Icon(Icons.Default.Refresh, stringResource(R.string.chatters_refresh))
-                        }
-                    }
-                },
-            )
+                }
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {

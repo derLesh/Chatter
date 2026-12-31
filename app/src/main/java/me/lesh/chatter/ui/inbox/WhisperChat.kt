@@ -1,10 +1,8 @@
 package me.lesh.chatter.ui.inbox
 
-import android.content.ClipData
 import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,10 +52,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -84,6 +79,7 @@ import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.chat.ChatStyle
 import me.lesh.chatter.ui.chat.FollowNewest
 import me.lesh.chatter.ui.chat.MessageText
+import me.lesh.chatter.ui.chat.copyText
 import me.lesh.chatter.ui.chat.saidBy
 import me.lesh.chatter.ui.chat.scrollToRow
 import me.lesh.chatter.ui.phoneTimeFormat
@@ -106,7 +102,6 @@ import kotlin.math.ceil
  * A whisper in [unsent] is one Twitch has not accepted yet: it shows as being sent, or with the
  * reason Twitch refused it and [onRetry] and [onDeleteUnsent] under it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WhisperChat(
     name: String,
@@ -145,8 +140,6 @@ internal fun WhisperChat(
         )
     }
     val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val background = chatBackground()
     Scaffold(
         containerColor = background,
@@ -165,7 +158,7 @@ internal fun WhisperChat(
                             nameOf = { if (it.outgoing) ownName else name },
                             timeOf = { Date(it).let { date -> "${dateFormat.format(date)}, ${timeFormat.format(date)}" } },
                         )
-                        scope.launch { clipboard.setClipEntry(ClipData.newPlainText(null, text).toClipEntry()) }
+                        context.copyText(text)
                         clearSelection()
                     },
                 )
@@ -227,7 +220,7 @@ internal fun WhisperChat(
         FormSheet(
             title = stringResource(R.string.whisper_delete_title, name),
             text = stringResource(R.string.inbox_clear_text),
-            confirmLabel = stringResource(R.string.inbox_clear_confirm),
+            confirmLabel = stringResource(R.string.delete),
             onConfirm = onDelete,
             onDismiss = { deleting = false },
             destructive = true,
@@ -236,7 +229,6 @@ internal fun WhisperChat(
 }
 
 /** In place of the conversation's bar while whispers are selected: how many, and what to do with them. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SelectionBar(count: Int, background: Color, onClose: () -> Unit, onCopy: () -> Unit) {
     TopAppBar(
@@ -271,7 +263,6 @@ internal fun whispersToCopy(whispers: List<InboxWhisper>, nameOf: (InboxWhisper)
  * A new whisper comes into view unless the user reads further up, and always when they sent it, as
  * in a messaging app.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Bubbles(
     name: String,
@@ -537,10 +528,10 @@ private fun Refusal(whisper: String, reason: String, onRetry: () -> Unit, onDele
             val delete = stringResource(R.string.whisper_unsent_delete_one, whisper)
             val retry = stringResource(R.string.whisper_try_again_one, whisper)
             TextButton(onClick = onDelete, modifier = Modifier.semantics { contentDescription = delete }) {
-                Text(stringResource(R.string.whisper_unsent_delete))
+                Text(stringResource(R.string.delete))
             }
             TextButton(onClick = onRetry, modifier = Modifier.semantics { contentDescription = retry }) {
-                Text(stringResource(R.string.whisper_try_again))
+                Text(stringResource(R.string.try_again))
             }
         }
     }

@@ -6,7 +6,6 @@ import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.stats.TalkedTo
 import me.lesh.chatter.stats.UsedEmote
-import java.util.UUID
 
 /** The settings as applied to arriving messages; replaced as a whole when they change. */
 data class ChatFilters(
@@ -59,9 +58,7 @@ class IncomingMessages(
     private val onMentionCopy: (item: ChatItem, watched: Boolean, owner: String?, countedIn: String?) -> Unit = { _, _, _, _ -> },
     /** Notifies about a mention not on screen; false where its channel or a rule keeps it quiet. */
     private val alert: (item: ChatItem, owner: String?) -> Boolean = { _, _ -> true },
-    /**
-     * A whisper with its [InboxWhisper.owner] set, and whether the whisper tab was in front.
-     */
+    /** A whisper with its [InboxWhisper.owner] set, and whether its conversation was open. */
     private val onWhisper: (whisper: InboxWhisper, watched: Boolean) -> Unit,
     /** A whisper given already, again with the emotes it lacked; see [WhisperInboxRepository.add]. */
     private val onWhisperEmotes: (whisper: InboxWhisper) -> Unit = {},
@@ -69,9 +66,7 @@ class IncomingMessages(
      * A channel reported its Twitch id for the first time; its emotes and badges can be fetched.
      */
     private val onRoomFound: (channelId: String) -> Unit,
-    /** See [SharedChats]. */
     private val sharedChats: SharedChats = SharedChats(),
-    /** A channel started sharing its chat. */
     private val onSharedChatStarted: (channel: String) -> Unit = {},
     /** Shared Chat partners whose messages arrived before they were known. */
     private val onPartnersFound: (ids: List<String>) -> Unit = {},
@@ -584,16 +579,7 @@ class IncomingMessages(
         chatters.remember(channel, login, item.displayName, item.color)
     }
 
-    private fun system(channel: String, text: String) = buffers.add(
-        ChatItem(
-            id = UUID.randomUUID().toString(),
-            channel = channel,
-            kind = MessageKind.Notice,
-            timestamp = System.currentTimeMillis(),
-            systemText = text,
-            text = text,
-        ),
-    )
+    private fun system(channel: String, text: String) = buffers.add(ChatItem.notice(channel, text))
 
     private companion object {
         /** How long a sent message waits for Twitch's confirmation. */

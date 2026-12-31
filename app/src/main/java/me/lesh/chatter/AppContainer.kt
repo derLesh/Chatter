@@ -21,7 +21,6 @@ import coil3.disk.directory
 import coil3.gif.AnimatedImageDecoder
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.crossfade
 import coil3.request.maxBitmapSize
 import coil3.serviceLoaderEnabled
 import coil3.size.Size
@@ -383,7 +382,7 @@ class AppContainer(
     val stats = StatsRepository(statsStore, scope)
     val backgroundHealth = BackgroundHealth(context, healthStore, scope)
     val backup = BackupManager(settings, rules, nicknames, notes, saved, hiddenEmotes, hiddenBadges, channels, scope)
-    val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, firstStart, scope)
+    val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, scope)
     /** True while Chatter saves data; see [DataSaving]. */
     val dataSaving = DataSaving(context, settings.settings.map { it.mobileData }, scope)
     val userPictures = UserPictures({ logins -> helix.users(logins).associate { it.login.lowercase() to it.profileImageUrl } }, scope)
@@ -580,11 +579,6 @@ class AppContainer(
             sevenTvEditing.forget(userIds)
             settings.forgetOwnSevenTvStyle(userIds)
         }
-
-        override suspend fun adoptOwnerless(userIds: List<String>) {
-            inbox.adoptOwnerless(userIds)
-            whisperInbox.adoptOwnerless(userIds)
-        }
     }
 
     /** Logins, logouts, account switches and token renewals, for everything bound to an account. */
@@ -726,7 +720,6 @@ class AppContainer(
         scope.launch {
             auth.restore()
             DevLogin.logInIfWaiting(context.filesDir, auth)
-            accountLifecycle.adoptOwnerlessData()
         }
         accountLifecycle.start()
         // The user did not ask for this. Without a word the app would go quiet, or write as the
@@ -934,10 +927,6 @@ class AppContainer(
     /** Closes the chat connection until the app, a reply or a planned message opens it again. */
     fun closeByUser() = connector.closeByUser()
 
-    /**
-     * Android's battery saver. While it is on, emotes are drawn as stills regardless of the
-     * setting.
-     */
     private fun situation(): String = AppWatch.situation(context, appVisible = chat.windows.anyVisible.value)
 
     /** Screen, Doze and charging explain most connections that end while the phone lies still. */
@@ -997,8 +986,7 @@ class AppContainer(
             lastNetwork = now
         }
         /** Tells the chat whether there is a network and whether it reaches the internet. */
-        fun tellChat(network: Network?) {
-            val caps = network?.let { cm.getNetworkCapabilities(it) }
+        fun tellChat(network: Network?, caps: NetworkCapabilities? = network?.let { cm.getNetworkCapabilities(it) }) {
             logNetwork(caps)
             // First: the chat asks for its missed messages as soon as it is back.
             connectionsPerNetwork.setNetwork(network?.networkHandle)
@@ -1019,10 +1007,7 @@ class AppContainer(
             override fun onLost(network: Network) = loss.lost()
             // Validation, metering or hotspot state changed.
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                logNetwork(caps)
-                irc.setNetwork(network.networkHandle, validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
-                sevenTvEvents.setNetwork(network.networkHandle)
-                eventSub.setNetwork(network.networkHandle)
+                tellChat(network, caps)
                 dataSaving.networkChanged()
                 PictureWaits.setNetwork(network.networkHandle, reachesInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
             }
@@ -1076,7 +1061,6 @@ class AppContainer(
             .maxBitmapSize(Size(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
             .memoryCache { memory }
             .diskCache { diskCache }
-            .crossfade(false)
             .build()
     }
 }

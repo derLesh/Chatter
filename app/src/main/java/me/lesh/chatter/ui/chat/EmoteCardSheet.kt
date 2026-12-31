@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.chat
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,15 +24,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -54,7 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
@@ -63,7 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -74,7 +68,6 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.flow.Flow
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.emotes.Emote
@@ -83,36 +76,14 @@ import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.EmoteSetChoice
 import me.lesh.chatter.emotes.label
 import me.lesh.chatter.ui.KeepAppWhileOpen
+import me.lesh.chatter.ui.SevenTvEdits
+import me.lesh.chatter.ui.SheetCancelButton
+import me.lesh.chatter.ui.SheetConfirmButton
+import me.lesh.chatter.ui.SheetText
 import me.lesh.chatter.ui.settings.Provider
 
 /** An emote tapped in a message, and the [channel] login that message is in. */
 data class EmoteTap(val seg: Segment.EmoteSeg, val channel: String)
-
-/**
- * Changing a channel's 7TV emotes from the emote card. [add], [rename] and [remove] return at once;
- * how it went shows as a snackbar, and a missing 7TV login is asked for there.
- */
-interface EmoteEditing {
-    /** Changes whenever what [access] says may have changed. */
-    val revision: Flow<Any>
-
-    /**
-     * What the card may offer for the emote shown as [shownName]; null if the user may not change
-     * [channel]'s 7TV emotes. [fresh] asks 7TV rather than its cache, once when the card opens.
-     */
-    suspend fun access(channel: String, emoteId: String, shownName: String, fresh: Boolean): EmoteAccess?
-
-    /** [channel]'s emote sets; null if 7TV could not be asked. */
-    suspend fun sets(channel: String, emoteId: String, name: String): List<EmoteSetChoice>?
-
-    /** Adds the emote to [set], or to the channel's active set for null. */
-    fun add(channel: String, set: EmoteSetChoice?, emoteId: String, name: String)
-
-    /** In [setId], the active set the card was shown for; [EmoteAccess.activeSetId]. The same for [remove]. */
-    fun rename(channel: String, setId: String, emoteId: String, name: String, newName: String)
-
-    fun remove(channel: String, setId: String, emoteId: String, name: String)
-}
 
 /** What the sheet shows: the card itself, or one of the steps its 7TV buttons open in its place. */
 private enum class CardStep { Card, Rename, Remove, AddToSet }
@@ -135,7 +106,7 @@ fun EmoteCardSheet(
     /** Hides the emote in the given channel, or everywhere for null. */
     onHide: (Emote, String?) -> Unit,
     onDismiss: () -> Unit,
-    editing: EmoteEditing? = null,
+    editing: SevenTvEdits? = null,
 ) {
     var selected by remember(emotes) { mutableIntStateOf(0) }
     val emote = emotes[selected.coerceIn(emotes.indices)]
@@ -215,7 +186,7 @@ fun EmoteCardSheet(
                 CardStep.Remove -> CardStepLayout(
                     title = stringResource(R.string.emote_remove_title, name),
                     text = stringResource(R.string.emote_remove_text, channel),
-                    confirmLabel = stringResource(R.string.emote_remove),
+                    confirmLabel = stringResource(R.string.remove),
                     destructive = true,
                     onConfirm = { finish { editing.remove(channel, granted.activeSetId, emote.id, name) } },
                     onCancel = back,
@@ -248,8 +219,7 @@ private fun CardContent(
     editorButtons: @Composable () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     // Scrolls in landscape, where the editor buttons at the end would otherwise be cut off.
     Column(
         modifier = Modifier
@@ -291,14 +261,14 @@ private fun CardContent(
         Spacer(Modifier.height(20.dp))
         val actions = listOfNotNull(
             onInsert?.let { insert -> ButtonAction(R.string.emote_insert) { insert(emote); onDismiss() } },
-            ButtonAction(R.string.emote_copy_name) { clipboard.setText(AnnotatedString(emote.name)) },
+            ButtonAction(R.string.emote_copy_name) { context.copyText(emote.name) },
             emote.pageUrl?.let { url ->
                 ButtonAction(R.string.emote_open_page) { uriHandler.openUri(url) }
             },
         )
         ConnectedButtons(actions, tonal = true)
         val hide = ButtonAction(
-            R.string.emote_hide,
+            R.string.hide,
             choices = listOf(
                 ButtonChoice(R.string.emote_hide_everywhere) { onHide(emote, null); onDismiss() },
                 ButtonChoice(R.string.emote_hide_in_channel, channel) { onHide(emote, channel); onDismiss() },
@@ -418,7 +388,7 @@ private fun SevenTvEditorButtons(
     emote: Emote,
     channel: String,
     access: EmoteAccess,
-    editing: EmoteEditing,
+    editing: SevenTvEdits,
     open: (CardStep) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -433,7 +403,7 @@ private fun SevenTvEditorButtons(
         listOf(
             ButtonAction(R.string.emote_rename) { open(CardStep.Rename) },
             addToSet,
-            ButtonAction(R.string.emote_remove, danger = true) { open(CardStep.Remove) },
+            ButtonAction(R.string.remove, danger = true) { open(CardStep.Remove) },
         )
     } else {
         listOf(ButtonAction(R.string.emote_add_to_channel) { editing.add(channel, null, emote.id, emote.name); onDismiss() }, addToSet)
@@ -470,36 +440,15 @@ private fun CardStepLayout(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            SheetText(text)
             content()
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp),
         ) {
-            OutlinedButton(
-                onClick = onCancel,
-                // The default outline nearly vanishes on the sheet's surface.
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.cancel)) }
-            Button(
-                onClick = onConfirm,
-                enabled = confirmEnabled,
-                // Disabled, the default grey on grey hardly reads as a button with a label.
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    contentColor = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            ) { Text(confirmLabel) }
+            SheetCancelButton(stringResource(R.string.cancel), onCancel, Modifier.weight(1f))
+            SheetConfirmButton(confirmLabel, onConfirm, Modifier.weight(1f), confirmEnabled, destructive)
         }
     }
 }
@@ -542,7 +491,7 @@ private fun RenameStep(current: String, channel: String, onRename: (String) -> U
  * already are shown, but cannot be picked.
  */
 @Composable
-private fun AddToSetStep(name: String, emoteId: String, channel: String, editing: EmoteEditing, onAdd: (EmoteSetChoice) -> Unit, onCancel: () -> Unit) {
+private fun AddToSetStep(name: String, emoteId: String, channel: String, editing: SevenTvEdits, onAdd: (EmoteSetChoice) -> Unit, onCancel: () -> Unit) {
     val sets by produceState<SetsLoad>(SetsLoad.Loading, channel, emoteId) {
         value = editing.sets(channel, emoteId, name)?.let { SetsLoad.Loaded(it) } ?: SetsLoad.Failed
     }
@@ -628,6 +577,5 @@ private fun SheetNote(text: String) {
     )
 }
 
-/** How tall the card draws the emote. */
 private val IMAGE_HEIGHT = 72.dp
 private val IMAGE_MAX_WIDTH = 144.dp
