@@ -1,7 +1,6 @@
 package me.lesh.chatter.changelog
 
 import android.content.Context
-import me.lesh.chatter.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.settings.SettingsRepository
 
 /**
  * The bundled changelog and how much of it the user has read. Shown in the settings, and after an
