@@ -19,7 +19,6 @@ class ChangelogRepository(
     private val context: Context,
     private val settings: SettingsRepository,
     private val versionName: String,
-    private val firstStart: Boolean,
     private val scope: CoroutineScope,
 ) {
     private val _releases = MutableStateFlow<List<Release>>(emptyList())
@@ -52,13 +51,9 @@ class ChangelogRepository(
         val current = version ?: return emptyList()
         val seen = settings.seenVersion.first()?.let { Version.parse(it) }
         if (seen == null) {
-            // Nothing recorded yet. A fresh install has nothing to report; an update from a version
-            // that did not track this shows the current release.
-            if (firstStart) {
-                settings.setSeenVersion(versionName)
-                return emptyList()
-            }
-            return _releases.value.filter { it.version == current }
+            // A fresh install has nothing to report.
+            settings.setSeenVersion(versionName)
+            return emptyList()
         }
         // Stays unread on a patch release, so the notes come with the next bigger one.
         if (seen.isOnlyAFixAwayFrom(current)) return emptyList()

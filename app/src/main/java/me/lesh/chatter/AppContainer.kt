@@ -382,7 +382,7 @@ class AppContainer(
     val stats = StatsRepository(statsStore, scope)
     val backgroundHealth = BackgroundHealth(context, healthStore, scope)
     val backup = BackupManager(settings, rules, nicknames, notes, saved, hiddenEmotes, hiddenBadges, channels, scope)
-    val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, firstStart, scope)
+    val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, scope)
     /** True while Chatter saves data; see [DataSaving]. */
     val dataSaving = DataSaving(context, settings.settings.map { it.mobileData }, scope)
     val userPictures = UserPictures({ logins -> helix.users(logins).associate { it.login.lowercase() to it.profileImageUrl } }, scope)
@@ -579,11 +579,6 @@ class AppContainer(
             sevenTvEditing.forget(userIds)
             settings.forgetOwnSevenTvStyle(userIds)
         }
-
-        override suspend fun adoptOwnerless(userIds: List<String>) {
-            inbox.adoptOwnerless(userIds)
-            whisperInbox.adoptOwnerless(userIds)
-        }
     }
 
     /** Logins, logouts, account switches and token renewals, for everything bound to an account. */
@@ -725,7 +720,6 @@ class AppContainer(
         scope.launch {
             auth.restore()
             DevLogin.logInIfWaiting(context.filesDir, auth)
-            accountLifecycle.adoptOwnerlessData()
         }
         accountLifecycle.start()
         // The user did not ask for this. Without a word the app would go quiet, or write as the

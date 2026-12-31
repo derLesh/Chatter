@@ -232,18 +232,6 @@ class AuthRepository(
         if (activeId == null) return
         freshToken()
         refreshProfiles()
-        learnScopes()
-    }
-
-    /**
-     * Asks Twitch for the scopes of accounts stored before scopes were kept, so the account page
-     * can point out missing ones. Until then such an account may try every command.
-     */
-    private suspend fun learnScopes() {
-        for (acc in _accounts.value.filter { it.scopes == null }) {
-            val granted = runCatchingCancellable { helix.validate(acc.token).scopes.toSet() }.getOrNull() ?: continue
-            changeAccount(acc.userId, token = acc.token) { it.copy(scopes = granted) }
-        }
     }
 
     /** See [AccountStore.readAll]. */

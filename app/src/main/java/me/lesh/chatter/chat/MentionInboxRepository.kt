@@ -35,7 +35,7 @@ data class InboxMention(
     val text: String,
     val timestamp: Long,
     val read: Boolean = false,
-    /** The mentioned account's user id; null for rows from before owners were stored. */
+    /** The mentioned account's user id. */
     val owner: String? = null,
     /** See [ChatItem.sharedId]. */
     val sharedId: String? = null,
@@ -81,7 +81,7 @@ class MentionInboxRepository(
     private val changed = Channel<Unit>(Channel.CONFLATED)
     private val arrivedInBackground = Channel<Unit>(Channel.CONFLATED)
 
-    /** The active account's mentions, newest first. See [InboxOwners]. */
+    /** The active account's mentions, newest first. */
     val mentions: StateFlow<List<InboxMention>> = combine(all, owner) { list, me ->
         if (me == null) emptyList() else list.orEmpty().filter { it.owner == me }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -169,13 +169,8 @@ class MentionInboxRepository(
 
     /** Deletes the mentions of [accounts], done once this returns. */
     suspend fun forget(accounts: Collection<String>) {
-        update { list -> InboxOwners.forget(list, accounts) { it.owner } }
+        update { list -> if (list.none { it.owner in accounts }) list else list.filterNot { it.owner in accounts } }
         save()
-    }
-
-    /** See [InboxOwners.adoptOwnerless]. */
-    suspend fun adoptOwnerless(accounts: Collection<String>) = update { list ->
-        InboxOwners.adoptOwnerless(list, accounts, { it.owner }) { row, id -> row.copy(owner = id) }
     }
 
     init {

@@ -27,9 +27,7 @@ internal object StoredSettings {
         fontSize = p[FONT_SIZE] ?: 14f,
         lineSpacing = p[LINE_SPACING]?.let { v -> LineSpacing.entries.firstOrNull { it.name == v } } ?: LineSpacing.Normal,
         emoteSize = p[EMOTE_SIZE]?.let { v -> EmoteSize.entries.firstOrNull { it.name == v } } ?: EmoteSize.Normal,
-        // Falls back to the old on/off switch.
-        timestamps = p[TIMESTAMP_FORMAT]?.let { v -> TimestampFormat.entries.firstOrNull { it.name == v } }
-            ?: if (p[TIMESTAMPS] == false) TimestampFormat.Off else TimestampFormat.Short,
+        timestamps = p[TIMESTAMP_FORMAT]?.let { v -> TimestampFormat.entries.firstOrNull { it.name == v } } ?: TimestampFormat.Short,
         nameStyle = p[NAME_STYLE]?.let { v -> NameStyle.entries.firstOrNull { it.name == v } } ?: NameStyle.OtherScripts,
         messageLimit = p[LIMIT] ?: 500,
         mentionKeywords = words(p[KEYWORDS]),
@@ -255,7 +253,6 @@ internal object StoredSettings {
     val FONT_SIZE = floatPreferencesKey("font_size")
     val LINE_SPACING = stringPreferencesKey("line_spacing")
     val EMOTE_SIZE = stringPreferencesKey("emote_size")
-    val TIMESTAMPS = booleanPreferencesKey("timestamps")
     val TIMESTAMP_FORMAT = stringPreferencesKey("timestamp_format")
     val NAME_STYLE = stringPreferencesKey("name_style")
     val LIMIT = intPreferencesKey("message_limit")

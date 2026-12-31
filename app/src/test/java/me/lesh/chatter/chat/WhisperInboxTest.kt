@@ -204,24 +204,19 @@ class WhisperInboxTest {
     }
 
     @Test
-    fun theOldListMovesIntoFilesAndOnlyWhispersWithoutAnOwnerStay() = runTest {
+    fun theOldListMovesIntoFiles() = runTest {
         val sentTwice = listOf(
             whisper("sent-5-500", owner = "b", at = 5).copy(outgoing = true, text = "ok"),
             whisper("sent-5-500", owner = "b", at = 4).copy(outgoing = true, text = "ok"),
         )
-        val old = sentTwice + whisper("1", owner = "a") + whisper("0", owner = null, userId = null)
+        val old = sentTwice + whisper("1", owner = "a")
         val legacy = MemoryStore(mutablePreferencesOf(legacyKey to AppJson.encodeToString(old)))
         val inbox = inbox(backgroundScope, legacy)
         runCurrent()
 
         assertEquals(listOf("sent-5-500", "sent-5-500-2"), inbox.whispers.value.map { it.id })
         assertTrue(fileOf("a", "7").exists())
-        assertEquals(listOf("0"), AppJson.decodeFromString<List<InboxWhisper>>(legacy.data.first()[legacyKey]!!).map { it.id })
-
-        accounts.value = listOf("b")
-        inbox.adoptOwnerless(listOf("b"))
         assertNull(legacy.data.first()[legacyKey])
-        assertEquals(listOf("sent-5-500", "sent-5-500-2", "0"), inbox.whispers.value.map { it.id })
     }
 
     @Test
