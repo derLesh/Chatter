@@ -1,5 +1,6 @@
 package me.lesh.chatter.chat
 
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -19,7 +20,7 @@ data class ChatPartner(val id: String, val login: String, val displayName: Strin
  *
  * Touched on the chat worker; the UI reads [sessions] and [partners].
  */
-class SharedChats(private val now: () -> Long = System::currentTimeMillis) {
+class SharedChats(private val now: () -> Long = SystemClock::elapsedRealtime) {
     private val _sessions = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     /** Partner ids of every channel currently sharing its chat. */
     val sessions: StateFlow<Map<String, List<String>>> = _sessions
@@ -67,8 +68,7 @@ class SharedChats(private val now: () -> Long = System::currentTimeMillis) {
     fun unknown(ids: Collection<String>): List<String> =
         ids.filter { it !in _partners.value && !waits(it) && asked.add(it) }
 
-    // A clock set back in between ends the wait instead of making it longer.
-    private fun waits(id: String): Boolean = failures[id]?.let { now() - it.at in 0 until it.waitMs } == true
+    private fun waits(id: String): Boolean = failures[id]?.let { now() - it.at < it.waitMs } == true
 
     fun described(partners: List<ChatPartner>) {
         partners.forEach { failures.remove(it.id) }

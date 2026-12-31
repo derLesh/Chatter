@@ -359,11 +359,8 @@ class EmoteRepository(
             helix.userEmotes(userId)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: HttpException) {
-            noteTwitchUserFailure(userId, forgotten, e, answered = true)
-            return false
         } catch (e: Exception) {
-            noteTwitchUserFailure(userId, forgotten, e, answered = false)
+            noteTwitchUserFailure(userId, forgotten, e)
             return false
         }
         val emotes = list.associate {
@@ -397,19 +394,16 @@ class EmoteRepository(
         true
     } catch (e: CancellationException) {
         throw e
-    } catch (e: HttpException) {
-        noteTwitchUserFailure(userId, forgotten, e, answered = true)
-        false
     } catch (e: Exception) {
-        noteTwitchUserFailure(userId, forgotten, e, answered = false)
+        noteTwitchUserFailure(userId, forgotten, e)
         false
     }
 
-    private fun noteTwitchUserFailure(userId: String, forgotten: Int, e: Exception, answered: Boolean) {
+    private fun noteTwitchUserFailure(userId: String, forgotten: Int, e: Exception) {
         AppLog.w(TAG, "Loading Twitch user emotes or their channels failed: ${e.message}")
         synchronized(twitchFileLock) {
             if (forgotten == timesForgotten(userId)) {
-                twitchUserFailure = TwitchUserFailure(now(), (twitchUserFailure?.inARow ?: 0) + 1, answered)
+                twitchUserFailure = TwitchUserFailure(now(), (twitchUserFailure?.inARow ?: 0) + 1, answered = e is HttpException)
             }
         }
     }

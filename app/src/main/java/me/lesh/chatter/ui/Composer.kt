@@ -344,7 +344,6 @@ internal class Composer(
      */
     fun sentPictures(message: SentPictures) {
         message.replyTo?.let(::dropReply)
-        if (CommandParser.parse(message.text) != null) return
         val page = pageShowing(message.channel)
         onSending(page, message.sendId)
         sent[message.account to message.channel] = Sent(

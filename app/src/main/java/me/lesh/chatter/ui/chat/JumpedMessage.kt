@@ -47,7 +47,6 @@ internal fun CarryJumpedMessage(
                 // As far as that: with too little below it yet, the list stays at its bottom.
                 listState.requestScrollToItem(index, -middle)
                 follow.carry(carried, newest = items.last().listKey)
-                chat.settled(items)
             }
         }
         onDispose {}

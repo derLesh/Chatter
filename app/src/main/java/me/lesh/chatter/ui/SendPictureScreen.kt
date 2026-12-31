@@ -150,7 +150,7 @@ private fun SendPicture(vm: MainViewModel) {
     val saveData by vm.saveData.collectAsStateWithLifecycle()
     // As in the chat: the setting, battery saver and data saving all still the emotes.
     val emoteLoader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
-    // Not saved: once Android ended the app the picture is gone, and they would open over the next one.
+    // Not saved: after Android ended the app the pictures may be gone, and these would open over the next ones.
     var choosingChannel by retain { mutableStateOf(false) }
     var choosingUploader by retain { mutableStateOf(false) }
     var addingChannel by retain { mutableStateOf(false) }

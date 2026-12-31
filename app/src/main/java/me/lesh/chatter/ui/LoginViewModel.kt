@@ -71,9 +71,7 @@ internal class LoginAnswer(val page: TwitchLoginPage, val result: Result<Unit>?)
 internal val LoginPageSaver = listSaver<TwitchLoginPage?, Any?>(
     save = { page -> page?.let { listOf(it.url, it.verifier, it.signedOut, it.onlyFor, it.returning) }.orEmpty() },
     restore = { saved ->
-        // An older version of the app kept less and may have saved it right before the update.
-        if (saved.size != 5) null
-        else TwitchLoginPage(saved[0] as String, saved[1] as String, saved[2] as Boolean, saved[3] as String?, saved[4] as String?)
+        TwitchLoginPage(saved[0] as String, saved[1] as String, saved[2] as Boolean, saved[3] as String?, saved[4] as String?)
     },
 )
 
