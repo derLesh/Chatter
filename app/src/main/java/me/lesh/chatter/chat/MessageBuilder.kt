@@ -82,17 +82,7 @@ class MessageBuilder(
         return when (msg.command) {
             "PRIVMSG" -> buildPrivmsg(msg, channel, selfLogin, channelId, mentions, historical)
             "USERNOTICE" -> buildUserNotice(msg, channel, selfLogin, channelId, mentions, historical)
-            "NOTICE" -> msg.trailing?.let {
-                ChatItem(
-                    id = UUID.randomUUID().toString(),
-                    channel = channel,
-                    kind = MessageKind.Notice,
-                    timestamp = System.currentTimeMillis(),
-                    systemText = it,
-                    text = it,
-                    historical = historical,
-                )
-            }
+            "NOTICE" -> msg.trailing?.let { ChatItem.notice(channel, it) }
             else -> null
         }
     }

@@ -141,10 +141,7 @@ class MissedMessages(
     private fun addLine(channel: String, id: String, at: Long, text: String) {
         // At the top of the chat it would say nothing: what is above has been trimmed as well.
         if (!buffers.hasWrittenBefore(channel, at)) return
-        buffers.merge(
-            channel,
-            listOf(ChatItem(id = id, channel = channel, kind = MessageKind.Notice, timestamp = at, systemText = text, text = text)),
-        )
+        buffers.merge(channel, listOf(ChatItem.notice(channel, text, at, id)))
     }
 
     private fun sentAt(line: String): Long? = SENT_AT.find(line)?.groupValues?.get(1)?.toLongOrNull()

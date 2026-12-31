@@ -14,6 +14,7 @@ import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixRoleHolder
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.NotLoggedInException
+import me.lesh.chatter.util.durationText
 
 /**
  * What running a command gave: the line to show in the chat, and whether it [worked]. [link] goes
@@ -177,7 +178,7 @@ class CommandExecutor(
         }
         is ChatCommand.Marker -> {
             val marker = helix.createMarker(channel, command.description)
-            if (marker == null) done(R.string.cmd_marker_set) else done(R.string.cmd_marker_at, streamTime(marker.positionSeconds))
+            if (marker == null) done(R.string.cmd_marker_set) else done(R.string.cmd_marker_at, durationText(marker.positionSeconds.toLong()))
         }
         is ChatCommand.Color -> {
             helix.setChatColor(me, command.color)
@@ -230,13 +231,6 @@ class CommandExecutor(
         seconds % 3600 == 0 -> "${seconds / 3600}h"
         seconds % 60 == 0 -> "${seconds / 60}m"
         else -> "${seconds}s"
-    }
-
-    /** How far into a stream, like a video player shows it: "1:02:03", or "2:03" in the first hour. */
-    private fun streamTime(seconds: Int): String {
-        val hours = seconds / 3600
-        val minutes = seconds % 3600 / 60
-        return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds % 60) else "%d:%02d".format(minutes, seconds % 60)
     }
 
     private fun done(res: Int, vararg args: Any) = CommandOutcome(str(res, *args), worked = true)

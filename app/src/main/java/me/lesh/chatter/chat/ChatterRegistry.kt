@@ -82,14 +82,10 @@ class ChatterRegistry {
      * the suggestions are told apart by name: Twitch lets several accounts use the same display name
      * in Japanese, Korean or Chinese. [without] has lowercase logins to leave out.
      */
-    fun names(channel: String, without: Set<String> = emptySet()): List<String> {
-        val recent = perChannel[channel]?.entries?.filter { it.key !in without }?.map { it.value.displayName }?.reversed().orEmpty()
-        val seen = perChannel[channel]?.keys.orEmpty()
-        val rest = presentByName[channel]?.filter { it.key !in seen && it.key !in without }?.map { it.value }.orEmpty()
-        return (recent + rest).distinctBy { it.lowercase() }
-    }
+    fun names(channel: String, without: Set<String> = emptySet()): List<String> =
+        people(channel).filter { it.login !in without }.map { it.displayName }.distinctBy { it.lowercase() }
 
-    /** Like [names], with each one's login, to start a whisper with them. */
+    /** Recent chatters first, then everyone else Twitch lists, to start a whisper with them. */
     fun people(channel: String): List<KnownChatter> {
         val recent = perChannel[channel]?.entries?.map { (login, chatter) -> KnownChatter(login, chatter.displayName, chatter.color) }
             ?.reversed().orEmpty()

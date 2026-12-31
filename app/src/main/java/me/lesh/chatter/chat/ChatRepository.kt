@@ -602,17 +602,7 @@ class ChatRepository(
 
     /** Adds an info line (e.g. 7TV activity), optionally followed by emote and text segments. */
     fun postNotice(channel: String, text: String, segments: List<Segment> = emptyList()) = scope.launch(worker) {
-        buffers.add(
-            ChatItem(
-                id = UUID.randomUUID().toString(),
-                channel = channel,
-                kind = MessageKind.Notice,
-                timestamp = System.currentTimeMillis(),
-                systemText = text,
-                text = text,
-                body = MessageBody.of(segments),
-            ),
-        )
+        buffers.add(ChatItem.notice(channel, text).copy(body = MessageBody.of(segments)))
     }
 
     /**
@@ -1556,17 +1546,10 @@ class ChatRepository(
     }
 
     /** A line of the app's own in the chat; [link] follows the text, and can show as a card. */
-    private fun system(channel: String, text: String, link: String? = null) = buffers.add(
-        ChatItem(
-            id = UUID.randomUUID().toString(),
-            channel = channel,
-            kind = MessageKind.Notice,
-            timestamp = System.currentTimeMillis(),
-            systemText = text,
-            text = if (link == null) text else "$text $link",
-            body = if (link == null) MessageBody.EMPTY else MessageBody.of(listOf(Segment.Link(link, link))),
-        ),
-    )
+    private fun system(channel: String, text: String, link: String? = null) {
+        val line = ChatItem.notice(channel, text)
+        buffers.add(if (link == null) line else line.copy(text = "$text $link", body = MessageBody.of(listOf(Segment.Link(link, link)))))
+    }
 
     /** Shows that the history is loading. Only for a full load; the gap after a reconnect has its own status. */
     private fun announceHistory(channel: String) {

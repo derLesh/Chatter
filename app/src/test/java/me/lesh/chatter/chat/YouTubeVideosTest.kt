@@ -4,7 +4,6 @@ import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.YtEmbedNextResponse
 import me.lesh.chatter.net.YtOembed
 import me.lesh.chatter.net.YtPlayerResponse
-import me.lesh.chatter.ui.chat.videoLength
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -147,13 +146,6 @@ class YouTubeVideosTest {
         assertNull(YouTubeVideos.channelPicture("http://yt3.ggpht.com/a=s88"))
         assertNull(YouTubeVideos.channelPicture("https://yt3.ggpht.com.evil.example/a=s88"))
         assertNull(AppJson.decodeFromString<YtEmbedNextResponse>("{}").channelPicture)
-    }
-
-    @Test
-    fun theLengthIsWrittenAsYouTubeWritesIt() {
-        assertEquals("0:07", videoLength(7))
-        assertEquals("3:33", videoLength(213))
-        assertEquals("1:02:03", videoLength(3723))
     }
 
     private companion object {

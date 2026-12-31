@@ -9,12 +9,12 @@ import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.eventsub.EventSubFrame
 import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBan
 import me.lesh.chatter.net.HelixUnbanRequest
 import me.lesh.chatter.util.runCatchingCancellable
-import java.time.Instant
 
 /**
  * A banned chatter's request to be unbanned. [askedAt] and [bannedAt] are epoch millis; the ban's
@@ -162,13 +162,10 @@ class UnbanRequests(
         id = id,
         name = userName.ifEmpty { userLogin },
         text = text,
-        askedAt = parseTime(createdAt) ?: System.currentTimeMillis(),
-        bannedAt = parseTime(ban?.createdAt),
+        askedAt = EventSubFrame.time(createdAt) ?: System.currentTimeMillis(),
+        bannedAt = EventSubFrame.time(ban?.createdAt),
         banReason = ban?.reason?.ifBlank { null },
     )
-
-    private fun parseTime(rfc3339: String?): Long? =
-        rfc3339?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
 
     private companion object {
         const val TAG = "UnbanRequests"
