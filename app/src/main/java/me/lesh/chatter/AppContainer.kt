@@ -765,7 +765,11 @@ class AppContainer(
                 launch { badges.retryMissing() }
                 launch { channels.retryMissing() }
                 emotes.networkIsBack()
-                if (chat.windows.anyVisible.value) launch { refreshOwnTwitchEmotes() }
+                // In the background they wait until the app is opened, below.
+                if (chat.windows.anyVisible.value) {
+                    launch { emotes.retryMissing() }
+                    launch { refreshOwnTwitchEmotes() }
+                }
             }
         }
         scope.launch { irc.watchWhile(chat.windows.anyVisible) }

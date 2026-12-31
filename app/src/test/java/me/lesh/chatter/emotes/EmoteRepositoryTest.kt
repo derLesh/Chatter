@@ -1,7 +1,10 @@
 package me.lesh.chatter.emotes
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.BttvChannel
@@ -58,6 +61,12 @@ class EmoteRepositoryTest {
         /** While set, BTTV's channel answer waits for it. */
         var bttvGate: CompletableDeferred<Unit>? = null
 
+        /** While set, FFZ's channel answer waits for it. */
+        var ffzGate: CompletableDeferred<Unit>? = null
+
+        /** While set, BTTV's global answer waits for it. */
+        var bttvGlobalGate: CompletableDeferred<Unit>? = null
+
         /** While set, 7TV's channel answer waits for it, with the emotes it had when asked. */
         var sevenTvGate: CompletableDeferred<Unit>? = null
 
@@ -66,7 +75,11 @@ class EmoteRepositoryTest {
             return build(names ?: throw IOException("provider is down"))
         }
 
-        override suspend fun bttvGlobal() = answer(bttv) { it.toBttv() }
+        override suspend fun bttvGlobal(): List<BttvEmote> {
+            bttvGlobalGate?.await()
+            return answer(bttv) { it.toBttv() }
+        }
+
         override suspend fun bttvChannel(channelId: String): BttvChannel {
             bttvGate?.await()
             return answer(bttv) { BttvChannel(channelEmotes = it.toBttv()) }
@@ -75,7 +88,10 @@ class EmoteRepositoryTest {
         override suspend fun ffzGlobal() =
             answer(ffz) { FfzGlobal(defaultSets = listOf(1), sets = mapOf("1" to FfzSet(it.toFfz()))) }
 
-        override suspend fun ffzChannel(channelId: String) = answer(ffz) { FfzRoom(mapOf("1" to FfzSet(it.toFfz()))) }
+        override suspend fun ffzChannel(channelId: String): FfzRoom {
+            ffzGate?.await()
+            return answer(ffz) { FfzRoom(mapOf("1" to FfzSet(it.toFfz()))) }
+        }
 
         override suspend fun sevenTvGlobal() = answer(sevenTv) { SevenTvEmoteSet("global", it.toSevenTv()) }
 
@@ -1009,7 +1025,361 @@ class EmoteRepositoryTest {
         assertFalse("no provider is owed", emotes.waitingForProvider.value)
     }
 
+    // ---- a provider that takes its time -------------------------------------------------------
+
+    /** Lets [ms] pass, about as long as a provider that hangs is waited for. */
+    private fun TestScope.pass(ms: Long = 3_000) {
+        advanceTimeBy(ms)
+        runCurrent()
+    }
+
+    private fun picture(word: String, of: EmoteRepository = emotes) = of.lookup(channel, word)?.provider
+
+    @Test
+    fun aProviderThatHangsDoesNotHoldUpTheEmotesOfTheOthers() = runTest {
+        providers.sevenTv = listOf("catJAM")
+        providers.ffz = listOf("pepeD")
+        providers.bttv = listOf("susge")
+        providers.bttvGate = CompletableDeferred()
+        val load = launch { emotes.loadChannel(channel, userId = null) }
+        pass()
+        assertEquals(EmoteProvider.SevenTv, picture("catJAM"))
+        assertEquals(EmoteProvider.Ffz, picture("pepeD"))
+        assertEquals("both at once", 1L, emotes.revision(channel))
+        assertFalse("a message built now is built again", emotes.complete(channel))
+
+        providers.bttvGate!!.complete(Unit)
+        load.join()
+        assertEquals(EmoteProvider.Bttv, picture("susge"))
+        assertEquals("the messages are told", 2L, emotes.revision(channel))
+        assertEquals("each provider once", 3, providers.calls)
+    }
+
+    @Test
+    fun aProviderThatHangsDoesNotHoldUpTheGlobalEmotesOfTheOthers() = runTest {
+        providers.sevenTv = listOf("catJAM")
+        providers.bttv = listOf("susge")
+        providers.bttvGlobalGate = CompletableDeferred()
+        val load = launch { emotes.loadGlobal() }
+        pass()
+        assertEquals(EmoteProvider.SevenTv, emotes.lookup(null, "catJAM")?.provider)
+        assertFalse(emotes.complete(null))
+
+        providers.bttvGlobalGate!!.complete(Unit)
+        load.join()
+        assertEquals(EmoteProvider.Bttv, emotes.lookup(null, "susge")?.provider)
+        assertTrue(emotes.complete(null))
+    }
+
+    @Test
+    fun twitchNotAnsweringDoesNotHoldUpTheEmotesOfTheChannel() = runTest {
+        providers.sevenTv = listOf("catJAM")
+        twitch.channelEmotesGate = CompletableDeferred()
+        val load = launch { emotes.loadChannel(channel, userId = "user") }
+        pass()
+        assertEquals(EmoteProvider.SevenTv, picture("catJAM"))
+        twitch.channelEmotesGate!!.complete(Unit)
+        load.join()
+        assertEquals("nothing new", 1L, emotes.revision(channel))
+    }
+
+    /** Every change draws the chat again, so a load at the usual speed makes one. */
+    @Test
+    fun aLoadAtTheUsualSpeedShowsAllEmotesAtOnce() = runTest {
+        val channels = (1..10).map { "$it" }
+        providers.sevenTv = listOf("catJAM")
+        providers.bttv = listOf("susge")
+        providers.bttvGate = CompletableDeferred()
+        channels.forEach { launch { emotes.loadChannel(it, userId = null) } }
+        pass(2_400)
+        assertTrue(emotes.arrived.value.isEmpty())
+        providers.bttvGate!!.complete(Unit)
+        pass()
+        assertEquals(channels.associateWith { 1L }, emotes.arrived.value)
+    }
+
+    @Test
+    fun aNameOfSeveralProvidersChangesOnceAndToTheRightOne() = runTest {
+        providers.ffz = listOf("susge")
+        providers.bttv = listOf("susge", "catJAM")
+        providers.sevenTv = listOf("susge", "catJAM")
+        providers.ffzGate = CompletableDeferred()
+        providers.bttvGate = CompletableDeferred()
+        val seen = mutableListOf<EmoteProvider?>()
+        val watching = launch { emotes.arrived.collect { seen += picture("susge") } }
+        val load = launch { emotes.loadChannel(channel, userId = null) }
+        pass()
+        providers.bttvGate!!.complete(Unit)
+        pass()
+        providers.ffzGate!!.complete(Unit)
+        load.join()
+        runCurrent()
+
+        assertEquals(listOf(null, EmoteProvider.SevenTv, EmoteProvider.Ffz), seen.distinct())
+        assertEquals(EmoteProvider.Bttv, picture("catJAM"))
+        watching.cancel()
+    }
+
+    @Test
+    fun ofTheAnswersThatAreInTheStrongerProviderShows() = runTest {
+        providers.bttv = listOf("susge")
+        providers.sevenTv = listOf("susge")
+        providers.ffzGate = CompletableDeferred()
+        val load = launch { emotes.loadChannel(channel, userId = null) }
+        pass()
+        assertEquals(EmoteProvider.Bttv, picture("susge"))
+        load.cancelAndJoin()
+    }
+
+    @Test
+    fun aSevenTvChangeWhileAnotherProviderHangsIsKept() = runTest {
+        providers.sevenTv = listOf("catJAM", "old", "gone")
+        providers.bttvGate = CompletableDeferred()
+        val load = launch { emotes.loadChannel(channel, userId = null) }
+        pass()
+        val push = pushTo("set-$channel", added = listOf("peepoHappy"), removed = listOf("gone"))
+            .copy(renamed = listOf(sevenTvEmote("old") to sevenTvEmote("old").copy(name = "new")))
+        emotes.noteSevenTvPush(push)
+        emotes.applySevenTvUpdate(channel, push)
+
+        providers.bttvGate!!.complete(Unit)
+        load.join()
+        assertEquals(setOf("catJAM", "peepoHappy", "new"), emotes.available(channel).map { it.name }.toSet())
+    }
+
+    @Test
+    fun aSetSwitchedWhileAnotherProviderHangsDoesNotComeBack() = runTest {
+        providers.sevenTv = listOf("old")
+        providers.sevenTvGate = CompletableDeferred()
+        providers.bttvGate = CompletableDeferred()
+        val load = launch { emotes.loadChannel(channel, userId = null) }
+        pass()
+        val slow = providers.sevenTvGate!!
+        providers.sevenTvGate = null
+        providers.sevenTv = emptyList()
+        emotes.refreshSevenTv(channel)
+        slow.complete(Unit)
+        pass()
+        assertNull(picture("old"))
+        load.cancelAndJoin()
+    }
+
+    @Test
+    fun aChannelRemovedOrAddedAgainWhileAProviderHangsGetsNothingOfTheOldLoad() = runTest {
+        providers.sevenTv = listOf("old")
+        providers.sevenTvGate = CompletableDeferred()
+        providers.bttvGate = CompletableDeferred()
+        launch { emotes.loadChannel(channel, userId = null) }
+        pass()
+        emotes.removeChannel(channel)
+        val answer = providers.sevenTvGate!!
+        val again = CompletableDeferred<Unit>()
+        providers.sevenTvGate = again
+        providers.sevenTv = listOf("new")
+        launch { emotes.loadChannel(channel, userId = null) }
+        answer.complete(Unit)
+        pass()
+        assertNull(picture("old"))
+        again.complete(Unit)
+        pass()
+        assertEquals(EmoteProvider.SevenTv, picture("new"))
+        providers.bttvGate!!.complete(Unit)
+        pass()
+        assertNull(picture("old"))
+        assertEquals(EmoteProvider.SevenTv, picture("new"))
+    }
+
+    @Test
+    fun aLogoutWhileAProviderHangsLeavesNoEmotes() = runTest {
+        providers.sevenTv = listOf("catJAM")
+        providers.sevenTvGate = CompletableDeferred()
+        providers.bttvGate = CompletableDeferred()
+        launch { emotes.loadChannel(channel, userId = null) }
+        pass()
+        emotes.clear()
+        providers.sevenTvGate!!.complete(Unit)
+        pass()
+        assertEquals(0, emotes.loadedCount())
+        providers.bttvGate!!.complete(Unit)
+        pass()
+        assertEquals(0, emotes.loadedCount())
+    }
+
+    @Test
+    fun aProviderSwitchedOffWhileAnotherHangsIsGoneAtOnceAndHidesNothing() = runTest {
+        providers.sevenTv = listOf("catJAM")
+        providers.bttv = listOf("catJAM")
+        providers.bttvGate = CompletableDeferred()
+        providers.ffzGate = CompletableDeferred()
+        launch { emotes.loadChannel(channel, userId = null) }
+        pass()
+        assertEquals(EmoteProvider.SevenTv, picture("catJAM"))
+        switchedOn = switchedOn - EmoteProvider.SevenTv
+        assertNull(picture("catJAM"))
+        providers.bttvGate!!.complete(Unit)
+        pass()
+        assertEquals(EmoteProvider.Bttv, picture("catJAM"))
+        providers.ffzGate!!.complete(Unit)
+        pass()
+        assertFalse(emotes.waitingForProvider.value)
+    }
+
+    @Test
+    fun whatShowedBeforeAProviderFailedIsThereAtTheNextStart() = runTest {
+        providers.sevenTv = listOf("catJAM")
+        providers.bttv = null
+        providers.bttvGate = CompletableDeferred()
+        providers.bttvGlobalGate = CompletableDeferred()
+        val first = restarted()
+        launch { first.loadChannel(channel, userId = null) }
+        launch { first.loadGlobal() }
+        pass()
+        assertFalse("not before all are through", restarted().restoreChannel(channel))
+        providers.bttvGate!!.complete(Unit)
+        providers.bttvGlobalGate!!.complete(Unit)
+        pass()
+
+        val files = EmoteListFiles(folder.root)
+        assertEquals(setOf("catJAM"), files.read(channel)?.emotes?.sevenTv?.keys)
+        assertEquals(setOf("catJAM"), files.read(EmoteListFiles.GLOBAL)?.emotes?.sevenTv?.keys)
+    }
+
+    /** An account switch starts the global load over. */
+    @Test
+    fun whatALoadShowedBeforeItWasCancelledIsKeptByTheNextOne() = runTest {
+        providers.sevenTv = listOf("catJAM")
+        providers.bttvGlobalGate = CompletableDeferred()
+        val first = restarted()
+        val cancelled = launch { first.loadGlobal() }
+        pass()
+        cancelled.cancelAndJoin()
+        providers.bttvGlobalGate = null
+        first.loadGlobal()
+        assertEquals(setOf("catJAM"), EmoteListFiles(folder.root).read(EmoteListFiles.GLOBAL)?.emotes?.sevenTv?.keys)
+    }
+
+    @Test
+    fun aKeptListIsNotOverwrittenWhileAProviderHangs() = runTest {
+        providers.ffz = listOf("pepeD")
+        startOnceWith("catJAM", "peepoHappy")
+        val files = EmoteListFiles(folder.root)
+        val file = folder.root.resolve("$channel.tsv.gz")
+        val kept = file.readBytes()
+
+        providers.bttv = listOf("susge")
+        providers.ffz = null
+        providers.ffzGate = CompletableDeferred()
+        providers.sevenTvGate = CompletableDeferred()
+        val next = restarted(files)
+        launch { next.loadChannel(channel, userId = null) }
+        pass()
+        assertEquals("BTTV had none", EmoteProvider.Bttv, picture("susge", next))
+        assertEquals(EmoteProvider.SevenTv, picture("peepoHappy", next))
+        assertTrue(kept.contentEquals(file.readBytes()))
+        providers.ffzGate!!.complete(Unit)
+        providers.sevenTvGate!!.complete(Unit)
+        pass()
+        assertEquals(setOf("pepeD", "susge", "catJAM", "peepoHappy"), files.read(channel)?.emotes?.byName?.keys)
+    }
+
+    /** The other load writes the channel's file with what shows by then. */
+    @Test
+    fun anUnfinishedSevenTvListIsLoadedInFullAtTheNextStart() = runTest {
+        clock += settled
+        providers.sevenTv = listOf("catJAM")
+        providers.bttv = listOf("susge")
+        providers.ffzGate = CompletableDeferred()
+        val first = restarted()
+        val killed = launch { first.loadChannel(channel, userId = null) }
+        pass()
+        first.loadChannel(channel, userId = null, wanted = setOf(EmoteProvider.Bttv))
+        killed.cancelAndJoin()
+        providers.ffzGate = null
+
+        val kept = EmoteListFiles(folder.root).read(channel)!!
+        assertEquals(setOf("catJAM"), kept.emotes.sevenTv.keys)
+        assertNull(kept.sevenTv)
+        providers.sevenTvChannelCalls = 0
+        restarted().loadChannel(channel, userId = null)
+        assertEquals(1, providers.sevenTvChannelCalls)
+    }
+
     // ---- when it is worth asking again --------------------------------------------------------
+
+    /** Opening the app asks again, and the connection that comes right after it does too. */
+    @Test
+    fun askingAgainTwiceAtOnceAsksNobodyTwice() = runTest {
+        val channels = (1..10).map { "$it" }
+        providers.bttv = null
+        providers.sevenTv = null
+        twitch.followerFails = IOException("no network")
+        emotes.loadGlobal()
+        channels.forEach { emotes.loadChannel(it, userId = "user") }
+
+        providers.bttv = listOf("susge")
+        providers.sevenTv = listOf("catJAM")
+        twitch.followerFails = null
+        twitch.channelEmotesGate = CompletableDeferred()
+        providers.bttvGate = CompletableDeferred()
+        providers.bttvGlobalGate = CompletableDeferred()
+        val before = providers.calls
+        val asked = twitch.followerAsked
+        repeat(3) { launch { emotes.retryMissing() } }
+        runCurrent()
+        providers.bttvGate!!.complete(Unit)
+        providers.bttvGlobalGate!!.complete(Unit)
+        runCurrent()
+        twitch.channelEmotesGate!!.complete(Unit)
+        runCurrent()
+        assertEquals("two providers for each channel and the global emotes", 22, providers.calls - before)
+        assertEquals(10, twitch.followerAsked - asked)
+        assertFalse(emotes.waitingForProvider.value)
+    }
+
+    @Test
+    fun askingAgainLeavesALoadThatRunsAlone() = runTest {
+        providers.sevenTv = null
+        emotes.loadGlobal()
+        emotes.loadChannel(channel, userId = null)
+        val before = providers.calls
+        providers.sevenTv = listOf("catJAM")
+        providers.bttvGate = CompletableDeferred()
+        providers.bttvGlobalGate = CompletableDeferred()
+        val reload = launch { emotes.reload(listOf(channel), userId = null) }
+        runCurrent()
+        emotes.retryMissing()
+        providers.bttvGate!!.complete(Unit)
+        providers.bttvGlobalGate!!.complete(Unit)
+        reload.join()
+        assertEquals("only the reload asked", 6, providers.calls - before)
+    }
+
+    @Test
+    fun aRetryThatWasCancelledCanBeRepeated() = runTest {
+        providers.bttv = null
+        emotes.loadChannel(channel, userId = null)
+        providers.bttv = listOf("susge")
+        providers.bttvGate = CompletableDeferred()
+        val cancelled = launch { emotes.retryMissing() }
+        runCurrent()
+        cancelled.cancelAndJoin()
+        providers.bttvGate = null
+        assertTrue(emotes.retryMissing())
+        assertEquals(EmoteProvider.Bttv, picture("susge"))
+    }
+
+    @Test
+    fun globalEmotesThatHangDoNotHoldUpTheRetryOfTheChannels() = runTest {
+        providers.bttv = null
+        emotes.loadGlobal()
+        emotes.loadChannel(channel, userId = null)
+        providers.bttv = listOf("susge")
+        providers.bttvGlobalGate = CompletableDeferred()
+        val retry = launch { emotes.retryMissing() }
+        runCurrent()
+        assertEquals(EmoteProvider.Bttv, picture("susge"))
+        retry.cancelAndJoin()
+    }
 
     @Test
     fun aChannelThatJustLoadedIsNotAskedAgain() = runTest {
