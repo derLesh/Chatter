@@ -1,13 +1,7 @@
 package me.lesh.chatter.ui.chat
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.chat.AutoModHold
 import me.lesh.chatter.chat.ChatItem
@@ -16,8 +10,6 @@ import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.eventsub.HoldReason
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.settings.ThemeMode
-import me.lesh.chatter.ui.theme.ChatterTheme
 
 /*
  * Messages AutoMod holds, between ordinary ones, as a mod sees them in the chat: three still open,
@@ -72,16 +64,7 @@ private val chat = listOf(
 )
 
 @Composable
-private fun AutoModLines(dark: Boolean) {
-    ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
-        val context = LocalContext.current
-        val imageLoader = remember { ImageLoader(context) }
-        Surface(color = MaterialTheme.colorScheme.background) {
-            val style = rememberChatStyle(Settings(), nicknames = emptyMap())
-            Column { chat.forEach { MessageRow(it, style, imageLoader, onGesture = { _, _ -> }) } }
-        }
-    }
-}
+private fun AutoModLines(dark: Boolean) = ScreenshotMessages(chat, Settings(), dark)
 
 @PreviewTest
 @Preview(widthDp = 400)

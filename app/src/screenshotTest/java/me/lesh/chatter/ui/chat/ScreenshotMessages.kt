@@ -36,15 +36,18 @@ internal fun coffeeCatSays(vararg segments: Segment, badges: List<Badge> = empty
 @OptIn(ExperimentalCoilApi::class)
 @Composable
 internal fun ScreenshotMessages(messages: List<ChatItem>, settings: Settings, dark: Boolean, pictures: AsyncImagePreviewHandler) {
+    CompositionLocalProvider(LocalAsyncImagePreviewHandler provides pictures) { ScreenshotMessages(messages, settings, dark) }
+}
+
+@Composable
+internal fun ScreenshotMessages(messages: List<ChatItem>, settings: Settings, dark: Boolean) {
     ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
         val context = LocalContext.current
         val imageLoader = remember { ImageLoader(context) }
-        CompositionLocalProvider(LocalAsyncImagePreviewHandler provides pictures) {
-            Surface(color = MaterialTheme.colorScheme.background) {
-                Column {
-                    val style = rememberChatStyle(settings, nicknames = emptyMap())
-                    messages.forEach { MessageRow(it, style, imageLoader, onGesture = { _, _ -> }) }
-                }
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column {
+                val style = rememberChatStyle(settings, nicknames = emptyMap())
+                messages.forEach { MessageRow(it, style, imageLoader, onGesture = { _, _ -> }) }
             }
         }
     }
