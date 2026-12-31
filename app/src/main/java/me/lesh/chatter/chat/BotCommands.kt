@@ -160,7 +160,8 @@ class BotCommands(
     private val lists: BotLists,
     private val store: BotListStore,
     private val scope: CoroutineScope,
-    private val botsOn: () -> Set<Bot>,
+    /** As stored, since every bot is on by default. */
+    private val botsOn: suspend () -> Set<Bot>,
     private val now: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -257,8 +258,9 @@ class BotCommands(
 
     private suspend fun offered(channel: String, typed: String): List<Offered> {
         val login = channel.lowercase()
+        if (!startsLikeCommand(typed) || !LOGIN.matches(login)) return emptyList()
         val bots = botsOn().sorted()
-        if (bots.isEmpty() || !startsLikeCommand(typed) || !LOGIN.matches(login)) return emptyList()
+        if (bots.isEmpty()) return emptyList()
         val here = coroutineScope {
             bots.map { bot -> async { channelList(bot, login).get()?.let { bot to it } } }.awaitAll().filterNotNull()
         }

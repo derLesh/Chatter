@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -61,6 +62,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -119,6 +121,7 @@ fun ChannelTabBar(
     /** A tab's menu opened; the place to find out early whether its page will have a Settings tab. */
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
     /** Null for a guest, who has no inbox. */
     onInbox: (() -> Unit)?,
     inboxUnread: Int,
@@ -154,6 +157,7 @@ fun ChannelTabBar(
                     onMove = onMove,
                     onMenuOpen = onMenuOpen,
                     onOpenChannel = onOpenChannel,
+                    reading = reading,
                     modifier = Modifier.weight(1f),
                 )
                 if (onInbox != null) InboxButton(inboxUnread, onInbox)
@@ -196,6 +200,7 @@ private fun ChannelTabs(
     onMove: ((String, Int) -> Unit)?,
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
     modifier: Modifier,
 ) {
     // A combined chat's channels are unknown for a moment after start; its tab would have neither
@@ -260,7 +265,7 @@ private fun ChannelTabs(
                         status = pageStatus(group, info[page], info),
                         onMoveLeft = onMove?.let { move -> { move(page, -1) } }.takeIf { position > 0 },
                         onMoveRight = onMove?.let { move -> { move(page, 1) } }.takeIf { position < pages.lastIndex },
-                        actions = if (group != null) listOf(
+                        actions = reading(page).map { TabAction(stringResource(it.label), { Icon(painterResource(it.icon), null) }, it.onClick) } + if (group != null) listOf(
                             TabAction(stringResource(R.string.edit), { Icon(Icons.Default.Edit, null) }) { onEditGroup(page) },
                         ) else listOfNotNull(
                             // Combining needs at least two channels.
@@ -328,6 +333,12 @@ private fun ChannelTab(
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
+    // Without the number of new messages: a screen reader reads out each change on the tab it is on.
+    val news = when {
+        mentions > 0 -> pluralStringResource(R.plurals.unread_mentions, mentions, formatCount(mentions))
+        hasNew -> stringResource(R.string.more_messages)
+        else -> null
+    }
     // Quiet tabs step well back on a dark theme, so a tab with new messages stands out even when
     // the accent is white and the dot has no color of its own; on a light one that grey would be
     // too faint to read.
@@ -344,7 +355,7 @@ private fun ChannelTab(
             .semantics {
                 role = Role.Tab
                 this.selected = selected
-                roleName?.let { stateDescription = it }
+                listOfNotNull(roleName, news).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString() }
             }
             .combinedClickable(
                 onLongClickLabel = stringResource(R.string.channel_options),
@@ -375,7 +386,7 @@ private fun ChannelTab(
                 }
                 if (mentions > 0) {
                     Spacer(Modifier.width(6.dp))
-                    Badge { Text(formatCount(mentions)) }
+                    Badge(Modifier.clearAndSetSemantics {}) { Text(formatCount(mentions)) }
                 } else if (hasNew) {
                     Spacer(Modifier.width(6.dp))
                     Box(
@@ -389,7 +400,8 @@ private fun ChannelTab(
         }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                Column(Modifier.width(MENU_WIDTH)) {
+                // On a phone on its side not every entry fits.
+                Column(Modifier.width(MENU_WIDTH).verticalScroll(rememberScrollState())) {
                     MenuHeader(name, status, avatar) { open = false; onOpenChannel() }
                     if (onMoveLeft != null || onMoveRight != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 10.dp)) {

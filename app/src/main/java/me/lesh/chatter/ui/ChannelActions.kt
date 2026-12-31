@@ -10,6 +10,7 @@ import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.displayName
 import me.lesh.chatter.net.HelixChannelSearch
+import me.lesh.chatter.ui.channels.ChannelSearch
 
 /**
  * Adding, removing, combining and arranging channels. It belongs to the chat window, also when the
@@ -26,6 +27,11 @@ internal class ChannelActions(
     private val offerUndo: suspend (Removal) -> Unit,
     private val tell: suspend (UiMessage) -> Unit,
 ) {
+    private val removed = mutableSetOf<String>()
+
+    /** What was removed since the app started and not put back, so it is not offered right away again. */
+    val removedPages: Set<String> get() = removed.toSet()
+
     /** [found] as in [ChannelRepository.add]. */
     fun add(name: String, found: HelixChannelSearch? = null) {
         scope.launch {
@@ -40,6 +46,17 @@ internal class ChannelActions(
         }
     }
 
+    /** Adds all of [found] in this order and opens the first. */
+    fun addAll(found: List<HelixChannelSearch>) {
+        scope.launch {
+            val results = found.map { channels.add(it.login, it) }
+            if (ChannelRepository.Added.NoRoom in results) tell(UiMessage(R.string.list_full))
+            val added = results.filterIsInstance<ChannelRepository.Added.Channel>()
+            open(added.firstOrNull()?.login ?: return@launch)
+            channels.refreshLive()
+        }
+    }
+
     /**
      * Removes a channel or combined chat (by key) and offers undo; its name, settings and places in
      * combined chats are a lot to lose to a slip.
@@ -49,13 +66,16 @@ internal class ChannelActions(
         val info = channels.info.value
         val name = channels.groups.value[page]?.displayName(info) ?: info[page]?.displayName ?: page
         scope.launch {
-            val removed = channels.remove(page) ?: return@launch
-            offerUndo(Removal(name, removed))
+            // Before the list shrinks: the empty chat window asks for it as soon as it shows.
+            removed += page
+            val taken = channels.remove(page) ?: return@launch
+            offerUndo(Removal(name, taken))
         }
     }
 
     /** Puts back what [removal] took and scrolls to it. */
     fun undo(removal: Removal) {
+        removed -= removal.removed.page
         scope.launch {
             channels.putBack(removal.removed)
             open(removal.removed.page)
@@ -100,7 +120,9 @@ internal class ChannelActions(
         scope.launch { channels.move(page, delta) }
     }
 
-    suspend fun search(query: String): List<HelixChannelSearch> = channels.search(query)
+    suspend fun search(query: String): ChannelSearch =
+        if (account() == null) ChannelSearch.NeedsLogin
+        else channels.search(query)?.let(ChannelSearch::Found) ?: ChannelSearch.Failed
 
     /** The channels the user moderates that are not open yet; empty for guests. */
     suspend fun moderatedToAdd(): List<HelixChannelSearch> {

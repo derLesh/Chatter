@@ -14,7 +14,8 @@ is read by everybody before it can be fixed.
   outside the repository change a release, reach a secret, or write to the supporter list for
   another account.
 - **The published APK and bundle** — a release that was not built by the release workflow from
-  this repository, or that does not match its checksum or [attestation](README.md#install).
+  this repository, or that does not match its [checksum](https://chatter.lesh.me/download) or
+  [attestation](https://github.com/derLesh/Chatter/attestations).
 
 Not covered: Twitch, 7TV, BetterTTV, FrankerFaceZ and the recent-messages service themselves.
 Report a problem in one of them to its own maintainers; if Chatter makes it worse, tell us as well.

@@ -8,6 +8,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -110,7 +111,7 @@ class AccountSwitchThreadsTest {
     private val stats = object : ChatStats {
         override fun countReceived(channel: String) = Unit
         override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) = Unit
+        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) = Unit
     }
 
     private val connection = FakeConnection()
@@ -141,7 +142,7 @@ class AccountSwitchThreadsTest {
     @Before
     fun start() {
         chat.start()
-        scope.launch { chat.inboxMentions.collect { inbox += "${it.item.id}@${it.owner}" } }
+        scope.launch { chat.inboxChanges.filterIsInstance<MentionEvent>().collect { inbox += "${it.item.id}@${it.owner}" } }
         runBlocking {
             auth.restore()
             logIn("leshbot-1")

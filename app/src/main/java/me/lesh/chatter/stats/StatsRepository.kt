@@ -23,6 +23,7 @@ import kotlinx.serialization.Serializable
 import me.lesh.chatter.chat.ChatStats
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.storage.waitToSave
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -59,6 +60,8 @@ data class Stats(
     val years: Map<Int, YearStats> = emptyMap(),
 ) {
     fun year(year: Int): YearStats = years[year] ?: YearStats()
+
+    fun withoutMentionsBy(logins: Set<String>): Stats = copy(years = years.mapValues { (_, year) -> year.withoutMentionsBy(logins) })
 
     /**
      * Years worth a look back, newest first: past years, and the current one from December on,
@@ -140,6 +143,14 @@ data class Stats(
         return days
     }
 
+    /**
+     * Days in the longest streak that reaches into this year, those before New Year included, so it
+     * is never shorter than the current one. The look back at a year keeps to the year's own days.
+     */
+    fun longestStreakThisYear(today: LocalDate = LocalDate.now()): Int =
+        // On January 1 the current streak may still end the day before.
+        maxOf(streak(today), Streak.allIn(activeDays).filter { it.to.year >= today.year }.maxOfOrNull { it.days } ?: 0)
+
     companion object {
         /** The stats page shows a week at most. */
         const val KEEP_DAYS = 7
@@ -209,9 +220,9 @@ class StatsRepository(
     @Volatile
     private var deltaDayEnds = deltaDay.end()
 
-    private fun localNow(): LocalDateTime = Instant.ofEpochMilli(now()).atZone(ZoneId.systemDefault()).toLocalDateTime()
+    private fun localTime(at: Long): LocalDateTime = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime()
 
-    private fun today(): LocalDate = localNow().toLocalDate()
+    private fun today(): LocalDate = localTime(now()).toLocalDate()
 
     private fun LocalDate.end(): Long = plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
@@ -261,7 +272,7 @@ class StatsRepository(
             while (isActive) {
                 // Wait for a count, then let more pile up.
                 counted.receive()
-                delay(if (inFront.value) SAVE_INTERVAL_MS else BACKGROUND_SAVE_INTERVAL_MS)
+                waitToSave(inFront, SAVE_INTERVAL_MS, BACKGROUND_SAVE_INTERVAL_MS)
                 flush()
             }
         }
@@ -293,18 +304,18 @@ class StatsRepository(
         }
     }
 
-    /** Counts a sent message, the emotes in it and who it speaks to, and marks today as active. */
-    override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) {
-        val now = localNow()
-        val today = now.toLocalDate()
-        val day = today.toString()
+    /** Counts a sent message, the emotes in it and who it speaks to, and marks its day as active. */
+    override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) {
+        val sentAt = localTime(at)
+        val sentOn = sentAt.toLocalDate()
+        val day = sentOn.toString()
         count {
-            val seeded = it.withYearSeeded(today)
+            val seeded = it.withYearSeeded(sentOn)
             seeded.copy(
                 sent = it.sent + 1,
                 sentPerChannel = it.sentPerChannel + (channel to (it.sentPerChannel[channel] ?: 0) + 1),
                 activeDays = if (day in it.activeDays) it.activeDays else it.activeDays + day,
-                years = keptYears(seeded.years + (today.year to seeded.year(today.year).withSent(channel, today, now.hour, emotes, people)), today),
+                years = keptYears(seeded.years + (sentOn.year to seeded.year(sentOn.year).withSent(channel, sentOn, sentAt.hour, emotes, people)), today()),
             )
         }
         counted.trySend(Unit)

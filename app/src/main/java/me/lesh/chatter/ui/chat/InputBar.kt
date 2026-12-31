@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -19,8 +20,10 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -135,6 +138,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -218,7 +222,8 @@ import kotlin.math.roundToInt
  * with a page's draft. The reply shows as a card with [replyPictureUrl], the picture of the person
  * answered, if known.
  * [onCoveredHeight] gets the input's height without the reply, which floats over the chat instead
- * of pushing it up.
+ * of pushing it up. Without [replyOverChat] the reply counts too and grows out of the input, so the
+ * chat moves up along with it.
  *
  * Twitch's limits are shown before sending: remaining characters as the text nears [maxLength], or
  * for every message with [alwaysCountCharacters], slow mode ([slowWait]) as seconds on the send
@@ -298,6 +303,7 @@ internal fun InputBar(
     buildStripe: Boolean = false,
     replyPictureUrl: String? = null,
     onCoveredHeight: ((Int) -> Unit)? = null,
+    replyOverChat: Boolean = true,
     suggestionsOverChat: Boolean = false,
     menuOverChat: Boolean = true,
     onPickPicture: (() -> Unit)? = null,
@@ -321,6 +327,7 @@ internal fun InputBar(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var emotesOpen by remember { mutableStateOf(false) }
+    var askedForKeyboard by remember { mutableIntStateOf(0) }
     LaunchedEffect(enabled) { if (!enabled) emotesOpen = false }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
@@ -553,20 +560,20 @@ internal fun InputBar(
             // Always there, so the reply's height goes back to zero once it has slid away.
             Box(Modifier.onSizeChanged { replyHeight[0] = it.height }) {
                 Column {
-                    RisingFromInput(plannedTime) { time ->
+                    RisingFromInput(plannedTime, takesRoom = !replyOverChat) { time ->
                         PlannedTimeBar(time, onChange = chooseTime, onStop = { sendLater?.onPlanTime(null) })
                     }
-                    RisingFromInput(replyTo) { item ->
+                    RisingFromInput(replyTo, takesRoom = !replyOverChat) { item ->
                         ReplyCard(item, replyPictureUrl, imageLoader, onCancelReply)
                     }
-                    RisingFromInput(lostChannel) { lost ->
+                    RisingFromInput(lostChannel, takesRoom = !replyOverChat) { lost ->
                         LostChannelCard(lost, sendChannels, channelInfo, imageLoader, onSendChannel)
                     }
                 }
             }
         }
     }
-    val covered = if (onCoveredHeight == null) Modifier else Modifier.onSizeChanged { onCoveredHeight(it.height - replyHeight[0]) }
+    val covered = if (onCoveredHeight == null) Modifier else Modifier.onSizeChanged { onCoveredHeight(if (replyOverChat) it.height - replyHeight[0] else it.height) }
     // No bar of its own: the input sits on the chat background.
     // Around the whole input, so the field can lie over a chip growing into the hint, whose lower
     // edge runs on behind it.
@@ -719,7 +726,7 @@ internal fun InputBar(
                     SendChannelPicker(sendChannels, sendChannel, channelInfo, imageLoader, enabled, onSendChannel)
                 }
                 if (emotesOpen) {
-                    IconButton(onClick = { focus.requestFocus(); keyboard?.show() }, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { focus.requestFocus(); keyboard?.show(); askedForKeyboard++ }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(R.drawable.ic_keyboard), contentDescription = stringResource(R.string.input_keyboard))
                     }
                 } else {
@@ -727,6 +734,7 @@ internal fun InputBar(
                         onClick = {
                             if (emotePicker != null) {
                                 keyboard?.hide()
+                                askedForKeyboard = 0
                                 emotesOpen = true
                             }
                         },
@@ -854,7 +862,7 @@ internal fun InputBar(
                     .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f)
                     .layoutId(INPUT_FIELD),
             )
-            if (emotePicker != null) EmotePanel(emotesOpen, onClose = { emotesOpen = false }, content = emotePicker)
+            if (emotePicker != null) EmotePanel(emotesOpen, askedForKeyboard, onClose = { emotesOpen = false }, content = emotePicker)
         }
     }
 }
@@ -918,6 +926,8 @@ internal fun Density.panelHeight(keyboard: Int, window: IntSize): Int =
 @Composable
 private fun EmotePanel(
     open: Boolean,
+    /** Grows with each tap on the keyboard button. */
+    askedForKeyboard: Int,
     onClose: () -> Unit,
     content: @Composable (modifier: Modifier, settled: () -> Boolean) -> Unit,
 ) {
@@ -962,6 +972,13 @@ private fun EmotePanel(
             if (lift(ime) == 0 && pulled == 0f) reveal.animateTo(0f) else reveal.snapTo(0f)
             shown = false
         }
+    }
+    val realKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+    LaunchedEffect(askedForKeyboard) {
+        if (askedForKeyboard == 0 || !realKeyboard) return@LaunchedEffect
+        delay(KEYBOARD_STARTS_WITHIN_MS)
+        // Android may leave the keyboard on the screen away for a real one. If it is coming, its arrival closes the panel.
+        if (lift(ime) == lift(imeTarget)) onClose()
     }
     val settled = remember {
         derivedStateOf { !reveal.isRunning && reveal.value == 1f && lift(ime) == 0 }
@@ -1040,6 +1057,9 @@ private fun EmotePanel(
 }
 
 private const val MAX_LINES = 4
+
+/** Closed before the keyboard on the screen starts to rise, the panel would drop the input and lift it again. */
+private const val KEYBOARD_STARTS_WITHIN_MS = 500L
 
 /**
  * The input as one rounded field with every button inside it, one touch target high. Built on
@@ -1786,15 +1806,18 @@ private fun PullsDownBehindInput(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, takesRoom: Boolean = false, content: @Composable (T) -> Unit) {
     val motion = MaterialTheme.motionScheme
     var shown by remember { mutableStateOf(value) }
     if (value != null) shown = value
     AnimatedVisibility(
         visible = value != null,
         modifier = modifier,
-        enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(motion.defaultEffectsSpec()),
-        exit = slideOutVertically(motion.fastSpatialSpec()) { it } + fadeOut(motion.fastEffectsSpec()),
+        // Sliding takes the whole height at once, from which the chat would jump.
+        enter = (if (takesRoom) expandVertically(expandFrom = Alignment.Top) else slideInVertically(motion.defaultSpatialSpec()) { it }) +
+            fadeIn(motion.defaultEffectsSpec()),
+        exit = (if (takesRoom) shrinkVertically(shrinkTowards = Alignment.Top) else slideOutVertically(motion.fastSpatialSpec()) { it }) +
+            fadeOut(motion.fastEffectsSpec()),
     ) {
         shown?.let { content(it) }
     }

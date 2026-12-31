@@ -1120,6 +1120,27 @@ class ComposerFlowTest {
         assertNotNull(composer.sendWait)
     }
 
+    @Test
+    fun theChatHearsWhichMessageOfItsPageGoesOutButOfNoCommand() {
+        val gone = mutableListOf<Pair<String, String>>()
+        val writing = Composer(scope, outbox, onSending = { page, sendId -> gone += page to sendId }).apply { useAccount("me", setOf("me")) }
+        fun send(text: String): ControlledOutbox.Sending {
+            writing.input = TextFieldValue(text)
+            writing.send()
+            scope.runCurrent()
+            return outbox.sending.removeFirst()
+        }
+        writing.show(Fixture.BOTH, Fixture.bothChannels)
+        writing.startReply(Fixture.question)
+        val answer = send("nobody")
+        assertEquals("told before the chat can show it", listOf(Fixture.BOTH to answer.sendId), gone)
+        answer.finish()
+        send("/timeout asker 10").finish()
+        assertEquals(1, gone.size)
+        val action = send("/me waves").apply { finish() }
+        assertEquals(Fixture.BOTH to action.sendId, gone.last())
+    }
+
     /** What Android saved when the window was left, and what [composer] reported until the process ended. */
     private val delivered = mutableSetOf<String>()
     private val leaving = Composer(scope, outbox, onSavedDraftDelivered = { delivered += it }).apply { useAccount("me", setOf("me", "second")) }

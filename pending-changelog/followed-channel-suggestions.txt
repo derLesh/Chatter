@@ -1,0 +1,1 @@
+minor: Add channels you follow with a tap while no channel is open, live ones first

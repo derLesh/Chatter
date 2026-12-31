@@ -1,0 +1,1 @@
+patch: Keep following a quiet chat once its messages fill the screen, instead of standing still

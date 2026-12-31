@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +18,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.storage.waitToSave
 
 /** One mention, kept after the message has left the buffer. */
 @Serializable
@@ -37,17 +38,25 @@ data class InboxMention(
     val owner: String? = null,
     /** See [ChatItem.sharedId]. */
     val sharedId: String? = null,
+    /** The other channels its Shared Chat copies came to. Empty for rows from before these were stored. */
+    val alsoIn: Set<String> = emptySet(),
 ) {
     /** See [ChatItem.mentionKey]. */
     val mentionKey: String get() = sharedId ?: id
+
+    /** Whether [ids] name this mention or one of its Shared Chat copies. */
+    fun isAmong(ids: Set<String>): Boolean = id in ids || mentionKey in ids
+
+    fun isIn(channel: String): Boolean = channel == this.channel || channel in alsoIn
 }
 
 /**
  * Every mention received, across channels, kept across restarts.
  *
  * The list lives in memory and is written on a timer: a mention can arrive many times a minute all
- * night, and each write rewrites the whole list. On screen it is saved within seconds, in the
- * background once a minute, and at once through [saveNow] when the process may end.
+ * night, and each write rewrites the whole list. On screen it is saved within seconds. In the
+ * background a new mention is saved soon too, see [saveArrivals], and other changes once a minute.
+ * [saveNow] saves at once when the process may end.
  */
 class MentionInboxRepository(
     private val store: DataStore<Preferences>,
@@ -55,7 +64,7 @@ class MentionInboxRepository(
     private val owner: StateFlow<String?>,
     private val scope: CoroutineScope,
     /** Whether the app is on screen, which decides how soon a change is saved. */
-    private val inFront: () -> Boolean = { true },
+    private val inFront: () -> StateFlow<Boolean> = { MutableStateFlow(true) },
 ) {
     /**
      * Every account's mentions, newest first. Null until read from the store, and for good if the
@@ -69,6 +78,7 @@ class MentionInboxRepository(
     private var saved: List<InboxMention>? = null
     private val saving = Mutex()
     private val changed = Channel<Unit>(Channel.CONFLATED)
+    private val arrivedInBackground = Channel<Unit>(Channel.CONFLATED)
 
     /** The active account's mentions, newest first. See [InboxOwners]. */
     val mentions: StateFlow<List<InboxMention>> = combine(all, owner) { list, me ->
@@ -92,12 +102,26 @@ class MentionInboxRepository(
             owner = account,
             sharedId = item.sharedId,
         )
-        update { list ->
+        update(arrival = true) { list ->
             if (list.any { it.id == mention.id }) return@update list
             // One missed while the connection was down can come after newer ones.
             val at = list.indexOfFirst { it.timestamp <= mention.timestamp }.takeIf { it >= 0 } ?: list.size
             newestOf(account, list.take(at) + mention + list.drop(at))
         }
+    }
+
+    /**
+     * The Shared Chat message of a mention in the inbox came to another channel too. Changes nothing
+     * once the mention was deleted from the inbox.
+     */
+    suspend fun addCopy(item: ChatItem, read: Boolean, account: String) = update { list ->
+        val at = list.indexOfFirst { it.owner == account && it.mentionKey == item.mentionKey }
+        val mention = list.getOrNull(at) ?: return@update list
+        val merged = mention.copy(
+            read = mention.read || read,
+            alsoIn = if (mention.isIn(item.channel)) mention.alsoIn else mention.alsoIn + item.channel,
+        )
+        if (merged == mention) list else list.toMutableList().also { it[at] = merged }
     }
 
     /** [list] with at most [LIMIT] mentions of [account]. Each account has its own, or a busy one pushes out another's unread ones. */
@@ -108,20 +132,24 @@ class MentionInboxRepository(
 
     suspend fun markRead(id: String) = markRead(setOf(id))
 
-    /** Leaves the store alone when all [ids] are already read, the usual case. */
+    /** Reads the active account's mentions [ids] name. Leaves the store alone when all are already read, the usual case. */
     suspend fun markRead(ids: Set<String>) = update { list ->
-        if (list.none { !it.read && it.id in ids }) list
-        else list.map { if (it.id in ids) it.copy(read = true) else it }
+        val me = owner.value
+        if (list.none { it.owner == me && !it.read && it.isAmong(ids) }) list
+        else list.map { if (it.owner == me && it.isAmong(ids)) it.copy(read = true) else it }
     }
 
-    /** Called when a channel is opened, which reads its mentions. Returns those unread until now. */
-    suspend fun markChannelRead(channel: String): List<InboxMention> {
+    /**
+     * The mentions of [channel] count as seen, for the active account unless another [account] is
+     * named. Returns those unread until now.
+     */
+    suspend fun markChannelRead(channel: String, account: String? = null): List<InboxMention> {
         var unread = emptyList<InboxMention>()
         update { list ->
-            val me = owner.value
-            unread = list.filter { it.owner == me && it.channel == channel && !it.read }
+            val me = account ?: owner.value
+            unread = list.filter { it.owner == me && it.isIn(channel) && !it.read }
             if (unread.isEmpty()) list
-            else list.map { if (it.owner == me && it.channel == channel) it.copy(read = true) else it }
+            else list.map { if (it.owner == me && it.isIn(channel)) it.copy(read = true) else it }
         }
         return unread
     }
@@ -157,12 +185,32 @@ class MentionInboxRepository(
             saved = stored
             all.value = stored
             loaded.complete(Unit)
+            launch { saveArrivals() }
             while (isActive) {
                 // Wait for a change, then let more pile up.
                 changed.receive()
-                delay(if (inFront()) SAVE_DELAY_MS else BACKGROUND_SAVE_DELAY_MS)
+                waitToSave(inFront(), SAVE_DELAY_MS, BACKGROUND_SAVE_DELAY_MS)
                 save()
             }
+        }
+    }
+
+    /**
+     * Android can end the process without a warning, for an update of the app too, and takes the
+     * mention's notification away with it. So the first mention after a quiet minute is written
+     * soon. While more keep coming, each write waits twice as long as the one before, up to a minute.
+     */
+    private suspend fun saveArrivals() {
+        while (true) {
+            arrivedInBackground.receive()
+            var wait = SAVE_DELAY_MS
+            do {
+                delay(wait)
+                save()
+                wait = (wait * 2).coerceAtMost(BACKGROUND_SAVE_DELAY_MS)
+            } while (withTimeoutOrNull(BACKGROUND_SAVE_DELAY_MS) { arrivedInBackground.receive() } != null)
+            // A timeout can swallow the signal of a mention that came in the same moment.
+            save()
         }
     }
 
@@ -172,7 +220,7 @@ class MentionInboxRepository(
     }
 
     /** Never changes an inbox it cannot read; see [decodeStored]. */
-    private suspend fun update(transform: (List<InboxMention>) -> List<InboxMention>) {
+    private suspend fun update(arrival: Boolean = false, transform: (List<InboxMention>) -> List<InboxMention>) {
         loaded.await()
         changing.withLock {
             val current = all.value ?: return
@@ -180,7 +228,7 @@ class MentionInboxRepository(
             if (next === current) return
             all.value = next
         }
-        changed.trySend(Unit)
+        (if (arrival && !inFront()) arrivedInBackground else changed).trySend(Unit)
     }
 
     private suspend fun save() = saving.withLock {

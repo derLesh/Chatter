@@ -1,0 +1,1 @@
+patch: Mark mentions as read when you go back to their chat in a bubble

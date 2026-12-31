@@ -28,7 +28,7 @@ import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatRule
-import me.lesh.chatter.chat.MentionMatcher
+import me.lesh.chatter.chat.ChatSnapshot
 import me.lesh.chatter.chat.ScheduledMessage
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.ui.DevLink
@@ -124,7 +124,7 @@ class NamedControlsTest {
 
     @Test
     fun theSwitchesOfTheRuleEditorHaveNames() = showing({
-        RuleEditorPage(ChatRule("1", "giveaway"), emptyList(), MentionMatcher("", emptyList()), { emptyList() }, {}, {})
+        RuleEditorPage(ChatRule("1", "giveaway"), emptyList(), ChatSnapshot(), { emptyList() }, {}, {})
     }) {
         val switches = controls().filter { it.role == Role.Switch }
         assertTrue(switches.isNotEmpty())
@@ -133,7 +133,7 @@ class NamedControlsTest {
 
     @Test
     fun theColorsOfARuleHaveNames() = showing({
-        RuleEditorPage(ChatRule("1", "giveaway", color = GREEN), emptyList(), MentionMatcher("", emptyList()), { emptyList() }, {}, {})
+        RuleEditorPage(ChatRule("1", "giveaway", color = GREEN), emptyList(), ChatSnapshot(), { emptyList() }, {}, {})
     }) {
         // The choices of the editor that are not colors show their name as text.
         val colors = controls().filter { it.role == Role.RadioButton && SemanticsProperties.Text !in it.node.config }

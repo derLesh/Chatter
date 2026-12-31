@@ -66,6 +66,7 @@ Keep their words apart.
 | Warning | Warnung | | A moderation notice sent to a chatter. The action is "Warn" / "Verwarnen". |
 | Blocked term | Gesperrtes Wort | | A channel moderation term, unlike a personal filter. |
 | Blocked link | Blockierter Link | | A link that made AutoMod hold a message. Twitch's own word in both languages. |
+| Held message | Zurückgehaltene Nachricht | | A message AutoMod shows only to mods until one of them allows or denies it. |
 | Mod activity | Mod-Aktivität | | The record of moderation actions in a channel. |
 
 ## Chat modes

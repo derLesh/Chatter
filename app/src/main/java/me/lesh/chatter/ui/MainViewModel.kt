@@ -31,6 +31,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.ai.ModelFailure
 import me.lesh.chatter.ai.ModelTrouble
 import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.RemovedPage
@@ -40,6 +41,7 @@ import me.lesh.chatter.chat.ChatRole
 import me.lesh.chatter.chat.ChatSearch
 import me.lesh.chatter.chat.ChatterList
 import me.lesh.chatter.chat.GapFilled
+import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
 import me.lesh.chatter.chat.RoomState
@@ -55,6 +57,7 @@ import me.lesh.chatter.irc.awaitConnected
 import me.lesh.chatter.settings.SettingsRepository
 import me.lesh.chatter.stats.YearStats
 import me.lesh.chatter.ui.channels.ChannelPageController
+import me.lesh.chatter.ui.channels.FollowedChannelOffers
 import me.lesh.chatter.ui.chat.PlannedTime
 import me.lesh.chatter.ui.chat.ReadMark
 import me.lesh.chatter.ui.chat.ReadingPlaces
@@ -81,6 +84,13 @@ data class UiMessage(val text: Int, val fill: String? = null, val tone: PillTone
 
 /** A message to scroll to: [id] in [channel]'s chat. */
 data class MessageJump(val channel: String, val id: String)
+
+/**
+ * What can lie over the chat, also several at once: [Screen] is another one, such as the settings,
+ * [Picture] one shown full screen. A [UserCard] leaves some of the chat in sight, but people read
+ * the card then.
+ */
+enum class ChatCover { Screen, Picture, UserCard }
 
 /**
  * A catch-up summary of [count] messages in [page], growing while the model writes it. [trouble]
@@ -111,6 +121,11 @@ class ModerationOffer(val undo: ModerationUndo) : UndoOffer
 class MainViewModel(
     private val c: AppContainer,
     savedState: SavedStateHandle,
+    /**
+     * True for a bubble's view model. A bubble lives in its notification, so it never clears that
+     * notification, or it would close itself.
+     */
+    private val inBubble: Boolean = false,
 ) : ViewModel() {
     val authState = c.auth.state
 
@@ -253,8 +268,8 @@ class MainViewModel(
         openRecap.value = null
     }
 
-    /** What was counted in [year] so far, straight from the counter. */
-    fun yearStats(year: Int): YearStats = c.stats.stats.value.year(year)
+    /** What was counted in [year] so far, straight from the counter, without mentions by blocked people. */
+    fun yearStats(year: Int): YearStats = c.stats.stats.value.year(year).withoutMentionsBy(blockedLogins.value)
 
     /**
      * The look back shown off from December 1 to January 10, with whether it was opened and whether
@@ -324,6 +339,9 @@ class MainViewModel(
 
     internal val fieldKeyboard = FieldKeyboard()
 
+    /** By page, the row key of the last message sent from it that its chat still has to go to its newest message for. */
+    val sentHere = mutableStateMapOf<String, String>()
+
     private val composer = Composer(
         scope = viewModelScope,
         outbox = object : Outbox {
@@ -340,6 +358,7 @@ class MainViewModel(
             override suspend fun report(result: SendResult) = reportSendResult(result)
         },
         onInputReplaced = { autocomplete.refresh() },
+        onSending = { page, sendId -> if (settings.value.newestAfterSending) sentHere[page] = MessageBuilder.OWN_ID_PREFIX + sendId },
         onSavedDraftDelivered = c.deliveredSends::add,
         deleteStart = fieldKeyboard::deleteStart,
     )
@@ -455,12 +474,6 @@ class MainViewModel(
     internal val person = c.personActions(viewModelScope, ::tell)
 
     /**
-     * True for a bubble's view model. A bubble lives in its notification, so it never clears that
-     * notification, or it would close itself.
-     */
-    var inBubble = false
-
-    /**
      * The page the pager should scroll to: one requested from outside (a notification tap), or one
      * just added or combined.
      */
@@ -506,6 +519,15 @@ class MainViewModel(
         offerUndo = ::offerUndo,
         tell = ::tell,
     )
+
+    internal val followedChannelOffers by lazy {
+        FollowedChannelOffers(
+            c.auth.state,
+            c.channels.savedChannels,
+            apiFor = { userId -> c.helix.onlyWhile { c.auth.account?.userId == userId } },
+            channelActions::removedPages,
+        )
+    }
 
     /** What [search] finds on [pages] right now; see [me.lesh.chatter.chat.MessageBuffers.search]. */
     suspend fun searchChat(pages: List<String>, search: ChatSearch, nicknames: Map<String, String>): List<SearchHit> =
@@ -574,6 +596,13 @@ class MainViewModel(
         }
         viewModelScope.launch { c.chat.refused.collect(composer::onRefused) }
         viewModelScope.launch { dropUnopenable(requestedChannel, requestedMessage, c.channels, ::tell) }
+        // The settings and the chat would otherwise look as if nothing had happened.
+        viewModelScope.launch {
+            c.auth.loggedInBeside.collect { active ->
+                if (inBubble && !c.chat.windows.isVisible(this@MainViewModel)) return@collect
+                tell(UiMessage(R.string.login_beside, active.name, PillTone.Success))
+            }
+        }
         viewModelScope.launch {
             c.scheduledFailures.collect {
                 // Not on screen, a bubble would only say it when opened again; another window or a notification already did.
@@ -613,8 +642,10 @@ class MainViewModel(
                 inbox.useAccount(active)
                 // As on a page change: what was suggested belongs to the other account's draft.
                 autocomplete.refresh(reset = composer.draftShown != shownBefore)
+                takeBubbleDrafts()
             }
         }
+        if (inBubble) c.bubbleDrafts.opened(composer) else viewModelScope.launch { c.bubbleDrafts.left.collect { takeBubbleDrafts() } }
     }
 
     /** What covers the rest of the window comes first, so a huge text behind it cannot take its room. */
@@ -742,12 +773,13 @@ class MainViewModel(
         // The chat screen follows this; a bubble must not move it.
         if (!inBubble) c.chat.activePage.value = page
         channels.forEach {
-            if (!inBubble) c.notifier.clear(it)
+            clearNotification(it)
             c.chat.clearUnread(it)
             readMentionsOf(it)
         }
         // Remembered for after a restart: the chat screen's page, not a bubble's channel.
         if (page != null && !inBubble) rememberLastChannel(page)
+        takeBubbleDrafts()
         // A suggestion still on its way belongs to the page that was left; the draft that came
         // back gets its own, so a command's hint is there again.
         autocomplete.refresh(reset = true)
@@ -795,10 +827,15 @@ class MainViewModel(
         }
     }
 
-    private var chatCovered = false
+    private val chatCovers = HashSet<ChatCover>()
 
-    /** Another screen covers the chat or no longer does; what arrives behind it was not seen. */
-    fun setChatCovered(covered: Boolean) {
+    /** Whether something lies over the chat, see [ChatCover]; what arrives behind it was not seen. */
+    var chatCovered by mutableStateOf(false)
+        private set
+
+    fun setChatCovered(by: ChatCover, covers: Boolean) {
+        if (covers) chatCovers += by else chatCovers -= by
+        val covered = chatCovers.isNotEmpty()
         if (covered == chatCovered) return
         chatCovered = covered
         c.chat.windows.setCovered(this, covered)
@@ -807,10 +844,31 @@ class MainViewModel(
         readShownChannels()
     }
 
-    private fun clearShownUnread() = composer.shownChannels.forEach {
-        c.chat.clearUnread(it)
-        if (!inBubble) c.notifier.clear(it)
+    private fun clearShownUnread() {
+        composer.shownChannels.forEach {
+            c.chat.clearUnread(it)
+            clearNotification(it)
+        }
+        takeBubbleDrafts()
     }
+
+    /**
+     * Closes the bubble of [channel] as well, and its text moves to the input here. While something
+     * else is written there, the bubble stays and keeps it.
+     */
+    private fun clearNotification(channel: String) {
+        if (inBubble) return
+        val page = composer.pageShowing(channel)
+        if (!c.bubbleDrafts.writersIn(channel).all { composer.hasRoom(it, page) }) return
+        c.notifier.clear(channel, unlessBubble = !c.bubbleDrafts.isOpen(channel))
+    }
+
+    private fun takeBubbleDrafts() {
+        if (!inBubble) c.bubbleDrafts.take { composer.takeOver(it.account, composer.pageShowing(it.channel), it.draft) }
+    }
+
+    /** The bubble of this window closes; [forGood] unless Android opens it again with what it saved. */
+    fun bubbleClosed(forGood: Boolean) = c.bubbleDrafts.closed(composer, forGood)
 
     /** The window is gone; it reads nothing any more. */
     override fun onCleared() {
@@ -891,7 +949,7 @@ class MainViewModel(
         c.missedMentions.onSeen(ids)
         // Called on every scroll that changes visible mentions, almost always read ones; only
         // unread ones are worth a write.
-        if (c.inbox.mentions.value.none { !it.read && it.id in ids }) return
+        if (c.inbox.mentions.value.none { !it.read && it.isAmong(ids) }) return
         viewModelScope.launch { c.inbox.markRead(ids) }
     }
 
@@ -1071,9 +1129,14 @@ class MainViewModel(
         }
     }
 
-    /** Opens the login for an account whose login ended, or for [userId], whose login is about to. */
+    /** Opens the login for [userId], whose login is about to end, or for anyone when null. */
     fun logInAgain(userId: String? = null) {
         requestedLogin.value = RequestedLogin(userId)
+    }
+
+    /** Opens the login for an account whose login ended; one that was in use then is again after it. */
+    fun logInEnded(ended: EndedLogin) {
+        requestedLogin.value = RequestedLogin(returning = ended.userId.takeIf { ended.wasActive })
     }
 
     fun markEndedSeen(userId: String) {
@@ -1168,5 +1231,8 @@ private fun SavedStateHandle.keep(key: String, save: () -> String?, restore: (St
     setSavedStateProvider(key) { Bundle().apply { putString(key, save()) } }
 }
 
-/** Twitch's login page, to log the account with the user id [again] in once more, or for anyone when null. */
-internal data class RequestedLogin(val again: String?)
+/**
+ * Twitch's login page, to log the account with the user id [again] in once more, or for anyone when
+ * null. [returning]: see [me.lesh.chatter.auth.TwitchLoginPage.returning].
+ */
+internal data class RequestedLogin(val again: String? = null, val returning: String? = null)

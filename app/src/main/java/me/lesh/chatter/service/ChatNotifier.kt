@@ -1,5 +1,6 @@
 package me.lesh.chatter.service
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
@@ -37,6 +38,7 @@ import me.lesh.chatter.channels.ChannelIdentity
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.InboxWhisper
+import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.WhisperConversation
 import me.lesh.chatter.chat.WhisperPartner
@@ -68,6 +70,7 @@ import me.lesh.chatter.util.runCatchingCancellable
 import me.lesh.chatter.util.whisperShortcut
 import me.lesh.chatter.util.whisperShortcutId
 import java.util.concurrent.ConcurrentHashMap
+import android.provider.Settings.System as SystemSettings
 
 /**
  * Notifications: one per channel for mentions, one per person for whispers.
@@ -103,7 +106,7 @@ class ChatNotifier(
      * takes several calls into the system.
      */
     private val worker: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
-) {
+) : LiveNotifications {
     private val manager = NotificationManagerCompat.from(context)
     private val nm = context.getSystemService(NotificationManager::class.java)
 
@@ -248,7 +251,7 @@ class ChatNotifier(
     }
 
     /** [stream] went live: its title and category, and a tap opens its chat. */
-    suspend fun notifyLive(stream: HelixStream) {
+    override suspend fun notifyLive(stream: HelixStream) {
         AppLog.d(TAG, "Live notification for ${AppLog.channel(stream.userLogin)}")
         if (!manager.areNotificationsEnabled()) return
         val title = context.getString(R.string.notif_live_title, stream.userName.ifEmpty { stream.userLogin })
@@ -275,6 +278,16 @@ class ChatNotifier(
         }
     }
 
+    override suspend fun shownLive(): Set<String> = withContext(worker) {
+        runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
+            .filter { it.id == LIVE_NOTIFICATION_ID }
+            .mapNotNullTo(HashSet()) { it.tag?.removePrefix(LIVE_TAG_PREFIX) }
+    }
+
+    override suspend fun clearLive(logins: Collection<String>) = withContext(worker) {
+        logins.forEach { manager.cancel(LIVE_TAG_PREFIX + it, LIVE_NOTIFICATION_ID) }
+    }
+
     /** Before posting [id] with [tag]; see [NotificationRoom]. On [worker] only. */
     private fun makeRoom(id: Int, tag: String) {
         val shown = runCatching { nm.activeNotifications }.getOrDefault(emptyArray())
@@ -298,11 +311,12 @@ class ChatNotifier(
     fun clearNotListening() = manager.cancel(NOT_LISTENING_ID)
 
     /**
-     * Loads the pictures and posts [items], mentions in one channel, as one update, unless they are
-     * [alreadySeen] once the pictures are there.
+     * Loads the pictures and posts [mentions], all in one channel, as one update, without those that
+     * are [alreadySeen] once the pictures are there.
      */
-    suspend fun notify(items: List<ChatItem>, owner: String, alreadySeen: () -> Boolean) {
-        if (items.isEmpty()) return
+    suspend fun notify(mentions: List<MentionEvent>, owner: String, alreadySeen: (MentionEvent) -> Boolean) {
+        if (mentions.isEmpty()) return
+        val items = mentions.map { it.item }
         if (!manager.areNotificationsEnabled()) {
             AppLog.d(TAG, "${items.size} mention(s) not shown: notifications are blocked")
             return
@@ -314,11 +328,13 @@ class ChatNotifier(
         withContext(worker) {
             // The pictures take a moment, and a switch in the meantime would answer as the other
             // account. Checked here, so [clearConversations] comes either before or after all of it.
-            when {
-                activeAccount() != owner -> AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
-                alreadySeen() -> AppLog.d(TAG, "${items.size} mention(s) not shown: the app was opened")
-                else -> post(items, icon, account = owner, alert = true)
+            if (activeAccount() != owner) {
+                AppLog.d(TAG, "${items.size} mention(s) not shown: the account changed")
+                return@withContext
             }
+            val unseen = mentions.filterNot(alreadySeen).map { it.item }
+            if (unseen.size < items.size) AppLog.d(TAG, "${items.size - unseen.size} mention(s) not shown: already seen")
+            if (unseen.isNotEmpty()) post(unseen, icon, account = owner, alert = true)
         }
     }
 
@@ -327,9 +343,8 @@ class ChatNotifier(
      * banner over the chat.
      *
      * It respects the user's choices for that notification: no vibration for a silenced channel, on
-     * a silent phone or in Do Not Disturb. It is sent as touch feedback, though: while a watch takes
-     * over the notifications, Android drops their vibrations on the phone, and the watch gets
-     * nothing from this one.
+     * a silent phone or in Do Not Disturb. [buzzUsage] says which of Android's vibration switches
+     * applies.
      */
     fun buzz(channelId: String) {
         AppLog.d(TAG, "Mention while on screen: a short vibration")
@@ -344,9 +359,15 @@ class ChatNotifier(
         if (!vibrator.hasVibrator()) return
         vibrator.vibrate(
             VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK),
-            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH),
+            VibrationAttributes.createForUsage(buzzUsage { touchVibrationSetting() }),
         )
     }
+
+    // Deprecated because Android applies the switch by itself, but nothing else tells whether it will
+    // drop a vibration. Android's settings keep it in step with the strength of touch vibration.
+    @Suppress("DEPRECATION")
+    private fun touchVibrationSetting() =
+        SystemSettings.getInt(context.contentResolver, SystemSettings.HAPTIC_FEEDBACK_ENABLED, 1)
 
     /** Shows a message sent from the notification in that conversation. */
     suspend fun showSent(channel: String, text: String) = postLines(ownLine(channel, text))
@@ -394,6 +415,8 @@ class ChatNotifier(
      */
     private fun post(items: List<ChatItem>, icon: IconCompat, account: String?, alert: Boolean) {
         val item = items.last()
+        // An answer that was still on its way when the notification went must not bring it back.
+        if (items.all { it.isOwn } && !isShown(item.channel)) return
         val lines = recent.getOrPut(item.channel) { ArrayDeque() }
         lines.addAll(items)
         // A mention missed while the connection was down can come after newer ones. Otherwise the
@@ -442,10 +465,39 @@ class ChatNotifier(
         }
     }
 
-    /** Removes a channel's notification once the user looks at it, a moment after the call. */
-    fun clear(channel: String) {
-        scope.launch(worker) { clearNow(channel) }
+    /**
+     * Removes a channel's notification once the user looks at it, a moment after the call, and with
+     * it the bubble. [unlessBubble] is for a bubble that is not running: Android ended it, holds
+     * the text written there, and would delete it with the bubble.
+     */
+    fun clear(channel: String, unlessBubble: Boolean = false) {
+        scope.launch(worker) { if (!unlessBubble || !hasBubble(channel)) clearNow(channel) }
     }
+
+    private fun hasBubble(channel: String): Boolean = runCatching {
+        context.getSystemService(ActivityManager::class.java).appTasks.any { task ->
+            val bubble = task.taskInfo?.takeIf { it.numActivities > 0 }?.baseIntent
+            bubble?.component?.className == BubbleActivity::class.java.name && bubble.data == bubbleUri(channel)
+        }
+    }.getOrDefault(false)
+
+    /**
+     * Removes the notification of a [channel] whose mentions were answered on another device. That
+     * something was not sent is told nowhere else, so with such a line only the mentions go.
+     */
+    fun clearAnswered(channel: String) {
+        scope.launch(worker) {
+            val left = notSentLines(recent[channel].orEmpty())
+            val icon = conversations[channel]?.second
+            if (left.isEmpty() || icon == null || !isShown(channel)) return@launch clearNow(channel)
+            jumpTargets.remove(channel)
+            recent[channel] = ArrayDeque(left)
+            show(channel, left, icon, activeAccount(), alert = false)
+        }
+    }
+
+    private fun isShown(channel: String): Boolean =
+        runCatching { nm.activeNotifications }.getOrDefault(emptyArray()).any { it.tag == mentionTag(channel) }
 
     private fun clearNow(channel: String) {
         recent.remove(channel)
@@ -870,12 +922,14 @@ class ChatNotifier(
             .build()
     }
 
+    private fun bubbleUri(channel: String): Uri = "chatter://channel/$channel".toUri()
+
     private fun bubbleMetadata(channel: String, icon: IconCompat, message: String?): NotificationCompat.BubbleMetadata {
         // The data URI makes each channel its own document, so two channels can bubble side by
         // side.
         val intent = Intent(context, BubbleActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
-            .setData("chatter://channel/$channel".toUri())
+            .setData(bubbleUri(channel))
             .putExtra(EXTRA_CHANNEL, channel)
             .putExtra(EXTRA_MESSAGE, message)
         val pending = PendingIntent.getActivity(
@@ -980,6 +1034,18 @@ class ChatNotifier(
             )
         }
     }
+}
+
+/**
+ * What [ChatNotifier.buzz] vibrates as. Touch feedback if it can: while a watch takes over the
+ * notifications, Android drops their vibrations on the phone, and the watch gets nothing from this
+ * one. With touch vibration off in Android ([touchVibration] is 0), Android would drop that instead,
+ * so its switch for notifications decides.
+ */
+internal fun buzzUsage(touchVibration: () -> Int): Int {
+    // Android refuses some settings to apps by throwing.
+    val off = runCatching(touchVibration).getOrNull() == 0
+    return if (off) VibrationAttributes.USAGE_NOTIFICATION else VibrationAttributes.USAGE_TOUCH
 }
 
 private const val TAG = "Notifications"

@@ -71,11 +71,26 @@ private data class FilterWords(
 /** Twitch refused the message sent in [channel] as [ChatRepository.send]'s `sendId`. */
 data class Refusal(val channel: String, val sendId: String)
 
+/** What the mention inbox has to follow, in the order it happened. */
+sealed interface InboxChange
+
 /**
  * A mention that just arrived, whether the user saw it arrive, and the user id of the account it was
  * addressed to. Null [owner]: that account is gone, and nobody's inbox takes the mention.
  */
-data class MentionEvent(val item: ChatItem, val seen: Boolean, val owner: String?)
+data class MentionEvent(
+    val item: ChatItem,
+    val seen: Boolean,
+    val owner: String?,
+    /** Counts up with every mention; see [ChatRepository.isAnsweredElsewhere]. */
+    val number: Long,
+) : InboxChange
+
+/** The Shared Chat message of an earlier [MentionEvent] came to another channel too; [seen] and [owner] as there. */
+data class MentionCopy(val item: ChatItem, val seen: Boolean, val owner: String?) : InboxChange
+
+/** The account [owner] wrote in [channel] on another device, so its mentions there up to now are read. */
+data class AnsweredElsewhere(val channel: String, val owner: String) : InboxChange
 
 /** What Twitch says to a message that went out. */
 enum class TwitchAnswer {
@@ -124,8 +139,15 @@ class ChatRepository(
     private val scope: CoroutineScope,
     /** See [IncomingMessages]. */
     onWrote: (userId: String, channelId: String) -> Unit,
+    /**
+     * The mentions of [channel] were answered on another device, so their notification can go. Called
+     * on the worker, before any later mention is given out.
+     */
+    private val onAnsweredElsewhere: (channel: String) -> Unit = {},
     /** The active account's whispers as the inbox keeps them, to put back into a reloaded chat. */
     private val storedWhispers: () -> List<InboxWhisper> = { emptyList() },
+    /** Returns once [settings] holds what is stored: by default the history is on. */
+    private val awaitSettings: suspend () -> Unit = {},
     /** The phone's time of day. */
     private val now: () -> Long = System::currentTimeMillis,
     /** Injected for tests. */
@@ -245,6 +267,7 @@ class ChatRepository(
         state = { state },
         accountOf = { login -> auth.accounts.value.firstOrNull { it.login.equals(login, ignoreCase = true) }?.userId },
         onMention = ::onMention,
+        onMentionCopy = ::onMentionCopy,
         alert = ::alert,
         onWhisper = ::onWhisper,
         onWhisperEmotes = { _whispers.trySend(WhisperForInbox(it, emotesOnly = true)) },
@@ -255,6 +278,7 @@ class ChatRepository(
         onRefused = { channel, echoId -> _refused.tryEmit(Refusal(channel, echoId.removePrefix(MessageBuilder.OWN_ID_PREFIX))) },
         onReward = rewards::seen,
         onWrote = onWrote,
+        onWroteElsewhere = ::onWroteElsewhere,
         threads = threads,
         modLog = modLog,
         suspicious = suspicious,
@@ -288,7 +312,6 @@ class ChatRepository(
         modLog = modLog,
         penalized = penalized,
         commands = commands,
-        stats = stats,
         settings = settings,
         account = { auth.account },
         say = ::system,
@@ -312,12 +335,22 @@ class ChatRepository(
 
     // The inbox is stored one write at a time, and a burst must wait for it instead of being dropped
     // like a full SharedFlow drops. Mentions and whispers are rare enough for an unbounded queue.
-    private val _inboxMentions = Channel<MentionEvent>(Channel.UNLIMITED)
+    private val _inboxChanges = Channel<InboxChange>(Channel.UNLIMITED)
     /**
-     * Every mention, live or missed while the connection was down, for the inbox. Each one is
-     * delivered once, so it has one collector.
+     * For the inbox: every mention, live or missed while the connection was down, and what was
+     * answered elsewhere. In one flow, so that only the mentions before an answer become read. Each
+     * is delivered once, so it has one collector.
      */
-    val inboxMentions: Flow<MentionEvent> = _inboxMentions.receiveAsFlow()
+    val inboxChanges: Flow<InboxChange> = _inboxChanges.receiveAsFlow()
+
+    /** The [MentionEvent.number] of the newest mention. Worker only. */
+    private var newestMention = 0L
+
+    /** Per channel, the [newestMention] at the time the user last wrote there on another device. */
+    private val answeredUpTo = ConcurrentHashMap<String, Long>()
+
+    /** By shared id, the mentions whose alert waits for a copy to come on screen; see [alert]. Worker only. */
+    private val waitingAlerts = HashMap<String, Job>()
 
     private val _whispers = Channel<WhisperForInbox>(Channel.UNLIMITED)
     /**
@@ -673,19 +706,19 @@ class ChatRepository(
 
     suspend fun messagesInMemory(): Int = buffers.totalMessages()
 
-    /** Display names of recently active chatters, most recent first. */
+    /** Display names of recently active chatters, most recent first, without blocked people. */
     suspend fun chatters(channel: String): List<String> = withContext(worker) {
-        chatterRegistry.names(channel)
+        chatterRegistry.names(channel, without = blocked.list.value.logins)
     }
 
-    /** Like [chatters], each person with their login. */
+    /** Like [chatters], each person with their login. Blocked people too, as commands such as /unblock want them. */
     suspend fun people(channel: String): List<KnownChatter> = withContext(worker) {
         chatterRegistry.people(channel)
     }
 
     /** [chatters] of every open channel, each name once. */
     suspend fun chattersEverywhere(): List<String> = withContext(worker) {
-        buffers.channels().flatMap { chatterRegistry.names(it) }.distinctBy { it.lowercase() }
+        buffers.channels().flatMap { chatterRegistry.names(it, without = blocked.list.value.logins) }.distinctBy { it.lowercase() }
     }
 
     /** [ChatterRegistry.people] of every open channel, each person once. */
@@ -1226,10 +1259,12 @@ class ChatRepository(
     /**
      * The recent messages of [channel], or null when the service failed. It is often unavailable,
      * and an empty channel looks broken, so a failure is reported to [historyFailed] and tried again
-     * on the next connect.
+     * on the next connect. Null as well when the history turns out to be switched off.
      */
     private suspend fun requestHistory(channel: String): List<String>? {
         historyNotAsked.remove(channel)
+        awaitSettings()
+        if (!settings.value.loadHistory) return null
         val lines = try {
             thirdParty.recentMessages(channel, MissedMessages.FIRST_LOAD).messages
         } catch (e: CancellationException) {
@@ -1268,7 +1303,7 @@ class ChatRepository(
         // What was here before the drop may have been deleted since.
         buffers.markDeleted(channel, predicate = history::deletes)
         val items = if (missedOnly) buffers.neverIn(channel, built) else built
-        buffers.dropEchoesOf(channel, items.filter { it.isOwn })
+        incoming.sentBack(channel, items)
         val opened = openedAt[channel]?.let(incoming::onTwitchClock)
         val gapFrom = missed.missedFrom(channel)
         // Before it was opened nothing was missed, and a first load can bring more than the last gap.
@@ -1421,10 +1456,9 @@ class ChatRepository(
     private fun onMention(item: ChatItem, watched: Boolean, owner: String?) {
         // The inbox gets every mention; one seen arriving is already read. A missed one can be far up
         // in the open chat, so it stays unread until it is on screen.
-        MentionEvent(item, seen = watched && !item.historical, owner = owner).let {
-            _inboxMentions.trySend(it)
-            _allMentions.tryEmit(it)
-        }
+        val mention = MentionEvent(item, seen = watched && !item.historical, owner = owner, number = ++newestMention)
+        _inboxChanges.trySend(mention)
+        _allMentions.tryEmit(mention)
         if (watched) return
         // One matched for the previous account goes to its inbox only, like a late whisper: the
         // unread counts and the notifications are the active account's.
@@ -1433,12 +1467,60 @@ class ChatRepository(
         _unreadMentions.update { it + (item.channel to (it[item.channel] ?: 0) + 1) }
     }
 
+    /** A mention's Shared Chat copy. The copies come in any order, and one seen counts for all of them. */
+    private fun onMentionCopy(item: ChatItem, watched: Boolean, owner: String?, countedIn: String?) {
+        val seen = watched && !item.historical
+        _inboxChanges.trySend(MentionCopy(item, seen, owner))
+        if (watched) waitingAlerts.remove(item.sharedId)?.cancel()
+        if (countedIn == null) return
+        // Its first copy came to a chat not on screen, so nothing on screen has reacted yet.
+        _allMentions.tryEmit(MentionEvent(item, seen, owner = owner, number = newestMention))
+        if (owner == null || owner != unreadOwner) return
+        _unreadMentions.update { counts ->
+            val others = (counts[countedIn] ?: return@update counts) - 1
+            if (others > 0) counts + (countedIn to others) else counts - countedIn
+        }
+    }
+
+    /**
+     * Whether the user is, or will be, notified. While a chat that may show the same message is on
+     * screen, the alert waits for its copy: only once that is there is it certain that no rule hides it.
+     */
     private fun alert(item: ChatItem, owner: String?): Boolean {
         if (owner == null || owner != auth.account?.userId) return false
         // Muted channels and rules that silence still count mentions, without notifying.
         if (item.channel in channelRepo.mutedChannels.value || item.silenced != null) return false
-        return _mentionEvents.tryEmit(MentionEvent(item, seen = false, owner = owner))
+        // A number of its own: the copy from a Shared Chat partner can come after an answer there.
+        val mention = MentionEvent(item, seen = false, owner = owner, number = ++newestMention)
+        val shared = item.sharedId
+        if (shared == null || !mayComeOnScreen(item)) return _mentionEvents.tryEmit(mention)
+        waitingAlerts[shared] = scope.launch(worker) {
+            delay(COPY_ON_SCREEN_WAIT_MS)
+            waitingAlerts -= shared
+            if (owner == auth.account?.userId && !windows.isWatching(item.channel)) _mentionEvents.tryEmit(mention)
+        }
+        return true
     }
+
+    private fun mayComeOnScreen(shared: ChatItem): Boolean = windows.watched.value.any {
+        it in sharedChats.sessions.value || (shared.sourceRoomId != null && rooms.id(it) == shared.sourceRoomId)
+    }
+
+    private fun onWroteElsewhere(channel: String, owner: String?) {
+        if (owner == null || !settings.value.readWhenWritingElsewhere) return
+        AppLog.d(TAG, "Written in ${AppLog.channel(channel)} on another device, so its mentions are read")
+        _inboxChanges.trySend(AnsweredElsewhere(channel, owner))
+        // As in [onMention]: the counts and the notifications are the active account's.
+        if (owner != auth.account?.userId) return
+        _unreadMentions.update { it - channel }
+        buffers.clearUnread(channel)
+        answeredUpTo[channel] = newestMention
+        // One on screen has no notification but a bubble's, and taking that away would close the bubble.
+        if (!windows.isWatching(channel)) onAnsweredElsewhere(channel)
+    }
+
+    /** Whether the user wrote in the channel of [mention] on another device after it arrived. */
+    fun isAnsweredElsewhere(mention: MentionEvent): Boolean = mention.number <= (answeredUpTo[mention.item.channel] ?: 0L)
 
     private fun onWhisper(whisper: InboxWhisper, watched: Boolean) {
         // One still arriving for the previous account goes to its inbox, unread and unannounced:
@@ -1502,6 +1584,9 @@ class ChatRepository(
 
         /** The waits before a list only mods may see is asked for again. */
         val MOD_LIST_RETRIES_MS = listOf(10_000L, 60_000L, 600_000L)
+
+        /** Twitch sends the copies of a Shared Chat message within moments of each other. */
+        const val COPY_ON_SCREEN_WAIT_MS = 1_000L
 
         const val CONNECTION_HOLDS_MS = 60_000L
 

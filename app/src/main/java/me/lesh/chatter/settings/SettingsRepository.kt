@@ -9,8 +9,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -40,10 +42,30 @@ class SettingsRepository(
     private suspend fun edit(change: suspend StoredSettings.(MutablePreferences) -> Unit) =
         store.edit { StoredSettings.change(it) }
 
-    val settings: StateFlow<Settings> = storedSettings.stateIn(scope, SharingStarted.Eagerly, Settings())
+    private val current = MutableStateFlow(Settings())
+    val settings: StateFlow<Settings> = current
+    private val read = CompletableDeferred<Unit>()
 
-    /** The settings as stored, where [settings] would still hold the defaults right after the start. */
-    suspend fun stored(): Settings = storedSettings.first()
+    init {
+        scope.launch {
+            storedSettings.collect {
+                current.value = it
+                read.complete(Unit)
+            }
+        }.invokeOnCompletion { e ->
+            // Nobody may wait for ever for a file that cannot be read.
+            if (e != null) read.completeExceptionally(e)
+        }
+    }
+
+    /**
+     * The settings as stored, where [settings] would still hold the defaults right after the start.
+     * [settings] is past them too once this returns, so whatever asks an outside service waits here.
+     */
+    suspend fun stored(): Settings {
+        read.await()
+        return storedSettings.first()
+    }
 
     /** As stored from the first value on, unlike [settings], where the default would change the launcher icon at every start. */
     val seasonalAppIcons: Flow<Boolean> = storedSettings.map { it.seasonalAppIcons }.distinctUntilChanged()
@@ -64,6 +86,7 @@ class SettingsRepository(
     suspend fun setAssistantActions(v: Boolean) = edit { it[ASSISTANT_ACTIONS] = v }
     suspend fun setColorfulCategories(v: Boolean) = edit { it[COLORFUL_CATEGORIES] = v }
     suspend fun setSendRepeats(v: Boolean) = edit { it[SEND_REPEATS] = v }
+    suspend fun setNewestAfterSending(v: Boolean) = edit { it[NEWEST_AFTER_SENDING] = v }
     suspend fun setMessageLimit(v: Int) = edit { it[LIMIT] = v }
     // List settings are changed from the stored value inside one edit, so quick successive changes
     // cannot undo each other. Stored comma-separated, as they always were.
@@ -122,6 +145,7 @@ class SettingsRepository(
     suspend fun setMentionWithAt(v: Boolean) = edit { it[MENTION_WITH_AT] = v }
     suspend fun setBuildStripe(v: Boolean) = edit { it[BUILD_STRIPE] = v }
     suspend fun setAlwaysCountCharacters(v: Boolean) = edit { it[ALWAYS_COUNT_CHARACTERS] = v }
+    suspend fun setChatAboveReply(v: Boolean) = edit { it[CHAT_ABOVE_REPLY] = v }
     suspend fun setReadOnly(v: Boolean) = edit { it[READ_ONLY] = v }
     suspend fun setDeletedMessages(v: DeletedMessages) = edit { it[DELETED_MESSAGES] = v.name }
     suspend fun setShowDeletedWhereMod(v: Boolean) = edit { it[SHOW_DELETED_WHERE_MOD] = v }
@@ -168,6 +192,7 @@ class SettingsRepository(
     suspend fun setChatAboveLinks(v: Boolean) = edit { it[CHAT_ABOVE_LINKS] = v }
     suspend fun setUserCardAttachments(v: Boolean) = edit { it[USER_CARD_ATTACHMENTS] = v }
     suspend fun setWhispersInChat(v: Boolean) = edit { it[WHISPERS_IN_CHAT] = v }
+    suspend fun setMissedMentionsButton(v: Boolean) = edit { it[MISSED_MENTIONS_BUTTON] = v }
     suspend fun setMobileData(v: MobileData) = edit { it[MOBILE_DATA] = v.name }
     suspend fun setCarouselChannels(v: Boolean) = edit { it[CAROUSEL_CHANNELS] = v }
     suspend fun setChannelOrder(v: ChannelOrder) = edit { it[CHANNEL_ORDER] = v.name }
@@ -178,6 +203,7 @@ class SettingsRepository(
     suspend fun setBubbles(v: Boolean) = edit { it[BUBBLES] = v }
     suspend fun setCloseWithApp(v: Boolean) = edit { it[CLOSE_WITH_APP] = v }
     suspend fun setLiveNotifications(v: Boolean) = edit { it[LIVE_NOTIFICATIONS] = v }
+    suspend fun setReadWhenWritingElsewhere(v: Boolean) = edit { it[READ_WHEN_WRITING_ELSEWHERE] = v }
     suspend fun setSenderAvatars(v: Boolean) = edit { it[SENDER_AVATARS] = v }
     suspend fun setSpecialMessage(kind: SpecialMessage, on: Boolean) = edit { p ->
         val off = specialMessagesOff(p)
@@ -308,9 +334,14 @@ class SettingsRepository(
      * every emote used, and every screen reading the settings would be drawn again.
      */
     val recentEmotes: StateFlow<List<String>> = store.data
-        .map { p -> p[RECENT_EMOTES].orEmpty().split(' ').filter { it.isNotEmpty() } }
+        .map(::recentEmotesIn)
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The names as stored, where [recentEmotes] would still be empty right after the start. */
+    suspend fun storedRecentEmotes(): List<String> = recentEmotesIn(store.data.first())
+
+    private fun recentEmotesIn(p: Preferences): List<String> = p[RECENT_EMOTES].orEmpty().split(' ').filter { it.isNotEmpty() }
 
     suspend fun setRecentEmotes(names: List<String>) = edit { it[RECENT_EMOTES] = names.joinToString(" ") }
 

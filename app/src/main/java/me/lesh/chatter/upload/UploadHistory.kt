@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,6 +63,11 @@ class UploadHistory(
 ) {
     private val _uploads = MutableStateFlow<List<RecentUpload>>(emptyList())
     val uploads: StateFlow<List<RecentUpload>> = _uploads.asStateFlow()
+
+    private val _deleting = MutableStateFlow<Set<String>>(emptySet())
+    /** Ids of the uploads whose site is being asked to delete them. */
+    val deleting: StateFlow<Set<String>> = _deleting.asStateFlow()
+
     private val lock = Mutex()
     private val file = WholeTextFile(File(dir, LIST_FILE), unsaved)
 
@@ -116,6 +123,19 @@ class UploadHistory(
         // A preview leaves with its entry; the picture on the site stays.
         uploads.drop(count).forEach { deletePreview(it.id) }
         save(uploads.take(count))
+    }
+
+    /**
+     * Runs [delete] with [id] in [deleting], or not at all while one is running for it: the site no
+     * longer knows a picture deleted a moment ago, and its answer would pass for a failure.
+     */
+    suspend fun deleteOnce(id: String, delete: suspend () -> Unit) {
+        if (id in _deleting.getAndUpdate { it + id }) return
+        try {
+            delete()
+        } finally {
+            _deleting.update { it - id }
+        }
     }
 
     /** Forgets [id], after it was deleted from its site. */

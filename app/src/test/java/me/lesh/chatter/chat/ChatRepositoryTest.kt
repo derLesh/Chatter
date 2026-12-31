@@ -3,6 +3,7 @@ package me.lesh.chatter.chat
 import android.content.ContextWrapper
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -250,7 +251,7 @@ class ChatRepositoryTest {
     private val stats = object : ChatStats {
         override fun countReceived(channel: String) = Unit
         override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) = Unit
+        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) = Unit
     }
 
     private val connection = FakeConnection()
@@ -281,12 +282,14 @@ class ChatRepositoryTest {
         scope,
     )
     private val settings = MutableStateFlow(Settings())
+    private var settingsRead = CompletableDeferred(Unit)
     private val chat = ChatRepository(
         context, connection, MessageBuilder(emotes, badges, cheers = cheermotes), emotes, badges, cheermotes,
         channels,
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
         { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
         MutableStateFlow(emptyList()), settings, events, scope, onWrote = { _, _ -> },
+        awaitSettings = { settingsRead.await() },
         worker = dispatcher, io = dispatcher,
     )
 
@@ -802,6 +805,23 @@ class ChatRepositoryTest {
         assertEquals(emptySet<String>(), chat.historyLoading.value)
     }
 
+    /** Right after the start the settings still hold their defaults, with the history on. */
+    @Test
+    fun theHistoryWaitsForTheStoredSettings() {
+        settingsRead = CompletableDeferred()
+        assertEquals(emptyList<String>(), historyRequestsDuring { logIn() })
+        settings.value = Settings(loadHistory = false)
+        assertEquals(emptyList<String>(), historyRequestsDuring { settingsRead.complete(Unit).also { settle(5_000) } })
+        assertEquals(emptySet<String>(), chat.historyLoading.value)
+    }
+
+    @Test
+    fun theHistoryComesOnceTheStoredSettingsAreThere() {
+        settingsRead = CompletableDeferred()
+        logIn()
+        assertEquals(ON_CONNECT, historyRequestsDuring { settingsRead.complete(Unit).also { settle(5_000) } })
+    }
+
     /** A VIP's message in forsen's chat, written in [sourceRoomId] while the two share their chat. */
     private fun sharedMessage(id: String, sourceRoomId: String) =
         "@badges=;display-name=A;id=$id;room-id=$FORSEN_ID;source-room-id=$sourceRoomId;source-id=s$id;source-badges=vip/1;" +
@@ -830,6 +850,32 @@ class ChatRepositoryTest {
 
         receive("@badges= :tmi.twitch.tv USERSTATE #forsen")
         assertEquals(emptyList<String>(), shownInForsen())
+    }
+
+    @Test
+    fun aBlockedPersonIsNoLongerSuggested() {
+        fun suggested(): List<String> {
+            var names = emptyList<String>()
+            scope.launch { names = chat.chatters("forsen").also { assertEquals(it, chat.chattersEverywhere()) } }
+            settle()
+            return names
+        }
+        val troll = HelixBlockedUser("5", "troll", "Troll")
+        fun write(id: String) = receive("@display-name=Troll;id=$id;tmi-sent-ts=2000;user-id=5 :troll!a@a PRIVMSG #forsen :hi")
+        settings.value = Settings(loadHistory = false)
+        logInAsMod()
+        write("1")
+        assertEquals(listOf("Troll"), suggested())
+
+        scope.launch { blocked.change(troll, blocked = true) }
+        settle()
+        assertEquals(emptyList<String>(), suggested())
+        write("2")
+        assertEquals(emptyList<String>(), suggested())
+
+        scope.launch { blocked.change(troll, blocked = false) }
+        settle()
+        assertEquals(listOf("Troll"), suggested())
     }
 
     @Test
@@ -925,7 +971,7 @@ class ChatRepositoryTest {
     fun aLogoutEndsTheSevenTvSubscriptions() {
         val sockets = FakeWebSockets()
         val client = SevenTvEventClient(sockets, scope.backgroundScope, clock = { scope.currentTime + 1_000 })
-        SevenTvLiveUpdates(context, client, emotes, badges, chat, auth.state, settings, scope.backgroundScope, io = dispatcher).start()
+        SevenTvLiveUpdates(context, client, emotes, badges, chat, auth.state, settings, { settingsRead.await() }, scope.backgroundScope, io = dispatcher).start()
         chat.windows.setVisible(this, visible = true, channels = setOf("forsen"))
         logIn { settle() }
         val connection = sockets.opened.last()
@@ -938,6 +984,20 @@ class ChatRepositoryTest {
 
         logIn { settle() }
         assertFalse("the next login has them again", sockets.opened.last().closed)
+    }
+
+    @Test
+    fun sevenTvIsNotConnectedWhileItIsSwitchedOff() {
+        settingsRead = CompletableDeferred()
+        val sockets = FakeWebSockets()
+        val client = SevenTvEventClient(sockets, scope.backgroundScope, clock = { scope.currentTime + 1_000 })
+        SevenTvLiveUpdates(context, client, emotes, badges, chat, auth.state, settings, { settingsRead.await() }, scope.backgroundScope, io = dispatcher).start()
+        chat.windows.setVisible(this, visible = true, channels = setOf("forsen"))
+        logIn { settle() }
+        settings.value = Settings(emoteProviders = emptySet(), badgeProviders = emptySet())
+        settingsRead.complete(Unit)
+        settle()
+        assertEquals(0, sockets.opened.size)
     }
 
     /** What Twitch answers a JOIN with, and USERSTATE with every message of the user too. */

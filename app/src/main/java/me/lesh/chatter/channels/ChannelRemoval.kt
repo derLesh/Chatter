@@ -10,8 +10,7 @@ internal data class ChannelLists(
     val names: Map<String, String>,
     val muted: Set<String>,
     val hiddenUnread: Set<String>,
-    /** See [LiveAlertChoices.off]. */
-    val liveAlertsOff: Set<String>,
+    val liveAlerts: LiveAlertChoices,
 )
 
 /**
@@ -28,6 +27,8 @@ class RemovedPage internal constructor(
     internal val name: String?,
     internal val muted: Boolean,
     internal val hiddenUnread: Boolean,
+    /** Whether it was in [LiveAlertChoices.on]; it can be in both. */
+    internal val liveAlertOn: Boolean,
     internal val liveAlertOff: Boolean,
     /** Combined chats that remain without the channel, by id, with its position in each. */
     internal val memberships: Map<String, Int>,
@@ -44,7 +45,7 @@ internal fun ChannelLists.remove(page: String): Pair<ChannelLists, RemovedPage>?
             page = page,
             gone = setOf(page),
             before = pages,
-            name = null, muted = false, hiddenUnread = false, liveAlertOff = false,
+            name = null, muted = false, hiddenUnread = false, liveAlertOn = false, liveAlertOff = false,
             memberships = emptyMap(),
             groups = listOfNotNull(group),
         )
@@ -60,7 +61,8 @@ internal fun ChannelLists.remove(page: String): Pair<ChannelLists, RemovedPage>?
         name = names[page],
         muted = page in muted,
         hiddenUnread = page in hiddenUnread,
-        liveAlertOff = page in liveAlertsOff,
+        liveAlertOn = page in liveAlerts.on,
+        liveAlertOff = page in liveAlerts.off,
         memberships = kept.associate { it.id to it.channels.indexOf(page) },
         groups = emptied,
     )
@@ -70,7 +72,7 @@ internal fun ChannelLists.remove(page: String): Pair<ChannelLists, RemovedPage>?
         names = names - page,
         muted = muted - page,
         hiddenUnread = hiddenUnread - page,
-        liveAlertsOff = liveAlertsOff - page,
+        liveAlerts = liveAlerts.removed(page),
     )
     return lists to removed
 }
@@ -101,6 +103,6 @@ internal fun ChannelLists.putBack(removed: RemovedPage): ChannelLists {
         names = if (login != null && removed.name != null) names + (login to removed.name) else names,
         muted = if (login != null && removed.muted) muted + login else muted,
         hiddenUnread = if (login != null && removed.hiddenUnread) hiddenUnread + login else hiddenUnread,
-        liveAlertsOff = if (login != null && removed.liveAlertOff) liveAlertsOff + login else liveAlertsOff,
+        liveAlerts = if (login != null) liveAlerts.putBack(login, removed.liveAlertOn, removed.liveAlertOff) else liveAlerts,
     )
 }

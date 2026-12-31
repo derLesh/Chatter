@@ -1,0 +1,1 @@
+patch: Keep a message that arrived from returning to the message field when the network changed right after sending

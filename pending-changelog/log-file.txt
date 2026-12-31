@@ -1,1 +1,1 @@
-patch: Save a log even if Android closed Chatter while you picked the file
+patch: Save a backup or a log even if Android closed Chatter while you picked the file

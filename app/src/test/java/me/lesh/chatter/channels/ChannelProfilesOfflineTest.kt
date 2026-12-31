@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.MemoryStore
 import org.junit.After
@@ -62,6 +63,17 @@ class ChannelProfilesOfflineTest {
         assertEquals("https://cdn/late.png", channels.info.value["late"]?.avatarUrl)
         assertEquals("LATE", channels.info.value["late"]?.displayName)
         assertEquals("only what is missing", listOf(listOf("late")), asked)
+    }
+
+    @Test
+    fun aChannelAddedWithoutItsPictureGetsItLater() {
+        runBlocking { channels.add("late", HelixChannelSearch("id-late", "late", "LATE")) }
+        scope.advanceUntilIdle()
+        assertEquals(null, channels.info.value["late"]?.avatarUrl)
+
+        connectAgain()
+
+        assertEquals("https://cdn/late.png", channels.info.value["late"]?.avatarUrl)
     }
 
     @Test

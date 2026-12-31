@@ -58,6 +58,8 @@ data class Account(
     val endingNotified: Boolean = false,
     /** Whether the user answered that reminder in the app. */
     val endingSeen: Boolean = false,
+    /** What [token] replaced since the app started, to tell whose request it was that Twitch refused. */
+    val previousToken: String? = null,
 ) {
     /** The display name, or the login if Twitch has none. */
     val name: String get() = displayName.ifEmpty { login }
@@ -134,6 +136,10 @@ class AuthRepository(
     private val _loginEnded = MutableSharedFlow<EndedLogin>(extraBufferCapacity = 8)
     /** Each login the moment it ends, after the next account took over. */
     val loginEnded: SharedFlow<EndedLogin> = _loginEnded
+
+    private val _loggedInBeside = MutableSharedFlow<Account>(extraBufferCapacity = 8)
+    /** The account still in use, each time another one was logged in again without taking over. */
+    val loggedInBeside: SharedFlow<Account> = _loggedInBeside
 
     private val _knownUserIds = MutableStateFlow<List<String>>(emptyList())
     /** Every account on the phone, the [unreadable] and [ended] ones included. */
@@ -213,7 +219,9 @@ class AuthRepository(
             _accounts.value = accounts
             sealedTokens = sealedTokens(accounts, entries)
             unreadable = read.unreadable
-            val lost = read.lost.map { EndedLogin(it.login, it.userId, it.displayName, it.avatarUrl) }
+            val lost = read.lost.map {
+                EndedLogin(it.login, it.userId, it.displayName, it.avatarUrl, wasActive = it.userId == p[ACTIVE_KEY])
+            }
             _ended.value = (AccountStore.decodeEnded(p[ENDED_KEY]) + lost).distinctBy { it.userId }
             _removed.value = AccountStore.decodeQueue(p[REMOVED_KEY]).toSet()
             activeId = AccountStore.activeIn(accounts.map { it.userId }, p[ACTIVE_KEY])
@@ -270,11 +278,14 @@ class AuthRepository(
 
     fun loginPage(): TwitchLoginPage = TwitchLoginPage.create()
 
-    /** For another account; Twitch would otherwise hand out a login for the one already logged in. */
-    fun addAccountPage(): TwitchLoginPage {
+    /**
+     * For another account; Twitch would otherwise hand out a login for the one already logged in. A new
+     * account becomes the active one, one of the [ended] ones only if it is [returning].
+     */
+    fun addAccountPage(returning: String? = null): TwitchLoginPage {
         // Somebody may log in on the page and then turn back.
         webSessionOwner = NOBODY_KNOWN
-        return TwitchLoginPage.create(forceVerify = true, signedOut = true)
+        return TwitchLoginPage.create(forceVerify = true, signedOut = true, returning = returning)
     }
 
     /** For the active login when it lacks scopes, which Twitch then asks about. */
@@ -312,7 +323,7 @@ class AuthRepository(
         return withContext(NonCancellable) {
             val tokens = runCatchingCancellable { exchange(code, page.verifier) }
                 .getOrElse { return@withContext Result.failure(it) }
-            addToken(tokens.accessToken, refreshToken = tokens.refreshToken, onlyFor = page.onlyFor)
+            addToken(tokens.accessToken, refreshToken = tokens.refreshToken, onlyFor = page.onlyFor, returning = page.returning)
                 // Not the active account: the user may have switched by now.
                 .onSuccess { rememberWebSession(_accounts.value.firstOrNull { acc -> acc.token == tokens.accessToken }?.userId) }
         }
@@ -410,12 +421,14 @@ class AuthRepository(
      * [requireClient]: a token made for another client ID fails every Helix call, so it is refused.
      * [onlyFor]: the user id of the account that is logged in again. Another one is refused with
      * [WrongAccountException], and the active account stays the active one.
+     * [returning]: see [TwitchLoginPage.returning].
      */
     internal suspend fun addToken(
         token: String,
         requireClient: String? = null,
         refreshToken: String? = null,
         onlyFor: String? = null,
+        returning: String? = null,
     ): Result<Unit> {
         val account = runCatchingCancellable {
             val v = if (refreshToken == null) helix.validate(token) else validateNew(token, refreshToken)
@@ -441,9 +454,12 @@ class AuthRepository(
                 switchTo(account.userId)
                 return@withContext Result.success(Unit)
             }
-            val saved = runCatchingCancellable { saveAccount(account, keepActive = onlyFor != null) }
-            // Afterwards, so a failed picture download cannot fail the login.
-            if (saved.isSuccess) refreshProfiles()
+            val saved = runCatchingCancellable { saveAccount(account, keepActive = onlyFor != null, returning) }
+            if (saved.isSuccess) {
+                // Afterwards, so a failed picture download cannot fail the login.
+                refreshProfiles()
+                this@AuthRepository.account?.takeIf { it.userId != account.userId }?.let(_loggedInBeside::tryEmit)
+            }
             saved
         }
     }
@@ -558,8 +574,10 @@ class AuthRepository(
     private suspend fun end(acc: Account): Boolean {
         writeLock.withLock {
             if (_accounts.value.none { it.userId == acc.userId && it.token == acc.token }) return false
+            // The one that took over from another ended account was not the user's choice.
+            val wasActive = activeId == acc.userId && _ended.value.none { it.wasActive && !it.seen }
             takeOut(acc.userId)
-            val ended = EndedLogin(acc.login, acc.userId, acc.displayName, acc.avatarUrl)
+            val ended = EndedLogin(acc.login, acc.userId, acc.displayName, acc.avatarUrl, wasActive = wasActive)
             _ended.value = _ended.value.filter { it.userId != acc.userId } + ended
             AppLog.i(TAG, "Twitch ended the login of ${AppLog.user(acc.login)}, ${_accounts.value.size} account(s) left")
             persist()
@@ -713,10 +731,23 @@ class AuthRepository(
         val acc = account ?: return null
         val now = System.currentTimeMillis()
         if (acc.refreshToken == null || acc.expiresAt - now > REFRESH_MARGIN_MS && !LoginTimes.renewedInFuture(acc, now)) return acc.token
-        refresh(acc, alsoRightAfterFailure = false)
+        refresh(acc, RefreshFor.Request)
         val active = account
         // Another account may have taken over meanwhile, whose token can be hours over.
         return if (active == null || active.userId == acc.userId) active?.token else freshToken()
+    }
+
+    /**
+     * Another token for a request that Twitch refused with [refused]. Null when there is none, or when
+     * the account it belonged to is not the active one any more. Helix can refuse a token that works,
+     * so [refresh] asks Twitch before it renews anything.
+     */
+    suspend fun renewed(refused: String): String? {
+        val owner = _accounts.value.firstOrNull { it.token == refused || it.previousToken == refused } ?: return null
+        if (owner.token == refused && owner.refreshToken != null) refresh(owner, RefreshFor.RefusedRequest)
+        // Not from [account], which follows a moment after the list.
+        val current = _accounts.value.firstOrNull { it.userId == owner.userId }?.token
+        return current.takeIf { it != refused && account?.userId == owner.userId }
     }
 
     /**
@@ -724,53 +755,74 @@ class AuthRepository(
      * accepts it for a while yet, otherwise a new one with the refresh token. False when the login is
      * over, which moves the account to [ended].
      */
-    suspend fun refresh(expected: Account? = account): Boolean = refresh(expected, alsoRightAfterFailure = true)
+    suspend fun refresh(expected: Account? = account): Boolean = refresh(expected, RefreshFor.Login)
+
+    private enum class RefreshFor { Login, Request, RefusedRequest }
 
     /**
-     * Without [alsoRightAfterFailure] a renewal that just failed is not repeated: while Twitch is
-     * down, every waiting request would send the refresh token again.
+     * For a request, a renewal that just failed is not repeated: while Twitch is down, every waiting
+     * one would send the refresh token again.
      */
-    private suspend fun refresh(expected: Account?, alsoRightAfterFailure: Boolean): Boolean = refreshLock.withLock {
+    private suspend fun refresh(expected: Account?, reason: RefreshFor): Boolean = refreshLock.withLock {
         val acc = _accounts.value.firstOrNull { it.userId == expected?.userId } ?: return false
         // Another caller refreshed while we waited for the lock.
         if (acc.token != expected?.token) return true
-        if (!alsoRightAfterFailure && failedRenewal?.isRecentFor(acc) == true) return true
+        val pause = when (reason) {
+            RefreshFor.Login -> null
+            RefreshFor.Request -> requestPause
+            RefreshFor.RefusedRequest -> refusedPause
+        }
+        if (pause?.holdsFor(acc) == true) return true
         // Not cancelled with a screen that asked for it: without Twitch's answer the login is lost. Nor
         // by [accounts] changing, on which [AccountLifecycle] stops what it was doing: a login would end
         // only halfway.
         withContext(NonCancellable) {
             val refreshToken = acc.refreshToken
-            if (refreshToken == null) !endIfRefused(acc) else renew(acc, refreshToken)
+            if (refreshToken == null) !endIfRefused(acc) else renew(acc, refreshToken, reason)
         }
     }
 
-    private class FailedRenewal(private val token: String) {
-        // Not the phone's clock, which can be set.
-        private val at = System.nanoTime()
+    private class Pause(acc: Account, private val lengthMs: Long = RETRY_PAUSE_MS) {
+        private val userId = acc.userId
 
-        fun isRecentFor(acc: Account) = acc.token == token && System.nanoTime() - at < RETRY_PAUSE_MS * 1_000_000
+        // Not the phone's clock, which can be set.
+        private val from = System.nanoTime()
+
+        fun holdsFor(acc: Account) = acc.userId == userId && System.nanoTime() - from < lengthMs * 1_000_000
     }
 
-    private var failedRenewal: FailedRenewal? = null
+    /** After a renewal that failed. */
+    private var requestPause: Pause? = null
+
+    /**
+     * While it holds, [renewed] asks Twitch nothing: dozens of requests can be refused at once, or all
+     * of them while Helix has trouble. Much shorter when Twitch gave no answer about the login, as the
+     * next one may bring a new token.
+     */
+    private var refusedPause: Pause? = null
 
     /**
      * A refresh token works once. Twitch takes a second use for theft and also ends the tokens it gave
      * out for the first one, so an answer that gets lost on the way costs the login.
      */
-    private suspend fun renew(acc: Account, refreshToken: String): Boolean {
+    private suspend fun renew(acc: Account, refreshToken: String, reason: RefreshFor): Boolean {
         AppLog.d(TAG, "Renewing the login, ${(acc.expiresAt - System.currentTimeMillis()) / 60_000} min left on it")
         // Asked first, so the renewal goes out only when it is needed and Twitch is well, and over a
         // connection that just worked, not over one that may have died unnoticed.
         val accepted = runCatchingCancellable { helix.validate(acc.token) }.getOrElse { e ->
             if ((e as? HttpException)?.code != 401) {
                 AppLog.w(TAG, "Could not ask Twitch about the login, renewing it later", e)
-                failedRenewal = FailedRenewal(acc.token)
+                requestPause = Pause(acc)
+                if (reason == RefreshFor.RefusedRequest) refusedPause = Pause(acc, NO_ANSWER_PAUSE_MS)
                 return true
             }
             null
         }
         // With 0 seconds left it is in its last one.
-        if (accepted != null && accepted.expiresIn > 0 && lastsForNow(acc, endOf(accepted.expiresIn))) return true
+        if (accepted != null && accepted.expiresIn > 0 && lastsForNow(acc, endOf(accepted.expiresIn))) {
+            refusedPause = Pause(acc)
+            return true
+        }
         return try {
             // The refresh token is used up once this is sent, so first that the next one can be kept.
             encrypted(listOf(refreshToken))
@@ -790,6 +842,7 @@ class AuthRepository(
                     refreshToken = t.refreshToken ?: refreshToken,
                     expiresAt = endOf(t.expiresIn),
                     renewedAt = now,
+                    previousToken = it.token,
                 )
             }
             if (kept) {
@@ -802,15 +855,17 @@ class AuthRepository(
             true
         } catch (e: HttpException) {
             AppLog.w(TAG, "Renewing the login failed: HTTP ${e.code}")
-            failedRenewal = FailedRenewal(acc.token)
+            requestPause = Pause(acc)
             if (e.code != 400 && e.code != 401) return true
             !endIfRefused(acc)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             AppLog.w(TAG, "Renewing the login failed, trying again later", e)
-            failedRenewal = FailedRenewal(acc.token)
+            requestPause = Pause(acc)
             true // offline, try again later
+        } finally {
+            refusedPause = Pause(acc)
         }
     }
 
@@ -871,11 +926,12 @@ class AuthRepository(
         }
 
     /**
-     * Adds [account] and makes it the active one, or with [keepActive] leaves that as it is. Logged
+     * Adds [account] and makes it the active one, or with [keepActive] leaves that as it is, like for
+     * one of the [ended] accounts other than [returning]: the user goes on with the one in use. Logged
      * into again, an account that is already here has its old tokens revoked, also those the keystore
      * would not decrypt: kept, they would bring the account back after a logout.
      */
-    private suspend fun saveAccount(account: Account, keepActive: Boolean) {
+    private suspend fun saveAccount(account: Account, keepActive: Boolean, returning: String?) {
         var unread = emptyList<StoredAccount>()
         writeLock.withLock {
             // Replaced in place: the list order is the switcher's order.
@@ -887,7 +943,8 @@ class AuthRepository(
                 else _accounts.value.toMutableList().also { it[at] = account }
             unread = unreadable.filter { it.userId == account.userId }
             unreadable -= unread
-            if (!keepActive || activeId == null) {
+            val comesBack = account.userId != returning && _ended.value.any { it.userId == account.userId }
+            if (activeId == null || !keepActive && !comesBack) {
                 activeId = account.userId
                 unreadableActiveId = null
             }
@@ -1061,6 +1118,7 @@ class AuthRepository(
 
         /** How long requests go on with the old token after a renewal failed. */
         private const val RETRY_PAUSE_MS = 30_000L
+        private const val NO_ANSWER_PAUSE_MS = 5_000L
 
         /** No user id, so it matches no account. */
         private const val NOBODY_KNOWN = ""

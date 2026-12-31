@@ -27,11 +27,11 @@ data class YearStats(
     /** The most used emotes by name, at most [EMOTES_KEPT]; see [withEmote]. */
     val emotes: Map<String, EmoteCount> = emptyMap(),
     /**
-     * The chatters the user @mentioned or answered most, by login, at most [PEOPLE_KEPT]; kept the
-     * same way as [emotes].
+     * The chatters the user @mentioned or answered most, by login, at most [PEOPLE_KEPT], in the
+     * order they came in; see [countOne].
      */
     val talkedTo: Map<String, PersonCount> = emptyMap(),
-    /** The chatters who mentioned the user most, by login, at most [PEOPLE_KEPT]; kept like [emotes]. */
+    /** The chatters who mentioned the user most, by login, at most [PEOPLE_KEPT]; kept like [talkedTo]. */
     val mentionedBy: Map<String, PersonCount> = emptyMap(),
     /** The day counting for this year began, as `2026-11-07`; null in years stored before it was kept. */
     val countedFrom: String? = null,
@@ -70,20 +70,20 @@ data class YearStats(
         emotes = emotes.spaceSaving(emote.name, kept, { it.count }, { it.overcount }) { inherited, over -> EmoteCount(inherited + 1, emote.url, over) },
     )
 
-    /** Counts one message to [person], keeping [kept] of them like [withEmote]. */
-    fun withTalkedTo(person: TalkedTo, kept: Int = PEOPLE_KEPT): YearStats = copy(
-        talkedTo = talkedTo.spaceSaving(person.login, kept, { it.count }, { it.overcount }) { inherited, over -> PersonCount(inherited + 1, person.name, over) },
-    )
+    fun withTalkedTo(person: TalkedTo, kept: Int = PEOPLE_KEPT): YearStats = copy(talkedTo = talkedTo.countOne(person, kept))
 
-    /** Counts one mention by [person], keeping [kept] of them like [withEmote]. */
-    fun withMentionedBy(person: TalkedTo, kept: Int = PEOPLE_KEPT): YearStats = copy(
-        mentionedBy = mentionedBy.spaceSaving(person.login, kept, { it.count }, { it.overcount }) { inherited, over -> PersonCount(inherited + 1, person.name, over) },
-    )
+    fun withMentionedBy(person: TalkedTo, kept: Int = PEOPLE_KEPT): YearStats = copy(mentionedBy = mentionedBy.countOne(person, kept))
 
-    /** Chatters by messages to them, most first by login, ranked like [topEmotes]. */
+    /**
+     * Without [logins], in lowercase, among those who mention the user, for people the user blocks.
+     * Only for showing them: the counts stay stored, and are back once somebody is unblocked.
+     */
+    fun withoutMentionsBy(logins: Set<String>): YearStats = copy(mentionedBy = mentionedBy - logins)
+
+    /** Chatters by messages to them, most first by login. */
     fun topTalkedTo(n: Int): List<Pair<String, PersonCount>> = talkedTo.topPeople(n)
 
-    /** Chatters by mentions of the user, most first by login, ranked like [topEmotes]. */
+    /** Chatters by mentions of the user, most first by login. */
     fun topMentionedBy(n: Int): List<Pair<String, PersonCount>> = mentionedBy.topPeople(n)
 
     val activeDays: Int get() = sentPerDay.size
@@ -113,18 +113,7 @@ data class YearStats(
             ?.let { (day, n) -> parseDay(day)?.let { it to n } }
 
     /** The longest run of active days in a row, with its first and last day. */
-    fun longestStreak(): Streak? {
-        val days = sentPerDay.keys.mapNotNull(::parseDay).sorted()
-        if (days.isEmpty()) return null
-        var best = Streak(days[0], days[0])
-        var start = days[0]
-        for (i in 1 until days.size) {
-            if (days[i] != days[i - 1].plusDays(1)) start = days[i]
-            val run = Streak(start, days[i])
-            if (run.days > best.days) best = run
-        }
-        return best
-    }
+    fun longestStreak(): Streak? = Streak.allIn(sentPerDay.keys).maxByOrNull { it.days }
 
     /** Messages per month, January first; days without a count add nothing. */
     fun sentPerMonth(): List<Long> {
@@ -171,8 +160,11 @@ data class YearStats(
         /** Enough to keep the top ten right in a year of a few thousand different emotes. */
         const val EMOTES_KEPT = 64
 
-        /** Enough for the top five of the people someone talks to. */
-        const val PEOPLE_KEPT = 32
+        /**
+         * Enough for the top five of a streamer whom many thousand chatters mention in a year. The
+         * privacy policy names this number.
+         */
+        const val PEOPLE_KEPT = 128
 
         /** Fewer messages than this say nothing about a pattern. */
         const val MIN_FOR_PATTERN = 30L
@@ -224,11 +216,26 @@ private fun <T> Map<String, T>.spaceSaving(
     return this - leastKey + (key to make(count(least), count(least)))
 }
 
+/**
+ * Adds one to [person] in a map of at most [kept]. When it is full, a new chatter takes the place of
+ * the one with the fewest messages among the half that came in first. The newer half stays, so that a
+ * regular has time to come back, however many chatters write only once. Not the way of [spaceSaving]:
+ * with thousands of chatters a year the inherited counts grow past those of the regulars.
+ */
+private fun Map<String, PersonCount>.countOne(person: TalkedTo, kept: Int): Map<String, PersonCount> {
+    this[person.login]?.let { known -> return this + (person.login to PersonCount(known.atLeast + 1, person.name)) }
+    val others = if (size < kept) this else this - entries.take(size - kept / 2).minBy { it.value.atLeast }.key
+    return others + (person.login to PersonCount(1, person.name))
+}
+
 private fun Map<String, PersonCount>.topPeople(n: Int): List<Pair<String, PersonCount>> =
-    entries.sortedWith(compareByDescending<Map.Entry<String, PersonCount>> { it.value.atLeast }.thenBy { it.value.overcount }.thenBy { it.key })
+    entries.sortedWith(compareByDescending<Map.Entry<String, PersonCount>> { it.value.atLeast }.thenBy { it.key })
         .take(n).map { it.key to it.value }
 
-/** Messages to or from one chatter and the name they were last seen with. */
+/**
+ * Messages to or from one chatter and the name they were last seen with. [overcount], how much of
+ * [count] is not theirs, is only set in stats stored by Chatter 0.20 and older.
+ */
 @Serializable
 data class PersonCount(val count: Long, val name: String, val overcount: Long = 0) {
     /** The messages it surely had, the number shown. */
@@ -243,6 +250,18 @@ data class UsedEmote(val name: String, val url: String)
 
 data class Streak(val from: LocalDate, val to: LocalDate) {
     val days: Int get() = (to.toEpochDay() - from.toEpochDay() + 1).toInt()
+
+    companion object {
+        /** Every run of days in a row in [days], given as `2026-09-20`, oldest first. */
+        fun allIn(days: Collection<String>): List<Streak> {
+            val runs = mutableListOf<Streak>()
+            days.mapNotNull(YearStats::parseDay).sorted().forEach { day ->
+                val last = runs.lastOrNull()
+                if (last?.to?.plusDays(1) == day) runs[runs.lastIndex] = last.copy(to = day) else runs += Streak(day, day)
+            }
+            return runs
+        }
+    }
 }
 
 enum class ChatType { NightOwl, EarlyBird, EmoteArtist, Regular, Explorer, AllRounder }
