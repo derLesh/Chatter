@@ -55,10 +55,10 @@ class InputMenuRoomTest {
     private val entries = listOf(
         R.string.input_pick_picture,
         R.string.input_camera,
-        R.string.chat_search_menu,
+        R.string.chat_search_title,
         R.string.mod_activity_menu,
-        R.string.chatters_menu,
-        R.string.unban_requests_menu,
+        R.string.chatters_title,
+        R.string.unban_requests_title,
     )
 
     /** What was tapped, one of [entries], or 0 for the tabs. */
@@ -131,10 +131,10 @@ class InputMenuRoomTest {
                                         chatModes = RoomState(),
                                         onPickPicture = note(R.string.input_pick_picture),
                                         onTakePhoto = note(R.string.input_camera),
-                                        onSearch = note(R.string.chat_search_menu),
+                                        onSearch = note(R.string.chat_search_title),
                                         onModActivity = note(R.string.mod_activity_menu),
-                                        onChatters = note(R.string.chatters_menu),
-                                        onUnbanRequests = note(R.string.unban_requests_menu),
+                                        onChatters = note(R.string.chatters_title),
+                                        onUnbanRequests = note(R.string.unban_requests_title),
                                         suggestionsOverChat = true,
                                     )
                                 }

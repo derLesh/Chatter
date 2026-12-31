@@ -252,7 +252,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
             ),
         )
         val sevenTv = onPageOf(Provider.SevenTv)
-        add(SearchEntry(R.string.settings_seventv_login, sevenTv, R.string.settings_seventv_login_hint, also = listOf(R.string.settings_seventv_logout)))
+        add(SearchEntry(R.string.seventv_login_title, sevenTv, R.string.settings_seventv_login_hint, also = listOf(R.string.settings_seventv_logout)))
         val badgesOn = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.SevenTv in s.badgeProviders }
         val anyEmotes = ShownWhen(R.string.settings_emotes_enabled, onParent = true) { s, _ -> s.emotesEnabled }
         val emotesOn = ShownWhen(R.string.settings_provider_emotes, requires = anyEmotes) { s, _ -> EmoteProvider.SevenTv in s.emoteProviders }
@@ -327,7 +327,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.backup_export, backup, R.string.backup_export_hint))
         add(SearchEntry(R.string.backup_import, backup, R.string.backup_import_hint))
         val account = SearchPlace(SettingsPage.Account)
-        add(SearchEntry(R.string.settings_group_accounts, account, also = listOf(R.string.account_add_short)))
+        add(SearchEntry(R.string.settings_group_accounts, account, also = listOf(R.string.add)))
         add(SearchEntry(R.string.logout, account))
         val labs = SearchPlace(SettingsPage.Beta)
         add(SearchEntry(R.string.settings_catch_up, labs, R.string.settings_catch_up_hint))

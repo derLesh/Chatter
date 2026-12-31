@@ -355,10 +355,10 @@ private fun LicenseSheet(dependency: Dependency, onDismiss: () -> Unit) {
 
 /** The services Chatter uses, each linking to its source. */
 private val CREDITS = listOf(
-    Triple(R.string.settings_credits_twitch, R.string.settings_credits_twitch_summary, "https://twitch.tv"),
-    Triple(R.string.settings_credits_seventv, R.string.settings_credits_seventv_summary, "https://7tv.app"),
-    Triple(R.string.settings_credits_bttv, R.string.settings_credits_bttv_summary, "https://betterttv.com"),
-    Triple(R.string.settings_credits_ffz, R.string.settings_credits_ffz_summary, "https://frankerfacez.com"),
+    Triple(R.string.provider_twitch, R.string.settings_credits_twitch_summary, "https://twitch.tv"),
+    Triple(R.string.provider_seventv, R.string.settings_credits_seventv_summary, "https://7tv.app"),
+    Triple(R.string.provider_bttv, R.string.settings_credits_bttv_summary, "https://betterttv.com"),
+    Triple(R.string.provider_ffz, R.string.settings_credits_ffz_summary, "https://frankerfacez.com"),
     Triple(R.string.settings_credits_recent, R.string.settings_credits_recent_summary, "https://recent-messages.robotty.de"),
 )
 

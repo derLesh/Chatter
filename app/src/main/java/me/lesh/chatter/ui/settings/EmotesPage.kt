@@ -124,7 +124,7 @@ private fun providerSummary(provider: Provider, settings: Settings): Int {
     val emotes = provider.emotes != null && provider.emotes in settings.emoteProvidersOn
     val badges = provider.badges != null && provider.badges in settings.badgeProviders
     return when {
-        provider.emotes == null || provider.badges == null -> if (emotes || badges) R.string.settings_provider_on else R.string.settings_off
+        provider.emotes == null || provider.badges == null -> if (emotes || badges) R.string.settings_on else R.string.settings_off
         emotes && badges -> R.string.settings_provider_emotes_and_badges
         emotes -> R.string.settings_provider_only_emotes
         badges -> R.string.settings_provider_only_badges
@@ -184,9 +184,9 @@ private fun SevenTvAccountGroup(vm: MainViewModel) {
     val auth by vm.authState.collectAsStateWithLifecycle()
     if (auth !is AuthState.LoggedIn) {
         SettingsGroup(R.string.settings_group_seventv_status) {
-            item(R.string.settings_seventv_login) {
+            item(R.string.seventv_login_title) {
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_seventv_login)) },
+                    headlineContent = { Text(stringResource(R.string.seventv_login_title)) },
                     supportingContent = { Text(stringResource(R.string.settings_seventv_guest_hint)) },
                     trailingContent = { NavChevron() },
                     colors = transparentItem(),
@@ -216,9 +216,9 @@ private fun SevenTvAccountGroup(vm: MainViewModel) {
                 colors = transparentItem(),
             )
         }
-        item(R.string.settings_seventv_login) {
+        item(R.string.seventv_login_title) {
             ListItem(
-                headlineContent = { Text(stringResource(if (loggedIn) R.string.settings_seventv_logout else R.string.settings_seventv_login)) },
+                headlineContent = { Text(stringResource(if (loggedIn) R.string.settings_seventv_logout else R.string.seventv_login_title)) },
                 supportingContent = {
                     Text(stringResource(if (loggedIn) R.string.settings_seventv_logout_hint else R.string.settings_seventv_login_hint))
                 },
@@ -226,7 +226,7 @@ private fun SevenTvAccountGroup(vm: MainViewModel) {
                     if (loggedIn) {
                         OutlinedButton(onClick = vm.sevenTv::logout) { Text(stringResource(R.string.settings_seventv_logout_button)) }
                     } else {
-                        Button(onClick = { vm.sevenTv.openLogin() }) { Text(stringResource(R.string.settings_seventv_login_button)) }
+                        Button(onClick = { vm.sevenTv.openLogin() }) { Text(stringResource(R.string.log_in)) }
                     }
                 },
                 colors = transparentItem(),
@@ -385,10 +385,10 @@ private fun HiddenEmoteItem(emote: HiddenEmote, imageLoader: ImageLoader, onShow
  * colors it is drawn in.
  */
 internal enum class Provider(val title: Int, val logo: Int, val tint: Color?, val emotes: EmoteProvider?, val badges: BadgeProvider?) {
-    Twitch(R.string.settings_provider_twitch, R.drawable.ic_site_twitch, Color(0xFF9146FF), EmoteProvider.Twitch, BadgeProvider.Twitch),
-    SevenTv(R.string.settings_provider_seventv, R.drawable.ic_provider_seventv, null, EmoteProvider.SevenTv, BadgeProvider.SevenTv),
-    Bttv(R.string.settings_provider_bttv, R.drawable.ic_provider_bttv, Color(0xFFD50014), EmoteProvider.Bttv, null),
-    Ffz(R.string.settings_provider_ffz, R.drawable.ic_provider_ffz, null, EmoteProvider.Ffz, BadgeProvider.Ffz),
+    Twitch(R.string.provider_twitch, R.drawable.ic_site_twitch, Color(0xFF9146FF), EmoteProvider.Twitch, BadgeProvider.Twitch),
+    SevenTv(R.string.provider_seventv, R.drawable.ic_provider_seventv, null, EmoteProvider.SevenTv, BadgeProvider.SevenTv),
+    Bttv(R.string.provider_bttv, R.drawable.ic_provider_bttv, Color(0xFFD50014), EmoteProvider.Bttv, null),
+    Ffz(R.string.provider_ffz, R.drawable.ic_provider_ffz, null, EmoteProvider.Ffz, BadgeProvider.Ffz),
     Chatterino(R.string.settings_provider_chatterino, R.drawable.ic_provider_chatterino, Color.Unspecified, null, BadgeProvider.Chatterino),
     Chatter(R.string.settings_provider_chatter, R.drawable.ic_notification, null, null, BadgeProvider.Chatter),
 }

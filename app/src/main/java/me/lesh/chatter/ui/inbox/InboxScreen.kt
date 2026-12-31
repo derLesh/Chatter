@@ -492,7 +492,7 @@ internal fun InboxContent(
                     }
                     if (hasItems) {
                         IconButton(onClick = { onClear(pager.currentPage) }) {
-                            Icon(Icons.Outlined.Delete, stringResource(R.string.inbox_clear))
+                            Icon(Icons.Outlined.Delete, stringResource(R.string.clear))
                         }
                     }
                 },
@@ -532,7 +532,7 @@ internal fun ClearInboxSheet(tab: Int, onConfirm: () -> Unit, onDismiss: () -> U
     FormSheet(
         title = stringResource(if (tab == INBOX_TAB_MENTIONS) R.string.inbox_clear_mentions_title else R.string.inbox_clear_whispers_title),
         text = stringResource(R.string.inbox_clear_text),
-        confirmLabel = stringResource(R.string.inbox_clear_confirm),
+        confirmLabel = stringResource(R.string.delete),
         onConfirm = onConfirm,
         onDismiss = onDismiss,
         destructive = true,
@@ -918,7 +918,7 @@ internal fun shortWhen(timestamp: Long): String {
     val locale = LocalConfiguration.current.locales[0]
     val zone = LocalTimeZone.current
     val today = LocalToday.current
-    val yesterday = stringResource(R.string.inbox_yesterday)
+    val yesterday = stringResource(R.string.yesterday)
     return remember(timestamp, today, zone, locale, yesterday) {
         val day = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
         val skeleton = when {
@@ -935,8 +935,8 @@ internal fun shortWhen(timestamp: Long): String {
 /** "Heute", "Gestern" or the weekday and date. */
 @Composable
 internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
-    today -> stringResource(R.string.inbox_today)
-    today.minusDays(1) -> stringResource(R.string.inbox_yesterday)
+    today -> stringResource(R.string.today)
+    today.minusDays(1) -> stringResource(R.string.yesterday)
     else -> {
         val locale = LocalConfiguration.current.locales[0]
         val skeleton = if (day.year == today.year) "EEEEdMMMM" else "EEEEdMMMMyyyy"

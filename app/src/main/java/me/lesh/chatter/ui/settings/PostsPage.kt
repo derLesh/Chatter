@@ -128,9 +128,9 @@ internal fun PostsPage(settings: Settings, vm: SettingsViewModel, open: (Setting
 private fun siteSummary(site: PostSite, settings: Settings): Int = when {
     site !in settings.postSites -> R.string.settings_off
     // Its cards have one look only.
-    site == PostSite.SevenTv -> R.string.settings_post_site_on
+    site == PostSite.SevenTv -> R.string.settings_on
     settings.postCard(site).compact -> R.string.settings_post_site_on_compact
-    else -> R.string.settings_post_site_on
+    else -> R.string.settings_on
 }
 
 /** What the parts of a card are called for [site], where that differs from site to site. */

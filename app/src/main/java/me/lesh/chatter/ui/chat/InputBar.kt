@@ -1566,7 +1566,7 @@ private fun ArgumentHintBar(
                     onClickLabel = stringResource(
                         when {
                             tucked -> R.string.bot_hint_show
-                            open -> R.string.bot_hint_collapse
+                            open -> R.string.show_less
                             else -> R.string.bot_hint_expand
                         },
                     ),
@@ -1839,7 +1839,7 @@ private fun ReplyCard(item: ChatItem, pictureUrl: String?, imageLoader: ImageLoa
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(
                 enabled = cutOff || expanded,
-                onClickLabel = stringResource(if (expanded) R.string.reply_card_collapse else R.string.reply_card_expand),
+                onClickLabel = stringResource(if (expanded) R.string.show_less else R.string.reply_card_expand),
             ) { expanded = !expanded }
             .animateContentSize(motion.defaultSpatialSpec())
             .padding(start = 8.dp, end = if (onCancel != null) 0.dp else 12.dp),
@@ -1888,6 +1888,6 @@ fun GuestBar(onLogIn: () -> Unit, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        FilledTonalButton(onClick = onLogIn) { Text(stringResource(R.string.guest_log_in)) }
+        FilledTonalButton(onClick = onLogIn) { Text(stringResource(R.string.log_in)) }
     }
 }

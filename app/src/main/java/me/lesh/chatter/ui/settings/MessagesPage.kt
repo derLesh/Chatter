@@ -58,7 +58,7 @@ internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (Sett
                     // Examples say what the page holds; a count alone did not.
                     val on = settings.specialMessages.size
                     val state = if (on == 0) stringResource(R.string.settings_off)
-                    else stringResource(R.string.settings_special_messages_on, on, SpecialMessage.entries.size)
+                    else stringResource(R.string.settings_count_on, on, SpecialMessage.entries.size)
                     Text("${stringResource(R.string.settings_special_messages_examples)} · $state")
                 },
                 trailingContent = { NavChevron() },

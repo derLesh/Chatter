@@ -199,8 +199,8 @@ class ChannelShortcuts(
     /** Only once there are channels. */
     private fun inboxShortcut(channelCount: Int): ShortcutInfoCompat =
         ShortcutInfoCompat.Builder(context, INBOX_ID)
-            .setShortLabel(context.getString(R.string.shortcut_inbox))
-            .setLongLabel(context.getString(R.string.shortcut_inbox))
+            .setShortLabel(context.getString(R.string.inbox_title))
+            .setLongLabel(context.getString(R.string.inbox_title))
             .setRank(channelCount)
             .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_inbox))
             .setIntent(appLaunchIntent(context, channel = null).putExtra(EXTRA_INBOX_TAB, INBOX_TAB_MENTIONS))

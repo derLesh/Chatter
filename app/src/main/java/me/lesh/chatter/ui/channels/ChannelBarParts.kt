@@ -55,9 +55,9 @@ internal fun readingEntries(
     onModActivity: () -> Unit,
     onChatters: () -> Unit,
 ): List<ReadingEntry> = listOfNotNull(
-    ReadingEntry(R.string.chat_search_menu, R.drawable.ic_search, onSearch),
+    ReadingEntry(R.string.chat_search_title, R.drawable.ic_search, onSearch),
     ReadingEntry(R.string.mod_activity_title, R.drawable.ic_gavel, onModActivity).takeIf { moderates },
-    ReadingEntry(R.string.chatters_menu, R.drawable.ic_group, onChatters).takeIf { moderates && listsChatters },
+    ReadingEntry(R.string.chatters_title, R.drawable.ic_group, onChatters).takeIf { moderates && listsChatters },
 )
 
 /** Next to a page's name: it has an unsent draft. */

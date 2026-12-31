@@ -428,7 +428,7 @@ private fun ChannelTab(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.remove_channel)) },
+                        text = { Text(stringResource(R.string.remove)) },
                         leadingIcon = { Icon(Icons.Default.Delete, null) },
                         colors = MenuDefaults.itemColors(
                             textColor = MaterialTheme.colorScheme.error,

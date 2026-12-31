@@ -253,7 +253,7 @@ private fun TimestampPicker(selected: TimestampFormat, onSelect: (TimestampForma
         // Each option shows the current time in its format.
         label = { format ->
             format.pattern?.let { SimpleDateFormat(it, Locale.getDefault()).format(Date(now)) }
-                ?: stringResource(R.string.settings_timestamps_off)
+                ?: stringResource(R.string.settings_off)
         },
         onPick = onSelect,
     )

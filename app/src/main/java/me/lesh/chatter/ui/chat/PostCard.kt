@@ -425,7 +425,7 @@ private fun EmoteCardContent(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SiteLogo(site, style, size = (style.fontSize - 2).dp)
                 Text(
-                    text = if (emote.creator.isEmpty()) stringResource(R.string.post_emote) else stringResource(R.string.post_emote_by, emote.creator),
+                    text = if (emote.creator.isEmpty()) stringResource(R.string.post_emote) else stringResource(R.string.emote_by, emote.creator),
                     color = style.secondaryText,
                     fontSize = secondarySize,
                     lineHeight = ((style.fontSize - 2) * COMPACT_LINE_HEIGHT).sp,
@@ -659,13 +659,13 @@ private fun PostMediaBox(
             media.video && compact && media.lengthSeconds > 0 -> Unit
             media.video && compact -> Icon(
                 Icons.Default.PlayArrow,
-                contentDescription = stringResource(R.string.post_video),
+                contentDescription = stringResource(R.string.video),
                 tint = Color.White,
                 modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(3.dp).size(16.dp),
             )
             media.video -> Icon(
                 Icons.Default.PlayArrow,
-                contentDescription = stringResource(R.string.post_video),
+                contentDescription = stringResource(R.string.video),
                 tint = Color.White,
                 modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(6.dp).size(28.dp),
             )
@@ -738,7 +738,7 @@ private fun counts(post: Post): String {
         count(R.plurals.post_reposts, post.reposts, compact),
         count(R.plurals.post_likes, post.likes, compact),
         count(R.plurals.post_viewers, post.viewers, compact),
-        count(R.plurals.post_followers, post.followers, compact),
+        count(R.plurals.followers, post.followers, compact),
         count(R.plurals.post_views, post.views, compact),
         post.category.ifEmpty { null },
     ).joinToString(" · ")

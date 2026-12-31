@@ -189,7 +189,7 @@ fun EmoteCardSheet(
                 CardStep.Remove -> CardStepLayout(
                     title = stringResource(R.string.emote_remove_title, name),
                     text = stringResource(R.string.emote_remove_text, channel),
-                    confirmLabel = stringResource(R.string.emote_remove),
+                    confirmLabel = stringResource(R.string.remove),
                     destructive = true,
                     onConfirm = { finish { editing.remove(channel, granted.activeSetId, emote.id, name) } },
                     onCancel = back,
@@ -272,7 +272,7 @@ private fun CardContent(
         )
         ConnectedButtons(actions, tonal = true)
         val hide = ButtonAction(
-            R.string.emote_hide,
+            R.string.hide,
             choices = listOf(
                 ButtonChoice(R.string.emote_hide_everywhere) { onHide(emote, null); onDismiss() },
                 ButtonChoice(R.string.emote_hide_in_channel, channel) { onHide(emote, channel); onDismiss() },
@@ -407,7 +407,7 @@ private fun SevenTvEditorButtons(
         listOf(
             ButtonAction(R.string.emote_rename) { open(CardStep.Rename) },
             addToSet,
-            ButtonAction(R.string.emote_remove, danger = true) { open(CardStep.Remove) },
+            ButtonAction(R.string.remove, danger = true) { open(CardStep.Remove) },
         )
     } else {
         listOf(ButtonAction(R.string.emote_add_to_channel) { editing.add(channel, null, emote.id, emote.name); onDismiss() }, addToSet)

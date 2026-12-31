@@ -195,7 +195,7 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
         FormSheet(
             title = stringResource(R.string.debug_log_clear_title),
             text = stringResource(R.string.debug_log_clear_text),
-            confirmLabel = stringResource(R.string.debug_log_clear_confirm),
+            confirmLabel = stringResource(R.string.clear),
             destructive = true,
             onConfirm = {
                 AppLog.clear()
@@ -267,7 +267,7 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
                             IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more_options)) }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.debug_log_copy)) },
+                                    text = { Text(stringResource(R.string.action_copy)) },
                                     enabled = entries != null,
                                     onClick = {
                                         menuOpen = false
@@ -275,7 +275,7 @@ internal fun LogScreen(app: DeviceInfo, account: AuthState, channels: Int, onBac
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.debug_log_save)) },
+                                    text = { Text(stringResource(R.string.save)) },
                                     enabled = entries != null,
                                     onClick = {
                                         menuOpen = false
@@ -385,8 +385,8 @@ private fun DayPicker(days: List<LocalDate>, today: LocalDate, picked: LocalDate
                 label = {
                     Text(
                         when (date) {
-                            today -> stringResource(R.string.debug_log_today)
-                            today.minusDays(1) -> stringResource(R.string.debug_log_yesterday)
+                            today -> stringResource(R.string.today)
+                            today.minusDays(1) -> stringResource(R.string.yesterday)
                             else -> date.format(format)
                         },
                     )
