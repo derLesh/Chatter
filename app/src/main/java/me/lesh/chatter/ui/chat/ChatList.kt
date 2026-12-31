@@ -105,6 +105,9 @@ const val CHAT_LIST_TAG = "chat"
  * [place] is where the chat opens instead of at its newest message; [onLeave] receives where it was
  * read further up when it leaves the screen, or null if it was at its newest message.
  *
+ * [sentHere] is the [ChatItem.listKey] of a message sent from this window: once it is in the chat, that
+ * goes to its newest message and calls [onSentShown].
+ *
  * [status] shows a pill above the input while the connection comes back or the history loads;
  * between those it names the outside services in [unreachable].
  *
@@ -135,6 +138,8 @@ fun ChatList(
     onSeen: ((ReadMark) -> Unit)? = null,
     place: ReadingPlace? = null,
     onLeave: (ReadingPlace?) -> Unit = {},
+    sentHere: String? = null,
+    onSentShown: () -> Unit = {},
     onMentionsSeen: ((Set<String>) -> Unit)? = null,
     missedMentions: Set<String> = emptySet(),
     onCatchUp: ((List<ChatItem>) -> Unit)? = null,
@@ -301,6 +306,19 @@ fun ChatList(
     val heldHere = remember(items) { items.heldOffScreen(emptyList()) }
     val heldOffScreen by remember(listState, heldHere) {
         derivedStateOf { if (heldHere.isEmpty()) 0 else heldHere.heldOffScreen(listState.layoutInfo.keysOnScreen(coveredAbove())).size }
+    }
+    val currentOnSentShown by rememberUpdatedState(onSentShown)
+    // Below the effects that hold the place read, whose scrolling it replaces before the rows are laid out.
+    DisposableEffect(items, sentHere) {
+        if (sentHere != null && items.any { it.listKey == sentHere }) {
+            if (follow.leftNewest || listState.isScrollInProgress) {
+                listState.requestScrollToItem(0)
+                follow.followFrom(items.last().listKey)
+                chipDoneFor = currentMark
+            }
+            currentOnSentShown()
+        }
+        onDispose {}
     }
     val flashColor = style.mentionBackground.copy(alpha = FLASH_ALPHA)
     val currentBottomInset by rememberUpdatedState(bottomInset)

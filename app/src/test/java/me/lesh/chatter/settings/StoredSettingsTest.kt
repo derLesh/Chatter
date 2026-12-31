@@ -50,6 +50,7 @@ class StoredSettingsTest {
             messageTap = TapAction.Nothing,
             nameTap = TapAction.Mention,
             sendRepeats = true,
+            newestAfterSending = true,
             badgeProviders = setOf(BadgeProvider.Twitch),
             emoteProviders = setOf(EmoteProvider.SevenTv),
             globalEmotesOff = setOf(EmoteProvider.Bttv),

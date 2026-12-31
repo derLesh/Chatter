@@ -518,6 +518,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 onSeen = if (inSight) { mark -> vm.onSeen(channel, mark) } else null,
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
+                                sentHere = vm.sentHere[channel]?.takeIf { channel == active },
+                                onSentShown = { vm.sentHere.remove(channel) },
                                 onMentionsSeen = if (inSight) vm::onMentionsSeen else null,
                                 missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,

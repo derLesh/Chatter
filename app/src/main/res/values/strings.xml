@@ -2078,6 +2078,8 @@
     <string name="settings_catch_up_hint">After 30 new messages, Gemini Nano can summarize the chat on your phone. Google receives usage and diagnostic data, but not the chat.</string>
     <string name="settings_send_repeats">Send the same message again</string>
     <string name="settings_send_repeats_hint">Twitch blocks repeats for 30 seconds. Chatter gets around it with an invisible space.</string>
+    <string name="settings_newest_after_sending">Go to the newest message after sending</string>
+    <string name="settings_newest_after_sending_hint">When you\'ve scrolled up or jumped to a message</string>
     <string name="send_later">Send later</string>
     <string name="send_later_in_minutes">In %d min</string>
     <string name="send_later_in_hours">In %d h</string>
