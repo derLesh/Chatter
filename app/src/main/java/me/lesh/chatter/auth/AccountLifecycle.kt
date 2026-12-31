@@ -45,9 +45,6 @@ internal interface AccountBound {
 
     /** Deletes what is kept for accounts the user took off the phone. */
     suspend fun forget(userIds: Set<String>)
-
-    /** Hands what was stored before it had an owner to the accounts in [userIds]. */
-    suspend fun adoptOwnerless(userIds: List<String>)
 }
 
 /**
@@ -80,14 +77,6 @@ internal class AccountLifecycle(
                 auth.dataDeleted(gone)
             }
         }
-    }
-
-    /**
-     * Keeps handing ownerless inbox entries to the accounts on the phone, for as long as the app
-     * runs. Called once [AuthRepository.restore] is done, so the list is the real one.
-     */
-    suspend fun adoptOwnerlessData() {
-        auth.knownUserIds.collect { bound.adoptOwnerless(it) }
     }
 
     /** Logs the active account out. */

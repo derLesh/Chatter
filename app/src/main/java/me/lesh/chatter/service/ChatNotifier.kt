@@ -166,8 +166,6 @@ class ChatNotifier(
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_PROBLEMS, context.getString(R.string.notif_channel_problems), NotificationManager.IMPORTANCE_DEFAULT),
         )
-        // The single mentions channel of older versions.
-        nm.deleteNotificationChannel(LEGACY_CHANNEL_MENTIONS)
     }
 
     /**
@@ -713,8 +711,7 @@ class ChatNotifier(
         repost: Boolean = false,
     ): String? =
         whisperLock.withLock {
-            // One posted without extras has only the login as its tag.
-            val shown = shownWhispers().firstOrNull { partner.isShownIn(it.notification.extras) || it.tag == partner.login }
+            val shown = shownWhispers().firstOrNull { partner.isShownIn(it.notification.extras) }
             val tag = shown?.tag ?: partner.userId ?: partner.login
             val before = shown?.notification?.extras
             if (before == null && !alert && failure == null) return@withLock null
@@ -926,8 +923,6 @@ class ChatNotifier(
         const val CHANNEL_CONNECTION = "connection"
         /** Groups the per-channel mention channels in the system settings. */
         private const val GROUP_MENTIONS = "mentions"
-        /** The single mentions channel of older versions. */
-        private const val LEGACY_CHANNEL_MENTIONS = "mentions"
         private const val GROUP = "mentions"
         const val CHANNEL_WHISPERS = "whispers"
         private const val GROUP_WHISPERS = "whispers"

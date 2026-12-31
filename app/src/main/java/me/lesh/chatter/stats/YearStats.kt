@@ -33,7 +33,7 @@ data class YearStats(
     val talkedTo: Map<String, PersonCount> = emptyMap(),
     /** The chatters who mentioned the user most, by login, at most [PEOPLE_KEPT]; kept like [talkedTo]. */
     val mentionedBy: Map<String, PersonCount> = emptyMap(),
-    /** The day counting for this year began, as `2026-11-07`; null in years stored before it was kept. */
+    /** The day counting for this year began, as `2026-11-07`; null before the first count. */
     val countedFrom: String? = null,
 ) {
     /**
@@ -94,8 +94,8 @@ data class YearStats(
 
     /** The first day counted in [year], for rates such as mentions per week. */
     fun firstCountedDay(year: Int): LocalDate {
-        val known = countedFrom?.let(::parseDay) ?: sentPerDay.keys.mapNotNull(::parseDay).minOrNull()
-        return maxOf(LocalDate.of(year, 1, 1), known ?: LocalDate.of(year, 1, 1))
+        val newYear = LocalDate.of(year, 1, 1)
+        return maxOf(newYear, countedFrom?.let(::parseDay) ?: newYear)
     }
 
     /**

@@ -127,8 +127,6 @@ class AccountLifecycleTest {
         override suspend fun forget(userIds: Set<String>) {
             told += "forget ${userIds.sorted()}"
         }
-
-        override suspend fun adoptOwnerless(userIds: List<String>) = Unit
     }
 
     // Unconfined: the lifecycle has taken in each login by the time the call that made it returns.
