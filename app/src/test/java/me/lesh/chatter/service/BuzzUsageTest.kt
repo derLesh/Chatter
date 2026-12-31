@@ -7,14 +7,20 @@ import org.junit.Test
 
 class BuzzUsageTest {
     @Test
-    fun `a mention vibrates as touch feedback while touch vibration is on`() =
-        assertEquals(USAGE_TOUCH, buzzUsage { 1 })
+    fun `a mention vibrates as touch feedback while both vibrations are on`() =
+        assertEquals(USAGE_TOUCH, buzzUsage(touchVibration = { 1 }, notificationVibration = { 2 }))
 
     @Test
     fun `a mention vibrates as a notification while touch vibration is off`() =
-        assertEquals(USAGE_NOTIFICATION, buzzUsage { 0 })
+        assertEquals(USAGE_NOTIFICATION, buzzUsage(touchVibration = { 0 }, notificationVibration = { 2 }))
 
     @Test
-    fun `touch vibration counts as on when Android does not let it be read`() =
-        assertEquals(USAGE_TOUCH, buzzUsage { throw SecurityException("not readable") })
+    fun `a mention does not pass as touch feedback while notification vibration is off`() =
+        assertEquals(USAGE_NOTIFICATION, buzzUsage(touchVibration = { 1 }, notificationVibration = { 0 }))
+
+    @Test
+    fun `a vibration counts as on when Android does not let it be read`() =
+        assertEquals(USAGE_TOUCH, buzzUsage(touchVibration = ::notReadable, notificationVibration = ::notReadable))
+
+    private fun notReadable(): Int = throw SecurityException("not readable")
 }
