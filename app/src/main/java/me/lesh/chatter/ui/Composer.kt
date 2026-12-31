@@ -137,11 +137,15 @@ internal class Composer(
      */
     private val drafts = HashMap<String, Draft>()
 
+    /** Set while a conversation is open, which shares the input but answers its own message. */
+    private var beforeConversation: BeforeConversation? = null
+
     /**
-     * What the input held when a conversation opened, which shares the input but answers its own
-     * message. Null while none is open.
+     * The [draft] to go on with once the conversation closes, unless something else than
+     * [textInInput] stands in the input by then. The two texts differ once Twitch refused a message
+     * meanwhile, which waits in the draft.
      */
-    private var beforeConversation: Draft? = null
+    private data class BeforeConversation(val draft: Draft, val textInInput: String)
 
     /** The account [drafts] and the input belong to; null for a guest, who cannot write. */
     private var account: String? = null
@@ -266,12 +270,13 @@ internal class Composer(
     }
 
     /** The draft from before the open conversation, as long as its text was neither changed nor sent there. */
-    private fun untouchedByConversation(): Draft? = beforeConversation?.takeIf { it.input.text == input.text && !sendingShown }
+    private fun untouchedByConversation(): Draft? =
+        beforeConversation?.takeIf { it.textInInput == input.text && !sendingShown }?.draft
 
     /** The input on screen, for when the page or the app goes away; an open conversation goes with it. */
     private fun draftToKeep(): Draft {
         val before = untouchedByConversation() ?: return currentDraft()
-        return currentDraft().copy(replyTo = before.replyTo, channel = before.channel)
+        return currentDraft().copy(input = before.input, replyTo = before.replyTo, channel = before.channel)
     }
 
     /** Writes in [channel] from now on; it must be one of the page's channels. */
@@ -302,7 +307,7 @@ internal class Composer(
 
     /** Call before the conversation starts its own reply. */
     fun openConversation() {
-        beforeConversation = draftToKeep()
+        beforeConversation = BeforeConversation(draftToKeep(), currentDraft().input.text)
     }
 
     /** Goes on with what was written before. Text from the conversation stays, but answers nobody. */
@@ -322,13 +327,21 @@ internal class Composer(
         if (before == null) return false
         // With nothing begun before, a combined chat stays on the channel last answered in.
         if (!before.isEmpty) before.channel?.let(::selectSendChannel)
-        replyTo = before.replyTo?.takeIf { it.channel == sendChannel }
+        replyTo = before.replyTo
+        if (before.input.text != input.text) {
+            input = before.input
+            onInputReplaced()
+        }
+        // The channel may have left the combined chat, before or during the conversation.
+        if (!before.isEmpty) aim(before.channel)
         return true
     }
 
     /** Closing the conversation must not start an answer again that went out from it. */
     private fun forgetAnswered(item: ChatItem) {
-        beforeConversation = beforeConversation?.let { if (it.replyTo?.id == item.id) it.copy(replyTo = null) else it }
+        beforeConversation = beforeConversation?.let {
+            if (it.draft.replyTo?.id == item.id) it.copy(draft = it.draft.copy(replyTo = null)) else it
+        }
     }
 
     /** Stops answering [item], here or in the draft of a page not on screen; what was typed stays. */
@@ -504,6 +517,12 @@ internal class Composer(
         if (refused.account != account) {
             refused.account?.let { id -> updateOtherDraft(id, refused.page) { refused.takenBackInto(it) } }
         } else if (refused.page == shownPage) {
+            // The input of a conversation answers its own message, so another one waits until it closes.
+            val open = beforeConversation
+            if (open != null && (refused.replyTo == null || refused.replyTo.id != replyTo?.id)) {
+                beforeConversation = open.copy(draft = refused.takenBackInto(open.draft) ?: return)
+                return
+            }
             // An answer begun to another message is something new as well.
             if (input.text.isNotBlank() || (replyTo != null && replyTo?.id != refused.replyTo?.id)) return
             selectSendChannel(channel)
@@ -539,9 +558,16 @@ internal class Composer(
             drafts.clear()
             active?.let(otherAccounts::remove)?.let(drafts::putAll)
             account = active
+            val conversationOpen = beforeConversation != null
+            val answering = replyTo
             val draft = bringBack(shownPage)
             // The draft goes where it was written for, not where the other account last wrote.
             aim(draft?.channel ?: sendChannel)
+            if (conversationOpen && active != null) {
+                openConversation()
+                answering?.let { selectSendChannel(it.channel) }
+                replyTo = answering
+            }
         }
         this.known = known
         otherAccounts.keys.retainAll(known)
