@@ -1605,10 +1605,11 @@ class ChatRepository(
         const val HEAD_START_MS = 5_000L
 
         /**
-         * How long after the JOIN the history is asked for: the service stores what it reads every
-         * 100 ms, and must have what Twitch sent just before the JOIN.
+         * How long after the JOIN the history is asked for: the service must have what was written
+         * just before it. It gets about one message in 30 more than half a second late, and a few more
+         * than two.
          */
-        const val HISTORY_LAG_MS = 500L
+        const val HISTORY_LAG_MS = 3_000L
 
         /** Twitch answers a JOIN within a second; the rest is for a slow connection or login. */
         const val JOIN_ANSWER_MS = 20_000L

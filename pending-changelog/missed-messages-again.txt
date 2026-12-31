@@ -1,1 +1,1 @@
-patch: Try again when missed or recent messages could not be loaded, instead of leaving them out of the chat
+patch: Get missed and recent messages that were left out in busy chats or when loading them failed at first

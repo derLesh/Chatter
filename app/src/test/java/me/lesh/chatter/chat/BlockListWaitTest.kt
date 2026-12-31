@@ -306,8 +306,10 @@ class BlockListWaitTest {
 
     /** The channel on screen has its history [at] that moment. The others may be asked for later, but wait no second time. */
     private fun assertHistoriesIn(at: Long) {
+        pass(3_500)
         assertEquals("on screen", at, historyAt[CHANNELS.first()])
-        CHANNELS.forEach { assertTrue("$it: ${historyAt[it]}", historyAt[it] in at..at + 1_000) }
+        // Three seconds after their JOIN, so the history service has what was written before it.
+        CHANNELS.forEach { assertTrue("$it: ${historyAt[it]}", historyAt[it] in at..at + 3_500) }
     }
 
     private val seenByLesh = setOf<String>("blockedbyother", "friend")

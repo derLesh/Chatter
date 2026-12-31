@@ -42,7 +42,7 @@ class JoinGapRandomTest(private val seed: Int) : JoinGapSetup() {
     @Test
     fun theChatsHaveWhatWasWritten() {
         settings.value = Settings(mentionKeywords = listOf("ping"))
-        storedAfterMs = 300
+        receivedAfterMs = { if (random.nextInt(100) < LATE_PERCENT) random.nextLong(500, 2_500) else random.nextLong(100, 300) }
         neverConfirmed += names.drop(1).shuffled(random).take(2)
         names.forEach { write(it) }
         pass(1_000)
@@ -170,7 +170,7 @@ class JoinGapRandomTest(private val seed: Int) : JoinGapSetup() {
      * A channel never joined has only what was written before the last request.
      */
     private fun excused(message: Said): Boolean {
-        val (later, earlier) = askedFor(message.channel).partition { START + it.at - storedAfterMs >= message.at }
+        val (later, earlier) = askedFor(message.channel).partition { START + it.at >= message.receivedAt }
         return later.any { it.status in REFUSALS } || earlier.lastOrNull()?.let { it.status in REFUSALS } == true ||
             message.channel in neverConfirmed && later.isEmpty()
     }
@@ -188,6 +188,9 @@ class JoinGapRandomTest(private val seed: Int) : JoinGapSetup() {
         private const val SERVICE = "recent-messages.robotty.de"
 
         private val REFUSALS = setOf(429, 403)
+
+        /** Of the messages, how many the service gets later than most. In real chats it was one in 30. */
+        private const val LATE_PERCENT = 25
 
         /** Often enough for a channel removed and put back again and again. */
         private const val PUT_BACK = 5

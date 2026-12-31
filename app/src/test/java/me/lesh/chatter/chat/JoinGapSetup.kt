@@ -52,7 +52,8 @@ import java.util.concurrent.TimeUnit
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 open class JoinGapSetup protected constructor() {
-    protected class Said(val channel: String, val at: Long, val line: String)
+    /** @param receivedAt when the history service got it, which is what its answers go by. */
+    protected class Said(val channel: String, val at: Long, val line: String, val receivedAt: Long = at)
 
     protected class Asked(val channel: String, val at: Long, val after: Long?, val status: Int)
 
@@ -72,8 +73,8 @@ open class JoinGapSetup protected constructor() {
 
     protected val requests = RightHere()
 
-    /** How long the history service takes to store a message. */
-    protected var storedAfterMs = 0L
+    /** How long the next message takes to the history service. */
+    protected var receivedAfterMs: () -> Long = { 0L }
 
     /** Until when the history service had received messages as it looked them up. */
     protected var lookedUpAt = Long.MAX_VALUE
@@ -104,8 +105,8 @@ open class JoinGapSetup protected constructor() {
     private fun history(channel: String, after: Long?, limit: Int): String {
         val at = minOf(lookedUpAt, phoneTime())
         asked += Asked(channel, at - START, after, serviceStatus)
-        val until = at - storedAfterMs
-        return said.filter { it.channel == channel && it.at > (after ?: 0L) && it.at <= until }
+        return said.filter { it.channel == channel && it.receivedAt > (after ?: 0L) && it.receivedAt <= at }
+            .sortedBy { it.receivedAt }
             .takeLast(limit)
             .joinToString(",", """{"messages":[""", "]}") { "\"${it.line}\"" }
     }
@@ -278,7 +279,7 @@ open class JoinGapSetup protected constructor() {
     protected fun delete(channel: String, id: String) = transmit(channel, "@target-msg-id=$id;login=a :tmi.twitch.tv CLEARMSG #$channel :$id")
 
     protected fun transmit(channel: String, line: String) {
-        said += Said(channel, phoneTime(), line)
+        said += Said(channel, phoneTime(), line, receivedAt = phoneTime() + receivedAfterMs())
         if (channel in confirmed) sockets.opened.last().receive(line + "\r\n")
     }
 
