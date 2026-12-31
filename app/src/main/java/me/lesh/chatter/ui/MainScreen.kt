@@ -666,6 +666,7 @@ private fun ChatInput(
             ChannelEmotePicker(vm.pickerEmotes, vm.sendChannel, loader, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
         },
         onSend = vm::send,
+        fieldKeyboard = vm.fieldKeyboard,
         drawnEmotes = drawnTypedEmotes(settings, vm.pickerEmotes.version, vm.sendChannel, vm.autocomplete::emoteNamed),
         recentlySent = vm::recentlySent,
         onReuseSent = vm::reuseSent,

@@ -53,6 +53,8 @@ internal class Composer(
     private val onSending: (page: String, sendId: String) -> Unit = { _, _ -> },
     /** Gets the id of a message [save] kept as a draft, once it went out and Twitch did not refuse it. */
     private val onSavedDraftDelivered: suspend (sendId: String) -> Unit = {},
+    /** Deletes the start of the text as the keyboard would, which sets [input]; see [FieldKeyboard.deleteStart]. */
+    private val deleteStart: (text: TextFieldValue, length: Int) -> Unit = { _, _ -> },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private var shownInput by mutableStateOf(TextFieldValue(""))
@@ -416,7 +418,7 @@ internal class Composer(
         } else if (page == shownPage) {
             replyTo = currentDraft().afterSending(submitted).replyTo
             if (input.text == submitted.input.text) {
-                input = TextFieldValue("")
+                clearInput()
                 onInputReplaced()
             } else {
                 takeOutSentAfterPause()
@@ -427,8 +429,8 @@ internal class Composer(
     }
 
     /**
-     * Changing the text restarts the keyboard, which loses the letters typed at that moment, so what
-     * went out leaves the input once the user stops typing behind it.
+     * A word being written behind the sent text loses the keyboard's suggestions when the text
+     * changes, so what went out leaves the input once the user stops typing.
      */
     private fun takeOutSentAfterPause() {
         stopTakingOut()
@@ -444,9 +446,22 @@ internal class Composer(
         if (takingOut == null) return
         val left = currentDraft().input
         stopTakingOut()
-        input = left
         onItsWay = null
+        cutInputTo(left)
         onInputReplaced()
+    }
+
+    /** Empties the input after its text went out; the user may be typing the next one already. */
+    fun clearInput() {
+        onItsWay = null
+        cutInputTo(TextFieldValue(""))
+    }
+
+    /** [left] is the end of the input. */
+    private fun cutInputTo(left: TextFieldValue) {
+        deleteStart(input, input.text.length - left.text.length)
+        // Without a keyboard nothing was deleted.
+        if (input.annotatedString != left.annotatedString || input.selection != left.selection) input = left
     }
 
     private fun stopTakingOut() {

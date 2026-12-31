@@ -337,6 +337,8 @@ class MainViewModel(
         tell = { _messages.send(it) },
     )
 
+    internal val fieldKeyboard = FieldKeyboard()
+
     /** By page, the row key of the last message sent from it that its chat still has to go to its newest message for. */
     val sentHere = mutableStateMapOf<String, String>()
 
@@ -358,6 +360,7 @@ class MainViewModel(
         onInputReplaced = { autocomplete.refresh() },
         onSending = { page, sendId -> if (settings.value.newestAfterSending) sentHere[page] = MessageBuilder.OWN_ID_PREFIX + sendId },
         onSavedDraftDelivered = c.deliveredSends::add,
+        deleteStart = fieldKeyboard::deleteStart,
     )
 
     private suspend fun reportSendResult(result: SendResult) {
@@ -1065,7 +1068,7 @@ class MainViewModel(
         if (text.isEmpty()) return true
         val replyTo = composer.replyTo
         c.scope.launch { c.scheduled.add(account, channel, text, replyTo, sendAt) }
-        composer.input = TextFieldValue("")
+        composer.clearInput()
         composer.cancelReply()
         composer.plannedTime = null
         autocomplete.refresh()
