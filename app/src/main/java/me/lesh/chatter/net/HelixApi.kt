@@ -493,10 +493,7 @@ class HelixApi(
         return AppJson.decodeFromString<HelixList<HelixMarker>>(answer).data.firstOrNull()
     }
 
-    /**
-     * Whispers can only be sent through Helix, and only by accounts with a verified phone number; a
-     * 403 usually means that.
-     */
+    /** Whispers can only be sent through Helix, and only by accounts with a verified phone number. */
     suspend fun sendWhisper(fromUserId: String, toUserId: String, message: String, departure: Departure = Departure()) {
         val body = buildJsonObject { put("message", message) }
         val url = url("whispers", "from_user_id" to fromUserId, "to_user_id" to toUserId)

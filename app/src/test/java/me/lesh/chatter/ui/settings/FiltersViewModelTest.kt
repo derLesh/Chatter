@@ -18,7 +18,6 @@ import me.lesh.chatter.ui.channels.ChannelSearch
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import java.io.IOException
 
 /** Writing, switching and deleting highlight rules. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -29,7 +28,7 @@ class FiltersViewModelTest {
     private val told = mutableListOf<Int>()
 
     private var login = "me"
-    private var search: suspend (String) -> List<HelixChannelSearch> = { emptyList() }
+    private var search: suspend (String) -> List<HelixChannelSearch>? = { emptyList() }
 
     private fun TestScope.viewModel(rules: RuleRepository = RuleRepository(MemoryStore(), backgroundScope)) = FiltersViewModel(
         ruleStore = rules,
@@ -96,7 +95,7 @@ class FiltersViewModelTest {
     fun theSearchForSomebodyToBlockSaysWhyItFoundNothing() = runTest {
         val vm = viewModel()
         assertEquals(ChannelSearch.Found(emptyList()), vm.search("mila"))
-        search = { throw IOException("offline") }
+        search = { null }
         assertEquals(ChannelSearch.Failed, vm.search("mila"))
         login = ""
         assertEquals("as a guest", ChannelSearch.NeedsLogin, vm.search("mila"))

@@ -66,9 +66,13 @@ data class YearStats(
      * used often enough always makes it in, and the top few are right even though most emotes
      * are never kept.
      */
-    fun withEmote(emote: UsedEmote, kept: Int = EMOTES_KEPT): YearStats = copy(
-        emotes = emotes.spaceSaving(emote.name, kept, { it.count }, { it.overcount }) { inherited, over -> EmoteCount(inherited + 1, emote.url, over) },
-    )
+    fun withEmote(emote: UsedEmote, kept: Int = EMOTES_KEPT): YearStats {
+        val known = emotes[emote.name]
+        val replaced = if (known == null && emotes.size >= kept) emotes.minBy { it.value.count } else null
+        val inherited = replaced?.value?.count ?: 0
+        val count = EmoteCount((known?.count ?: inherited) + 1, emote.url, known?.overcount ?: inherited)
+        return copy(emotes = (if (replaced == null) emotes else emotes - replaced.key) + (emote.name to count))
+    }
 
     fun withTalkedTo(person: TalkedTo, kept: Int = PEOPLE_KEPT): YearStats = copy(talkedTo = talkedTo.countOne(person, kept))
 
@@ -198,28 +202,9 @@ data class EmoteCount(val count: Long, val url: String, val overcount: Long = 0)
 }
 
 /**
- * Adds one to [key], or makes room for it in a map of at most [kept] entries: [make] gets the count
- * the new entry starts from (0, or the least one's when it replaces that) and how much of it was
- * inherited. A known key goes through [make] too, from its own count, so it also takes the newest
- * name or picture.
- */
-private fun <T> Map<String, T>.spaceSaving(
-    key: String,
-    kept: Int,
-    count: (T) -> Long,
-    overcount: (T) -> Long,
-    make: (inherited: Long, overcount: Long) -> T,
-): Map<String, T> {
-    this[key]?.let { known -> return this + (key to make(count(known), overcount(known))) }
-    if (size < kept) return this + (key to make(0, 0))
-    val (leastKey, least) = minBy { count(it.value) }
-    return this - leastKey + (key to make(count(least), count(least)))
-}
-
-/**
  * Adds one to [person] in a map of at most [kept]. When it is full, a new chatter takes the place of
  * the one with the fewest messages among the half that came in first. The newer half stays, so that a
- * regular has time to come back, however many chatters write only once. Not the way of [spaceSaving]:
+ * regular has time to come back, however many chatters write only once. Not the way of [YearStats.withEmote]:
  * with thousands of chatters a year the inherited counts grow past those of the regulars.
  */
 private fun Map<String, PersonCount>.countOne(person: TalkedTo, kept: Int): Map<String, PersonCount> {

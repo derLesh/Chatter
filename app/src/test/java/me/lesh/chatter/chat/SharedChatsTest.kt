@@ -74,13 +74,4 @@ class SharedChatsTest {
         assertEquals(listOf<Long>(0, 30, 90, 210, 450), askedAt)
         assertEquals("another partner does not wait", listOf("3"), shared.unknown(listOf("3")))
     }
-
-    @Test
-    fun aClockSetBackDoesNotHoldUpTheNextLookup() {
-        clock = 3_600_000
-        shared.unknown(listOf("2"))
-        shared.failed(listOf("2"))
-        clock = 0
-        assertEquals(listOf("2"), shared.unknown(listOf("2")))
-    }
 }

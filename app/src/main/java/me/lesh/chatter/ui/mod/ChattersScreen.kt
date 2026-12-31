@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.mod
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,12 +34,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
@@ -126,14 +121,14 @@ internal fun ChattersPage(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (!allowed) {
-                Message(stringResource(R.string.chatters_scopes))
+                EmptyPage(R.drawable.ic_group, stringResource(R.string.chatters_scopes))
                 return@Column
             }
             if (list == null) {
                 if (loading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 } else {
-                    Message(stringResource(R.string.chatters_failed))
+                    EmptyPage(R.drawable.ic_group, stringResource(R.string.chatters_failed))
                 }
                 return@Column
             }
@@ -160,8 +155,8 @@ internal fun ChattersPage(
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             when {
-                sorted.isEmpty() -> Message(stringResource(R.string.chatters_none))
-                shown.isEmpty() -> Message(stringResource(R.string.chatters_no_match))
+                sorted.isEmpty() -> EmptyPage(R.drawable.ic_group, stringResource(R.string.chatters_none))
+                shown.isEmpty() -> EmptyPage(R.drawable.ic_group, stringResource(R.string.chatters_no_match))
                 else -> LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), modifier = Modifier.fillMaxSize()) {
                     items(shown, key = { it.login }) { chatter ->
                         ListItem(
@@ -174,26 +169,6 @@ internal fun ChattersPage(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun Message(text: String) {
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(
-                ImageVector.vectorResource(R.drawable.ic_group),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(40.dp),
-            )
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
         }
     }
 }

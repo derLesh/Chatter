@@ -207,7 +207,7 @@ fun ChatSheets(
         )
     }
     vm.catchUp?.let { CatchUpSheet(it, onDismiss = vm::closeCatchUp) }
-    // The sheet may have gone without being closed, as when the phone was turned.
+    // The sheet may have gone without being closed, as when another screen covered the chat.
     LaunchedEffect(Unit) { if (sheets.threadOf == null) vm.leaveConversation() }
     sheets.threadOf?.let { opened ->
         val answerLabels = rememberAnswerGestureLabels(canAnswer = !guest && !settings.readOnly)
