@@ -1,0 +1,1 @@
+patch: Swipe to the next channel without the chat standing still for a moment as you start

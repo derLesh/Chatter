@@ -106,6 +106,7 @@ import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.search.SearchHint
 import java.io.File
 import java.io.IOException
+import kotlin.math.abs
 
 @Composable
 fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, onOpenChannel: (String) -> Unit) {
@@ -281,6 +282,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val leaving = LocalScreenLeaving.current
+    val arriving = LocalScreenArriving.current
     LaunchedEffect(resources, settings.haptics, leaving) {
         if (leaving) return@LaunchedEffect
         vm.messages.collect { message ->
@@ -595,6 +597,9 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 bottomInset = { if (floatingInput) with(density) { floatingInputHeight.toDp() } else 0.dp },
                                 overlayInset = { if (floatingInput) with(density) { floatingOverlayHeight.toDp() } else 0.dp },
                                 topInset = { with(density) { floatingTopHeight.toDp() } },
+                                // Not the one after the next, which the pager builds ahead with time to spare, nor one a
+                                // tap on its tab brings up without sliding.
+                                slidingIn = { arriving() || abs(page - pagerState.currentPage) == 1 },
                                 // The page, not the channel: a wrapping pager may show the channel twice.
                                 snackbar = snackbar.takeIf { page == pagerState.currentPage },
                             )

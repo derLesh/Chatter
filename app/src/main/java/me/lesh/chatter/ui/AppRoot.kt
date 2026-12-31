@@ -272,7 +272,12 @@ fun AppRoot(vm: MainViewModel) {
                 transitionSpec = { slideBetweenScreens(forward = targetState.ordinal > initialState.ordinal) },
             ) { shown ->
                 val leaving = transition.targetState != EnterExitState.Visible
-                CompositionLocalProvider(LocalScreenLeaving provides leaving, LocalFormDrafts provides vm.formDrafts) {
+                val arriving = remember(transition) { { transition.currentState == EnterExitState.PreEnter } }
+                CompositionLocalProvider(
+                    LocalScreenLeaving provides leaving,
+                    LocalScreenArriving provides arriving,
+                    LocalFormDrafts provides vm.formDrafts,
+                ) {
                     ScreenViewModels {
                         when (shown) {
                             Screen.Recap -> RecapScreen(vm, shownRecapYear, onClose = vm::closeRecap)
