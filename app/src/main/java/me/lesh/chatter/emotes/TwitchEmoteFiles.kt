@@ -1,7 +1,6 @@
 package me.lesh.chatter.emotes
 
-import me.lesh.chatter.storage.GzipText
-import me.lesh.chatter.storage.KeptLists
+import me.lesh.chatter.storage.KeptListFolder
 import java.io.File
 
 /** The Twitch emotes an account may use as last loaded, and when Twitch listed them, epoch ms. */
@@ -22,28 +21,10 @@ internal class KeptTwitchEmotes(
  * One gzip file per Twitch user id: 2,000 emotes take about 40 kB, mostly their ids. At most [MAX_ACCOUNTS] files;
  * an account taken off the phone takes its file along.
  */
-class TwitchEmoteFiles(private val folder: File) : KeptLists {
-    internal fun read(userId: String): KeptTwitchEmotes? {
-        val file = file(userId) ?: return null
-        return decode(GzipText.read(file) ?: return null)
-    }
+class TwitchEmoteFiles(folder: File) : KeptListFolder(folder, USER_ID) {
+    internal fun read(userId: String): KeptTwitchEmotes? = text(userId)?.let(::decode)
 
-    internal fun write(userId: String, kept: KeptTwitchEmotes) {
-        val file = file(userId) ?: return
-        if (GzipText.write(file, encode(kept))) GzipText.trim(folder, SUFFIX, MAX_ACCOUNTS)
-    }
-
-    fun delete(userId: String) {
-        file(userId)?.delete()
-    }
-
-    override fun size(): Long = folder.listFiles()?.sumOf { it.length() } ?: 0L
-
-    override fun clear() {
-        folder.deleteRecursively()
-    }
-
-    private fun file(userId: String): File? = if (USER_ID.matches(userId)) File(folder, "$userId$SUFFIX") else null
+    internal fun write(userId: String, kept: KeptTwitchEmotes) = keep(userId, encode(kept), MAX_ACCOUNTS)
 
     companion object {
         const val MAX_ACCOUNTS = 8
@@ -51,7 +32,6 @@ class TwitchEmoteFiles(private val folder: File) : KeptLists {
         /** Goes up when the format changes; a file in another format is ignored. */
         private const val FORMAT = "1"
 
-        private const val SUFFIX = ".tsv.gz"
         private val USER_ID = Regex("[0-9]{1,20}")
 
         /** Twitch's emote ids, numbers or "emotesv2_" and hex; they go into the picture's address. */

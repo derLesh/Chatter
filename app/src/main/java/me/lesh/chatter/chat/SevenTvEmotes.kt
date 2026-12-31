@@ -28,8 +28,11 @@ object SevenTvEmotes {
         val aspect = if (file != null && file.height > 0) file.width.toFloat() / file.height else 1f
         val creator = info.owner?.displayName?.ifEmpty { info.owner.username }.orEmpty()
         return Post(
-            name = info.name, handle = "", avatarUrl = null, text = "",
-            replies = 0, reposts = 0, likes = 0, postedAt = 0, nsfw = false, media = null,
+            name = info.name,
+            handle = "",
+            avatarUrl = null,
+            text = "",
+            nsfw = false,
             emote = PostEmote(info.id, picture, creator, aspect),
         )
     }

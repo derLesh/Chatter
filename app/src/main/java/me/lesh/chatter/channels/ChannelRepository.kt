@@ -170,19 +170,14 @@ class ChannelRepository(
         .map { p -> split(p[NO_TITLE_BAR]).toSet() }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
-    suspend fun setUnreadVisible(login: String, visible: Boolean) {
-        store.edit { p ->
-            val hidden = p[NO_TITLE_BAR].orEmpty().split(',').filter { it.isNotEmpty() }.toMutableSet()
-            if (visible) hidden -= login else hidden += login
-            p[NO_TITLE_BAR] = hidden.joinToString(",")
-        }
-    }
+    suspend fun setUnreadVisible(login: String, visible: Boolean) = setListed(NO_TITLE_BAR, login, !visible)
 
-    suspend fun setNotify(login: String, enabled: Boolean) {
+    suspend fun setNotify(login: String, enabled: Boolean) = setListed(MUTED, login, !enabled)
+
+    private suspend fun setListed(list: Preferences.Key<String>, login: String, listed: Boolean) {
         store.edit { p ->
-            val muted = p[MUTED].orEmpty().split(',').filter { it.isNotEmpty() }.toMutableSet()
-            if (enabled) muted -= login else muted += login
-            p[MUTED] = muted.joinToString(",")
+            val logins = split(p[list]).toSet()
+            p[list] = (if (listed) logins + login else logins - login).joinToString(",")
         }
     }
 

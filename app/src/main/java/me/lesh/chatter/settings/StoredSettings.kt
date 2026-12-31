@@ -58,7 +58,7 @@ internal object StoredSettings {
         typedEmoteNames = p[TYPED_EMOTE_NAMES]?.let { v -> TypedEmoteNames.entries.firstOrNull { it.name == v } } ?: TypedEmoteNames.Off,
         userSuggestions = p[USER_SUGGESTIONS] ?: true,
         forgiveTypos = p[FORGIVE_TYPOS] ?: false,
-        botCommands = Bot.entries.toSet() - botCommandsOff(p[BOT_COMMANDS_OFF]),
+        botCommands = Bot.entries.toSet() - named<Bot>(p[BOT_COMMANDS_OFF]),
         mentionWithAt = p[MENTION_WITH_AT] ?: true,
         buildStripe = p[BUILD_STRIPE] ?: true,
         alwaysCountCharacters = p[ALWAYS_COUNT_CHARACTERS] ?: false,
@@ -75,12 +75,12 @@ internal object StoredSettings {
         shrinkPictures = p[SHRINK_PICTURES] ?: false,
         recentUploadsKept = p[RECENT_UPLOADS_KEPT]?.takeIf { it in UploadHistory.KEEP_OPTIONS } ?: UploadHistory.DEFAULT_KEEP,
         showGifs = p[SHOW_GIFS] ?: true,
-        postSites = postSites(p[POST_SITES]),
+        postSites = named(p[POST_SITES]),
         blurNsfwPosts = p[BLUR_NSFW_POSTS] ?: true,
         postCards = PostSite.entries.associateWith { PostCardStore.read(p, it) },
         fullLinks = p[FULL_LINKS] ?: false,
         siteIcons = p[SITE_ICONS] ?: false,
-        siteIconSources = SiteIconSource.entries.toSet() - siteIconSourcesOff(p[SITE_ICON_SOURCES_OFF]),
+        siteIconSources = SiteIconSource.entries.toSet() - named<SiteIconSource>(p[SITE_ICON_SOURCES_OFF]),
         siteIconOrder = siteIconOrder(p[SITE_ICON_ORDER]),
         linksInApp = p[LINKS_IN_APP] ?: true,
         postsInTheirApp = p[POSTS_IN_THEIR_APP] ?: true,
@@ -115,7 +115,7 @@ internal object StoredSettings {
         nameTap = p[NAME_TAP]?.let { v -> TapAction.entries.firstOrNull { it.name == v } } ?: TapAction.UserCard,
         badgeProviders = badgeProviders(p),
         emoteProviders = emoteProviders(p[EMOTE_PROVIDERS]),
-        globalEmotesOff = emoteProviderNames(p[GLOBAL_EMOTES_OFF].orEmpty()),
+        globalEmotesOff = named(p[GLOBAL_EMOTES_OFF]),
     )
 
     /** Every setting, so a restore leaves none of them as it was. A new setting must be added here. */
@@ -228,30 +228,21 @@ internal object StoredSettings {
         raw?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: ImageLinks.DEFAULT_HOSTS
 
     fun specialMessagesOff(p: Preferences): Set<SpecialMessage> {
-        val off = p[SPECIAL_MESSAGES_OFF].orEmpty().split(',')
-            .mapNotNull { v -> SpecialMessage.entries.firstOrNull { it.name == v } }.toSet()
+        val off = named<SpecialMessage>(p[SPECIAL_MESSAGES_OFF])
         return if (p[FIRST_MESSAGES] == false) off + SpecialMessage.FirstMessage else off
     }
 
-    /** The bots turned off, so that one Chatter learns later starts turned on. */
-    fun botCommandsOff(raw: String?): Set<Bot> =
-        raw.orEmpty().split(',').mapNotNull { v -> Bot.entries.firstOrNull { it.name == v } }.toSet()
-
-    /** The icon services turned off, so that one Chatter learns later starts turned on. */
-    fun siteIconSourcesOff(raw: String?): Set<SiteIconSource> =
-        raw.orEmpty().split(',').mapNotNull { v -> SiteIconSource.entries.firstOrNull { it.name == v } }.toSet()
+    inline fun <reified E : Enum<E>> named(raw: String?): Set<E> =
+        raw.orEmpty().split(',').mapNotNull { v -> enumValues<E>().firstOrNull { it.name == v } }.toSet()
 
     fun siteIconOrder(raw: String?): List<SiteIconSource> =
         SiteIconSource.ordered(raw.orEmpty().split(',').mapNotNull { v -> SiteIconSource.entries.firstOrNull { it.name == v } })
 
-    fun postSites(raw: String?): Set<PostSite> =
-        raw.orEmpty().split(',').mapNotNull { v -> PostSite.entries.firstOrNull { it.name == v } }.toSet()
-
     fun badgeProviders(p: Preferences): Set<BadgeProvider> {
         val all = BadgeProvider.entries.toSet()
-        p[BADGE_PROVIDERS_OFF]?.let { return all - badgeProviderNames(it) }
+        p[BADGE_PROVIDERS_OFF]?.let { return all - named<BadgeProvider>(it) }
         val on = p[BADGE_PROVIDERS] ?: return all
-        return all - (BadgeProvider.BEFORE_FFZ - badgeProviderNames(on))
+        return all - (BadgeProvider.BEFORE_FFZ - named<BadgeProvider>(on))
     }
 
     fun writeBadgeProviders(p: MutablePreferences, on: Set<BadgeProvider>) {
@@ -259,13 +250,7 @@ internal object StoredSettings {
         p.remove(BADGE_PROVIDERS)
     }
 
-    fun badgeProviderNames(raw: String): Set<BadgeProvider> =
-        raw.split(',').mapNotNull { v -> BadgeProvider.entries.firstOrNull { it.name == v } }.toSet()
-
-    fun emoteProviders(raw: String?): Set<EmoteProvider> = raw?.let(::emoteProviderNames) ?: EmoteProvider.entries.toSet()
-
-    fun emoteProviderNames(raw: String): Set<EmoteProvider> =
-        raw.split(',').mapNotNull { v -> EmoteProvider.entries.firstOrNull { it.name == v } }.toSet()
+    fun emoteProviders(raw: String?): Set<EmoteProvider> = raw?.let { named<EmoteProvider>(it) } ?: EmoteProvider.entries.toSet()
 
     val FONT_SIZE = floatPreferencesKey("font_size")
     val LINE_SPACING = stringPreferencesKey("line_spacing")
@@ -303,6 +288,7 @@ internal object StoredSettings {
     val TYPED_EMOTE_NAMES = stringPreferencesKey("typed_emote_names")
     val USER_SUGGESTIONS = booleanPreferencesKey("user_suggestions")
     val FORGIVE_TYPOS = booleanPreferencesKey("forgive_typos")
+    /** Those turned off, so that a bot Chatter learns later starts turned on. */
     val BOT_COMMANDS_OFF = stringPreferencesKey("bot_commands_off")
     val MENTION_WITH_AT = booleanPreferencesKey("mention_with_at")
     val BUILD_STRIPE = booleanPreferencesKey("build_stripe")
@@ -319,6 +305,7 @@ internal object StoredSettings {
     val BLUR_NSFW_POSTS = booleanPreferencesKey("blur_nsfw_posts")
     val FULL_LINKS = booleanPreferencesKey("full_links")
     val SITE_ICONS = booleanPreferencesKey("site_icons")
+    /** Those turned off, so that a service Chatter learns later starts turned on. */
     val SITE_ICON_SOURCES_OFF = stringPreferencesKey("site_icon_sources_off")
     val SITE_ICON_ORDER = stringPreferencesKey("site_icon_order")
     val LINKS_IN_APP = booleanPreferencesKey("links_in_app")

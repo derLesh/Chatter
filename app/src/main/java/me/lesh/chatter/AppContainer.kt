@@ -992,8 +992,7 @@ class AppContainer(
             lastNetwork = now
         }
         /** Tells the chat whether there is a network and whether it reaches the internet. */
-        fun tellChat(network: Network?) {
-            val caps = network?.let { cm.getNetworkCapabilities(it) }
+        fun tellChat(network: Network?, caps: NetworkCapabilities? = network?.let { cm.getNetworkCapabilities(it) }) {
             logNetwork(caps)
             // First: the chat asks for its missed messages as soon as it is back.
             connectionsPerNetwork.setNetwork(network?.networkHandle)
@@ -1014,10 +1013,7 @@ class AppContainer(
             override fun onLost(network: Network) = loss.lost()
             // Validation, metering or hotspot state changed.
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                logNetwork(caps)
-                irc.setNetwork(network.networkHandle, validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
-                sevenTvEvents.setNetwork(network.networkHandle)
-                eventSub.setNetwork(network.networkHandle)
+                tellChat(network, caps)
                 dataSaving.networkChanged()
                 PictureWaits.setNetwork(network.networkHandle, reachesInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
             }

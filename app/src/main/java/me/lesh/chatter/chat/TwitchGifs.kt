@@ -1,7 +1,5 @@
 package me.lesh.chatter.chat
 
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-
 /**
  * Twitch's `gifs` tag: "0-33|joSNxeswxuc74Juo8X|https://media4.giphy.com/media/…/giphy.gif?cid=…",
  * one entry per GIF, separated by commas.
@@ -34,11 +32,5 @@ object TwitchGifs {
      * [raw] if it is https on Giphy and reads the same once parsed. Twitch asks that the URL is
      * used as given, and the parser that fetches it must see the host that was checked.
      */
-    fun url(raw: String): String? {
-        val parsed = raw.toHttpUrlOrNull() ?: return null
-        if (!parsed.isHttps || parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
-        val host = parsed.host
-        if (host != HOST && !host.endsWith(".$HOST")) return null
-        return raw.takeIf { parsed.toString() == raw }
-    }
+    fun url(raw: String): String? = raw.takeIf { PostLinks.picture(raw, HOST)?.toString() == raw }
 }

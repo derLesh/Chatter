@@ -1,8 +1,7 @@
 package me.lesh.chatter.emotes
 
 import me.lesh.chatter.net.SevenTvSetState
-import me.lesh.chatter.storage.GzipText
-import me.lesh.chatter.storage.KeptLists
+import me.lesh.chatter.storage.KeptListFolder
 import java.io.File
 
 /** What a file of [EmoteListFiles] holds; [sevenTv] is null while a start has to load the 7TV set again. */
@@ -22,38 +21,16 @@ internal data class KeptSevenTv(val set: SevenTvSetState, val userId: String, va
  * emotes takes a few kilobytes. The lists can be downloaded again, so they live in the cache folder.
  * At most [MAX_CHANNELS] channel files; those written longest ago go first.
  */
-class EmoteListFiles(private val folder: File) : KeptLists {
-    internal fun read(scope: String): KeptEmotes? {
-        val file = file(scope) ?: return null
-        return decode(GzipText.read(file) ?: return null)
-    }
+class EmoteListFiles(folder: File) : KeptListFolder(folder, SCOPE) {
+    internal fun read(scope: String): KeptEmotes? = text(scope)?.let(::decode)
 
-    internal fun write(scope: String, kept: KeptEmotes) {
-        val file = file(scope) ?: return
-        if (GzipText.write(file, encode(kept)) && scope != GLOBAL) {
-            GzipText.trim(folder, SUFFIX, MAX_CHANNELS, spare = "$GLOBAL$SUFFIX")
-        }
-    }
-
-    fun delete(scope: String) {
-        file(scope)?.delete()
-    }
-
-    override fun size(): Long = folder.listFiles()?.sumOf { it.length() } ?: 0L
-
-    override fun clear() {
-        folder.deleteRecursively()
-    }
-
-    private fun file(scope: String): File? = if (SCOPE.matches(scope)) File(folder, "$scope$SUFFIX") else null
+    internal fun write(scope: String, kept: KeptEmotes) = keep(scope, encode(kept), MAX_CHANNELS, spare = GLOBAL)
 
     companion object {
         const val GLOBAL = "global"
 
         /** Shared chat partners load emotes too, so more than the open channels may come. */
         const val MAX_CHANNELS = 100
-
-        private const val SUFFIX = ".tsv.gz"
 
         /** Goes up when the format changes; a file in another format is ignored. */
         private const val FORMAT = "1"

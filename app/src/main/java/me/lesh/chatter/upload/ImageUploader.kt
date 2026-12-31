@@ -162,17 +162,11 @@ class ImageUploader(
         return bounds.outWidth > 0 && bounds.outHeight > 0
     }
 
-    private fun read(input: InputStream): ByteArray = input.use { source ->
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        while (true) {
-            val read = source.read(buffer)
-            if (read < 0) break
-            // Stops one buffer past the limit, without reading all of a huge file.
-            if (out.size() + read > MAX_BYTES) throw PictureTooLargeException()
-            out.write(buffer, 0, read)
-        }
-        out.toByteArray()
+    private fun read(input: InputStream): ByteArray {
+        // One byte past the limit shows that there is more, without reading all of a huge file.
+        val bytes = input.use { it.readNBytes(MAX_BYTES + 1) }
+        if (bytes.size > MAX_BYTES) throw PictureTooLargeException()
+        return bytes
     }
 
     /**

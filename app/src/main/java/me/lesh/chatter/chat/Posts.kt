@@ -34,9 +34,9 @@ data class Post(
     val handle: String,
     val avatarUrl: String?,
     val text: String,
-    val replies: Long,
-    val reposts: Long,
-    val likes: Long,
+    val replies: Long = 0,
+    val reposts: Long = 0,
+    val likes: Long = 0,
     val views: Long = 0,
     /** Watching a live stream right now. */
     val viewers: Long = 0,
@@ -50,10 +50,10 @@ data class Post(
     /** What kind of video it is, where the site has more than one, like a clip or a VOD on Twitch. */
     val label: PostLabel? = null,
     /** Milliseconds since the epoch; 0 where there is no date worth showing, like for a channel. */
-    val postedAt: Long,
+    val postedAt: Long = 0,
     /** Marked NSFW by the site or its author; its picture is blurred if the user wants that. */
     val nsfw: Boolean,
-    val media: PostMedia?,
+    val media: PostMedia? = null,
     /** An emote rather than a post: [name] is its name, and its card shows only this beside it. */
     val emote: PostEmote? = null,
 )
