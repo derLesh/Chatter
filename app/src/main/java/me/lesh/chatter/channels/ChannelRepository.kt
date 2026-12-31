@@ -268,7 +268,6 @@ class ChannelRepository(
         return removed
     }
 
-    /** Undoes a [remove]. */
     suspend fun putBack(removed: RemovedPage) {
         store.edit { p -> p.lists()?.let { p.write(it.putBack(removed)) } }
     }

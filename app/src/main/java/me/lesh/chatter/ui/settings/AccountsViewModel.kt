@@ -26,7 +26,6 @@ internal class AccountsViewModel(
     val endedLogins = auth.ended
     val imageLoader: ImageLoader get() = images()
 
-    /** Acts as another logged-in account from now on. */
     fun switchTo(userId: String) {
         lastingScope.launchOnMain { auth.switchTo(userId) }
     }

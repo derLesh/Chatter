@@ -469,14 +469,10 @@ fun UserCardSheet(
 }
 
 /**
- * What a mod can do to the author, below the [message] it is about: the timeout lengths under a
- * heading of their own, one tap each, and a + for a length and reason of one's own; then deleting
- * the message and banning, the ban in the error colours. Ban is a split button: the large part bans
- * at once, the pen beside it asks for a reason first. The heading sits close to the lengths and
- * apart from the rest, so they read as the timeout's. While the author is timed out or banned,
- * [penalty], the heading says so and [onLiftPenalty] takes the lengths' place; a banned author has
- * no Ban button. Below them, with [onLowTrust], whether the author is monitored or restricted,
- * [lowTrust], null where that is not known.
+ * What a mod can do to the author of [message]. Ban bans at once, the pen beside it asks for a reason
+ * first. The heading sits close to the timeout lengths and apart from the rest, so it reads as
+ * theirs. While the author is timed out or banned, [penalty], [onLiftPenalty] takes the lengths'
+ * place. [lowTrust], monitored or restricted, is null where that is not known.
  */
 @Composable
 internal fun ModeratePage(

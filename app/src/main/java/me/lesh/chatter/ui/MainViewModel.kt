@@ -299,8 +299,6 @@ class MainViewModel(
     val staticImageLoader get() = c.staticImageLoader
     val posts get() = c.posts
 
-    // ---- Changing 7TV emotes from their cards --------------------------------------------------
-
     val activeAccountId: StateFlow<String?> = c.auth.state
         .map { (it as? AuthState.LoggedIn)?.account?.userId }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -432,21 +430,15 @@ class MainViewModel(
 
     val input: TextFieldValue get() = composer.input
     val replyTo: ChatItem? get() = composer.replyTo
-    /** See [Composer.replyStarts]. */
     val replyStarts: Int get() = composer.replyStarts
     /** Pages with an unsent draft, marked next to their name. */
     val draftPages: Set<String> get() = composer.draftPages
-    /** See [Composer.sendChannel]. */
     val sendChannel: String? get() = composer.sendChannel
     /** See [Composer.lostChannel]. */
     val lostChannel: String? get() = composer.lostChannel
-    /** See [Composer.sendWait]. */
     val sendWait: SlowWait? get() = composer.sendWait
-    /** See [Composer.sendingShown]. */
     val sendingShown: Boolean get() = composer.sendingShown
-    /** See [Composer.draftShown]. */
     val draftShown: Int get() = composer.draftShown
-    /** See [Composer.tuckedHint]. */
     val tuckedHint: String? get() = composer.tuckedHint
 
     /**
@@ -960,7 +952,7 @@ class MainViewModel(
     fun roleBadge(channel: String, role: ChatRole): Badge? =
         role.badgeTag?.let { c.badges.resolve(c.chat.rooms.id(channel), it, userId = null).firstOrNull() }
 
-    // ---- Inbox ---------------------------------------------------------------------------------
+    // Inbox
 
     /** Reads the mentions of the channels on screen, as opening them does. */
     fun readShownChannels() {
@@ -985,7 +977,7 @@ class MainViewModel(
         viewModelScope.launch { c.inbox.markRead(ids) }
     }
 
-    // ---- Hidden and saved from the chat ----------------------------------------------------------
+    // Hidden and saved from the chat
 
     /** Shows [emote] as its name from now on: in [channel] only, or everywhere for null. */
     fun hideEmote(emote: Emote, channel: String?) {
@@ -1016,7 +1008,7 @@ class MainViewModel(
         viewModelScope.launch { c.saved.remove(id) }
     }
 
-    // ---- Writing -------------------------------------------------------------------------------
+    // Writing
 
     /**
      * Answers [item] with the next message. False if it cannot be answered, see [canAnswer] and
@@ -1131,11 +1123,9 @@ class MainViewModel(
         c.scope.launch { c.scheduled.take(message.id) }
     }
 
-    // ---- Bug reports -------------------------------------------------------------------------
-
     internal val crashOffer = CrashOffer(viewModelScope, c.crashLog, c.earlierExitsRead)
 
-    // ---- Login ---------------------------------------------------------------------------------
+    // Login
 
     /** A login handed over by the Chatter website, waiting for the user's yes. */
     internal val linkedLogin = LinkedLoginOffer(
@@ -1178,8 +1168,6 @@ class MainViewModel(
     fun markEndingSeen(userId: String) {
         viewModelScope.launch { c.auth.markEndingSeen(userId) }
     }
-
-    // ---- The rest ------------------------------------------------------------------------------
 
     fun undo(offer: UndoOffer) = when (offer) {
         is Removal -> channelActions.undo(offer)

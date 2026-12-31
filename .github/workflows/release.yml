@@ -1,12 +1,7 @@
 # Releases Chatter from the Actions tab. The version comes from the entries in pending-changelog/,
 # as with "./gradlew releaseVersion".
 #
-# preflight checks the setup in seconds without building: secrets, keystore, branch, a green CI
-# run, something to release. build and bundle fold the changelog and build the APK and the Play
-# bundle side by side, without any key.
-# sign signs them, with no Gradle in reach of the key. publish only then pushes the release commit
-# and tag and publishes, so a failed build or signing leaves the repository untouched. play uploads
-# the bundle last, as a job of its own, so a refused upload is retried without releasing twice.
+# What each job does and why they are apart: docs/ci-and-release.md, "The release".
 name: Release
 
 on:

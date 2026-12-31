@@ -50,10 +50,10 @@ class ChatSheetState {
     var showAdd by mutableStateOf(false)
     var renameTarget by mutableStateOf<String?>(null)
 
-    /** Null while no dialog is open; the key of the combined chat being edited, or "" for a new one. */
+    /** Null while the sheet is closed; the key of the combined chat being edited, or "" for a new one. */
     var combineTarget by mutableStateOf<String?>(null)
 
-    /** The channel a new combined chat was started from, pre-ticked in the dialog. */
+    /** The channel a new combined chat was started from, pre-ticked in the sheet. */
     var combineWith by mutableStateOf<String?>(null)
     var nicknameTarget by mutableStateOf<NicknameTarget?>(null)
 
@@ -91,7 +91,7 @@ class ChatSheetState {
         threadOf = null
     }
 
-    /** Opens the dialog for a new combined chat, with [channel] ticked if there is one. */
+    /** Opens the sheet for a new combined chat, with [channel] ticked if there is one. */
     fun startCombined(channel: String?) {
         combineWith = channel
         combineTarget = ""
@@ -137,9 +137,8 @@ internal fun rememberChatSheetState(): ChatSheetState {
 }
 
 /**
- * The sheets and dialogs of the chat screen: user card, conversation, whisper, nickname, note, hiding a badge, emote card
- * and picker, catch-up summary, adding, combining and renaming channels, and the channel settings. [threadInput] is the input inside the
- * conversation sheet.
+ * The sheets the chat screen has open, as [sheets] says, and the catch-up summary. [threadInput] is
+ * the input inside the conversation sheet.
  */
 @Composable
 fun ChatSheets(

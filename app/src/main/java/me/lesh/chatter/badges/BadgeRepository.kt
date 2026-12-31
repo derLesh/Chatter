@@ -693,7 +693,6 @@ class BadgeRepository(
         /** 7TV does not tell who took something off while Chatter was closed, so what it told wears out. */
         const val KEEP_COSMETICS_MS = 7L * 24 * 60 * 60_000
 
-        /** The supporter badge's id in Chatter's badge list. */
         const val SUPPORTER_BADGE_ID = "chatter"
 
         const val SUPPORTER_SET = "supporter"

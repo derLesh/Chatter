@@ -113,7 +113,7 @@ enum class SendResult {
 
 /**
  * Owns the chat of all channels. Every mutation runs on the single-threaded [worker], so no locks
- * are needed. Messages live in [MessageBuffers]; this class handles what Twitch sends.
+ * are needed. Messages live in [MessageBuffers], and [IncomingMessages] handles what Twitch sends.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatRepository(
@@ -158,51 +158,38 @@ class ChatRepository(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
-    /** Channel state and the user's role per channel; see [Rooms]. */
     val rooms = Rooms()
 
-    /** The messages and how they reach the screen. */
     private val buffers = MessageBuffers(scope, worker, settings, rooms.moderated)
 
-    /** Windows on screen and what they show; see [ChatWindows]. */
     val windows = ChatWindows()
 
-    /** Shared Chat sessions; see [SharedChats]. */
     val sharedChats = SharedChats()
 
-    /** Pinned messages where the user moderates; see [PinnedMessages]. */
     val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker, now = ::twitchTime)
 
-    /** Reward titles in the user's own channel; see [RewardNames]. */
     val rewards = RewardNames(helix, auth, scope)
 
-    /** Conversations whose replies count as mentions; see [FollowedThreads]. */
     val threads = FollowedThreads(account = { auth.account?.userId })
 
-    /** Messages AutoMod holds where the user moderates; see [AutoModHolds]. */
     private val autoMod = AutoModHolds(buffers, builder, rooms, now = ::twitchTime)
 
-    /** Who moderated what, where the user moderates; see [ModLog]. */
     private val modLog = ModLog(buffers, modNotices)
 
-    /** The user's own messages AutoMod holds; see [OwnHolds]. */
     private val ownHolds = OwnHolds(buffers, holdNotices, now = ::twitchTime)
 
-    /** Monitored and restricted chatters where the user moderates; see [SuspiciousChatters]. */
     val suspicious = SuspiciousChatters(buffers, builder, addWithheld = ::addWithheld)
 
-    /** Who was timed out or banned where the user moderates; see [PenalizedChatters]. */
     val penalized = PenalizedChatters()
 
-    /** What mods did where the user moderates, for the activity page; see [ModActivity]. */
     val modActivity = ModActivity()
 
-    /** Open unban requests where the user moderates; see [UnbanRequests]. */
     val unbanRequests = UnbanRequests(helix, auth, rooms)
 
     private val channelChanges = ChannelChanges { ch -> channelRepo.info.value[ch].let { it?.title.orEmpty() to it?.game.orEmpty() } }
 
-    // --- state touched only on `worker` ---
+    // State touched only on `worker`
+
     /**
      * The first load of each open channel, running or done. Cancelled when the channel goes, so a
      * load it gets on coming back is not disturbed by what the old one still waits for.
@@ -257,7 +244,6 @@ class ChatRepository(
     /** The account [awaitBlockList] gave up on, so only one wait is lost if nobody loads its list. Worker only. */
     private val noBlockListFor = MutableStateFlow<String?>(null)
 
-    /** Handles what Twitch sends; see [IncomingMessages]. */
     private val incoming = IncomingMessages(
         builder = builder,
         buffers = buffers,
@@ -305,7 +291,6 @@ class ChatRepository(
         merge = { channel, lines -> mergeHistory(channel, lines, missedOnly = missed.hadMessages(channel)) },
     )
 
-    /** What the user sends; see [OutgoingMessages]. */
     private val outgoing = OutgoingMessages(
         irc = irc,
         builder = builder,
@@ -943,8 +928,6 @@ class ChatRepository(
         answeredAt.clear()
         _unreadMentions.value = emptyMap()
     }
-
-    // ---------------------------------------------------------------------------------------
 
     private fun syncChannels(list: List<String>) {
         if (!auth.canRead) return

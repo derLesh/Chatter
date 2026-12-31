@@ -162,7 +162,6 @@ internal fun SettingsViewModel.editImageHost(old: String, input: String) {
     }
 }
 
-/** Back to the default hosts. */
 internal fun SettingsViewModel.resetImageHosts() = save { updateImageHosts { ImageLinks.DEFAULT_HOSTS } }
 
 internal fun SettingsViewModel.setCarouselChannels(v: Boolean) = save { setCarouselChannels(v) }

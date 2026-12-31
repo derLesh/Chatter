@@ -87,8 +87,9 @@ import me.lesh.chatter.ui.theme.isAppInDarkTheme
  * The bar above the chat in tab mode: every page in swipe order, the add button, inbox and settings
  * in one row. The user sees where a swipe will go before making it.
  *
- * The line under the tabs only shows the role, Shared Chat and chat modes; a channel
- * with none of them has no line. Holding a tab opens the same options as the channel menu.
+ * The line under the tabs shows Shared Chat and the chat modes, or the channels of a combined chat;
+ * without any of them there is no line. The user's role is the color of the tab's underline. Holding
+ * a tab opens the same options as the channel menu.
  */
 @Composable
 fun ChannelTabBar(

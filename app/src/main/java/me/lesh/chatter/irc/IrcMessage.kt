@@ -97,7 +97,7 @@ class IrcMessage private constructor(
     override fun toString(): String = "IrcMessage($command $params)"
 
     companion object {
-        /** More digits than a Long holds; Twitch's numbers are timestamps and counts. */
+        /** Always fits a Long; Twitch's numbers are timestamps and counts. */
         private const val MAX_DIGITS = 18
         private val NO_TAGS = IntArray(0)
 

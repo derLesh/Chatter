@@ -43,7 +43,8 @@ internal class OutgoingMessages(
      */
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    // --- state touched only on `worker` ---
+    // State touched only on `worker`
+
     /** Per channel, the last line as it went out and when; see [RepeatedMessages]. */
     private val lastSent = HashMap<String, Pair<String, Long>>()
     private val rateLimiter = RateLimiter(30_000)

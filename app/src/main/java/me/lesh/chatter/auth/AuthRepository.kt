@@ -274,7 +274,7 @@ class AuthRepository(
         return StoredAccount(login, userId, token, p[REFRESH_KEY], expiresAt = p[EXPIRES_KEY] ?: 0L)
     }
 
-    // ---- WebView login (authorization code flow) -------------------------------------------
+    // WebView login (authorization code flow)
 
     fun loginPage(): TwitchLoginPage = TwitchLoginPage.create()
 
@@ -496,7 +496,7 @@ class AuthRepository(
     private fun endOf(expiresIn: Long): Long =
         if (expiresIn > 0) System.currentTimeMillis() + expiresIn * 1000L else Long.MAX_VALUE
 
-    // ---- Reading as a guest -------------------------------------------------------------------
+    // Reading as a guest
 
     /** Reads chats without an account until one is added; see [AuthState.Guest]. */
     suspend fun continueAsGuest() = setGuest(true)
@@ -513,7 +513,7 @@ class AuthRepository(
         }
     }
 
-    // ---- Several accounts ---------------------------------------------------------------------
+    // Several accounts
 
     /** Makes [userId] the active account. Does nothing for an unknown one. */
     suspend fun switchTo(userId: String) {
@@ -614,7 +614,7 @@ class AuthRepository(
         _ended.value = _ended.value.map { it.copy(seen = true) }
     }
 
-    // ---- Revoking tokens --------------------------------------------------------------------
+    // Revoking tokens
 
     private val revokeLock = Mutex()
 
@@ -717,7 +717,7 @@ class AuthRepository(
         refreshProfiles()
     }
 
-    // ---- Token maintenance ------------------------------------------------------------------
+    // Token maintenance
 
     /**
      * A token valid for at least a few more minutes, refreshed if needed. The old token if

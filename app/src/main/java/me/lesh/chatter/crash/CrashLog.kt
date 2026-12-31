@@ -127,7 +127,6 @@ class CrashLog(private val dir: File, val device: DeviceInfo) {
         files().dropLast(KEPT).forEach { it.delete() }
     }
 
-    /** The most recent crash, or null. */
     fun latest(): Crash? = files().lastOrNull()?.let(::read)
 
     /** Newest first. */
@@ -288,8 +287,8 @@ class CrashLog(private val dir: File, val device: DeviceInfo) {
             return head + CrashReport.shortTrace(trace, MAX_TRACE_CHARS) { it.length }.first + logPart(log)
         }
 
-        /** An end Android reported, laid out like a crash; see [writeExit]. Internal for tests. */
-        internal fun formatExit(at: Long, kind: String, trace: String, version: String?, device: DeviceInfo, log: List<String>): String =
+        /** An end Android reported, laid out like a crash. */
+        private fun formatExit(at: Long, kind: String, trace: String, version: String?, device: DeviceInfo, log: List<String>): String =
             header(at, version, device, "Kind" to kind) + clean(trace).take(MAX_TRACE_CHARS).trimEnd() + logPart(log)
 
         /** The lines above the trace; [last] names what kind of crash it was. */

@@ -31,24 +31,24 @@ import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.chat.InboxMention
 import me.lesh.chatter.chat.InboxWhisper
-import me.lesh.chatter.chat.conversationsOf
+import me.lesh.chatter.chat.SavedMessage
+import me.lesh.chatter.chat.Snippet
 import me.lesh.chatter.chat.conversationWith
+import me.lesh.chatter.chat.conversationsOf
+import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.ThemeMode
+import me.lesh.chatter.ui.chat.InputBar
+import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.theme.ChatterTheme
 import me.lesh.chatter.ui.theme.readableNameColor
 import me.lesh.chatter.util.INBOX_TAB_MENTIONS
 import me.lesh.chatter.util.INBOX_TAB_SAVED
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
-import me.lesh.chatter.chat.SavedMessage
-import me.lesh.chatter.chat.Snippet
-import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.ui.chat.InputBar
-import me.lesh.chatter.ui.chat.rememberChatStyle
 
 /*
  * The inbox with made-up mentions and whispers, to look at without a login. The colors are the
  * phone's own: Material You and pure black as set in Chatter, so it looks like the real app. On the phone:
- * adb shell am start -n me.lesh.chatter/androidx.compose.ui.tooling.PreviewActivity \
+ * adb shell am start -n me.lesh.chatter.dev/androidx.compose.ui.tooling.PreviewActivity \
  *   --es composable me.lesh.chatter.ui.inbox.InboxPreviewsKt.MentionsLight
  */
 
@@ -230,10 +230,12 @@ private fun sampleImageLoader(): ImageLoader {
     val context = LocalContext.current
     return remember {
         ImageLoader.Builder(context).components {
-            add(Interceptor { chain ->
-                val color = android.graphics.Color.parseColor(chain.request.data.toString().removePrefix("sample:"))
-                SuccessResult(sampleAvatar(color).asImage(), chain.request)
-            })
+            add(
+                Interceptor { chain ->
+                    val color = android.graphics.Color.parseColor(chain.request.data.toString().removePrefix("sample:"))
+                    SuccessResult(sampleAvatar(color).asImage(), chain.request)
+                },
+            )
         }.build()
     }
 }

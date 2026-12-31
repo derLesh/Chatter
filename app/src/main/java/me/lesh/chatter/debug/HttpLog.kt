@@ -127,8 +127,8 @@ class HttpLog(private val tag: String, private val level: AppLog.Level = AppLog.
             }
         }
 
-        /** ", cache, h2, 12 kB, 798 left" — whatever the answer says about itself. Internal for tests. */
-        internal fun details(response: Response): String {
+        /** ", cache, h2, 12 kB, 798 left" — whatever the answer says about itself. */
+        private fun details(response: Response): String {
             val source = when {
                 response.networkResponse == null && response.cacheResponse != null -> "cache"
                 response.networkResponse?.code == 304 && response.cacheResponse != null -> "unchanged, from cache"
