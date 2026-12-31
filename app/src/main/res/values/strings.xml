@@ -925,7 +925,7 @@
     <string name="uploader_key_local">Stays on this phone only.</string>
     <string name="uploader_header">Header (optional)</string>
     <string name="uploader_header_hint">e.g. Authorization: Client-ID abc</string>
-    <string name="uploader_header_invalid">Use the format name: value</string>
+    <string name="uploader_header_invalid">Use the format name: value, without accents or special characters</string>
     <string name="linked_image">Linked image</string>
     <string name="image_viewer_close">Close</string>
     <string name="image_viewer_copy_link">Copy link</string>

@@ -247,6 +247,17 @@ class BadgeRepositoryTest {
         assertEquals(0, others.ffzCalls)
     }
 
+    @Test
+    fun aProviderSwitchedOnIsAskedAtOnceWhileAnotherIsDown() = runTest {
+        switchedOn = setOf(BadgeProvider.Twitch, BadgeProvider.Ffz)
+        others.ffzSupporters = null
+        badges.retryMissing()
+
+        switchedOn += BadgeProvider.Chatterino
+        badges.loadSwitchedOn()
+        assertEquals(listOf("Chatterino Fan"), badges.resolve(null, null, userId = "42").map { it.title })
+    }
+
     // ---- kinds of badges ----------------------------------------------------------------------
 
     @Test

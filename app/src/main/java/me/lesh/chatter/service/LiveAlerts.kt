@@ -91,7 +91,7 @@ class LiveAlerts(
     /** By [clock]; null before the first look as [lookedAs]. */
     private var lastLook: Long? = null
 
-    /** Whether the last look got no answer for the list, so the tabs do not show who is live. */
+    /** Whether the last look had no answer for the list or did not ask, so the tabs do not show who is live. */
     private var listMissing = false
 
     fun start() {
@@ -146,21 +146,22 @@ class LiveAlerts(
         }
     }
 
-    /** False if Twitch did not say which channels of the list are live. */
+    /** False if it did not find out which channels of the list are live. */
     private suspend fun look(userId: String?, onScreen: Boolean): Boolean {
         val list = channels.savedChannels.value.orEmpty()
         val choices = channels.liveAlerts.value
         // The tabs need the list's streams; in the background only a channel that notifies does.
         val listWanted = onScreen || (userId != null && anyWanted(choices, list))
+        val listKnown = list.isEmpty() || listWanted
         val listStreams = if (list.isEmpty() || !listWanted) emptyList() else {
             ask("Live status") { helix.liveStreams(list) }?.also { channels.applyLive(list, it) } ?: return false
         }
-        if (userId == null) return true
+        if (userId == null) return listKnown
         val followsReadable = TwitchScopes.allows(auth.account?.scopes, "user:read:follows")
         val askFollowed = followsReadable && followedWanted(choices, list)
         val followed = if (!askFollowed) emptyList() else {
             // Unknown is not offline: what was live still counts as live.
-            ask("Followed streams") { helix.followedStreams(userId) } ?: return true
+            ask("Followed streams") { helix.followedStreams(userId) } ?: return listKnown
         }
         val followedNow = followed.mapTo(HashSet()) { it.userLogin }
         val streams = (followed + listStreams).filter { it.userId != userId }.associateBy { it.userLogin }
@@ -185,7 +186,7 @@ class LiveAlerts(
         askedList = if (listWanted) list.toSet() else emptySet()
         askedFollowed = askFollowed
         clearEnded(list, choices)
-        return true
+        return listKnown
     }
 
     /**

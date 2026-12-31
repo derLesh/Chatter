@@ -56,9 +56,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelSettingsChange
 import me.lesh.chatter.channels.ChannelSettingsForm
@@ -158,6 +161,22 @@ class ChannelSettingsState(val form: ChannelSettingsForm) {
 internal class ChannelSettingsDraft : ViewModel() {
     private var openFor by mutableStateOf<Pair<String, String?>?>(null)
     private var state by mutableStateOf<ChannelSettingsState?>(null)
+
+    var saving by mutableStateOf(false)
+        private set
+
+    /** Waits here for what [result] says went through, as the screen is made anew when the phone turns. */
+    fun save(page: String, account: String?, result: Deferred<ChannelSettingsChange>) {
+        saving = true
+        viewModelScope.launch {
+            try {
+                // What did not go through stays as typed, to try again.
+                saved(page, account, result.await())
+            } finally {
+                saving = false
+            }
+        }
+    }
 
     fun of(page: String, account: String?): ChannelSettingsState? = state.takeIf { openFor == page to account }
 

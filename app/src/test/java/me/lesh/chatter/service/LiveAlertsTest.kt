@@ -255,6 +255,25 @@ class LiveAlertsTest {
     }
 
     @Test
+    fun theTabsShowWhoIsLiveSoonAfterABackgroundThatDidNotAskForTheList() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        start()
+        runCurrent()
+        listOf("forsen", "xqc").forEach { channels.setLiveAlert(it, enabled = false) }
+        advanceTimeBy(4 * 60_000L)
+        streams.live = setOf("forsen")
+        val before = streams.asked.size
+
+        visible.value = true
+        advanceTimeBy(10_000)
+        assertEquals(before + 1, streams.asked.size)
+        assertEquals(true, channels.info.value["forsen"]?.isLive)
+        advanceTimeBy(60_000)
+        assertEquals("known now", before + 1, streams.asked.size)
+    }
+
+    @Test
     fun anotherAccountIsNotToldAboutWhatWasLiveAlready() = runTest {
         twitch.logIn("2")
         twitch.logIn("1")

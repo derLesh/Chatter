@@ -809,7 +809,8 @@ class MainViewModel(
         c.chat.windows.setChannels(this, channels.toSet())
         // The chat screen follows this; a bubble must not move it.
         if (!inBubble) c.chat.activePage.value = page
-        channels.forEach {
+        // Behind a cover nothing is seen; [setChatCovered] makes up for it.
+        if (!chatCovered) channels.forEach {
             clearNotification(it)
             c.chat.clearUnread(it)
             readMentionsOf(it)

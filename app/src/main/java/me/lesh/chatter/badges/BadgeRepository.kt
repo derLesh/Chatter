@@ -496,6 +496,9 @@ class BadgeRepository(
         launch { thirdPartyRetry.unlessDown(::loadThirdParty) }
     }
 
+    /** Fetches the list of a provider just switched on, also while another one is down. */
+    suspend fun loadSwitchedOn(): Unit = thirdPartyRetry.evenIfDown(::loadThirdParty)
+
     private suspend fun loadMissingTwitch(): Boolean {
         var answered = loadGlobal()
         val pending = synchronized(channelLock) {
@@ -518,8 +521,13 @@ class BadgeRepository(
 
         /** [load] returns false if the provider did not answer. */
         suspend fun unlessDown(load: suspend () -> Boolean): Unit = lock.withLock {
+            if (now() - downAt >= RETRY_AFTER_MS) attempt(load)
+        }
+
+        suspend fun evenIfDown(load: suspend () -> Boolean): Unit = lock.withLock { attempt(load) }
+
+        private suspend fun attempt(load: suspend () -> Boolean) {
             val at = now()
-            if (at - downAt < RETRY_AFTER_MS) return@withLock
             val onlineBefore = online()
             if (!load() && onlineBefore && online()) downAt = at
         }

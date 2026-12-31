@@ -9,17 +9,22 @@ import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.HelixClip
 import me.lesh.chatter.testing.FakeTwitchLogin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 /** A clip's link is there before Get Clips has the clip, which can take Twitch up to a minute. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostRepositoryTest {
     private var clip: Post? = null
     private var asked = 0
+    private var offline = false
     private val source = object : PostSource by TwitchPostSource(FakeTwitchLogin().helix) {
         override suspend fun fetch(key: String): Post? {
             asked++
+            if (offline) throw IOException("offline")
             return clip
         }
     }
@@ -63,6 +68,20 @@ class PostRepositoryTest {
             assertNull(repository.postOnceMade(CLIP))
         }
         assertEquals(2, asked)
+    }
+
+    @Test
+    fun aClipJustMadeIsAskedForAgainAfterAMomentWithoutANetwork() = runTest {
+        val repository = repository()
+        val shown = async { repository.postOnceMade(CLIP) }
+        advanceTimeBy(30_000)
+        offline = true
+        assertNull(shown.await())
+        assertTrue(repository.mayComeLater(CLIP))
+
+        offline = false
+        assertNull(repository.postOnceMade(CLIP))
+        assertFalse("gone for good", repository.mayComeLater(CLIP))
     }
 
     @Test
