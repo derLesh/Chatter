@@ -161,11 +161,14 @@ object SharedEmotes {
     /**
      * [EmotePace.Own] holds for emotes drawn from now on. Those stepped already stay so until they
      * leave the screen: the RenderThread still has two frames from before it stopped animating them
-     * and would show those first, so they would jump back at every touch.
+     * and would show those first, so they would jump back at every touch. Only more than the budget
+     * allows, as [EmotePace.Idle] leaves behind, are handed back at once.
      */
     fun setPace(pace: EmotePace) {
         this.pace = pace
         tickMs = if (pace == EmotePace.Own) EmotePace.Rest.stepMs else pace.stepMs
+        val stepped = byDrawable.values.count { it.frame != null }
+        if (pace != EmotePace.Idle && !budget.fits(stepped, stepping = true)) stopStepping()
         stepIfItFits()
     }
 

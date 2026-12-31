@@ -45,6 +45,14 @@ class StepBudgetTest {
     }
 
     @Test
+    fun aTouchAfterIdleKeepsADozenSteppedButNotAChatFullOfThem() {
+        budget.startMeasuring(now)
+        second(emotes = 54, msEach = 11f)
+        assertTrue(budget.fits(12, stepping = true))
+        assertFalse(budget.fits(54, stepping = true))
+    }
+
+    @Test
     fun oneEmoteThatCostsMoreAloneDoesNotRuleOutADozen() {
         budget.startMeasuring(now)
         repeat(20) { assertFalse(second(emotes = 1, msEach = 11f)) }
