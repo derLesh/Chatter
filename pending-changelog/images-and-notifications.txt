@@ -1,0 +1,1 @@
+patch: See the message of a notification you tap while sending images, and go on with your images and text later

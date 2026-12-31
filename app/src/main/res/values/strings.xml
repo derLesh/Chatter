@@ -819,6 +819,21 @@
         <item quantity="other">Message too long with the links. Shorten the text or remove an image.</item>
     </plurals>
     <string name="picture_add">Add image</string>
+    <plurals name="picture_adding">
+        <item quantity="one">Adding image…</item>
+        <item quantity="other">Adding images…</item>
+    </plurals>
+    <string name="picture_kept">Your unsent message is kept in %1$s</string>
+    <plurals name="picture_unsent">
+        <item quantity="one">%d unsent image</item>
+        <item quantity="other">%d unsent images</item>
+    </plurals>
+    <string name="picture_unsent_go_on">Back to your message</string>
+    <plurals name="picture_unsent_discard">
+        <item quantity="one">Discard image</item>
+        <item quantity="other">Discard images</item>
+    </plurals>
+    <string name="picture_still_loading">An image is still loading. If you send now, it\'s left out.</string>
     <string name="picture_take_photo">Take photo</string>
     <string name="picture_remove">Remove image</string>
     <string name="picture_shown">Image %1$d of %2$d</string>
