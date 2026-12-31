@@ -53,7 +53,7 @@ fun HideBadgeSheet(badge: Badge, imageLoader: ImageLoader, onHide: () -> Unit, o
     val name = badgeKindName(badge.provider, badge.set, badge.title)
     FormSheet(
         title = stringResource(R.string.badge_hide_title),
-        confirmLabel = stringResource(R.string.badge_hide_confirm),
+        confirmLabel = stringResource(R.string.hide),
         onConfirm = onHide,
         onDismiss = onDismiss,
     ) {

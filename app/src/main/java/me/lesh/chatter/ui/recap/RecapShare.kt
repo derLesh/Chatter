@@ -201,7 +201,7 @@ internal fun SummaryPage(year: Int, stats: YearStats, info: Map<String, ChannelI
                     enabled = !sharing,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Ink),
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                ) { Text(stringResource(R.string.recap_share), fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.share), fontWeight = FontWeight.Bold) }
             }
             Spacer(Modifier.height(8.dp))
         }

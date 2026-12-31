@@ -142,7 +142,7 @@ private fun EndedLogins(
         FormSheet(
             title = stringResource(R.string.account_remove_title, target.name),
             text = stringResource(R.string.account_remove_text),
-            confirmLabel = stringResource(R.string.account_remove),
+            confirmLabel = stringResource(R.string.remove),
             onConfirm = { onRemove(target.userId) },
             onDismiss = { removingId = null },
             destructive = true,
@@ -159,7 +159,7 @@ internal fun EndedLoginCard(
 ) = LoginCard(ended.name, ended.avatarUrl, stringResource(R.string.account_ended_text), imageLoader, onLogIn) {
     val remove = stringResource(R.string.keyword_remove, ended.name)
     TextButton(onClick = onRemove, modifier = Modifier.semantics { contentDescription = remove }) {
-        Text(stringResource(R.string.account_remove))
+        Text(stringResource(R.string.remove))
     }
 }
 
@@ -264,7 +264,7 @@ internal fun AccountAction(auth: AuthState, imageLoader: ImageLoader, onOpen: ()
                 Avatar(account.avatarUrl, imageLoader, 36.dp, contentDescription = account.name)
             }
         }
-        AuthState.Guest -> TextButton(onClick = onOpen) { Text(stringResource(R.string.settings_guest_login)) }
+        AuthState.Guest -> TextButton(onClick = onOpen) { Text(stringResource(R.string.log_in)) }
         else -> Unit
     }
 }
@@ -316,7 +316,7 @@ private fun ProfileCard(account: Account, imageLoader: ImageLoader) {
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        stringResource(R.string.account_id, account.userId),
+                        account.userId,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -534,7 +534,7 @@ private fun AddFace(onAdd: () -> Unit, onAddWithToken: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            stringResource(R.string.account_add_short),
+            stringResource(R.string.add),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

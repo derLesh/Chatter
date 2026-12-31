@@ -111,7 +111,7 @@ fun PersonCardSheet(
             NoteRow(note, onNote)
             ConnectedButtons(
                 listOf(
-                    ButtonAction(R.string.action_open_channel, ImageVector.vectorResource(R.drawable.ic_channel)) {
+                    ButtonAction(R.string.channel_open, ImageVector.vectorResource(R.drawable.ic_channel)) {
                         onOpenChannel()
                         onDismiss()
                     },

@@ -113,7 +113,7 @@ private fun Bar(
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
-                    onClickLabel = stringResource(if (expanded) R.string.pin_show_less else R.string.pin_show_all),
+                    onClickLabel = stringResource(if (expanded) R.string.show_less else R.string.pin_show_all),
                 ) { expanded = !expanded }
                 .animateContentSize(motion.defaultSpatialSpec())
                 .padding(vertical = 6.dp),
@@ -151,7 +151,7 @@ private fun Bar(
             ) {
                 ConnectedButtons(
                     listOf(
-                        ButtonAction(R.string.action_hide_pin) { onHide(pin) },
+                        ButtonAction(R.string.hide) { onHide(pin) },
                         ButtonAction(R.string.action_unpin, ImageVector.vectorResource(R.drawable.ic_push_pin)) { onUnpin(pin) },
                     ),
                     tonal = true,

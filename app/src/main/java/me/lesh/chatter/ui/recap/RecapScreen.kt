@@ -214,7 +214,7 @@ fun RecapScreen(vm: MainViewModel, year: Int, onClose: () -> Unit) {
                     }
                 }
                 IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.recap_close), tint = content)
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = content)
                 }
             }
         }

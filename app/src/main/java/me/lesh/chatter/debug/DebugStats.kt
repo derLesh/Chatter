@@ -225,7 +225,7 @@ class DebugStats(
         val crash = crashLog.latest()
         val error = crash?.error?.ifBlank { null }
         return DebugSection(
-            R.string.debug_section_crashes,
+            R.string.crashes_title,
             listOfNotNull(
                 DebugRow(R.string.debug_last_crash, crash?.let { dateTime(it.at) } ?: context.getString(R.string.debug_no_crash)),
                 error?.let { DebugRow(R.string.debug_crash_error, it) },

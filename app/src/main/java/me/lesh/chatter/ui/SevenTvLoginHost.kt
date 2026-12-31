@@ -34,7 +34,7 @@ fun SevenTvLoginHost(vm: MainViewModel) {
         FormSheet(
             title = stringResource(R.string.seventv_login_title),
             text = stringResource(R.string.seventv_login_text),
-            confirmLabel = stringResource(R.string.seventv_login_confirm),
+            confirmLabel = stringResource(R.string.log_in),
             onConfirm = { vm.sevenTv.openLogin(emote) },
             onDismiss = vm.sevenTv::dismissLoginQuestion,
         )
@@ -51,7 +51,7 @@ fun SevenTvLoginHost(vm: MainViewModel) {
                 title = { Text(stringResource(R.string.seventv_login_title)) },
                 navigationIcon = {
                     IconButton(onClick = vm.sevenTv::closeLogin) {
-                        Icon(Icons.Default.Close, stringResource(R.string.seventv_login_close))
+                        Icon(Icons.Default.Close, stringResource(R.string.close))
                     }
                 },
             )

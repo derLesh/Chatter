@@ -328,11 +328,11 @@ private fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout
     val name = info?.displayName ?: login
     val facts = listOfNotNull(
         when (about?.broadcasterType) {
-            "partner" -> stringResource(R.string.channel_partner)
-            "affiliate" -> stringResource(R.string.channel_affiliate)
+            "partner" -> stringResource(R.string.user_partner)
+            "affiliate" -> stringResource(R.string.user_affiliate)
             else -> null
         },
-        about?.followers?.let { pluralStringResource(R.plurals.channel_followers, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), formatViewers(it.toInt())) },
+        about?.followers?.let { pluralStringResource(R.plurals.followers, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), formatViewers(it.toInt())) },
     ).joinToString(" · ")
     // Title and category from the same answer: the channel's, which is newer than the live poll
     // after a save, or else the poll's.

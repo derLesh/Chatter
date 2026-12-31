@@ -106,7 +106,7 @@ internal fun MediaTile(
     val origin = remember(media.url) { ImageOrigin() }
     DisposableEffect(origin) { onDispose { origin.coordinates = null } }
     val title = (media as? SharedMedia.Gif)?.title
-    val description = title?.removeSurrounding("[", "]") ?: stringResource(if (media is SharedMedia.Video) R.string.channel_video else R.string.linked_image)
+    val description = title?.removeSurrounding("[", "]") ?: stringResource(if (media is SharedMedia.Video) R.string.video else R.string.linked_image)
     Box(
         modifier
             .aspectRatio(1f)

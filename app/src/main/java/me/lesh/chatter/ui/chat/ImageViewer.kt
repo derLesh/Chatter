@@ -366,7 +366,7 @@ private fun ImageViewerDialog(
                     .padding(12.dp),
             ) {
                 Surface(onClick = ::close, shape = CircleShape, color = BUBBLE_COLOR, contentColor = Color.White) {
-                    Icon(Icons.Default.Close, stringResource(R.string.image_viewer_close), Modifier.padding(10.dp))
+                    Icon(Icons.Default.Close, stringResource(R.string.close), Modifier.padding(10.dp))
                 }
             }
             AnimatedVisibility(

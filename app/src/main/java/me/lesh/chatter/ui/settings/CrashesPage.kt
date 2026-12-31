@@ -109,7 +109,7 @@ internal fun CrashesPage(vm: CrashesViewModel, device: DeviceInfo) {
     if (confirmClear) {
         FormSheet(
             title = stringResource(R.string.crashes_clear_title),
-            confirmLabel = stringResource(R.string.crashes_clear_confirm),
+            confirmLabel = stringResource(R.string.delete),
             destructive = true,
             onConfirm = vm::clear,
             onDismiss = { confirmClear = false },
@@ -159,9 +159,9 @@ private fun CrashSheet(crash: Crash, onReport: () -> Unit, onDelete: () -> Unit,
                 Button(onClick = onReport) { Text(stringResource(R.string.crash_report)) }
                 OutlinedButton(onClick = {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, crash.text))) }
-                }) { Text(stringResource(R.string.crash_copy)) }
-                OutlinedButton(onClick = { shareCrash(context, crash) }) { Text(stringResource(R.string.crash_share)) }
-                TextButton(onClick = onDelete) { Text(stringResource(R.string.crash_delete), color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.action_copy)) }
+                OutlinedButton(onClick = { shareCrash(context, crash) }) { Text(stringResource(R.string.share)) }
+                TextButton(onClick = onDelete) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             }
             // Scrolls sideways, so the frames keep one line each and stay readable.
             SelectionContainer(Modifier.horizontalScroll(rememberScrollState())) {
