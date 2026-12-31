@@ -536,13 +536,9 @@ class AuthRepository(
             publish()
             gone
         }
-        if (gone == null) {
-            if (webSessionOwner == userId) forgetWebSession()
-            return
-        }
-        // Twitch's WebView session would log the next person straight back in. It cannot be told
-        // which account it belongs to, so it is cleared whenever an account goes.
-        forgetWebSession()
+        // Twitch's WebView session would log the next person straight back in. Its owner is not always
+        // known, so it is cleared whenever a logged-in account goes.
+        if (gone != null || webSessionOwner == userId) forgetWebSession()
         revokePending()
     }
 

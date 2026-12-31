@@ -49,7 +49,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -157,11 +156,12 @@ internal fun ModActivityPage(
                 }
             }
             when {
-                entries.isEmpty() -> EmptyActivity(
+                entries.isEmpty() -> EmptyPage(
+                    R.drawable.ic_gavel,
+                    stringResource(if (reportedByTwitch) R.string.mod_activity_empty_hint else R.string.mod_activity_scopes, channelName),
                     title = stringResource(R.string.mod_activity_empty),
-                    hint = stringResource(if (reportedByTwitch) R.string.mod_activity_empty_hint else R.string.mod_activity_scopes, channelName),
                 )
-                shown.isEmpty() -> EmptyActivity(title = stringResource(R.string.mod_activity_filtered_empty), hint = null)
+                shown.isEmpty() -> EmptyPage(R.drawable.ic_gavel, text = null, title = stringResource(R.string.mod_activity_filtered_empty))
                 else -> ActivityList(shown)
             }
         }
@@ -191,29 +191,6 @@ private fun ActivityList(entries: List<ModActivityEntry>) {
                     )
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun EmptyActivity(title: String, hint: String?) {
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(
-                ImageVector.vectorResource(R.drawable.ic_gavel),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(40.dp),
-            )
-            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            hint?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
         }
     }
 }

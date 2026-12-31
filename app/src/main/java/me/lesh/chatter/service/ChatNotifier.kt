@@ -846,8 +846,7 @@ class ChatNotifier(
         val reason: String,
         /** Milliseconds since the epoch, by the phone's clock. */
         val timestamp: Long,
-        /** Null in a notification an older version posted. */
-        val id: String? = null,
+        val id: String,
     ) {
         companion object {
             fun from(extras: Bundle): List<WhisperFailure> =

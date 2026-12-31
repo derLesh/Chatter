@@ -878,10 +878,10 @@ private fun <T> DayList(
         onDispose { }
     }
     val today = LocalToday.current
-    // Back on screen, a list looks for the row it showed first. By then something new can be above
-    // the one at the top, and a conversation can have moved up there with a new whisper.
+    // Back on screen, a list looks for the row it showed first, and a conversation can have moved to
+    // the top with a new whisper by then.
     DisposableEffect(list) {
-        if (list.firstVisibleItemIndex == 0 || !byDay) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        if (!byDay) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
         onDispose { }
     }
     LazyColumn(

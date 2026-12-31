@@ -18,7 +18,6 @@ import me.lesh.chatter.ui.channels.ChannelSearch
 import me.lesh.chatter.ui.launchOnMain
 import me.lesh.chatter.ui.personActions
 import me.lesh.chatter.ui.screenViewModel
-import me.lesh.chatter.util.runCatchingCancellable
 
 /** The highlight rules and the block list. */
 internal class FiltersViewModel(
@@ -28,7 +27,7 @@ internal class FiltersViewModel(
     val person: PersonActions,
     /** The newest messages in memory, at most as many as asked for. */
     private val newestMessages: suspend (Int) -> List<ChatItem>,
-    private val searchChannels: suspend (String) -> List<HelixChannelSearch>,
+    private val searchChannels: suspend (String) -> List<HelixChannelSearch>?,
     private val login: () -> String,
     private val shownName: () -> String,
     private val images: () -> ImageLoader,
@@ -40,11 +39,9 @@ internal class FiltersViewModel(
     val ownShownName: String get() = shownName()
     val imageLoader: ImageLoader get() = images()
 
-    suspend fun search(query: String): ChannelSearch = when {
-        ownLogin.isEmpty() -> ChannelSearch.NeedsLogin
-        query.isBlank() -> ChannelSearch.Found(emptyList())
-        else -> runCatchingCancellable { ChannelSearch.Found(searchChannels(query.trim())) }.getOrDefault(ChannelSearch.Failed)
-    }
+    suspend fun search(query: String): ChannelSearch =
+        if (ownLogin.isEmpty()) ChannelSearch.NeedsLogin
+        else searchChannels(query)?.let(ChannelSearch::Found) ?: ChannelSearch.Failed
 
     /** For trying a rule on them in the editor. */
     suspend fun messagesToTryRulesOn(): List<ChatItem> = newestMessages(RULE_TRY_MESSAGES)
@@ -75,7 +72,7 @@ internal fun filtersViewModel(tell: suspend (UiMessage) -> Unit): FiltersViewMod
         blockListState = c.blocked.state,
         person = c.personActions(c.scope, tell),
         newestMessages = c.chat::newestMessages,
-        searchChannels = c.helix::searchChannels,
+        searchChannels = c.channels::search,
         login = { c.auth.account?.login.orEmpty() },
         shownName = { c.auth.account?.name.orEmpty() },
         images = { c.imageLoader },

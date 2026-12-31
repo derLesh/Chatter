@@ -119,12 +119,7 @@ internal fun WhisperScreen(
             vm = vm,
             settings = settings,
             // Editing them is on the Saved tab, behind the conversation.
-            saved = remember(snippets, savedMessages) {
-                SavedTexts(snippets, savedMessages, onEdit = {
-                    navigation.closeWhisper()
-                    navigation.openSaved()
-                })
-            },
+            saved = remember(snippets, savedMessages) { SavedTexts(snippets, savedMessages, onEdit = navigation::openSaved) },
             name = name,
             whispers = kept?.whispers.orEmpty(),
             imageLoader = imageLoader,
