@@ -1204,8 +1204,8 @@ class MainViewModel(
     internal suspend fun uploaderOrDefault(id: String?): UploadTarget? =
         c.uploaders.stored().targetOrDefault(id, c.settings.stored().uploader)
 
-    /** Whether the channel list was read, so an empty one means no channel is open. */
-    val channelsLoaded = c.channels.loaded
+    /** Null until the channel list was read, so an empty one means no channel is open. */
+    val savedChannels = c.channels.savedChannels
 
     /** A settings page to open over the current screen, cleared by the settings once open. */
     internal val requestedSettingsPage = MutableStateFlow<SettingsSubPage?>(null)

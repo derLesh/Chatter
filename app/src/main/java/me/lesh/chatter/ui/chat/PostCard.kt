@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.ImageLoader
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.Post
@@ -78,6 +77,7 @@ import me.lesh.chatter.settings.PostPictureSize
 import me.lesh.chatter.settings.PostTextLines
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.postCard
+import me.lesh.chatter.ui.SevenTvEdits
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,20 +86,8 @@ import kotlin.math.roundToInt
 /** Where post cards get their posts. Without one, as in the settings preview, links stay links. */
 val LocalPosts = staticCompositionLocalOf<PostRepository?> { null }
 
-/** Adds a 7TV emote from its card to the emotes of the channel it was linked in. */
-interface EmoteAdding {
-    /** Changes whenever what the buttons show may have changed, so the buttons on screen ask again. */
-    val revision: Flow<Any>
-
-    /** [sourceRoomId]: the Shared Chat partner the link was written in; its emotes are meant then. */
-    suspend fun button(channel: String, sourceRoomId: String?, emoteId: String): EmoteButton
-
-    /** Adds it, or asks for the 7TV login first. Returns once 7TV has answered. */
-    suspend fun add(channel: String, sourceRoomId: String?, emoteId: String, name: String)
-}
-
 /** Without one, as in a bubble or the settings preview, emote cards have no add button. */
-val LocalEmoteAdding = staticCompositionLocalOf<EmoteAdding?> { null }
+val LocalSevenTvEdits = staticCompositionLocalOf<SevenTvEdits?> { null }
 
 /** Which links become post cards, and how each site's cards look, from the settings. */
 @Immutable
@@ -246,10 +234,10 @@ internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loa
         return
     }
     val uriHandler = LocalUriHandler.current
-    val adding = LocalEmoteAdding.current
+    val edits = LocalSevenTvEdits.current
     val emote = post.emote
-    val action: (@Composable () -> Unit)? = if (emote != null && adding != null && channel.isNotEmpty()) {
-        { EmoteAddButton(channel, sourceRoomId, emote, post.name, adding, style) }
+    val action: (@Composable () -> Unit)? = if (emote != null && edits != null && channel.isNotEmpty()) {
+        { EmoteAddButton(channel, sourceRoomId, emote, post.name, edits, style) }
     } else {
         null
     }
@@ -455,11 +443,11 @@ private fun EmoteCardContent(
  * editors; a check once the channel has the emote.
  */
 @Composable
-private fun EmoteAddButton(channel: String, sourceRoomId: String?, emote: PostEmote, name: String, adding: EmoteAdding, style: ChatStyle) {
-    val revision by adding.revision.collectAsState(Unit)
+private fun EmoteAddButton(channel: String, sourceRoomId: String?, emote: PostEmote, name: String, edits: SevenTvEdits, style: ChatStyle) {
+    val revision by edits.revision.collectAsState(Unit)
     // Kept while asked again, so the button does not blink away after every add.
     var button by remember(channel, emote.id) { mutableStateOf(EmoteButton.Hidden) }
-    LaunchedEffect(channel, sourceRoomId, emote.id, revision) { button = adding.button(channel, sourceRoomId, emote.id) }
+    LaunchedEffect(channel, sourceRoomId, emote.id, revision) { button = edits.button(channel, sourceRoomId, emote.id) }
     var busy by remember(channel, emote.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     when {
@@ -475,7 +463,7 @@ private fun EmoteAddButton(channel: String, sourceRoomId: String?, emote: PostEm
                 busy = true
                 scope.launch {
                     try {
-                        adding.add(channel, sourceRoomId, emote.id, name)
+                        edits.addLinked(channel, sourceRoomId, emote.id, name)
                     } finally {
                         busy = false
                     }

@@ -59,7 +59,7 @@ class SharedItemsTest {
     @Test
     fun deletedMessagesShareNothing() {
         val found = find(message("1", link("https://example.com/a"), deleted = true))
-        assertEquals(SharedItems.EMPTY, found)
+        assertEquals(SharedItems(emptyList(), emptyList()), found)
     }
 
     @Test

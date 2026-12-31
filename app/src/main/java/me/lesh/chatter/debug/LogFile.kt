@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
  */
 internal class LogFile(
     private val file: File,
-    private val archive: LogArchive? = null,
+    private val archive: LogArchive,
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { task ->
         Thread(task, "AppLog file").apply { isDaemon = true }
     },
@@ -28,9 +28,9 @@ internal class LogFile(
     /** Reads what an earlier start left, then starts appending. [loaded] gets those entries, oldest first. */
     fun open(loaded: (List<AppLog.Entry>) -> Unit) = worker.execute {
         val all = runCatching { file.readLines() }.getOrDefault(emptyList())
-        runCatching { archive?.add(all.dropLast(AppLog.KEPT), now()) }
+        runCatching { archive.add(all.dropLast(AppLog.KEPT), now()) }
         // add() only prunes when it has lines, which a phone that logs little may not reach for weeks.
-        runCatching { archive?.prune(now()) }
+        runCatching { archive.prune(now()) }
         val old = all.takeLast(AppLog.KEPT)
         // Numbered below zero, so they never share a number with a line written since.
         loaded(old.mapIndexedNotNull { i, line -> decode(line, number = i.toLong() - old.size) })
@@ -61,7 +61,7 @@ internal class LogFile(
 
     fun clear() = worker.execute {
         rewrite(emptyList())
-        runCatching { archive?.clear() }
+        runCatching { archive.clear() }
     }
 
     /**
@@ -73,7 +73,6 @@ internal class LogFile(
             writer?.flush()
             val inFile = runCatching { file.readLines() }.getOrDefault(emptyList())
                 .mapIndexedNotNull { i, line -> decode(line, number = i.toLong()) }
-            val archive = archive ?: return@submit inFile
             // Numbered anew, as the archive and the file each count from zero.
             (archive.read(date) + inFile.filter { archive.dateOf(it.at) == date }).mapIndexed { i, e ->
                 AppLog.Entry(i.toLong(), e.at, e.level, e.tag, e.thread, e.private, e.full)
@@ -84,7 +83,6 @@ internal class LogFile(
     /** Newest first, today included once anything was written today. */
     fun days(): List<LocalDate> = runCatching {
         worker.submit<List<LocalDate>> {
-            val archive = archive ?: return@submit emptyList()
             val fileDays = runCatching { file.readLines() }.getOrDefault(emptyList())
                 .mapNotNull { line -> line.substringBefore('\t').toLongOrNull()?.let(archive::dateOf) }.toSet()
             (archive.days() + fileDays).distinct().filter { archive.keeps(it, now()) }.sortedDescending()
@@ -93,7 +91,6 @@ internal class LogFile(
 
     /** Moves the file's lines older than its last [keep] into the archive, before the file is written anew. */
     private fun archiveAllBut(keep: Int) {
-        val archive = archive ?: return
         runCatching {
             writer?.flush()
             val lines = file.readLines()

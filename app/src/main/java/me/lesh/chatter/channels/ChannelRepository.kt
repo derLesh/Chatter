@@ -85,7 +85,6 @@ class ChannelRepository(
      */
     val channels: StateFlow<List<String>> = store.data
         .map(::channelsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /**
@@ -94,21 +93,14 @@ class ChannelRepository(
      */
     val savedChannels: StateFlow<List<String>?> = store.data
         .map(::channelsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     private fun channelsIn(p: Preferences): List<String> =
         split(p[CHANNELS]).filterNot(ChannelGroup::isKey).filter { VALID.matches(it) }
 
-    /** Whether [channels] has been read; before that its empty list says nothing. */
-    val loaded: StateFlow<Boolean> = store.data
-        .map { true }
-        .stateIn(scope, SharingStarted.Eagerly, false)
-
     /** Combined chats by their key in [pages]. */
     val groups: StateFlow<Map<String, ChannelGroup>> = store.data
         .map(::groupsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     private fun groupsIn(p: Preferences): Map<String, ChannelGroup> = decodeGroups(p[GROUPS]).orEmpty().associateBy { it.key }
@@ -157,7 +149,6 @@ class ChannelRepository(
     /** Which channels notify when they go live; see [LiveAlertChoices]. */
     val liveAlerts: StateFlow<LiveAlertChoices> = store.data
         .map(::liveAlertsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, LiveAlertChoices())
 
     private fun liveAlertsIn(p: Preferences) = LiveAlertChoices(on = split(p[LIVE_ON]).toSet(), off = split(p[LIVE_OFF]).toSet())

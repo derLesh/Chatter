@@ -60,7 +60,6 @@ object AvatarColors {
     /** In degrees, 0 until 360. */
     private fun hue(r: Int, g: Int, b: Int, hi: Int, lo: Int): Float {
         val d = (hi - lo).toFloat()
-        if (d == 0f) return 0f
         val h = when (hi) {
             r -> 60f * ((g - b) / d)
             g -> 60f * ((b - r) / d + 2f)
