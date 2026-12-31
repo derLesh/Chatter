@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
@@ -8,15 +9,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
+import me.lesh.chatter.R
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.chat.OutgoingWhisper
@@ -36,6 +40,8 @@ import org.junit.runner.RunWith
 /** The buttons of a row say whose row it is: a screen reader stops at each of them on its own. */
 @RunWith(AndroidJUnit4::class)
 class RowButtonsTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
     @Before
     fun readAsGuest() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<ChatterApp>()
@@ -46,7 +52,7 @@ class RowButtonsTest {
     @Test
     fun theAnswersToAnUnbanRequestNameTheChatter() {
         val requests = listOf("Northlight", "Coffeecat").map { UnbanRequest(it, it, it.lowercase(), it, "Sorry", askedAt = 0) }
-        showing({ UnbanRequestsPage("Example", requests, allowed = true, onAnswer = { _, _, _ -> }, onBack = {}) }) {
+        showing({ UnbanRequestsPage("Example", requests, loading = false, allowed = true, onAnswer = { _, _, _ -> }, onBack = {}) }) {
             assertEquals("Deny and Unban", listOf(2, 2), requests.map { request -> buttonsSaying(request.name).size })
         }
     }
@@ -86,6 +92,51 @@ class RowButtonsTest {
             buttonsSaying("coffeecat").first().click()
             assertEquals(setOf("coffeecat"), muted)
             assertEquals(listOf(ToggleableState.On, ToggleableState.Off), bells())
+        }
+    }
+
+    @Test
+    fun aChannelIsMovedWithoutDragging() {
+        val group = ChannelGroup("1", "Friends", listOf("northlight"))
+        var pages by mutableStateOf(listOf("northlight", "coffeecat", group.key))
+        showing({
+            val context = LocalContext.current
+            Column {
+                ManageChannelsPage(
+                    pages = pages,
+                    order = ChannelOrder.Own,
+                    groups = mapOf(group.key to group),
+                    info = emptyMap(),
+                    muted = emptySet(),
+                    hiddenUnread = emptySet(),
+                    imageLoader = remember { ImageLoader(context) },
+                    onMove = { page, by -> pages = (pages - page).toMutableList().apply { add(pages.indexOf(page) + by, page) } },
+                    onNotify = { _, _ -> },
+                    onNotificationSettings = {},
+                    onUnreadVisible = { _, _ -> },
+                    onRename = {},
+                    onRemove = {},
+                    onAdd = {},
+                    onCombine = {},
+                    onEditGroup = {},
+                )
+            }
+        }) {
+            val up = context.getString(R.string.move_up)
+            val down = context.getString(R.string.move_down)
+            fun handles() = screenReaderStops().filter { SemanticsActions.CustomActions in it.config }
+            fun SemanticsNode.actions() = config[SemanticsActions.CustomActions].map { it.label }
+
+            assertEquals(listOf("northlight", "coffeecat", "Friends").map { context.getString(R.string.reorder_channel_named, it) }, handles().map { it.said })
+            assertEquals(listOf(listOf(down), listOf(up, down), listOf(up)), handles().map { it.actions() })
+
+            val coffeecat = handles()[1]
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                coffeecat.config[SemanticsActions.CustomActions].single { it.label == up }.action()
+            }
+            SystemClock.sleep(1_000)
+            assertEquals(listOf("coffeecat", "northlight", group.key), pages)
+            assertEquals("The focus of the screen reader goes along", coffeecat.id, handles().first().id)
         }
     }
 

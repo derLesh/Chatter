@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -51,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -103,6 +105,9 @@ const val CHAT_LIST_TAG = "chat"
  * [place] is where the chat opens instead of at its newest message; [onLeave] receives where it was
  * read further up when it leaves the screen, or null if it was at its newest message.
  *
+ * [sentHere] is the [ChatItem.listKey] of a message sent from this window: once it is in the chat, that
+ * goes to its newest message and calls [onSentShown].
+ *
  * [status] shows a pill above the input while the connection comes back or the history loads;
  * between those it names the outside services in [unreachable].
  *
@@ -114,7 +119,7 @@ const val CHAT_LIST_TAG = "chat"
  * composing it again. [overlayInset] is all that floats over the list's bottom, which the pills and
  * that button stay above: more than [bottomInset] while a reply card floats over the chat.
  * [topInset] is the height of what floats over the top, such as a pinned message; the chips there and
- * the message they jump to stay below it.
+ * the messages the chat jumps to stay below it, the oldest too, and a row behind it does not count as seen.
  */
 @Composable
 fun ChatList(
@@ -133,6 +138,8 @@ fun ChatList(
     onSeen: ((ReadMark) -> Unit)? = null,
     place: ReadingPlace? = null,
     onLeave: (ReadingPlace?) -> Unit = {},
+    sentHere: String? = null,
+    onSentShown: () -> Unit = {},
     onMentionsSeen: ((Set<String>) -> Unit)? = null,
     missedMentions: Set<String> = emptySet(),
     onCatchUp: ((List<ChatItem>) -> Unit)? = null,
@@ -216,13 +223,16 @@ fun ChatList(
             .distinctUntilChanged { a, b -> a.id == b.id }
             .collect { currentOnSeen?.invoke(ReadMark(it.id, it.timestamp)) }
     }
+    val currentTopInset by rememberUpdatedState(topInset)
+    val density = LocalDensity.current
+    val coveredAbove by rememberUpdatedState { with(density) { currentTopInset().roundToPx() } }
     val currentOnMentionsSeen by rememberUpdatedState(onMentionsSeen)
     val currentMissedMentions by rememberUpdatedState(missedMentions)
     if (onMentionsSeen != null) LaunchedEffect(listState) {
         snapshotFlow {
             // Checked by key: a new message shifts every index before the layout catches up.
             val layout = listState.layoutInfo
-            layout.visibleItemsInfo.filter(layout::showsMiddleOf).flatMapTo(HashSet()) { row ->
+            layout.rowsOnScreen(coveredAbove()).flatMapTo(HashSet()) { row ->
                 val item = items.getOrNull(items.size - 1 - row.index)?.takeIf { it.listKey == row.key }
                 if (item == null || (!item.isMention && item.mentionKey !in currentMissedMentions)) emptyList()
                 else listOfNotNull(item.id, item.sharedId)
@@ -238,29 +248,20 @@ fun ChatList(
     val glide = if (!smoothScrolling) null else remember(glideWatch, window) {
         ChatGlide(listState, scope, if (window != null && glideWatch != null) GlideFrames(window, glideWatch) else null)
     }
-    // followsFromHere: the scrolling may have ended just now, unnoticed so far, and a jump would undo it.
-    if (glide != null) {
-        val pace = remember { ArrivalPace() }
-        // Before the new rows are laid out, so that no frame shows them anywhere else.
-        DisposableEffect(items) {
-            if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress && followsFromHere()) {
-                if (pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) glide.startFrom(follow.newestShown)
-                listState.requestScrollToItem(0)
-                follow.followFrom(items.last().listKey)
-            }
-            // Already here, as nothing jumps after the rows are laid out.
-            chat.settled(items)
-            onDispose {}
-        }
-    } else {
-        LaunchedEffect(items) {
-            if (!follow.following || items.isEmpty() || listState.isScrollInProgress || !followsFromHere()) return@LaunchedEffect
-            listState.scrollToItem(0)
+    val pace = remember { ArrivalPace() }
+    // Before the new rows are laid out, so that no frame shows them anywhere else. Many at once
+    // also move a chat that did not fill the screen, which then looks like the user scrolling up.
+    DisposableEffect(items) {
+        // followsFromHere: the scrolling may have ended just now, unnoticed so far, and a jump would undo it.
+        if (follow.following && items.isNotEmpty() && !listState.isScrollInProgress && followsFromHere()) {
+            if (glide != null && pace.isCalmAfter(follow.arrivedIn(items), SystemClock.uptimeMillis())) glide.startFrom(follow.newestShown)
+            listState.requestScrollToItem(0)
             follow.followFrom(items.last().listKey)
         }
+        // Already here, as nothing jumps after the rows are laid out.
+        chat.settled(items)
+        onDispose {}
     }
-    // Has to stay below the jump: effects run in the order they are written.
-    LaunchedEffect(items) { chat.settled(items) }
 
     var flashing by remember { mutableStateOf<String?>(null) }
     val flash = remember { Animatable(0f) }
@@ -271,7 +272,7 @@ fun ChatList(
         val index = rows.size - 1 - rows.indexOfLast { it.id == target }
         follow.leave()
         glide?.end()
-        listState.scrollToRow(index, below = 0.5f)
+        listState.scrollToRow(index, below = 0.5f, coveredAbove = coveredAbove())
         // A message among the newest cannot move up; then the list stays at the bottom and follows.
         followsFromHere()
         chipDoneFor = currentMark
@@ -304,14 +305,25 @@ fun ChatList(
     val missedHere = remember(items, missedMentions) { items.missedMentions(missedMentions) }
     val heldHere = remember(items) { items.heldOffScreen(emptyList()) }
     val heldOffScreen by remember(listState, heldHere) {
-        derivedStateOf { if (heldHere.isEmpty()) 0 else heldHere.heldOffScreen(listState.layoutInfo.keysOnScreen()).size }
+        derivedStateOf { if (heldHere.isEmpty()) 0 else heldHere.heldOffScreen(listState.layoutInfo.keysOnScreen(coveredAbove())).size }
+    }
+    val currentOnSentShown by rememberUpdatedState(onSentShown)
+    // Below the effects that hold the place read, whose scrolling it replaces before the rows are laid out.
+    DisposableEffect(items, sentHere) {
+        if (sentHere != null && items.any { it.listKey == sentHere }) {
+            if (follow.leftNewest || listState.isScrollInProgress) {
+                listState.requestScrollToItem(0)
+                follow.followFrom(items.last().listKey)
+                chipDoneFor = currentMark
+            }
+            currentOnSentShown()
+        }
+        onDispose {}
     }
     val flashColor = style.mentionBackground.copy(alpha = FLASH_ALPHA)
     val currentBottomInset by rememberUpdatedState(bottomInset)
     val currentOverlayInset by rememberUpdatedState(overlayInset)
-    val currentTopInset by rememberUpdatedState(topInset)
-    val density = LocalDensity.current
-    val contentPadding = remember { ListPadding { currentBottomInset() } }
+    val contentPadding = remember(density) { ListPadding(listState, density, { currentTopInset() }, { currentBottomInset() }) }
 
     Box(modifier) {
         LazyColumn(
@@ -369,7 +381,7 @@ fun ChatList(
                         scope.launch {
                             follow.leave()
                             glide?.end()
-                            listState.scrollToRow(lineIndex, below = 1f, coveredAbove = with(density) { currentTopInset().roundToPx() })
+                            listState.scrollToRow(lineIndex, below = 1f, coveredAbove = coveredAbove())
                             chipDoneFor = currentMark
                         }
                     },
@@ -414,18 +426,21 @@ fun ChatList(
                 },
                 heldMessages = heldOffScreen,
                 onHeldMessage = {
-                    items.nextHeld(listState.layoutInfo.keysOnScreen())?.let { scope.launch { showAndFlash(it.id, items) } }
+                    items.nextHeld(listState.layoutInfo.keysOnScreen(coveredAbove()))?.let { scope.launch { showAndFlash(it.id, items) } }
                 },
             )
         }
     }
 }
 
-/** Whether the middle of [row] is above the input and below the top edge. The rows count from the input up. */
-private fun LazyListLayoutInfo.showsMiddleOf(row: LazyListItemInfo): Boolean = row.offset + row.size / 2 in 0..viewportEndOffset
+/**
+ * The rows with their middle above the input and below the top [coveredAbove] pixels, newest first.
+ * They count from the input up.
+ */
+private fun LazyListLayoutInfo.rowsOnScreen(coveredAbove: Int): List<LazyListItemInfo> =
+    visibleItemsInfo.filter { it.offset + it.size / 2 in 0..viewportEndOffset - coveredAbove }
 
-/** The rows with their middle on screen, by key, newest first. */
-private fun LazyListLayoutInfo.keysOnScreen(): List<Any> = visibleItemsInfo.filter(::showsMiddleOf).map { it.key }
+private fun LazyListLayoutInfo.keysOnScreen(coveredAbove: Int): List<Any> = rowsOnScreen(coveredAbove).map { it.key }
 
 /** The key of the lowest row on screen. */
 internal val LazyListState.bottomKey: String?
@@ -527,11 +542,28 @@ private fun CatchUpChip(onClick: () -> Unit) {
 }
 
 /**
- * The list's padding, with [bottomInset] asked for only when the list is measured. A floating input
+ * The list's padding, with the insets asked for only when the list is measured. A floating input
  * brings its own gap, as wide as the one to the keyboard, so the list adds none on top.
  */
-private class ListPadding(private val bottomInset: () -> Dp) : PaddingValues {
-    override fun calculateTopPadding() = 4.dp
+private class ListPadding(
+    private val list: LazyListState,
+    private val density: Density,
+    private val topInset: () -> Dp,
+    private val bottomInset: () -> Dp,
+) : PaddingValues {
+    override fun calculateTopPadding() = maxOf(4.dp, topInset(), Snapshot.withoutReadObservation { roomAboveOldest() })
+
+    /**
+     * What is scrolled free above the oldest message. It stays when a pinned message goes, or the
+     * chat would move under whoever reads there or is about to tap Allow.
+     */
+    private fun roomAboveOldest(): Dp {
+        val layout = list.layoutInfo
+        val oldest = layout.visibleItemsInfo.lastOrNull()?.takeIf { it.index == layout.totalItemsCount - 1 }
+        if (oldest == null || !list.canScrollBackward) return 0.dp
+        return with(density) { (layout.viewportEndOffset - oldest.offset - oldest.size).toDp() }
+    }
+
     override fun calculateBottomPadding() = maxOf(4.dp, bottomInset())
     override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
     override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp

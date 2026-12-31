@@ -69,9 +69,9 @@ class EndedLoginDraftsTest {
 
     private var composer = composer()
 
-    private suspend fun logIn(token: String) {
+    private suspend fun logIn(token: String, returning: String? = null) {
         accepted += token
-        assertTrue(auth.addToken(token).isSuccess)
+        assertTrue(auth.addToken(token, returning = returning).isSuccess)
         followAccounts()
     }
 
@@ -108,7 +108,7 @@ class EndedLoginDraftsTest {
         assertEquals("id-leshbot", auth.account?.userId)
         assertEquals("", composer.input.text)
 
-        logIn("lesh-2")
+        logIn("lesh-2", returning = "id-lesh")
         assertEquals("a long thought", composer.input.text)
     }
 

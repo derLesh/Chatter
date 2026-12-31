@@ -1,0 +1,1 @@
+patch: See that an uploaded image is being deleted, and no longer hear that it failed after deleting it twice

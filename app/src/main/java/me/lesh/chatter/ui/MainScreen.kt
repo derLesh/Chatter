@@ -496,6 +496,30 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                         var floatingTopHeight by remember { mutableIntStateOf(0) }
                         // The pin floats over the chat, which keeps its full height behind it.
                         Box(Modifier.fillMaxSize()) {
+                            // First, like the input, so that a chat left at its oldest message opens there again.
+                            Column(Modifier.zIndex(1f).fillMaxWidth().align(Alignment.TopCenter).onSizeChanged { floatingTopHeight = it.height }) {
+                                PinnedBar(
+                                    pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
+                                    style = chatStyle,
+                                    imageLoader = loader,
+                                    onHide = vm::hidePin,
+                                    onUnpin = vm.moderation::unpin,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                SearchHint(
+                                    words = search?.takeIf { !it.shown }?.query?.trim(),
+                                    onReturn = vm.chatSearch::returnTo,
+                                    onEnd = vm.chatSearch::end,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                )
+                                val kept = vm.picture.keptFor(members ?: listOf(channel), account?.userId)
+                                KeptPicturesHint(
+                                    pictures = kept?.pictures?.size ?: 0,
+                                    onGoOn = { kept?.let(vm::goOnWithPictures) },
+                                    onDiscard = { kept?.let(vm.picture::letGo) },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                )
+                            }
                             ChatList(
                                 messages = remember(channel) { vm.chat(channel) },
                                 channels = marks,
@@ -504,6 +528,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 onSeen = if (inSight) { mark -> vm.onSeen(channel, mark) } else null,
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
+                                sentHere = vm.sentHere[channel]?.takeIf { channel == active },
+                                onSentShown = { vm.sentHere.remove(channel) },
                                 onMentionsSeen = if (inSight) vm::onMentionsSeen else null,
                                 missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
@@ -568,29 +594,6 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 // The page, not the channel: a wrapping pager may show the channel twice.
                                 snackbar = snackbar.takeIf { page == pagerState.currentPage },
                             )
-                            Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).onSizeChanged { floatingTopHeight = it.height }) {
-                                PinnedBar(
-                                    pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
-                                    style = chatStyle,
-                                    imageLoader = loader,
-                                    onHide = vm::hidePin,
-                                    onUnpin = vm.moderation::unpin,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                SearchHint(
-                                    words = search?.takeIf { !it.shown }?.query?.trim(),
-                                    onReturn = vm.chatSearch::returnTo,
-                                    onEnd = vm.chatSearch::end,
-                                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                                )
-                                val kept = vm.picture.keptFor(members ?: listOf(channel), account?.userId)
-                                KeptPicturesHint(
-                                    pictures = kept?.pictures?.size ?: 0,
-                                    onGoOn = { kept?.let(vm::goOnWithPictures) },
-                                    onDiscard = { kept?.let(vm.picture::letGo) },
-                                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                                )
-                            }
                         }
                     }
                 }

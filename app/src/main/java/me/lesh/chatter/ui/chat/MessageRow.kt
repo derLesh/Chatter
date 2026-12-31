@@ -625,11 +625,13 @@ private fun Modifier.openLinksOnTap(text: AnnotatedString, layout: TextLayoutHol
 /**
  * A linked image or GIF shown in place of its URL. Tapping shows it full screen in [LocalImageViewer],
  * or opens the link where there is none. The link, written as [title] if there is one, stands in
- * with a spinner while a slow image loads, and in red after an error sign when it fails to load.
+ * with a spinner while a slow image loads, and in red after an error sign when it failed to load.
  * [alone]: the only picture in the message, which may use more width.
  */
 @Composable
 private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alone: Boolean, title: String? = null) {
+    val retry = remember(url) { PictureRetry() }
+    // Stays while the picture is asked for again, so the row does not change its height each time.
     var failed by remember(url) { mutableStateOf(false) }
     var loaded by remember(url) { mutableStateOf(false) }
     var slow by remember(url) { mutableStateOf(false) }
@@ -637,10 +639,7 @@ private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alon
         delay(IMAGE_LOADING_HINT_DELAY_MS)
         slow = true
     }
-    if (failed) {
-        FailedLink(url, title, style)
-        return
-    }
+    retry.AskAgain()
     val uriHandler = LocalUriHandler.current
     val viewer = LocalImageViewer.current
     val origin = remember(url) { ImageOrigin() }
@@ -649,25 +648,34 @@ private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alon
     val maxWidth = if (alone) IMAGE_MAX_WIDTH else IMAGE_SHARED_MAX_WIDTH
     // Until it has loaded the image takes no room, so only the link drawn over it shows.
     Box {
-        AsyncImage(
-            model = url,
-            contentDescription = title?.removeSurrounding("[", "]") ?: stringResource(R.string.linked_image),
-            imageLoader = loader,
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.TopStart,
-            onSuccess = {
-                origin.image = it.result.image
-                loaded = true
-            },
-            onError = { failed = true },
-            modifier = Modifier
-                .sizeIn(maxWidth = maxWidth, maxHeight = if (alone) IMAGE_MAX_HEIGHT else IMAGE_SHARED_MAX_HEIGHT)
-                .onPlaced { origin.coordinates = it }
-                .graphicsLayer { alpha = if (viewer?.covers(origin) == true) 0f else 1f }
-                .clip(RoundedCornerShape(LINKED_IMAGE_CORNER))
-                .clickable { viewer?.show(url, title, origin) ?: uriHandler.openUri(url) },
-        )
-        if (slow && !loaded) LoadingLink(url, title, style, maxWidth)
+        if (retry.error == null) {
+            AsyncImage(
+                model = url,
+                contentDescription = title?.removeSurrounding("[", "]") ?: stringResource(R.string.linked_image),
+                imageLoader = loader,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.TopStart,
+                onSuccess = {
+                    origin.image = it.result.image
+                    loaded = true
+                },
+                onError = {
+                    failed = true
+                    retry.error = it.result.throwable
+                },
+                modifier = Modifier
+                    .sizeIn(maxWidth = maxWidth, maxHeight = if (alone) IMAGE_MAX_HEIGHT else IMAGE_SHARED_MAX_HEIGHT)
+                    .onPlaced { origin.coordinates = it }
+                    .graphicsLayer { alpha = if (viewer?.covers(origin) == true) 0f else 1f }
+                    .clip(RoundedCornerShape(LINKED_IMAGE_CORNER))
+                    .clickable { viewer?.show(url, title, origin) ?: uriHandler.openUri(url) },
+            )
+        }
+        when {
+            loaded -> Unit
+            failed -> FailedLink(url, title, style)
+            slow -> LoadingLink(url, title, style, maxWidth)
+        }
     }
 }
 
@@ -744,18 +752,25 @@ private fun rememberSiteIcon(urls: List<String>, loader: ImageLoader, glyphColor
             ImageRequest.Builder(context).data(url).apply { glyphColor?.let { transformations(DarkGlyphs.Lighten(it)) } }.build()
         }
     }
-    val painter = rememberAsyncImagePainter(
-        model = request,
-        imageLoader = loader,
-        // Only an answer counts; without a connection the icon is asked for again later.
-        onError = { error ->
-            val url = error.result.request.data as? String
-            if (error.result.throwable is HttpException && url != null && url == asking.value) {
-                missingSiteIcons.put(url, Unit)
-                asking.value = urls.getOrNull(urls.indexOf(url) + 1)
-            }
-        },
-    )
+    val retry = remember(asking.value) { PictureRetry() }
+    retry.AskAgain()
+    val painter = key(retry.timesAskedAgain) {
+        rememberAsyncImagePainter(
+            model = request,
+            imageLoader = loader,
+            // Only an answer counts; without a connection the icon is asked for again later.
+            onError = { error ->
+                val url = error.result.request.data as? String
+                val failure = error.result.throwable
+                if (failure !is HttpException || failure.response.code == PictureWaits.NO_NETWORK) {
+                    retry.error = failure
+                } else if (url != null && url == asking.value) {
+                    missingSiteIcons.put(url, Unit)
+                    asking.value = urls.getOrNull(urls.indexOf(url) + 1)
+                }
+            },
+        )
+    }
     return remember(painter, missing) { SiteIconPicture(painter, missing) }
 }
 
@@ -815,20 +830,20 @@ private fun inlineFor(
     is InlineData.ChannelData -> InlineTextContent(
         Placeholder(BADGE_EM.em, BADGE_EM.em, PlaceholderVerticalAlign.Center),
     ) {
-        AsyncImage(
+        RetriedImage(
             model = data.mark.avatarUrl,
             contentDescription = data.mark.name,
-            imageLoader = loader,
+            loader = loader,
             modifier = Modifier.fillMaxSize().clip(CircleShape),
         )
     }
     is InlineData.BadgeData -> InlineTextContent(
         Placeholder(BADGE_EM.em, BADGE_EM.em, PlaceholderVerticalAlign.Center),
     ) {
-        AsyncImage(
+        RetriedImage(
             model = badgePicture(data.badge.url, data.badge.urlOnLight),
             contentDescription = data.badge.title,
-            imageLoader = loader,
+            loader = loader,
             modifier = Modifier.fillMaxSize().badgeBackground(data.badge.background).then(
                 if (badgeGestures == null) Modifier else Modifier.combinedClickable(
                     onClickLabel = badgeGestures.tapLabel,

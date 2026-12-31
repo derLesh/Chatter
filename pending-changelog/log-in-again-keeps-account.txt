@@ -1,0 +1,1 @@
+patch: Stay on the account you are using when you log in again to another one whose login ended

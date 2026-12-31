@@ -23,6 +23,7 @@ import kotlinx.serialization.Serializable
 import me.lesh.chatter.chat.ChatStats
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.storage.waitToSave
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -59,6 +60,8 @@ data class Stats(
     val years: Map<Int, YearStats> = emptyMap(),
 ) {
     fun year(year: Int): YearStats = years[year] ?: YearStats()
+
+    fun withoutMentionsBy(logins: Set<String>): Stats = copy(years = years.mapValues { (_, year) -> year.withoutMentionsBy(logins) })
 
     /**
      * Years worth a look back, newest first: past years, and the current one from December on,
@@ -269,7 +272,7 @@ class StatsRepository(
             while (isActive) {
                 // Wait for a count, then let more pile up.
                 counted.receive()
-                delay(if (inFront.value) SAVE_INTERVAL_MS else BACKGROUND_SAVE_INTERVAL_MS)
+                waitToSave(inFront, SAVE_INTERVAL_MS, BACKGROUND_SAVE_INTERVAL_MS)
                 flush()
             }
         }

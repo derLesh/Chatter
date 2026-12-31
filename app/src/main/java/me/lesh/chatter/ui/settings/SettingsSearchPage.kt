@@ -204,6 +204,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         if (BuildStripe.offered) add(SearchEntry(R.string.settings_build_stripe, input, R.string.settings_build_stripe_hint, shownWhen = unlessReadOnly))
         val sending = SearchPlace(SettingsPage.Typing, R.string.settings_group_sending)
         add(SearchEntry(R.string.settings_send_repeats, sending, R.string.settings_send_repeats_hint))
+        add(SearchEntry(R.string.settings_newest_after_sending, sending, R.string.settings_newest_after_sending_hint, shownWhen = unlessReadOnly))
         val emotes = SearchPlace(SettingsPage.Emotes, R.string.settings_group_emotes)
         add(SearchEntry(R.string.settings_emotes_enabled, emotes, R.string.settings_emotes_new_messages_hint))
         add(SearchEntry(R.string.settings_emote_size, emotes))

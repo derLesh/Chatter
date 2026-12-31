@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -135,6 +136,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -324,6 +326,7 @@ internal fun InputBar(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var emotesOpen by remember { mutableStateOf(false) }
+    var askedForKeyboard by remember { mutableIntStateOf(0) }
     LaunchedEffect(enabled) { if (!enabled) emotesOpen = false }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
@@ -722,7 +725,7 @@ internal fun InputBar(
                     SendChannelPicker(sendChannels, sendChannel, channelInfo, imageLoader, enabled, onSendChannel)
                 }
                 if (emotesOpen) {
-                    IconButton(onClick = { focus.requestFocus(); keyboard?.show() }, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { focus.requestFocus(); keyboard?.show(); askedForKeyboard++ }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(R.drawable.ic_keyboard), contentDescription = stringResource(R.string.input_keyboard))
                     }
                 } else {
@@ -730,6 +733,7 @@ internal fun InputBar(
                         onClick = {
                             if (emotePicker != null) {
                                 keyboard?.hide()
+                                askedForKeyboard = 0
                                 emotesOpen = true
                             }
                         },
@@ -856,7 +860,7 @@ internal fun InputBar(
                     .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f)
                     .layoutId(INPUT_FIELD),
             )
-            if (emotePicker != null) EmotePanel(emotesOpen, onClose = { emotesOpen = false }, content = emotePicker)
+            if (emotePicker != null) EmotePanel(emotesOpen, askedForKeyboard, onClose = { emotesOpen = false }, content = emotePicker)
         }
     }
 }
@@ -920,6 +924,8 @@ internal fun Density.panelHeight(keyboard: Int, window: IntSize): Int =
 @Composable
 private fun EmotePanel(
     open: Boolean,
+    /** Grows with each tap on the keyboard button. */
+    askedForKeyboard: Int,
     onClose: () -> Unit,
     content: @Composable (modifier: Modifier, settled: () -> Boolean) -> Unit,
 ) {
@@ -964,6 +970,13 @@ private fun EmotePanel(
             if (lift(ime) == 0 && pulled == 0f) reveal.animateTo(0f) else reveal.snapTo(0f)
             shown = false
         }
+    }
+    val realKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+    LaunchedEffect(askedForKeyboard) {
+        if (askedForKeyboard == 0 || !realKeyboard) return@LaunchedEffect
+        delay(KEYBOARD_STARTS_WITHIN_MS)
+        // Android may leave the keyboard on the screen away for a real one. If it is coming, its arrival closes the panel.
+        if (lift(ime) == lift(imeTarget)) onClose()
     }
     val settled = remember {
         derivedStateOf { !reveal.isRunning && reveal.value == 1f && lift(ime) == 0 }
@@ -1042,6 +1055,9 @@ private fun EmotePanel(
 }
 
 private const val MAX_LINES = 4
+
+/** Closed before the keyboard on the screen starts to rise, the panel would drop the input and lift it again. */
+private const val KEYBOARD_STARTS_WITHIN_MS = 500L
 
 /**
  * The input as one rounded field with every button inside it, one touch target high. Built on

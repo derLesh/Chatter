@@ -134,6 +134,7 @@ import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.net.BlueskyApi
 import me.lesh.chatter.net.BotApi
 import me.lesh.chatter.net.ChatterApi
+import me.lesh.chatter.net.ConnectionsPerNetwork
 import me.lesh.chatter.net.DataSaving
 import me.lesh.chatter.net.FxTwitterApi
 import me.lesh.chatter.net.HelixApi
@@ -165,6 +166,7 @@ import me.lesh.chatter.ui.bubble.BubbleDrafts
 import me.lesh.chatter.ui.chat.GlideWatch
 import me.lesh.chatter.ui.chat.KeyboardHeight
 import me.lesh.chatter.ui.chat.PaintImages
+import me.lesh.chatter.ui.chat.PictureWaits
 import me.lesh.chatter.ui.chat.SharedEmotes
 import me.lesh.chatter.update.UpdateRepository
 import me.lesh.chatter.upload.CAMERA_FOLDER
@@ -221,12 +223,15 @@ class AppContainer(
     /** Done once the start has read how earlier runs ended, so a hang found there can be offered too. */
     val earlierExitsRead = CompletableDeferred<Unit>()
 
+    private val connectionsPerNetwork = ConnectionsPerNetwork()
+
     private val baseHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         // Emote and badge lists are a few hundred kilobytes and requested on every start and join.
         // Most providers let an unchanged list come from here; 7TV sends its own in full every time.
         .cache(Cache(context.cacheDir.resolve("http"), HTTP_CACHE_BYTES))
+        .addInterceptor(connectionsPerNetwork)
         .build()
 
     val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).addNetworkInterceptor(SentOnce).build()
@@ -268,7 +273,7 @@ class AppContainer(
     /** False while a setting is only in memory, for where no toast of [unsaved] shows. */
     val settingsSaved: Boolean get() = settingsStore.saved
     val auth = AuthRepository(authStore, http)
-    val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
+    val helix = HelixApi(http, renew = auth::renewed) { auth.freshToken() }.also { auth.helix = it }
     /** Logins that end within a week and cannot renew themselves. */
     val endingLogins: StateFlow<List<Account>> =
         LoginTimes.endingSoon(auth.accounts).stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -360,7 +365,7 @@ class AppContainer(
     /** The active account's user id; null for a guest or nobody. */
     private val activeUserId: StateFlow<String?> =
         auth.state.map { (it as? AuthState.LoggedIn)?.account?.userId }.stateIn(scope, SharingStarted.Eagerly, null)
-    val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
+    val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible }
     val missedMentions = MissedMentions(activeUserId, scope)
     val whisperInbox = WhisperInboxRepository(WhisperFiles(context.filesDir.resolve("whispers"), unsaved), inboxStore, activeUserId, auth.knownUserIds, scope)
     val sevenTvEditing = SevenTvEditing(
@@ -986,6 +991,8 @@ class AppContainer(
         fun tellChat(network: Network?) {
             val caps = network?.let { cm.getNetworkCapabilities(it) }
             logNetwork(caps)
+            // First: the chat asks for its missed messages as soon as it is back.
+            connectionsPerNetwork.setNetwork(network?.networkHandle)
             irc.setNetwork(network?.networkHandle, validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
             sevenTvEvents.setNetwork(network?.networkHandle)
             eventSub.setNetwork(network?.networkHandle)
@@ -1008,6 +1015,7 @@ class AppContainer(
                 sevenTvEvents.setNetwork(network.networkHandle)
                 eventSub.setNetwork(network.networkHandle)
                 dataSaving.networkChanged()
+                PictureWaits.setNetwork(network.networkHandle, reachesInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
             }
         })
     }

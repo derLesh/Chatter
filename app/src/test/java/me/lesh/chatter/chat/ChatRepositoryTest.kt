@@ -853,6 +853,32 @@ class ChatRepositoryTest {
     }
 
     @Test
+    fun aBlockedPersonIsNoLongerSuggested() {
+        fun suggested(): List<String> {
+            var names = emptyList<String>()
+            scope.launch { names = chat.chatters("forsen").also { assertEquals(it, chat.chattersEverywhere()) } }
+            settle()
+            return names
+        }
+        val troll = HelixBlockedUser("5", "troll", "Troll")
+        fun write(id: String) = receive("@display-name=Troll;id=$id;tmi-sent-ts=2000;user-id=5 :troll!a@a PRIVMSG #forsen :hi")
+        settings.value = Settings(loadHistory = false)
+        logInAsMod()
+        write("1")
+        assertEquals(listOf("Troll"), suggested())
+
+        scope.launch { blocked.change(troll, blocked = true) }
+        settle()
+        assertEquals(emptyList<String>(), suggested())
+        write("2")
+        assertEquals(emptyList<String>(), suggested())
+
+        scope.launch { blocked.change(troll, blocked = false) }
+        settle()
+        assertEquals(listOf("Troll"), suggested())
+    }
+
+    @Test
     fun aPartnerThatIsNotOpenWearsItsOwnFfzBadges() {
         logInAsMod()
         scope.launch { badges.loadGlobal() }

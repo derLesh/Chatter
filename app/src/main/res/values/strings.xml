@@ -155,6 +155,10 @@
         <item quantity="one">%s new message</item>
         <item quantity="other">%s new messages</item>
     </plurals>
+    <plurals name="unread_mentions">
+        <item quantity="one">%s unread mention</item>
+        <item quantity="other">%s unread mentions</item>
+    </plurals>
     <plurals name="missed_mentions_open">
         <item quantity="one">Go to the missed mention</item>
         <item quantity="other">Go to the oldest of %s missed mentions</item>
@@ -362,6 +366,7 @@
     <string name="login_session_expired">Your Twitch login has expired. Log in again.</string>
     <string name="login_ended_title">%1$s\'s login has ended</string>
     <string name="login_ended_text">You now chat as %1$s. Log in again to get the other account and its whispers back.</string>
+    <string name="login_beside">Logged in again. You still chat as %1$s.</string>
     <string name="login_ending_title">%1$s\'s login ends soon</string>
     <string name="login_ending_text">Twitch ends this login on %1$s. Log in again, and Chatter renews it by itself as long as you use the app.</string>
     <string name="login_ending_later">Not now</string>
@@ -537,6 +542,7 @@
     <string name="cmd_blocked">%1$s is blocked.</string>
     <string name="cmd_unblocked">%1$s is no longer blocked.</string>
     <string name="cmd_error_scope">Chatter needs permission for this action. Log in again under Settings → Account.</string>
+    <string name="cmd_error_login">Twitch didn\'t accept your login. Log in again under Settings → Account.</string>
     <string name="cmd_error_permission">Not allowed: %1$s</string>
     <string name="cmd_error_generic">Command failed: %1$s</string>
     <string name="cmd_error_not_confirmed">Twitch didn\'t confirm this. It may still have gone through.</string>
@@ -694,6 +700,7 @@
     <string name="settings_channels">Channels</string>
     <string name="settings_channels_summary">Order, names, tabs</string>
     <string name="reorder_channel">Drag to reorder</string>
+    <string name="reorder_channel_named">Reorder %1$s</string>
     <string name="channel_notify">Mention alerts in %1$s</string>
     <string name="channel_notification_settings">Sound &amp; vibration</string>
     <string name="channel_in_title_bar">Show unread</string>
@@ -890,6 +897,7 @@
     <string name="upload_copy">Copy link %1$s</string>
     <string name="upload_delete">Delete</string>
     <string name="upload_delete_one">Delete image %1$s</string>
+    <string name="upload_deleting_one">Deleting image %1$s…</string>
     <string name="upload_delete_title">Delete image?</string>
     <string name="upload_delete_in_browser">Delete in browser</string>
     <string name="upload_delete_failed">Couldn\'t delete the image</string>
@@ -1205,10 +1213,11 @@
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>
     <string name="settings_emotes_enabled">Show emotes</string>
-    <string name="settings_emotes_new_messages_hint">Shows images instead of emote names</string>
+    <string name="settings_emotes_new_messages_hint">Shows images instead of emote names. Applies to new messages.</string>
     <string name="settings_zero_width">Zero-width emotes</string>
-    <string name="settings_zero_width_hint">Some emotes are placed on top of the emote before them</string>
+    <string name="settings_zero_width_hint">Some emotes are placed on top of the emote before them. Applies to new messages.</string>
     <string name="settings_unlisted_7tv">Unlisted 7TV emotes</string>
+    <string name="settings_unlisted_7tv_hint">Applies to new messages</string>
 
     <!-- Emote card -->
     <string name="emote_channel">Channel emote</string>
@@ -1435,6 +1444,8 @@
     <string name="block_user_title">Block user</string>
     <string name="block_user_name">Twitch username</string>
     <string name="block_user_none_found">No results. You can still block the exact username.</string>
+    <string name="block_user_login">Log in to block someone</string>
+    <string name="block_user_search_failed">Couldn\'t search Twitch. You can still block the exact username.</string>
     <string name="block_user_named">Block %1$s</string>
     <string name="unblock_confirm_title">Unblock?</string>
     <string name="unblock_confirm_text">You will see messages from %s again</string>
@@ -1463,6 +1474,7 @@
     <string name="settings_provider_emotes_and_badges">Emotes and badges</string>
     <string name="settings_provider_only_emotes">Only emotes</string>
     <string name="settings_provider_only_badges">Only badges</string>
+    <string name="settings_provider_note">Changes apply to new messages</string>
     <string name="settings_provider_emotes">Emotes</string>
     <string name="settings_provider_emotes_hint">In messages and in the emote list</string>
     <string name="settings_provider_emotes_all_off">“Show emotes” is off under “Emotes &amp; badges”.</string>
@@ -1831,11 +1843,12 @@
     <string name="rule_action_unmention">No mention</string>
     <string name="rule_keep_mention">Keep as a mention</string>
     <string name="rule_keep_mention_hint">Highlighted and in the inbox, without a notification</string>
+    <string name="rule_hide_whispers">Whispers stay visible</string>
     <string name="rule_color">Color</string>
     <string name="rule_channel">Channel</string>
     <string name="rule_channel_hint">Leave empty to use the rule in every channel</string>
     <string name="rule_regex">Regular expression</string>
-    <string name="rule_regex_hint">Use the pattern as written instead of matching a word</string>
+    <string name="rule_regex_hint">Looks for a pattern instead of a word, ignoring case</string>
     <string name="rule_try">Try it</string>
     <string name="rule_try_hint">Enter a sample message to preview this rule. Nothing is sent.</string>
     <string name="rule_try_in_channel">In %s</string>
@@ -1844,6 +1857,7 @@
     <string name="rule_try_matches">This message matches the rule</string>
     <string name="rule_try_no_match">This message doesn\'t match the rule</string>
     <string name="rule_try_other">This message matches, but the rule only applies in %s</string>
+    <string name="rule_try_own">Rules don\'t apply to your own messages</string>
     <string name="rule_try_unusable">Can\'t test this rule because its pattern is invalid or unsupported</string>
     <string name="rule_try_shown">In the chat: shown as usual</string>
     <string name="rule_try_highlighted">In the chat: highlighted</string>
@@ -2063,6 +2077,7 @@
     <string name="settings_live_channels_summary">On for your added channels by default. Turn on alerts for other channels here.</string>
     <string name="live_channels_in_list">Your channels</string>
     <string name="live_channels_followed">Other followed channels</string>
+    <string name="live_channels_background_hint">To get alerts in the background, add a channel.</string>
     <string name="live_channels_loading">Loading followed channels…</string>
     <string name="live_channels_none">No other followed channels</string>
     <string name="live_channels_failed">Couldn\'t load followed channels</string>
@@ -2078,6 +2093,8 @@
     <string name="settings_catch_up_hint">After 30 new messages, Gemini Nano can summarize the chat on your phone. Google receives usage and diagnostic data, but not the chat.</string>
     <string name="settings_send_repeats">Send the same message again</string>
     <string name="settings_send_repeats_hint">Twitch blocks repeats for 30 seconds. Chatter gets around it with an invisible space.</string>
+    <string name="settings_newest_after_sending">Go to the newest message after sending</string>
+    <string name="settings_newest_after_sending_hint">When you\'ve scrolled up or jumped to a message</string>
     <string name="send_later">Send later</string>
     <string name="send_later_in_minutes">In %d min</string>
     <string name="send_later_in_hours">In %d h</string>

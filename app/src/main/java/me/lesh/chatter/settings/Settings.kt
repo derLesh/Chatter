@@ -280,6 +280,8 @@ data class Settings(
     val colorfulCategories: Boolean = false,
     /** Send the same line again within 30 seconds, which Twitch would refuse; see `RepeatedMessages`. */
     val sendRepeats: Boolean = false,
+    /** Also after a jump to a message, or with the chat scrolled up. */
+    val newestAfterSending: Boolean = false,
 ) {
     /** The emote providers whose lists are loaded: none while emotes are off. */
     val emoteProvidersOn: Set<EmoteProvider> get() = if (emotesEnabled) emoteProviders else emptySet()

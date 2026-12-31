@@ -28,11 +28,17 @@ picker's tabs or the input:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.RowButtonsTest,me.lesh.chatter.ui.chat.EmotePickerTabsTest,me.lesh.chatter.ui.chat.TabKeyTest
 ```
 
+`EmotePickerKeyboardTest`, run the same way, checks that the keyboard button of the emote picker closes
+it, with a keyboard on the screen and with a real one, `UnfinishedFormsTest` that a new app icon waits
+for an open form, `BlockUserSheetTest` what the search for someone to block says to a guest, and
+`ChannelTabNewsTest` that a tab says what is new in it.
+
 ## Smooth scrolling
 
 `SmoothScrollingTest` reads where the rows are drawn, frame by frame, while messages arrive: they
-move into place with smooth scrolling on, and jump with it off or when many come at once. Run it
-after a change to how `ChatList` follows new messages and after a Compose update:
+move into place with smooth scrolling on, and jump with it off or when many come at once. A chat that
+fills the screen only then is followed too. Run it after a change to how `ChatList` follows new
+messages and after a Compose update:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.SmoothScrollingTest
@@ -74,15 +80,16 @@ into them, five a second, while it scrolls up, switches tabs, opens the settings
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
 
-`CoveredChatTest` checks that a chat behind the settings or a picture shown full screen is not
-watched, so a mention that arrives there stays unread and gets its button once the chat is back.
+`CoveredChatTest` checks that a chat behind the settings, a picture shown full screen or a user card
+is not watched, so a mention that arrives there stays unread and gets its button once the chat is back.
 
 ## The buttons for missed mentions and held messages
 
 `MissedMentionsButtonTest` opens a chat with mentions further up: the button counts them, each tap
 goes to the next one, also in little room with large text and in a short chat, and scrolling to one
 counts as seeing it. The button for messages AutoMod holds leads to each of them, and one on top of a
-busy chat stays on screen until it is decided.
+busy chat stays on screen until it is decided. Below a pinned message even the oldest one is reached,
+one behind it does not count as seen, and no row moves when it comes, unfolds or goes.
 Run it after a change to how `ChatList` jumps, to what counts as on screen or to `ChatButtons`:
 
 ```sh
@@ -113,6 +120,17 @@ touches, and after a Compose update:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.MovingChatTouchTest
 ```
 
+## Pictures after an outage
+
+`PicturesAfterOutageTest` keeps a message on screen whose emote, badge, image, post and site icon
+could not be loaded: they appear once their hosts answer or the network is back, and one that is gone
+is not asked for again. Run it after a change to `PictureRetry.kt` or to how a row loads its
+pictures, and after a Coil update:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.PicturesAfterOutageTest
+```
+
 ## New messages in conversations
 
 `NewestInViewTest` opens the sheet of a reply conversation and a whisper conversation, both longer
@@ -122,6 +140,16 @@ update:
 
 ```sh
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.NewestInViewTest
+```
+
+## Where the chat goes after sending
+
+`NewestAfterSendingTest` sends from further up, after scrolling and after a jump: the chat goes to the
+newest message and follows, and a message sent elsewhere moves nothing. Run it after a change to how
+`ChatList` follows new messages:
+
+```sh
+./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.chat.NewestAfterSendingTest
 ```
 
 ## Edited and shrunk pictures
