@@ -113,6 +113,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.LowTrust
+import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.chat.Suspicion
 import me.lesh.chatter.net.HelixUser
@@ -235,7 +236,7 @@ fun UserCardSheet(
     val textReplaced = style.deletedMessages.lookOf(item) == DeletedMessages.TextReplaced
     val canReply = !guest && onReply != null && style.deletedMessages.canAnswer(item)
     // Only a message Twitch confirmed and posted has the id to pin or delete it by.
-    val confirmed = !item.id.startsWith("local-") && !item.deleted && item.autoMod == null
+    val confirmed = !item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && !item.deleted && item.autoMod == null
     val pinIcon = ImageVector.vectorResource(R.drawable.ic_push_pin)
     val saveIcon = ImageVector.vectorResource(if (saved == true) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border)
     val copyIcon = ImageVector.vectorResource(R.drawable.ic_content_copy)

@@ -9,11 +9,12 @@ import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.eventsub.EventSubFrame
 import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBan
 import me.lesh.chatter.net.HelixUnbanRequest
-import java.time.Instant
+import me.lesh.chatter.util.runCatchingCancellable
 
 /**
  * A banned chatter's request to be unbanned. [askedAt] and [bannedAt] are epoch millis; the ban's
@@ -63,11 +64,9 @@ class UnbanRequests(
         val channelId = rooms.id(channel) ?: return false
         if (!allowed) return false
         val before = pending.value[channel].orEmpty().mapTo(HashSet()) { it.id }
-        val pages = try {
+        val pages = runCatchingCancellable {
             helix.pendingUnbanRequests(channelId, account.userId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.d(TAG, "No unban requests for ${AppLog.channel(channel)}: ${e.message}")
             return false
         }
@@ -151,11 +150,9 @@ class UnbanRequests(
     /** By user id. A failure only leaves the bans out. */
     private suspend fun bansOf(channelId: String, requests: List<HelixUnbanRequest>): Map<String, HelixBan> {
         if (requests.isEmpty()) return emptyMap()
-        return try {
+        return runCatchingCancellable {
             helix.bans(channelId, requests.map { it.userId }.distinct()).associateBy { it.userId }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.d(TAG, "No bans for the unban requests: ${e.message}")
             emptyMap()
         }
@@ -165,13 +162,10 @@ class UnbanRequests(
         id = id,
         name = userName.ifEmpty { userLogin },
         text = text,
-        askedAt = parseTime(createdAt) ?: System.currentTimeMillis(),
-        bannedAt = parseTime(ban?.createdAt),
+        askedAt = EventSubFrame.time(createdAt) ?: System.currentTimeMillis(),
+        bannedAt = EventSubFrame.time(ban?.createdAt),
         banReason = ban?.reason?.ifBlank { null },
     )
-
-    private fun parseTime(rfc3339: String?): Long? =
-        rfc3339?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
 
     private companion object {
         const val TAG = "UnbanRequests"

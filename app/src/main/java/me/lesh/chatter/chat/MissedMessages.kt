@@ -1,11 +1,11 @@
 package me.lesh.chatter.chat
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.RecentMessages
 import me.lesh.chatter.net.isTransientFailure
+import me.lesh.chatter.util.runCatchingCancellable
 
 /**
  * Fetches what was said while the connection was down or before Twitch confirmed a JOIN, and puts a
@@ -99,15 +99,12 @@ class MissedMessages(
         val since = gap.since
         val limit = if (since == null) FIRST_LOAD else minOf(MOST_PER_REQUEST, messageLimit())
         var serviceDown = false
-        val answer = try {
+        val answer = runCatchingCancellable {
             fetch(channel, limit, since?.minus(OVERLAP_MS)?.coerceAtLeast(0))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.onFailure { e ->
             AppLog.w(TAG, "Missed messages for ${AppLog.channel(channel)} failed: ${e.message}")
             serviceDown = e.isTransientFailure()
-            null
-        }
+        }.getOrNull()
         return withContext(worker) {
             // The channel was closed or the chat reset meanwhile.
             if (gaps[channel] !== gap) return@withContext emptyList()
@@ -144,10 +141,7 @@ class MissedMessages(
     private fun addLine(channel: String, id: String, at: Long, text: String) {
         // At the top of the chat it would say nothing: what is above has been trimmed as well.
         if (!buffers.hasWrittenBefore(channel, at)) return
-        buffers.merge(
-            channel,
-            listOf(ChatItem(id = id, channel = channel, kind = MessageKind.Notice, timestamp = at, systemText = text, text = text)),
-        )
+        buffers.merge(channel, listOf(ChatItem.notice(channel, text, at, id)))
     }
 
     private fun sentAt(line: String): Long? = SENT_AT.find(line)?.groupValues?.get(1)?.toLongOrNull()

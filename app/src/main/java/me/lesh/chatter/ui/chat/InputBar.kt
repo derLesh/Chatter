@@ -199,6 +199,7 @@ import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.inbox.PersonAvatar
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.theme.readableNameColor
+import me.lesh.chatter.util.durationText
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -1367,14 +1368,9 @@ private class OnTopOfAnchor : DropdownMenuPopupPositionProvider {
 /** A timeout's rest: "4:32", "1:04:32", or whole days for the long ones Twitch allows (up to 14). */
 @Composable
 internal fun timeLeft(seconds: Long): String {
-    val hours = seconds / 3600
-    val minutes = seconds / 60 % 60
-    val secs = seconds % 60
-    return when {
-        hours >= 24 -> ((seconds + 86_399) / 86_400).toInt().let { pluralStringResource(R.plurals.timeout_days_left, it, it) }
-        hours > 0 -> "%d:%02d:%02d".format(hours, minutes, secs)
-        else -> "%d:%02d".format(minutes, secs)
-    }
+    if (seconds < 86_400) return durationText(seconds)
+    val days = ((seconds + 86_399) / 86_400).toInt()
+    return pluralStringResource(R.plurals.timeout_days_left, days, days)
 }
 
 /** Shown instead of the placeholder while this restriction applies. */

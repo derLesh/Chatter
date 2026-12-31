@@ -102,7 +102,7 @@ internal class OutgoingMessages(
                 return@withContext SendResult.RateLimited
             }
 
-            val replyParent = replyTo?.takeIf { it.canReply && !it.id.startsWith("local-") }
+            val replyParent = replyTo?.takeIf { it.canReply && !it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) }
             if (!irc.sendMessage(sender.login, channel, wire(outgoing), replyParent?.id)) return@withContext SendResult.NotConnected
             // Only what went out counts towards Twitch's limit.
             rateLimiter.record(now)

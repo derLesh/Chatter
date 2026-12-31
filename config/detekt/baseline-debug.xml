@@ -16,10 +16,6 @@
     <ID>ExplicitItLambdaMultipleParameters:Shortcuts.kt:ChannelShortcuts${ index, it -&gt; channelShortcut(context, it.login, it.name, icons.channel(it.login), rank = index) }</ID>
     <ID>IgnoredReturnValue:MessageBuffers.kt:MessageBuffers$remove(channel)</ID>
     <ID>IgnoredReturnValue:MessageBuffers.kt:MessageBuffers$remove(key)</ID>
-    <ID>ImplicitDefaultLocale:CommandExecutor.kt:CommandExecutor$"%d:%02d".format(minutes, seconds % 60)</ID>
-    <ID>ImplicitDefaultLocale:CommandExecutor.kt:CommandExecutor$"%d:%02d:%02d".format(hours, minutes, seconds % 60)</ID>
-    <ID>ImplicitDefaultLocale:InputBar.kt:"%d:%02d".format(minutes, secs)</ID>
-    <ID>ImplicitDefaultLocale:InputBar.kt:"%d:%02d:%02d".format(hours, minutes, secs)</ID>
     <ID>ImplicitDefaultLocale:MessageLine.kt:style.deletedByNote.format(mod)</ID>
     <ID>ImplicitDefaultLocale:MessageLine.kt:style.deletedByText.format(it)</ID>
     <ID>ImplicitDefaultLocale:NativeTombstone.kt:NativeTombstone$"\n #%02d pc %016x %s".format(i, frame.varint(FRAME_REL_PC) ?: 0L, frame.string(FRAME_FILE) ?: "?")</ID>

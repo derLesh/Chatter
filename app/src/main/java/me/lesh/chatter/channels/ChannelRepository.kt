@@ -35,7 +35,6 @@ import me.lesh.chatter.settings.ChannelBackup
 import me.lesh.chatter.util.runCatchingCancellable
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.cancellation.CancellationException
 
 @Serializable
 data class ChannelInfo(
@@ -406,11 +405,9 @@ class ChannelRepository(
     /** Fetches id, display name and avatar. Returns the Twitch user id per login. */
     suspend fun refreshUsers(logins: List<String>): Map<String, String> {
         if (logins.isEmpty()) return emptyMap()
-        val users = try {
+        val users = runCatchingCancellable {
             helix.users(logins)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "users failed: ${e.message}")
             unanswered += logins
             return emptyMap()
@@ -449,11 +446,9 @@ class ChannelRepository(
     suspend fun refreshLive() {
         val logins = channels.value
         if (logins.isEmpty()) return
-        val streams = try {
+        val streams = runCatchingCancellable {
             helix.liveStreams(logins)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "streams failed: ${e.message}")
             return
         }

@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -30,6 +29,7 @@ import me.lesh.chatter.upload.PictureEdit
 import me.lesh.chatter.upload.PictureTooLargeException
 import me.lesh.chatter.upload.UploadTarget
 import me.lesh.chatter.upload.UploadedPicture
+import me.lesh.chatter.util.runCatchingCancellable
 import java.util.UUID
 
 /** What the send screen needs from the app: the upload site, the list of uploads and the chat. */
@@ -317,11 +317,9 @@ internal class PictureSender(
             if (index < 0) return true
             target ?: return false
             val picture = pictures[index].picture
-            val uploaded = try {
+            val uploaded = runCatchingCancellable {
                 uploadShowingProgress(picture, target, index)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            }.getOrElse { e ->
                 step = PictureStep.UploadFailed(
                     when (e) {
                         is PictureTooLargeException -> UploadFailure.TooLarge

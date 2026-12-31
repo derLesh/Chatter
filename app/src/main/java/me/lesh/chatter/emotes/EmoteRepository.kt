@@ -31,6 +31,7 @@ import me.lesh.chatter.net.ThirdPartyEmoteApi
 import me.lesh.chatter.net.TrustedImages
 import me.lesh.chatter.net.TwitchEmoteApi
 import me.lesh.chatter.net.retryTransient
+import me.lesh.chatter.util.runCatchingCancellable
 import java.time.OffsetDateTime
 import java.util.concurrent.ConcurrentHashMap
 
@@ -371,11 +372,9 @@ class EmoteRepository(
 
     /** Called with [twitchUserLock] held. False if Twitch did not answer. */
     private suspend fun askForTwitchUserEmotes(userId: String, forgotten: Int): Boolean {
-        val list = try {
+        val list = runCatchingCancellable {
             helix.userEmotes(userId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             noteTwitchUserFailure(userId, forgotten, e)
             return false
         }
@@ -405,17 +404,15 @@ class EmoteRepository(
     private fun twitchUserOwners(): Set<String> = twitchUser.values.mapNotNullTo(HashSet()) { it.ownerId }
 
     /** False if Twitch did not answer. */
-    private suspend fun nameTwitchUserOwners(userId: String, forgotten: Int): Boolean = try {
+    private suspend fun nameTwitchUserOwners(userId: String, forgotten: Int): Boolean = runCatchingCancellable {
         askForOwners(twitchUserOwners())
         true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
+    }.getOrElse { e ->
         noteTwitchUserFailure(userId, forgotten, e)
         false
     }
 
-    private fun noteTwitchUserFailure(userId: String, forgotten: Int, e: Exception) {
+    private fun noteTwitchUserFailure(userId: String, forgotten: Int, e: Throwable) {
         AppLog.w(TAG, "Loading Twitch user emotes or their channels failed: ${e.message}")
         synchronized(twitchFileLock) {
             if (forgotten == timesForgotten(userId)) {
@@ -1063,14 +1060,12 @@ class EmoteRepository(
     }
 
     /** One provider's answer, or null. [ServiceTrouble] reports the outage once per run. */
-    private suspend fun <T> answer(provider: EmoteProvider, block: suspend () -> T): T? = try {
+    private suspend fun <T> answer(provider: EmoteProvider, block: suspend () -> T): T? = runCatchingCancellable {
         block().also { trouble.reachable(provider.label) }
-    } catch (e: Exception) {
-        if (e is CancellationException) throw e
+    }.onFailure { e ->
         AppLog.w(TAG, "Loading ${provider.label} failed: ${e.message}")
         trouble.report(provider.label)
-        null
-    }
+    }.getOrNull()
 
     private fun updateWaiting() {
         _waitingForProvider.value = (globalAsked && globalMissing.thatAreOn().isNotEmpty()) ||
@@ -1079,13 +1074,11 @@ class EmoteRepository(
 
     private fun Set<EmoteProvider>.thatAreOn(): Set<EmoteProvider> = this intersect providersOn()
 
-    private suspend fun <T> safe(what: String, block: suspend () -> T): T? = try {
+    private suspend fun <T> safe(what: String, block: suspend () -> T): T? = runCatchingCancellable {
         block()
-    } catch (e: Exception) {
-        if (e is CancellationException) throw e
+    }.onFailure { e ->
         AppLog.w(TAG, "Loading $what failed: ${e.message}")
-        null
-    }
+    }.getOrNull()
 
     private fun BttvEmote.toEmote(channel: Boolean) = Emote(
         name = code, id = id,

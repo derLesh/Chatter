@@ -1,9 +1,9 @@
 package me.lesh.chatter.debug
 
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * The log as text: the device on top, then one line per entry, oldest first. [full] picks the log
@@ -112,10 +112,7 @@ object LogReport {
         return length
     }
 
-    private fun time(at: Long): String = format.get()!!.format(Date(at))
+    private fun time(at: Long): String = TIME.format(Instant.ofEpochMilli(at))
 
-    // SimpleDateFormat is not thread-safe.
-    private val format = ThreadLocal.withInitial {
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
-    }
+    private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS'Z'", Locale.ROOT).withZone(ZoneOffset.UTC)
 }
