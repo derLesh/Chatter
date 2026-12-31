@@ -94,7 +94,7 @@ added in between; the second time has to say "Reusing configuration cache". Spot
 history, so it has a Gradle call of its own.
 
 Each job on master writes the size of its caches into the run's summary.
-`.github/gradle/gradle.properties` holds Gradle's settings for CI.
+`.github/gradle/gradle.properties` holds Gradle's settings for CI, the nightly and the release.
 
 ## Pull request titles and labels
 
@@ -166,8 +166,9 @@ Dependabot's branch, after which Dependabot no longer rebases it on its own — 
 there — it runs `releaseVersion`, so the pending entries decide it. It then builds and signs both
 the APK and the Play bundle, pushes the release commit and the `v<version>` tag, and publishes a
 GitHub release carrying that version's changelog section, grouped by level in English, the APK,
-its SHA-256 and its R8 mapping. GitHub attests the APK and the bundle as built by that run, and the
-README lists the signing certificate's SHA-256; a new upload key means a new line there.
+its SHA-256 and its R8 mapping. GitHub attests the APK and the bundle as built by that run. Both
+the release and the nightly stop when the APK is not signed with the certificate whose SHA-256 is in
+their workflow; a new key means changing it there.
 
 Building and signing come before the push, so a failed one leaves the repository untouched, and
 `dry_run` does everything except push and publish — and is the only run allowed off `master`.
@@ -176,19 +177,22 @@ It is six jobs:
 
 - **`preflight`** checks everything that could be wrong before anything is built: every missing
   secret at once, that the keystore opens, holds the alias and that `KEY_PASSWORD` unlocks the key,
-  that CI passed, that there is something to release, that the tag is free and that the versionCode
-  is above the one the last tag released. The release does not test again: it asks for a green CI
-  run of the newest commit that changed more than Markdown, `docs/`, `version.properties` and
-  `pending-changelog/`. The release commit touches only those, and CI never runs for it: a push
-  with the workflow token starts no workflow.
-- **`build`** makes the APK, the notes and the release commit, and **`bundle`** the Play bundle, side by
-  side. Both run Gradle with `-Punsigned` and no key, and both fold the changelog.
-- **`sign`** is the only job with the signing secrets, and it runs no Gradle: `apksigner` and
-  `jarsigner` from the runner's SDK sign what the two made, so no plugin or library can ever reach
-  the key. It stops when they folded the changelog differently, which only midnight can cause.
-- **`publish`** pushes and creates the GitHub release. When creating the release fails after the
-  push, re-run that job alone: it finds the tag on top of the build's commit, skips the push and
-  publishes, and a release an earlier attempt already created only gets its files again.
+  that CI passed and that there is something to release. The release does not test again: it asks
+  for a green CI run of the newest commit that changed more than Markdown, `docs/`,
+  `version.properties` and `pending-changelog/`. The release commit touches only those, and CI never
+  runs for it: a push with the workflow token starts no workflow.
+- **`build`** checks that the tag is free and that the versionCode is above the one the last tag
+  released. It makes the APK, the notes and the release commit, and **`bundle`** the Play bundle,
+  side by side. Both run Gradle with `-Punsigned` and no key, and both fold the changelog.
+- **`sign`** is the only job that signs. Only it and `preflight` get the signing secrets, and neither
+  runs Gradle: `apksigner` and `jarsigner` from the runner's SDK sign what `build` and `bundle` made,
+  so no plugin or library can ever reach the key. It stops when they folded the changelog
+  differently, which only midnight can cause.
+- **`publish`** pushes and creates the GitHub release. It stops when the release commit touches more
+  than the version and the changelog. When creating the release fails after the push, re-run that
+  job alone: it finds the tag on top of the build's commit, skips the push and publishes. A release
+  an earlier attempt already created only gets its files again and is published if it was still a
+  draft.
 - **`play`** uploads the bundle to the track the `play_track` input names, after the release is
   out; `none`, the default, uploads nowhere. When Play refuses it, re-run that job alone instead
   of releasing again.

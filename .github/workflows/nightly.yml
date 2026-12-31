@@ -144,17 +144,20 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # gradle-wrapper.jar is a binary nobody reviews; this compares it with Gradle's published
-      # checksums.
-      - name: Check the Gradle wrapper
-        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
+      # Also compares gradle-wrapper.jar with Gradle's published checksums.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         # The nightly build starts without any cache another run could have written.
         with:
           cache-disabled: true
           cache-provider: basic
+
+      # CI's settings, above all more tries for a failed download: without a cache, everything is
+      # downloaded. They are part of the commit, so nothing another run wrote gets in.
+      - name: Configure Gradle for CI
+        run: |
+          mkdir -p ~/.gradle
+          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
 
       # The versionCode is the number of commits, which only grows on master; the hash goes into
       # the version name.
@@ -185,7 +188,8 @@ jobs:
           mv app/build/outputs/mapping/release/mapping.txt build-out/chatter-nightly-mapping.txt
 
       # What is new since the last nightly; for the first one, since the last release. Below it,
-      # folded, everything since the last release, for whoever skipped a few nightlies.
+      # folded, what earlier nightlies already had since the last release, for whoever skipped a few.
+      # The two lists share no entry, so nothing old looks new where <details> is not folded.
       - name: Write the release notes
         env:
           REPOSITORY: ${{ github.repository }}
@@ -204,14 +208,14 @@ jobs:
             else
               echo 'Nothing; this nightly was built again from the same commit.'
             fi
-            # Only when it says more than the list above: the last nightly came after the release.
+            # Only when there is something: the last nightly came after the release.
             if [ -n "$last" ] && [ -n "$release" ] && [ "$last" != "$(git rev-parse "$release^{commit}")" ] &&
                git merge-base --is-ancestor "$release" "$last"; then
               echo
               echo '<details>'
-              echo "<summary><b>New since Chatter ${release#v}</b></summary>"
+              echo "<summary><b>Earlier changes since Chatter ${release#v}</b></summary>"
               echo
-              git log --no-merges --format='- %s' "$release..HEAD"
+              git log --no-merges --format='- %s' "$release..$last"
               echo
               echo '</details>'
             fi
@@ -288,7 +292,12 @@ jobs:
           "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out chatter-nightly.apk "$RUNNER_TEMP/aligned.apk"
-          "$tools/apksigner" verify chatter-nightly.apk
+          certificate=$("$tools/apksigner" verify --print-certs chatter-nightly.apk | sed -n 's/^.*certificate SHA-256 digest: //p' | head -1)
+          # Another key, such as the release one, would make everybody uninstall Nightly to update it.
+          if [ "$certificate" != 5ee2a18bdc63fc28cb4c1163e0ff4be6e3c1115d273daada3b8494ff43ea0db9 ]; then
+            echo "::error::The APK is not signed with the Nightly certificate but with $certificate."
+            exit 1
+          fi
           sha256sum chatter-nightly.apk > chatter-nightly.apk.sha256
 
       - name: Attest the APK
