@@ -223,14 +223,16 @@ class IrcConnectionTest {
             val before = socket.pings
             while (socket.pings == before) pass(1_000)
             pass(24_000)
+            val second = sockets.opened.last()
+            assertFalse(second.cancelled)
             socket.answers()
-            // Its handshake is slow too, and what it finds out comes too late to matter.
-            sockets.opened.last().opens()
+            runCurrent()
+            assertTrue("the answer ends the second connection", second.cancelled)
+            second.opens()
         }
         pass(20_000)
         assertFalse(socket.cancelled)
         assertEquals(ConnectionState.Connected, irc.state.value)
-        assertTrue(sockets.opened.drop(1).dropLast(1).all { it.cancelled })
     }
 
     @Test

@@ -505,6 +505,7 @@ class IrcConnection(
                 if (msg.command != "PRIVMSG") AppLog.v(TAG) { describe(msg) }
                 when (msg.command) {
                     "001" -> onWelcome(webSocket)
+                    "PONG" -> endCheck(webSocket)
                     "ROOMSTATE" -> msg.channel?.let { onJoined(webSocket, it) }
                     "RECONNECT" -> {
                         lost(webSocket, "Twitch asked to reconnect, e.g. for a server restart", immediate = true)
@@ -539,6 +540,11 @@ class IrcConnection(
                     return
                 }
             }
+        }
+
+        /** Also ends the second connection the check may be opening. */
+        private fun endCheck(webSocket: WebSocket): Unit = synchronized(lock) {
+            if (socket === webSocket) probeJob?.cancel()
         }
 
         private fun onJoined(webSocket: WebSocket, channel: String): Unit = synchronized(lock) {
