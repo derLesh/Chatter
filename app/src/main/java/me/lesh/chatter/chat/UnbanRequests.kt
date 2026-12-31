@@ -13,6 +13,7 @@ import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBan
 import me.lesh.chatter.net.HelixUnbanRequest
+import me.lesh.chatter.util.runCatchingCancellable
 import java.time.Instant
 
 /**
@@ -63,11 +64,9 @@ class UnbanRequests(
         val channelId = rooms.id(channel) ?: return false
         if (!allowed) return false
         val before = pending.value[channel].orEmpty().mapTo(HashSet()) { it.id }
-        val pages = try {
+        val pages = runCatchingCancellable {
             helix.pendingUnbanRequests(channelId, account.userId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.d(TAG, "No unban requests for ${AppLog.channel(channel)}: ${e.message}")
             return false
         }
@@ -151,11 +150,9 @@ class UnbanRequests(
     /** By user id. A failure only leaves the bans out. */
     private suspend fun bansOf(channelId: String, requests: List<HelixUnbanRequest>): Map<String, HelixBan> {
         if (requests.isEmpty()) return emptyMap()
-        return try {
+        return runCatchingCancellable {
             helix.bans(channelId, requests.map { it.userId }.distinct()).associateBy { it.userId }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.d(TAG, "No bans for the unban requests: ${e.message}")
             emptyMap()
         }

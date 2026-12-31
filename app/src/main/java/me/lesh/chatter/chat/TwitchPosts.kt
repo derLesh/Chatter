@@ -1,6 +1,5 @@
 package me.lesh.chatter.chat
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import me.lesh.chatter.net.HelixApi
@@ -8,6 +7,7 @@ import me.lesh.chatter.net.HelixClip
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.HelixUser
 import me.lesh.chatter.net.HelixVideo
+import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.HttpUrl
 import java.time.OffsetDateTime
 import kotlin.math.roundToInt
@@ -205,13 +205,9 @@ class TwitchPostSource(private val helix: HelixApi) : PostSource {
         if (userId.isEmpty()) null else optional { TwitchPosts.picture(helix.usersById(listOf(userId)).firstOrNull()?.profileImageUrl) }
 
     /** A card without its picture or follower count is still worth showing. */
-    private suspend fun <T> optional(ask: suspend () -> T): T? = try {
+    private suspend fun <T> optional(ask: suspend () -> T): T? = runCatchingCancellable {
         ask()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
-    }
+    }.getOrNull()
 
     private companion object {
         const val CHANNEL_FRESH_MS = 5 * 60 * 1000L

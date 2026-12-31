@@ -1,6 +1,5 @@
 package me.lesh.chatter.channels
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import me.lesh.chatter.auth.Account
@@ -12,6 +11,7 @@ import me.lesh.chatter.emotes.SevenTvEditing
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixChannelInfo
 import me.lesh.chatter.net.boxArt
+import me.lesh.chatter.util.runCatchingCancellable
 
 /** A Twitch category, like Just Chatting. [boxArtUrl] is its cover, empty where unknown. */
 data class StreamCategory(val id: String, val name: String, val boxArtUrl: String = "") {
@@ -159,12 +159,10 @@ class ChannelSettings(
     private suspend fun loadStream(channel: String): SettingsPart<StreamDetails> {
         val me = activeAccount()?.takeIf { isOwn(channel) } ?: return SettingsPart.Hidden
         if (!TwitchScopes.allows(me.scopes, SCOPE)) return SettingsPart.NeedsLogin
-        return try {
+        return runCatchingCancellable {
             val info = helix.channelInfo(me.userId) ?: return SettingsPart.Failed
             SettingsPart.Ready(StreamDetails(info.title, categoryOf(helix, info), info.tags, info.language))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "Could not load the title and category: ${e.message}")
             SettingsPart.Failed
         }
@@ -173,12 +171,10 @@ class ChannelSettings(
     /** Categories matching [query], best first; empty for a blank one, or if Twitch could not be asked. */
     suspend fun searchCategories(query: String): List<StreamCategory> {
         if (query.isBlank()) return emptyList()
-        return try {
+        return runCatchingCancellable {
             val found = helix.searchCategories(query.trim(), SEARCH_PAGE).map { StreamCategory(it.id, it.name, it.boxArtUrl) }
             rankCategories(query, found).take(SHOWN_CATEGORIES)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "Could not search categories: ${e.message}")
             emptyList()
         }
@@ -191,13 +187,11 @@ class ChannelSettings(
      */
     suspend fun saveStream(channel: String, change: ChannelSettingsChange, account: String?): Boolean {
         val me = activeAccount()?.takeIf { isOwn(channel) && it.userId == account } ?: return false
-        return try {
+        return runCatchingCancellable {
             helix.updateChannel(me.userId, change.title, change.category?.id, change.tags, change.language)
             AppLog.i(TAG, "Changed the title, category, tags or language of the own channel")
             true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "Could not change the title, category, tags or language: ${e.message}")
             false
         }
@@ -219,13 +213,9 @@ class ChannelSettings(
  */
 internal suspend fun categoryOf(helix: HelixApi, info: HelixChannelInfo): StreamCategory? {
     val id = info.categoryId.takeIf { it.isNotEmpty() && it != StreamCategory.NONE.id } ?: return null
-    val cover = try {
+    val cover = runCatchingCancellable {
         helix.category(id)?.boxArtUrl?.let { boxArt(it, COVER_WIDTH, COVER_HEIGHT) }.orEmpty()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        ""
-    }
+    }.getOrDefault("")
     return StreamCategory(id, info.categoryName, cover)
 }
 

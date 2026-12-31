@@ -3,9 +3,9 @@ package me.lesh.chatter.chat
 import me.lesh.chatter.net.YouTubeApi
 import me.lesh.chatter.net.YtOembed
 import me.lesh.chatter.net.YtPlayerResponse
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.HttpUrl
 import java.time.OffsetDateTime
 import java.util.Locale
@@ -111,11 +111,7 @@ class YouTubePostSource(private val api: YouTubeApi) : PostSource {
     }
 
     /** A card without the picture is still worth showing. */
-    private suspend fun channelPicture(key: String): String? = try {
+    private suspend fun channelPicture(key: String): String? = runCatchingCancellable {
         YouTubeVideos.channelPicture(api.embedOverlay(key).channelPicture)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
-    }
+    }.getOrNull()
 }

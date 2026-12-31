@@ -4,12 +4,12 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.net.HelixApi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.lesh.chatter.util.runCatchingCancellable
 
 /**
  * Titles of the channel point rewards in the user's own channel, for the line above a message
@@ -40,11 +40,9 @@ class RewardNames(
         if (now - lastAsked < RETRY_MS) return
         lastAsked = now
         scope.launch {
-            val rewards = try {
+            val rewards = runCatchingCancellable {
                 helix.customRewards(account.userId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            }.getOrElse { e ->
                 AppLog.d(TAG, "No reward names: ${e.message}")
                 return@launch
             }
