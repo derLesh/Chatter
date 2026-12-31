@@ -1,7 +1,6 @@
 package me.lesh.chatter.auth
 
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -688,21 +687,6 @@ class TwitchCodeLoginTest {
         halfRead.markEndingSeen("id-other")
         unreadable = null
         assertEquals("lesh", repository().also { it.restore() }.account?.login)
-    }
-
-    @Test
-    fun theOneAccountOfTheFirstVersionsKeepsItsEnd() = runBlocking {
-        val end = System.currentTimeMillis() + 20 * 24 * 60 * 60_000L
-        accepted += "lesh-0-1"
-        store.edit {
-            it[stringPreferencesKey("token")] = "enc:lesh-0-1"
-            it[stringPreferencesKey("login")] = "lesh"
-            it[stringPreferencesKey("user_id")] = "id-lesh"
-            it[longPreferencesKey("expires_at")] = end
-        }
-        auth.restore()
-        assertEquals(end, auth.account?.expiresAt)
-        assertEquals(0L, auth.account?.renewedAt)
     }
 
     private fun renewals() = tokenRequests.count { it["grant_type"] == "refresh_token" }

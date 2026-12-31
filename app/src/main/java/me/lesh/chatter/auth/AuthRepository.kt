@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -209,15 +208,11 @@ class AuthRepository(
         val p = store.data.first()
         val stored = AccountStore.decode(p[ACCOUNTS_KEY])
         if (stored.isEmpty() && p[ACCOUNTS_KEY] != null) AppLog.e(TAG, "The stored accounts could not be read")
-        // Older versions stored a single account in keys of its own. It becomes the first list
-        // entry; the old keys are removed on the next write.
-        val migrated = stored.isEmpty()
-        val entries = if (migrated) listOfNotNull(legacyAccount(p)) else stored
-        val read = decryptAll(entries)
+        val read = decryptAll(stored)
         val accounts = read.readable
         writeLock.withLock {
             _accounts.value = accounts
-            sealedTokens = sealedTokens(accounts, entries)
+            sealedTokens = sealedTokens(accounts, stored)
             unreadable = read.unreadable
             val lost = read.lost.map {
                 EndedLogin(it.login, it.userId, it.displayName, it.avatarUrl, wasActive = it.userId == p[ACTIVE_KEY])
@@ -230,7 +225,7 @@ class AuthRepository(
             webSessionOwner = p[WEB_SESSION_KEY]
             // Optimistically, so the chat can connect right away, also offline.
             publish()
-            if (migrated && accounts.isNotEmpty() || lost.isNotEmpty()) persist()
+            if (lost.isNotEmpty()) persist()
         }
         // Tokens from a logout that happened offline.
         revokePending()
@@ -264,14 +259,6 @@ class AuthRepository(
             put(account.token, entry.token)
             if (account.refreshToken != null && entry.refreshToken != null) put(account.refreshToken, entry.refreshToken)
         }
-    }
-
-    /** The one account an older version of the app stored, or null if there was none. */
-    private fun legacyAccount(p: Preferences): StoredAccount? {
-        val token = p[TOKEN_KEY] ?: return null
-        val login = p[LOGIN_KEY] ?: return null
-        val userId = p[USER_ID_KEY] ?: return null
-        return StoredAccount(login, userId, token, p[REFRESH_KEY], expiresAt = p[EXPIRES_KEY] ?: 0L)
     }
 
     // ---- WebView login (authorization code flow) -------------------------------------------
@@ -898,7 +885,7 @@ class AuthRepository(
         AppLog.w(TAG, if (failure == null) "Twitch still accepts the login" else "Could not ask Twitch about the login, keeping it", failure)
         // The stored end can be wrong, e.g. after the phone's clock was set. A token in its last second
         // has 0 left, like one that never ends.
-        val left = answer.getOrNull()?.expiresIn?.takeIf { it > 0 || acc.expiresAt == 0L } ?: return false
+        val left = answer.getOrNull()?.expiresIn?.takeIf { it > 0 } ?: return false
         val end = endOf(left)
         if (abs(end - acc.expiresAt) > END_TOLERANCE_MS) {
             changeAccount(acc.userId, token = acc.token) { it.copy(expiresAt = end) }
@@ -991,8 +978,6 @@ class AuthRepository(
             if (_removed.value.isEmpty()) prefs.remove(REMOVED_KEY) else prefs[REMOVED_KEY] = AccountStore.encodeQueue(_removed.value)
             if (active != null) prefs[ACTIVE_KEY] = active else prefs.remove(ACTIVE_KEY)
             if (guest) prefs[GUEST_KEY] = true else prefs.remove(GUEST_KEY)
-            // Keys of the old single-account format.
-            LEGACY_KEYS.forEach { prefs.remove(it) }
             if (encryptedRevoke.isNotEmpty()) prefs.queueRevoke(encryptedRevoke)
         }
     }
@@ -1137,12 +1122,5 @@ class AuthRepository(
         private val REMOVED_KEY = stringPreferencesKey("removed_accounts")
         /** Encrypted tokens of logged-out accounts not yet revoked at Twitch. */
         private val REVOKE_KEY = stringPreferencesKey("revoke")
-
-        private val TOKEN_KEY = stringPreferencesKey("token")
-        private val REFRESH_KEY = stringPreferencesKey("refresh_token")
-        private val EXPIRES_KEY = longPreferencesKey("expires_at")
-        private val LOGIN_KEY = stringPreferencesKey("login")
-        private val USER_ID_KEY = stringPreferencesKey("user_id")
-        private val LEGACY_KEYS = listOf(TOKEN_KEY, REFRESH_KEY, EXPIRES_KEY, LOGIN_KEY, USER_ID_KEY)
     }
 }
