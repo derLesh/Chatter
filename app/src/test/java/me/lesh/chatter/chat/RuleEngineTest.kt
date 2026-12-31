@@ -267,9 +267,8 @@ class RuleEngineTest {
         assertNull(RuleEngine.problem("""^zzz\d{40}$"""))
     }
 
-    /** Plain words still match whole words. */
     @Test
-    fun plainWordsAreNotAffected() {
+    fun aPlainRuleTakesRegexCharactersLiterally() {
         val engine = RuleEngine(listOf(rule("(?<!@)lesh", color = RED)))
         assertEquals(RED, engine.apply(message("look (?<!@)lesh here"))?.highlight)
     }

@@ -28,7 +28,6 @@ class ReadMarkTest {
 
     @Test
     fun aHiddenLastMessageIsFoundAgainByItsTime() {
-        // "b" was deleted by a moderator and is hidden.
         assertEquals(Unseen(first = 1, count = 3, cutOff = false), ReadMark("gone", 150).unseenIn(list))
     }
 

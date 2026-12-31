@@ -73,7 +73,7 @@ class IrcMessageTest {
         assertEquals(value, IrcMessage.parse(line)!!.tag("x"))
     }
 
-    // ---- tags looked up in the line ------------------------------------------------------------
+    // Tags looked up in the line
 
     @Test
     fun aTagIsNotFoundInsideAnotherOnesName() {

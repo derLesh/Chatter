@@ -16,7 +16,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 /**
- * The last ten uploads: newest first, kept across starts, previews leaving with their entry, and
+ * The last uploads: newest first, kept across starts, previews leaving with their entry, and
  * the site's key in a deletion encrypted on the phone.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

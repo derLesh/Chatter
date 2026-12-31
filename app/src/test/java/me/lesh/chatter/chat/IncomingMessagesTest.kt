@@ -119,7 +119,7 @@ class IncomingMessagesTest {
     private fun privmsg(from: String, text: String, channel: String = "forsen", id: String = text.hashCode().toString()) =
         line("@id=$id;display-name=$from :$from!$from@$from.tmi.twitch.tv PRIVMSG #$channel :$text")
 
-    // ---- messages ------------------------------------------------------------------------------
+    // Messages
 
     @Test
     fun aMutedWordNeverReachesTheChannel() = watching("forsen") {
@@ -211,7 +211,7 @@ class IncomingMessagesTest {
         assertEquals(friendsNotices, inboxOfFriendsNotices(rule).toSet())
     }
 
-    // ---- own messages ---------------------------------------------------------------------------
+    // Own messages
 
     private fun own(id: String, text: String = id, sentAt: Long = System.currentTimeMillis()) = ChatItem(
         id = id,
@@ -482,7 +482,7 @@ class IncomingMessagesTest {
         assertTrue(incoming.ownTimestamp("forsen") >= clock + 60_000)
     }
 
-    // ---- mentions -------------------------------------------------------------------------------
+    // Mentions
 
     @Test
     fun aMentionInTheChannelOnScreenIsNotSomethingToRingAbout() = runTest(dispatcher) {
@@ -693,7 +693,7 @@ class IncomingMessagesTest {
         assertEquals("each reply keeps it going", listOf("a", "b"), mentioned.map { it.first.id })
     }
 
-    // ---- mentions missed while the connection was down --------------------------------------------
+    // Mentions missed while the connection was down
 
     private fun history(vararg items: ChatItem, missedFrom: Long? = 1_000L) =
         incoming.addHistory(items.first().channel, items.toList(), missedFrom, ChatSnapshot(self, accounts[self], filters))
@@ -798,7 +798,7 @@ class IncomingMessagesTest {
         return buffers.unreadMessages.value
     }
 
-    // ---- moderation ------------------------------------------------------------------------------
+    // Moderation
 
     @Test
     fun aBanStrikesThroughEverythingThatChatterSaidAndSaysSo() = watching("forsen") {
@@ -931,7 +931,7 @@ class IncomingMessagesTest {
         assertEquals(listOf(true, false), buffers.messages("forsen").value.map { it.deleted })
     }
 
-    // ---- what Twitch says about the room -----------------------------------------------------------
+    // What Twitch says about the room
 
     @Test
     fun theFirstRoomStateOfAChannelIsWhenItsEmotesCanBeFetched() = runTest(dispatcher) {
@@ -956,7 +956,7 @@ class IncomingMessagesTest {
         assertTrue("a founder is a subscriber", "forsen" in rooms.subscribed.value)
     }
 
-    // ---- whispers ------------------------------------------------------------------------------------
+    // Whispers
 
     @Test
     fun aWhisperIsReadAlreadyOnlyWhenItsConversationIsOpen() = runTest(dispatcher) {

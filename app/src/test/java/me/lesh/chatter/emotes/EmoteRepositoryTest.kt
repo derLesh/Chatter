@@ -45,7 +45,7 @@ class EmoteRepositoryTest {
 
     private val channel = "22484632"
 
-    // ---- the fakes --------------------------------------------------------------------------
+    // The fakes
 
     private class FakeProviders : ThirdPartyEmoteApi {
         /** Emote names per provider; null makes that provider unreachable. */
@@ -186,7 +186,7 @@ class EmoteRepositoryTest {
         }
     }
 
-    // ---- what a name means ------------------------------------------------------------------
+    // What a name means
 
     @Test
     fun ffzBeatsBttvBeatsSevenTv() = runTest {
@@ -199,6 +199,20 @@ class EmoteRepositoryTest {
         assertEquals(EmoteProvider.Bttv, emotes.lookup(channel, "catJAM")?.provider)
         assertEquals(EmoteProvider.SevenTv, emotes.lookup(channel, "peepoHappy")?.provider)
     }
+
+    @Test
+    fun aChannelEmoteBeatsAGlobalOne() = runTest {
+        providers.sevenTv = listOf("catJAM")
+        emotes.loadGlobal()
+        providers.sevenTv = emptyList()
+        providers.bttv = listOf("catJAM")
+        emotes.loadChannel(channel, userId = null)
+
+        assertEquals(EmoteProvider.Bttv, emotes.lookup(channel, "catJAM")?.provider)
+        assertEquals("elsewhere the global one still stands", EmoteProvider.SevenTv, emotes.lookup(null, "catJAM")?.provider)
+    }
+
+    // When a 7TV set is out of date
 
     @Test
     fun aSevenTvRefreshAsksOnlySevenTvHoweverRecentTheLoad() = runTest {
@@ -443,19 +457,7 @@ class EmoteRepositoryTest {
         assertTrue(sets.asked.isEmpty())
     }
 
-    @Test
-    fun aChannelEmoteBeatsAGlobalOne() = runTest {
-        providers.sevenTv = listOf("catJAM")
-        emotes.loadGlobal()
-        providers.sevenTv = emptyList()
-        providers.bttv = listOf("catJAM")
-        emotes.loadChannel(channel, userId = null)
-
-        assertEquals(EmoteProvider.Bttv, emotes.lookup(channel, "catJAM")?.provider)
-        assertEquals("elsewhere the global one still stands", EmoteProvider.SevenTv, emotes.lookup(null, "catJAM")?.provider)
-    }
-
-    // ---- the lists of the last start --------------------------------------------------------
+    // The lists of the last start
 
     @get:Rule val folder = TemporaryFolder()
 
@@ -822,7 +824,7 @@ class EmoteRepositoryTest {
         assertEquals(19, next.sevenTvSubscriptions().count { it.type == "emote_set.update" })
     }
 
-    // ---- a provider that does not answer ------------------------------------------------------
+    // A provider that does not answer
 
     @Test
     fun aProviderThatIsDownKeepsTheEmotesItHadLastTime() = runTest {
@@ -868,7 +870,7 @@ class EmoteRepositoryTest {
         watching.cancel()
     }
 
-    // ---- coming back to a provider that was away -----------------------------------------------
+    // Coming back to a provider that was away
 
     @Test
     fun onlyTheProviderThatWasSilentIsAskedAgain() = runTest {
@@ -1010,7 +1012,7 @@ class EmoteRepositoryTest {
         assertTrue(emotes.complete(channel))
     }
 
-    // ---- when it is worth asking again --------------------------------------------------------
+    // When it is worth asking again
 
     @Test
     fun aChannelThatJustLoadedIsNotAskedAgain() = runTest {
@@ -1065,7 +1067,7 @@ class EmoteRepositoryTest {
         assertEquals("now they are all in", afterSecond, providers.calls)
     }
 
-    // ---- what the picker and the autocomplete are handed ---------------------------------------
+    // What the picker and the autocomplete are handed
 
     @Test
     fun twitchEmotesWinANameFromTheChannel() = runTest {
@@ -1177,7 +1179,7 @@ class EmoteRepositoryTest {
         assertEquals("xQc", emotes.twitchOwners[channel]?.name)
     }
 
-    // ---- reloading by hand ---------------------------------------------------------------------
+    // Reloading by hand
 
     @Test
     fun aReloadAsksEveryProviderAgainAndTakesWhatChanged() = runTest {
@@ -1214,7 +1216,7 @@ class EmoteRepositoryTest {
         assertEquals(setOf(EmoteProvider.Twitch), emotes.reload(emptyList(), userId = "me"))
     }
 
-    // ---- providers the user switched off ------------------------------------------------------
+    // Providers the user switched off
 
     @Test
     fun aProviderSwitchedOffDoesNotHideAnothersEmoteOfThatName() = runTest {
@@ -1280,7 +1282,7 @@ class EmoteRepositoryTest {
         assertTrue(emotes.sevenTvSubscriptions().isEmpty())
     }
 
-    // ---- what the 7TV EventAPI pushes ----------------------------------------------------------
+    // What the 7TV EventAPI pushes
 
     @Test
     fun aPushedSevenTvEmoteDoesNotTakeANameBttvOwns() = runTest {
@@ -1580,7 +1582,7 @@ class EmoteRepositoryTest {
         data = SevenTvEmoteData(host = SevenTvHost("//cdn.7tv.app/emote/stv-$name")),
     )
 
-    // ---- the account's Twitch emotes of the last start ------------------------------------------
+    // The account's Twitch emotes of the last start
 
     private val twitchFiles by lazy { TwitchEmoteFiles(folder.root.resolve("twitch-emotes")) }
 
@@ -1702,7 +1704,7 @@ class EmoteRepositoryTest {
         assertTrue(twitchFiles.read("1002") != null)
     }
 
-    // ---- from one account to the next -------------------------------------------------------
+    // From one account to the next
 
     @Test
     fun theNextAccountHasNoneOfThePreviousOnesEmotes() = runTest {
