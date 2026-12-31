@@ -29,7 +29,6 @@ runs:
         [ -n "$version" ]
         find ~/.gradle/caches -mindepth 1 -maxdepth 1 -name '[0-9]*.*' ! -name "$version" -exec rm -rf {} +
         find ~/.gradle/wrapper/dists -mindepth 1 -maxdepth 1 ! -name "gradle-$version-*" -exec rm -rf {} +
-        rm -rf ~/.gradle/caches/build-cache-*
 
     - name: Report the cache sizes
       shell: bash
