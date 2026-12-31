@@ -1159,7 +1159,6 @@ private fun SendButton(
     waitingForConnection: Boolean,
     typed: Boolean,
     onSend: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
@@ -1187,7 +1186,7 @@ private fun SendButton(
     }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.graphicsLayer {
+        modifier = Modifier.graphicsLayer {
             scaleX = pop.value
             scaleY = pop.value
         },
@@ -1809,13 +1808,12 @@ private fun PullsDownBehindInput(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, takesRoom: Boolean = false, content: @Composable (T) -> Unit) {
+private fun <T : Any> RisingFromInput(value: T?, takesRoom: Boolean = false, content: @Composable (T) -> Unit) {
     val motion = MaterialTheme.motionScheme
     var shown by remember { mutableStateOf(value) }
     if (value != null) shown = value
     AnimatedVisibility(
         visible = value != null,
-        modifier = modifier,
         // Sliding takes the whole height at once, from which the chat would jump.
         enter = (if (takesRoom) expandVertically(expandFrom = Alignment.Top) else slideInVertically(motion.defaultSpatialSpec()) { it }) +
             fadeIn(motion.defaultEffectsSpec()),

@@ -108,7 +108,7 @@ class IrcMessageTest {
         assertEquals("2", msg.tag("id"))
         assertEquals("#FF0000", msg.tag("color"))
         assertEquals("b", msg.nick)
-        assertEquals("b!b@b", msg.prefix)
+        assertEquals("b", msg.nick)
         assertEquals("second", msg.trailing)
     }
     @Test

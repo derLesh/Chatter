@@ -182,9 +182,6 @@ class MessageBuffers(
     /** When the oldest message in [channel] that Twitch sent was written; see [newestWritten]. */
     fun oldestWritten(channel: String): Long? = buffers[channel]?.firstOrNull(::isFromTwitch)?.timestamp
 
-    /** The whispers shown in [channel]. */
-    fun whispersIn(channel: String): List<ChatItem> = buffers[channel]?.filter { it.whisper != null }.orEmpty()
-
     /** What of [items] never was in [channel]. What is older than all it holds was there and got trimmed. */
     fun neverIn(channel: String, items: List<ChatItem>): List<ChatItem> {
         val oldest = buffers[channel]?.firstOrNull(::isFromTwitch)?.timestamp ?: return items

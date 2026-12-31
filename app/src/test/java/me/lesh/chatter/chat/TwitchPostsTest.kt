@@ -136,7 +136,7 @@ class TwitchPostsTest {
 
     @Test
     fun anOlderClipKeepsItsStillFromTheOldHost() {
-        val clip = HelixClip(id = SLUG, thumbnailUrl = "https://clips-media-assets2.twitch.tv/157589949-preview-480x272.jpg")
+        val clip = HelixClip(thumbnailUrl = "https://clips-media-assets2.twitch.tv/157589949-preview-480x272.jpg")
         assertEquals(clip.thumbnailUrl, TwitchPosts.clip(clip, null).media?.pictureUrl)
     }
 
@@ -154,15 +154,15 @@ class TwitchPostsTest {
 
     @Test
     fun aHighlightAndAnUploadAreNotCalledVods() {
-        assertEquals(PostLabel.Highlight, TwitchPosts.video(HelixVideo(id = "1", type = "highlight"), null).label)
-        assertEquals(PostLabel.Upload, TwitchPosts.video(HelixVideo(id = "1", type = "upload"), null).label)
+        assertEquals(PostLabel.Highlight, TwitchPosts.video(HelixVideo(type = "highlight"), null).label)
+        assertEquals(PostLabel.Upload, TwitchPosts.video(HelixVideo(type = "upload"), null).label)
     }
 
     @Test
     fun aVideoStillBeingRecordedHasNoStill() {
         val processing = "https://vod-secure.twitch.tv/_404/404_processing_%{width}x%{height}.png"
-        assertNull(TwitchPosts.video(HelixVideo(id = "1", thumbnailUrl = processing), null).media)
-        assertNull(TwitchPosts.video(HelixVideo(id = "1", thumbnailUrl = ""), null).media)
+        assertNull(TwitchPosts.video(HelixVideo(thumbnailUrl = processing), null).media)
+        assertNull(TwitchPosts.video(HelixVideo(thumbnailUrl = ""), null).media)
     }
 
     @Test

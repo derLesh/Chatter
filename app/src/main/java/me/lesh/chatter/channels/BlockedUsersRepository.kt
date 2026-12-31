@@ -119,7 +119,7 @@ class BlockedUsersRepository(
     }
 
     /** Blocks or unblocks on Twitch; the local list follows once Twitch confirmed. */
-    suspend fun setBlocked(user: HelixBlockedUser, blocked: Boolean, api: HelixApi = helix): Boolean =
+    suspend fun setBlocked(user: HelixBlockedUser, blocked: Boolean, api: HelixApi): Boolean =
         runCatchingCancellable { change(user, blocked, api) }
             .onFailure { AppLog.w(TAG, "Blocking ${AppLog.user(user.userLogin)} failed: ${it.message}") }
             .isSuccess
@@ -128,13 +128,11 @@ class BlockedUsersRepository(
      * Like [setBlocked], but throws what Twitch answered instead. [api] asks Twitch, e.g. one that
      * only works while the account that typed `/block` is logged in.
      */
-    suspend fun change(user: HelixBlockedUser, blocked: Boolean, api: HelixApi = helix) {
+    suspend fun change(user: HelixBlockedUser, blocked: Boolean, api: HelixApi) {
         val asOwner = owner
         api.setBlocked(user.userId, blocked)
         if (record(Change(user, blocked), asOwner) && asOwner != null) keep(asOwner)
     }
-
-    fun isBlocked(login: String): Boolean = login.lowercase() in logins.value
 
     @Synchronized
     fun clear() {

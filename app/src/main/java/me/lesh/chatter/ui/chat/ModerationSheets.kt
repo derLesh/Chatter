@@ -172,7 +172,7 @@ internal fun QuotedMessage(item: ChatItem, style: ChatStyle, imageLoader: ImageL
 }
 
 @Composable
-private fun ReasonField(reason: String, onChange: (String) -> Unit, name: String, modifier: Modifier = Modifier) {
+private fun ReasonField(reason: String, onChange: (String) -> Unit, name: String) {
     OutlinedTextField(
         value = reason,
         // Twitch takes a reason as long as a message, 500 characters; cut so no emoji is split.
@@ -181,7 +181,7 @@ private fun ReasonField(reason: String, onChange: (String) -> Unit, name: String
         label = { Text(stringResource(R.string.mod_reason_label)) },
         supportingText = { Text(stringResource(R.string.mod_reason_hint, name)) },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        modifier = modifier.fillMaxWidth().padding(top = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
     )
 }
 

@@ -19,17 +19,17 @@ import me.lesh.chatter.R
 
 /** Marks a feature that is not finished, wherever it shows up. */
 @Composable
-fun BetaBadge(modifier: Modifier = Modifier) =
-    TitleBadge(R.string.beta, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onTertiary, modifier)
+fun BetaBadge() =
+    TitleBadge(R.string.beta, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onTertiary)
 
 /** Marks a settings category that came with an update and was not opened yet. */
 @Composable
-fun NewBadge(modifier: Modifier = Modifier) =
-    TitleBadge(R.string.badge_new, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, modifier)
+fun NewBadge() =
+    TitleBadge(R.string.badge_new, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
 
 @Composable
-private fun TitleBadge(text: Int, container: Color, content: Color, modifier: Modifier) {
-    Surface(shape = CircleShape, color = container, contentColor = content, modifier = modifier) {
+private fun TitleBadge(text: Int, container: Color, content: Color) {
+    Surface(shape = CircleShape, color = container, contentColor = content) {
         Text(
             stringResource(text).uppercase(),
             style = MaterialTheme.typography.labelSmall,

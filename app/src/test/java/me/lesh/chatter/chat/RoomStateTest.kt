@@ -1,7 +1,6 @@
 package me.lesh.chatter.chat
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RoomStateTest {
@@ -14,7 +13,7 @@ class RoomStateTest {
         // Twitch sends only the changed tag when a mode is toggled.
         val slowOff = full.update(mapOf("slow" to "0"))
         assertEquals(RoomState(followersOnly = 10), slowOff)
-        assertTrue(slowOff.update(mapOf("followers-only" to "-1")).isDefault)
+        assertEquals(RoomState(), slowOff.update(mapOf("followers-only" to "-1")))
     }
 
     @Test

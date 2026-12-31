@@ -101,7 +101,7 @@ class ChannelSettingsState(val form: ChannelSettingsForm) {
     var setsOpen by mutableStateOf(false)
 
     val change: ChannelSettingsChange
-        get() = settingsChange(stream, title, category, category?.name.orEmpty(), chosenSet, tags, language)
+        get() = settingsChange(stream, title, category, chosenSet, tags, language)
 
     /** Twitch takes no empty title. */
     val canSave: Boolean get() = change != ChannelSettingsChange() && (stream == null || title.isNotBlank())
@@ -146,11 +146,9 @@ class ChannelSettingsState(val form: ChannelSettingsForm) {
         }
     }
 
-    fun addTag(): Boolean {
-        val added = StreamTags.add(tags, tagInput) ?: return false
-        tags = added
+    fun addTag() {
+        tags = StreamTags.add(tags, tagInput) ?: return
         tagInput = ""
-        return true
     }
 }
 

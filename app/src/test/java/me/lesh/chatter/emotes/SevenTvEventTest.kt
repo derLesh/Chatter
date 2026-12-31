@@ -36,7 +36,7 @@ class SevenTvEventTest {
                 {"key":"emote_set","old_value":{"id":"OLD"},"value":{"id":"NEW"}}]}]}}
             """
         )
-        assertEquals(SevenTvEvent.ActiveSetChanged("USER1", "Mod", "NEW"), event)
+        assertEquals(SevenTvEvent.ActiveSetChanged("USER1", "Mod"), event)
     }
 
     @Test
@@ -48,7 +48,7 @@ class SevenTvEventTest {
                 {"key":"emote_set","old_value":{"id":"OLD","name":"Main"},"value":{"id":"NEW","name":"Spooky"}}]}]}}
             """
         )
-        assertEquals(SevenTvEvent.ActiveSetChanged("USER1", "Mod", "NEW", "Spooky"), event)
+        assertEquals(SevenTvEvent.ActiveSetChanged("USER1", "Mod", "Spooky"), event)
     }
 
     @Test

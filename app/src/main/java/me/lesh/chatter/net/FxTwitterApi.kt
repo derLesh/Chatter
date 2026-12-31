@@ -14,11 +14,10 @@ class FxTwitterApi(private val http: OkHttpClient) {
 }
 
 @Serializable
-data class FxTweetResponse(val code: Int = 0, val tweet: FxTweet? = null)
+data class FxTweetResponse(val tweet: FxTweet? = null)
 
 @Serializable
 data class FxTweet(
-    val url: String = "",
     val text: String = "",
     @SerialName("raw_text") val rawText: FxRawText? = null,
     val author: FxAuthor = FxAuthor(),

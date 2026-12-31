@@ -11,40 +11,35 @@ class ChannelSettingsTest {
 
     @Test
     fun nothingTouchedIsNoChange() {
-        assertEquals(ChannelSettingsChange(), settingsChange(stream, "Hello", chatting, "Just Chatting", null))
+        assertEquals(ChannelSettingsChange(), settingsChange(stream, "Hello", chatting, null))
     }
 
     @Test
     fun aNewTitleIsSentTrimmedAndAnEmptyOneNot() {
-        assertEquals("Bye", settingsChange(stream, " Bye ", chatting, "Just Chatting", null).title)
-        assertEquals(null, settingsChange(stream, "  ", chatting, "Just Chatting", null).title)
+        assertEquals("Bye", settingsChange(stream, " Bye ", chatting, null).title)
+        assertEquals(null, settingsChange(stream, "  ", chatting, null).title)
     }
 
     @Test
     fun aPickedCategoryIsSent() {
-        assertEquals(art, settingsChange(stream, "Hello", art, "Art", null).category)
-    }
-
-    @Test
-    fun aHalfTypedCategoryChangesNothing() {
-        assertEquals(null, settingsChange(stream, "Hello", chatting, "Ar", null).category)
+        assertEquals(art, settingsChange(stream, "Hello", art, null).category)
     }
 
     @Test
     fun anEmptyCategoryFieldTakesTheCategoryAway() {
-        assertEquals(StreamCategory.NONE, settingsChange(stream, "Hello", null, "", null).category)
-        assertEquals(null, settingsChange(StreamDetails("Hello", null), "Hello", null, "", null).category)
+        assertEquals(StreamCategory.NONE, settingsChange(stream, "Hello", null, null).category)
+        assertEquals(null, settingsChange(StreamDetails("Hello", null), "Hello", null, null).category)
     }
 
     @Test
     fun withoutTheStreamPartOnlyTheSetCanChange() {
         val set = ChannelEmoteSet("S", "Spooky", active = false)
-        assertEquals(ChannelSettingsChange(emoteSet = set), settingsChange(null, "x", art, "Art", set))
+        assertEquals(ChannelSettingsChange(emoteSet = set), settingsChange(null, "x", art, set))
     }
 
     @Test
     fun theActiveSetIsNoChange() {
-        assertEquals(null, settingsChange(stream, "Hello", chatting, "Just Chatting", ChannelEmoteSet("A", "Main", active = true)).emoteSet)
+        assertEquals(null, settingsChange(stream, "Hello", chatting, ChannelEmoteSet("A", "Main", active = true)).emoteSet)
     }
 
     @Test
@@ -62,17 +57,17 @@ class ChannelSettingsTest {
     @Test
     fun changedTagsAreSentWholeAndUntouchedOnesNot() {
         val tagged = StreamDetails("Hello", chatting, tags = listOf("German", "Chill"), language = "de")
-        assertEquals(null, settingsChange(tagged, "Hello", chatting, "Just Chatting", null).tags)
-        assertEquals(listOf("German"), settingsChange(tagged, "Hello", chatting, "Just Chatting", null, tags = listOf("German")).tags)
-        assertEquals(emptyList<String>(), settingsChange(tagged, "Hello", chatting, "Just Chatting", null, tags = emptyList()).tags)
+        assertEquals(null, settingsChange(tagged, "Hello", chatting, null).tags)
+        assertEquals(listOf("German"), settingsChange(tagged, "Hello", chatting, null, tags = listOf("German")).tags)
+        assertEquals(emptyList<String>(), settingsChange(tagged, "Hello", chatting, null, tags = emptyList()).tags)
     }
 
     @Test
     fun aNewLanguageIsSentAndNoneIsNoChange() {
         val tagged = StreamDetails("Hello", chatting, language = "de")
-        assertEquals("en", settingsChange(tagged, "Hello", chatting, "Just Chatting", null, language = "en").language)
-        assertEquals(null, settingsChange(tagged, "Hello", chatting, "Just Chatting", null, language = "de").language)
-        assertEquals(null, settingsChange(tagged, "Hello", chatting, "Just Chatting", null, language = "").language)
+        assertEquals("en", settingsChange(tagged, "Hello", chatting, null, language = "en").language)
+        assertEquals(null, settingsChange(tagged, "Hello", chatting, null, language = "de").language)
+        assertEquals(null, settingsChange(tagged, "Hello", chatting, null, language = "").language)
     }
 
     @Test

@@ -51,7 +51,6 @@ sealed interface SevenTvEvent {
     data class ActiveSetChanged(
         val userId: String,
         override val actor: String?,
-        val newSetId: String?,
         val newSetName: String? = null,
     ) : SevenTvEvent
 
@@ -529,7 +528,6 @@ class SevenTvEventClient(
                     SevenTvEvent.ActiveSetChanged(
                         id,
                         actor,
-                        newSetId = newSet?.get("id")?.jsonPrimitive?.contentOrNull,
                         newSetName = newSet?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
                     )
                 }

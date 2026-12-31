@@ -1162,6 +1162,8 @@ class IncomingMessagesTest {
         assertEquals(emptyList<Pair<InboxWhisper, Boolean>>(), whispered)
     }
 
+    private fun MessageBuffers.whispersIn(channel: String) = messages(channel).value.filter { it.whisper != null }
+
     /** Collects [channels] while [body] runs, since nothing is published to an unwatched one. */
     private fun watching(vararg channels: String, body: suspend kotlinx.coroutines.test.TestScope.() -> Unit) = runTest(dispatcher) {
         val watchers = channels.map { channel -> launch { buffers.messages(channel).collect {} } }
@@ -1268,6 +1270,7 @@ class IncomingMessagesTest {
         incoming.handle(line("@user-id=7;thread-id=7_1 :someone!someone@someone.tmi.twitch.tv WHISPER lukas :live"))
         filters = filters.copy(muted = MuteFilter(blocked = setOf("pest")))
 
+        advanceUntilIdle()
         val live = buffers.whispersIn("forsen").single()
         incoming.restoreWhispers(
             "forsen",

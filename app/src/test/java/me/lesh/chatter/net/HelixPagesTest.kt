@@ -48,7 +48,7 @@ class HelixPagesTest {
                 else -> page(next = "${number + 1}")
             }
         }
-        assertEquals(listOf("1", "2"), helix.moderators("9").map { it.userId })
+        assertEquals(listOf("viewer1", "viewer2"), helix.moderators("9").map { it.userLogin })
         assertEquals(12, asked)
     }
 

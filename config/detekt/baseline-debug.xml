@@ -36,11 +36,8 @@
     <ID>NoNameShadowing:CombineChannelsSheet.kt:{ "channel:$it" }</ID>
     <ID>NoNameShadowing:Composer.kt:Composer${ SavedDraft.of(it.value) }</ID>
     <ID>NoNameShadowing:ImageRedirects.kt:ImageRedirects${ request.url.resolve(it) }</ID>
-    <ID>NoNameShadowing:InboxScreen.kt:shown</ID>
     <ID>NoNameShadowing:InputBar.kt:hint</ID>
     <ID>NoNameShadowing:InputBar.kt:{ it.stop() }</ID>
-    <ID>NoNameShadowing:InputSuggestions.kt:InputSuggestions$commands</ID>
-    <ID>NoNameShadowing:LogReport.kt:LogReport$full</ID>
     <ID>NoNameShadowing:MainScreen.kt:modifier</ID>
     <ID>NoNameShadowing:MessageBuffers.kt:MessageBuffers$channel</ID>
     <ID>NoNameShadowing:PostsPage.kt:site</ID>
@@ -85,11 +82,9 @@
     <ID>UnusedParameter:UploadPages.kt:target: UploadTarget?</ID>
     <ID>UnusedPrivateProperty:ChatRepository.kt:ChatRepository$val</ID>
     <ID>UnusedPrivateProperty:RecentWearers.kt:RecentWearers$val</ID>
-    <ID>UnusedVariable:ChatSheets.kt:val scope = rememberCoroutineScope()</ID>
     <ID>UseCheckOrError:CommandExecutor.kt:CommandExecutor$throw IllegalStateException(str(R.string.cmd_error_no_clip))</ID>
     <ID>UseOrEmpty:BackupPage.kt:BackupCheck.readLimited(it) ?: ""</ID>
     <ID>UseOrEmpty:CatchUpSheet.kt:item.displayName ?: item.login ?: ""</ID>
-    <ID>UseOrEmpty:ChatSheets.kt:vm.emojiReady ?: emptyList()</ID>
     <ID>UseOrEmpty:ChatterName.kt:displayName?.ifEmpty { null } ?: login ?: ""</ID>
     <ID>UseOrEmpty:CommandExecutor.kt:CommandExecutor$e.apiMessage ?: ""</ID>
     <ID>UseOrEmpty:EmoteRepository.kt:EmoteRepository$animated?.let { it["2"] ?: it["1"] } ?: urls["2"] ?: urls["1"] ?: ""</ID>

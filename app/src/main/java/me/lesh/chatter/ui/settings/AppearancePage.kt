@@ -212,20 +212,17 @@ private fun ChatPreview(messages: List<ChatItem>, settings: Settings, fontSize: 
 
 /** A choice of two or three short options, spelled out as buttons under the title. */
 @Composable
-internal fun <T> SegmentedItem(title: Int, selected: T, options: List<Pair<T, Int>>, onSelect: (T) -> Unit, hint: Int? = null) {
+internal fun <T> SegmentedItem(title: Int, selected: T, options: List<Pair<T, Int>>, onSelect: (T) -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(title)) },
         supportingContent = {
-            Column {
-                hint?.let { Text(stringResource(it)) }
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    options.forEachIndexed { i, (option, label) ->
-                        SegmentedButton(
-                            selected = selected == option,
-                            onClick = { onSelect(option) },
-                            shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                        ) { Text(stringResource(label)) }
-                    }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                options.forEachIndexed { i, (option, label) ->
+                    SegmentedButton(
+                        selected = selected == option,
+                        onClick = { onSelect(option) },
+                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    ) { Text(stringResource(label)) }
                 }
             }
         },

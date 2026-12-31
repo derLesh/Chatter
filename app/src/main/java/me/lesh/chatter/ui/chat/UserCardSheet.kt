@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -494,7 +493,7 @@ internal fun ModeratePage(
     penalty: Penalty? = null,
     onLiftPenalty: () -> Unit = {},
     lowTrust: LowTrust? = null,
-    onLowTrust: ((LowTrust) -> Unit)? = null,
+    onLowTrust: (LowTrust) -> Unit,
 ) {
     val timeout = penalty as? Penalty.TimedOut
     val secondsTimedOut = { timeout?.secondsLeft(System.currentTimeMillis()) ?: 0L }
@@ -595,7 +594,7 @@ internal fun ModeratePage(
                 }
             }
         }
-        if (onLowTrust != null) LowTrustChoice(lowTrust, onLowTrust)
+        LowTrustChoice(lowTrust, onLowTrust)
     }
 }
 

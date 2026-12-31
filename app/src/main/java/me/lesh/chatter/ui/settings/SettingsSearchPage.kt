@@ -363,7 +363,7 @@ internal class SearchTexts(private val string: (Int) -> String) {
     private val plain = HashMap<Int, String>()
     private val normalized = HashMap<Int, String>()
 
-    fun plain(res: Int): String = plain.getOrPut(res) { SettingsSearch.plainTitle(string(res)) }
+    fun plain(res: Int): String = plain.getOrPut(res) { string(res) }
 
     fun normalized(res: Int): String = normalized.getOrPut(res) { SettingsSearch.normalize(plain(res)) }
 }

@@ -21,7 +21,6 @@ import coil3.disk.directory
 import coil3.gif.AnimatedImageDecoder
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.crossfade
 import coil3.request.maxBitmapSize
 import coil3.serviceLoaderEnabled
 import coil3.size.Size
@@ -1076,7 +1075,6 @@ class AppContainer(
             .maxBitmapSize(Size(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
             .memoryCache { memory }
             .diskCache { diskCache }
-            .crossfade(false)
             .build()
     }
 }

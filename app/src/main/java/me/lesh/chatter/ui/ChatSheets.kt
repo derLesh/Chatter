@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui
 
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -151,10 +149,8 @@ fun ChatSheets(
     loader: ImageLoader,
     guest: Boolean,
     partnerMarks: Map<String, ChannelMark>,
-    snackbar: SnackbarHostState,
     threadInput: @Composable () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val modChannels by vm.modChannels.collectAsStateWithLifecycle()
     val suspiciousChatters by vm.suspiciousChatters.collectAsStateWithLifecycle()

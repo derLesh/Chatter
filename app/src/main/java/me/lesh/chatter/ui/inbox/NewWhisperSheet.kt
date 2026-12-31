@@ -202,13 +202,12 @@ internal fun rankCandidates(
     typed: String,
     nicknames: Map<String, String>,
     found: HelixUser?,
-    limit: Int = MAX_CANDIDATES,
 ): List<WhisperCandidate> {
     val account = found?.let { user ->
         val seen = known.firstOrNull { it.login == user.login.lowercase() }
         WhisperCandidate(user.login.lowercase(), user.id, user.displayName, seen?.color, user.profileImageUrl.ifEmpty { null })
     }
-    val room = if (account == null) limit else limit - 1
+    val room = if (account == null) MAX_CANDIDATES else MAX_CANDIDATES - 1
     // One pass that stops once the list is full: busy channels make thousands of people.
     val starting = ArrayList<WhisperCandidate>()
     val rest = ArrayList<WhisperCandidate>()

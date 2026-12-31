@@ -211,9 +211,9 @@ class BlockedUsersRepositoryTest {
     fun blockingAndUnblockingUpdateTheFileAtOnce() = runTest {
         val blocked = keepingRepository()
         blocked.load("1")
-        blocked.setBlocked(user("9", "alsoblocked"), blocked = true)
+        blocked.setBlocked(user("9", "alsoblocked"), blocked = true, twitch.helix)
         assertEquals(listOf("alsoblocked", "blockedby1"), files.read("1")?.map { it.userLogin })
-        blocked.setBlocked(user("71", "blockedby1"), blocked = false)
+        blocked.setBlocked(user("71", "blockedby1"), blocked = false, twitch.helix)
         assertEquals(listOf("alsoblocked"), files.read("1")?.map { it.userLogin })
     }
 
@@ -225,8 +225,8 @@ class BlockedUsersRepositoryTest {
         onAsk = { if (asked.size == 1) throw IOException("offline") }
         val load = launch { blocked.load("1") }
         testScheduler.runCurrent()
-        blocked.setBlocked(user("9", "alsoblocked"), blocked = true)
-        blocked.setBlocked(user("71", "blockedby1"), blocked = false)
+        blocked.setBlocked(user("9", "alsoblocked"), blocked = true, twitch.helix)
+        blocked.setBlocked(user("71", "blockedby1"), blocked = false, twitch.helix)
         assertEquals("before Twitch's list is in", listOf("alsoblocked"), files.read("1")?.map { it.userLogin })
         load.join()
         assertEquals(listOf("alsoblocked"), blocked.logins())
@@ -266,7 +266,7 @@ class BlockedUsersRepositoryTest {
         // Twitch confirms a block after the logout already deleted the file.
         onPhone = false
         blocked.forget(setOf("2"))
-        blocked.setBlocked(user("9", "alsoblocked"), blocked = true)
+        blocked.setBlocked(user("9", "alsoblocked"), blocked = true, twitch.helix)
         assertNull(files.read("2"))
     }
 

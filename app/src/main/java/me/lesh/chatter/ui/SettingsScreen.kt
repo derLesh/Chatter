@@ -345,7 +345,6 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     val goBack = {
         when {
-            addWithToken -> addWithToken = false
             loginPage != null -> loginPage = null
             rule != null -> rule = null
             subPage != null && subPage == openedFor -> {

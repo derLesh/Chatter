@@ -2,7 +2,6 @@ package me.lesh.chatter.net
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -20,7 +19,7 @@ data class BttvEmote(
 )
 
 @Serializable
-data class BttvUser(val displayName: String = "", val name: String = "")
+data class BttvUser(val displayName: String = "")
 
 @Serializable
 data class BttvChannel(val channelEmotes: List<BttvEmote> = emptyList(), val sharedEmotes: List<BttvEmote> = emptyList())
@@ -42,7 +41,7 @@ data class FfzEmote(
 )
 
 @Serializable
-data class FfzOwner(@kotlinx.serialization.SerialName("display_name") val displayName: String = "", val name: String = "")
+data class FfzOwner(@kotlinx.serialization.SerialName("display_name") val displayName: String = "")
 
 @Serializable
 data class FfzSet(val emoticons: List<FfzEmote> = emptyList())
@@ -138,7 +137,6 @@ data class FfzBadge(
 data class RecentMessages(
     /** IRC lines, oldest first. */
     val messages: List<String> = emptyList(),
-    val error: JsonElement? = null,
     @SerialName("error_code") val errorCode: String? = null,
 ) {
     companion object {
