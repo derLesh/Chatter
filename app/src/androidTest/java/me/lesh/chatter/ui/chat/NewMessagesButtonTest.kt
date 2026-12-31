@@ -30,7 +30,15 @@ class NewMessagesButtonTest {
 
     private fun withTheButton(test: () -> Unit) = showing({
         Box(Modifier.safeDrawingPadding()) {
-            ChatButtons(leftNewest = true, newMessages = arrived, onNewest = {}, missedMentions = 0, onMissedMention = {}, heldMessages = 0, onHeldMessage = {})
+            ChatButtons(
+                leftNewest = true,
+                newMessages = arrived,
+                onNewest = {},
+                missedMentions = 0,
+                onMissedMention = {},
+                heldMessages = 0,
+                onHeldMessage = {},
+            )
         }
     }, test)
 
