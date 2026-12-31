@@ -1,0 +1,1 @@
+patch: Say which emote and badge settings apply to new messages only

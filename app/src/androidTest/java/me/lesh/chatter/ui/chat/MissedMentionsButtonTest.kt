@@ -9,6 +9,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -55,6 +57,8 @@ class MissedMentionsButtonTest {
     private var missed = MissedMentions(MutableStateFlow(null), scope)
     private val messages = MutableStateFlow(List(LOADED) { message(it) })
     private lateinit var activity: MainActivity
+    private var pinned by mutableStateOf(0.dp)
+    private var leftAt: ReadingPlace? = null
 
     private fun message(number: Int, mention: Boolean = false): ChatItem {
         val text = if (mention) "@you mention $number." else "message $number."
@@ -136,8 +140,7 @@ class MissedMentionsButtonTest {
     @Test
     fun eachTapGoesToTheNextOneInLittleRoomWithLargeText() {
         miss(100, 200, 300)
-        val height = activity.resources.displayMetrics.run { heightPixels / density }.dp
-        show(fontScale = 2f, covered = height - 260.dp)
+        show(fontScale = 2f, covered = screenHeight() - 260.dp)
         assertCount(3)
         listOf(100 to 2, 200 to 1, 300 to 0).forEach { (mention, left) ->
             device.findObject(By.desc(label(left + 1))).click()
@@ -196,6 +199,106 @@ class MissedMentionsButtonTest {
     }
 
     @Test
+    fun oneBehindAPinnedMessageIsNotSeen() {
+        miss(LOADED - 12)
+        show(pinned = screenHeight() - 200.dp)
+        assertOnScreen("@you mention ${LOADED - 12}.")
+        assertCount(1)
+        device.findObject(By.desc(label(1))).click()
+        assertCount(0)
+        assertBelowThePin("@you mention ${LOADED - 12}.")
+    }
+
+    @Test
+    fun theOldestMessageIsReachedBelowAPinnedMessage() {
+        listOf(false, true).forEach { smooth ->
+            missed = MissedMentions(MutableStateFlow(null), scope)
+            messages.value = List(LOADED) { message(it) }
+            miss(0)
+            show(pinned = 150.dp, smoothScrolling = smooth)
+            assertCount(1)
+            device.findObject(By.desc(label(1))).click()
+            assertBelowThePin("@you mention 0.")
+            assertCount(0)
+        }
+    }
+
+    @Test
+    fun theOldestHeldMessageIsReachedBelowAPinnedMessage() {
+        messages.value = listOf(held(0)) + messages.value.drop(1)
+        show(pinned = 150.dp)
+        assertHeldCount(1)
+        device.findObject(By.desc(heldLabel(1))).click()
+        assertBelowThePin("held 0.")
+        assertHeldCount(0)
+        swipe(toOlder = true)
+        assertBelowThePin("held 0.")
+
+        // Unfolded, it covers the held message.
+        pinned = 350.dp
+        assertHeldCount(1)
+        device.findObject(By.desc(heldLabel(1))).click()
+        assertBelowThePin("held 0.")
+        assertHeldCount(0)
+    }
+
+    @Test
+    fun theOldestMessageIsStillBelowThePinnedMessageInTheTabThatWasLeft() {
+        miss(0)
+        show(pinned = 150.dp)
+        assertCount(1)
+        device.findObject(By.desc(label(1))).click()
+        assertBelowThePin("@you mention 0.")
+        val before = bounds("@you mention 0.")
+        missed = MissedMentions(MutableStateFlow(null), scope)
+        show(pinned = 150.dp)
+        val left = checkNotNull(leftAt)
+        missed = MissedMentions(MutableStateFlow(null), scope)
+        show(pinned = 150.dp, place = left)
+        assertEquals(before, bounds("@you mention 0."))
+    }
+
+    @Test
+    fun noRowMovesWhenAPinnedMessageComesUnfoldsAndGoes() {
+        listOf(false, true).forEach { smooth ->
+            missed = MissedMentions(MutableStateFlow(null), scope)
+            messages.value = List(LOADED) { message(it) }
+            show(smoothScrolling = smooth)
+            assertStandsStill("message ${LOADED - 3}.")
+            messages.value += message(LOADED)
+            assertOnScreen("message $LOADED.")
+
+            swipe(toOlder = true)
+            swipe(toOlder = true)
+            assertStandsStill(lowestMessage())
+
+            miss(0)
+            pinned = 150.dp
+            assertCount(1)
+            device.findObject(By.desc(label(1))).click()
+            assertBelowThePin("@you mention 0.")
+            SystemClock.sleep(SETTLED_MS)
+            assertStandsStill("message 3.")
+        }
+    }
+
+    /** All of its messages fit on the screen, but not below the pinned one. */
+    @Test
+    fun aChatShorterThanTheScreenFollowsBehindAPinnedMessage() {
+        listOf(false, true).forEach { smooth ->
+            missed = MissedMentions(MutableStateFlow(null), scope)
+            messages.value = List(10) { message(it) }
+            show(smoothScrolling = smooth)
+            assertStandsStill("message 9.")
+            pinned = screenHeight() - 150.dp
+            (10 until SHORT).forEach {
+                messages.value += message(it)
+                assertOnScreen("message $it.")
+            }
+        }
+    }
+
+    @Test
     fun aHeldMessageOnTopOfABusyChatStaysOnScreenUntilItIsDecided() {
         messages.value = listOf(held(0), held(1)) + messages.value.drop(2)
         show()
@@ -235,6 +338,29 @@ class MissedMentionsButtonTest {
         assertHeldCount(2)
     }
 
+    private fun screenHeight() = activity.resources.displayMetrics.run { heightPixels / density }.dp
+
+    private fun bounds(text: String) = device.findObject(By.textContains(text))?.visibleBounds
+
+    private fun assertBelowThePin(text: String) {
+        val edge = device.findObject(By.res(CHAT_LIST_TAG)).visibleBounds.top + (pinned.value * activity.resources.displayMetrics.density).toInt()
+        waitFor { (bounds(text)?.top ?: 0) >= edge }
+        val at = bounds(text)
+        assertTrue("$text is at $at, and the pinned message ends at $edge", at != null && at.top >= edge)
+    }
+
+    private fun lowestMessage(): String =
+        device.findObjects(By.textContains("message ")).maxBy { it.visibleBounds.top }.text.let { "message " + it.substringAfter("message ") }
+
+    private fun assertStandsStill(text: String) {
+        val before = checkNotNull(bounds(text)) { "Not on screen: $text" }
+        listOf(0, 60, 150, 250, 350, 200, 150, 100, 0).forEach {
+            pinned = it.dp
+            SystemClock.sleep(100)
+            assertEquals("Under $it dp", before, bounds(text))
+        }
+    }
+
     private fun held(number: Int) = message(number).copy(
         text = "held $number.",
         body = MessageBody.of(listOf(Segment.Text("held $number."))),
@@ -261,6 +387,7 @@ class MissedMentionsButtonTest {
     ) {
         val imageLoader = ImageLoader(activity)
         val missed = missed
+        this.pinned = pinned
         instrumentation.runOnMainSync {
             activity.setContent {
                 // A chat of its own each time.
@@ -270,7 +397,7 @@ class MissedMentionsButtonTest {
                         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                             ChatList(
                                 messages = messages,
-                                topInset = { pinned },
+                                topInset = { this@MissedMentionsButtonTest.pinned },
                                 style = rememberChatStyle(Settings(), emptyMap()),
                                 imageLoader = imageLoader,
                                 onGesture = { _, _ -> },
@@ -279,6 +406,7 @@ class MissedMentionsButtonTest {
                                 missedMentions = keys,
                                 onMentionsSeen = missed::onSeen,
                                 place = place,
+                                onLeave = { leftAt = it },
                                 smoothScrolling = smoothScrolling,
                                 readMark = readMark,
                                 bottomInset = { covered },

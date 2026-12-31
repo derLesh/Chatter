@@ -74,6 +74,12 @@ data class YearStats(
 
     fun withMentionedBy(person: TalkedTo, kept: Int = PEOPLE_KEPT): YearStats = copy(mentionedBy = mentionedBy.countOne(person, kept))
 
+    /**
+     * Without [logins], in lowercase, among those who mention the user, for people the user blocks.
+     * Only for showing them: the counts stay stored, and are back once somebody is unblocked.
+     */
+    fun withoutMentionsBy(logins: Set<String>): YearStats = copy(mentionedBy = mentionedBy - logins)
+
     /** Chatters by messages to them, most first by login. */
     fun topTalkedTo(n: Int): List<Pair<String, PersonCount>> = talkedTo.topPeople(n)
 

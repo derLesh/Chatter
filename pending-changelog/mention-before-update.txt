@@ -1,0 +1,1 @@
+patch: Keep a mention in the inbox that came right before Chatter was updated or closed by Android

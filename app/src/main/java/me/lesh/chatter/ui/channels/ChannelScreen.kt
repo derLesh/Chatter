@@ -77,6 +77,7 @@ import me.lesh.chatter.chat.SharedItems
 import me.lesh.chatter.settings.postCard
 import me.lesh.chatter.ui.IconTab
 import me.lesh.chatter.ui.IconTabs
+import me.lesh.chatter.ui.KeepAppWhileOpen
 import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.PredictiveScreens
@@ -136,6 +137,7 @@ fun ChannelScreen(
     var shared by remember(page) { mutableStateOf<SharedItems?>(null) }
     val draft = screenViewModel { ChannelSettingsDraft() }
     val settings = draft.of(page, account)
+    if (settings?.hasUnsaved == true) KeepAppWhileOpen()
     // Parts arriving one by one would make the page jump, so it shows once all are there, in one
     // step. The hold menu started the requests, so most are there already; a slow answer gets a
     // spinner, and one that never comes is given up on.

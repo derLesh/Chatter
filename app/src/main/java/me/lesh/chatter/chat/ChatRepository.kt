@@ -706,19 +706,19 @@ class ChatRepository(
 
     suspend fun messagesInMemory(): Int = buffers.totalMessages()
 
-    /** Display names of recently active chatters, most recent first. */
+    /** Display names of recently active chatters, most recent first, without blocked people. */
     suspend fun chatters(channel: String): List<String> = withContext(worker) {
-        chatterRegistry.names(channel)
+        chatterRegistry.names(channel, without = blocked.list.value.logins)
     }
 
-    /** Like [chatters], each person with their login. */
+    /** Like [chatters], each person with their login. Blocked people too, as commands such as /unblock want them. */
     suspend fun people(channel: String): List<KnownChatter> = withContext(worker) {
         chatterRegistry.people(channel)
     }
 
     /** [chatters] of every open channel, each name once. */
     suspend fun chattersEverywhere(): List<String> = withContext(worker) {
-        buffers.channels().flatMap { chatterRegistry.names(it) }.distinctBy { it.lowercase() }
+        buffers.channels().flatMap { chatterRegistry.names(it, without = blocked.list.value.logins) }.distinctBy { it.lowercase() }
     }
 
     /** [ChatterRegistry.people] of every open channel, each person once. */

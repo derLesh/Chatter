@@ -86,6 +86,7 @@ class SettingsRepository(
     suspend fun setAssistantActions(v: Boolean) = edit { it[ASSISTANT_ACTIONS] = v }
     suspend fun setColorfulCategories(v: Boolean) = edit { it[COLORFUL_CATEGORIES] = v }
     suspend fun setSendRepeats(v: Boolean) = edit { it[SEND_REPEATS] = v }
+    suspend fun setNewestAfterSending(v: Boolean) = edit { it[NEWEST_AFTER_SENDING] = v }
     suspend fun setMessageLimit(v: Int) = edit { it[LIMIT] = v }
     // List settings are changed from the stored value inside one edit, so quick successive changes
     // cannot undo each other. Stored comma-separated, as they always were.

@@ -26,7 +26,12 @@ class PostRepository(
      * A missing post is remembered too; [Known] holds the null that [LruCache] cannot. [until]: by
      * [clock], after which it is asked again. [mayComeYet]: the site may not have made it yet.
      */
-    private inner class Known(val post: Post?, val until: Long, val mayComeYet: Boolean = false) {
+    private inner class Known(
+        val post: Post?,
+        val until: Long,
+        val mayComeYet: Boolean = false,
+        val siteFailed: Boolean = false,
+    ) {
         val fresh get() = clock() < until
     }
 
@@ -35,6 +40,12 @@ class PostRepository(
 
     /** The post [link] points to if it was already fetched, without waiting, even if it is due to be asked again. */
     fun known(link: PostLink): Post? = known.get(cacheKey(link))?.post
+
+    /** Whether [post] had no answer only because the site could not be reached or was busy. */
+    fun mayComeLater(link: PostLink): Boolean {
+        val known = known.get(cacheKey(link)) ?: return link.site in sources
+        return known.post == null && known.siteFailed
+    }
 
     /** The post [link] points to, or null if it is deleted, private, or could not be read right now. */
     suspend fun post(link: PostLink): Post? {
@@ -65,9 +76,9 @@ class PostRepository(
         // A site that is down or busy says nothing about the post: asked again soon. Any other
         // error means the post is gone or private.
         val passing = e.code == 429 || e.code in 500..599
-        null.also { remember(source, key, null, freshFor = if (passing) RETRY_AFTER_MS else source.freshFor(key.key)) }
+        null.also { remember(source, key, null, freshFor = if (passing) RETRY_AFTER_MS else source.freshFor(key.key), siteFailed = passing) }
     } catch (e: IOException) {
-        // Offline for a moment; the next time the card is shown it asks again.
+        // Offline for a moment; not remembered, so the card asks again.
         null
     } catch (e: IllegalArgumentException) {
         // Not the JSON expected, like the HTML page FxTwitter answers a deleted post with.
@@ -83,9 +94,15 @@ class PostRepository(
         else known.put(key, Known(null, clock() + wait, mayComeYet = true))
     }
 
-    private fun remember(source: PostSource, key: PostLink, post: Post?, freshFor: Long = source.freshFor(key.key)) {
+    private fun remember(
+        source: PostSource,
+        key: PostLink,
+        post: Post?,
+        freshFor: Long = source.freshFor(key.key),
+        siteFailed: Boolean = false,
+    ) {
         val until = if (freshFor == Long.MAX_VALUE) Long.MAX_VALUE else clock() + freshFor
-        known.put(key, Known(post, until))
+        known.put(key, Known(post, until, siteFailed = siteFailed))
     }
 
     private companion object {

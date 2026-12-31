@@ -151,7 +151,7 @@ internal fun BlockedUsersPage(vm: FiltersViewModel) {
     }
     if (showBlock) {
         BlockUserSheet(
-            search = vm.searchChannels,
+            search = vm::search,
             alreadyBlocked = blocked.mapTo(HashSet()) { it.userLogin.lowercase() },
             imageLoader = vm.imageLoader,
             onBlock = vm.person::blockByLogin,

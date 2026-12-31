@@ -324,6 +324,15 @@ class UnbanRequestsTest {
         assertTrue("asked ${twitch.asked} times", twitch.asked < 50)
     }
 
+    /** A stuck cursor hides entries, see [me.lesh.chatter.net.EndlessListException]: what is missing is not answered. */
+    @Test
+    fun aRequestHiddenByAnEndlessListStays() = runBlocking {
+        val twitch = Pages { number -> if (number == 1) page("r1", next = "2") else page(next = "${number + 1}") }
+        twitch.requests.onRequested("channel", asked("known", 1_000L))
+        twitch.requests.load("channel")
+        assertEquals(listOf("known", "r1"), twitch.shown())
+    }
+
     /** False has the list asked for again, see [ChatRepository]. */
     @Test
     fun requestsBeforeAFailedPageShowNextToThoseAlreadyKnown() = runBlocking {
