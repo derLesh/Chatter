@@ -195,7 +195,8 @@ fun ChannelScreen(
         nameOf = { all -> if (all) "all" else "page" },
         transitionSpec = { slideBetweenScreens(forward = targetState) },
     ) { all ->
-        if (!waited || shared == null) {
+        val sharedNow = shared
+        if (!waited || sharedNow == null) {
             // The bar with the name, so back works while the page waits.
             Column(Modifier.fillMaxSize()) {
                 PageBar(onBack, onTwitch = null, title = group?.displayName(info) ?: info[page]?.displayName ?: page)
@@ -209,7 +210,7 @@ fun ChannelScreen(
         }
         if (all) {
             MediaAndLinksScreen(
-                shared = shared ?: SharedItems.EMPTY,
+                shared = sharedNow,
                 startOnLinks = startOnLinks,
                 channelOf = channelOf,
                 imageLoader = vm.staticImageLoader,
@@ -295,7 +296,7 @@ fun ChannelScreen(
                 } else {
                     if (group == null) aboutItems(about)
                     sharedItems(
-                        shared = shared,
+                        shared = sharedNow,
                         channelOf = channelOf,
                         imageLoader = vm.staticImageLoader,
                         look = tileLook,
@@ -489,7 +490,7 @@ private fun LazyListScope.aboutItems(about: ChannelAbout?) {
 
 /** The newest pictures and links of the chat, each heading opening all of them. */
 private fun LazyListScope.sharedItems(
-    shared: SharedItems?,
+    shared: SharedItems,
     channelOf: (PostedIn) -> ChannelInfo?,
     imageLoader: ImageLoader,
     look: TileLook,
@@ -497,12 +498,6 @@ private fun LazyListScope.sharedItems(
     onAll: (links: Boolean) -> Unit,
 ) {
     item(key = "shared-band") { Spacer(Modifier.fillMaxWidth().padding(top = 16.dp).height(8.dp).background(MaterialTheme.colorScheme.surfaceContainerLow)) }
-    if (shared == null) {
-        item(key = "shared-loading") {
-            Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
-        }
-        return
-    }
     item(key = "media-heading") {
         SectionHeading(stringResource(R.string.channel_media), count = shared.media.size.takeIf { it > 0 }) { onAll(false) }
     }

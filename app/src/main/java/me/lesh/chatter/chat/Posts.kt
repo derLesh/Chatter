@@ -7,31 +7,21 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * A site whose links to a post are shown as a card. A new site is an entry here, which recognizes
  * its links, and a [PostSource], which fetches them.
  */
-enum class PostSite {
-    X {
-        override fun key(url: HttpUrl) = XPosts.key(url)
-    },
-    Bluesky {
-        override fun key(url: HttpUrl) = BlueskyPosts.key(url)
-    },
-    YouTube {
-        override fun key(url: HttpUrl) = YouTubeVideos.key(url)
-        override val videos get() = true
-    },
-    Twitch {
-        override fun key(url: HttpUrl) = TwitchPosts.key(url)
-        override val videos get() = true
-    },
-    SevenTv {
-        override fun key(url: HttpUrl) = SevenTvEmotes.key(url)
-    },
+enum class PostSite(
+    private val keyOf: (HttpUrl) -> String?,
+    /** Its cards show videos: a title above who made it, its views and a still beside them. */
+    val videos: Boolean = false,
+) {
+    // Lambdas instead of references like XPosts::key, which would load all five sites with the first.
+    X({ XPosts.key(it) }),
+    Bluesky({ BlueskyPosts.key(it) }),
+    YouTube({ YouTubeVideos.key(it) }, videos = true),
+    Twitch({ TwitchPosts.key(it) }, videos = true),
+    SevenTv({ SevenTvEmotes.key(it) }),
     ;
 
     /** What [PostSource.fetch] needs to find the post [url] links to, or null if it is none. */
-    abstract fun key(url: HttpUrl): String?
-
-    /** Its cards show videos: a title above who made it, its views and a still beside them. */
-    open val videos: Boolean get() = false
+    fun key(url: HttpUrl): String? = keyOf(url)
 }
 
 /** A link to a post, shown as a card below its message. */

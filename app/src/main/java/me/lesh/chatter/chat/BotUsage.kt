@@ -115,7 +115,7 @@ object BotUsage {
                 word.append(char)
             }
         }
-        return if (word.isEmpty()) TypedArguments(command, words, "") else TypedArguments(command, words, word.toString())
+        return TypedArguments(command, words, word.toString())
     }
 
     /** Where [typed] is in [command]'s arguments; see the other [hint]. */

@@ -20,9 +20,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -63,13 +63,7 @@ import java.util.Date
 internal fun SupportPage(ownTwitchId: String?, ownLogin: String) {
     SettingsGroup {
         item { LinkItem(R.string.settings_sponsor, R.string.settings_sponsor_summary, SPONSOR_URL) }
-        item {
-            LinkItem(
-                stringResource(R.string.settings_sponsor_claim),
-                stringResource(R.string.settings_sponsor_claim_summary),
-                claimUrl(ownTwitchId, ownLogin),
-            )
-        }
+        item { LinkItem(R.string.settings_sponsor_claim, R.string.settings_sponsor_claim_summary, claimUrl(ownTwitchId, ownLogin)) }
     }
     Text(
         stringResource(R.string.settings_sponsor_note),
@@ -328,13 +322,8 @@ private fun LicenseSheet(dependency: Dependency, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     // About 11 kB, read off the first frame so the sheet opens instantly.
-    var text by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        text = withContext(Dispatchers.IO) {
-            runCatching {
-                resources.openRawResource(dependency.text).bufferedReader().use { it.readText() }
-            }.getOrDefault("")
-        }
+    val text by produceState("") {
+        value = withContext(Dispatchers.IO) { resources.openRawResource(dependency.text).bufferedReader().use { it.readText() } }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(

@@ -58,7 +58,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -172,12 +171,6 @@ internal class InputPanels(private val scope: CoroutineScope) {
     }
 }
 
-@Composable
-internal fun rememberInputPanels(): InputPanels {
-    val scope = rememberCoroutineScope()
-    return remember(scope) { InputPanels(scope) }
-}
-
 /** What the input's Saved panel offers, newest first; [onEdit] opens where they are kept. */
 class SavedTexts(val snippets: List<Snippet>, val messages: List<SavedMessage>, val onEdit: () -> Unit)
 
@@ -187,7 +180,15 @@ class SavedTexts(val snippets: List<Snippet>, val messages: List<SavedMessage>, 
  */
 @Composable
 internal fun MenuDots(open: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, waiting: Int = 0) {
-    PanelToggle(open, enabled, onClick, modifier) {
+    IconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
+        enabled = enabled,
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        modifier = modifier,
+    ) {
         BadgedBox(badge = { if (waiting > 0 && !open) Badge { Text("$waiting") } }) {
             Icon(Icons.Default.MoreVert, contentDescription = stringResource(if (open) R.string.input_menu_close else R.string.input_menu))
         }
@@ -412,27 +413,6 @@ private fun MenuEntry(icon: Int, label: String, onClick: () -> Unit, modifier: M
             modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
         )
     }
-}
-
-/** Opens and closes a panel above the input; drawn in the accent color while it is open. */
-@Composable
-private fun PanelToggle(
-    open: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit,
-) {
-    IconButton(
-        onClick = onClick,
-        shapes = IconButtonDefaults.shapes(),
-        enabled = enabled,
-        colors = IconButtonDefaults.iconButtonColors(
-            contentColor = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        modifier = modifier,
-        content = icon,
-    )
 }
 
 /**

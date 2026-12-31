@@ -113,7 +113,7 @@ class IrcMessage private constructor(
             var tagsEnd = 0
             if (text[pos] == '@') {
                 val space = text.indexOfWithin(' ', pos, end)
-                if (space == -1 || space >= end) return null
+                if (space >= end) return null
                 tagsStart = pos + 1
                 tagsEnd = space
                 pos = space + 1
@@ -124,7 +124,7 @@ class IrcMessage private constructor(
             var prefixEnd = -1
             if (pos < end && text[pos] == ':') {
                 val space = text.indexOfWithin(' ', pos, end)
-                if (space == -1 || space >= end) return null
+                if (space >= end) return null
                 prefixStart = pos + 1
                 prefixEnd = space
                 pos = space + 1

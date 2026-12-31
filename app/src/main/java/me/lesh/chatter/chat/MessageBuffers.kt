@@ -492,9 +492,7 @@ class MessageBuffers(
     private fun snapshot(channel: String): List<ChatItem> {
         groups[channel]?.let { return snapshotGroup(channel, it) }
         val buffer = buffers[channel] ?: return emptyList()
-        val out = if (showsDeleted(channel)) buffer.toList()
-        else buffer.filterTo(ArrayList(buffer.size)) { !it.deleted }
-        return out
+        return if (showsDeleted(channel)) buffer.toList() else buffer.filterTo(ArrayList(buffer.size)) { !it.deleted }
     }
 
     private fun showsDeleted(channel: String): Boolean =
@@ -669,11 +667,7 @@ class MessageBuffers(
         }
 
         /** A new list in display order; preparation happens before publication. */
-        fun publish(): List<ChatItem> {
-            val out = rows.map { it.shown }
-            published = out
-            return out
-        }
+        fun publish(): List<ChatItem> = rows.map { it.shown }.also { published = it }
     }
 
     /** Only worker-built bodies reach the UI, with older rows filled in between incoming messages. */

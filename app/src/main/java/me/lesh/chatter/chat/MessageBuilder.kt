@@ -266,14 +266,9 @@ class MessageBuilder(
             var ranges = twitchEmotes(rawBody, emotesTag)
             var gifs = twitchGifs(rawBody, gifsTag)
             if (strippedPrefix > 0) {
-                ranges = ranges.mapNotNull { r ->
-                    if (r.start < strippedPrefix) null
-                    else r.copy(start = r.start - strippedPrefix, end = r.end - strippedPrefix)
-                }
-                gifs = gifs.mapNotNull { g ->
-                    if (g.start < strippedPrefix) null
-                    else g.copy(start = g.start - strippedPrefix, end = g.end - strippedPrefix)
-                }
+                // What stood in the prefix gets a start below zero, which segments() skips.
+                ranges = ranges.map { it.copy(start = it.start - strippedPrefix, end = it.end - strippedPrefix) }
+                gifs = gifs.map { it.copy(start = it.start - strippedPrefix, end = it.end - strippedPrefix) }
             }
             return segments(channel, text, ranges, channelId, ownMessage, cheered, gifs)
         }
@@ -282,7 +277,9 @@ class MessageBuilder(
 
         override fun paint() = this@MessageBuilder.badges.paint(userId)
 
-        override fun quote() = builtQuote ?: reply?.let { quoteSegments(channel, it.parentBody, channelId) }.orEmpty()
+        // Twitch sends the answered message without emote positions, so only emotes known by name are found.
+        override fun quote() = builtQuote
+            ?: reply?.let { segments(channel, it.parentBody, emptyList(), channelId, ownMessage = false) }.orEmpty()
 
         override fun affectedBy(channelIds: Set<String>) = channelId in channelIds || badgeChannelId in channelIds
 
@@ -622,13 +619,6 @@ class MessageBuilder(
             ?: return Segment.Mention(word)
         return Segment.Mention(word, login = login, color = chatter.color)
     }
-
-    /**
-     * The answered message for the line above a reply. Twitch sends its text without emote
-     * positions, so only emotes known by name are found. Internal for tests.
-     */
-    internal fun quoteSegments(channel: String, text: String, channelId: String?): List<Segment> =
-        if (text.isEmpty()) emptyList() else segments(channel, text, emptyList(), channelId, ownMessage = false)
 
     private fun replyInfo(msg: IrcMessage, channel: String): ReplyInfo? {
         val id = msg.tag("reply-parent-msg-id") ?: return null

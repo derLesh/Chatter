@@ -1,6 +1,7 @@
 package me.lesh.chatter.ui
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -60,7 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -116,12 +116,9 @@ internal fun TokenLoginScreen(vm: LoginViewModel, onBack: () -> Unit, onLoggedIn
     )
 
     LaunchedEffect(text, retries) {
-        if (text.isBlank()) {
-            check = TokenCheck.Empty
-            return@LaunchedEffect
-        }
         // Cleared at once, so an account shown for the text before cannot be logged in.
         check = TokenCheck.Empty
+        if (text.isBlank()) return@LaunchedEffect
         // Waits for typing to stop, so not every key asks Twitch.
         if (!scanned) delay(CHECK_DELAY_MS)
         check = TokenCheck.Checking
@@ -186,7 +183,7 @@ internal fun TokenLoginScreen(vm: LoginViewModel, onBack: () -> Unit, onLoggedIn
                     text = text,
                     onTextChange = { text = it; scanned = false },
                     enabled = !saving,
-                    problem = (check as? TokenCheck.Failed)?.problem?.takeIf { it.inToken }?.text(),
+                    problem = (check as? TokenCheck.Failed)?.problem?.takeIf { it.inToken }?.let { stringResource(it.text) },
                     onDone = { focus.clearFocus() },
                 )
 
@@ -370,7 +367,7 @@ private fun LoginBar(check: TokenCheck, saving: Boolean, imageLoader: ImageLoade
                     content = MaterialTheme.colorScheme.onErrorContainer,
                 ) {
                     Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(24.dp))
-                    Text(shown.problem.text(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(stringResource(shown.problem.text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     if (!shown.problem.inToken) {
                         TextButton(
                             onClick = onRetry,
@@ -460,13 +457,13 @@ private sealed interface TokenCheck {
  * Why a token did not go through; resolved to text while drawing, so it follows the language.
  * [inToken]: the token itself is at fault, so the field is marked. Otherwise a second try may work.
  */
-private enum class TokenProblem(val inToken: Boolean) {
-    NotAToken(true),
-    NotATokenCode(true),
-    Rejected(true),
-    Foreign(true),
-    Unreachable(false),
-    Other(false),
+private enum class TokenProblem(@StringRes val text: Int, val inToken: Boolean) {
+    NotAToken(R.string.login_token_invalid, inToken = true),
+    NotATokenCode(R.string.login_token_code_invalid, inToken = true),
+    Rejected(R.string.login_token_rejected, inToken = true),
+    Foreign(R.string.login_token_foreign, inToken = true),
+    Unreachable(R.string.login_token_unreachable, inToken = false),
+    Other(R.string.login_token_unexpected, inToken = false),
 }
 
 private fun problemOf(e: Throwable?): TokenProblem = when {
@@ -476,17 +473,5 @@ private fun problemOf(e: Throwable?): TokenProblem = when {
     else -> TokenProblem.Other
 }
 
-@Composable
-private fun TokenProblem.text(): String = tokenLoginError(LocalContext.current, this)
-
 /** Why Twitch did not take a token, for the token login and the login from a link. */
-fun tokenLoginError(context: Context, e: Throwable?): String = tokenLoginError(context, problemOf(e))
-
-private fun tokenLoginError(context: Context, problem: TokenProblem): String = when (problem) {
-    TokenProblem.NotAToken -> context.getString(R.string.login_token_invalid)
-    TokenProblem.NotATokenCode -> context.getString(R.string.login_token_code_invalid)
-    TokenProblem.Rejected -> context.getString(R.string.login_token_rejected)
-    TokenProblem.Foreign -> context.getString(R.string.login_token_foreign)
-    TokenProblem.Unreachable -> context.getString(R.string.login_token_unreachable)
-    TokenProblem.Other -> context.getString(R.string.login_token_unexpected)
-}
+fun tokenLoginError(context: Context, e: Throwable?): String = context.getString(problemOf(e).text)

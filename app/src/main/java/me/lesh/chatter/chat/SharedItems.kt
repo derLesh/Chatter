@@ -31,11 +31,7 @@ sealed interface SharedMedia {
 data class SharedLink(val url: String, val postedIn: PostedIn)
 
 /** What a chat's messages shared, newest first, each address once. */
-data class SharedItems(val media: List<SharedMedia>, val links: List<SharedLink>) {
-    companion object {
-        val EMPTY = SharedItems(emptyList(), emptyList())
-    }
-}
+data class SharedItems(val media: List<SharedMedia>, val links: List<SharedLink>)
 
 /**
  * Finds the pictures, GIFs, videos and other links in a chat's messages. What counts as media is

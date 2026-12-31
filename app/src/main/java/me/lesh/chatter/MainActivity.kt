@@ -32,8 +32,8 @@ import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.chat.ImageViewerHost
 import me.lesh.chatter.ui.chat.LinkGuard
-import me.lesh.chatter.ui.chat.LocalEmoteAdding
 import me.lesh.chatter.ui.chat.LocalPosts
+import me.lesh.chatter.ui.chat.LocalSevenTvEdits
 import me.lesh.chatter.ui.chat.TapWatchHost
 import me.lesh.chatter.ui.rememberPhoneTimeZone
 import me.lesh.chatter.ui.rememberToday
@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
                         val zone = rememberPhoneTimeZone()
                         CompositionLocalProvider(
                             LocalPosts provides vm.posts,
-                            LocalEmoteAdding provides vm.sevenTv.adding,
+                            LocalSevenTvEdits provides vm.sevenTv,
                             LocalTimeZone provides zone,
                             LocalToday provides rememberToday(zone),
                         ) {

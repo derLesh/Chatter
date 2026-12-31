@@ -190,10 +190,6 @@ class OnDeviceModel(private val context: Context) {
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: ModelFailure) {
-        throw e
-    } catch (e: TooLarge) {
-        throw e
     } catch (e: Exception) {
         // AICore missing or gone since the check; ML Kit does not always wrap that.
         throw ModelFailure(ModelTrouble.Other, e)

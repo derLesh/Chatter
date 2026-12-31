@@ -400,7 +400,7 @@ internal fun InputBar(
     // Without a channel to write in, the planned messages can still be dropped.
     val menuUsable = enabled || waiting.isNotEmpty()
     val scope = rememberCoroutineScope()
-    val panels = rememberInputPanels()
+    val panels = remember { InputPanels(scope) }
     val menuAnchor = remember { MenuAnchor() }
     var menuOrigin by remember { mutableStateOf(Offset.Unspecified) }
     // Typing changes or takes away the menu, and what the panels show belongs to the channel the

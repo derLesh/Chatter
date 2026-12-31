@@ -266,7 +266,7 @@ fun ChatSheets(
             onInsert = if (guest || settings.readOnly) null else vm.autocomplete::insertEmote,
             onHide = vm::hideEmote,
             onDismiss = { sheets.emoteCard = null },
-            editing = vm.sevenTv.editing,
+            editing = vm.sevenTv,
         )
     }
     if (sheets.showAdd) {
