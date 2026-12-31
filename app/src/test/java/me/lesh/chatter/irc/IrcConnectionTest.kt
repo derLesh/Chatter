@@ -1,15 +1,20 @@
 package me.lesh.chatter.irc
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.chat.ChatWindows
 import me.lesh.chatter.testing.FakeWebSockets
+import okhttp3.Protocol
+import okhttp3.Response
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
@@ -139,6 +144,275 @@ class IrcConnectionTest {
         pass(60_000)
         assertEquals(0, first.pings + connecting.pings)
         assertEquals(2, sockets.opened.size)
+    }
+
+    private fun TestScope.look(irc: IrcConnection, windows: ChatWindows = ChatWindows()) = windows.also {
+        it.setVisible(APP, visible = true, channels = emptySet())
+        backgroundScope.launch { irc.watchWhile(it.anyVisible) }
+        runCurrent()
+    }
+
+    private fun FakeWebSockets.Socket.opens() = listener.onOpen(this, response(101))
+
+    private fun FakeWebSockets.Socket.answers() = receive(":tmi.twitch.tv PONG tmi.twitch.tv :chatter\r\n")
+
+    @Test
+    fun aConnectionThatDiesOnScreenIsReplacedOnceAnotherOpens() = runTest {
+        val irc = connection()
+        look(irc)
+        val dead = irc.connected()
+        pass(17_000)
+        dead.receive(":a!a@a PRIVMSG #c :hi\r\n")
+        pass(40_000)
+        assertEquals(1, dead.pings)
+        assertFalse(dead.cancelled)
+        val other = sockets.opened.last()
+        other.opens()
+        pass(1)
+        assertTrue(dead.cancelled)
+        assertTrue("it only asked whether Twitch can be reached", other.cancelled && other.sent.isEmpty())
+        assertEquals(3, sockets.opened.size)
+        sockets.opened.last().welcomes()
+        assertEquals(ConnectionState.Connected, irc.state.value)
+    }
+
+    @Test
+    fun aConnectionThatDiesOnScreenIsGivenUpWithinAMinuteWithoutAnyOther() = runTest {
+        val irc = connection()
+        look(irc)
+        val dead = irc.connected()
+        pass(59_999)
+        assertFalse(dead.cancelled)
+        pass(1)
+        assertTrue(dead.cancelled)
+        assertEquals(ConnectionState.Connecting, irc.state.value)
+    }
+
+    @Test
+    fun aSilentChatOnScreenCostsOnePingPerHalfMinute() = runTest {
+        val irc = connection()
+        look(irc)
+        val socket = irc.connected()
+        repeat(60 * 60) {
+            val before = socket.pings
+            pass(1_000)
+            if (socket.pings > before) socket.answers()
+        }
+        assertTrue("${socket.pings} in an hour", socket.pings in 110..120)
+        assertEquals(1, sockets.opened.size)
+    }
+
+    @Test
+    fun aChatThatTalksIsNotCheckedOnScreen() = runTest {
+        val irc = connection()
+        look(irc)
+        val socket = irc.connected()
+        repeat(20) {
+            pass(29_000)
+            socket.receive(":a!a@a PRIVMSG #c :hi\r\n")
+        }
+        assertEquals(0, socket.pings)
+    }
+
+    @Test
+    fun anAnswerThatTakesTwentyFiveSecondsKeepsTheConnectionOnScreen() = runTest {
+        val irc = connection()
+        look(irc)
+        val socket = irc.connected()
+        repeat(10) {
+            val before = socket.pings
+            while (socket.pings == before) pass(1_000)
+            pass(24_000)
+            val second = sockets.opened.last()
+            assertFalse(second.cancelled)
+            socket.answers()
+            runCurrent()
+            assertTrue("the answer ends the second connection", second.cancelled)
+            second.opens()
+        }
+        pass(20_000)
+        assertFalse(socket.cancelled)
+        assertEquals(ConnectionState.Connected, irc.state.value)
+    }
+
+    @Test
+    fun onlyTheLastOfTwoWindowsEndsTheChecks() = runTest {
+        val irc = connection()
+        val windows = look(irc)
+        windows.setVisible(BUBBLE, visible = true, channels = emptySet(), inBubble = true)
+        val socket = irc.connected()
+        pass(30_000)
+        assertEquals("two windows, one PING", 1, socket.pings)
+        socket.answers()
+        windows.setVisible(APP, visible = false, channels = emptySet())
+        pass(30_000)
+        assertEquals(2, socket.pings)
+        socket.answers()
+        windows.setVisible(BUBBLE, visible = false, channels = emptySet())
+        pass(5 * 60_000)
+        assertEquals("nothing in the background", 2, socket.pings)
+    }
+
+    @Test
+    fun theScreenTurnedOnAfterHoursAsksAtOnceAndOnlyOnce() = runTest {
+        val irc = connection()
+        val windows = look(irc)
+        val socket = irc.connected()
+        windows.setVisible(APP, visible = false, channels = emptySet())
+        runCurrent()
+        asleep += 3 * 60 * 60_000
+        windows.setVisible(APP, visible = true, channels = emptySet())
+        pass(9_999)
+        assertEquals(1, socket.pings)
+        assertFalse(socket.cancelled)
+        pass(1)
+        assertTrue(socket.cancelled)
+    }
+
+    /** The answered check still counts down when the message goes unconfirmed. */
+    @Test
+    fun aSentMessageIsCheckedAlsoRightAfterACheckOnScreen() = runTest {
+        val irc = connection()
+        look(irc)
+        val socket = irc.connected()
+        pass(30_000)
+        socket.answers()
+        pass(3_000)
+        irc.checkAlive()
+        assertEquals(2, socket.pings)
+        pass(4_999)
+        assertFalse(socket.cancelled)
+        pass(1)
+        assertTrue(socket.cancelled)
+    }
+
+    @Test
+    fun aSentMessageShortensACheckOnScreenThatStillWaits() = runTest {
+        val irc = connection()
+        look(irc)
+        val socket = irc.connected()
+        pass(32_000)
+        irc.checkAlive()
+        assertEquals("the first PING still waits for its answer", 1, socket.pings)
+        pass(5_000)
+        assertTrue(socket.cancelled)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    /** Every attempt ends in [ending], for an hour. Returns how many there were in its last ten minutes. */
+    private fun TestScope.attemptsOnScreen(ending: FakeWebSockets.Socket.() -> Unit): Int {
+        val irc = connection()
+        look(irc)
+        irc.connectAnonymously()
+        var ended = 0
+        var before = 0
+        repeat(60 * 60) { second ->
+            if (second == 50 * 60) before = ended
+            if (sockets.opened.size > ended) sockets.opened[ended++].ending()
+            pass(1_000)
+        }
+        return ended - before
+    }
+
+    @Test
+    fun onScreenNoAttemptWaitsLongerThanHalfAMinute() = runTest {
+        val attempts = attemptsOnScreen { fail() }
+        assertTrue("$attempts in ten minutes", attempts in 19..21)
+    }
+
+    @Test
+    fun onScreenAnErrorTwitchAnsweredWithIsWaitedOut() = runTest {
+        val attempts = attemptsOnScreen { refuse(429) }
+        assertTrue("$attempts in ten minutes", attempts in 1..2)
+    }
+
+    @Test
+    fun openingTheAppAfterALongOutageStartsTheWaitsOver() = runTest {
+        val irc = connection()
+        irc.connectAnonymously()
+        repeat(20) {
+            sockets.opened.last().fail()
+            pass(5 * 60_000 + 1_000)
+        }
+        sockets.opened.last().fail()
+        pass(60_000)
+        val before = sockets.opened.size
+        look(irc)
+        assertEquals("tries at once", before + 1, sockets.opened.size)
+        sockets.opened.last().fail()
+        pass(2_000)
+        assertEquals("and again a moment later", before + 2, sockets.opened.size)
+    }
+
+    @Test
+    fun aNetworkSwitchWhileTheSecondConnectionOpensLeavesOnlyTheNewOne() = runTest {
+        val irc = connection()
+        look(irc)
+        irc.setNetwork(WIFI, validated = true)
+        irc.join("forsen")
+        val onWifi = irc.connected()
+        onWifi.receive(":tmi.twitch.tv ROOMSTATE #forsen\r\n")
+        pass(45_000)
+        val second = sockets.opened.last()
+        assertEquals(2, sockets.opened.size)
+        irc.setNetwork(MOBILE, validated = true)
+        runCurrent()
+        // Its handshake was done just before it was cancelled.
+        second.opens()
+        val onMobile = sockets.opened.last()
+        onMobile.welcomes()
+        onMobile.receive(":tmi.twitch.tv ROOMSTATE #forsen\r\n")
+        pass(29_000)
+        assertEquals(listOf(onMobile), sockets.opened.filterNot { it.cancelled })
+        assertEquals(3, sockets.opened.size)
+        assertEquals(ConnectionState.Connected, irc.state.value)
+        assertEquals(listOf(1, 0, 1), listOf(onWifi, second, onMobile).map { socket -> socket.sent.count { it == "JOIN #forsen" } })
+    }
+
+    @Test
+    fun onScreenNothingIsTriedWithoutANetworkOrALogin() = runTest {
+        val irc = connection()
+        look(irc)
+        pass(60_000)
+        irc.setNetwork(WIFI, validated = true)
+        irc.connect("mila", "token")
+        sockets.opened.single().receive(":tmi.twitch.tv NOTICE * :Login authentication failed\r\n")
+        pass(10 * 60_000)
+        assertEquals("a refused login is not repeated", 1, sockets.opened.size)
+        irc.connect("mila", "new")
+        sockets.opened.last().welcomes()
+        irc.setNetwork(null, validated = false)
+        pass(10 * 60_000)
+        irc.disconnect()
+        irc.setNetwork(WIFI, validated = true)
+        pass(10 * 60_000)
+        assertEquals(2, sockets.opened.size)
+        assertEquals(ConnectionState.Disconnected, irc.state.value)
+    }
+
+    @Test
+    fun anAccountSwitchOrALogoutDuringACheckEndsIt() = runTest {
+        val irc = connection()
+        look(irc)
+        irc.connect("mila", "token")
+        val first = sockets.opened.last().also { it.welcomes() }
+        pass(45_000)
+        assertEquals(1, first.pings)
+        val other = sockets.opened.last()
+        irc.connect("otto", "token")
+        pass(1)
+        assertTrue(other.cancelled)
+        other.opens()
+        val second = sockets.opened.last().also { it.welcomes() }
+        pass(29_000)
+        assertFalse("the check of the first account", second.cancelled)
+        assertEquals(0, second.pings)
+        pass(5_000)
+        assertEquals(1, second.pings)
+        irc.disconnect()
+        pass(60_000)
+        assertEquals(3, sockets.opened.size)
+        assertEquals(ConnectionState.Disconnected, irc.state.value)
     }
 
     /** Android reports the new network right after the phone woke up, while the check still waits. */
@@ -381,7 +655,15 @@ class IrcConnectionTest {
         assertTrue(sockets.opened.size > 1)
     }
 
+    private fun FakeWebSockets.Socket.refuse(code: Int) =
+        listener.onFailure(this, IOException("Expected HTTP 101 response"), response(code))
+
+    private fun FakeWebSockets.Socket.response(code: Int) =
+        Response.Builder().request(request()).protocol(Protocol.HTTP_1_1).code(code).message("").build()
+
     private companion object {
+        const val APP = "app"
+        const val BUBBLE = "bubble"
         const val WIFI = 100L
         const val MOBILE = 200L
     }

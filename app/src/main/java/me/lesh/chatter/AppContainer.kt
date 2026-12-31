@@ -768,15 +768,11 @@ class AppContainer(
                 if (chat.windows.anyVisible.value) launch { refreshOwnTwitchEmotes() }
             }
         }
+        scope.launch { irc.watchWhile(chat.windows.anyVisible) }
         // Lists that failed at start are retried when the app comes back; without the global set
         // there are no badges at all. Loaded data is left alone.
         scope.launch {
             chat.windows.anyVisible.collect { visible ->
-                if (visible) {
-                    // Someone looking at "Connecting…" should not wait out a long backoff.
-                    irc.retryNow()
-                    irc.checkAliveIfQuiet()
-                }
                 // Android may end the process any time after the app leaves the screen.
                 if (!visible) {
                     inbox.saveNow()

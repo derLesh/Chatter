@@ -8,11 +8,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.chat.ChatConnection
 import me.lesh.chatter.debug.AppLog
@@ -22,6 +24,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import kotlin.coroutines.resume
 import kotlin.random.Random
 
 /**
@@ -72,11 +75,16 @@ class IrcConnection(
     private val joined = LinkedHashSet<String>()
     private var wanted = false
     private var attempt = 0
+
+    /** Twitch answered the last attempt, but with an error such as "too many requests". */
+    private var turnedAway = false
     private var reconnectJob: Job? = null
     private var watchdogJob: Job? = null
     private var handshakeJob: Job? = null
     private var joinJob: Job? = null
     private var probeJob: Job? = null
+    private var probeAskedAt = 0L
+    private var probeEndsAt = 0L
     private val joins = JoinQueue(clock, joinRank)
     @Volatile private var lastActivity = 0L
     private val traffic = Traffic(clock)
@@ -252,16 +260,70 @@ class IrcConnection(
         if (clock() - lastActivity >= QUIET_MS) probe("the app was opened", OPENED_PROBE_TIMEOUT_MS)
     }
 
+    /**
+     * Looks after the connection while [onScreen], as one can die without Android noticing. Whoever
+     * looks at the chat should wait neither for the watchdog nor for a long backoff. A silent chat
+     * costs one PING every [QUIET_MS], and nothing runs in the background.
+     */
+    suspend fun watchWhile(onScreen: Flow<Boolean>): Unit = onScreen.collectLatest { visible ->
+        if (!visible) return@collectLatest
+        // Before the first look, which would open the connection too but leave the long waits after it.
+        retryNow()
+        checkAliveIfQuiet()
+        while (true) delay(checkOnScreen())
+    }
+
+    /** Returns how long to wait before the next look. */
+    private fun checkOnScreen(): Long = synchronized(lock) {
+        val quietFor = clock() - if (socket != null) lastActivity else openedAt
+        if (quietFor < QUIET_MS) return QUIET_MS - quietFor
+        if (socket != null) {
+            probe("a quiet while on screen", ON_SCREEN_PROBE_TIMEOUT_MS)
+        } else if (wanted && networkUp && !turnedAway) {
+            openSocket()
+        }
+        return QUIET_MS
+    }
+
     private fun probe(reason: String, timeoutMs: Long): Unit = synchronized(lock) {
         val ws = socket ?: return
-        if (_state.value != ConnectionState.Connected || probeJob?.isActive == true) return
-        val askedAt = clock()
-        if (!ws.send("PING :$PROBE_TOKEN")) return
-        AppLog.d(TAG, "Checking the connection: $reason")
-        probeJob = scope.launch {
-            delay(timeoutMs)
-            lost(ws, "no answer to a PING within ${timeoutMs / 1000} s after $reason", immediate = true) { lastActivity < askedAt }
+        if (_state.value != ConnectionState.Connected) return
+        val now = clock()
+        val unanswered = probeJob?.isActive == true && lastActivity < probeAskedAt
+        if (unanswered && probeEndsAt <= now + timeoutMs) return
+        // A check that still waits needs no second PING, only the earlier end.
+        if (!unanswered) {
+            if (!ws.send("PING :$PROBE_TOKEN")) return
+            probeAskedAt = now
         }
+        AppLog.d(TAG, "Checking the connection: $reason")
+        val askedAt = probeAskedAt
+        probeEndsAt = now + timeoutMs
+        probeJob?.cancel()
+        probeJob = scope.launch {
+            delay(minOf(timeoutMs, OPENED_PROBE_TIMEOUT_MS))
+            if (timeoutMs > OPENED_PROBE_TIMEOUT_MS && lastActivity < askedAt) {
+                withTimeoutOrNull(timeoutMs - OPENED_PROBE_TIMEOUT_MS) { anotherConnectionOpens() }
+            }
+            lost(ws, "no answer to a PING within ${(clock() - askedAt) / 1000} s after $reason", immediate = true) { lastActivity < askedAt }
+        }
+    }
+
+    /**
+     * Returns once a new connection to Twitch opens, and never if none does. It takes several round
+     * trips, so where a PING is only slow, its answer comes first.
+     */
+    private suspend fun anotherConnectionOpens(): Unit = suspendCancellableCoroutine { opens ->
+        val other = http.newWebSocket(
+            CHAT,
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    webSocket.cancel()
+                    opens.resume(Unit)
+                }
+            },
+        )
+        opens.invokeOnCancellation { other.cancel() }
     }
 
     private fun openSocket() {
@@ -269,6 +331,7 @@ class IrcConnection(
         // While a wait for the next attempt runs, scheduleReconnect does nothing, so one left over
         // would keep this attempt's failure from ever being followed by another.
         reconnectJob?.cancel()
+        turnedAway = false
         _state.value = ConnectionState.Connecting
         AppLog.i(TAG, "Connecting to Twitch chat (attempt ${attempt + 1}, internet ${if (networkValidated) "confirmed" else "not confirmed by Android"})")
         openedAt = clock()
@@ -277,8 +340,7 @@ class IrcConnection(
         connectedAt = 0L
         linesThisConnection = 0
         lastCommand = null
-        val request = Request.Builder().url("wss://irc-ws.chat.twitch.tv:443").build()
-        val ws = http.newWebSocket(request, Listener(login, token))
+        val ws = http.newWebSocket(CHAT, Listener(login, token))
         socket = ws
         socketNetwork = network
         startHandshakeTimeout(ws)
@@ -443,6 +505,7 @@ class IrcConnection(
                 if (msg.command != "PRIVMSG") AppLog.v(TAG) { describe(msg) }
                 when (msg.command) {
                     "001" -> onWelcome(webSocket)
+                    "PONG" -> endCheck(webSocket)
                     "ROOMSTATE" -> msg.channel?.let { onJoined(webSocket, it) }
                     "RECONNECT" -> {
                         lost(webSocket, "Twitch asked to reconnect, e.g. for a server restart", immediate = true)
@@ -479,6 +542,11 @@ class IrcConnection(
             }
         }
 
+        /** Also ends the second connection the check may be opening. */
+        private fun endCheck(webSocket: WebSocket): Unit = synchronized(lock) {
+            if (socket === webSocket) probeJob?.cancel()
+        }
+
         private fun onJoined(webSocket: WebSocket, channel: String): Unit = synchronized(lock) {
             joins.answered(channel)
             // Also comes for a channel left meanwhile, or with a changed chat mode.
@@ -509,6 +577,7 @@ class IrcConnection(
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            synchronized(lock) { if (socket === webSocket) turnedAway = response != null }
             // A socket closed on purpose fails with "Canceled"; only the current one is news.
             lost(webSocket, "it failed${response?.let { " (HTTP ${it.code} ${it.message})" }.orEmpty()}", t)
         }
@@ -540,6 +609,7 @@ class IrcConnection(
 
     internal companion object {
         private const val TAG = "IrcConnection"
+        private val CHAT = Request.Builder().url("wss://irc-ws.chat.twitch.tv:443").build()
         private const val SUMMARY_MS = 60_000L
 
         /**
@@ -617,7 +687,14 @@ class IrcConnection(
          */
         private const val OPENED_PROBE_TIMEOUT_MS = 10_000L
 
-        /** Silence after which [checkAliveIfQuiet] asks. */
+        /**
+         * The same from [checkOnScreen], longest of all: it asks again and again, and behind a full
+         * download queue an answer can take that long while a new login would not get through at
+         * all. A dead connection goes sooner, see [anotherConnectionOpens].
+         */
+        private const val ON_SCREEN_PROBE_TIMEOUT_MS = 30_000L
+
+        /** Silence after which [checkAliveIfQuiet] and [checkOnScreen] ask. */
         private const val QUIET_MS = 30_000L
 
         private const val PROBE_TOKEN = "chatter"
