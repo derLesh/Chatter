@@ -7,6 +7,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.lesh.chatter.R
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixFollowedChannel
@@ -39,6 +40,15 @@ class ChannelsViewModelTest {
         images = { error("no pictures here") },
         lastingScope = backgroundScope,
     )
+
+    @Test
+    fun thePageSaysThatAlertsNeedAChannelOnlyToWhoeverHasNoneAndCanTurnOneOn() {
+        val follow = listOf(HelixFollowedChannel("lirik"))
+        assertEquals(R.string.live_channels_background_hint, liveAlertsHint(channels = emptyList(), others = follow))
+        assertNull("a channel is there", liveAlertsHint(listOf("xqc"), follow))
+        assertNull("nothing to turn on", liveAlertsHint(emptyList(), emptyList()))
+        assertNull("still loading, or failed", liveAlertsHint(emptyList(), null))
+    }
 
     @Test
     fun aSwitchIsSavedAlthoughTheSettingsClose() = runTest {

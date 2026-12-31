@@ -323,7 +323,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         subPage = null
         page = SettingsPage.Account
         addWithToken = false
-        loginPage = wanted.again?.let(login::logInAgainPage) ?: login.addAccountPage()
+        loginPage = wanted.again?.let(login::logInAgainPage) ?: login.addAccountPage(wanted.returning)
         vm.loginPageOpen.value = true
         vm.requestedLogin.value = null
     }

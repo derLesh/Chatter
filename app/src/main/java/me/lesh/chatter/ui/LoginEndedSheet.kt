@@ -27,7 +27,7 @@ fun LoginEndedSheet(vm: MainViewModel) {
         LoginEndedSheet(
             ended = ended.name,
             active = active.name,
-            onLogIn = vm::logInAgain,
+            onLogIn = { vm.logInEnded(ended) },
             onDismiss = { vm.markEndedSeen(ended.userId) },
         )
     }

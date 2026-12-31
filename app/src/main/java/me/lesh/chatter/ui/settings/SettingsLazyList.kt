@@ -37,12 +37,12 @@ internal class LazyGroups(private val list: LazyListScope) {
     private val groupKeys = UniqueKeys()
 
     /** Groups are told apart by their [title], not their place, so one arriving above leaves the others' rows as they are. */
-    fun group(title: Int? = null, build: LazyTiles.() -> Unit) {
+    fun group(title: Int? = null, hint: Int? = null, build: LazyTiles.() -> Unit) {
         val gap = if (isFirst) 0.dp else 24.dp
         isFirst = false
         val group = groupKeys.of("$title")
         list.item(key = "title:$group", contentType = "title") {
-            Column(Modifier.padding(top = gap)) { if (title != null) GroupTitle(title, hint = null) }
+            Column(Modifier.padding(top = gap)) { GroupTitle(title, hint) }
         }
         val tiles = LazyTiles().apply(build).tiles
         val places = tiles.withUniqueKeys { "tile:$group:${it.key}" }

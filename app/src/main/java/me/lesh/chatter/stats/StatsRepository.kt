@@ -60,6 +60,8 @@ data class Stats(
 ) {
     fun year(year: Int): YearStats = years[year] ?: YearStats()
 
+    fun withoutMentionsBy(logins: Set<String>): Stats = copy(years = years.mapValues { (_, year) -> year.withoutMentionsBy(logins) })
+
     /**
      * Years worth a look back, newest first: past years, and the current one from December on,
      * once at least [RECAP_MIN_SENT] messages were sent in it.
