@@ -1,0 +1,1 @@
+patch: Use less battery when a chat with moving emotes is open and you're just reading

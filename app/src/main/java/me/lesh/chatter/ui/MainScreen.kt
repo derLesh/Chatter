@@ -82,7 +82,6 @@ import me.lesh.chatter.ui.channels.readingEntries
 import me.lesh.chatter.ui.chat.ChannelMark
 import me.lesh.chatter.ui.chat.ChatActivity
 import me.lesh.chatter.ui.chat.ChatList
-import me.lesh.chatter.ui.chat.EmoteFrameRate
 import me.lesh.chatter.ui.chat.GuestBar
 import me.lesh.chatter.ui.chat.InputBar
 import me.lesh.chatter.ui.chat.LocalImageViewer
@@ -91,7 +90,6 @@ import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.PinnedBar
 import me.lesh.chatter.ui.chat.SavedTexts
 import me.lesh.chatter.ui.chat.SendLater
-import me.lesh.chatter.ui.chat.SharedEmotes
 import me.lesh.chatter.ui.chat.noteTouches
 import me.lesh.chatter.ui.chat.rememberChatGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
@@ -229,12 +227,6 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         rememberChatGestureLabels(settings, guest),
     )
     val chatStyle = style.showingDeletedIn(modChannels, settings)
-    // Only while this screen is in front: the bubble draws the same shared emotes, and the main
-    // window being idle should not slow them there.
-    LifecycleStartEffect(emoteFrameRate) {
-        SharedEmotes.setFrameRate(emoteFrameRate)
-        onStopOrDispose { SharedEmotes.setFrameRate(EmoteFrameRate.ACTIVE) }
-    }
 
     // Only while the chat is on screen, and unless asked otherwise only while it moves: someone
     // asleep next to an ended stream should not have the display on until the battery is empty.
