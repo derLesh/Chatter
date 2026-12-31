@@ -145,8 +145,8 @@ class SettingsSearchPageTest {
     @Test
     fun providersComeBeforeLinkPreviewsForTheSameName() {
         fun title(id: Int) = when (id) {
-            R.string.settings_provider_seventv, R.string.post_site_seventv -> "7TV"
-            R.string.settings_provider_twitch, R.string.post_site_twitch -> "Twitch"
+            R.string.provider_seventv, R.string.post_site_seventv -> "7TV"
+            R.string.provider_twitch, R.string.post_site_twitch -> "Twitch"
             else -> "Other"
         }
         assertEquals(SettingsSubPage.ProviderSevenTv, searchSettings("7TV", SearchTexts(::title)).first().entry.place.subPage)

@@ -264,7 +264,7 @@ private fun TopBar(editor: PictureEditor, saving: Boolean, onClose: () -> Unit, 
         // While typing, Done is the way on, and what was typed can be undone after it.
         if (editor.typing == null) {
             IconButton(onClick = onClose, enabled = !saving) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.picture_close), tint = Color.White)
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = Color.White)
             }
         }
         Spacer(Modifier.weight(1f))

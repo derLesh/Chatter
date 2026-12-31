@@ -72,7 +72,7 @@ internal fun TypingPage(settings: Settings, vm: SettingsViewModel, open: (Settin
                     supportingContent = {
                         val on = settings.botCommands.size
                         val state = if (on == 0) stringResource(R.string.settings_off)
-                        else stringResource(R.string.settings_bot_commands_on, on, Bot.entries.size)
+                        else stringResource(R.string.settings_count_on, on, Bot.entries.size)
                         Text("$BOT_COMMAND_EXAMPLES · $state")
                     },
                     trailingContent = { NavChevron() },

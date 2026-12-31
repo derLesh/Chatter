@@ -206,7 +206,7 @@ internal fun ScheduledBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (message.failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(enabled = !message.sending, onClickLabel = stringResource(R.string.scheduled_edit)) { if (canTakeBack) onTakeBack() else explaining = true }
+            .clickable(enabled = !message.sending, onClickLabel = stringResource(R.string.edit)) { if (canTakeBack) onTakeBack() else explaining = true }
             .semantics {
                 if (!canTakeBack) stateDescription = blocked
                 // TalkBack reads the reason out where it appears, as the eye finds it there.

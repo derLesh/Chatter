@@ -314,13 +314,13 @@ internal fun InputMenu(
         onSaved?.let { MenuItem(R.drawable.ic_bookmark_border, stringResource(R.string.saved_title), it) },
         onSendLater?.let { MenuItem(R.drawable.ic_schedule_send, stringResource(R.string.send_later), it) },
         MenuItem(R.drawable.ic_schedule, stringResource(R.string.scheduled_menu, scheduled), onScheduled).takeIf { scheduled > 0 },
-        onSearch?.let { MenuItem(R.drawable.ic_search, stringResource(R.string.chat_search_menu), it) },
+        onSearch?.let { MenuItem(R.drawable.ic_search, stringResource(R.string.chat_search_title), it) },
     )
     val modEntries = listOfNotNull(
         onChatModes?.let { MenuItem(R.drawable.ic_shield, stringResource(R.string.chat_modes), it) },
         onModActivity?.let { MenuItem(R.drawable.ic_gavel, stringResource(R.string.mod_activity_menu), it) },
-        onChatters?.let { MenuItem(R.drawable.ic_group, stringResource(R.string.chatters_menu), it) },
-        onUnbanRequests?.let { MenuItem(R.drawable.ic_lock_open, stringResource(R.string.unban_requests_menu), it, unbanRequests) },
+        onChatters?.let { MenuItem(R.drawable.ic_group, stringResource(R.string.chatters_title), it) },
+        onUnbanRequests?.let { MenuItem(R.drawable.ic_lock_open, stringResource(R.string.unban_requests_title), it, unbanRequests) },
     )
     InputPanelSurface(title = null, onClose = null, modifier, onCutOff) {
         BoxWithConstraints(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -689,7 +689,7 @@ internal fun SavedPanel(saved: SavedTexts, onPick: (String) -> Unit, onEdit: () 
             }
         }
         TextButton(onClick = onEdit, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) {
-            Text(stringResource(R.string.saved_panel_edit))
+            Text(stringResource(R.string.edit))
         }
     }
 }

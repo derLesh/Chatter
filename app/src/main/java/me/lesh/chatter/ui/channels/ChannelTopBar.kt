@@ -388,7 +388,7 @@ private fun ChannelDropdown(
                                     onClick = { menu = false; onRename(page) },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.remove_channel)) },
+                                    text = { Text(stringResource(R.string.remove)) },
                                     leadingIcon = { Icon(Icons.Default.Delete, null) },
                                     onClick = { menu = false; onRemove(page) },
                                 )

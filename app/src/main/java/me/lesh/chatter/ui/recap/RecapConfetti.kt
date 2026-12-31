@@ -49,8 +49,8 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import me.lesh.chatter.R
 import kotlinx.coroutines.delay
+import me.lesh.chatter.R
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -96,7 +96,7 @@ fun RecapFeatureCard(year: Int, onOpen: () -> Unit, onHide: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.recap_ready), color = Paper, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconButton(onClick = onHide) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.recap_hide), tint = Paper)
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.hide), tint = Paper)
                     }
                 }
                 Text(year.toString(), color = Lime, fontSize = 72.sp, lineHeight = 76.sp, fontWeight = FontWeight.Black)

@@ -224,7 +224,7 @@ internal fun WhisperChat(
         FormSheet(
             title = stringResource(R.string.whisper_delete_title, name),
             text = stringResource(R.string.inbox_clear_text),
-            confirmLabel = stringResource(R.string.inbox_clear_confirm),
+            confirmLabel = stringResource(R.string.delete),
             onConfirm = onDelete,
             onDismiss = { deleting = false },
             destructive = true,
@@ -532,10 +532,10 @@ private fun Refusal(whisper: String, reason: String, onRetry: () -> Unit, onDele
             val delete = stringResource(R.string.whisper_unsent_delete_one, whisper)
             val retry = stringResource(R.string.whisper_try_again_one, whisper)
             TextButton(onClick = onDelete, modifier = Modifier.semantics { contentDescription = delete }) {
-                Text(stringResource(R.string.whisper_unsent_delete))
+                Text(stringResource(R.string.delete))
             }
             TextButton(onClick = onRetry, modifier = Modifier.semantics { contentDescription = retry }) {
-                Text(stringResource(R.string.whisper_try_again))
+                Text(stringResource(R.string.try_again))
             }
         }
     }

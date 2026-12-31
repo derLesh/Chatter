@@ -272,7 +272,7 @@ private fun SavedMessageTile(
                 onClick = { close(actions.onKeepAsSnippet) },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.saved_remove)) },
+                text = { Text(stringResource(R.string.remove)) },
                 leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
                 onClick = { close(actions.onRemove) },
             )

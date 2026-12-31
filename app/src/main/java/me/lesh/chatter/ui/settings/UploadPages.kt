@@ -314,7 +314,7 @@ private fun CustomUploaderSheet(existing: CustomUploader?, onSave: (UploadHost) 
         titleAction = onRemove?.let { remove ->
             { finish ->
                 IconButton(onClick = { finish(remove) }) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.uploader_remove), tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.remove), tint = MaterialTheme.colorScheme.error)
                 }
             }
         },
@@ -389,7 +389,7 @@ internal fun RecentUploadsKeptAction(settings: Settings, vm: UploadsViewModel) {
         FormSheet(
             title = pluralStringResource(R.plurals.uploads_keep_fewer_title, leaving, NumberFormat.getIntegerInstance().format(leaving)),
             text = stringResource(R.string.uploads_keep_fewer_text),
-            confirmLabel = stringResource(R.string.uploads_keep_fewer_remove),
+            confirmLabel = stringResource(R.string.remove),
             destructive = true,
             onConfirm = { vm.setKept(count) },
             onDismiss = { keepFewer = null },
@@ -466,7 +466,7 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
         val deletion = upload.deletion ?: return@let
         FormSheet(
             title = stringResource(R.string.upload_delete_title),
-            confirmLabel = stringResource(if (deletion.inBrowser) R.string.upload_delete_in_browser else R.string.upload_delete),
+            confirmLabel = stringResource(if (deletion.inBrowser) R.string.upload_delete_in_browser else R.string.delete),
             destructive = true,
             onConfirm = {
                 if (deletion.inBrowser) open(deletion.url)

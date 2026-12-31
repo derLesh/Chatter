@@ -261,7 +261,7 @@ private fun GroupRow(
                     onClick = { menu = false; onEdit() },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.remove_channel)) },
+                    text = { Text(stringResource(R.string.remove)) },
                     leadingIcon = { Icon(Icons.Default.Delete, null) },
                     onClick = { menu = false; onRemove() },
                 )
@@ -342,7 +342,7 @@ private fun ChannelRow(
                     onClick = { menu = false; onUnreadVisible(!inTitleBar) },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.remove_channel)) },
+                    text = { Text(stringResource(R.string.remove)) },
                     leadingIcon = { Icon(Icons.Default.Delete, null) },
                     onClick = { menu = false; onRemove() },
                 )

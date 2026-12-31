@@ -216,7 +216,7 @@ private fun SendPicture(vm: MainViewModel) {
                     .padding(horizontal = 4.dp, vertical = 4.dp),
             ) {
                 IconButton(onClick = { if (sender.isBusy) sender.cancel() else sender.close() }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.picture_close), tint = Color.White)
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = Color.White)
                 }
                 Text(
                     pluralStringResource(R.plurals.picture_title, pictures.size, pictures.size),
@@ -262,7 +262,7 @@ private fun SendPicture(vm: MainViewModel) {
                     .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
             ) {
                 when {
-                    auth == AuthState.Guest -> Gate(R.string.picture_log_in, R.string.guest_log_in, vm::leaveGuest)
+                    auth == AuthState.Guest -> Gate(R.string.picture_log_in, R.string.log_in, vm::leaveGuest)
                     savedChannels?.isEmpty() == true -> Gate(R.string.picture_no_channel, R.string.picture_open_channel) { addingChannel = true }
                     else -> {
                         PictureStrip(sender, vm.imageLoader, onAdd = pick, onTakePhoto = takePhoto)
@@ -460,7 +460,7 @@ private fun uploadPill(step: PictureStep, site: String, pictures: Int): PillCont
         UploadFailure.SiteError -> LocalResources.current.let { resources ->
             PillContent.filled(site, PillTone.Error) { resources.getString(R.string.picture_failed_site, it) }
         }
-        UploadFailure.TooLarge -> PillContent(stringResource(R.string.picture_failed_too_large), PillTone.Error)
+        UploadFailure.TooLarge -> PillContent(stringResource(R.string.picture_too_large), PillTone.Error)
     }
 }
 

@@ -157,7 +157,7 @@ class ChatNotifier(
         )
         // Whispers come from anyone, so they share one channel.
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_WHISPERS, context.getString(R.string.notif_channel_whispers), NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CHANNEL_WHISPERS, context.getString(R.string.whispers), NotificationManager.IMPORTANCE_HIGH),
         )
         // Its own channel, so going live can be silenced without silencing mentions.
         nm.createNotificationChannel(

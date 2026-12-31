@@ -372,7 +372,7 @@ private fun LoginBar(check: TokenCheck, saving: Boolean, imageLoader: ImageLoade
                         TextButton(
                             onClick = onRetry,
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
-                        ) { Text(stringResource(R.string.login_token_retry), style = MaterialTheme.typography.labelLarge) }
+                        ) { Text(stringResource(R.string.try_again), style = MaterialTheme.typography.labelLarge) }
                     }
                 }
             }
@@ -387,7 +387,7 @@ private fun LoginBar(check: TokenCheck, saving: Boolean, imageLoader: ImageLoade
                 Spacer(Modifier.width(12.dp))
                 Text(stringResource(R.string.login_token_logging_in), style = MaterialTheme.typography.titleSmall)
             } else {
-                Text(stringResource(R.string.login_token_confirm), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.log_in), style = MaterialTheme.typography.titleSmall)
             }
         }
     }

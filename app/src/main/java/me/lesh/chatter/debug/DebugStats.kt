@@ -26,13 +26,13 @@ import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.service.BatteryRestrictions
 import me.lesh.chatter.storage.StorageUsage
+import me.lesh.chatter.util.shownVersion
 import okhttp3.OkHttpClient
 import java.io.File
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
-import me.lesh.chatter.util.shownVersion
 
 class DebugRow(@param:StringRes val label: Int, val value: String)
 
@@ -225,7 +225,7 @@ class DebugStats(
         val crash = crashLog.latest()
         val error = crash?.error?.ifBlank { null }
         return DebugSection(
-            R.string.debug_section_crashes,
+            R.string.crashes_title,
             listOfNotNull(
                 DebugRow(R.string.debug_last_crash, crash?.let { dateTime(it.at) } ?: context.getString(R.string.debug_no_crash)),
                 error?.let { DebugRow(R.string.debug_crash_error, it) },

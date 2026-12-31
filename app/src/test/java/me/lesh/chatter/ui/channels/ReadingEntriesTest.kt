@@ -17,9 +17,9 @@ class ReadingEntriesTest {
 
     @Test
     fun `everyone can search, also a login too old to list chatters`() {
-        assertEquals(listOf(R.string.chat_search_menu), entries(moderates = false, listsChatters = true).map { it.label })
+        assertEquals(listOf(R.string.chat_search_title), entries(moderates = false, listsChatters = true).map { it.label })
         assertEquals(
-            listOf(R.string.chat_search_menu, R.string.mod_activity_title),
+            listOf(R.string.chat_search_title, R.string.mod_activity_title),
             entries(moderates = true, listsChatters = false).map { it.label },
         )
     }

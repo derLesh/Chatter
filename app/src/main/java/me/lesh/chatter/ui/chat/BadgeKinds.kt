@@ -3,9 +3,9 @@ package me.lesh.chatter.ui.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +53,7 @@ fun HideBadgeSheet(badge: Badge, imageLoader: ImageLoader, onHide: () -> Unit, o
     val name = badgeKindName(badge.provider, badge.set, badge.title)
     FormSheet(
         title = stringResource(R.string.badge_hide_title),
-        confirmLabel = stringResource(R.string.badge_hide_confirm),
+        confirmLabel = stringResource(R.string.hide),
         onConfirm = onHide,
         onDismiss = onDismiss,
     ) {
