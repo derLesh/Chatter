@@ -2,8 +2,8 @@ package me.lesh.chatter.assistant
 
 import android.content.Context
 import android.os.Build
-import me.lesh.chatter.debug.AppLog
 import androidx.appfunctions.AppFunctionManager
+import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.util.runCatchingCancellable
 
 /**
