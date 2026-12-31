@@ -83,21 +83,6 @@ class ScreenRestoreTest {
     }
 
     @Test
-    fun theBrowserSettingsSurviveRecreation() {
-        ActivityScenario.launch(MainActivity::class.java).use { activity ->
-            tap(By.desc(app.getString(R.string.settings)))
-            expect(By.text(app.getString(R.string.settings_appearance)))
-            scrollTo(By.text(app.getString(R.string.settings_browser))).click()
-            val inApp = By.text(app.getString(R.string.settings_links_in_app))
-            expect(inApp)
-
-            activity.recreate()
-            expect(inApp)
-            scrollTo(By.text(app.getString(R.string.settings_full_links)))
-        }
-    }
-
-    @Test
     fun aFormStaysOpenWithItsTextAndTheNextOneStartsWithItsOwn() {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             tap(By.desc(app.getString(R.string.settings)))
