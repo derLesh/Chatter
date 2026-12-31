@@ -1,1 +1,1 @@
-patch: Feel mentions and whispers in an open Chatter while a watch silences the phone, if Android's touch vibration is on
+patch: Feel mentions and whispers in the open app while a watch silences the phone, if Android's touch vibration is on
