@@ -52,8 +52,22 @@ internal class WordSuggestions(
                 ?.takeUnless { typed.isPicked(it.start, it.end) }
     }
 
-    suspend fun rank(channel: String?, word: Autocomplete.Word): List<Suggestion> {
+    /** With [Settings.forgiveTypos] also what [word] misses by a letter, but never [inCommand]: that could hit the wrong person. */
+    suspend fun rank(channel: String?, word: Autocomplete.Word, inCommand: Boolean = false): List<Suggestion> {
         if (word.finished) return emotesToConfirm(channel, word.text)
+        return matching(channel, word).ifEmpty {
+            if (inCommand || !settings.value.forgiveTypos) emptyList() else oneLetterOff(channel, word.text)
+        }
+    }
+
+    private suspend fun oneLetterOff(channel: String?, typed: String): List<Suggestion> {
+        val s = settings.value
+        val emotes = if (!s.emoteSuggestions || typed.startsWith("@")) emptyList() else Autocomplete.emotesOneLetterOff(typed, emotesFor(channel))
+        val names = if (!s.userSuggestions) emptyList() else Autocomplete.usersOneLetterOff(typed, namesIn(channel))
+        return (emotes.map { Suggestion.EmoteSuggestion(it) } + names.map { Suggestion.UserSuggestion(it) }).take(MAX_ONE_LETTER_OFF)
+    }
+
+    private suspend fun matching(channel: String?, word: Autocomplete.Word): List<Suggestion> {
         val s = settings.value
         val shortcode = EmojiCatalog.typedShortcode(word.text)
         return if (shortcode != null) {
@@ -129,4 +143,9 @@ internal class WordSuggestions(
 
     private fun TextFieldValue.replacingSelection(value: String): Pair<String, Int> =
         Autocomplete.insert(text.removeRange(selection.min, selection.max), selection.min, value)
+
+    private companion object {
+        /** Ordinary words are one letter from an emote too, so a wrong guess stays small. */
+        const val MAX_ONE_LETTER_OFF = 3
+    }
 }

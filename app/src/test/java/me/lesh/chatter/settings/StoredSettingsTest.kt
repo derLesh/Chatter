@@ -29,6 +29,7 @@ class StoredSettingsTest {
             nameStyle = NameStyle.Both,
             channelOrder = ChannelOrder.Unread,
             typedEmoteNames = TypedEmoteNames.Confirm,
+            forgiveTypos = true,
             messageLimit = 1000,
             mentionKeywords = listOf("gg", "hello there"),
             muteKeywords = listOf("spoiler"),

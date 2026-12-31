@@ -1037,6 +1037,8 @@
     <string name="typed_emote_names_on">Automatic</string>
     <string name="typed_emote_names_confirm">With confirmation</string>
     <string name="settings_user_suggestions">Name suggestions</string>
+    <string name="settings_forgive_typos">Forgive typos</string>
+    <string name="settings_forgive_typos_hint">peepoHapy finds peepoHappy, @jonhson finds Johnson</string>
     <string name="settings_bot_commands">Bot commands</string>
     <string name="settings_bot_commands_hint">Suggests commands as you type, e.g. !discord.\nChecks each bot for commands at most once a day.</string>
     <string name="settings_bot_group_everywhere">Same commands everywhere</string>
@@ -1584,6 +1586,7 @@
     <string name="search_also_mute_keywords">Mute, ignore</string>
     <string name="search_also_rules">Regex</string>
     <string name="search_also_typed_emote_names">Autocorrect, convert names, lowercase, uppercase</string>
+    <string name="search_also_forgive_typos">Autocorrect, spelling mistakes, misspelled, similar names, dyslexia</string>
     <string name="search_also_read_elsewhere">Other device, computer, sync, seen</string>
     <string name="search_also_channel_order">Sort, sorting</string>
     <string name="settings_theme">Theme</string>

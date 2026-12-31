@@ -198,6 +198,15 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
                 shownWhen = ShownWhen(R.string.settings_user_suggestions, requires = unlessReadOnly) { s, _ -> s.userSuggestions },
             ),
         )
+        add(
+            SearchEntry(
+                R.string.settings_forgive_typos,
+                suggestions,
+                R.string.settings_forgive_typos_hint,
+                also = listOf(R.string.search_also_forgive_typos),
+                shownWhen = ShownWhen(R.string.settings_emote_suggestions, requires = unlessReadOnly) { s, _ -> s.emoteSuggestions || s.userSuggestions },
+            ),
+        )
         val input = SearchPlace(SettingsPage.Typing, R.string.settings_group_input)
         add(SearchEntry(R.string.settings_always_count_characters, input, R.string.settings_always_count_characters_hint, shownWhen = unlessReadOnly))
         add(SearchEntry(R.string.settings_chat_above_reply, input, R.string.settings_chat_above_reply_hint, shownWhen = unlessReadOnly))

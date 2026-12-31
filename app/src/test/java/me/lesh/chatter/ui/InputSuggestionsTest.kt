@@ -41,13 +41,19 @@ class InputSuggestionsTest {
         override suspend fun everywhere(bot: Bot) = error("No bots enabled")
     }
 
-    private fun suggestions(people: List<KnownChatter> = emptyList(), chatters: suspend (String) -> List<String>) = InputSuggestions(
+    private fun suggestions(
+        settings: Settings = Settings(mentionWithAt = false),
+        emotes: List<String> = emptyList(),
+        role: ChatRole = ChatRole.Broadcaster,
+        people: List<KnownChatter> = emptyList(),
+        chatters: suspend (String) -> List<String>,
+    ) = InputSuggestions(
         scope,
         composer,
         picture,
         words = WordSuggestions(
-            settings = MutableStateFlow(Settings(mentionWithAt = false)),
-            emotesFor = { emptyList() },
+            settings = MutableStateFlow(settings),
+            emotesFor = { emotes.map { name -> Emote(name, name, "", EmoteProvider.SevenTv) } },
             namesIn = { channel -> chatters(channel!!) },
             emoji = { emptyList() },
             rememberEmote = {},
@@ -55,7 +61,7 @@ class InputSuggestionsTest {
         chattersIn = { people },
         botCommands = BotCommands(bots, BotListFiles(File("unused")), scope, botsOn = { emptySet() }),
         twitchCommands = TwitchCommands { "Description" },
-        roleIn = { ChatRole.Broadcaster },
+        roleIn = { role },
         worker = StandardTestDispatcher(scope.testScheduler),
     )
 
@@ -92,7 +98,7 @@ class InputSuggestionsTest {
     }
 
     @Test fun aCommandNamesSomeoneByLoginAndSaysWhoThatIs() {
-        val input = suggestions(sharedName) { listOf("다니엘", "Forsen") }
+        val input = suggestions(people = sharedName) { listOf("다니엘", "Forsen") }
         for (command in listOf("w", "ban", "unban", "timeout", "untimeout", "warn", "monitor", "unmonitor", "restrict", "unrestrict", "shoutout", "mod", "unmod", "vip", "unvip", "raid", "block", "unblock")) {
             val offered = offeredFor(input, "/$command ")
             assertEquals(command, listOf("daniel", "daniel_two", "Forsen"), offered.map { it.value })
@@ -101,7 +107,7 @@ class InputSuggestionsTest {
     }
 
     @Test fun theOneOfferedForACommandIsTheOneItRunsOn() {
-        val input = suggestions(sharedName) { listOf("다니엘", "Forsen") }
+        val input = suggestions(people = sharedName) { listOf("다니엘", "Forsen") }
         input.applySuggestion(offeredFor(input, "/timeout 다니")[1])
         assertEquals(ChatCommand.Timeout("daniel_two", 600, null), CommandParser.parse(composer.input.text + "10m"))
         input.applySuggestion(offeredFor(input, "/ban @dan").first())
@@ -109,7 +115,7 @@ class InputSuggestionsTest {
     }
 
     @Test fun aMentionPutIntoACommandNamesTheLogin() {
-        val input = suggestions(sharedName) { listOf("다니엘") }
+        val input = suggestions(people = sharedName) { listOf("다니엘") }
         offeredFor(input, "/timeout ")
         input.insertMention("다니엘", "daniel")
         scope.runCurrent()
@@ -170,6 +176,66 @@ class InputSuggestionsTest {
         slow.complete(listOf("Alice"))
         scope.runCurrent()
         assertEquals(listOf(Suggestion.UserSuggestion("Andy")), input.suggestions)
+    }
+
+    private val forgiving = Settings(forgiveTypos = true)
+
+    private fun InputSuggestions.offered(text: String): List<String> {
+        onInputChange(typed(text))
+        scope.runCurrent()
+        return suggestions.map {
+            when (it) {
+                is Suggestion.EmoteSuggestion -> it.emote.name
+                is Suggestion.UserSuggestion -> "@" + it.name
+                else -> it.toString()
+            }
+        }
+    }
+
+    @Test fun aTypoOffersEmotesAndNamesOnlyWithTheSetting() {
+        val emotes = listOf("peepoHappy")
+        val on = suggestions(forgiving, emotes) { listOf("Johnson") }
+        assertEquals(listOf("peepoHappy"), on.offered("hi peepoHapy"))
+        assertEquals("the text stays as typed", "hi peepoHapy", composer.input.text)
+        assertEquals(listOf("@Johnson"), on.offered("@jonhson"))
+        assertEquals(listOf("@Johnson"), on.offered("jonhson"))
+        assertEquals(listOf("peepoHappy"), on.offered("/me peepoHapy"))
+        assertEquals(listOf("peepoHappy"), on.offered("<3 peepoHapy"))
+
+        val off = suggestions(Settings(), emotes) { listOf("Johnson") }
+        for (text in listOf("peepoHapy", "@jonhson")) assertEquals(text, emptyList<String>(), off.offered(text))
+    }
+
+    @Test fun aTypoOffersOnlyTheKindsTurnedOn() {
+        val names = suggestions(forgiving.copy(emoteSuggestions = false), listOf("Johnsen")) { listOf("Johnson") }
+        assertEquals(listOf("@Johnson"), names.offered("Johnsxn"))
+        val emotes = suggestions(forgiving.copy(userSuggestions = false), listOf("Johnsen")) { listOf("Johnson") }
+        assertEquals(listOf("Johnsen"), emotes.offered("Johnsxn"))
+        assertEquals("only names after an @", emptyList<String>(), emotes.offered("@Johnsxn"))
+    }
+
+    @Test fun aTypoOffersThreeAtMostAndOnlyWhenNothingElseFits() {
+        val input = suggestions(forgiving, listOf("Sadge", "Madge")) { listOf("Badge", "Cadge", "Ladger") }
+        assertEquals(listOf("Madge", "Sadge", "@Badge"), input.offered("xadge"))
+        assertEquals("one that fits", listOf("@Ladger"), input.offered("ladge"))
+    }
+
+    @Test fun aCommandNeverOffersWhoIsOneLetterOff() {
+        for (role in listOf(ChatRole.Broadcaster, ChatRole.Viewer)) {
+            val input = suggestions(forgiving, listOf("Johnsen"), role) { listOf("Johnson") }
+            val commands = TwitchCommands.ALL.map { "/${it.name}" }.filter { it != "/me" } + listOf("/unknown", " /ban", "／ban", "!ban", "\$timeout")
+            for (command in commands) for (name in listOf("jonhson", "@jonhson", "x @jonhson")) {
+                assertEquals("$command $name", emptyList<String>(), input.offered("$command $name"))
+            }
+        }
+        val input = suggestions(forgiving) { listOf("Johnson") }
+        assertEquals("spelled right", 1, input.offered("/ban john").size)
+        picture.open(listOf(Picture(File("photo.jpg"), "image/jpeg")), "room", null)
+        for ((text, offered) in listOf("@jonhson" to 1, "!ban @jonhson" to 0)) {
+            input.onPictureTextChange(typed(text))
+            scope.runCurrent()
+            assertEquals(text, offered, picture.suggestions.size)
+        }
     }
 
     private object NoSending : Outbox, PictureOutbox {

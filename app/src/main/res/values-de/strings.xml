@@ -1028,6 +1028,8 @@
     <string name="typed_emote_names_on">Automatisch</string>
     <string name="typed_emote_names_confirm">Mit Bestätigung</string>
     <string name="settings_user_suggestions">Namensvorschläge</string>
+    <string name="settings_forgive_typos">Tippfehler verzeihen</string>
+    <string name="settings_forgive_typos_hint">peepoHapy findet peepoHappy, @jonhson findet Johnson</string>
     <string name="settings_bot_commands">Bot-Befehle</string>
     <string name="settings_bot_commands_hint">Schlägt beim Tippen Befehle vor, z. B. !discord.\nRuft die Befehle jedes Bots höchstens einmal am Tag ab.</string>
     <string name="settings_bot_group_everywhere">Überall dieselben Befehle</string>
@@ -1573,6 +1575,7 @@
     <string name="search_also_mute_keywords">Stummschalten, ignorieren</string>
     <string name="search_also_rules">Regex</string>
     <string name="search_also_typed_emote_names">Autokorrektur, Namen umwandeln, Kleinschreibung, Großschreibung</string>
+    <string name="search_also_forgive_typos">Autokorrektur, Rechtschreibung, vertippt, ähnliche Namen, Legasthenie</string>
     <string name="search_also_read_elsewhere">Anderes Gerät, Computer, synchronisieren, gesehen</string>
     <string name="search_also_channel_order">Sortieren, Sortierung</string>
     <string name="settings_theme">Design</string>

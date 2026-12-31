@@ -110,6 +110,15 @@ class TypedEmotesTest {
         assertNull(words.wordIn(typed))
     }
 
+    @Test fun aNameWithATypoIsNeverTurned() = runTest {
+        for (choice in TypedEmoteNames.entries) {
+            settings.value = Settings(typedEmoteNames = choice, forgiveTypos = true)
+            assertEquals("pausershyp |", changed("pausershyp|", "pausershyp |"))
+            assertEquals("pausershyp", typing.finished(at("pausershyp|"), "room").text)
+            words.wordIn(at("pausershyp |"))?.let { assertEquals(emptyList<Suggestion>(), words.rank("room", it)) }
+        }
+    }
+
     @Test fun confirmOffersNamesWithoutTheSuggestionsToo() = runTest {
         settings.value = Settings(typedEmoteNames = TypedEmoteNames.Confirm, emoteSuggestions = false)
         assertEquals(listOf(Suggestion.EmoteSuggestion(emotes[2])), words.rank("room", words.wordIn(at("kappa|"))!!))
