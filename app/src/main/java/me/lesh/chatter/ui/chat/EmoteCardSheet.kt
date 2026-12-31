@@ -74,7 +74,6 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.flow.Flow
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.emotes.Emote
@@ -83,36 +82,11 @@ import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.emotes.EmoteSetChoice
 import me.lesh.chatter.emotes.label
 import me.lesh.chatter.ui.KeepAppWhileOpen
+import me.lesh.chatter.ui.SevenTvEdits
 import me.lesh.chatter.ui.settings.Provider
 
 /** An emote tapped in a message, and the [channel] login that message is in. */
 data class EmoteTap(val seg: Segment.EmoteSeg, val channel: String)
-
-/**
- * Changing a channel's 7TV emotes from the emote card. [add], [rename] and [remove] return at once;
- * how it went shows as a snackbar, and a missing 7TV login is asked for there.
- */
-interface EmoteEditing {
-    /** Changes whenever what [access] says may have changed. */
-    val revision: Flow<Any>
-
-    /**
-     * What the card may offer for the emote shown as [shownName]; null if the user may not change
-     * [channel]'s 7TV emotes. [fresh] asks 7TV rather than its cache, once when the card opens.
-     */
-    suspend fun access(channel: String, emoteId: String, shownName: String, fresh: Boolean): EmoteAccess?
-
-    /** [channel]'s emote sets; null if 7TV could not be asked. */
-    suspend fun sets(channel: String, emoteId: String, name: String): List<EmoteSetChoice>?
-
-    /** Adds the emote to [set], or to the channel's active set for null. */
-    fun add(channel: String, set: EmoteSetChoice?, emoteId: String, name: String)
-
-    /** In [setId], the active set the card was shown for; [EmoteAccess.activeSetId]. The same for [remove]. */
-    fun rename(channel: String, setId: String, emoteId: String, name: String, newName: String)
-
-    fun remove(channel: String, setId: String, emoteId: String, name: String)
-}
 
 /** What the sheet shows: the card itself, or one of the steps its 7TV buttons open in its place. */
 private enum class CardStep { Card, Rename, Remove, AddToSet }
@@ -135,7 +109,7 @@ fun EmoteCardSheet(
     /** Hides the emote in the given channel, or everywhere for null. */
     onHide: (Emote, String?) -> Unit,
     onDismiss: () -> Unit,
-    editing: EmoteEditing? = null,
+    editing: SevenTvEdits? = null,
 ) {
     var selected by remember(emotes) { mutableIntStateOf(0) }
     val emote = emotes[selected.coerceIn(emotes.indices)]
@@ -418,7 +392,7 @@ private fun SevenTvEditorButtons(
     emote: Emote,
     channel: String,
     access: EmoteAccess,
-    editing: EmoteEditing,
+    editing: SevenTvEdits,
     open: (CardStep) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -542,7 +516,7 @@ private fun RenameStep(current: String, channel: String, onRename: (String) -> U
  * already are shown, but cannot be picked.
  */
 @Composable
-private fun AddToSetStep(name: String, emoteId: String, channel: String, editing: EmoteEditing, onAdd: (EmoteSetChoice) -> Unit, onCancel: () -> Unit) {
+private fun AddToSetStep(name: String, emoteId: String, channel: String, editing: SevenTvEdits, onAdd: (EmoteSetChoice) -> Unit, onCancel: () -> Unit) {
     val sets by produceState<SetsLoad>(SetsLoad.Loading, channel, emoteId) {
         value = editing.sets(channel, emoteId, name)?.let { SetsLoad.Loaded(it) } ?: SetsLoad.Failed
     }

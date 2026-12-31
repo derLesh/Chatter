@@ -36,7 +36,7 @@ import kotlin.random.Random
 
 /** A change to a 7TV emote set or user, pushed by the EventAPI. */
 sealed interface SevenTvEvent {
-    val actor: String?
+    val actor: String? get() = null
 
     data class EmoteSetUpdate(
         val setId: String,
@@ -58,14 +58,10 @@ sealed interface SevenTvEvent {
      * A badge 7TV described for someone in a joined channel. [EntitlementChanged] says who wears
      * it.
      */
-    data class BadgeCreated(val id: String, val name: String, val tooltip: String) : SevenTvEvent {
-        override val actor: String? get() = null
-    }
+    data class BadgeCreated(val id: String, val name: String, val tooltip: String) : SevenTvEvent
 
     /** A paint 7TV described; like a badge, [EntitlementChanged] says who wears it. */
-    data class PaintCreated(val paint: NamePaint) : SevenTvEvent {
-        override val actor: String? get() = null
-    }
+    data class PaintCreated(val paint: NamePaint) : SevenTvEvent
 
     /** Someone started or stopped wearing the [cosmetic] [refId]. */
     data class EntitlementChanged(
@@ -75,9 +71,7 @@ sealed interface SevenTvEvent {
         val cosmetic: Cosmetic = Cosmetic.Badge,
         /** Finds the messages this person already sent; 7TV usually tells seconds after them. */
         val twitchLogin: String? = null,
-    ) : SevenTvEvent {
-        override val actor: String? get() = null
-    }
+    ) : SevenTvEvent
 
     /** The cosmetics Chatter draws. */
     enum class Cosmetic { Badge, Paint }

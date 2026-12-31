@@ -10,7 +10,6 @@ object Autocomplete {
     data class Word(val start: Int, val end: Int, val text: String, val finished: Boolean = false)
 
     fun currentWord(typed: String, cursor: Int): Word? {
-        if (cursor < 0 || cursor > typed.length) return null
         // Twitch finds no emote next to a full-width space, but Chatter takes one between a command's words.
         val text = if (isCommand(typed)) typed.replace('\u3000', ' ') else typed
         var start = cursor
@@ -75,9 +74,8 @@ object Autocomplete {
 
     /** Inserts [value] at [cursor], adding spaces around it where needed. */
     fun insert(text: String, cursor: Int, value: String): Pair<String, Int> {
-        val c = cursor.coerceIn(0, text.length)
-        val before = text.substring(0, c)
-        val after = text.substring(c)
+        val before = text.substring(0, cursor)
+        val after = text.substring(cursor)
         val lead = if (before.isEmpty() || before.last().endsWord()) "" else " "
         val insert = "$lead$value "
         return (before + insert + after.trimStart(' ')) to (before.length + insert.length)

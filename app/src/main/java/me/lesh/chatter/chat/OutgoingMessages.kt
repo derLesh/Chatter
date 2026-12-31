@@ -164,26 +164,19 @@ internal class OutgoingMessages(
     private fun report(channel: String, command: ChatCommand, outcome: CommandOutcome, asked: Long) {
         if (outcome.worked) remember(channel, command)
         fun say() = say(channel, outcome.text, outcome.link)
-        val reported: () -> Boolean = when (command) {
-            is ChatCommand.Timeout -> { -> modLog.saidSince(channel, command.user, timeout = true, since = asked) }
-            is ChatCommand.Ban -> { -> modLog.saidSince(channel, command.user, timeout = false, since = asked) }
-            ChatCommand.Clear -> { -> modLog.saidSince(channel, null, timeout = false, since = asked) }
-            // IRC never tells of an unban or a warning, so without the scopes for EventSub the line
-            // comes at once.
-            is ChatCommand.Unban -> if (EventSubPlan.readsModeration(account()?.scopes)) {
-                { modLog.liftedSince(channel, command.user, since = asked) }
-            } else return say()
-            is ChatCommand.Warn -> if (EventSubPlan.readsModeration(account()?.scopes)) {
-                { modLog.warnedSince(channel, command.user, since = asked) }
-            } else return say()
-            // Struck through without a name, the message does not say the user deleted it. Without
-            // the scopes for EventSub nothing will name them, so the line comes at once.
-            is ChatCommand.Delete -> if (EventSubPlan.readsModeration(account()?.scopes)) {
-                { buffers.findLast(channel) { it.id == command.messageId }?.deletedBy != null }
-            } else return say()
+        if (!outcome.worked) return say()
+        val reported: () -> Boolean = when {
+            command is ChatCommand.Timeout -> { -> modLog.saidSince(channel, command.user, timeout = true, since = asked) }
+            command is ChatCommand.Ban -> { -> modLog.saidSince(channel, command.user, timeout = false, since = asked) }
+            command == ChatCommand.Clear -> { -> modLog.saidSince(channel, null, timeout = false, since = asked) }
+            // Only EventSub tells of an unban or a warning and names who deleted a message, so
+            // without its scopes the line comes at once.
+            !EventSubPlan.readsModeration(account()?.scopes) -> return say()
+            command is ChatCommand.Unban -> { -> modLog.liftedSince(channel, command.user, since = asked) }
+            command is ChatCommand.Warn -> { -> modLog.warnedSince(channel, command.user, since = asked) }
+            command is ChatCommand.Delete -> { -> buffers.findLast(channel) { it.id == command.messageId }?.deletedBy != null }
             else -> return say()
         }
-        if (!outcome.worked) return say()
         scope.launch(worker) {
             delay(CONFIRMATION_FALLBACK_MS)
             if (!reported()) say()

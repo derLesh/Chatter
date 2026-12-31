@@ -29,9 +29,9 @@ object PictureCleaner {
         else -> null
     }
 
-    /** [bytes] without their metadata, or null when [type] is not one of the four formats above. */
-    fun clean(bytes: ByteArray, type: String): ByteArray? = when (type.lowercase()) {
-        "image/jpeg", "image/jpg" -> jpeg(bytes)
+    /** [bytes] without their metadata; null when [type], as [typeOf] names it, is not one of the four formats above. */
+    fun clean(bytes: ByteArray, type: String): ByteArray? = when (type) {
+        "image/jpeg" -> jpeg(bytes)
         "image/png" -> png(bytes)
         "image/webp" -> webp(bytes)
         "image/gif" -> gif(bytes)
@@ -54,7 +54,6 @@ object PictureCleaner {
     private val EXIF = "Exif\u0000\u0000".toByteArray(Charsets.ISO_8859_1)
 
     private fun jpeg(bytes: ByteArray): ByteArray {
-        if (bytes.size < 4 || u8(bytes, 0) != 0xFF || u8(bytes, 1) != 0xD8) throw UnreadablePictureException("Not a JPEG")
         // Remembered instead of copied: with a photo of many megabytes every copy counts.
         val kept = ArrayList<IntRange>()
         var startsWithJfif = false
@@ -189,7 +188,6 @@ object PictureCleaner {
     )
 
     private fun png(bytes: ByteArray): ByteArray {
-        if (!startsWith(bytes, 0, PNG_SIGNATURE)) throw UnreadablePictureException("Not a PNG")
         val out = ByteArrayOutputStream(bytes.size)
         out.write(PNG_SIGNATURE)
         var pos = PNG_SIGNATURE.size
@@ -244,9 +242,6 @@ object PictureCleaner {
     private val VP8X = "VP8X".toByteArray(Charsets.ISO_8859_1)
 
     private fun webp(bytes: ByteArray): ByteArray {
-        if (bytes.size < 12 || String(bytes, 0, 4, Charsets.ISO_8859_1) != "RIFF" || String(bytes, 8, 4, Charsets.ISO_8859_1) != "WEBP") {
-            throw UnreadablePictureException("Not a WebP")
-        }
         val chunks = ByteArrayOutputStream(bytes.size)
         var turned = false
         var pos = 12
@@ -294,9 +289,7 @@ object PictureCleaner {
     private val GIF_APPLICATIONS_KEPT = setOf("NETSCAPE2.0", "ANIMEXTS1.0", "ICCRGBG1012")
 
     private fun gif(bytes: ByteArray): ByteArray {
-        if (bytes.size < 13 || !String(bytes, 0, 3, Charsets.ISO_8859_1).equals("GIF", ignoreCase = false)) {
-            throw UnreadablePictureException("Not a GIF")
-        }
+        if (bytes.size < 13) throw UnreadablePictureException("Not a GIF")
         val out = ByteArrayOutputStream(bytes.size)
         val packed = u8(bytes, 10)
         var pos = 13 + if (packed and 0x80 != 0) 3 * (1 shl ((packed and 0x07) + 1)) else 0

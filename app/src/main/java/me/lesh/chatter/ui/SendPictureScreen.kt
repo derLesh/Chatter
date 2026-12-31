@@ -139,7 +139,7 @@ private fun SendPicture(vm: MainViewModel) {
     val takePhoto = takePhoto(vm)
     val auth by vm.authState.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
-    val channelsLoaded by vm.channelsLoaded.collectAsStateWithLifecycle()
+    val savedChannels by vm.savedChannels.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val targets = vm.uploaderSetup.collectAsStateWithLifecycle().value.targets
     val connection by vm.connection.collectAsStateWithLifecycle()
@@ -263,7 +263,7 @@ private fun SendPicture(vm: MainViewModel) {
             ) {
                 when {
                     auth == AuthState.Guest -> Gate(R.string.picture_log_in, R.string.guest_log_in, vm::leaveGuest)
-                    channelsLoaded && channels.isEmpty() -> Gate(R.string.picture_no_channel, R.string.picture_open_channel) { addingChannel = true }
+                    savedChannels?.isEmpty() == true -> Gate(R.string.picture_no_channel, R.string.picture_open_channel) { addingChannel = true }
                     else -> {
                         PictureStrip(sender, vm.imageLoader, onAdd = pick, onTakePhoto = takePhoto)
                         StatusPill(

@@ -83,13 +83,6 @@ object TwitchPosts {
 
     fun isClip(key: String) = key.startsWith("$CLIP/")
 
-    /** What kind of link [key] is, and the name, slug or number it carries. */
-    internal fun split(key: String): Pair<String, String>? {
-        val kind = key.substringBefore('/', "")
-        val id = key.substringAfter('/', "")
-        return if (kind.isEmpty() || id.isEmpty()) null else kind to id
-    }
-
     /**
      * A channel's card: the stream's title, viewers and category while it is [live], its description
      * otherwise. No date, since when the channel was made says nothing about it.
@@ -188,8 +181,8 @@ class TwitchPostSource(private val helix: HelixApi) : PostSource {
     override fun readyAfter(key: String): Long = if (TwitchPosts.isClip(key)) CLIP_READY_MS else 0
 
     override suspend fun fetch(key: String): Post? {
-        val (kind, id) = TwitchPosts.split(key) ?: return null
-        return when (kind) {
+        val id = key.substringAfter('/')
+        return when (key.substringBefore('/')) {
             TwitchPosts.CHANNEL -> channel(id)
             TwitchPosts.CLIP -> helix.clip(id)?.let { TwitchPosts.clip(it, avatar(it.broadcasterId)) }
             TwitchPosts.VIDEO -> helix.video(id)?.let { TwitchPosts.video(it, avatar(it.userId)) }

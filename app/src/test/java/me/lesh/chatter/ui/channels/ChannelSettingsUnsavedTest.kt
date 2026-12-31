@@ -20,7 +20,8 @@ class ChannelSettingsUnsavedTest {
     fun aTitleIsUnsavedUntilItIsSaved() {
         state.title = "More tea"
         assertTrue(state.hasUnsaved)
-        assertFalse(state.saved(state.change).hasUnsaved)
+        state.startFrom(state.change)
+        assertFalse(state.hasUnsaved)
     }
 
     @Test

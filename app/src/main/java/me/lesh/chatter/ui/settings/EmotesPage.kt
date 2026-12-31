@@ -275,10 +275,7 @@ private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, 
     // One shown again keeps its row, also when Chatter has not loaded that badge since the start.
     val everHidden = remember { LinkedHashMap<String, HiddenBadge>() }.apply { hidden.forEach { putIfAbsent(it.kind, it) } }
     var query by rememberSaveable { mutableStateOf("") }
-    val rows = (
-        everHidden.values.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) } +
-            known.map { BadgeKindRow(it.kind, it.provider, it.set, it.title, it.url, it.urlOnLight, it.background) }
-        )
+    val rows = (everHidden.values.map { Badge(it.url.orEmpty(), it.title, it.provider, it.set, it.urlOnLight, it.background) } + known)
         .filter { it.provider == provider && (searchable || it.kind in everHidden) }
         .distinctBy { it.kind }
     if (!searchable && rows.isEmpty()) return
@@ -311,7 +308,7 @@ private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, 
         named.forEach { (row, name) ->
             item {
                 val shown = row.kind !in hiddenKinds
-                val change = { show: Boolean -> if (show) vm.showBadge(row.kind) else vm.hideBadge(row.toBadge()) }
+                val change = { show: Boolean -> if (show) vm.showBadge(row.kind) else vm.hideBadge(row) }
                 ListItem(
                     headlineContent = { Text(name) },
                     leadingContent = {
@@ -340,18 +337,6 @@ private fun IndividualBadges(vm: HiddenListsViewModel, provider: BadgeProvider, 
 }
 
 private const val MAX_BADGE_ROWS = 50
-
-private class BadgeKindRow(
-    val kind: String,
-    val provider: BadgeProvider,
-    val set: String,
-    val title: String,
-    val url: String?,
-    val urlOnLight: String?,
-    val background: Int?,
-) {
-    fun toBadge() = Badge(url.orEmpty(), title, provider, set, urlOnLight, background)
-}
 
 /** The emotes the user hid, each with where it is hidden and a button to show it again. */
 @Composable
