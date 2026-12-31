@@ -253,7 +253,10 @@ data class Settings(
     /** How user-picked name colors are adjusted for readability. */
     val nameColors: NameColorPalette = NameColorPalette.HslLuma,
     val messageTap: TapAction = TapAction.Reply,
-    /** Pull a message aside to answer it. Swiping then no longer switches channels; see [swipeReplies]. */
+    /**
+     * Pull a message aside to answer it. Swiping then no longer switches channels and a tap no longer
+     * answers; see [swipeReplies] and [tapOnMessage].
+     */
     val swipeToReply: Boolean = false,
     val nameTap: TapAction = TapAction.UserCard,
     /**
@@ -284,6 +287,10 @@ data class Settings(
 
     /** Whether swiping answers a message: not while the user only reads, when it switches channels. */
     val swipeReplies: Boolean get() = swipeToReply && !readOnly
+
+    /** [messageTap], except that a stray tap must not answer where swiping does. */
+    fun tapOnMessage(guest: Boolean): TapAction =
+        if (messageTap == TapAction.Reply && swipeReplies && !guest) TapAction.Nothing else messageTap
 
     /**
      * Whether every chat has a row for deleted messages, whatever it shows of them. If not,

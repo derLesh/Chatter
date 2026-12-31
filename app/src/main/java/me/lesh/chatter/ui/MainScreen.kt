@@ -225,6 +225,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val activity = remember { ChatActivity() }
     val emoteFrameRate = rememberEmoteFrameRate(activity, settings.slowIdleEmotes)
     val swipeReplies = settings.swipeReplies && !guest
+    val messageTap = settings.tapOnMessage(guest)
     val style = rememberChatStyle(
         settings, nicknames, rewardNames, powerSave, saveData, emoteFrameRate, hiddenEmotes, hiddenBadges,
         rememberChatGestureLabels(settings, guest),
@@ -544,7 +545,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 onGesture = { item, gesture ->
                                     // Holding always opens the user card, whatever taps are set to.
                                     val action = when (gesture) {
-                                        MessageGesture.Tap -> settings.messageTap
+                                        MessageGesture.Tap -> messageTap
                                         MessageGesture.NameTap -> settings.nameTap
                                         MessageGesture.Hold -> TapAction.UserCard
                                         MessageGesture.Allow, MessageGesture.Deny -> {
@@ -570,7 +571,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                     // the line, so a tap on one counts as a tap on the line.
                                     val whisper = item.whisper
                                     if (whisper != null) {
-                                        if (gesture != MessageGesture.Hold && settings.messageTap == TapAction.Nothing) return@ChatList
+                                        if (gesture != MessageGesture.Hold && messageTap == TapAction.Nothing) return@ChatList
                                         val (login, name) = if (whisper.outgoing) whisper.toLogin to whisper.toDisplayName else item.login.orEmpty() to item.displayName
                                         vm.inbox.openWhisper(login, whisper.partnerUserId, name)
                                         return@ChatList

@@ -621,7 +621,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     SettingsHomeList(settings.colorfulCategories, newCategories, notificationStatus(vm).warning) { page = it }
                                 }
                                 SettingsPage.Appearance -> AppearancePage(settings, settingsVm) { subPage = it }
-                                SettingsPage.Messages -> MessagesPage(settings, settingsVm) { subPage = it }
+                                SettingsPage.Messages -> MessagesPage(settings, settingsVm, guest = auth is AuthState.Guest) { subPage = it }
                                 SettingsPage.Media -> MediaPage(settings, settingsVm, uploadsViewModel(tell)) { subPage = it }
                                 SettingsPage.Posts -> PostsPage(settings, settingsVm) { subPage = it }
                                 SettingsPage.Browser -> BrowserPage(settings, settingsVm)
