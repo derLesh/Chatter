@@ -559,7 +559,7 @@ class BotCommandsTest {
     fun aCommandsOwnNameCountsMoreThanAnotherBotsAlias() {
         val greet = BotCommands.Offered(Bot.Fossabot, "", listOf(BotCommand("!greet", listOf("!hello"))))
         val hello = BotCommands.Offered(Bot.Nightbot, "", listOf(BotCommand("!hello")))
-        assertEquals(Bot.Nightbot, BotCommands.find("!hello", listOf(greet, hello))?.bot)
+        assertEquals(Bot.Nightbot, BotCommands.findCommand("!hello", listOf(greet, hello))?.first?.bot)
     }
 
     /** The hint comes at once from what is known, and the help, which can take seconds, after. */

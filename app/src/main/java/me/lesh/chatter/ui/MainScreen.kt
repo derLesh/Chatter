@@ -607,7 +607,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
         }
     }
 
-    ChatSheets(vm, sheets, chatStyle, loader, guest, partnerMarks, snackbar) {
+    ChatSheets(vm, sheets, chatStyle, loader, guest, partnerMarks) {
         ChatInput(vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = true)
     }
 }

@@ -21,7 +21,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -274,7 +273,6 @@ private fun KeywordItem(word: String, onRemove: () -> Unit) {
  * A number picked on a slider, its value at the end of the title line. [below] goes under the
  * slider, for a preview that follows the finger.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SliderItem(
     title: Int,

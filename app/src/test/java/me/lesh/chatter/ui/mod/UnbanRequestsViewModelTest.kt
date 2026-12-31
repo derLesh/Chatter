@@ -25,7 +25,7 @@ class UnbanRequestsViewModelTest {
     @get:Rule
     val main = MainDispatcher()
 
-    private val request = UnbanRequest("r1", userId = "7", login = "viewer", name = "Viewer", text = "sorry", askedAt = 0)
+    private val request = UnbanRequest("r1", name = "Viewer", text = "sorry", askedAt = 0)
     private var loads = 0
     private var loaded = true
     private val twitch = CompletableDeferred<Boolean>()

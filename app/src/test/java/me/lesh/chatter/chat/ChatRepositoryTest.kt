@@ -867,13 +867,13 @@ class ChatRepositoryTest {
         write("1")
         assertEquals(listOf("Troll"), suggested())
 
-        scope.launch { blocked.change(troll, blocked = true) }
+        scope.launch { blocked.change(troll, blocked = true, helix) }
         settle()
         assertEquals(emptyList<String>(), suggested())
         write("2")
         assertEquals(emptyList<String>(), suggested())
 
-        scope.launch { blocked.change(troll, blocked = false) }
+        scope.launch { blocked.change(troll, blocked = false, helix) }
         settle()
         assertEquals(listOf("Troll"), suggested())
     }

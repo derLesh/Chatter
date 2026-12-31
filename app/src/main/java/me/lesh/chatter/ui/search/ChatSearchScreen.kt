@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -191,7 +190,6 @@ internal class SearchResults(val key: String, val hits: List<SearchHit>) {
  * running. [scope] names what is searched, a channel or all of them; [marks] gives the channel
  * shown in front of a result.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatSearchPage(
     session: ChatSearchSession,

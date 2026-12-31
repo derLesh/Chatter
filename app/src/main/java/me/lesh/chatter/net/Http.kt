@@ -102,24 +102,22 @@ suspend inline fun <reified T> OkHttpClient.getJson(
     return fetchDecoding(request) { AppJson.decodeFromStream<T>(it) }
 }
 
+private const val ATTEMPTS = 3
+private const val FIRST_RETRY_MS = 1_000L
+
 /**
- * Runs [block] up to [attempts] times while it fails in a way that may pass, waiting a little longer
+ * Runs [block] up to [ATTEMPTS] times while it fails in a way that may pass, waiting a little longer
  * each time. Emote and badge providers often miss one request and answer the next, and one timeout
  * should not put an outage note on screen.
  */
-suspend fun <T> retryTransient(
-    what: String,
-    attempts: Int = 3,
-    firstDelayMs: Long = 1_000,
-    block: suspend () -> T,
-): T {
-    var wait = firstDelayMs
-    repeat(attempts - 1) { attempt ->
+suspend fun <T> retryTransient(what: String, block: suspend () -> T): T {
+    var wait = FIRST_RETRY_MS
+    repeat(ATTEMPTS - 1) { attempt ->
         try {
             return block()
         } catch (e: IOException) {
             if (!e.isTransientFailure()) throw e
-            AppLog.i("Http", "$what failed, trying again (${attempt + 2}/$attempts): ${e.message}")
+            AppLog.i("Http", "$what failed, trying again (${attempt + 2}/$ATTEMPTS): ${e.message}")
         }
         // Some jitter, so many phones that lost a provider at once do not return in step.
         delay(wait + Random.nextLong(wait / 2))

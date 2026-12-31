@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,7 +100,6 @@ internal fun List<ScheduledMessage>.leftBehind(channels: List<String>?): List<Sc
  * Picks when the message being written goes out: a tap on "in 5 min" takes that at once, a time
  * of day takes the button at the bottom.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SendLaterSheet(onPick: (PlannedTime) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current

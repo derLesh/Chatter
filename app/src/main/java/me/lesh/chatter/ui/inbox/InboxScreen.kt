@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +45,6 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -398,7 +396,6 @@ private sealed interface InboxPage {
 }
 
 /** The inbox as it looks, without the view model, so it can be shown with sample data. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InboxContent(
     pager: PagerState,
@@ -853,7 +850,6 @@ internal fun highlightAll(text: String, query: String, style: SpanStyle): Annota
  * [entries], newest first, as tiles under a heading for each day: strong outer corners and slight
  * ones between, like the settings, so a day reads as one block. Without [byDay], one block.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun <T> DayList(
     entries: List<T>,

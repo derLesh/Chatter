@@ -375,10 +375,7 @@ class BotCommands(
         }
 
         /** The command that [typed] is, by its name or an alias, ignoring case. */
-        fun find(typed: String, offered: List<Offered>): BotSuggestion? =
-            findCommand(typed, offered)?.let { (bot, command) -> suggestion(bot, command) }
-
-        private fun findCommand(typed: String, offered: List<Offered>): Pair<Offered, BotCommand>? {
+        internal fun findCommand(typed: String, offered: List<Offered>): Pair<Offered, BotCommand>? {
             fun first(names: (BotCommand) -> List<String>) = offered.firstNotNullOfOrNull { bot ->
                 bot.commands.firstOrNull { command -> names(command).any { (bot.prefix + it).equals(typed, ignoreCase = true) } }?.let { bot to it }
             }

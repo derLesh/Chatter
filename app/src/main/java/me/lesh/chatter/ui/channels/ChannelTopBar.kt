@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,7 +75,6 @@ import me.lesh.chatter.ui.theme.barColor
  * buttons for the inbox and settings. [pages] are channels and combined chats;
  * [active] is one of them.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelTopBar(
     pages: List<String>,

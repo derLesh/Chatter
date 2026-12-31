@@ -17,9 +17,6 @@ object CatchUp {
     /** A single message is cut here; a wall of copypasta says no more than its start. */
     const val MAX_LINE = 200
 
-    /** The chat as plain lines, oldest first; [withChannel] marks each with its channel. */
-    fun lines(missed: List<ChatItem>, withChannel: Boolean = false): List<String> = missed.mapNotNull { line(it, withChannel) }
-
     /**
      * [lines] in at most [budget] characters. Too many are thinned out evenly rather than cut at
      * one end, so the summary still covers the whole time away.

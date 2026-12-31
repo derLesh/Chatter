@@ -62,10 +62,10 @@ class KeyedCipherTest {
             }
         }
         start.countDown()
-        val read = secrets.map { keystore.cipher.decrypt(it.get(10, TimeUnit.SECONDS)) }
+        val read = secrets.map { keystore.cipher.open(it.get(10, TimeUnit.SECONDS)) }
         pool.shutdown()
         assertEquals(1, keystore.created)
-        assertEquals(List(threads) { "token $it" }, read)
+        assertEquals(List(threads) { Decrypted.Plain("token $it") }, read)
     }
 
     @Test
@@ -77,7 +77,7 @@ class KeyedCipherTest {
         assertNull(keystore.key)
         assertEquals(1, keystore.created)
         keystore.key = key
-        assertEquals("token", keystore.cipher.decrypt(secret))
+        assertEquals(Decrypted.Plain("token"), keystore.cipher.open(secret))
     }
 
     /** Android reports a failed lookup as a missing key, and a new one would replace it. */
@@ -85,13 +85,13 @@ class KeyedCipherTest {
     fun aKeyThatWasThereIsNeverReplaced() {
         val secret = keystore.cipher.encrypt("token")
         keystore.restartApp()
-        assertEquals("token", keystore.cipher.decrypt(secret))
+        assertEquals(Decrypted.Plain("token"), keystore.cipher.open(secret))
         val key = keystore.key
         keystore.key = null
         assertThrows(KeyStoreException::class.java) { keystore.cipher.encrypt("a renewed login") }
         assertEquals(1, keystore.created)
         keystore.key = key
-        assertEquals("token", keystore.cipher.decrypt(secret))
+        assertEquals(Decrypted.Plain("token"), keystore.cipher.open(secret))
     }
 
     @Test
@@ -100,7 +100,7 @@ class KeyedCipherTest {
         keystore.broken = true
         assertEquals(Decrypted.Unavailable, keystore.cipher.open(secret))
         keystore.broken = false
-        assertEquals("token", keystore.cipher.decrypt(secret))
+        assertEquals(Decrypted.Plain("token"), keystore.cipher.open(secret))
     }
 
     @Test

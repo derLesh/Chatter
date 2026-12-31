@@ -119,9 +119,12 @@ class ImageLinksTest {
         assertNull(ImageLinks.imageUrl("https://imgur.com/gallery/AbC123", hosts))
     }
 
+    private fun split(segments: List<Segment>, hosts: Collection<String>) =
+        LinkPreviews.pull(segments, hosts, postSites = emptySet()).let { it.rest to it.images }
+
     @Test
     fun everyPictureInAMessageIsTakenOut() {
-        val (rest, urls) = ImageLinks.split(
+        val (rest, urls) = split(
             listOf(
                 Segment.Text("look "),
                 link("https://i.imgur.com/one.png"),
@@ -137,7 +140,7 @@ class ImageLinksTest {
 
     @Test
     fun twoPicturesNextToEachOtherAreBothTakenOut() {
-        val (rest, urls) = ImageLinks.split(
+        val (rest, urls) = split(
             listOf(link("https://i.nuuls.com/a.png"), Segment.Text(" "), link("https://gyazo.com/b")),
             hosts,
         )
@@ -147,7 +150,7 @@ class ImageLinksTest {
 
     @Test
     fun aPictureAtTheEndTakesItsSpaceWithIt() {
-        val (rest, urls) = ImageLinks.split(
+        val (rest, urls) = split(
             listOf(Segment.Text("look at "), link("https://i.imgur.com/one.png")),
             hosts,
         )
@@ -158,7 +161,7 @@ class ImageLinksTest {
     @Test
     fun aLinkThatIsNotAPictureIsLeftWhereItIs() {
         val segments = listOf(Segment.Text("see "), link("https://twitch.tv/forsen"))
-        val (rest, urls) = ImageLinks.split(segments, hosts)
+        val (rest, urls) = split(segments, hosts)
         assertEquals(emptyList<String>(), urls)
         assertEquals(segments, rest)
     }
@@ -166,7 +169,7 @@ class ImageLinksTest {
     @Test
     fun anEmptyListOfHostsShowsNothing() {
         val segments = listOf(link("https://i.imgur.com/one.png"))
-        val (rest, urls) = ImageLinks.split(segments, emptyList())
+        val (rest, urls) = split(segments, emptyList())
         assertEquals(emptyList<String>(), urls)
         assertEquals(segments, rest)
     }

@@ -4,7 +4,6 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.util.LruCache
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -177,7 +176,6 @@ enum class MessageGesture { Tap, NameTap, Hold, Thread, Allow, Deny }
  * [selectable]: the row sits in a SelectionContainer, so a hold on a link selects text instead of
  * opening it; a tap still opens it.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageRow(
     item: ChatItem,
@@ -816,7 +814,6 @@ private fun Modifier.siteIcons(icons: SiteIconPictures?, layout: TextLayoutHolde
 /** What a badge in a line does when touched; kept stable so the inline content is not rebuilt. */
 private class BadgeGestures(val onTap: () -> Unit, val onHold: (Badge) -> Unit, val tapLabel: String?, val holdLabel: String?)
 
-@OptIn(ExperimentalFoundationApi::class)
 private fun inlineFor(
     data: InlineData,
     loader: ImageLoader,

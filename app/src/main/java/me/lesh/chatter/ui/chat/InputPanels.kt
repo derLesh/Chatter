@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -253,7 +252,6 @@ internal fun FromBottomUp(content: @Composable () -> Unit) {
  * allowed for. Over the chat it takes no room; otherwise it also unfolds, so what is above moves
  * along.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GrowingFromDots(visible: Boolean, dots: Offset, overChat: Boolean, content: @Composable () -> Unit) {
     val motion = MaterialTheme.motionScheme
@@ -417,7 +415,6 @@ private fun MenuEntry(icon: Int, label: String, onClick: () -> Unit, modifier: M
 }
 
 /** Opens and closes a panel above the input; drawn in the accent color while it is open. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PanelToggle(
     open: Boolean,

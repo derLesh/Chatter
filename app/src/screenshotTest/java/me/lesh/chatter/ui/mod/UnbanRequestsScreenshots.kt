@@ -14,15 +14,13 @@ private const val NOW = 1_700_000_000_000L
 private val waiting = listOf(
     UnbanRequest(
         "r1",
-        "42",
-        "northlight",
         "Northlight",
         "I am sorry for the spam, it will not happen again.",
         askedAt = NOW - 3 * 3_600_000L,
         bannedAt = NOW - 2 * 86_400_000L,
         banReason = "Spam",
     ),
-    UnbanRequest("r2", "43", "quietfox", "quietfox", "pls", askedAt = NOW - 5 * 60_000L),
+    UnbanRequest("r2", "quietfox", "pls", askedAt = NOW - 5 * 60_000L),
 )
 
 @Composable

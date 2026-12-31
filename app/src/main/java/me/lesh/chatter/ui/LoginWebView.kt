@@ -54,7 +54,6 @@ fun LoginWebView(
                 WebView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     settings.javaScriptEnabled = true
-                    settings.setSupportZoom(true)
                     // Set explicitly instead of relying on platform defaults.
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false

@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -120,7 +119,6 @@ private fun onceDrawn(count: Int): Int {
 
 private val MutableTransitionState<Boolean>.isGone get() = isIdle && !currentState
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChatButton(visible: MutableTransitionState<Boolean>, button: @Composable () -> Unit) {
     val motion = MaterialTheme.motionScheme
@@ -154,7 +152,6 @@ private fun rarely(count: Int): Int {
 private const val SPOKEN_EVERY_MS = 10_000L
 
 /** Back to the newest message. Counts what arrived since the user left it, growing with the number. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NewMessagesButton(count: Int, onClick: () -> Unit) {
     val motion = MaterialTheme.motionScheme

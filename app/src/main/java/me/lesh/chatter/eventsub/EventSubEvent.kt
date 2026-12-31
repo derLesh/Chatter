@@ -82,8 +82,6 @@ sealed interface EventSubEvent {
     data class UnbanRequested(
         val channelId: String,
         val requestId: String,
-        val userId: String,
-        val login: String,
         val displayName: String,
         val text: String,
         val createdAt: Long,
@@ -188,8 +186,6 @@ internal sealed interface EventSubFrame {
                     EventSubEvent.UnbanRequested(
                         channelId = channelId,
                         requestId = e.str("id") ?: return null,
-                        userId = e.str("user_id").orEmpty(),
-                        login = login,
                         displayName = e.str("user_name")?.ifEmpty { null } ?: login,
                         text = e.str("text").orEmpty(),
                         createdAt = time(e.str("created_at")) ?: sentAt ?: System.currentTimeMillis(),

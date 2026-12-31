@@ -21,7 +21,6 @@ import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +65,6 @@ internal class ButtonChoice(val label: Int, val arg: String? = null, val onClick
  * ones, and the pressed button turns squarer. [tonal] fills them, otherwise they are outlined;
  * [compact] makes a lower row with smaller text, for actions that should not take much room.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ConnectedButtons(
     actions: List<ButtonAction>,
@@ -99,7 +97,6 @@ internal fun ConnectedButtons(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PartButton(
     action: ButtonAction,
@@ -127,7 +124,6 @@ private fun PartButton(
 }
 
 /** A button that opens its [ButtonAction.choices], marked with a ▾ after its label. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChoicesButton(action: ButtonAction, shapes: ButtonShapes, tonal: Boolean, compact: Boolean, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }

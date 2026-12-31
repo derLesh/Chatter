@@ -1,8 +1,6 @@
 package me.lesh.chatter.ui.channels
 
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -177,7 +175,6 @@ fun ChannelTabBar(
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ChannelTabs(
     pages: List<String>,
@@ -324,7 +321,6 @@ private fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<St
  * page itself as its header, which opens its channel page, then moving it, [actions] and removing.
  * [onMoveLeft] and [onMoveRight] are null at either end.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelTab(
     name: String,

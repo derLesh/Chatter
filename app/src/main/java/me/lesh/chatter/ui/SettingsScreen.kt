@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -278,7 +276,6 @@ private data class SettingsPlace(
     val key: String get() = "${page?.name}/${subPage?.name}/$searching/$rule"
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val tell = vm::tell
@@ -665,7 +662,6 @@ private const val SEARCH_BAR = "settings-search-bar"
  * The home keeps search and account in reach. Detail pages have a collapsing title. The [content]
  * of a page that [scrollsItself] is a [SettingsLazyList], which cannot sit in a scrolling column.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsPageScaffold(
     title: Int?,
