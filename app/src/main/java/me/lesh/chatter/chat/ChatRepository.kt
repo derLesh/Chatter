@@ -168,7 +168,7 @@ class ChatRepository(
     val windows = ChatWindows()
 
     /** Shared Chat sessions; see [SharedChats]. */
-    val sharedChats = SharedChats(now)
+    val sharedChats = SharedChats()
 
     /** Pinned messages where the user moderates; see [PinnedMessages]. */
     val pins = PinnedMessages(helix, auth, rooms, buffers, builder, worker, now = ::twitchTime)
@@ -1216,7 +1216,6 @@ class ChatRepository(
         try {
             if (!settings.value.loadHistory) return
             val joined = canWait && awaitJoinUnlessUrgent(channel)
-            if (!settings.value.loadHistory) return
             val lines = requestHistory(channel) ?: return
             withContext(worker) { mergeFirstLoad(channel, lines, joined) }
         } finally {

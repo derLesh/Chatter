@@ -106,7 +106,6 @@ internal class ShownWhen(
 
 private val unlessReadOnly = ShownWhen(R.string.settings_read_only, onParent = true) { s, _ -> !s.readOnly }
 
-/** What each site's page sets; a search for one finds the sites, whose pages have it. */
 /** What [site]'s own page has besides its switch; the 7TV page has nothing more. */
 private fun postPartTerms(site: PostSite): List<Int> {
     if (site == PostSite.SevenTv) return emptyList()

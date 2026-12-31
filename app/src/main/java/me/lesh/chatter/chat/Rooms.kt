@@ -78,10 +78,7 @@ class Rooms {
     fun userState(channel: String): Map<String, String> = userStates[channel] ?: globalUserState
 
     /** Whether the user may bypass slow mode and similar here. */
-    fun isPrivileged(channel: String): Boolean =
-        userState(channel)["badges"].orEmpty().split(',').any {
-            it.startsWith("moderator/") || it.startsWith("lead_moderator/") || it.startsWith("broadcaster/") || it.startsWith("vip/")
-        }
+    fun isPrivileged(channel: String): Boolean = ChatRole.fromBadges(userState(channel)["badges"].orEmpty()) != ChatRole.Viewer
 
     fun onRoomState(channel: String, tags: Map<String, String>): Boolean {
         _states.update { it + (channel to (it[channel] ?: RoomState()).update(tags)) }

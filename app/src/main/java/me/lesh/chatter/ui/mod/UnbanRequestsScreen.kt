@@ -155,10 +155,11 @@ internal fun UnbanRequestsPage(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                !allowed -> Message(stringResource(R.string.unban_requests_scopes))
+                !allowed -> EmptyPage(R.drawable.ic_lock_open, stringResource(R.string.unban_requests_scopes))
                 requests == null && loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                requests == null -> Message(stringResource(R.string.unban_requests_failed))
-                requests.isEmpty() -> Message(
+                requests == null -> EmptyPage(R.drawable.ic_lock_open, stringResource(R.string.unban_requests_failed))
+                requests.isEmpty() -> EmptyPage(
+                    R.drawable.ic_lock_open,
                     stringResource(R.string.unban_requests_empty_hint, channelName),
                     title = stringResource(R.string.unban_requests_empty),
                 )
@@ -251,23 +252,26 @@ private fun AnswerSheet(pending: PendingAnswer, onConfirm: (String?) -> Unit, on
     }
 }
 
+/** What a page of the mod tools shows instead of its list. */
 @Composable
-private fun Message(text: String, title: String? = null) {
+internal fun EmptyPage(icon: Int, text: String?, title: String? = null) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(
-                ImageVector.vectorResource(R.drawable.ic_lock_open),
+                ImageVector.vectorResource(icon),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(40.dp),
             )
             title?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            text?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

@@ -501,7 +501,7 @@ class MainViewModel(
         // There the chat shows it.
         if (page != null && waitsIn in channelsOf(page)) return
         viewModelScope.launch {
-            delay(PICTURES_GONE_MS)
+            delay(SCREEN_CHANGE_MS)
             tell(keptIn(waitsIn))
         }
     }
@@ -599,7 +599,7 @@ class MainViewModel(
 
     init {
         // A bubble stays open when the app is closed.
-        c.chat.windows.watchUnfinished(this) { !inBubble && (composer.hasUnsent || picture.isOpen || picture.kept.isNotEmpty() || !whisperDrafts.isEmpty) }
+        c.chat.windows.watchUnfinished(this) { !inBubble && (composer.hasUnsent || picture.isOpen || picture.kept.isNotEmpty() || !whisperDrafts.isEmpty || !formDrafts.isEmpty) }
         // Each new one keeps the pill up a little longer, so an outage of several shows them together.
         viewModelScope.launch {
             c.trouble.unreachable.collectLatest { service ->
@@ -643,18 +643,10 @@ class MainViewModel(
             getString(PICTURE_KEY)?.let { picture.restore(it, ::uploaderOrDefault) }
             getString(KEPT_PICTURES_KEY)?.let(picture::restoreKept)
             getString(WHISPER_DRAFTS_KEY)?.let(whisperDrafts::restore)
+            getString(CONVERSATION_KEY)?.let(inbox::restore)
         }
         savedState.setSavedStateProvider(DRAFTS_KEY, ::saveDrafts)
-        savedState.keep(CONVERSATION_KEY, inbox::save, inbox::restore)
-        viewModelScope.launch {
-            combine(c.auth.state, c.auth.knownUserIds, ::Pair).collect { (state, known) ->
-                if (state == AuthState.Loading) return@collect
-                whisperDrafts.keepAccounts(known)
-                formDrafts.keepAccounts(known)
-            }
-        }
         viewModelScope.launch { pages.collect(formDrafts::keepPages) }
-        c.chat.windows.watchUnfinished(formDrafts) { !inBubble && !formDrafts.isEmpty }
         viewModelScope.launch {
             c.auth.state.filter { it != AuthState.Loading }.map { (it as? AuthState.LoggedIn)?.account?.userId }.distinctUntilChanged().drop(1).collect {
                 // An answer given there was meant to come from the account before.
@@ -675,6 +667,8 @@ class MainViewModel(
                 val shownBefore = composer.draftShown
                 composer.useAccount(active, known.toSet())
                 picture.keepAccounts(known)
+                whisperDrafts.keepAccounts(known)
+                formDrafts.keepAccounts(known)
                 inbox.useAccount(active)
                 // As on a page change: what was suggested belongs to the other account's draft.
                 autocomplete.refresh(reset = composer.draftShown != shownBefore)
@@ -694,6 +688,7 @@ class MainViewModel(
         saved.putString(CHAT_DRAFTS_KEY, composer.save(room))
         if (!conversationOpen) saved.putString(WHISPER_DRAFTS_KEY, whisperDrafts.save(room))
         saved.putString(KEPT_PICTURES_KEY, picture.saveKept(room))
+        saved.putString(CONVERSATION_KEY, inbox.save())
         return saved
     }
 
@@ -912,7 +907,6 @@ class MainViewModel(
         c.chat.windows.setVisible(this, visible = false, channels = emptySet())
         c.chat.windows.setCovered(this, false)
         c.chat.windows.forgetUnfinished(this)
-        c.chat.windows.forgetUnfinished(formDrafts)
         super.onCleared()
     }
 
@@ -1242,7 +1236,7 @@ class MainViewModel(
         /** How long the pill shows a warning. */
         const val NOTICE_SHOWN_MS = 4_000L
 
-        /** Until the page a form was on has slid away, as it still takes messages itself until then. */
+        /** Until the screen before has slid away, as it still takes messages itself until then. */
         const val SCREEN_CHANGE_MS = 700L
 
         /** Where the drafts are kept when Android saves the window. */
@@ -1258,9 +1252,6 @@ class MainViewModel(
          * change; a message much later than that may no longer fit the chat.
          */
         const val SEND_WAIT_MS = 15_000L
-
-        /** Until the send screen has slid away, which shows what there is to tell itself until then. */
-        const val PICTURES_GONE_MS = 700L
     }
 }
 
@@ -1269,12 +1260,6 @@ data class FeaturedRecap(val year: Int, val opened: Boolean, val hidden: Boolean
 
 /** The active account's answer about its own 7TV style; see [MainViewModel.ownSevenTvStyle]. */
 data class OwnSevenTvStyleAnswer(val userId: String, val allowed: Boolean, val asked: Boolean)
-
-/** Gives [restore] what [save] wrote before Android ended the process, and has it saved again from now on. */
-private fun SavedStateHandle.keep(key: String, save: () -> String?, restore: (String) -> Unit) {
-    get<Bundle>(key)?.getString(key)?.let(restore)
-    setSavedStateProvider(key) { Bundle().apply { putString(key, save()) } }
-}
 
 /**
  * Twitch's login page, to log the account with the user id [again] in once more, or for anyone when

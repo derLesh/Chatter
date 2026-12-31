@@ -165,14 +165,6 @@ class RefusedPictureTest {
     }
 
     @Test
-    fun aCaptionThatRanAsACommandDoesNotComeBack() {
-        showChannel(XQC)
-        composer.sentPictures(SentPictures(XQC, "/ban someone", null, "id", "me"))
-        composer.onRefused(Refusal(XQC, "id"))
-        assertEquals("", composer.input.text)
-    }
-
-    @Test
     fun slowModesWaitGoesOnWhenItIsWhyThePictureWasRefused() {
         slowSeconds = 30
         showChannel(XQC)

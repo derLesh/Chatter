@@ -236,8 +236,6 @@ class EventSubClient(
         // scheduleReconnect would take it for a wait that still runs.
         reconnectJob?.cancel()
         AppLog.i(TAG, "Connecting (attempt ${attempt + 1})")
-        sessionId = null
-        active.clear()
         refused.clear()
         lastActivity = clock()
         silenceLimitMs = WELCOME_TIMEOUT_MS
@@ -505,7 +503,6 @@ class EventSubClient(
                 // The network switched while the new socket was opened on the old one.
                 if (onOtherNetwork()) networkSwitch.follow()
             } else {
-                active.clear()
                 AppLog.i(TAG, "Connected, keepalive every ${frame.keepaliveSeconds ?: KEEPALIVE_SECONDS} s, subscribing to ${wanted.size}")
                 sessionId = frame.sessionId
                 retryMs = FIRST_RETRY_MS
