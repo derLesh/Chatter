@@ -20,7 +20,7 @@ class EventSubClientTest {
     private val sockets = FakeWebSockets()
 
     /** Plays Helix: remembers who subscribed what, and refuses what [refuse] names. */
-    private inner class FakeApi(val owner: String) : EventSubApi {
+    private class FakeApi : EventSubApi {
         val subscribed = mutableListOf<Pair<String, String>>()
         val attempts = mutableListOf<String>()
         val refuse = mutableSetOf<String>()
@@ -51,7 +51,7 @@ class EventSubClientTest {
 
     private fun TestScope.client() = EventSubClient(
         sockets,
-        { owner -> apis.getOrPut(owner) { FakeApi(owner) } },
+        { owner -> apis.getOrPut(owner, ::FakeApi) },
         backgroundScope,
         // A phone started a second ago: its clock is nowhere near the time of day.
         clock = { testScheduler.currentTime + 1_000 },
@@ -195,7 +195,7 @@ class EventSubClientTest {
         first.receive(welcome("s1"))
         pass(4 * 60_000)
         assertEquals(1, apis.getValue("me").attempts.count { it == "automod.message.hold" })
-        first.listener.onFailure(first, RuntimeException("gone"), null)
+        first.fail()
         pass(2_000)
         sockets.opened.last().receive(welcome("s2"))
         runCurrent()
@@ -211,7 +211,7 @@ class EventSubClientTest {
         val first = sockets.opened.single()
         first.receive(welcome("s1"))
         runCurrent()
-        first.listener.onFailure(first, RuntimeException("gone"), null)
+        first.fail()
         pass(2_000)
         sockets.opened.last().receive(welcome("s2"))
         runCurrent()
@@ -290,12 +290,10 @@ class EventSubClientTest {
         client.setNetwork(WIFI)
         client.update("me", listOf(sub("channel.moderate")))
         repeat(5) {
-            val socket = sockets.opened.last()
-            socket.listener.onFailure(socket, RuntimeException("no route"), null)
+            sockets.opened.last().fail()
             pass(70_000)
         }
-        val failed = sockets.opened.last()
-        failed.listener.onFailure(failed, RuntimeException("no route"), null)
+        sockets.opened.last().fail()
         val before = sockets.opened.size
         client.setNetwork(MOBILE)
         assertEquals(before + 1, sockets.opened.size)
@@ -395,7 +393,7 @@ class EventSubClientTest {
     @Test
     fun aRoundThatWorkedStartsTheNextWaitOver() = runTest {
         val client = client()
-        val api = FakeApi("me").also { apis["me"] = it }
+        val api = FakeApi().also { apis["me"] = it }
         client.update("me", listOf(sub("channel.moderate")))
         api.answer = HttpException(503, "")
         sockets.opened.single().receive(welcome("s1", keepalive = 600))

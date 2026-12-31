@@ -17,7 +17,6 @@ import org.junit.Test
 /** The mention inbox is kept in memory and written in batches. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MentionInboxTest {
-    /** Counts the writes that reach it. */
     private class CountingStore(private val store: DataStore<Preferences> = MemoryStore()) : DataStore<Preferences> by store {
         var writes = 0
 

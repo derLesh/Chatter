@@ -8,11 +8,11 @@ class SharedItemsTest {
     private val hosts = listOf("imgur.com")
     private val sites = setOf(PostSite.YouTube, PostSite.Twitch, PostSite.X)
 
-    private fun message(id: String, vararg segments: Segment, deleted: Boolean = false, at: Long = id.hashCode().toLong()) = ChatItem(
+    private fun message(id: String, vararg segments: Segment, deleted: Boolean = false) = ChatItem(
         id = id,
         channel = "channel",
         kind = MessageKind.Chat,
-        timestamp = at,
+        timestamp = 0,
         login = "poster",
         displayName = "Poster",
         body = MessageBody.of(segments.toList()),
@@ -21,8 +21,8 @@ class SharedItemsTest {
 
     private fun link(url: String) = Segment.Link(url, url)
 
-    private fun find(vararg messages: ChatItem, gifs: Boolean = true) =
-        SharedItemsFinder.find(messages.toList(), hosts, sites, gifs)
+    private fun find(vararg messages: ChatItem) =
+        SharedItemsFinder.find(messages.toList(), hosts, sites, gifs = true)
 
     @Test
     fun picturesGifsAndVideosAreMediaAndTheRestAreLinks() {
