@@ -91,7 +91,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun aConnectionDroppedRightAfterItsHelloIsTriedAgainLessAndLessOften() = runTest {
-        val client = started()
+        started()
 
         fun drop() = opened.last().let {
             it.greets()
@@ -171,7 +171,7 @@ class SevenTvEventClientTest {
 
     @Test
     fun aHelloThatMakesNoSenseStillSubscribes() = runTest {
-        val client = started()
+        started()
         opened.single().receive("""{"op":1,"d":{"heartbeat_interval":[],"subscription_limit":{}}}""")
         assertTrue(opened.single().subscribedTo("SET"))
     }
