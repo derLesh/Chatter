@@ -359,7 +359,7 @@ class ChatNotifier(
         if (!vibrator.hasVibrator()) return
         vibrator.vibrate(
             VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK),
-            VibrationAttributes.createForUsage(buzzUsage { touchVibrationSetting() }),
+            VibrationAttributes.createForUsage(buzzUsage(::touchVibrationSetting, ::notificationVibrationSetting)),
         )
     }
 
@@ -368,6 +368,11 @@ class ChatNotifier(
     @Suppress("DEPRECATION")
     private fun touchVibrationSetting() =
         SystemSettings.getInt(context.contentResolver, SystemSettings.HAPTIC_FEEDBACK_ENABLED, 1)
+
+    // The strength set in Android's settings, 0 for off. The SDK hides the name, but Android marks it as
+    // readable for apps. Missing until someone changes it.
+    private fun notificationVibrationSetting() =
+        SystemSettings.getInt(context.contentResolver, "notification_vibration_intensity", 1)
 
     /** Shows a message sent from the notification in that conversation. */
     suspend fun showSent(channel: String, text: String) = postLines(ownLine(channel, text))
@@ -1039,13 +1044,15 @@ class ChatNotifier(
 /**
  * What [ChatNotifier.buzz] vibrates as. Touch feedback if it can: while a watch takes over the
  * notifications, Android drops their vibrations on the phone, and the watch gets nothing from this
- * one. With touch vibration off in Android ([touchVibration] is 0), Android would drop that instead,
- * so its switch for notifications decides.
+ * one. With touch vibration off in Android (0), Android would drop that instead, so its switch for
+ * notifications decides. With that one off (0), nothing may vibrate, and as a notification Android
+ * drops it.
  */
-internal fun buzzUsage(touchVibration: () -> Int): Int {
+internal fun buzzUsage(touchVibration: () -> Int, notificationVibration: () -> Int): Int {
     // Android refuses some settings to apps by throwing.
-    val off = runCatching(touchVibration).getOrNull() == 0
-    return if (off) VibrationAttributes.USAGE_NOTIFICATION else VibrationAttributes.USAGE_TOUCH
+    fun isOff(setting: () -> Int) = runCatching(setting).getOrNull() == 0
+    val asNotification = isOff(touchVibration) || isOff(notificationVibration)
+    return if (asNotification) VibrationAttributes.USAGE_NOTIFICATION else VibrationAttributes.USAGE_TOUCH
 }
 
 private const val TAG = "Notifications"
