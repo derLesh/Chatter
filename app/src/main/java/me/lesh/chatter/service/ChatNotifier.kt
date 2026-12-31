@@ -728,16 +728,21 @@ class ChatNotifier(
             val whispers = whispersWith(owner, partner)
             val lines = whisperNotificationLines(whispers)
             withContext(worker) {
-                // Checked last, where clearConversations runs too: a whisper held up meanwhile must
-                // not show in another account's notifications, or answer as [owner] there.
-                // Without a line left the user has read it all, but not that their answer failed.
-                if (owner != activeAccount() || whispers.isEmpty() || (lines.isEmpty() && failure == null)) {
-                    if (before != null) manager.cancel(tag, WHISPER_NOTIFICATION_ID)
-                    return@withContext null
-                }
                 val failures = (before?.let(WhisperFailure::from).orEmpty() + listOfNotNull(failure))
                     .filter { failed -> whispers.none { it.id == failed.id } }
                     .takeLast(MAX_WHISPER_FAILURES)
+                val stays = whisperNotificationStays(
+                    hasLines = lines.isNotEmpty(),
+                    hadLines = before != null && !before.getString(EXTRA_WHISPER_CONTENT).orEmpty().startsWith("|"),
+                    failsNow = failure != null,
+                    hasFailures = failures.isNotEmpty(),
+                )
+                // Checked last, where clearConversations runs too: a whisper held up meanwhile must
+                // not show in another account's notifications, or answer as [owner] there.
+                if (owner != activeAccount() || whispers.isEmpty() || !stays) {
+                    if (before != null) manager.cancel(tag, WHISPER_NOTIFICATION_ID)
+                    return@withContext null
+                }
                 val content = lines.joinToString(",") { it.id } + "|" + failures.lastOrNull()?.timestamp
                 if (!alert && !repost && before?.getString(EXTRA_WHISPER_CONTENT) == content) return@withContext shown?.notification?.shortcutId
                 notifyWhisperConversation(owner, partner, tag, whispers, lines, failures, content, alert)

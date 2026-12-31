@@ -98,6 +98,10 @@ bubble alone, as Android would delete the bubble and the text in it. Run it afte
 `CoveredChatTest` checks that a chat behind the settings, a picture shown full screen or a user card
 is not watched, so a mention that arrives there stays unread and gets its button once the chat is back.
 
+`UnsentWhisperAnswerTest` checks that the notification of a whisper answer that was not sent stays when
+the inbox changes elsewhere, as its text is kept nowhere else. Run it after a change to how
+`ChatNotifier` updates whispers.
+
 ## The buttons for missed mentions and held messages
 
 `MissedMentionsButtonTest` opens a chat with mentions further up: the button counts them, each tap
