@@ -1,1 +1,1 @@
-minor: Go to the newest message after sending, with a switch under Settings → Typing
+minor: Go to the newest message after sending, once turned on under Settings → Typing
