@@ -182,6 +182,11 @@
     <string name="action_reply">Antworten</string>
     <string name="action_mention">Erwähnen</string>
     <string name="action_copy">Kopieren</string>
+    <string name="copy_message">Nachricht</string>
+    <string name="copy_link">Link</string>
+    <string name="copy_link_named">Link: %1$s</string>
+    <string name="share_link">Link teilen</string>
+    <string name="share_link_named">Link teilen: %1$s</string>
     <string name="action_save">Speichern</string>
     <string name="action_unsave">Gespeichert</string>
     <string name="link_cannot_open">Keine App kann diesen Link öffnen</string>

@@ -182,6 +182,11 @@
     <string name="action_reply">Reply</string>
     <string name="action_mention">Mention</string>
     <string name="action_copy">Copy</string>
+    <string name="copy_message">Message</string>
+    <string name="copy_link">Link</string>
+    <string name="copy_link_named">Link: %1$s</string>
+    <string name="share_link">Share link</string>
+    <string name="share_link_named">Share link: %1$s</string>
     <string name="action_save">Save</string>
     <string name="action_unsave">Saved</string>
     <string name="link_cannot_open">No app can open this link</string>

@@ -230,6 +230,7 @@ fun UserCardSheet(
         if (user == null) user = loading.await()
     }
 
+    val context = LocalContext.current
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val isUserMessage = item.login != null
@@ -261,10 +262,18 @@ fun UserCardSheet(
             if (!buttonsFirst) tapped()
             val reply = ButtonAction(R.string.action_reply, Icons.AutoMirrored.Filled.Send) { onReply?.invoke(); onDismiss() }
                 .takeIf { canReply }
-            val copy = ButtonAction(R.string.action_copy, copyIcon) {
-                clipboard.setText(AnnotatedString(item.text.ifEmpty { item.systemText.orEmpty() }))
+            fun copyAndClose(text: String) {
+                clipboard.setText(AnnotatedString(text))
                 onDismiss()
-            }.takeIf { !textReplaced }
+            }
+            val copyMessage = { copyAndClose(item.text.ifEmpty { item.systemText.orEmpty() }) }
+            val links = remember(item) { linksToCopy(item.segments) }
+            val copy = ButtonAction(
+                R.string.action_copy,
+                copyIcon,
+                choices = copyChoices(links, copyMessage, ::copyAndClose, onShareLink = { shareLink(context, it); onDismiss() }),
+                onClick = copyMessage,
+            ).takeIf { !textReplaced }
             val mention = ButtonAction(R.string.action_mention, Icons.Default.Person) { onMention?.invoke(); onDismiss() }
                 .takeIf { isUserMessage && !guest && onMention != null }
             // They swap places, Mention stays in the middle.

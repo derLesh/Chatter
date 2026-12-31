@@ -1,0 +1,1 @@
+minor: Copy or share just the link of a message with other words, from its card
