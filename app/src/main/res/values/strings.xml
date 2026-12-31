@@ -1069,7 +1069,7 @@
     <string name="settings_group_screen">Screen</string>
     <string name="settings_message_tap">Tap a message</string>
     <string name="settings_swipe_to_reply">Swipe to reply</string>
-    <string name="settings_swipe_to_reply_hint">Instead of switching channels</string>
+    <string name="settings_swipe_to_reply_hint">Replaces tapping to reply and swiping between channels</string>
     <string name="settings_name_tap">Tap a name</string>
     <string name="settings_tap_hint">Holding a message always opens the user card</string>
     <string name="tap_action_reply">Reply</string>

@@ -209,7 +209,7 @@ fun ChatSheets(
     // The sheet may have gone without being closed, as when another screen covered the chat.
     LaunchedEffect(Unit) { if (sheets.threadOf == null) vm.leaveConversation() }
     sheets.threadOf?.let { opened ->
-        val answerLabels = rememberAnswerGestureLabels(canAnswer = !guest && !settings.readOnly)
+        val answerLabels = rememberAnswerGestureLabels(canAnswer = !guest && !settings.readOnly, swiping = style.swipeToReply)
         // After an answer is sent, the next one goes to the last answered message, in the same
         // conversation.
         var target by remember(opened) { mutableStateOf(opened) }

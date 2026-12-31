@@ -1047,7 +1047,7 @@
     <string name="settings_group_screen">Bildschirm</string>
     <string name="settings_message_tap">Tippen auf eine Nachricht</string>
     <string name="settings_swipe_to_reply">Wischen zum Antworten</string>
-    <string name="settings_swipe_to_reply_hint">Statt den Kanal zu wechseln</string>
+    <string name="settings_swipe_to_reply_hint">Ersetzt Tippen zum Antworten und Wischen zwischen Kanälen</string>
     <string name="settings_name_tap">Tippen auf einen Namen</string>
     <string name="settings_tap_hint">Gedrückt halten öffnet immer die Nutzerkarte</string>
     <string name="tap_action_reply">Antworten</string>

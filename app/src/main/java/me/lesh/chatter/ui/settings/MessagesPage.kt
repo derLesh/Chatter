@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 
 /** Message types, history and what tapping or swiping a message does. */
 @Composable
-internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, guest: Boolean, open: (SettingsSubPage) -> Unit) {
     val smoothScrollingPaused by vm.smoothScrollingPaused.collectAsStateWithLifecycle()
     SettingsGroup(R.string.settings_group_in_chat) {
         item(R.string.settings_smooth_scrolling) {
@@ -85,7 +85,14 @@ internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (Sett
         item(R.string.settings_load_history) { SwitchItem(R.string.settings_load_history, settings.loadHistory, vm::setLoadHistory, R.string.settings_load_history_hint) }
     }
     SettingsGroup(R.string.settings_group_controls, note = R.string.settings_tap_hint) {
-        item(R.string.settings_message_tap) { TapActionPicker(R.string.settings_message_tap, settings.messageTap, vm::setMessageTap) }
+        item(R.string.settings_message_tap) {
+            TapActionPicker(
+                R.string.settings_message_tap,
+                settings.tapOnMessage(guest),
+                vm::setMessageTap,
+                if (settings.swipeReplies && !guest) TapAction.entries - TapAction.Reply else TapAction.entries,
+            )
+        }
         item(R.string.settings_name_tap) { TapActionPicker(R.string.settings_name_tap, settings.nameTap, vm::setNameTap) }
         item(R.string.settings_swipe_to_reply) {
             SwitchItem(R.string.settings_swipe_to_reply, settings.swipeToReply, vm::setSwipeToReply, R.string.settings_swipe_to_reply_hint)
@@ -124,11 +131,11 @@ internal val DELETED_MESSAGES = listOf(
 
 /** What a tap on a message or its name does. */
 @Composable
-private fun TapActionPicker(title: Int, selected: TapAction, onSelect: (TapAction) -> Unit) {
+private fun TapActionPicker(title: Int, selected: TapAction, onSelect: (TapAction) -> Unit, options: List<TapAction> = TapAction.entries) {
     ChoiceItem(
         title = title,
         value = selected,
-        options = TapAction.entries,
+        options = options,
         label = { action ->
             stringResource(
                 when (action) {

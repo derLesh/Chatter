@@ -81,7 +81,7 @@ fun ThreadSheet(
     val gesture = remember(onAnswer, shownStyle) {
         { item: ChatItem, touch: MessageGesture ->
             if (touch == MessageGesture.Thread && item.reply?.let(shownStyle::answersBlocked) == true) blockedShown = true
-            else onAnswer(item)
+            else if (touch.answers(swiping = shownStyle.swipeToReply)) onAnswer(item)
         }
     }
 

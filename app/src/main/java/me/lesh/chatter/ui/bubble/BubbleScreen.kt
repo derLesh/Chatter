@@ -53,6 +53,7 @@ import me.lesh.chatter.ui.chat.EmoteTap
 import me.lesh.chatter.ui.chat.InputBar
 import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.MessageGesture
+import me.lesh.chatter.ui.chat.answers
 import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.chat.showingDeletedIn
@@ -100,7 +101,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
         saveData,
         hiddenEmotes = hiddenEmotes,
         hiddenBadges = hiddenBadges,
-        gestureLabels = rememberAnswerGestureLabels(canAnswer = !settings.readOnly),
+        gestureLabels = rememberAnswerGestureLabels(canAnswer = !settings.readOnly, swiping = settings.swipeReplies),
         blocked = blockedLogins,
         swipeToReply = settings.swipeReplies,
     )
@@ -219,8 +220,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                         when (gesture) {
                             MessageGesture.Allow, MessageGesture.Deny ->
                                 vm.resolveHeld(item, allow = gesture == MessageGesture.Allow)
-                            MessageGesture.Tap, MessageGesture.NameTap, MessageGesture.Hold, MessageGesture.Thread, MessageGesture.Swipe ->
-                                vm.startReply(item)
+                            else -> if (gesture.answers(swiping = settings.swipeReplies)) vm.startReply(item)
                         }
                     },
                     modifier = Modifier.fillMaxSize(),

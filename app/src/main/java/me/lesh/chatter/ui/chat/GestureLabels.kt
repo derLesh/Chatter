@@ -48,10 +48,10 @@ data class GestureLabels(
 /** The labels of the chat, where a tap does what the settings say and a hold opens the user card. */
 @Composable
 fun rememberChatGestureLabels(settings: Settings, guest: Boolean): GestureLabels {
-    val tap = when (settings.messageTap) {
+    val tap = when (val set = settings.tapOnMessage(guest)) {
         TapAction.Reply -> if (guest || settings.readOnly) TapAction.UserCard else TapAction.Reply
         TapAction.Mention -> if (settings.readOnly) TapAction.UserCard else TapAction.Mention
-        else -> settings.messageTap
+        else -> set
     }
     val reply = stringResource(R.string.tap_action_reply)
     val mention = stringResource(R.string.tap_action_mention)
@@ -63,12 +63,22 @@ fun rememberChatGestureLabels(settings: Settings, guest: Boolean): GestureLabels
     }
 }
 
-/** The labels of a bubble or an open conversation, where every touch answers, if [canAnswer]. */
+/**
+ * Whether this touch answers in a bubble or an open conversation, where a message has nothing else
+ * to do: every one, but no tap while [swiping] does.
+ */
+fun MessageGesture.answers(swiping: Boolean): Boolean = when (this) {
+    MessageGesture.Hold, MessageGesture.Swipe -> true
+    MessageGesture.Tap, MessageGesture.NameTap, MessageGesture.Thread -> !swiping
+    MessageGesture.Allow, MessageGesture.Deny -> false
+}
+
+/** The labels of a bubble or an open conversation, if [canAnswer]; see [answers]. */
 @Composable
-fun rememberAnswerGestureLabels(canAnswer: Boolean): GestureLabels {
+fun rememberAnswerGestureLabels(canAnswer: Boolean, swiping: Boolean): GestureLabels {
     val reply = stringResource(R.string.tap_action_reply)
-    return remember(canAnswer, reply) {
-        val action = if (canAnswer) TapAction.Reply else TapAction.Nothing
-        GestureLabels(tap = action, hold = action, reply)
+    return remember(canAnswer, swiping, reply) {
+        fun actionOf(touch: MessageGesture) = if (canAnswer && touch.answers(swiping)) TapAction.Reply else TapAction.Nothing
+        GestureLabels(tap = actionOf(MessageGesture.Tap), hold = actionOf(MessageGesture.Hold), reply)
     }
 }
