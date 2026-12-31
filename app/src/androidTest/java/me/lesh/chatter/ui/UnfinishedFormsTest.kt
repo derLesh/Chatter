@@ -10,7 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
-import me.lesh.chatter.chat.MentionMatcher
+import me.lesh.chatter.chat.ChatSnapshot
 import me.lesh.chatter.ui.settings.RuleEditorPage
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -31,7 +31,7 @@ class UnfinishedFormsTest {
 
     @Test
     fun aRuleBeingWritten() = showing({
-        if (open) RuleEditorPage(rule = null, savedRules = emptyList(), mentions = MentionMatcher("me", emptyList()), loadedMessages = { emptyList() }, onSave = {}, onBack = {})
+        if (open) RuleEditorPage(rule = null, savedRules = emptyList(), chat = ChatSnapshot(), loadedMessages = { emptyList() }, onSave = {}, onBack = {})
     }) { assertHoldsTheIconBack() }
 
     @Test
