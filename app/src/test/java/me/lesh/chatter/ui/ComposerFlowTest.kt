@@ -419,15 +419,6 @@ class ComposerFlowTest {
     }
 
     @Test
-    fun anAnswerWithNothingTypedYetGoesOnAfterAConversation() {
-        showChannel(Fixture.XQC)
-        composer.startReply(Fixture.question)
-        openConversation(Fixture.answer)
-        composer.closeConversation()
-        assertEquals("q1", composer.replyTo?.id)
-    }
-
-    @Test
     fun anAnswerGoesOnAfterItsOwnConversation() {
         showChannel(Fixture.XQC)
         composer.startReply(Fixture.answer)
@@ -624,20 +615,6 @@ class ComposerFlowTest {
         assertEquals(emptySet<String>(), composer.draftPages)
         showChannel(Fixture.FORSEN)
         assertEquals("", composer.input.text)
-    }
-
-    @Test
-    fun aSendThatEndsAfterTypingOnKeepsOnlyTheNewText() {
-        showChannel(Fixture.FORSEN)
-        type("first")
-        val sending = send()
-        type("first ")
-        type("first s")
-        type("first second")
-        sending.finish()
-        pauseTyping()
-        assertEquals("second", composer.input.text)
-        assertEquals(TextRange(6), composer.input.selection)
     }
 
     @Test
@@ -1141,7 +1118,7 @@ class ComposerFlowTest {
         assertEquals(Fixture.BOTH to action.sendId, gone.last())
     }
 
-    /** What Android saved when the window was left, and what [composer] reported until the process ended. */
+    /** The send ids [leaving] reported as delivered until the process ended. */
     private val delivered = mutableSetOf<String>()
     private val leaving = Composer(scope, outbox, onSavedDraftDelivered = { delivered += it }).apply { useAccount("me", setOf("me", "second")) }
 

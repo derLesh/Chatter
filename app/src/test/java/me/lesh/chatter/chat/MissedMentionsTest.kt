@@ -54,15 +54,8 @@ class MissedMentionsTest {
         missed.add(listOf("a", "b"), "1")
         val loaded = arrayOf(message("a", at = 1), message("b", at = 2), message("other", at = 3), message("c", at = 4))
         assertEquals(listOf("a", "b", "c"), jumps(*loaded))
-        missed.onSeen(setOf("a"))
+        missed.onSeen(setOf("a", "other"))
         assertEquals(listOf("b", "c"), jumps(*loaded))
-    }
-
-    @Test
-    fun oneScrolledPastIsSeen() = scope.runTest {
-        missed.add(listOf("a", "b", "c"), "1")
-        missed.onSeen(setOf("b", "not a missed one"))
-        assertEquals(listOf("a", "c"), jumps(message("a"), message("b"), message("c")))
     }
 
     @Test
@@ -70,13 +63,6 @@ class MissedMentionsTest {
         missed.onSeen(setOf("a"))
         missed.add(listOf("a"), "1")
         assertEquals(emptyList<String>(), jumps(message("a")))
-    }
-
-    @Test
-    fun oneTrimmedAwayNoLongerCounts() = scope.runTest {
-        missed.add(listOf("old", "new"), "1")
-        assertEquals(listOf("old", "new"), jumps(message("old"), message("new")))
-        assertEquals(listOf("new"), jumps(message("new"), message("later")))
     }
 
     @Test

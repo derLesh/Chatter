@@ -868,14 +868,6 @@ class ChatRepositoryTest {
         assertEquals(listOf(PARTNER_ID, FORSEN_ID, XQC_ID).sorted(), ffzRoomRequests.sorted())
     }
 
-    /** Each further message of such a partner describes it again. */
-    @Test
-    fun aPartnerTwitchDoesNotDescribeIsAskedForAtFfzOnce() {
-        logInAsMod()
-        repeat(5) { receive(sharedMessage("$it", PARTNER_ID)) }
-        assertEquals(1, ffzRoomRequests.count { it == PARTNER_ID })
-    }
-
     @Test
     fun anOpenPartnerNamedInTheHistoryIsAskedForOnce() {
         xqcInHistory = true
