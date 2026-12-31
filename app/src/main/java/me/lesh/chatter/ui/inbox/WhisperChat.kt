@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +104,6 @@ import kotlin.math.ceil
  * A whisper in [unsent] is one Twitch has not accepted yet: it shows as being sent, or with the
  * reason Twitch refused it and [onRetry] and [onDeleteUnsent] under it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WhisperChat(
     name: String,
@@ -236,7 +233,6 @@ internal fun WhisperChat(
 }
 
 /** In place of the conversation's bar while whispers are selected: how many, and what to do with them. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SelectionBar(count: Int, background: Color, onClose: () -> Unit, onCopy: () -> Unit) {
     TopAppBar(
@@ -271,7 +267,6 @@ internal fun whispersToCopy(whispers: List<InboxWhisper>, nameOf: (InboxWhisper)
  * A new whisper comes into view unless the user reads further up, and always when they sent it, as
  * in a messaging app.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Bubbles(
     name: String,

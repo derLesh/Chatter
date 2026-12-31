@@ -38,18 +38,10 @@ class HttpLog(private val tag: String, private val level: AppLog.Level = AppLog.
         }
         val line = "$what → ${response.code}${details(response)} in ${millisSince(started)} ms"
         when {
-            response.isSuccessful || response.code == 304 || response.code == 101 -> log(level, line)
+            response.isSuccessful || response.code == 304 || response.code == 101 -> if (level == AppLog.Level.Verbose) AppLog.v(tag, line) else AppLog.d(tag, line)
             else -> AppLog.w(tag, line)
         }
         return response
-    }
-
-    private fun log(level: AppLog.Level, line: String) = when (level) {
-        AppLog.Level.Verbose -> AppLog.v(tag, line)
-        AppLog.Level.Debug -> AppLog.d(tag, line)
-        AppLog.Level.Info -> AppLog.i(tag, line)
-        AppLog.Level.Warn -> AppLog.w(tag, line)
-        AppLog.Level.Error -> AppLog.e(tag, line)
     }
 
     companion object {

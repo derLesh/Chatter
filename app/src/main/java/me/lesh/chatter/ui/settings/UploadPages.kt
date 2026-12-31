@@ -155,7 +155,6 @@ internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, upload
             item {
                 val target = UploadTarget.of(preset, setup.keys[preset.id])
                 UploaderRow(
-                    target = target,
                     favicon = preset.favicon,
                     name = preset.title,
                     selected = chosen == preset.id,
@@ -169,7 +168,6 @@ internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, upload
             item {
                 val target = UploadTarget.of(custom)
                 UploaderRow(
-                    target = target,
                     favicon = null,
                     name = custom.host.domain,
                     selected = chosen == custom.id,
@@ -204,7 +202,7 @@ internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, upload
 }
 
 @Composable
-private fun UploaderRow(target: UploadTarget?, favicon: Int?, name: String, selected: Boolean, onSelect: () -> Unit, onInfo: () -> Unit) {
+private fun UploaderRow(favicon: Int?, name: String, selected: Boolean, onSelect: () -> Unit, onInfo: () -> Unit) {
     ListItem(
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {

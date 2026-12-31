@@ -161,8 +161,6 @@ class MentionInboxRepository(
         else list.map { if (it.owner == me) it.copy(read = true) else it }
     }
 
-    suspend fun remove(id: String) = update { list -> list.filterNot { it.id == id } }
-
     /** Empties the active account's inbox; other accounts keep theirs. */
     suspend fun clear() = update { list ->
         val me = owner.value

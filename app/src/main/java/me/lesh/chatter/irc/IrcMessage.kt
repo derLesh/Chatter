@@ -34,10 +34,6 @@ class IrcMessage private constructor(
     val trailing: String?
         get() = if (params.size >= 2) params.last() else null
 
-    /** The prefix, `nick!user@host` or a server name. */
-    val prefix: String?
-        get() = if (prefixStart < 0) null else line.substring(prefixStart, prefixEnd)
-
     /** Sender login, from the prefix `nick!user@host`. */
     val nick: String?
         get() {

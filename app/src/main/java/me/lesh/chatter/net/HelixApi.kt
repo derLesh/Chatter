@@ -226,9 +226,6 @@ class HelixApi(
     override suspend fun userEmotes(userId: String): List<HelixEmote> =
         allPages<HelixEmote>("chat/emotes/user", "user_id" to userId).whole()
 
-    suspend fun globalEmotes(): List<HelixEmote> =
-        get<HelixList<HelixEmote>>(url("chat/emotes/global")).data
-
     /** All Twitch emotes of a channel (sub tiers, bits, follower). */
     override suspend fun channelEmotes(channelId: String): List<HelixEmote> =
         get<HelixList<HelixEmote>>(url("chat/emotes", "broadcaster_id" to channelId)).data
@@ -598,7 +595,6 @@ data class HelixUser(
 
 @Serializable
 data class HelixSharedChatSession(
-    @SerialName("host_broadcaster_id") val hostId: String = "",
     val participants: List<HelixSharedChatParticipant> = emptyList(),
 )
 
@@ -619,7 +615,6 @@ data class HelixStream(
 
 @Serializable
 data class HelixClip(
-    val id: String,
     @SerialName("broadcaster_id") val broadcasterId: String = "",
     @SerialName("broadcaster_name") val broadcasterName: String = "",
     val title: String = "",
@@ -633,7 +628,6 @@ data class HelixClip(
 
 @Serializable
 data class HelixVideo(
-    val id: String,
     @SerialName("user_id") val userId: String = "",
     @SerialName("user_name") val userName: String = "",
     val title: String = "",
@@ -701,7 +695,6 @@ data class HelixBadgeVersion(
     val title: String = "",
     @SerialName("image_url_1x") val url1x: String = "",
     @SerialName("image_url_2x") val url2x: String = "",
-    @SerialName("image_url_4x") val url4x: String = "",
 )
 
 @Serializable
@@ -750,15 +743,12 @@ data class HelixBan(
     @SerialName("user_id") val userId: String,
     /** RFC 3339. */
     @SerialName("created_at") val createdAt: String? = null,
-    /** RFC 3339; empty for a ban without end. */
-    @SerialName("expires_at") val expiresAt: String? = null,
     val reason: String = "",
 )
 
 /** A mod or VIP of a channel. */
 @Serializable
 data class HelixRoleHolder(
-    @SerialName("user_id") val userId: String,
     @SerialName("user_login") val userLogin: String = "",
     @SerialName("user_name") val userName: String = "",
 )
@@ -801,7 +791,6 @@ data class HelixEmote(
     val name: String,
     @SerialName("emote_type") val emoteType: String = "",
     @SerialName("owner_id") val ownerId: String = "",
-    val format: List<String> = emptyList(),
 )
 
 @Serializable

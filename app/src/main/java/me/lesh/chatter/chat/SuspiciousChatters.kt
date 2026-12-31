@@ -18,7 +18,6 @@ class SuspiciousChatters(
     private val builder: MessageBuilder,
     /** Adds a restricted chatter's message, unless the mute list or a rule hides it. */
     private val addWithheld: (ChatItem) -> Unit,
-    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _flagged = MutableStateFlow<Map<String, Map<String, Suspicion>>>(emptyMap())
 
@@ -94,7 +93,7 @@ class SuspiciousChatters(
         userId = event.userId.ifEmpty { null },
         text = event.text,
         emotesTag = emotesTag(event.fragments),
-        timestamp = now(),
+        timestamp = System.currentTimeMillis(),
     ).copy(suspicion = event.suspicion)
 
     private companion object {

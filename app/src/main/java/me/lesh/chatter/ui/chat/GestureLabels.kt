@@ -23,8 +23,6 @@ data class GestureLabels(
     private val userCard: String? = null,
     private val conversation: String? = null,
     val hideBadge: String? = null,
-    /** What touching a whisper shown in the chat does: it opens the conversation in the inbox. */
-    private val whisper: String? = null,
 ) {
     fun tapOn(item: ChatItem, deleted: DeletedMessages): String? = labelOf(tap, item, deleted)
 
@@ -37,7 +35,7 @@ data class GestureLabels(
      * its conversation.
      */
     private fun labelOf(action: TapAction, item: ChatItem, deleted: DeletedMessages): String? = when {
-        item.whisper != null && whisper != null -> whisper.takeIf { action != TapAction.Nothing }
+        item.whisper != null && conversation != null -> conversation.takeIf { action != TapAction.Nothing }
         else -> when (action) {
             TapAction.Reply -> if (deleted.canAnswer(item)) reply else userCard
             TapAction.Mention -> if (item.login != null || item.displayName != null) mention else userCard
@@ -61,7 +59,7 @@ fun rememberChatGestureLabels(settings: Settings, guest: Boolean): GestureLabels
     val conversation = stringResource(R.string.thread_open)
     val hideBadge = stringResource(R.string.badge_hide)
     return remember(tap, reply, mention, userCard, conversation, hideBadge) {
-        GestureLabels(tap, hold = TapAction.UserCard, reply, mention, userCard, conversation, hideBadge, whisper = conversation)
+        GestureLabels(tap, hold = TapAction.UserCard, reply, mention, userCard, conversation, hideBadge)
     }
 }
 

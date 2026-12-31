@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +27,6 @@ import me.lesh.chatter.auth.SevenTvLogin
  * The 7TV login: first the sheet asking for it when an emote's add button needs it, then 7TV's
  * login page over everything else. 7TV logs in with Twitch, so the page is Twitch's.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SevenTvLoginHost(vm: MainViewModel) {
     val asking by vm.sevenTv.askLogin.collectAsStateWithLifecycle()

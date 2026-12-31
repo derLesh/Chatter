@@ -64,27 +64,19 @@ data class ChannelSettingsChange(
 
 /**
  * What the user changed from [stream], the title and category as loaded, and from the active set:
- * [title] as typed, the [category] last picked, the category field's [query] (blank takes the
- * category away), the [chosenSet], the [tags] and the [language]. A [query] that is not the picked
- * category's name is still being typed and changes nothing.
+ * [title] as typed, the [category] last picked (null takes it away), the [chosenSet], the [tags] and
+ * the [language].
  */
 fun settingsChange(
     stream: StreamDetails?,
     title: String,
     category: StreamCategory?,
-    query: String,
     chosenSet: ChannelEmoteSet?,
     tags: List<String> = stream?.tags.orEmpty(),
     language: String = stream?.language.orEmpty(),
 ): ChannelSettingsChange = ChannelSettingsChange(
     title = title.trim().takeIf { stream != null && it.isNotEmpty() && it != stream.title },
-    category = when {
-        stream == null -> null
-        query.isBlank() -> StreamCategory.NONE.takeIf { stream.category != null }
-        query != category?.name -> null
-        category?.id != stream.category?.id -> category
-        else -> null
-    },
+    category = (category ?: StreamCategory.NONE).takeIf { stream != null && category?.id != stream.category?.id },
     emoteSet = chosenSet?.takeIf { !it.active },
     tags = tags.takeIf { stream != null && it != stream.tags },
     language = language.takeIf { stream != null && it.isNotEmpty() && it != stream.language },

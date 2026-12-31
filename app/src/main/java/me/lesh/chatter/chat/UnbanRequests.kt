@@ -22,8 +22,6 @@ import java.time.Instant
 @Serializable
 data class UnbanRequest(
     val id: String,
-    val userId: String,
-    val login: String,
     val name: String,
     val text: String,
     val askedAt: Long,
@@ -88,7 +86,7 @@ class UnbanRequests(
     }
 
     fun onRequested(channel: String, event: EventSubEvent.UnbanRequested) {
-        val request = UnbanRequest(event.requestId, event.userId, event.login, event.displayName, event.text, event.createdAt)
+        val request = UnbanRequest(event.requestId, event.displayName, event.text, event.createdAt)
         _pending.update { all ->
             val earlier = all[channel].orEmpty()
             if (earlier.any { it.id == request.id }) all else all + (channel to earlier + request)
@@ -165,8 +163,6 @@ class UnbanRequests(
 
     private fun HelixUnbanRequest.toRequest(ban: HelixBan?) = UnbanRequest(
         id = id,
-        userId = userId,
-        login = userLogin,
         name = userName.ifEmpty { userLogin },
         text = text,
         askedAt = parseTime(createdAt) ?: System.currentTimeMillis(),

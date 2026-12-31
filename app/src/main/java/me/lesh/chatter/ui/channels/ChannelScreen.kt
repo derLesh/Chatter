@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -111,7 +110,6 @@ private val HEADER_AVATAR = 60.dp
  * Where the user may change the channel, a Settings tab beside it holds the title, category, tags,
  * language and 7TV set. Holding a picture or link goes to its message through [onJump].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelScreen(
     vm: MainViewModel,
@@ -349,7 +347,6 @@ private fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout
 }
 
 /** Back, and the channel on Twitch where [onTwitch] is set. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PageBar(onBack: () -> Unit, onTwitch: (() -> Unit)?, title: String = "") {
     TopAppBar(

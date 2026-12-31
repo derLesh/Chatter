@@ -10,7 +10,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,9 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import kotlinx.coroutines.delay
 
 /**
@@ -35,7 +34,6 @@ import kotlinx.coroutines.delay
  * [settleDelayMs]: how long a busy or offline state waits before it shows, since both often end
  * within a second (a quick load, a network handover) and would only flicker. Anything else shows at once.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StatusPill(content: PillContent?, modifier: Modifier = Modifier, settleDelayMs: Long = 0) {
     var shown by remember { mutableStateOf<PillContent?>(null) }

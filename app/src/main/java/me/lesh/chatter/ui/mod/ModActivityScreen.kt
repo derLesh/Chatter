@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -107,7 +106,6 @@ internal enum class ModActivityFilter(val label: Int) {
  * What mods did in [channelName] this session, newest first, narrowed by a row of filters. Without
  * [reportedByTwitch] the login is too old for Twitch to report it, and the page says how to fix that.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ModActivityPage(
     channelName: String,

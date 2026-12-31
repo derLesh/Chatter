@@ -22,7 +22,7 @@ class SettingsSearchPageTest {
         PURE_BLACK to "Pure black",
         PURE_BLACK_HINT to "Darker colors on OLED screens",
         THEME to "Theme",
-        TEXT_SIZE to "Text size: %1\$d",
+        TEXT_SIZE to "Text size",
     )
 
     private val page = SearchEntry(appearance.title, SearchPlace(appearance), appearance.summary, also = listOf(COLORS), key = null)
@@ -63,14 +63,6 @@ class SettingsSearchPageTest {
             listOf("Appearance › Colors", "Appearance · Darker colors on OLED screens", "Theme and text · Colors"),
             search("colors").map { it.subtitle },
         )
-    }
-
-    @Test
-    fun aTitleIsFoundWithoutItsNumber() {
-        val results = search("text size")
-        assertEquals(listOf(textSize), results.map { it.entry })
-        assertEquals("Text size", results.single().title)
-        assertEquals("Messages", results.single().subtitle)
     }
 
     @Test

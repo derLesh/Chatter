@@ -74,8 +74,6 @@ enum class PresetUploader(val id: String, val title: String, val favicon: Int, v
     ;
 
     companion object {
-        fun byId(id: String): PresetUploader? = entries.firstOrNull { it.id == id }
-
         /** [id] as it is called now: kappa.lol moved to kappalol.com when the registry froze its domain. */
         fun currentId(id: String): String = if (id == "kappa.lol") KappaLol.id else id
     }

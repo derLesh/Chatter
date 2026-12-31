@@ -150,17 +150,6 @@ class MessageBody private constructor(
             MessageBody(null, Parts(segments, badges, emptyList(), null))
 
         fun from(source: Source) = MessageBody(source, null)
-
-        /** A body from one lambda per part, where the extra objects do not matter, as in tests. */
-        fun lazily(
-            segments: () -> List<Segment>,
-            badges: () -> List<Badge>,
-            worthKeeping: () -> Boolean = { false },
-        ) = from(object : Source {
-            override fun segments() = segments()
-            override fun badges() = badges()
-            override fun worthKeeping() = worthKeeping()
-        })
     }
 }
 

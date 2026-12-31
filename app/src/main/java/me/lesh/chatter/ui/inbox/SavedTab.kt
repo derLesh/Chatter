@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.inbox
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -195,7 +194,6 @@ private fun TileIcon(icon: ImageVector) {
 }
 
 /** Tiles in one block, like the inbox's days: strong outer corners and slight ones between. */
-@OptIn(ExperimentalFoundationApi::class)
 private fun <T> LazyListScope.tiles(entries: List<T>, key: (T) -> String, row: @Composable (T) -> Unit) {
     itemsIndexed(entries, key = { _, entry -> key(entry) }, contentType = { _, _ -> "tile" }) { i, entry ->
         val top = if (i == 0) OUTER_CORNER else INNER_CORNER

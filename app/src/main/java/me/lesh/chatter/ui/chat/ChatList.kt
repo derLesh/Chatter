@@ -533,8 +533,8 @@ private fun chatStatusPill(status: ChatStatus?, unreachable: List<String>): Pill
 
 /** How much arrived while away; tapping jumps to the start of it. */
 @Composable
-private fun UnseenChip(unseen: Unseen, below: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    PillSurface(modifier, onClick) {
+private fun UnseenChip(unseen: Unseen, below: Boolean, onClick: () -> Unit) {
+    PillSurface(Modifier, onClick) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),

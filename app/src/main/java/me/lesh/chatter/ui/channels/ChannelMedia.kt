@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.channels
 
 import android.text.format.DateUtils
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -93,7 +91,6 @@ data class TileLook(val stills: Set<PostSite>, val blurNsfw: Boolean)
  * the image viewer, videos in the browser or their app. Holding goes to its message ([onHold]).
  * [channel] is set in a combined chat, whose items each show where they were posted.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MediaTile(
     media: SharedMedia,
@@ -201,7 +198,6 @@ private fun Tag(modifier: Modifier, color: Color = Color.Black.copy(alpha = 0.65
  * A link with who posted it and when. Tapping opens it as the chat does, holding goes to its
  * message. [channel] as in [MediaTile].
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LinkRow(link: SharedLink, channel: ChannelInfo?, imageLoader: ImageLoader, onHold: (PostedIn) -> Unit) {
     val uriHandler = LocalUriHandler.current
@@ -263,7 +259,6 @@ private fun postedBy(postedIn: PostedIn): String {
  * Every picture, GIF and video of a chat in one tab and every other link in the other, newest
  * first. [channelOf] names the channel of an item in a combined chat, null in a single channel.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MediaAndLinksScreen(
     shared: SharedItems,
