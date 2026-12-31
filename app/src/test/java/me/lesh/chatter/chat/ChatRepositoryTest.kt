@@ -950,7 +950,7 @@ class ChatRepositoryTest {
         historyFails = false
         assertEquals(emptyList<String>(), failed)
         // Nor is it asked for twice on the next connection.
-        assertEquals(ON_CONNECT, historyRequestsDuring { connect { settle(1_000) } })
+        assertEquals(ON_CONNECT, historyRequestsDuring { connect { settle(4_000) } })
     }
 
     @Test

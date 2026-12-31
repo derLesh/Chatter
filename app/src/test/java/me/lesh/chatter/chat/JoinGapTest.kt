@@ -23,7 +23,7 @@ class JoinGapTest : JoinGapSetup() {
         say("c1", "between")
         pass(200)
         say("c1", "live")
-        pass(2_000)
+        pass(4_000)
 
         assertEquals(listOf("before", "between", "live"), shown("c1"))
         val (first, second) = askedFor("c1")
@@ -79,7 +79,7 @@ class JoinGapTest : JoinGapSetup() {
         scope.runCurrent()
         assertEquals(listOf(scope.currentTime), askedFor("c25").map { it.at })
         say("c25", "between")
-        pass(1_000)
+        pass(4_000)
         assertEquals(listOf("before", "between"), shown("c25"))
         assertEquals(2, askedFor("c25").size)
     }
@@ -131,7 +131,7 @@ class JoinGapTest : JoinGapSetup() {
         assertEquals(null, chat.connectionStatus.value)
         say("c1", "between")
         confirming = true
-        pass(2_000)
+        pass(4_000)
         assertEquals(listOf("live", "offline", "between"), shown("c1"))
         assertEquals(2, askedFor("c1").size)
     }
@@ -318,6 +318,41 @@ class JoinGapTest : JoinGapSetup() {
         assertEquals(listOf("before", "for-me", "for-second"), shown("c2"))
         assertEquals(listOf("for-second" to "10"), inboxChanges.filterIsInstance<MentionEvent>().map { it.item.id to it.owner })
         assertEquals(listOf("for-second"), notified)
+    }
+
+    /** The history service gets some messages only seconds after they were written. */
+    @Test
+    fun whatTheServiceGetsLateIsNotMissingAfterTheJoin() {
+        settings.value = Settings(mentionKeywords = listOf("ping"))
+        names.forEach { say(it, "before-$it") }
+        openApp()
+        receivedAfterMs = { 2_400 }
+        names.forEach { say(it, "late-$it") }
+        receivedAfterMs = { 100 }
+        pass(200)
+        say("c1", "live")
+        pass(20_000)
+        assertEquals(listOf("before-c1", "late-c1", "live"), shown("c1"))
+        names.take(20).drop(1).forEach { assertEquals(listOf("before-$it", "late-$it"), shown(it)) }
+
+        asked.clear()
+        reconnect {
+            names.forEach { say(it, "offline-$it") }
+        }
+        receivedAfterMs = { 2_400 }
+        names.forEach { say(it, "just-before-$it", "ping") }
+        receivedAfterMs = { 100 }
+        pass(200)
+        say("c2", "live-c2")
+        pass(20_000)
+        assertEquals(listOf("before-c1", "late-c1", "live", "offline-c1", "just-before-c1"), shown("c1"))
+        assertEquals(listOf("before-c2", "late-c2", "offline-c2", "just-before-c2", "live-c2"), shown("c2"))
+        names.drop(2).forEach { assertEquals(listOf("before-$it", "late-$it", "offline-$it", "just-before-$it"), shown(it)) }
+        assertEquals("each mention once", names.map { "just-before-$it" }.sorted(), mentions.sorted())
+        assertEquals("the one on screen does not notify", names.drop(1).map { "just-before-$it" }.sorted(), notified.sorted())
+        assertEquals(names.drop(1).associateWith { 1 }, chat.unreadMentions.value)
+        assertEquals("no more requests than ever", (names + "c1").sorted(), asked.map { it.channel }.sorted())
+        assertEquals(emptyList<String>(), noticesIn("c1") + noticesIn("c2"))
     }
 
     /** Twitch's own PING keeps the connection from counting as dead. */
@@ -568,7 +603,7 @@ class JoinGapTest : JoinGapSetup() {
         say("c1", "between")
         delete("c1", "before")
         delete("c1", "between")
-        pass(2_000)
+        pass(4_000)
         assertEquals(mapOf("before" to true, "between" to true), items("c1").associate { it.id to it.deleted })
     }
 }
