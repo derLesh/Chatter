@@ -67,18 +67,10 @@ internal fun EmotesPage(settings: Settings, vm: SettingsViewModel, lists: Hidden
         item(R.string.settings_zero_width) { SwitchItem(R.string.settings_zero_width, settings.zeroWidthEmotes, vm::setZeroWidthEmotes, R.string.settings_zero_width_hint) }
         item(R.string.settings_hidden_emotes) {
             val hidden by lists.hiddenEmotes.collectAsStateWithLifecycle()
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_hidden_emotes)) },
-                supportingContent = {
-                    Text(
-                        if (hidden.isEmpty()) stringResource(R.string.settings_hidden_emotes_none)
-                        else pluralStringResource(R.plurals.settings_hidden_emotes_count, hidden.list.size, hidden.list.size),
-                    )
-                },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.HiddenEmotes) },
-            )
+            val count = hidden.list.size
+            val summary = if (count == 0) stringResource(R.string.settings_hidden_emotes_none)
+            else pluralStringResource(R.plurals.settings_hidden_emotes_count, count, count)
+            NavItem(R.string.settings_hidden_emotes, summary) { open(SettingsSubPage.HiddenEmotes) }
         }
     }
     val hiddenBadges by lists.hiddenBadges.collectAsStateWithLifecycle()
@@ -185,13 +177,7 @@ private fun SevenTvAccountGroup(vm: MainViewModel) {
     if (auth !is AuthState.LoggedIn) {
         SettingsGroup(R.string.settings_group_seventv_status) {
             item(R.string.seventv_login_title) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.seventv_login_title)) },
-                    supportingContent = { Text(stringResource(R.string.settings_seventv_guest_hint)) },
-                    trailingContent = { NavChevron() },
-                    colors = transparentItem(),
-                    modifier = Modifier.tileClickable { vm.logInAgain() },
-                )
+                NavItem(R.string.seventv_login_title, stringResource(R.string.settings_seventv_guest_hint)) { vm.logInAgain() }
             }
         }
         return
@@ -345,13 +331,7 @@ internal fun HiddenEmotesPage(vm: HiddenListsViewModel) {
     val byName = remember(hidden) { hidden.list.sortedBy { it.name.lowercase() } }
     SettingsLazyList {
         group {
-            if (byName.isEmpty()) tile("none") {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_hidden_emotes_none)) },
-                    supportingContent = { Text(stringResource(R.string.settings_hidden_emotes_hint)) },
-                    colors = transparentItem(),
-                )
-            }
+            if (byName.isEmpty()) tile("none") { EmptyItem(R.string.settings_hidden_emotes_none, R.string.settings_hidden_emotes_hint) }
             tiles("emote", byName, key = { "${it.key}:${it.channel}" }) { emote -> HiddenEmoteItem(emote, vm.imageLoader) { vm.showEmote(emote) } }
         }
     }

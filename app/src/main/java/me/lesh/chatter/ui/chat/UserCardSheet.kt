@@ -943,5 +943,5 @@ private val PIN_LENGTHS = listOf(
     R.string.pin_until_stream_ends to null,
 )
 
-private fun formatDate(instant: Instant): String =
+internal fun formatDate(instant: Instant): String =
     instant.atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))

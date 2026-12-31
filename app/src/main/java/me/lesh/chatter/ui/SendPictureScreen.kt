@@ -36,7 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -44,19 +43,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +59,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -79,12 +73,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -94,7 +86,6 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.irc.ConnectionState
@@ -108,6 +99,7 @@ import me.lesh.chatter.ui.pill.PillSurface
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.StatusPill
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.ui.settings.OptionSheet
 import me.lesh.chatter.upload.UploadTarget
 
 /**
@@ -335,7 +327,7 @@ private fun SendPicture(vm: MainViewModel) {
     }
 
     if (choosingChannel) {
-        PickSheet(
+        OptionSheet(
             title = stringResource(R.string.picture_send_to),
             options = channels,
             selected = sender.channel,
@@ -346,7 +338,7 @@ private fun SendPicture(vm: MainViewModel) {
         )
     }
     if (choosingUploader) {
-        PickSheet(
+        OptionSheet(
             title = stringResource(R.string.picture_uploader),
             hint = pluralStringResource(R.plurals.picture_uploader_once, pictures.count { it.uploaded == null }),
             options = targets,
@@ -613,69 +605,6 @@ internal fun UploaderIcon(favicon: Int?, name: String?, size: Dp) {
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
-        }
-    }
-}
-
-/**
- * A sheet of options, one row each with a radio button and a picture. Picking one closes it.
- * [footer] gets `close`, which slides the sheet away before running its action.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun <T> PickSheet(
-    title: String,
-    options: List<T>,
-    selected: T?,
-    label: @Composable (T) -> String,
-    icon: @Composable (T) -> Unit,
-    onPick: (T) -> Unit,
-    onDismiss: () -> Unit,
-    hint: String? = null,
-    footer: (@Composable (close: (() -> Unit) -> Unit) -> Unit)? = null,
-) {
-    val sheet = rememberModalBottomSheetState()
-    val scope = rememberCoroutineScope()
-    val close = { action: () -> Unit ->
-        scope.launch { sheet.hide() }.invokeOnCompletion {
-            onDismiss()
-            action()
-        }
-        Unit
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            hint?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
-                )
-            }
-            options.forEach { option ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .selectable(selected = option == selected, role = Role.RadioButton, onClick = { close { onPick(option) } })
-                        .padding(vertical = 4.dp),
-                ) {
-                    RadioButton(selected = option == selected, onClick = null, modifier = Modifier.size(48.dp))
-                    icon(option)
-                    Spacer(Modifier.width(12.dp))
-                    Text(label(option), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            footer?.invoke(close)
         }
     }
 }

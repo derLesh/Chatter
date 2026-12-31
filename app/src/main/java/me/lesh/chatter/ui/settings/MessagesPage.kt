@@ -1,13 +1,10 @@
 package me.lesh.chatter.ui.settings
 
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
@@ -52,19 +49,13 @@ internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (Sett
             }
         }
         item(R.string.settings_special_messages) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_special_messages)) },
-                supportingContent = {
-                    // Examples say what the page holds; a count alone did not.
-                    val on = settings.specialMessages.size
-                    val state = if (on == 0) stringResource(R.string.settings_off)
-                    else stringResource(R.string.settings_count_on, on, SpecialMessage.entries.size)
-                    Text("${stringResource(R.string.settings_special_messages_examples)} · $state")
-                },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.SpecialMessages) },
-            )
+            // Examples say what the page holds; a count alone did not.
+            val on = settings.specialMessages.size
+            val state = if (on == 0) stringResource(R.string.settings_off)
+            else stringResource(R.string.settings_count_on, on, SpecialMessage.entries.size)
+            NavItem(R.string.settings_special_messages, "${stringResource(R.string.settings_special_messages_examples)} · $state") {
+                open(SettingsSubPage.SpecialMessages)
+            }
         }
         item(R.string.settings_whispers_in_chat) {
             SwitchItem(R.string.settings_whispers_in_chat, settings.whispersInChat, vm::setWhispersInChat)

@@ -784,14 +784,14 @@ private fun Bars(values: List<Long>, highlight: Int, colors: RecapColors, height
  * the accent colour, darker the busier, and the longest streak in the text colour.
  */
 @Composable
-private fun YearGrid(year: Int, stats: YearStats, streak: Streak, colors: RecapColors, locale: Locale) {
+internal fun YearGrid(year: Int, stats: YearStats, streak: Streak?, colors: RecapColors, locale: Locale, animated: Boolean = true) {
     val firstDay = WeekFields.of(locale).firstDayOfWeek
     val jan1 = LocalDate.of(year, 1, 1)
     val lead = Math.floorMod(jan1.dayOfWeek.value - firstDay.value, 7)
     val dayColors = remember(year, stats, streak, colors) { yearColors(year, stats.sentPerDay, streak, colors) }
     val weeks = (lead + dayColors.size + 6) / 7
-    val revealed = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
+    val revealed = remember { Animatable(if (animated) 0f else 1f) }
+    if (animated) LaunchedEffect(Unit) {
         delay(RISE_START_MS + RISE_STEP_MS * 4)
         revealed.animateTo(1f, tween(1_200, easing = FastOutSlowInEasing))
     }
@@ -815,12 +815,13 @@ private fun YearGrid(year: Int, stats: YearStats, streak: Streak, colors: RecapC
 }
 
 /** The color of each day of [year], from January 1. [sentPerDay] is by ISO date. */
-internal fun yearColors(year: Int, sentPerDay: Map<String, Long>, streak: Streak, colors: RecapColors): List<Color> {
+internal fun yearColors(year: Int, sentPerDay: Map<String, Long>, streak: Streak?, colors: RecapColors): List<Color> {
     val max = (sentPerDay.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
     val jan1 = LocalDate.of(year, 1, 1)
     return List(jan1.lengthOfYear()) { d ->
         val date = jan1.plusDays(d.toLong())
-        dayColor(sentPerDay[date.toString()], max, inStreak = !date.isBefore(streak.from) && !date.isAfter(streak.to), colors)
+        val inStreak = streak != null && !date.isBefore(streak.from) && !date.isAfter(streak.to)
+        dayColor(sentPerDay[date.toString()], max, inStreak, colors)
     }
 }
 

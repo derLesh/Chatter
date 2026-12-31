@@ -69,13 +69,7 @@ internal fun NotificationsPage(settings: Settings, vm: SettingsViewModel, main: 
         // Without the switch the choice per channel changes nothing.
         if (settings.liveNotifications) {
             item(R.string.settings_live_channels) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_live_channels)) },
-                    supportingContent = { Text(stringResource(R.string.settings_live_channels_summary)) },
-                    trailingContent = { NavChevron() },
-                    colors = transparentItem(),
-                    modifier = Modifier.tileClickable { open(SettingsSubPage.LiveChannels) },
-                )
+                NavItem(R.string.settings_live_channels, stringResource(R.string.settings_live_channels_summary)) { open(SettingsSubPage.LiveChannels) }
             }
         }
     }
@@ -105,13 +99,7 @@ internal fun MentionSettings(
 ) {
     SettingsGroup(R.string.settings_group_mentions) {
         item(R.string.settings_mention_channels) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_mention_channels)) },
-                supportingContent = { Text(stringResource(R.string.settings_mention_channels_hint)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.MentionChannels) },
-            )
+            NavItem(R.string.settings_mention_channels, stringResource(R.string.settings_mention_channels_hint)) { open(SettingsSubPage.MentionChannels) }
         }
         item(R.string.settings_read_elsewhere) {
             SwitchItem(
@@ -141,9 +129,7 @@ internal fun MentionChannelsPage(vm: ChannelsViewModel) {
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val muted by vm.muted.collectAsStateWithLifecycle()
     SettingsGroup(R.string.live_channels_in_list, hint = if (channels.isEmpty()) null else R.string.settings_mention_sound_hint) {
-        if (channels.isEmpty()) item {
-            ListItem(headlineContent = { Text(stringResource(R.string.no_channels_title)) }, colors = transparentItem())
-        }
+        if (channels.isEmpty()) item { EmptyItem(R.string.no_channels_title) }
         channels.forEach { login ->
             item {
                 ChannelAlertSwitch(
@@ -187,9 +173,7 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
         }
         group(R.string.live_channels_followed, hint = liveAlertsHint(channels, others)) {
             when {
-                loading -> tile("loading") {
-                    ListItem(headlineContent = { Text(stringResource(R.string.live_channels_loading)) }, colors = transparentItem())
-                }
+                loading -> tile("loading") { EmptyItem(R.string.live_channels_loading) }
                 others == null -> tile("failed") {
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.live_channels_failed)) },
@@ -197,9 +181,7 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
                         colors = transparentItem(),
                     )
                 }
-                others.isEmpty() -> tile("none") {
-                    ListItem(headlineContent = { Text(stringResource(R.string.live_channels_none)) }, colors = transparentItem())
-                }
+                others.isEmpty() -> tile("none") { EmptyItem(R.string.live_channels_none) }
                 else -> tiles("followed", others, key = { it.login }) { follow ->
                     ChannelAlertSwitch(follow.displayName.ifEmpty { follow.login }, choices.wanted(follow.login, inList = false), {
                         vm.setLiveAlert(follow.login, it)

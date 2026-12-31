@@ -39,22 +39,10 @@ internal fun MediaPage(settings: Settings, vm: SettingsViewModel, uploads: Uploa
             SwitchItem(R.string.settings_inline_images, settings.inlineImages, vm::setInlineImages)
         }
         item(R.string.settings_image_hosts) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_image_hosts)) },
-                supportingContent = {
-                    Text(
-                        if (settings.imageHosts.isEmpty()) stringResource(R.string.settings_image_hosts_none)
-                        else pluralStringResource(
-                            R.plurals.settings_image_hosts_count,
-                            settings.imageHosts.size,
-                            settings.imageHosts.size,
-                        ),
-                    )
-                },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.ImageHosts) },
-            )
+            val count = settings.imageHosts.size
+            val summary = if (count == 0) stringResource(R.string.settings_image_hosts_none)
+            else pluralStringResource(R.plurals.settings_image_hosts_count, count, count)
+            NavItem(R.string.settings_image_hosts, summary) { open(SettingsSubPage.ImageHosts) }
         }
         item(R.string.settings_show_gifs) {
             SwitchItem(R.string.settings_show_gifs, settings.showGifs, vm::setShowGifs, R.string.settings_show_gifs_hint)
@@ -79,15 +67,7 @@ internal fun ImageHostsPage(hosts: List<String>, vm: SettingsViewModel) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
     )
     SettingsGroup {
-        if (hosts.isEmpty()) {
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_image_hosts_none)) },
-                    supportingContent = { Text(stringResource(R.string.settings_image_hosts_hint)) },
-                    colors = transparentItem(),
-                )
-            }
-        }
+        if (hosts.isEmpty()) item { EmptyItem(R.string.settings_image_hosts_none, R.string.settings_image_hosts_hint) }
         hosts.forEach { host ->
             item {
                 ListItem(
