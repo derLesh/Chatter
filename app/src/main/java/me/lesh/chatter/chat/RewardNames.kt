@@ -1,14 +1,14 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.auth.AuthRepository
-import me.lesh.chatter.auth.TwitchScopes
-import me.lesh.chatter.net.HelixApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.util.runCatchingCancellable
 
 /**

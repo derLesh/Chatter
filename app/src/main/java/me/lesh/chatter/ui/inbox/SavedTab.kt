@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -191,20 +190,6 @@ private fun TileIcon(icon: ImageVector) {
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 12.dp).size(20.dp),
     )
-}
-
-/** Tiles in one block, like the inbox's days: strong outer corners and slight ones between. */
-private fun <T> LazyListScope.tiles(entries: List<T>, key: (T) -> String, row: @Composable (T) -> Unit) {
-    itemsIndexed(entries, key = { _, entry -> key(entry) }, contentType = { _, _ -> "tile" }) { i, entry ->
-        val top = if (i == 0) OUTER_CORNER else INNER_CORNER
-        val bottom = if (i == entries.lastIndex) OUTER_CORNER else INNER_CORNER
-        Box(
-            Modifier
-                .animateItem()
-                .padding(bottom = if (i == entries.lastIndex) 0.dp else 2.dp)
-                .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)),
-        ) { row(entry) }
-    }
 }
 
 /** Where and when it was said over the message; a tap opens what can be done with it, as the dots say. */

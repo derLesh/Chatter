@@ -1,10 +1,10 @@
 package me.lesh.chatter.chat
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import me.lesh.chatter.net.YouTubeApi
 import me.lesh.chatter.net.YtOembed
 import me.lesh.chatter.net.YtPlayerResponse
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.HttpUrl
 import java.time.OffsetDateTime
@@ -46,7 +46,9 @@ object YouTubeVideos {
         if (details.title.isBlank()) return null
         val micro = player.microformat?.playerMicroformatRenderer
         return card(
-            id, details.title, details.author,
+            id,
+            details.title,
+            details.author,
             views = details.viewCount.toLongOrNull() ?: 0,
             postedAt = micro?.publishDate?.let(::epochMillis) ?: 0,
             nsfw = micro?.isFamilySafe == false,

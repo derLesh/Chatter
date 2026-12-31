@@ -100,7 +100,6 @@ internal fun <T> ChoiceItem(
 }
 
 /** The options of a [ChoiceItem] in a sheet, for a choice opened from elsewhere, such as an icon in the top bar. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T> ChoiceSheet(
     title: Int,
@@ -111,13 +110,44 @@ internal fun <T> ChoiceSheet(
     onDismiss: () -> Unit,
     hint: Int? = null,
     preview: (@Composable RowScope.(T) -> Unit)? = null,
+) = OptionSheet(
+    title = stringResource(title),
+    selected = value,
+    options = options,
+    label = label,
+    onPick = onPick,
+    onDismiss = onDismiss,
+    hint = hint?.let { stringResource(it) },
+    trailing = preview,
+)
+
+/**
+ * A sheet of options, one row each with a radio button. Picking one closes it. [footer] gets
+ * `close`, which slides the sheet away before running its action.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun <T> OptionSheet(
+    title: String,
+    selected: T?,
+    options: List<T>,
+    label: @Composable (T) -> String,
+    onPick: (T) -> Unit,
+    onDismiss: () -> Unit,
+    hint: String? = null,
+    icon: (@Composable (T) -> Unit)? = null,
+    trailing: (@Composable RowScope.(T) -> Unit)? = null,
+    footer: (@Composable (close: (() -> Unit) -> Unit) -> Unit)? = null,
 ) {
     val sheet = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
-    // Picking closes the sheet.
-    val pick = { option: T ->
-        onPick(option)
-        scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onDismiss() }
+    val close = { action: () -> Unit ->
+        scope.launch { sheet.hide() }.invokeOnCompletion {
+            if (!sheet.isVisible) {
+                onDismiss()
+                action()
+            }
+        }
         Unit
     }
     ModalBottomSheet(
@@ -132,32 +162,41 @@ internal fun <T> ChoiceSheet(
                 .padding(bottom = 32.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Text(stringResource(title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             hint?.let {
                 Text(
-                    stringResource(it),
+                    it,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
                 )
             }
             options.forEach { option ->
+                val pick = {
+                    onPick(option)
+                    close {}
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .selectable(selected = option == value, role = Role.RadioButton, onClick = { pick(option) })
+                        .selectable(selected = option == selected, role = Role.RadioButton, onClick = pick)
                         .padding(vertical = 4.dp),
                 ) {
-                    RadioButton(selected = option == value, onClick = null, modifier = Modifier.size(48.dp))
+                    RadioButton(selected = option == selected, onClick = null, modifier = Modifier.size(48.dp))
+                    icon?.let {
+                        it(option)
+                        Spacer(Modifier.width(12.dp))
+                    }
                     Text(label(option), style = MaterialTheme.typography.bodyLarge)
-                    preview?.let {
+                    trailing?.let {
                         Spacer(Modifier.width(12.dp))
                         it(option)
                     }
                 }
             }
+            footer?.invoke(close)
         }
     }
 }

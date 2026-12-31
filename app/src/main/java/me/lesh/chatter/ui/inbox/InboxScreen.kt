@@ -818,12 +818,12 @@ private fun WhisperSearchResults(
 }
 
 @Composable
-private fun SectionHeading(text: String) {
+private fun SectionHeading(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, top = 20.dp, bottom = 8.dp)
             .semantics { heading() },
@@ -887,7 +887,10 @@ private fun <T> DayList(
     ) {
         fixedTopRow()
         days.forEach { (day, onDay) ->
-            if (day != null) stickyHeader(key = "day-$day", contentType = "day") { DayHeading(day, today) }
+            if (day != null) stickyHeader(key = "day-$day", contentType = "day") {
+                // Opaque, since the rows scroll under it.
+                SectionHeading(dayLabel(day, today), Modifier.background(MaterialTheme.colorScheme.surface))
+            }
             tiles(onDay, key, row)
         }
         if (footer != null) item(key = "footer", contentType = "footer") { footer() }
@@ -895,7 +898,7 @@ private fun <T> DayList(
 }
 
 /** [entries] as one block of tiles: strong outer corners, slight ones between. */
-private fun <T> LazyListScope.tiles(entries: List<T>, key: (T) -> String, row: @Composable (T) -> Unit) {
+internal fun <T> LazyListScope.tiles(entries: List<T>, key: (T) -> String, row: @Composable (T) -> Unit) {
     itemsIndexed(entries, key = { _, entry -> key(entry) }, contentType = { _, _ -> "row" }) { i, entry ->
         val top = if (i == 0) OUTER_CORNER else INNER_CORNER
         val bottom = if (i == entries.lastIndex) OUTER_CORNER else INNER_CORNER
@@ -944,20 +947,6 @@ internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
             day.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
         }
     }
-}
-
-@Composable
-private fun DayHeading(day: LocalDate, today: LocalDate) {
-    Text(
-        dayLabel(day, today),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(start = 16.dp, top = 20.dp, bottom = 8.dp)
-            .semantics { heading() },
-    )
 }
 
 /**

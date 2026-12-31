@@ -2,6 +2,7 @@ package me.lesh.chatter.ui.channels
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -110,30 +111,7 @@ fun AddChannelSheet(
         }
         items(suggestions, key = { "result:${it.channel.id}" }) { suggestion ->
             val r = suggestion.channel
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClickLabel = stringResource(R.string.add_channel_named, r.displayName)) {
-                        finish { onAdd(r.login, r) }
-                    }
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
-            ) {
-                AsyncImage(
-                    model = r.thumbnailUrl,
-                    contentDescription = null,
-                    imageLoader = imageLoader,
-                    modifier = Modifier.size(40.dp).clip(CircleShape),
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    r.displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+            ChannelResultRow(r, stringResource(R.string.add_channel_named, r.displayName), imageLoader, onPick = { finish { onAdd(r.login, r) } }) {
                 if (suggestion.moderated) {
                     Text(
                         stringResource(R.string.add_channel_moderated),
@@ -145,5 +123,40 @@ fun AddChannelSheet(
                 if (r.isLive) Text(stringResource(R.string.live), color = LiveRed, style = MaterialTheme.typography.labelMedium)
             }
         }
+    }
+}
+
+/** A channel Twitch's search found, with what [trailing] adds behind its name. */
+@Composable
+internal fun ChannelResultRow(
+    channel: HelixChannelSearch,
+    clickLabel: String,
+    imageLoader: ImageLoader,
+    onPick: () -> Unit,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = clickLabel, onClick = onPick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        AsyncImage(
+            model = channel.thumbnailUrl,
+            contentDescription = null,
+            imageLoader = imageLoader,
+            modifier = Modifier.size(40.dp).clip(CircleShape),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            channel.displayName,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        trailing()
     }
 }

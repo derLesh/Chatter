@@ -494,7 +494,6 @@ private fun StatRow(label: Int, value: String) {
     )
 }
 
-
 /** Twenty weeks fill a phone's width with squares still big enough to tell apart. */
 private const val ACTIVITY_WEEKS = 20
 

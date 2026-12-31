@@ -49,8 +49,8 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import me.lesh.chatter.R
 import kotlinx.coroutines.delay
+import me.lesh.chatter.R
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin

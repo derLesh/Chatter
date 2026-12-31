@@ -557,4 +557,3 @@ private fun Avatar(
         )
     }
 }
-
