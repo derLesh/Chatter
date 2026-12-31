@@ -1,1 +1,1 @@
-minor: Mark a channel's mentions as read when you write there on another device, if you turn it on
+minor: Mark a channel's mentions as read when you write there on another device, once turned on in Settings → Notifications

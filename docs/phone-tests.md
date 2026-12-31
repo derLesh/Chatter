@@ -91,6 +91,10 @@ into them, five a second, while it scrolls up, switches tabs, opens the settings
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
 
+`AnsweredWithBubbleTest` checks that writing on another device leaves the notification of a channel with a
+bubble alone, as Android would delete the bubble and the text in it. Run it after a change to how
+`ChatNotifier` clears mentions.
+
 `CoveredChatTest` checks that a chat behind the settings, a picture shown full screen or a user card
 is not watched, so a mention that arrives there stays unread and gets its button once the chat is back.
 
