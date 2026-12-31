@@ -1,9 +1,11 @@
 package me.lesh.chatter.emotes
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -141,6 +143,12 @@ class EmoteRepository(
     private val globalLock = Mutex()
 
     /**
+     * What is being asked right now, by the lifetime of a channel or [globalLock], so that
+     * [retryMissing] does not ask it a second time meanwhile.
+     */
+    private val asking = ConcurrentHashMap.newKeySet<Pair<Any, EmoteProvider>>()
+
+    /**
      * Providers whose global emotes are missing: all of them before the first load, afterwards the
      * ones that did not answer or are switched off. [retryMissing] asks those switched on.
      */
@@ -237,16 +245,24 @@ class EmoteRepository(
         awaitSettings()
         val asked = candidates.thatAreOn()
         if (asked.isEmpty()) return@withLock emptySet()
-        val loaded = global.merge(ask(asked) { fetchGlobal(it) })
-        val changed = global.byName != loaded.emotes.byName
+        val answers = ask(globalLock, asked, showEarly = ::showGlobalEarly) { fetchGlobal(it) }
+        val before = global
+        val loaded = before.merge(answers)
+        val changed = before.byName != loaded.emotes.byName
         global = loaded.emotes
-        if (changed) files?.write(EmoteListFiles.GLOBAL, KeptEmotes(loaded.emotes))
+        if (changed || before.early) files?.write(EmoteListFiles.GLOBAL, KeptEmotes(loaded.emotes))
         AppLog.d(TAG, "Global emotes: ${loaded.emotes.counts()}${failedText(loaded.failed)}")
         if (changed) changes.changed()
         globalMissing = globalMissing - asked + loaded.failed
         updateWaiting()
         globalChanged()
         loaded.failed
+    }
+
+    private fun showGlobalEarly(answers: Map<EmoteProvider, List<Emote>?>): Unit = synchronized(channelLock) {
+        global = global.withEarly(answers, providersOn()) ?: return
+        changes.changed()
+        globalChanged()
     }
 
     /** Until the providers answer, the global emotes of the last start. */
@@ -538,11 +554,12 @@ class EmoteRepository(
     ) = coroutineScope {
         // Taken over with the emotes, so a load cancelled in between leaves both as they were.
         var sevenTvIds: SevenTvIds? = null
-        val answers = ask(asked) { fetchChannel(channelId, it, lifetime, sevenTvLoad?.state) { ids -> sevenTvIds = ids } }
+        val answers = ask(lifetime, asked, alongside = follower, showEarly = { showEarly(channelId, it, lifetime, sevenTvLoad) }) {
+            fetchChannel(channelId, it, lifetime, sevenTvLoad?.state) { ids -> sevenTvIds = ids }
+        }
         // Merged into the current emotes once the answers are in, not into a snapshot from before
         // the request. Otherwise a 7TV change or another provider's retry finishing in between is
         // lost.
-        follower.join()
         val toKeep = synchronized(channelLock) {
             if (channelLifetimes[channelId] !== lifetime) return@coroutineScope
             // A refresh replaced by a newer one is cancelled; it may have got here after its last await.
@@ -556,8 +573,10 @@ class EmoteRepository(
             val missedPushes = if (taken[EmoteProvider.SevenTv] == null) emptyList() else
                 sevenTvLoad?.pushes.orEmpty().filter { it.setId == sevenTvIds?.set }
             var changed = false
+            var shownEarly = false
             var failed = emptySet<EmoteProvider>()
             val merged = channels.compute(channelId) { _, current ->
+                shownEarly = current?.early == true
                 val result = (current ?: ProviderEmotes()).merge(taken)
                 failed = result.failed
                 val known = if (missedPushes.isEmpty()) emptyMap() else
@@ -587,7 +606,7 @@ class EmoteRepository(
             updateWaiting()
             _version.update { it + 1 }
             // The set's new state too, with the same emotes: the next start compares it.
-            changed || sevenTvKept[channelId] != keptBefore
+            changed || shownEarly || sevenTvKept[channelId] != keptBefore
         }
         // Outside the lock: a pushed 7TV change must not wait for the disk.
         if (toKeep && files != null) synchronized(fileLock) {
@@ -599,34 +618,67 @@ class EmoteRepository(
         }
     }
 
+    private fun showEarly(
+        channelId: String,
+        answers: Map<EmoteProvider, List<Emote>?>,
+        lifetime: Any,
+        sevenTvLoad: SevenTvLoad?,
+    ): Unit = synchronized(channelLock) {
+        if (channelLifetimes[channelId] !== lifetime) return
+        val taken = if (sevenTvLoads[channelId] === sevenTvLoad) answers else answers - EmoteProvider.SevenTv
+        channels[channelId] = (channels[channelId] ?: ProviderEmotes()).withEarly(taken, providersOn()) ?: return
+        changes.changed(channelId)
+        _version.update { it + 1 }
+    }
+
     /**
      * Asks only the providers that did not answer, and those just switched on. Returns true if one
      * of them is back; [arrived] tells the chat too. Twitch is asked for a channel's follower emotes
-     * only where it did not answer.
+     * only where it did not answer. What another load is asking already is left to it.
      */
     suspend fun retryMissing(): Boolean {
         // A provider switched off since is no longer waited for.
         updateWaiting()
         var recovered = false
-        if (globalAsked && globalMissing.thatAreOn().isNotEmpty()) {
-            val before = globalMissing
-            loadGlobal()
-            if (globalMissing != before) recovered = true
-        }
-        // Over a copy: loading writes into this map.
-        val pending = synchronized(channelLock) {
-            channelMissing.mapNotNull { (id, missing) -> channelLifetimes[id]?.let { Triple(id, missing, it) } }
-        }
-        pending.forEach { (channelId, missing, lifetime) ->
-            if (missing.thatAreOn().isEmpty()) return@forEach
-            loadChannel(channelId, userId = null, wanted = missing, expectedLifetime = lifetime)
-            if (channelMissing[channelId].orEmpty() != missing) recovered = true
+        coroutineScope {
+            if (globalAsked) launch {
+                unlessAsked(globalLock, globalMissing.thatAreOn()) {
+                    val before = globalMissing
+                    loadGlobal()
+                    if (globalMissing != before) recovered = true
+                }
+            }
+            // Over a copy: loading writes into this map.
+            val pending = synchronized(channelLock) {
+                channelMissing.keys.mapNotNull { id -> channelLifetimes[id]?.let { id to it } }
+            }
+            pending.forEach { (channelId, lifetime) ->
+                // Read when it is the channel's turn: another load may have brought them meanwhile.
+                unlessAsked(lifetime, channelMissing[channelId].orEmpty().thatAreOn()) { missing ->
+                    loadChannel(channelId, userId = null, wanted = missing, expectedLifetime = lifetime)
+                    if (!channelMissing[channelId].orEmpty().containsAll(missing)) recovered = true
+                }
+            }
         }
         val account = accountChanges
         coroutineScope {
-            followerEmotesMissing.forEach { (channelId, userId) -> launch { loadFollowerEmotes(channelId, userId, account) } }
+            followerEmotesMissing.forEach { (channelId, userId) ->
+                launch {
+                    unlessAsked(channelId to userId, setOf(EmoteProvider.Twitch)) { loadFollowerEmotes(channelId, userId, account) }
+                }
+            }
         }
         return recovered
+    }
+
+    /** Runs [load] with those of [providers] nobody is asking in [scope] yet, if there are any. */
+    private inline fun unlessAsked(scope: Any, providers: Set<EmoteProvider>, load: (Set<EmoteProvider>) -> Unit) {
+        val mine = providers.filterTo(HashSet()) { asking.add(scope to it) }
+        try {
+            if (mine.isNotEmpty()) load(mine)
+        } finally {
+            mine.forEach { asking.remove(scope to it) }
+        }
     }
 
     /**
@@ -854,12 +906,38 @@ class EmoteRepository(
         _globalVersion.update { it + 1 }
     }
 
-    /** Asks [wanted] concurrently; null for a provider that did not answer. */
+    /**
+     * Asks [wanted] concurrently and waits for [alongside] too; null for a provider that did not
+     * answer. One that hangs takes half a minute to give up, so after [SHOWN_EARLY_AFTER_MS] the
+     * answers that are in go to [showEarly], and later ones as they come.
+     */
     private suspend fun ask(
+        scope: Any,
         wanted: Set<EmoteProvider>,
+        alongside: Job? = null,
+        showEarly: (Map<EmoteProvider, List<Emote>?>) -> Unit,
         fetch: suspend (EmoteProvider) -> List<Emote>?,
     ): Map<EmoteProvider, List<Emote>?> = coroutineScope {
-        wanted.map { provider -> async { provider to fetch(provider) } }.awaitAll().toMap()
+        val keys = wanted.mapTo(HashSet()) { scope to it }
+        asking += keys
+        try {
+            val answers = wanted.associateWith { async { fetch(it) } }
+            suspend fun show(some: Map<EmoteProvider, Deferred<List<Emote>?>>) {
+                val emotes = some.mapValues { it.value.await() }
+                // After the last answer the caller shows them all.
+                if (alongside?.isActive == true || answers.values.any { it.isActive }) showEarly(emotes)
+            }
+            val early = launch {
+                delay(SHOWN_EARLY_AFTER_MS)
+                val (there, late) = answers.entries.partition { it.value.isCompleted }
+                show(there.associate { it.toPair() })
+                late.forEach { launch { show(mapOf(it.toPair())) } }
+            }
+            alongside?.join()
+            answers.mapValues { it.value.await() }.also { early.cancelAndJoin() }
+        } finally {
+            asking -= keys
+        }
     }
 
     private suspend fun fetchGlobal(provider: EmoteProvider): List<Emote>? = when (provider) {
@@ -1073,6 +1151,9 @@ class EmoteRepository(
         /** Those that do not push their changes. */
         val WITHOUT_PUSHES = THIRD_PARTY - EmoteProvider.SevenTv
 
+        /** Just before a new channel's messages show, which wait up to three seconds for the emotes. */
+        const val SHOWN_EARLY_AFTER_MS = 2_500L
+
         const val SET_STATE_WAIT_MS = 2_000L
 
         /** Longer, as the kept emotes show meanwhile and the set would take a slow connection longer still. */
@@ -1151,6 +1232,8 @@ internal class ProviderEmotes(
     val ffz: Map<String, Emote> = emptyMap(),
     val bttv: Map<String, Emote> = emptyMap(),
     val sevenTv: Map<String, Emote> = emptyMap(),
+    /** Holds emotes from [withEarly], which the file of the kept lists lacks. */
+    val early: Boolean = false,
 ) {
     /** What each name resolves to with every provider on: weaker providers first, overwritten by stronger ones. */
     val byName: Map<String, Emote> = byName(ffz, bttv, sevenTv)
@@ -1173,7 +1256,27 @@ internal class ProviderEmotes(
             ffz?.let(::putAll)
         }
 
-    fun withSevenTv(emotes: Map<String, Emote>) = ProviderEmotes(ffz, bttv, emotes)
+    fun withSevenTv(emotes: Map<String, Emote>) = ProviderEmotes(ffz, bttv, emotes, early)
+
+    /**
+     * With the [answers] of a load that still waits for others, from providers without emotes here;
+     * null if they add nothing. A name that shows an emote already keeps it: the answers still to
+     * come may decide it, and it should not change twice.
+     */
+    fun withEarly(answers: Map<EmoteProvider, List<Emote>?>, on: Set<EmoteProvider>): ProviderEmotes? {
+        val new = answers.filterKeys { of(it).isEmpty() }
+            .mapValues { (_, emotes) -> emotes?.filter { find(it.name, on) == null } }
+            .filterValues { !it.isNullOrEmpty() }
+        if (new.isEmpty()) return null
+        return merge(new).emotes.run { ProviderEmotes(ffz, bttv, sevenTv, early = true) }
+    }
+
+    private fun of(provider: EmoteProvider): Map<String, Emote> = when (provider) {
+        EmoteProvider.Ffz -> ffz
+        EmoteProvider.Bttv -> bttv
+        EmoteProvider.SevenTv -> sevenTv
+        EmoteProvider.Twitch -> emptyMap()
+    }
 
     /**
      * Takes over a load's results: per asked provider its emotes, or null if it did not answer.
