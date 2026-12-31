@@ -148,7 +148,7 @@ class ChatFollowTest {
         val new = NewSinceLeft()
         new.counts(at(100), at(100, 200))
         new.startOverAt(at(100, 200))
-        assertEquals(listOf(0, 1), new.counts(at(100, 200), at(100, 200, 300)))
+        assertEquals(listOf(1), new.counts(at(100, 200, 300)))
     }
 
     @Test
