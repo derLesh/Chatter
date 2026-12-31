@@ -26,7 +26,9 @@ Chatter 0.8.0 (177ba52), the `benchmarkRelease` build, reading as a guest.
   after the last touch Chatter shows changes that come close together at once. Measured on December
   31 on a Pixel 6 Pro with a made-up chat, 3 messages a second, a build like the release, all rails
   together: **926 instead of 1087 mW** with about a dozen of them, 809 instead of 896 mW with about
-  three. With none it is about 515 mW either way.
+  three. With none it is about 515 mW either way. This moves the decoding to the main thread, so
+  `StepBudget` stops it where that takes too long: 55 large emotes at once would keep that thread
+  busy for 0.7 seconds of every second and save less than a tenth.
 - **A night in the background** with a busy channel costs about **90 mW** more than the same phone
   without Chatter, 0.7 Wh over eight hours. Nearly all of it is Wi-Fi: the channel sends some 20
   packets a second, so the radio never gets to rest. The CPU rails do not move; the app's own CPU

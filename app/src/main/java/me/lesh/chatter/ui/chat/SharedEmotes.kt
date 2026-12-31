@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
+import android.os.Debug
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -102,9 +103,15 @@ object SharedEmotes {
         /** While stepped: draws the next frame when the animation says it is due. */
         val advance = Runnable {
             frame?.let {
+                val before = Debug.threadCpuTimeNanos()
                 drawFrame(this, it)
                 changed = true
                 if (!stepHandler.hasCallbacks(tick)) stepHandler.postDelayed(tick, tickMs)
+                val isOver = budget.isOverAfter(Debug.threadCpuTimeNanos() - before, SystemClock.uptimeMillis()) {
+                    byDrawable.values.count { it.frame != null }
+                }
+                // Better one jump back than a main thread too busy for a touch.
+                if (isOver && pace != EmotePace.Idle) stopStepping()
             }
         }
 
@@ -141,6 +148,9 @@ object SharedEmotes {
      */
     private val stepHandler = Handler.createAsync(Looper.getMainLooper())
 
+    private var pace = EmotePace.Own
+    private val budget = StepBudget()
+
     /** Whether an emote drawn for the first time is stepped. */
     private var stepsNew = false
 
@@ -154,13 +164,27 @@ object SharedEmotes {
      * and would show those first, so they would jump back at every touch.
      */
     fun setPace(pace: EmotePace) {
-        stepsNew = pace != EmotePace.Own
-        tickMs = if (stepsNew) pace.stepMs else EmotePace.Rest.stepMs
-        // Drawn once more, into their bitmaps.
-        if (stepsNew) byDrawable.values.forEach { if (it.animated && it.frame == null) it.invalidate() }
+        this.pace = pace
+        tickMs = if (pace == EmotePace.Own) EmotePace.Rest.stepMs else pace.stepMs
+        stepIfItFits()
     }
 
-    /** Leaves all emotes to the RenderThread at once, for when nobody sees them jump back. */
+    /** Again for every moving emote that comes or goes, as their number decides. */
+    private fun stepIfItFits() {
+        val steppedBefore = stepsNew
+        stepsNew = when (pace) {
+            EmotePace.Own -> false
+            EmotePace.Rest -> budget.fits(byDrawable.values.count { it.animated }, stepping = stepsNew)
+            // Nobody waits for the main thread then, and this is the only way to slow them down.
+            EmotePace.Idle -> true
+        }
+        if (!stepsNew || steppedBefore) return
+        budget.startMeasuring(SystemClock.uptimeMillis())
+        // Drawn once more, into their bitmaps.
+        byDrawable.values.forEach { if (it.animated && it.frame == null) it.invalidate() }
+    }
+
+    /** Leaves all emotes to the RenderThread at once. They jump back a few frames, see [setPace]. */
     fun stopStepping() {
         stepsNew = false
         stepHandler.removeCallbacks(tick)
@@ -314,6 +338,7 @@ object SharedEmotes {
             drawable.setVisible(true, true)
             // Only the first occurrence starts it; a later one must not restart the animation.
             (drawable as? Animatable)?.start()
+            if (shown.animated) stepIfItFits()
         }
     }
 
@@ -331,6 +356,7 @@ object SharedEmotes {
             (drawable as? Animatable)?.stop()
             drawable.setVisible(false, false)
             drawable.callback = null
+            if (shown.animated) stepIfItFits()
         }
     }
 }
