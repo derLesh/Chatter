@@ -773,10 +773,6 @@ class AppContainer(
         // there are no badges at all. Loaded data is left alone.
         scope.launch {
             chat.windows.anyVisible.collect { visible ->
-                if (visible) {
-                    // Someone looking at "Connecting…" should not wait out a long backoff.
-                    irc.retryNow()
-                }
                 // Android may end the process any time after the app leaves the screen.
                 if (!visible) {
                     inbox.saveNow()

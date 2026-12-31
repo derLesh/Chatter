@@ -267,6 +267,8 @@ class IrcConnection(
      */
     suspend fun watchWhile(onScreen: Flow<Boolean>): Unit = onScreen.collectLatest { visible ->
         if (!visible) return@collectLatest
+        // Before the first look, which would open the connection too but leave the long waits after it.
+        retryNow()
         checkAliveIfQuiet()
         while (true) delay(checkOnScreen())
     }

@@ -297,38 +297,74 @@ class IrcConnectionTest {
         assertEquals(2, sockets.opened.size)
     }
 
+    /** Every attempt ends in [ending], for an hour. Returns how many there were in its last ten minutes. */
+    private fun TestScope.attemptsOnScreen(ending: FakeWebSockets.Socket.() -> Unit): Int {
+        val irc = connection()
+        look(irc)
+        irc.connectAnonymously()
+        var ended = 0
+        var before = 0
+        repeat(60 * 60) { second ->
+            if (second == 50 * 60) before = ended
+            if (sockets.opened.size > ended) sockets.opened[ended++].ending()
+            pass(1_000)
+        }
+        return ended - before
+    }
+
     @Test
     fun onScreenNoAttemptWaitsLongerThanHalfAMinute() = runTest {
-        val irc = connection()
-        irc.connected().fail()
-        repeat(20) {
-            pass(5 * 60_000)
-            sockets.opened.last().fail()
-        }
-        val before = sockets.opened.size
-        look(irc)
-        repeat(4) {
-            sockets.opened.last().fail()
-            pass(30_000)
-        }
-        assertEquals(before + 5, sockets.opened.size)
+        val attempts = attemptsOnScreen { fail() }
+        assertTrue("$attempts in ten minutes", attempts in 19..21)
     }
 
     @Test
     fun onScreenAnErrorTwitchAnsweredWithIsWaitedOut() = runTest {
+        val attempts = attemptsOnScreen { refuse(429) }
+        assertTrue("$attempts in ten minutes", attempts in 1..2)
+    }
+
+    @Test
+    fun openingTheAppAfterALongOutageStartsTheWaitsOver() = runTest {
         val irc = connection()
         irc.connectAnonymously()
         repeat(20) {
-            sockets.opened.last().refuse(429)
+            sockets.opened.last().fail()
             pass(5 * 60_000 + 1_000)
         }
-        sockets.opened.last().refuse(429)
+        sockets.opened.last().fail()
+        pass(60_000)
         val before = sockets.opened.size
         look(irc)
-        pass(4 * 60_000)
-        assertEquals(before, sockets.opened.size)
-        pass(61_000)
-        assertEquals(before + 1, sockets.opened.size)
+        assertEquals("tries at once", before + 1, sockets.opened.size)
+        sockets.opened.last().fail()
+        pass(2_000)
+        assertEquals("and again a moment later", before + 2, sockets.opened.size)
+    }
+
+    @Test
+    fun aNetworkSwitchWhileTheSecondConnectionOpensLeavesOnlyTheNewOne() = runTest {
+        val irc = connection()
+        look(irc)
+        irc.setNetwork(WIFI, validated = true)
+        irc.join("forsen")
+        val onWifi = irc.connected()
+        onWifi.receive(":tmi.twitch.tv ROOMSTATE #forsen\r\n")
+        pass(45_000)
+        val second = sockets.opened.last()
+        assertEquals(2, sockets.opened.size)
+        irc.setNetwork(MOBILE, validated = true)
+        runCurrent()
+        // Its handshake was done just before it was cancelled.
+        second.opens()
+        val onMobile = sockets.opened.last()
+        onMobile.welcomes()
+        onMobile.receive(":tmi.twitch.tv ROOMSTATE #forsen\r\n")
+        pass(29_000)
+        assertEquals(listOf(onMobile), sockets.opened.filterNot { it.cancelled })
+        assertEquals(3, sockets.opened.size)
+        assertEquals(ConnectionState.Connected, irc.state.value)
+        assertEquals(listOf(1, 0, 1), listOf(onWifi, second, onMobile).map { socket -> socket.sent.count { it == "JOIN #forsen" } })
     }
 
     @Test
