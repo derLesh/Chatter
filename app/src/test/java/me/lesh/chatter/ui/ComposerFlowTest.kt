@@ -472,8 +472,21 @@ class ComposerFlowTest {
         openConversation(Fixture.answer)
         composer.show(Fixture.BOTH, listOf(Fixture.XQC, "other"))
         composer.closeConversation()
-        assertNull(composer.replyTo)
-        assertEquals(Fixture.XQC, composer.sendChannel)
+        assertEquals(Fixture.FORSEN, composer.lostChannel)
+        assertNothingGoesOut()
+    }
+
+    @Test
+    fun aTextWithoutAChannelStillWaitsForOneAfterAConversation() {
+        showBoth()
+        composer.selectSendChannel(Fixture.XQC)
+        type("hi xqc")
+        showBothWithoutXqc()
+        openConversation(Fixture.joke)
+        composer.closeConversation()
+        assertEquals("hi xqc", composer.input.text)
+        assertEquals(Fixture.XQC, composer.lostChannel)
+        assertNothingGoesOut()
     }
 
     @Test
@@ -486,6 +499,21 @@ class ComposerFlowTest {
         composer.closeConversation()
         assertEquals("q1", composer.replyTo?.id)
         assertEquals("", composer.input.text)
+    }
+
+    @Test
+    fun anAnswerBegunRightAfterSendingGoesOnAfterAConversation() {
+        showChannel(Fixture.XQC)
+        type("hello")
+        val sending = send()
+        type("hello forsen is")
+        composer.startReply(Fixture.question)
+        sending.finish()
+        openConversation(Fixture.answer)
+        pauseTyping()
+        composer.closeConversation()
+        assertEquals("forsen is", composer.input.text)
+        assertEquals("q1", composer.replyTo?.id)
     }
 
     @Test
@@ -565,6 +593,23 @@ class ComposerFlowTest {
         composer.useAccount("me", setOf("me", "other"))
         assertEquals("nobody", composer.input.text)
         assertEquals("q1", composer.replyTo?.id)
+    }
+
+    @Test
+    fun theNextAccountsAnswerGoesOnAfterAConversationTheOtherOneOpened() {
+        showBoth()
+        switchTo("second")
+        composer.startReply(Fixture.joke)
+        type("who is there?")
+        switchTo("me")
+        openConversation(Fixture.answer)
+        switchTo("second")
+        assertEquals("the conversation answers its own message", "a1", composer.replyTo?.id)
+
+        composer.closeConversation()
+        assertEquals("who is there?", composer.input.text)
+        assertEquals("j1", composer.replyTo?.id)
+        assertEquals(Fixture.FORSEN, composer.sendChannel)
     }
 
     @Test
@@ -1013,6 +1058,37 @@ class ComposerFlowTest {
         composer.onRefused(Refusal(Fixture.FORSEN, sending.sendId))
         assertEquals("", composer.input.text)
         assertEquals(Fixture.joke, composer.replyTo)
+    }
+
+    @Test
+    fun aMessageRefusedDuringAConversationIsBackOnceItCloses() {
+        showBoth()
+        composer.selectSendChannel(Fixture.FORSEN)
+        type("hello")
+        val sending = send()
+        sending.finish()
+        openConversation(Fixture.answer)
+        composer.onRefused(Refusal(Fixture.FORSEN, sending.sendId))
+        assertEquals("the conversation answers someone else", "", composer.input.text)
+
+        composer.closeConversation()
+        assertEquals("hello", composer.input.text)
+        assertEquals(Fixture.FORSEN, composer.sendChannel)
+        assertNull(composer.replyTo)
+    }
+
+    @Test
+    fun aMessageRefusedDuringAConversationIsBackAfterAnsweringThere() {
+        showChannel(Fixture.XQC)
+        type("hello")
+        val sending = send()
+        sending.finish()
+        openConversation(Fixture.answer)
+        composer.onRefused(Refusal(Fixture.XQC, sending.sendId))
+        type("thanks")
+        send().finish()
+        composer.closeConversation()
+        assertEquals("hello", composer.input.text)
     }
 
     @Test
