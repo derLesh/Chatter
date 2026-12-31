@@ -45,7 +45,6 @@ import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -479,7 +478,6 @@ fun UserCardSheet(
  * no Ban button. Below them, with [onLowTrust], whether the author is monitored or restricted,
  * [lowTrust], null where that is not known.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ModeratePage(
     message: @Composable () -> Unit,
@@ -902,7 +900,6 @@ internal fun NoteRow(note: String, onClick: () -> Unit) {
 }
 
 /** The ⋮ button on the banner and its menu, in groups. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MoreMenu(groups: List<List<ButtonAction>>, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }

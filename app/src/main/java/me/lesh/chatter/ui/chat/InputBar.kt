@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
@@ -39,7 +38,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,7 +72,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.DropdownMenuPopupPositionProvider
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -267,7 +264,6 @@ import kotlin.math.roundToInt
  *
  * With [sendHeld] everything but Send can be used.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun InputBar(
     value: TextFieldValue,
@@ -925,7 +921,6 @@ internal fun Density.panelHeight(keyboard: Int, window: IntSize): Int =
  * the input and closes once pulled far or flung, as the keyboard would go; a short pull springs
  * back.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EmotePanel(
     open: Boolean,
@@ -1147,7 +1142,6 @@ private fun InputField(
  * while a message is [waitingForConnection]. When the connection is back it fills again with a
  * pop, and with something [typed] the phone ticks too: the moment the user can send again.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SendButton(
     canSend: Boolean,
@@ -1534,7 +1528,6 @@ private fun CommandChip(typed: String, arguments: String, description: String, s
  * so a chip growing into it disappears behind the field in one move. [surface] goes on the hint
  * itself, inside the gap to the screen's edges.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ArgumentHintBar(
     hint: ArgumentHint,
@@ -1747,7 +1740,6 @@ private const val TUCK_FLING_TRAVELS_PER_SECOND = 8f
  * It takes none while it is all out over the chat, and the edge once tucked, growing with the pull
  * so the chat moves up along with it instead of jumping at the end.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PullsDownBehindInput(
     pull: HintPull,
@@ -1806,7 +1798,6 @@ private fun PullsDownBehindInput(
  * Slides [value] up out from behind the input while there is one, and back down, with Material 3's
  * motion. It leaves showing what it showed last, not empty.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T : Any> RisingFromInput(value: T?, takesRoom: Boolean = false, content: @Composable (T) -> Unit) {
     val motion = MaterialTheme.motionScheme
@@ -1828,7 +1819,6 @@ private fun <T : Any> RisingFromInput(value: T?, takesRoom: Boolean = false, con
  * Who the message being written answers, as a card: the person's picture, "Replying to name" and
  * what they wrote, in two lines; a tap shows a longer message whole.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ReplyCard(item: ChatItem, pictureUrl: String?, imageLoader: ImageLoader, onCancel: (() -> Unit)?) {
     val motion = MaterialTheme.motionScheme

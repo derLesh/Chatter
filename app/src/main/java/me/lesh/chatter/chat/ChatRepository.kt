@@ -7,7 +7,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -115,7 +114,6 @@ enum class SendResult {
  * Owns the chat of all channels. Every mutation runs on the single-threaded [worker], so no locks
  * are needed. Messages live in [MessageBuffers]; this class handles what Twitch sends.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 class ChatRepository(
     private val context: Context,
     private val irc: ChatConnection,

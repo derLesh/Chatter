@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.chat
 
-import me.lesh.chatter.chat.ChatItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -8,6 +7,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import me.lesh.chatter.chat.ChatItem
 
 /** How long "Keep the screen on" holds the screen after the last message or touch. */
 const val SCREEN_ON_AFTER_ACTIVITY_MS = 10 * 60_000L

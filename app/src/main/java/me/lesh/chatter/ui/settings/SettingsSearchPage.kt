@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -402,7 +401,6 @@ internal fun searchSettings(query: String, texts: SearchTexts, index: List<Searc
  * Search over all settings: a field in the title bar and the matches below, each with its category.
  * A result opens its page or sub-page at the setting. [modifier] goes on the search bar.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchPage(modifier: Modifier, colorful: Boolean, query: String, onQuery: (String) -> Unit, onOpen: (SearchEntry) -> Unit, onBack: () -> Unit) {
     val resources = LocalResources.current

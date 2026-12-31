@@ -1,8 +1,8 @@
 package me.lesh.chatter.emotes
 
+import kotlinx.serialization.json.jsonObject
 import me.lesh.chatter.badges.NamePaint
 import me.lesh.chatter.net.AppJson
-import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -18,7 +18,7 @@ class SevenTvEventTest {
               "pushed":[{"key":"emotes","index":0,"value":{"id":"E1","name":"catJAM","data":{"host":{"url":"//cdn.7tv.app/emote/E1","files":[]}}}}],
               "pulled":[{"key":"emotes","index":1,"old_value":{"id":"E2","name":"OldOne"}}],
               "updated":[{"key":"emotes","index":2,"old_value":{"id":"E3","name":"Before"},"value":{"id":"E3","name":"After"}}]}}
-            """
+            """,
         ) as SevenTvEvent.EmoteSetUpdate
         assertEquals("SET1", event.setId)
         assertEquals("Lesh", event.actor)
@@ -34,7 +34,7 @@ class SevenTvEventTest {
             {"type":"user.update","body":{"id":"USER1","actor":{"display_name":"Mod"},
               "updated":[{"key":"connections","index":0,"value":[
                 {"key":"emote_set","old_value":{"id":"OLD"},"value":{"id":"NEW"}}]}]}}
-            """
+            """,
         )
         assertEquals(SevenTvEvent.ActiveSetChanged("USER1", "Mod"), event)
     }
@@ -46,7 +46,7 @@ class SevenTvEventTest {
             {"type":"user.update","body":{"id":"USER1","actor":{"display_name":"Mod"},
               "updated":[{"key":"connections","index":0,"value":[
                 {"key":"emote_set","old_value":{"id":"OLD","name":"Main"},"value":{"id":"NEW","name":"Spooky"}}]}]}}
-            """
+            """,
         )
         assertEquals(SevenTvEvent.ActiveSetChanged("USER1", "Mod", "Spooky"), event)
     }
@@ -57,7 +57,7 @@ class SevenTvEventTest {
             """
             {"type":"cosmetic.create","body":{"id":"C1","kind":"BADGE","object":{"id":"C1","kind":"BADGE",
               "data":{"id":"01GXP5DNHR000CV9HPMT8GM9JZ","name":"Subscriber","tooltip":"7TV Subscriber (1 Year)"}}}}
-            """
+            """,
         )
         assertEquals(SevenTvEvent.BadgeCreated("01GXP5DNHR000CV9HPMT8GM9JZ", "Subscriber", "7TV Subscriber (1 Year)"), event)
     }
@@ -68,7 +68,7 @@ class SevenTvEventTest {
             """
             {"type":"entitlement.create","body":{"id":"E1","object":{"id":"E1","kind":"BADGE","ref_id":"BADGE1",
               "user":{"id":"7TV1","connections":[{"platform":"DISCORD","id":"999"},{"platform":"TWITCH","id":"12345","username":"lukas"}]}}}}
-            """
+            """,
         )
         assertEquals(SevenTvEvent.EntitlementChanged("12345", "BADGE1", worn = true, twitchLogin = "lukas"), event)
     }
@@ -81,7 +81,7 @@ class SevenTvEventTest {
               "id":"P1","name":"Sunset","color":null,"function":"LINEAR_GRADIENT","angle":90,"repeat":false,
               "stops":[{"at":1,"color":-16776961},{"at":0,"color":-65281}],
               "shadows":[{"x_offset":1,"y_offset":2,"radius":0.5,"color":255}]}}}}
-            """
+            """,
         ) as SevenTvEvent.PaintCreated
         val paint = event.paint
         assertEquals("P1", paint.id)
@@ -108,7 +108,7 @@ class SevenTvEventTest {
     fun imagePaintsOnlyComeFromSevenTv() {
         fun image(url: String) = parse(
             """{"type":"cosmetic.create","body":{"object":{"kind":"PAINT","data":{
-              "id":"P2","function":"URL","image_url":"$url","stops":[],"shadows":[]}}}}"""
+              "id":"P2","function":"URL","image_url":"$url","stops":[],"shadows":[]}}}}""",
         )
         val url = "https://cdn.7tv.app/paint/P2/layer/1x.webp"
         assertEquals(url, (image(url) as SevenTvEvent.PaintCreated).paint.imageUrl)
@@ -121,7 +121,7 @@ class SevenTvEventTest {
             """
             {"type":"entitlement.create","body":{"object":{"kind":"PAINT","ref_id":"P1",
               "user":{"connections":[{"platform":"TWITCH","id":"12345"}]}}}}
-            """
+            """,
         )
         assertEquals(SevenTvEvent.EntitlementChanged("12345", "P1", worn = true, SevenTvEvent.Cosmetic.Paint), event)
     }
@@ -133,8 +133,8 @@ class SevenTvEventTest {
         assertNull(
             parse(
                 """{"type":"entitlement.create","body":{"object":{"kind":"BADGE","ref_id":"B1",
-                  "user":{"connections":[{"platform":"KICK","id":"7"}]}}}}"""
-            )
+                  "user":{"connections":[{"platform":"KICK","id":"7"}]}}}}""",
+            ),
         )
     }
 

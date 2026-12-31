@@ -1,8 +1,8 @@
 package me.lesh.chatter.ai
 
+import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -19,7 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -81,7 +80,6 @@ fun ChattersScreen(channel: String, onMention: ((ChatterList.Entry) -> Unit)?, o
  * The chatters of [list] in [channelName], by name, narrowed by the search above them. A
  * [failed] load keeps the list it had and says so; without [allowed] the login is too old.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChattersPage(
     channelName: String,

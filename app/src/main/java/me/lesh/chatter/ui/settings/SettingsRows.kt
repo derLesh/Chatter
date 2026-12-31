@@ -273,7 +273,6 @@ private fun KeywordItem(word: String, onRemove: () -> Unit) {
  * A number picked on a slider, its value at the end of the title line. [below] goes under the
  * slider, for a preview that follows the finger.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SliderItem(
     title: Int,
