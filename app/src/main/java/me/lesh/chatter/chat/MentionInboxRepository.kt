@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -228,7 +229,7 @@ class MentionInboxRepository(
             if (next === current) return
             all.value = next
         }
-        (if (arrival && !inFront()) arrivedInBackground else changed).trySend(Unit)
+        (if (arrival && !inFront().value) arrivedInBackground else changed).trySend(Unit)
     }
 
     private suspend fun save() = saving.withLock {
