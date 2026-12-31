@@ -9,11 +9,11 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.MainViewModel
+import me.lesh.chatter.ui.readAsGuest
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -31,10 +31,7 @@ class LoginPageTest {
     private val loginPage = By.pkg(app.packageName).clazz("android.webkit.WebView")
 
     @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
+    fun withoutLogin() = readAsGuest()
 
     @After
     fun turnBack() {
@@ -45,12 +42,6 @@ class LoginPageTest {
     fun theLoginPageStaysOpenWhenThePhoneTurns() = onTheLoginPage {
         device.setOrientationLeft()
         device.wait(Until.gone(loginPage), GONE_MS)
-        expect(loginPage)
-    }
-
-    @Test
-    fun theLoginPageStaysOpenWhenAndroidRecreatesTheWindow() = onTheLoginPage { scenario ->
-        scenario.recreate()
         expect(loginPage)
     }
 

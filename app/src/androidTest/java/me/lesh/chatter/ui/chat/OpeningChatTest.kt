@@ -1,9 +1,7 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.Intent
 import android.os.SystemClock
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,24 +9,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
-import me.lesh.chatter.chat.ChatItem
-import me.lesh.chatter.chat.MessageBody
-import me.lesh.chatter.chat.MessageKind
-import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.closeWindow
+import me.lesh.chatter.ui.onMain
+import me.lesh.chatter.ui.openWindow
+import me.lesh.chatter.ui.semanticsNodes
 import me.lesh.chatter.ui.theme.ChatterTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,7 +38,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class OpeningChatTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val messages = MutableStateFlow(List(FILLED) { message(it) })
+    private val messages = MutableStateFlow(List(FILLED) { chatMessage(it) })
     private var chatShown by mutableStateOf(false)
     private var slidingIn by mutableStateOf(true)
     private var place: ReadingPlace? = null
@@ -57,15 +50,7 @@ class OpeningChatTest {
 
     @Before
     fun openTheWindow() {
-        // The login screen moves all the time, and a test waits for the screen to come to rest.
-        runBlocking {
-            val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-            app.container.settings.setOnboardingSeen(true)
-            app.container.auth.continueAsGuest()
-        }
-        activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
+        activity = openWindow()
         val imageLoader = ImageLoader(activity)
         instrumentation.runOnMainSync {
             activity.setContent {
@@ -94,11 +79,7 @@ class OpeningChatTest {
 
     @After
     fun closeTheWindow() {
-        instrumentation.runOnMainSync { activity.finish() }
-        // The benchmark runner brings back its own activity before the next test, and waits 45
-        // seconds for nothing while this one is still closing.
-        val closedBy = SystemClock.uptimeMillis() + CLOSED_MS
-        while (!activity.isDestroyed && SystemClock.uptimeMillis() < closedBy) SystemClock.sleep(50)
+        activity.closeWindow()
     }
 
     @Test
@@ -112,7 +93,7 @@ class OpeningChatTest {
     fun messagesThatComeAfterTheChatOpenedFillItTheSameWay() {
         messages.value = emptyList()
         framesWhile { chatShown = true }
-        val frames = framesWhile { messages.value = List(FILLED) { message(it) } }
+        val frames = framesWhile { messages.value = List(FILLED) { chatMessage(it) } }
         assertTrue("All in one frame: ${frames.first().keys}", frames.first().size < frames.last().size)
         assertFillsUpInPlace(frames)
     }
@@ -126,7 +107,7 @@ class OpeningChatTest {
 
     @Test
     fun aChatShorterThanTheScreenIsThereAtOnce() {
-        messages.value = List(3) { message(it) }
+        messages.value = List(3) { chatMessage(it) }
         val frames = framesWhile { chatShown = true }
         assertEquals(setOf(0, 1, 2), frames.first().keys)
         assertEquals(1, frames.distinct().size)
@@ -134,7 +115,7 @@ class OpeningChatTest {
 
     @Test
     fun aMessageTallerThanTheScreenFillsItAtOnce() {
-        messages.value += message(FILLED, "tall ".repeat(3_000))
+        messages.value += chatMessage(FILLED, "message $FILLED. " + "tall ".repeat(3_000))
         val frames = framesWhile { chatShown = true }
         assertEquals(setOf(FILLED), frames.last().keys)
         assertEquals(1, frames.distinct().size)
@@ -196,41 +177,13 @@ class OpeningChatTest {
         return frames
     }
 
-    private fun <T : Any> onMain(read: () -> T): T {
-        lateinit var result: T
-        instrumentation.runOnMainSync { result = read() }
-        return result
-    }
-
-    private fun texts(): List<Pair<String, Float>> = content.composeRoot()?.semanticsOwner
-        ?.getAllSemanticsNodes(mergingEnabled = false).orEmpty()
+    private fun texts(): List<Pair<String, Float>> = content.semanticsNodes()
         .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text to node.positionInRoot.y } }
-
-    private fun View.composeRoot(): RootForTest? = when (this) {
-        is RootForTest -> this
-        is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).composeRoot() }
-        else -> null
-    }
-
-    private fun message(number: Int, more: String = ""): ChatItem {
-        val text = "message $number. $more"
-        return ChatItem(
-            id = "id-$number",
-            channel = "channel",
-            kind = MessageKind.Chat,
-            timestamp = 1_790_000_000_000L + number * 1_000L,
-            login = "chatter",
-            displayName = "Chatter",
-            text = text,
-            body = MessageBody.of(listOf(Segment.Text(text)), emptyList()),
-        )
-    }
 
     private companion object {
         const val FILLED = 150
         const val READ_AT = 60
         const val SETTLED_MS = 1_500L
-        const val CLOSED_MS = 12_000L
         val NUMBER = Regex("message (\\d+)\\.")
     }
 }

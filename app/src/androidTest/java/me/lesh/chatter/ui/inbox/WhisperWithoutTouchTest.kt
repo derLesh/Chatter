@@ -22,7 +22,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
@@ -44,7 +43,6 @@ import me.lesh.chatter.ui.showing
 import me.lesh.chatter.ui.texts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -58,12 +56,6 @@ class WhisperWithoutTouchTest {
         override fun openUri(uri: String) {
             opened += uri
         }
-    }
-
-    @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
     }
 
     @Test
@@ -158,28 +150,8 @@ class WhisperWithoutTouchTest {
         drawn: Map<String, DrawnWhisper> = emptyMap(),
         test: () -> Unit,
     ) = showing({
-        val context = LocalContext.current
         CompositionLocalProvider(LocalUriHandler provides opener) {
-            WhisperChat(
-                name = "Mila",
-                ownName = "Me",
-                nameColor = Color.Red,
-                pictureUrl = null,
-                imageLoader = remember { ImageLoader(context) },
-                messages = (whispers + unsent.map { it.asInboxWhisper() }).sortedByDescending { it.timestamp },
-                unsent = unsent,
-                drawn = drawn,
-                style = rememberChatStyle(Settings(), emptyMap()),
-                snackbar = remember { SnackbarHostState() },
-                jumpTo = null,
-                onJumped = {},
-                onBack = {},
-                onOpenUser = {},
-                onDelete = {},
-                onRetry = {},
-                onDeleteUnsent = {},
-                input = {},
-            )
+            PlainWhisperChat((whispers + unsent.map { it.asInboxWhisper() }).sortedByDescending { it.timestamp }, unsent, drawn)
         }
     }, test)
 
@@ -248,4 +220,37 @@ class WhisperWithoutTouchTest {
         )
         val SAID_IN_ORDER = listOf("Hello", "Are you there?", "Kappa", "I am", "On its way", "Never arrived")
     }
+}
+
+/** A conversation with Mila in which only the messages matter, the newest first. */
+@Composable
+internal fun PlainWhisperChat(
+    messages: List<InboxWhisper>,
+    unsent: List<OutgoingWhisper> = emptyList(),
+    drawn: Map<String, DrawnWhisper> = emptyMap(),
+    onRetry: (String) -> Unit = {},
+    onDeleteUnsent: (String) -> Unit = {},
+    input: @Composable (Color) -> Unit = {},
+) {
+    val context = LocalContext.current
+    WhisperChat(
+        name = "Mila",
+        ownName = "Me",
+        nameColor = Color.Red,
+        pictureUrl = null,
+        imageLoader = remember { ImageLoader(context) },
+        messages = messages,
+        unsent = unsent,
+        drawn = drawn,
+        style = rememberChatStyle(Settings(), emptyMap()),
+        snackbar = remember { SnackbarHostState() },
+        jumpTo = null,
+        onJumped = {},
+        onBack = {},
+        onOpenUser = {},
+        onDelete = {},
+        onRetry = onRetry,
+        onDeleteUnsent = onDeleteUnsent,
+        input = input,
+    )
 }

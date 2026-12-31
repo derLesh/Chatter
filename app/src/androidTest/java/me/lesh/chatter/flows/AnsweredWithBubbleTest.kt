@@ -19,6 +19,7 @@ import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.service.ChatNotifier
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.ui.bubble.BubbleActivity
+import me.lesh.chatter.ui.readAsGuest
 import me.lesh.chatter.util.ChannelIcons
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import org.junit.After
@@ -52,10 +53,7 @@ class AnsweredWithBubbleTest {
     @Before
     fun allowNotifications() {
         instrumentation.uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
-        runBlocking {
-            app.container.settings.setOnboardingSeen(true)
-            app.container.auth.continueAsGuest()
-        }
+        readAsGuest()
     }
 
     @After

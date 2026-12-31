@@ -5,12 +5,12 @@ import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.ui.bubble.BubbleActivity
+import me.lesh.chatter.ui.readAsGuest
+import me.lesh.chatter.ui.waitFor
 import me.lesh.chatter.util.EXTRA_CHANNEL
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -30,10 +30,7 @@ class LeftPicturesTest {
     }
 
     @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
+    fun withoutLogin() = readAsGuest()
 
     @Test
     fun onlyTheMainWindowDeletesPicturesNobodyBringsBack() {
@@ -43,14 +40,11 @@ class LeftPicturesTest {
             assertTrue("The bubble deleted a picture of the main window", picture.exists())
         }
         ActivityScenario.launch(MainActivity::class.java).use {
-            val until = SystemClock.uptimeMillis() + TIMEOUT_MS
-            while (picture.exists() && SystemClock.uptimeMillis() < until) SystemClock.sleep(50)
-            assertFalse("The main window left a picture nobody needs", picture.exists())
+            assertTrue("The main window left a picture nobody needs", waitFor { !picture.exists() })
         }
     }
 
     private companion object {
         const val SETTLED_MS = 2_000L
-        const val TIMEOUT_MS = 10_000L
     }
 }

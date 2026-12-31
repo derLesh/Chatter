@@ -1,6 +1,5 @@
 package me.lesh.chatter.flows
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -9,8 +8,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
@@ -24,6 +21,9 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.chat.CHAT_LIST_TAG
+import me.lesh.chatter.ui.closeWindow
+import me.lesh.chatter.ui.readAsGuest
+import me.lesh.chatter.ui.waitFor
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_MESSAGE
 import org.junit.After
@@ -48,11 +48,8 @@ class CoveredChatTest {
     @Before
     fun openTheChat() {
         device.setOrientationNatural()
-        runBlocking {
-            app.container.settings.setOnboardingSeen(true)
-            app.container.auth.continueAsGuest()
-            app.container.channels.add(CHANNEL)
-        }
+        readAsGuest()
+        runBlocking { app.container.channels.add(CHANNEL) }
         open(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         assertTrue(device.wait(Until.hasObject(By.res(CHAT_LIST_TAG)), TIMEOUT_MS))
     }
@@ -60,11 +57,7 @@ class CoveredChatTest {
     @After
     fun closeTheChat() {
         device.unfreezeRotation()
-        val activity = activity()
-        instrumentation.runOnMainSync { activity?.finish() }
-        // The benchmark runner brings back its own activity before the next test, and waits 45
-        // seconds for nothing while this one is still closing.
-        waitFor { activity?.isDestroyed != false }
+        activity()?.closeWindow()
         runBlocking { app.container.channels.remove(CHANNEL) }
     }
 
@@ -268,23 +261,6 @@ class CoveredChatTest {
     }
 
     private fun isWatched() = app.container.chat.windows.isWatching(CHANNEL)
-
-    private fun activity(): Activity? {
-        var shown: Activity? = null
-        instrumentation.runOnMainSync {
-            shown = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull { it is MainActivity }
-        }
-        return shown
-    }
-
-    private fun waitFor(condition: () -> Boolean): Boolean {
-        val until = SystemClock.uptimeMillis() + TIMEOUT_MS
-        while (SystemClock.uptimeMillis() < until) {
-            if (condition()) return true
-            SystemClock.sleep(50)
-        }
-        return false
-    }
 
     private companion object {
         const val CHANNEL = "chatter_test_covered"

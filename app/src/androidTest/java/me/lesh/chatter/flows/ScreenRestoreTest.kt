@@ -12,10 +12,10 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
+import me.lesh.chatter.ui.readAsGuest
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -37,10 +37,7 @@ class ScreenRestoreTest {
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
 
     @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
+    fun withoutLogin() = readAsGuest()
 
     @Test
     fun theSettingsPageComesBack() {

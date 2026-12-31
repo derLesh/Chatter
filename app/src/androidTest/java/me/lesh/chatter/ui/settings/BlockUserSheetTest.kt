@@ -6,7 +6,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.buttons
@@ -15,7 +14,6 @@ import me.lesh.chatter.ui.said
 import me.lesh.chatter.ui.screenReaderStops
 import me.lesh.chatter.ui.showing
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -23,12 +21,6 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BlockUserSheetTest {
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-
-    @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
 
     @Test
     fun aGuestIsAskedToLogInInsteadOfToldThatNobodyWasFound() = showing({ BlockedUsersPage(filtersViewModel {}) }) {
