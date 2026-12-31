@@ -26,13 +26,13 @@ import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.service.BatteryRestrictions
 import me.lesh.chatter.storage.StorageUsage
+import me.lesh.chatter.util.shownVersion
 import okhttp3.OkHttpClient
 import java.io.File
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
-import me.lesh.chatter.util.shownVersion
 
 class DebugRow(@param:StringRes val label: Int, val value: String)
 
