@@ -84,7 +84,8 @@ is not watched, so a mention that arrives there stays unread and gets its button
 `MissedMentionsButtonTest` opens a chat with mentions further up: the button counts them, each tap
 goes to the next one, also in little room with large text and in a short chat, and scrolling to one
 counts as seeing it. The button for messages AutoMod holds leads to each of them, and one on top of a
-busy chat stays on screen until it is decided.
+busy chat stays on screen until it is decided. Below a pinned message even the oldest one is reached,
+one behind it does not count as seen, and no row moves when it comes, unfolds or goes.
 Run it after a change to how `ChatList` jumps, to what counts as on screen or to `ChatButtons`:
 
 ```sh
