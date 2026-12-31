@@ -97,7 +97,7 @@ build!: move the app id and packages to me.lesh.chatter
 | `test` | tests only |
 | `build` | Gradle, dependencies, checksums, the app id |
 | `ci` | workflows and their scripts |
-| `chore` | anything else nobody using the app notices: releases, the supporter list |
+| `chore` | anything else nobody using the app notices: releases |
 | `revert` | undoing an earlier commit |
 
 The scope is optional and names the part of the app in lower case: `chat`, `irc`, `emotes`,

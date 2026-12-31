@@ -59,9 +59,7 @@ class IncomingMessages(
     private val onMentionCopy: (item: ChatItem, watched: Boolean, owner: String?, countedIn: String?) -> Unit = { _, _, _, _ -> },
     /** Notifies about a mention not on screen; false where its channel or a rule keeps it quiet. */
     private val alert: (item: ChatItem, owner: String?) -> Boolean = { _, _ -> true },
-    /**
-     * A whisper with its [InboxWhisper.owner] set, and whether the whisper tab was in front.
-     */
+    /** A whisper with its [InboxWhisper.owner] set, and whether its conversation was open. */
     private val onWhisper: (whisper: InboxWhisper, watched: Boolean) -> Unit,
     /** A whisper given already, again with the emotes it lacked; see [WhisperInboxRepository.add]. */
     private val onWhisperEmotes: (whisper: InboxWhisper) -> Unit = {},
@@ -69,9 +67,7 @@ class IncomingMessages(
      * A channel reported its Twitch id for the first time; its emotes and badges can be fetched.
      */
     private val onRoomFound: (channelId: String) -> Unit,
-    /** See [SharedChats]. */
     private val sharedChats: SharedChats = SharedChats(),
-    /** A channel started sharing its chat. */
     private val onSharedChatStarted: (channel: String) -> Unit = {},
     /** Shared Chat partners whose messages arrived before they were known. */
     private val onPartnersFound: (ids: List<String>) -> Unit = {},

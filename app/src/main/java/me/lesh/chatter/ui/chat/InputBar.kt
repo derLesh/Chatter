@@ -249,7 +249,7 @@ import kotlin.math.roundToInt
  * planned messages open as a panel from the menu; only failed ones show above the input.
  *
  * With [suggestionsOverChat] the suggestions take no room: they slide up above the input, over
- * the chat, so a chat that makes room for the input does not move while typing. A bot command's
+ * the chat, so a chat that makes room for the input does not move while typing. A command's
  * hint sits right on the input, below the suggestions and a reply, and can be pulled down behind it
  * for the rest of that command; only its edge then shows, and takes room.
  *
@@ -258,9 +258,8 @@ import kotlin.math.roundToInt
  *
  * With [drawnEmotes] the names of emotes in the typed text show as the emotes; see [EmotesInText].
  *
- * Without the chat [connected] the input stays usable and only the send button shows it, by a
- * cloud: a message sent then waits for the connection, with a ring around the button while
- * [sending]. The button pops once the connection is back, so the user sees they can send again.
+ * Without the chat [connected] a message sent waits for the connection, shown while [sending]; see
+ * [SendButton].
  *
  * With [sendHeld] everything but Send can be used.
  */
@@ -1518,7 +1517,7 @@ private fun CommandChip(typed: String, arguments: String, description: String, s
 }
 
 /**
- * How a bot command is written, with the argument the cursor is in picked out, and what the
+ * How a command is written, with the argument the cursor is in picked out, and what the
  * command does. Several ways of writing it are split by "|", three at most; a tap opens all of
  * them, one per line, with the whole description.
  *
@@ -1683,7 +1682,7 @@ private const val MORPH_STIFFNESS = Spring.StiffnessLow
 /** How much of a tucked command hint still shows above the input field: its handle. */
 private val HINT_PEEK = 14.dp
 
-/** What lies over the chat above the input: a bot command's hint, the suggestions, and the draft they belong to. */
+/** What lies over the chat above the input: a command's hint, the suggestions, and the draft they belong to. */
 private data class CommandOverlay(val hint: ArgumentHint?, val suggestions: List<Suggestion>, val tucked: Boolean, val draft: Int)
 
 /**

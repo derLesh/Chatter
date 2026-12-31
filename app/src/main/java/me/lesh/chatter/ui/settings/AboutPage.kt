@@ -86,10 +86,6 @@ private fun claimUrl(twitchId: String?, login: String): String =
         .build()
         .toString()
 
-/**
- * Opens the bug report form with version, Android and device filled in. After a crash it first
- * asks whether to add it; see [rememberReportIssue].
- */
 @Composable
 private fun ReportIssueItem(reportIssue: () -> Unit) {
     ListItem(
@@ -293,7 +289,6 @@ internal fun CreditsPage() {
     }
 }
 
-/** A shipped library for the license list, with its license name and text. */
 private data class Dependency(
     val name: String,
     val url: String,
@@ -353,7 +348,6 @@ private fun LicenseSheet(dependency: Dependency, onDismiss: () -> Unit) {
     }
 }
 
-/** The services Chatter uses, each linking to its source. */
 private val CREDITS = listOf(
     Triple(R.string.provider_twitch, R.string.settings_credits_twitch_summary, "https://twitch.tv"),
     Triple(R.string.provider_seventv, R.string.settings_credits_seventv_summary, "https://7tv.app"),

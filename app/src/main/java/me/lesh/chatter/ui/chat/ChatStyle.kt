@@ -91,7 +91,6 @@ data class ChatStyle(
     val specialMessages: Set<SpecialMessage> = emptySet(),
     /** Background of a message highlighted with channel points. */
     val highlightedBackground: Color = Color.Transparent,
-    /** Background of a whisper shown in the chat. */
     val whisperBackground: Color = Color.Transparent,
     /** What TalkBack says for the mark of a whisper received or sent. */
     val whisperReceivedText: String = "",
@@ -212,7 +211,7 @@ fun ChatStyle.nameOf(login: String?, displayName: String?): String =
 fun ChatStyle.answersBlocked(reply: ReplyInfo): Boolean = reply.parentLogin.lowercase() in blocked
 
 /**
- * The chat style from the settings, shared by the chat screen and the bubble.
+ * The chat style from the settings.
  *
  * [powerSave] is Android's battery saver and [saveData] Data Saver or the user's save-data choice
  * on metered networks. Both stop linked images, GIFs, post cards and site icons, like they still animated emotes;

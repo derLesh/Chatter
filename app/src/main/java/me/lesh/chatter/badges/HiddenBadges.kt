@@ -24,11 +24,8 @@ data class HiddenBadge(
     val set: String,
     /** The title of the badge it was hidden from, for the list in the settings. */
     val title: String,
-    /** Its picture, for the same list. */
     val url: String? = null,
-    /** Its picture for light themes; see [Badge.urlOnLight]. */
     val urlOnLight: String? = null,
-    /** The colour behind its picture; see [Badge.background]. */
     val background: Int? = null,
 ) {
     val kind: String get() = Badge.kindOf(provider, set)

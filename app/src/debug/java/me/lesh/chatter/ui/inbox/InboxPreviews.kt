@@ -48,7 +48,7 @@ import me.lesh.chatter.ui.chat.rememberChatStyle
 /*
  * The inbox with made-up mentions and whispers, to look at without a login. The colors are the
  * phone's own: Material You and pure black as set in Chatter, so it looks like the real app. On the phone:
- * adb shell am start -n me.lesh.chatter/androidx.compose.ui.tooling.PreviewActivity \
+ * adb shell am start -n me.lesh.chatter.dev/androidx.compose.ui.tooling.PreviewActivity \
  *   --es composable me.lesh.chatter.ui.inbox.InboxPreviewsKt.MentionsLight
  */
 

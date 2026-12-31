@@ -39,15 +39,13 @@ data class RecentUpload(
 )
 
 /**
- * The last pictures uploaded, as many as [keep] says, each with a preview of a few KB, so they can
- * be copied or deleted again: under 10 MB at the most, 1,000. It stays on this phone: the folder is outside the settings backup and the transfer to a
- * new phone (data_extraction_rules.xml lists only what moves), and a deletion link never goes into
- * the log, since it deletes the picture.
+ * The last pictures uploaded, as many as [keep] says, each with a preview of a few KB: under 10 MB at
+ * the most, 1,000. It stays on this phone: the folder is outside the settings backup and the transfer
+ * to a new phone, since data_extraction_rules.xml lists only what moves.
  *
- * A deletion can carry the key the user gave the site, catbox.moe's userhash or Imgur's Client-ID,
- * so its form and header values are encrypted like the logins, each on its own and marked as in
- * [UploaderSecrets], and only decrypted to delete. Its link stays readable: it can delete only that
- * one picture, and older builds use it as it is.
+ * The form and header values of a deletion are encrypted, as they can hold the user's key for the
+ * site. Its link stays readable: it can delete only that one picture, and older builds use it as it
+ * is.
  */
 class UploadHistory(
     private val dir: File,

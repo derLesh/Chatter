@@ -11,8 +11,7 @@ is read by everybody before it can be fixed.
   links nobody tapped, or reaches a service the [privacy policy](https://chatter.lesh.me/privacy)
   does not list.
 - **The workflows** in `.github/workflows` and the scripts they run: anything that lets somebody
-  outside the repository change a release, reach a secret, or write to the supporter list for
-  another account.
+  outside the repository change a release or reach a secret.
 - **The published APK and bundle** — a release that was not built by the release workflow from
   this repository, or that does not match its [checksum](https://chatter.lesh.me/download) or
   [attestation](https://github.com/derLesh/Chatter/attestations).

@@ -53,7 +53,7 @@ class EventSubClient(
 ) {
     private val lock = Any()
 
-    // --- guarded by lock ---
+    // Guarded by lock
     private var owner: String? = null
     /** Tells a new login of [owner] apart, which may be allowed what the last one was refused. */
     private var token: String? = null

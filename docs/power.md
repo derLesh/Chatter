@@ -34,15 +34,7 @@ Chatter 0.8.0 (177ba52), the `benchmarkRelease` build, reading as a guest.
   packets a second, so the radio never gets to rest. The CPU rails do not move; the app's own CPU
   time is 25 seconds in 30 minutes.
 
-What that means for the other battery issues:
-
-- **#134** (let the screen turn off when the chat is quiet) is worth doing first. The display alone
-  draws about 220 mW, more than anything Chatter does itself, and with the screen off the drawing
-  stops as well.
-- **#131** (a lower frame rate for a busy chat) did not look worth doing on this phone: the frame
-  rate is not 120, and the GPU draws under 10 mW. For moving emotes in a chat at rest it is, as the
-  Pixel 6 Pro showed later.
-- In the background, only less traffic would save anything, and the traffic is the chat itself.
+In the background, only less traffic would save anything, and the traffic is the chat itself.
 
 ## An open chat: `PowerBenchmark`
 

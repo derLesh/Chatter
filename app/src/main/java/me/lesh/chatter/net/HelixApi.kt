@@ -280,8 +280,7 @@ class HelixApi(
         get<HelixList<JsonObject>>(url("channels/followed", "user_id" to userId, "broadcaster_id" to channelId))
             .data.isNotEmpty()
 
-    // ---- Moderation (Twitch removed the IRC slash commands)
-    // ----------------------------------------
+    // Moderation (Twitch removed the IRC slash commands)
 
     /** [durationSeconds] null = permanent ban. */
     suspend fun ban(channelId: String, modId: String, userId: String, durationSeconds: Int?, reason: String?) {

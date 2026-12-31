@@ -2,9 +2,7 @@
 # tagged "nightly", replacing the one before. Nightly is an app of its own (me.lesh.chatter.nightly),
 # so it installs next to Chatter; it is only on GitHub, never on Play.
 #
-# check picks what to build: the newest commit on master that CI passed for and the last nightly
-# did not have. build builds exactly that commit without any key; publish signs it, with no
-# Gradle in reach of the key, and replaces the release.
+# How it picks the commit and signs it: docs/ci-and-release.md, "Nightly".
 name: Nightly
 
 on:

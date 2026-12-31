@@ -101,7 +101,6 @@ sealed interface EventSubEvent {
     ) : EventSubEvent
 }
 
-/** Why AutoMod held a message. */
 sealed interface HoldReason {
     /** Twitch's own filter; [level] runs from 1, the most severe, to 4. 0 stands for none. */
     data class AutoMod(val category: String, val level: Int) : HoldReason
@@ -117,7 +116,6 @@ sealed interface HoldReason {
 
 enum class HoldStatus { Approved, Denied, Expired, Invalid }
 
-/** One frame from the EventSub socket. */
 internal sealed interface EventSubFrame {
     data class Welcome(val sessionId: String, val keepaliveSeconds: Int?) : EventSubFrame
 
@@ -155,8 +153,7 @@ internal sealed interface EventSubFrame {
             }
         }
 
-        /** The event of a notification of [type], sent at [sentAt]; internal for tests. */
-        internal fun parseEvent(type: String?, e: JsonObject, sentAt: Long? = null): EventSubEvent? {
+        private fun parseEvent(type: String?, e: JsonObject, sentAt: Long?): EventSubEvent? {
             if (type == "user.whisper.message") return whispered(e)
             val channelId = e.str("broadcaster_user_id") ?: return null
             return when (type) {
@@ -278,7 +275,7 @@ internal sealed interface EventSubFrame {
             else -> null
         }
 
-        internal fun fragments(message: JsonObject): List<HelixFragment> =
+        private fun fragments(message: JsonObject): List<HelixFragment> =
             (message["fragments"] as? JsonArray)?.mapNotNull {
                 runCatching { AppJson.decodeFromJsonElement<HelixFragment>(it) }.getOrNull()
             }.orEmpty()

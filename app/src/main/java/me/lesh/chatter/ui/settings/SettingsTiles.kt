@@ -245,7 +245,6 @@ internal fun Tile(index: Int, count: Int, groupGlow: Float, revealed: Boolean, c
 private val OUTER_CORNER = 24.dp
 private val INNER_CORNER = 4.dp
 
-/** Between two tiles of a group. */
 internal val TILE_GAP = 2.dp
 
 /**

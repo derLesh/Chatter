@@ -602,6 +602,5 @@ private fun SheetNote(text: String) {
     )
 }
 
-/** How tall the card draws the emote. */
 private val IMAGE_HEIGHT = 72.dp
 private val IMAGE_MAX_WIDTH = 144.dp

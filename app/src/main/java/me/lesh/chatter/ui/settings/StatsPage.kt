@@ -432,7 +432,6 @@ private fun HourChart(hours: List<Long>) {
     }
 }
 
-/** How a channel's count compares with the busiest one's. */
 /** The [people] of one list, most first, with their pictures where known; [empty] while there are none. */
 @Composable
 private fun PeopleGroup(

@@ -196,7 +196,6 @@ class ChannelShortcuts(
         }
     }
 
-    /** Only once there are channels. */
     private fun inboxShortcut(channelCount: Int): ShortcutInfoCompat =
         ShortcutInfoCompat.Builder(context, INBOX_ID)
             .setShortLabel(context.getString(R.string.inbox_title))

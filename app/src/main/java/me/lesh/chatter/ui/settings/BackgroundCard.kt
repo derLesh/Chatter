@@ -74,7 +74,6 @@ fun BackgroundCard(stop: BackgroundStop?, battery: BatteryRestrictions, onDismis
                             stringResource(R.string.background_stopped_text, date, stringResource(reasonText(it.reason))),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        // Force stops are the user's own doing, not a battery setting.
                         if (!battery.restricted && battery.optimized && it.reason != StopReason.UserRequest) {
                             Text(stringResource(R.string.background_unrestricted_hint), style = MaterialTheme.typography.bodyMedium)
                         }

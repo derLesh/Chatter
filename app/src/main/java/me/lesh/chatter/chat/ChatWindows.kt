@@ -56,7 +56,6 @@ class ChatWindows {
     /** Whether the app has something open that closing it would lose, such as a draft or a login. Main thread only. */
     fun hasUnfinished(): Boolean = unfinished.values.any { it() }
 
-    /** Whether [window] itself is on screen. */
     fun isVisible(window: Any): Boolean = window in open
 
     /** A window came to the front or left it, showing [channels] while there. */

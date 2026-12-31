@@ -39,7 +39,6 @@ class ChangelogRepository(
         }
     }
 
-    /** Marks the current version as read. */
     fun markRead() {
         _unread.value = emptyList()
         scope.launch { settings.setSeenVersion(versionName) }
