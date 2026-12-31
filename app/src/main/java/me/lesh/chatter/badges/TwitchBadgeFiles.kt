@@ -86,11 +86,7 @@ class TwitchBadgeFiles(private val folder: File) : KeptLists {
             return KeptTwitchBadges(badges, loadedAt)
         }
 
-        private fun picture(url: String): String {
-            if (!url.startsWith(CDN_PREFIX) || !url.endsWith(CDN_SUFFIX)) return url
-            val id = url.substring(CDN_PREFIX.length, (url.length - CDN_SUFFIX.length).coerceAtLeast(CDN_PREFIX.length))
-            return if (CDN_ID.matches(id)) id else url
-        }
+        private fun picture(url: String): String = url.removeSurrounding(CDN_PREFIX, CDN_SUFFIX).takeIf(CDN_ID::matches) ?: url
 
         /** Only from Twitch's and the other trusted hosts, like a badge just loaded; see [TrustedImages]. */
         private fun url(picture: String): String? =

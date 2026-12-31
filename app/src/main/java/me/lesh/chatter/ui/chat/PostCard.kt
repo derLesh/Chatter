@@ -78,6 +78,7 @@ import me.lesh.chatter.settings.PostTextLines
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.postCard
 import me.lesh.chatter.ui.SevenTvEdits
+import me.lesh.chatter.util.durationText
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -672,7 +673,7 @@ private fun PostMediaBox(
         }
         val corner = when {
             media.more > 0 -> "+${media.more}"
-            media.lengthSeconds > 0 -> remember(media.lengthSeconds) { videoLength(media.lengthSeconds) }
+            media.lengthSeconds > 0 -> remember(media.lengthSeconds) { durationText(media.lengthSeconds.toLong()) }
             else -> null
         }
         corner?.let { Overlay(it, Modifier.align(Alignment.BottomEnd).padding(if (compact) 4.dp else 6.dp), small = compact) }
@@ -716,14 +717,6 @@ private fun labelName(label: PostLabel): Int = when (label) {
     PostLabel.Vod -> R.string.post_label_vod
     PostLabel.Highlight -> R.string.post_label_highlight
     PostLabel.Upload -> R.string.post_label_upload
-}
-
-/** "3:33" or "1:02:03", as YouTube writes it. */
-internal fun videoLength(seconds: Int): String {
-    val hours = seconds / 3600
-    val minutes = seconds / 60 % 60
-    val rest = seconds % 60
-    return if (hours > 0) "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, rest) else "%d:%02d".format(Locale.ROOT, minutes, rest)
 }
 
 /**

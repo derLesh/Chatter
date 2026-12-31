@@ -1,7 +1,6 @@
 package me.lesh.chatter.chat
 
 import android.content.Context
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -56,6 +55,7 @@ import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.net.isTransientFailure
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.SpecialMessage
+import me.lesh.chatter.util.runCatchingCancellable
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
@@ -361,7 +361,7 @@ class ChatRepository(
     val historyLoading: StateFlow<Set<String>> = _historyLoading
 
     /** Channels whose recent messages could not be loaded, and why; tried again on the next connect at the latest. */
-    private val historyMissing: MutableMap<String, Exception> = ConcurrentHashMap()
+    private val historyMissing: MutableMap<String, Throwable> = ConcurrentHashMap()
 
     private val _historyFailed = MutableSharedFlow<String>(extraBufferCapacity = 16)
     /** A channel whose recent messages could not be loaded. */
@@ -602,17 +602,7 @@ class ChatRepository(
 
     /** Adds an info line (e.g. 7TV activity), optionally followed by emote and text segments. */
     fun postNotice(channel: String, text: String, segments: List<Segment> = emptyList()) = scope.launch(worker) {
-        buffers.add(
-            ChatItem(
-                id = UUID.randomUUID().toString(),
-                channel = channel,
-                kind = MessageKind.Notice,
-                timestamp = System.currentTimeMillis(),
-                systemText = text,
-                text = text,
-                body = MessageBody.of(segments),
-            ),
-        )
+        buffers.add(ChatItem.notice(channel, text).copy(body = MessageBody.of(segments)))
     }
 
     /**
@@ -791,11 +781,9 @@ class ChatRepository(
     fun loadNonModDelay(channel: String) = scope.launch {
         val account = auth.account ?: return@launch
         val channelId = rooms.id(channel) ?: return@launch
-        val seconds = try {
+        val seconds = runCatchingCancellable {
             helix.nonModChatDelay(channelId, account.userId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.d(TAG, "No chat delay for ${AppLog.channel(channel)}: ${e.message}")
             return@launch
         }
@@ -1142,11 +1130,9 @@ class ChatRepository(
         val account = auth.account ?: return null
         // Without the scope Twitch would just answer with a 401.
         if (!TwitchScopes.allows(account.scopes, CHATTERS_SCOPE)) return null
-        val fetched = try {
+        val fetched = runCatchingCancellable {
             helix.chatters(channelId, account.userId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.d(TAG, "No chatter list for ${AppLog.channel(channel)}: ${e.message}")
             return null
         }
@@ -1256,11 +1242,9 @@ class ChatRepository(
         historyNotAsked.remove(channel)
         awaitSettings()
         if (!settings.value.loadHistory) return null
-        val lines = try {
+        val lines = runCatchingCancellable {
             thirdParty.recentMessages(channel, MissedMessages.FIRST_LOAD).messages
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "History for ${AppLog.channel(channel)} failed: ${e.message}")
             withContext(worker) {
                 if (channel in joinedChannels) {
@@ -1562,17 +1546,10 @@ class ChatRepository(
     }
 
     /** A line of the app's own in the chat; [link] follows the text, and can show as a card. */
-    private fun system(channel: String, text: String, link: String? = null) = buffers.add(
-        ChatItem(
-            id = UUID.randomUUID().toString(),
-            channel = channel,
-            kind = MessageKind.Notice,
-            timestamp = System.currentTimeMillis(),
-            systemText = text,
-            text = if (link == null) text else "$text $link",
-            body = if (link == null) MessageBody.EMPTY else MessageBody.of(listOf(Segment.Link(link, link))),
-        ),
-    )
+    private fun system(channel: String, text: String, link: String? = null) {
+        val line = ChatItem.notice(channel, text)
+        buffers.add(if (link == null) line else line.copy(text = "$text $link", body = MessageBody.of(listOf(Segment.Link(link, link)))))
+    }
 
     /** Shows that the history is loading. Only for a full load; the gap after a reconnect has its own status. */
     private fun announceHistory(channel: String) {

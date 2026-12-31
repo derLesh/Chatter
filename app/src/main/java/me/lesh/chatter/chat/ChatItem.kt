@@ -4,6 +4,7 @@ import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.NamePaint
 import me.lesh.chatter.emotes.Emote
+import java.util.UUID
 
 /** A piece of a chat message, computed once when the message is first drawn. */
 sealed interface Segment {
@@ -287,5 +288,9 @@ data class ChatItem(
          * which only the screen knows. Fully transparent, so no rule color can be it.
          */
         const val MENTION_HIGHLIGHT = 0
+
+        /** A line the app or Twitch writes, not a chatter. */
+        fun notice(channel: String, text: String, timestamp: Long = System.currentTimeMillis(), id: String = UUID.randomUUID().toString()) =
+            ChatItem(id = id, channel = channel, kind = MessageKind.Notice, timestamp = timestamp, systemText = text, text = text)
     }
 }

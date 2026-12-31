@@ -6,7 +6,6 @@ import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.stats.TalkedTo
 import me.lesh.chatter.stats.UsedEmote
-import java.util.UUID
 
 /** The settings as applied to arriving messages; replaced as a whole when they change. */
 data class ChatFilters(
@@ -580,16 +579,7 @@ class IncomingMessages(
         chatters.remember(channel, login, item.displayName, item.color)
     }
 
-    private fun system(channel: String, text: String) = buffers.add(
-        ChatItem(
-            id = UUID.randomUUID().toString(),
-            channel = channel,
-            kind = MessageKind.Notice,
-            timestamp = System.currentTimeMillis(),
-            systemText = text,
-            text = text,
-        ),
-    )
+    private fun system(channel: String, text: String) = buffers.add(ChatItem.notice(channel, text))
 
     private companion object {
         /** How long a sent message waits for Twitch's confirmation. */
