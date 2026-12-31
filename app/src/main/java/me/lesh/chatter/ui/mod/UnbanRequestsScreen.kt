@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -136,21 +138,7 @@ internal fun UnbanRequestsPage(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MessagePillHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(R.string.unban_requests_title))
-                        Text(
-                            channelName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                },
-            )
+            ChatPageBar(R.string.unban_requests_title, channelName, onBack)
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -250,6 +238,29 @@ private fun AnswerSheet(pending: PendingAnswer, onConfirm: (String?) -> Unit, on
             )
         }
     }
+}
+
+/** The bar of a page about one chat: what it shows, over the chat's name. */
+@Composable
+internal fun ChatPageBar(title: Int, subtitle: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+    TopAppBar(
+        title = {
+            Column {
+                Text(stringResource(title))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+        },
+        actions = actions,
+    )
 }
 
 /** What a page of the mod tools shows instead of its list. */

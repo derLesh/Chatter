@@ -4,10 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,18 +65,10 @@ internal fun TypingPage(settings: Settings, vm: SettingsViewModel, open: (Settin
                 item(R.string.settings_forgive_typos) { SwitchItem(R.string.settings_forgive_typos, settings.forgiveTypos, vm::setForgiveTypos, R.string.settings_forgive_typos_hint) }
             }
             item(R.string.settings_bot_commands) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_bot_commands)) },
-                    supportingContent = {
-                        val on = settings.botCommands.size
-                        val state = if (on == 0) stringResource(R.string.settings_off)
-                        else stringResource(R.string.settings_count_on, on, Bot.entries.size)
-                        Text("$BOT_COMMAND_EXAMPLES · $state")
-                    },
-                    trailingContent = { NavChevron() },
-                    colors = transparentItem(),
-                    modifier = Modifier.tileClickable { open(SettingsSubPage.BotCommands) },
-                )
+                val on = settings.botCommands.size
+                val state = if (on == 0) stringResource(R.string.settings_off)
+                else stringResource(R.string.settings_count_on, on, Bot.entries.size)
+                NavItem(R.string.settings_bot_commands, "$BOT_COMMAND_EXAMPLES · $state") { open(SettingsSubPage.BotCommands) }
             }
         }
         SettingsGroup(R.string.settings_group_input) {

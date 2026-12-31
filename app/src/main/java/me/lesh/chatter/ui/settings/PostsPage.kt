@@ -12,9 +12,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -169,7 +166,9 @@ internal fun PostSitePage(site: PostSite, settings: Settings, vm: SettingsViewMo
         item(names.media) { SwitchItem(names.media, card.media, { v -> update { it.copy(media = v) } }) }
         if (card.media) {
             item(R.string.settings_post_picture_size) {
-                PictureSizeItem(card.pictureSize) { size -> update { it.copy(pictureSize = size) } }
+                SegmentedItem(R.string.settings_post_picture_size, card.pictureSize, POST_PICTURE_SIZES) { size ->
+                    update { it.copy(pictureSize = size) }
+                }
             }
         }
         item(names.counts) { SwitchItem(names.counts, card.counts, { v -> update { it.copy(counts = v) } }) }
@@ -177,15 +176,8 @@ internal fun PostSitePage(site: PostSite, settings: Settings, vm: SettingsViewMo
 }
 
 @Composable
-internal fun SiteItem(site: PostSite, on: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(siteTitle(site)) },
-        supportingContent = { Text(stringResource(siteHint(site))) },
-        trailingContent = { SettingsSwitch(checked = on, onCheckedChange = null) },
-        colors = transparentItem(),
-        modifier = Modifier.tileToggleable(on, onChange = onChange),
-    )
-}
+internal fun SiteItem(site: PostSite, on: Boolean, onChange: (Boolean) -> Unit) =
+    SwitchItem(siteTitle(site), on, onChange, stringResource(siteHint(site)))
 
 /** Saved at every step, so the preview follows the thumb. */
 @Composable
@@ -213,25 +205,6 @@ private fun TextLinesItem(title: Int, lines: Int, onChange: (Int) -> Unit) {
         onDone = {},
         range = PostTextLines.NONE.toFloat()..PostTextLines.ALL.toFloat(),
         steps = PostTextLines.ALL - PostTextLines.NONE - 1,
-    )
-}
-
-@Composable
-private fun PictureSizeItem(selected: PostPictureSize, onChange: (PostPictureSize) -> Unit) {
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.settings_post_picture_size)) },
-        supportingContent = {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                POST_PICTURE_SIZES.forEachIndexed { i, (size, label) ->
-                    SegmentedButton(
-                        selected = selected == size,
-                        onClick = { onChange(size) },
-                        shape = SegmentedButtonDefaults.itemShape(i, POST_PICTURE_SIZES.size),
-                    ) { Text(stringResource(label)) }
-                }
-            }
-        },
-        colors = transparentItem(),
     )
 }
 

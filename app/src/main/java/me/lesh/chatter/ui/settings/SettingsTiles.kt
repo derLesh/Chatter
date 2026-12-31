@@ -242,8 +242,8 @@ internal fun Tile(index: Int, count: Int, groupGlow: Float, revealed: Boolean, c
     }
 }
 
-private val OUTER_CORNER = 24.dp
-private val INNER_CORNER = 4.dp
+internal val OUTER_CORNER = 24.dp
+internal val INNER_CORNER = 4.dp
 
 internal val TILE_GAP = 2.dp
 

@@ -65,14 +65,7 @@ internal fun CrashesPage(vm: CrashesViewModel, device: DeviceInfo) {
     val list = crashes ?: return
     val shown = list.firstOrNull { it.at == shownAt }
     SettingsGroup(hint = R.string.crashes_hint) {
-        if (list.isEmpty()) {
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.crashes_none)) },
-                    colors = transparentItem(),
-                )
-            }
-        }
+        if (list.isEmpty()) item { EmptyItem(R.string.crashes_none) }
         list.forEach { crash ->
             item {
                 ListItem(

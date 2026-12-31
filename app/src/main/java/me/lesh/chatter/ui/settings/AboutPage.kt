@@ -199,47 +199,21 @@ internal fun AboutPage(settings: Settings, vm: SettingsViewModel, crashes: Crash
     }
     SettingsGroup {
         item(R.string.settings_changelog) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_changelog)) },
-                supportingContent = { Text(stringResource(R.string.settings_changelog_summary)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.Changelog) },
-            )
+            NavItem(R.string.settings_changelog, stringResource(R.string.settings_changelog_summary)) { open(SettingsSubPage.Changelog) }
         }
         item(R.string.settings_source_code) { LinkItem(R.string.settings_source_code, R.string.settings_source_code_summary, REPO_URL) }
         // A security hole goes to a private report, not into a public issue like a bug.
         item(R.string.settings_security) { LinkItem(R.string.settings_security, R.string.settings_security_summary, SECURITY_URL) }
         item(R.string.settings_privacy) { LinkItem(R.string.settings_privacy, R.string.settings_privacy_summary, PRIVACY_URL) }
         item(R.string.settings_credits) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_credits)) },
-                supportingContent = { Text(stringResource(R.string.settings_credits_summary)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.Credits) },
-            )
+            NavItem(R.string.settings_credits, stringResource(R.string.settings_credits_summary)) { open(SettingsSubPage.Credits) }
         }
     }
     // Asked for a crash or the log, anyone finds them here.
     SettingsGroup(R.string.settings_problems) {
         if (!BuildConfig.NIGHTLY) item(R.string.settings_report_issue) { ReportIssueItem(reportIssue) }
-        item(R.string.crashes_title) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.crashes_title)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.Crashes) },
-            )
-        }
-        item(R.string.debug_log) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.debug_log)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.Log) },
-            )
-        }
+        item(R.string.crashes_title) { NavItem(R.string.crashes_title) { open(SettingsSubPage.Crashes) } }
+        item(R.string.debug_log) { NavItem(R.string.debug_log) { open(SettingsSubPage.Log) } }
     }
     // Only the GitHub APK has this; Play updates its own installs.
     if (BuildConfig.UPDATE_CHECK) SettingsGroup(R.string.settings_group_updates) {
