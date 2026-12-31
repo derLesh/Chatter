@@ -56,6 +56,38 @@ class MentionInboxTest {
     }
 
     @Test
+    fun aMentionInTheBackgroundIsWrittenSoonAlsoWhileAReadOneWaits() = runTest {
+        val store = CountingStore()
+        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
+        inbox.add(mention("first"), read = false, account = "1")
+        advanceTimeBy(5_000)
+        assertTrue("\"id\":\"first\"" in store.data.first()[mentionsKey].orEmpty())
+
+        inbox.markAllRead()
+        advanceTimeBy(30_000)
+        assertEquals("what is only read can wait", 1, store.writes)
+        inbox.add(mention("second"), read = false, account = "1")
+        advanceTimeBy(5_000)
+        assertTrue("\"id\":\"second\"" in store.data.first()[mentionsKey].orEmpty())
+    }
+
+    @Test
+    fun mentionsAllNightAreWrittenAboutOnceAMinute() = runTest {
+        val store = CountingStore()
+        val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }
+        repeat(60 * 12) {
+            inbox.add(mention("$it"), read = false, account = "1")
+            advanceTimeBy(5_000)
+        }
+        assertTrue("${store.writes} writes in an hour", store.writes in 55..65)
+
+        advanceTimeBy(180_000)
+        inbox.add(mention("later"), read = false, account = "1")
+        advanceTimeBy(5_000)
+        assertTrue("soon again after a quiet while", "\"id\":\"later\"" in store.data.first()[mentionsKey].orEmpty())
+    }
+
+    @Test
     fun savingNowWritesWithoutWaiting() = runTest {
         val store = CountingStore()
         val inbox = MentionInboxRepository(store, MutableStateFlow("1"), backgroundScope) { false }

@@ -52,6 +52,16 @@ class StoredListsTest {
         assertEquals(listOf("forsen", null), rules.rules.first { it.isNotEmpty() }.map { it.channel })
     }
 
+    /** 0.20.0 took these, and its backups have them. */
+    @Test
+    fun aRuleSavedForAChannelWithoutANameDoesNotActEverywhere() = runBlocking {
+        val rules = RuleRepository(MemoryStore(), scope)
+        rules.replaceAll(listOf("#", "@").map { ChatRule(id = it, pattern = "gg", action = RuleAction.Hide, channel = it) })
+        rules.setEnabled("#", true)
+        val message = ChatItem(id = "m", channel = "forsen", kind = MessageKind.Chat, timestamp = 0, login = "a", text = "gg")
+        assertEquals(emptyList<ChatRule>(), RuleEngine(rules.stored()).matching(message))
+    }
+
     @Test
     fun aRulesChannelIsReadHoweverItIsTyped() {
         assertEquals("forsen", ChatRule.channelLogin(" #Forsen "))

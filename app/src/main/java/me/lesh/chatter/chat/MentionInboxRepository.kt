@@ -19,6 +19,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.decodeStored
@@ -53,8 +54,9 @@ data class InboxMention(
  * Every mention received, across channels, kept across restarts.
  *
  * The list lives in memory and is written on a timer: a mention can arrive many times a minute all
- * night, and each write rewrites the whole list. On screen it is saved within seconds, in the
- * background once a minute, and at once through [saveNow] when the process may end.
+ * night, and each write rewrites the whole list. On screen it is saved within seconds. In the
+ * background a new mention is saved soon too, see [saveArrivals], and other changes once a minute.
+ * [saveNow] saves at once when the process may end.
  */
 class MentionInboxRepository(
     private val store: DataStore<Preferences>,
@@ -76,6 +78,7 @@ class MentionInboxRepository(
     private var saved: List<InboxMention>? = null
     private val saving = Mutex()
     private val changed = Channel<Unit>(Channel.CONFLATED)
+    private val arrivedInBackground = Channel<Unit>(Channel.CONFLATED)
 
     /** The active account's mentions, newest first. See [InboxOwners]. */
     val mentions: StateFlow<List<InboxMention>> = combine(all, owner) { list, me ->
@@ -99,7 +102,7 @@ class MentionInboxRepository(
             owner = account,
             sharedId = item.sharedId,
         )
-        update { list ->
+        update(arrival = true) { list ->
             if (list.any { it.id == mention.id }) return@update list
             // One missed while the connection was down can come after newer ones.
             val at = list.indexOfFirst { it.timestamp <= mention.timestamp }.takeIf { it >= 0 } ?: list.size
@@ -182,6 +185,7 @@ class MentionInboxRepository(
             saved = stored
             all.value = stored
             loaded.complete(Unit)
+            launch { saveArrivals() }
             while (isActive) {
                 // Wait for a change, then let more pile up.
                 changed.receive()
@@ -191,13 +195,32 @@ class MentionInboxRepository(
         }
     }
 
+    /**
+     * Android can end the process without a warning, for an update of the app too, and takes the
+     * mention's notification away with it. So the first mention after a quiet minute is written
+     * soon. While more keep coming, each write waits twice as long as the one before, up to a minute.
+     */
+    private suspend fun saveArrivals() {
+        while (true) {
+            arrivedInBackground.receive()
+            var wait = SAVE_DELAY_MS
+            do {
+                delay(wait)
+                save()
+                wait = (wait * 2).coerceAtMost(BACKGROUND_SAVE_DELAY_MS)
+            } while (withTimeoutOrNull(BACKGROUND_SAVE_DELAY_MS) { arrivedInBackground.receive() } != null)
+            // A timeout can swallow the signal of a mention that came in the same moment.
+            save()
+        }
+    }
+
     /** Writes what changed now, for moments the process may end. */
     fun saveNow() {
         scope.launch { save() }
     }
 
     /** Never changes an inbox it cannot read; see [decodeStored]. */
-    private suspend fun update(transform: (List<InboxMention>) -> List<InboxMention>) {
+    private suspend fun update(arrival: Boolean = false, transform: (List<InboxMention>) -> List<InboxMention>) {
         loaded.await()
         changing.withLock {
             val current = all.value ?: return
@@ -205,7 +228,7 @@ class MentionInboxRepository(
             if (next === current) return
             all.value = next
         }
-        changed.trySend(Unit)
+        (if (arrival && !inFront()) arrivedInBackground else changed).trySend(Unit)
     }
 
     private suspend fun save() = saving.withLock {
