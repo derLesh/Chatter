@@ -81,6 +81,8 @@ object TwitchPosts {
 
     fun isChannel(key: String) = key.startsWith("$CHANNEL/")
 
+    fun isClip(key: String) = key.startsWith("$CLIP/")
+
     /** What kind of link [key] is, and the name, slug or number it carries. */
     internal fun split(key: String): Pair<String, String>? {
         val kind = key.substringBefore('/', "")
@@ -183,6 +185,8 @@ class TwitchPostSource(private val helix: HelixApi) : PostSource {
 
     override fun freshFor(key: String): Long = if (TwitchPosts.isChannel(key)) CHANNEL_FRESH_MS else Long.MAX_VALUE
 
+    override fun readyAfter(key: String): Long = if (TwitchPosts.isClip(key)) CLIP_READY_MS else 0
+
     override suspend fun fetch(key: String): Post? {
         val (kind, id) = TwitchPosts.split(key) ?: return null
         return when (kind) {
@@ -218,5 +222,8 @@ class TwitchPostSource(private val helix: HelixApi) : PostSource {
 
     private companion object {
         const val CHANNEL_FRESH_MS = 5 * 60 * 1000L
+
+        /** Twitch hands out a clip's link first and gives itself up to a minute to make the clip. */
+        const val CLIP_READY_MS = 60 * 1000L
     }
 }

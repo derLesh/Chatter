@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.TwitchScopes
@@ -48,6 +49,8 @@ class LiveAlerts(
     private val visible: StateFlow<Boolean>,
     private val notifications: LiveNotifications,
     private val scope: CoroutineScope,
+    /** Whether the chat is connected, which says best that the network is back. */
+    private val connected: Flow<Boolean>,
     /** Milliseconds; not the phone's own clock, which can be set back. */
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
@@ -88,6 +91,9 @@ class LiveAlerts(
     /** By [clock]; null before the first look as [lookedAs]. */
     private var lastLook: Long? = null
 
+    /** Whether the last look got no answer for the list, so the tabs do not show who is live. */
+    private var listMissing = false
+
     fun start() {
         // Not before the login is read, which would count as a look that found nothing.
         val account = auth.state.filter { it != AuthState.Loading }.map { (it as? AuthState.LoggedIn)?.account?.userId }
@@ -115,33 +121,46 @@ class LiveAlerts(
                 // Twitch tells a guest nothing.
                 if (account == null || (userId == null && !onScreen)) return@collectLatest
                 val interval = if (onScreen) ON_SCREEN_POLL_MS else POLL_MS
-                // Coming to the screen or leaving it does not ask again before it is due.
-                delay(untilNextLook(lastLook, interval, clock()))
+                var retryWait = RETRY_FIRST_MS
                 while (true) {
+                    // Coming to the screen or leaving it does not ask again before it is due.
+                    val untilDue = untilNextLook(lastLook, interval, clock())
+                    if (onScreen && listMissing) {
+                        withTimeoutOrNull(untilDue) {
+                            if (!connected.first()) {
+                                connected.first { it }
+                                retryWait = RETRY_FIRST_MS
+                            }
+                            delay(retryWait)
+                            retryWait *= 2
+                        }
+                    } else {
+                        delay(untilDue)
+                    }
                     val startedAt = clock()
-                    look(userId, onScreen)
+                    listMissing = !look(userId, onScreen)
                     // Not before: one called off by the app coming to the screen is due again at once.
                     lastLook = startedAt
-                    delay(interval)
                 }
             }
         }
     }
 
-    private suspend fun look(userId: String?, onScreen: Boolean) {
+    /** False if Twitch did not say which channels of the list are live. */
+    private suspend fun look(userId: String?, onScreen: Boolean): Boolean {
         val list = channels.savedChannels.value.orEmpty()
         val choices = channels.liveAlerts.value
         // The tabs need the list's streams; in the background only a channel that notifies does.
         val listWanted = onScreen || (userId != null && anyWanted(choices, list))
         val listStreams = if (list.isEmpty() || !listWanted) emptyList() else {
-            ask("Live status") { helix.liveStreams(list) }?.also { channels.applyLive(list, it) } ?: return
+            ask("Live status") { helix.liveStreams(list) }?.also { channels.applyLive(list, it) } ?: return false
         }
-        if (userId == null) return
+        if (userId == null) return true
         val followsReadable = TwitchScopes.allows(auth.account?.scopes, "user:read:follows")
         val askFollowed = followsReadable && followedWanted(choices, list)
         val followed = if (!askFollowed) emptyList() else {
             // Unknown is not offline: what was live still counts as live.
-            ask("Followed streams") { helix.followedStreams(userId) } ?: return
+            ask("Followed streams") { helix.followedStreams(userId) } ?: return true
         }
         val followedNow = followed.mapTo(HashSet()) { it.userLogin }
         val streams = (followed + listStreams).filter { it.userId != userId }.associateBy { it.userLogin }
@@ -166,6 +185,7 @@ class LiveAlerts(
         askedList = if (listWanted) list.toSet() else emptySet()
         askedFollowed = askFollowed
         clearEnded(list, choices)
+        return true
     }
 
     /**
@@ -197,6 +217,7 @@ class LiveAlerts(
         private const val TAG = "LiveAlerts"
         private const val POLL_MS = 3 * 60_000L
         private const val ON_SCREEN_POLL_MS = 2 * 60_000L
+        private const val RETRY_FIRST_MS = 2_000L
         private const val OLD_ANSWER_MS = 10 * 60_000L
 
         /** Nothing before the first look, however recently the phone, and with it the clock, started. */

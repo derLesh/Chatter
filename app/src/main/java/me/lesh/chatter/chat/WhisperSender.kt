@@ -86,6 +86,7 @@ class WhisperSender(
             WhisperRefusal.NO_PHONE -> context.getString(R.string.whisper_error_phone)
             WhisperRefusal.LOGIN -> context.getString(R.string.whisper_error_login)
             WhisperRefusal.SENDER_RESTRICTED -> context.getString(R.string.whisper_error_restricted)
+            WhisperRefusal.SENDER_TURNED_OFF -> context.getString(R.string.whisper_error_turned_off)
             WhisperRefusal.NOT_ACCEPTED -> context.getString(R.string.whisper_error_not_accepted, login)
             WhisperRefusal.RECIPIENT_GONE -> context.getString(R.string.whisper_error_gone, login)
             WhisperRefusal.BLOCKED_WORDS -> context.getString(R.string.whisper_error_blocked_words)
@@ -113,6 +114,7 @@ internal enum class WhisperRefusal {
     NO_PHONE,
     LOGIN,
     SENDER_RESTRICTED,
+    SENDER_TURNED_OFF,
     NOT_ACCEPTED,
     RECIPIENT_GONE,
     BLOCKED_WORDS,
@@ -125,7 +127,11 @@ internal enum class WhisperRefusal {
             val reason = apiMessage.orEmpty().lowercase()
             return when (code) {
                 401 -> if ("phone" in reason) NO_PHONE else LOGIN
-                403 -> if ("suspended" in reason || "restricted" in reason) SENDER_RESTRICTED else NOT_ACCEPTED
+                403 -> when {
+                    "suspended" in reason || "restricted" in reason -> SENDER_RESTRICTED
+                    "allow sending whispers" in reason -> SENDER_TURNED_OFF
+                    else -> NOT_ACCEPTED
+                }
                 404 -> RECIPIENT_GONE
                 // Whispering yourself is refused before the request, and an empty text never goes out.
                 400 -> BLOCKED_WORDS

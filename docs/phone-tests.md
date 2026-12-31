@@ -181,6 +181,9 @@ a switch of its own:
 ./gradlew :app:connectedMicrobenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.lesh.chatter.ui.settings.NamedControlsTest
 ```
 
+`ChannelBarStateTest` in `ui/channels/` checks that a channel tab says when its channel is live, and
+the channel list which chat is open. Run it the same way after a change to either.
+
 `WhisperWithoutTouchTest` checks that every whisper says who wrote it, and that the links in whispers
 and on the user card open in TalkBack and with a keyboard, while a finger still opens or holds them
 as before. Run it after a change to the bubbles or to `LinkStops`, and after a Compose update:

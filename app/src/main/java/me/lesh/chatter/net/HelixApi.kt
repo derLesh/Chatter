@@ -183,6 +183,8 @@ class HelixApi(
 
     suspend fun searchChannels(query: String): List<HelixChannelSearch> =
         get<HelixList<HelixChannelSearch>>(url("search/channels", "query" to query, "first" to "10")).data
+            // The lists it fills are keyed by the id, and a key twice closes the app.
+            .distinctBy { it.id }
 
     /** Up to [first] categories whose name, or another name of theirs, starts with [query]; in no useful order. */
     suspend fun searchCategories(query: String, first: Int): List<HelixCategory> =
@@ -824,7 +826,8 @@ data class HelixPinnedMessage(
     @SerialName("sender_user_login") val senderLogin: String = "",
     @SerialName("sender_user_name") val senderName: String = "",
     @SerialName("pinned_by_user_name") val pinnedByName: String = "",
-    val message: HelixPinnedText = HelixPinnedText(),
+    /** Null once Twitch no longer has it, although the pin is still there. */
+    val message: HelixPinnedText? = null,
     /** RFC 3339. */
     @SerialName("starts_at") val startsAt: String? = null,
     /** RFC 3339; null or empty while it stays until the stream ends. */

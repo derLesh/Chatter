@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.R
+import me.lesh.chatter.channels.BlockListState
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.RuleRepository
 import me.lesh.chatter.net.HelixChannelSearch
@@ -33,6 +34,7 @@ class FiltersViewModelTest {
     private fun TestScope.viewModel(rules: RuleRepository = RuleRepository(MemoryStore(), backgroundScope)) = FiltersViewModel(
         ruleStore = rules,
         blockedUsers = MutableStateFlow(emptyList()),
+        blockListState = MutableStateFlow(BlockListState.Known),
         person = PersonActions(
             scope = backgroundScope,
             usersByLogin = { emptyList() },

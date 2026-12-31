@@ -107,9 +107,13 @@ class PinnedMessages(
         _pins.value = emptyMap()
     }
 
-    /** The message as the chat shows it; built from the pin once it left the chat. */
-    private suspend fun toPinned(channel: String, channelId: String, pin: HelixPinnedMessage): PinnedMessage {
+    /**
+     * The message as the chat shows it; built from the pin once it left the chat. Null where Twitch
+     * sent no message to build it from.
+     */
+    private suspend fun toPinned(channel: String, channelId: String, pin: HelixPinnedMessage): PinnedMessage? {
         val item = buffers.find(channel, pin.messageId) ?: withContext(worker) {
+            val message = pin.message ?: return@withContext null
             // The user's own badges and color are known here even without the message.
             val own = pin.senderLogin.equals(auth.account?.login, ignoreCase = true)
             val ownState = if (own) rooms.userState(channel) else null
@@ -120,13 +124,13 @@ class PinnedMessages(
                 login = pin.senderLogin,
                 displayName = pin.senderName.ifEmpty { pin.senderLogin },
                 userId = pin.senderId.ifEmpty { null },
-                text = pin.message.text,
-                emotesTag = emotesTag(pin.message.fragments),
+                text = message.text,
+                emotesTag = emotesTag(message.fragments),
                 timestamp = parseTime(pin.startsAt) ?: now(),
                 badgesTag = ownState?.get("badges"),
                 color = MessageBuilder.parseColor(ownState?.get("color")),
             ).also { it.body.prepare() }
-        }
+        } ?: return null
         return PinnedMessage(item, pin.pinnedByName, parseTime(pin.endsAt))
     }
 

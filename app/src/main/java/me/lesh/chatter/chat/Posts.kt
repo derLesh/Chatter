@@ -92,6 +92,12 @@ interface PostSource {
      * to ask twice; whether a channel is live does.
      */
     fun freshFor(key: String): Long = Long.MAX_VALUE
+
+    /**
+     * How long, in milliseconds, the site can take to have the post [key] stands for after its link
+     * was made; 0 where the post is there first.
+     */
+    fun readyAfter(key: String): Long = 0
 }
 
 object PostLinks {

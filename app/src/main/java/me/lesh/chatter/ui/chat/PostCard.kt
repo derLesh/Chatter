@@ -228,11 +228,11 @@ internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loa
     val fetched by key(link) {
         produceState(repository?.known(link), repository) {
             if (repository == null) return@produceState
-            if (!repository.isFresh(link)) value = repository.post(link) ?: value
+            value = repository.postOnceMade(link) ?: value
             val waits = PictureWaits()
             while (value == null && repository.mayComeLater(link)) {
                 waits.next(lifecycle)
-                value = repository.post(link)
+                value = repository.postOnceMade(link)
             }
         }
     }

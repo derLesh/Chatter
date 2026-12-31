@@ -27,6 +27,17 @@ data class BlockList(val owner: String? = null, val users: List<HelixBlockedUser
     val logins: Set<String> by lazy { users.mapTo(HashSet()) { it.userLogin.lowercase() } }
 }
 
+/** Whether an empty block list means that nobody is blocked. */
+enum class BlockListState {
+    Loading,
+
+    /** Twitch did not send it, for now or because the login lacks the permission, and none is kept. */
+    Missing,
+
+    /** The one Twitch sent or the one kept from the last time. Also for a guest, who has none. */
+    Known,
+}
+
 /**
  * The user's block list on Twitch, so blocking here and on twitch.tv is the same thing. Loaded
  * after login and updated as the user blocks and unblocks. Until Twitch has sent it, the one kept
@@ -49,6 +60,9 @@ class BlockedUsersRepository(
 
     private val _list = MutableStateFlow(BlockList())
     val list: StateFlow<BlockList> = _list
+
+    private val _state = MutableStateFlow(BlockListState.Known)
+    val state: StateFlow<BlockListState> = _state
 
     val blocked: StateFlow<List<HelixBlockedUser>> =
         _list.map { it.users }.stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -80,22 +94,25 @@ class BlockedUsersRepository(
      */
     suspend fun load(userId: String) {
         begin(userId)
-        show(userId, readKept(userId).orEmpty())
+        val kept = readKept(userId).orEmpty()
+        // No list is kept of an account that blocked nobody.
+        show(userId, kept, if (kept.isEmpty()) BlockListState.Loading else BlockListState.Known)
         var wait = RETRY_FIRST_MS
         while (owner == userId) {
             val failure = runCatchingCancellable { helix.blockedUsers(userId) }
                 .onSuccess { users ->
-                    show(userId, users.sortedBy { it.userLogin })
+                    show(userId, users.sortedBy { it.userLogin }, BlockListState.Known)
                     keep(userId)
                 }
                 .exceptionOrNull() ?: return
             AppLog.w(TAG, "Block list failed: ${failure.message}")
             if (failure is HttpException && failure.missesScope) {
                 // Nothing would ever correct the kept list.
-                show(userId, emptyList())
+                show(userId, emptyList(), BlockListState.Missing)
                 keep(userId)
                 return
             }
+            notLoaded(userId)
             delay(wait)
             wait = (wait * 2).coerceAtMost(RETRY_MAX_MS)
         }
@@ -124,6 +141,7 @@ class BlockedUsersRepository(
         owner = null
         changes.clear()
         _list.value = BlockList()
+        _state.value = BlockListState.Known
     }
 
     /** Deletes the lists kept of [userIds]. */
@@ -140,13 +158,20 @@ class BlockedUsersRepository(
     @Synchronized
     private fun begin(userId: String) {
         owner = userId
+        _state.value = BlockListState.Loading
         changes.clear()
     }
 
     @Synchronized
-    private fun show(userId: String, users: List<HelixBlockedUser>) {
+    private fun show(userId: String, users: List<HelixBlockedUser>, state: BlockListState) {
         if (owner != userId) return
         _list.value = BlockList(userId, changes.values.fold(users) { list, change -> change.on(list) })
+        _state.value = state
+    }
+
+    @Synchronized
+    private fun notLoaded(userId: String) {
+        if (owner == userId && _state.value == BlockListState.Loading) _state.value = BlockListState.Missing
     }
 
     /** False when another account took over since the user asked for [change]. */
