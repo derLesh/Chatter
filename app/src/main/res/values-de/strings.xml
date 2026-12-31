@@ -921,7 +921,7 @@
     <string name="uploader_key_local">Bleibt nur auf diesem Handy.</string>
     <string name="uploader_header">Header (optional)</string>
     <string name="uploader_header_hint">z. B. Authorization: Client-ID abc</string>
-    <string name="uploader_header_invalid">Verwende das Format Name: Wert</string>
+    <string name="uploader_header_invalid">Verwende das Format Name: Wert, ohne Umlaute oder Sonderzeichen</string>
     <string name="linked_image">Verlinktes Bild</string>
     <string name="image_viewer_close">Schließen</string>
     <string name="image_viewer_copy_link">Link kopieren</string>

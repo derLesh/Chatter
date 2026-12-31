@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import me.lesh.chatter.R
 import me.lesh.chatter.net.AppJson
+import okhttp3.Headers.Companion.headersOf
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -193,6 +194,7 @@ object UploadAnswer {
     fun header(line: String): Pair<String, String>? {
         val name = line.substringBefore(':', "").trim()
         val value = line.substringAfter(':', "").trim()
-        return if (name.isEmpty() || value.isEmpty() || name.any { it.isWhitespace() }) null else name to value
+        // OkHttp throws for one it cannot send, e.g. with an umlaut.
+        return (name to value).takeIf { value.isNotEmpty() && runCatching { headersOf(name, value) }.isSuccess }
     }
 }

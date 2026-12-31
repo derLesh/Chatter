@@ -44,7 +44,8 @@ class PostRepository(
     /** Whether [post] had no answer only because the site could not be reached or was busy. */
     fun mayComeLater(link: PostLink): Boolean {
         val known = known.get(cacheKey(link)) ?: return link.site in sources
-        return known.post == null && known.siteFailed
+        // One the site had not made yet is due again: the second try did not reach it.
+        return known.post == null && (known.siteFailed || (known.mayComeYet && !known.fresh))
     }
 
     /** The post [link] points to, or null if it is deleted, private, or could not be read right now. */

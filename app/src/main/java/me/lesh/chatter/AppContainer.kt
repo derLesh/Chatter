@@ -591,7 +591,7 @@ class AppContainer(
     internal val accountLifecycle = AccountLifecycle(auth, connector, irc.state, accountData, scope)
 
     /** Gemini Nano, for the catch-up summary (beta). */
-    val onDeviceModel = OnDeviceModel(context)
+    val onDeviceModel = OnDeviceModel(context, wanted = { settings.settings.value.catchUpSummary })
     private val assistantAccess = AssistantAccess(context)
 
     private val _powerSaveMode = MutableStateFlow(false)
@@ -628,7 +628,7 @@ class AppContainer(
             settings.settings.map { it.emoteProvidersOn }.distinctUntilChanged().drop(1).collect { emotes.retryMissing() }
         }
         scope.launch {
-            settings.settings.map { it.badgeProviders }.distinctUntilChanged().drop(1).collect { badges.retryMissing() }
+            settings.settings.map { it.badgeProviders }.distinctUntilChanged().drop(1).collect { badges.loadSwitchedOn() }
         }
         // Only once the beta is on; until then ML Kit is not touched at all.
         scope.launch {

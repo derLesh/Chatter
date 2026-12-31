@@ -169,7 +169,6 @@ fun ChannelScreen(
     LaunchedEffect(page, powerSave, saveData) { shared = vm.channelPages.sharedIn(page) }
     val owner = settings != null
     var tab by rememberSaveable(page) { mutableIntStateOf(0) }
-    var saving by remember(page) { mutableStateOf(false) }
     var allOpen by rememberSaveable(page) { mutableStateOf(false) }
     var startOnLinks by rememberSaveable(page) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -241,20 +240,13 @@ fun ChannelScreen(
                     ) {
                         Button(
                             onClick = {
-                                saving = true
-                                val change = form.change
-                                val result = vm.channelPages.save(page, change)
+                                val result = vm.channelPages.save(page, form.change)
+                                draft.save(page, account, result)
                                 scope.launch {
-                                    // What did not go through stays as typed, to try again.
-                                    val applied = result.await()
-                                    if (applied != ChannelSettingsChange()) {
-                                        draft.saved(page, account, applied)
-                                        about = vm.channelPages.load(page).first ?: about
-                                    }
-                                    saving = false
+                                    if (result.await() != ChannelSettingsChange()) about = vm.channelPages.load(page).first ?: about
                                 }
                             },
-                            enabled = form.canSave && !form.searching && !saving,
+                            enabled = form.canSave && !form.searching && !draft.saving,
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                         ) { Text(stringResource(R.string.save)) }
                     }
