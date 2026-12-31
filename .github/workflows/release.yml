@@ -205,7 +205,6 @@ jobs:
         # The release build starts without any cache another run could have written.
         with:
           cache-disabled: true
-          cache-provider: basic
 
       # CI's settings, above all more tries for a failed download: without a cache, everything is
       # downloaded. They are part of the commit, so nothing another run wrote gets in.
@@ -354,7 +353,6 @@ jobs:
         # Without any cache, as in build.
         with:
           cache-disabled: true
-          cache-provider: basic
 
       # CI's settings, above all more tries for a failed download: without a cache, everything is
       # downloaded. They are part of the commit, so nothing another run wrote gets in.

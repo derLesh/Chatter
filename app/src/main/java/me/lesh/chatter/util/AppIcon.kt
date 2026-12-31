@@ -24,7 +24,7 @@ enum class AppIcon(
     val label: Int,
     val background: Int,
     val group: AppIconGroup,
-    val foreground: Int = R.drawable.ic_launcher_foreground_dark,
+    val foreground: Int = R.drawable.ic_launcher_monochrome,
     val season: IconSeason? = null,
 ) {
     Light(".LauncherLight", R.string.app_icon_light, R.drawable.ic_launcher_background_white, AppIconGroup.Colors, foreground = R.drawable.ic_launcher_foreground),
