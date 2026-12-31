@@ -23,7 +23,8 @@ import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.changelog.ChangelogParser
 import me.lesh.chatter.chat.AuthorRole
 import me.lesh.chatter.chat.ChatRule
-import me.lesh.chatter.chat.MentionMatcher
+import me.lesh.chatter.chat.ChatSnapshot
+import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.service.BatteryRestrictions
 import me.lesh.chatter.settings.MobileData
@@ -91,11 +92,15 @@ private fun SettingsSubmenu(title: Int, content: @Composable () -> Unit) {
 
 @Composable
 private fun RuleEditor(rule: ChatRule) = ChatterTheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
-    RuleEditorPage(rule, savedRules = listOf(rule), MentionMatcher("", emptyList()), loadedMessages = { emptyList() }, onSave = {}, onBack = {})
+    RuleEditorPage(rule, savedRules = listOf(rule), ChatSnapshot(), loadedMessages = { emptyList() }, onSave = {}, onBack = {})
 }
 
 @PreviewTest @Preview(widthDp = 360, heightDp = 960, locale = "de")
 @Composable fun RuleByRoleGerman() = RuleEditor(ChatRule("1", "", target = RuleTarget.Role, role = AuthorRole.Moderator))
+
+@PreviewTest @Preview(widthDp = 360, heightDp = 960, locale = "de")
+@Composable fun RuleHidingAPersonGerman() =
+    RuleEditor(ChatRule("1", "nightbot", regex = true, target = RuleTarget.Author, action = RuleAction.Hide))
 
 @PreviewTest @Preview(widthDp = 360, heightDp = 960)
 @Composable fun RuleByWord() = RuleEditor(ChatRule("1", "giveaway"))

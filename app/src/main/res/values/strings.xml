@@ -538,6 +538,7 @@
     <string name="cmd_blocked">%1$s is blocked.</string>
     <string name="cmd_unblocked">%1$s is no longer blocked.</string>
     <string name="cmd_error_scope">Chatter needs permission for this action. Log in again under Settings → Account.</string>
+    <string name="cmd_error_login">Twitch didn\'t accept your login. Log in again under Settings → Account.</string>
     <string name="cmd_error_permission">Not allowed: %1$s</string>
     <string name="cmd_error_generic">Command failed: %1$s</string>
     <string name="cmd_error_not_confirmed">Twitch didn\'t confirm this. It may still have gone through.</string>
@@ -1191,10 +1192,11 @@
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>
     <string name="settings_emotes_enabled">Show emotes</string>
-    <string name="settings_emotes_new_messages_hint">Shows images instead of emote names</string>
+    <string name="settings_emotes_new_messages_hint">Shows images instead of emote names. Applies to new messages.</string>
     <string name="settings_zero_width">Zero-width emotes</string>
-    <string name="settings_zero_width_hint">Some emotes are placed on top of the emote before them</string>
+    <string name="settings_zero_width_hint">Some emotes are placed on top of the emote before them. Applies to new messages.</string>
     <string name="settings_unlisted_7tv">Unlisted 7TV emotes</string>
+    <string name="settings_unlisted_7tv_hint">Applies to new messages</string>
 
     <!-- Emote card -->
     <string name="emote_channel">Channel emote</string>
@@ -1449,6 +1451,7 @@
     <string name="settings_provider_emotes_and_badges">Emotes and badges</string>
     <string name="settings_provider_only_emotes">Only emotes</string>
     <string name="settings_provider_only_badges">Only badges</string>
+    <string name="settings_provider_note">Changes apply to new messages</string>
     <string name="settings_provider_emotes">Emotes</string>
     <string name="settings_provider_emotes_hint">In messages and in the emote list</string>
     <string name="settings_provider_emotes_all_off">“Show emotes” is off under “Emotes &amp; badges”.</string>
@@ -1817,11 +1820,12 @@
     <string name="rule_action_unmention">No mention</string>
     <string name="rule_keep_mention">Keep as a mention</string>
     <string name="rule_keep_mention_hint">Highlighted and in the inbox, without a notification</string>
+    <string name="rule_hide_whispers">Whispers stay visible</string>
     <string name="rule_color">Color</string>
     <string name="rule_channel">Channel</string>
     <string name="rule_channel_hint">Leave empty to use the rule in every channel</string>
     <string name="rule_regex">Regular expression</string>
-    <string name="rule_regex_hint">Use the pattern as written instead of matching a word</string>
+    <string name="rule_regex_hint">Looks for a pattern instead of a word, ignoring case</string>
     <string name="rule_try">Try it</string>
     <string name="rule_try_hint">Enter a sample message to preview this rule. Nothing is sent.</string>
     <string name="rule_try_in_channel">In %s</string>
@@ -1830,6 +1834,7 @@
     <string name="rule_try_matches">This message matches the rule</string>
     <string name="rule_try_no_match">This message doesn\'t match the rule</string>
     <string name="rule_try_other">This message matches, but the rule only applies in %s</string>
+    <string name="rule_try_own">Rules don\'t apply to your own messages</string>
     <string name="rule_try_unusable">Can\'t test this rule because its pattern is invalid or unsupported</string>
     <string name="rule_try_shown">In the chat: shown as usual</string>
     <string name="rule_try_highlighted">In the chat: highlighted</string>
