@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.inbox
 
-import android.content.ClipData
 import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -53,10 +52,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -82,6 +79,7 @@ import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.chat.ChatStyle
 import me.lesh.chatter.ui.chat.FollowNewest
 import me.lesh.chatter.ui.chat.MessageText
+import me.lesh.chatter.ui.chat.copyText
 import me.lesh.chatter.ui.chat.saidBy
 import me.lesh.chatter.ui.chat.scrollToRow
 import me.lesh.chatter.ui.phoneTimeFormat
@@ -142,8 +140,6 @@ internal fun WhisperChat(
         )
     }
     val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val background = chatBackground()
     Scaffold(
         containerColor = background,
@@ -162,7 +158,7 @@ internal fun WhisperChat(
                             nameOf = { if (it.outgoing) ownName else name },
                             timeOf = { Date(it).let { date -> "${dateFormat.format(date)}, ${timeFormat.format(date)}" } },
                         )
-                        scope.launch { clipboard.setClipEntry(ClipData.newPlainText(null, text).toClipEntry()) }
+                        context.copyText(text)
                         clearSelection()
                     },
                 )

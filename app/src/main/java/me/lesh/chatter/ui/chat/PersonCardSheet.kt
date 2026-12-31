@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -88,19 +86,7 @@ fun PersonCardSheet(
                         uriHandler.openUri("https://www.twitch.tv/$login")
                     },
                 ),
-                listOfNotNull(
-                    // Blocking needs the profile's Twitch id; reporting works without it.
-                    user?.let { user ->
-                        ButtonAction(
-                            label = if (blocked) R.string.action_unblock else R.string.action_block,
-                            icon = if (blocked) Icons.Default.Check else Icons.Default.Clear,
-                            danger = !blocked,
-                        ) { onBlock(user, !blocked); onDismiss() }
-                    },
-                    ButtonAction(R.string.action_report, ImageVector.vectorResource(R.drawable.ic_report_flag), danger = true) {
-                        reporting = true
-                    },
-                ),
+                blockAndReport(user, blocked, { user, block -> onBlock(user, block); onDismiss() }) { reporting = true },
             )
             Header(
                 login, displayName, color, badges = emptyList(), user, style, imageLoader, menu,

@@ -1,13 +1,6 @@
 package me.lesh.chatter.ui.settings
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,13 +8,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import kotlinx.coroutines.delay
 import me.lesh.chatter.R
@@ -30,6 +18,8 @@ import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.channels.ChannelResultRow
 import me.lesh.chatter.ui.channels.ChannelSearch
+import me.lesh.chatter.ui.nameField
+import me.lesh.chatter.ui.noneFound
 import me.lesh.chatter.ui.rememberFormDraft
 
 /**
@@ -73,26 +63,9 @@ fun BlockUserSheet(
         confirmEnabled = query.isNotBlank(),
         focusOnOpen = focus,
     ) { finish ->
-        item(key = "field") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                label = { Text(stringResource(R.string.block_user_name)) },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) finish { onBlock(query) } }),
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).focusRequester(focus),
-            )
-        }
+        nameField(R.string.block_user_name, query, { query = it }, focus) { if (query.isNotBlank()) finish { onBlock(query) } }
         if (results.isEmpty() && query.isNotBlank() && resultsFor == query) {
-            item(key = "none") {
-                Text(
-                    stringResource(whyNone),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                )
-            }
+            noneFound(whyNone)
         }
         items(results, key = { "result:${it.id}" }) { r ->
             ChannelResultRow(r, stringResource(R.string.block_user_named, r.displayName), imageLoader, onPick = { finish { onBlock(r.login) } })

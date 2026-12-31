@@ -92,45 +92,12 @@ val LocalSevenTvEdits = staticCompositionLocalOf<SevenTvEdits?> { null }
 
 /** Which links become post cards, and how each site's cards look, from the settings. */
 @Immutable
-data class PostCardStyle(
-    val sites: Set<PostSite> = emptySet(),
-    val looks: Map<PostSite, PostCardLook> = emptyMap(),
-) {
-    fun look(site: PostSite): PostCardLook = looks[site] ?: PostCardLook()
-}
+data class PostCardStyle(val sites: Set<PostSite>, val cards: Map<PostSite, PostCardSettings>, val blurNsfw: Boolean)
 
-/** Which parts of a post the cards of one site show, and how. */
-@Immutable
-data class PostCardLook(
-    val avatar: Boolean = true,
-    val date: Boolean = true,
-    val media: Boolean = true,
-    val counts: Boolean = true,
-    /** 0 hides the text; [Int.MAX_VALUE] shows all of it. */
-    val textLines: Int = PostTextLines.DEFAULT,
-    val pictureHeight: Dp = pictureHeight(PostPictureSize.Medium),
-    val thumbnailWidth: Dp = thumbnailWidth(PostPictureSize.Medium),
-    val blurNsfw: Boolean = true,
-    /** The picture on the left and the text beside it. */
-    val compact: Boolean = false,
-)
+fun postCardStyle(settings: Settings) =
+    PostCardStyle(settings.postSites, PostSite.entries.associateWith(settings::postCard), settings.blurNsfwPosts)
 
-fun postCardStyle(settings: Settings) = PostCardStyle(
-    sites = settings.postSites,
-    looks = PostSite.entries.associateWith { postCardLook(settings.postCard(it), settings.blurNsfwPosts) },
-)
-
-private fun postCardLook(card: PostCardSettings, blurNsfw: Boolean) = PostCardLook(
-    avatar = card.avatar,
-    date = card.date,
-    media = card.media,
-    counts = card.counts,
-    textLines = if (card.textLines >= PostTextLines.ALL) Int.MAX_VALUE else card.textLines,
-    pictureHeight = pictureHeight(card.pictureSize),
-    thumbnailWidth = thumbnailWidth(card.pictureSize),
-    blurNsfw = blurNsfw,
-    compact = card.compact,
-)
+private val PostCardSettings.maxLines get() = if (textLines >= PostTextLines.ALL) Int.MAX_VALUE else textLines
 
 fun pictureHeight(size: PostPictureSize): Dp = when (size) {
     PostPictureSize.Small -> 100.dp
@@ -258,7 +225,7 @@ internal fun PostCardContent(
     action: (@Composable () -> Unit)? = null,
     picture: PostPicture,
 ) {
-    val card = cards.look(site)
+    val card = cards.cards.getValue(site)
     post.emote?.let { emote ->
         EmoteCardContent(post.name, emote, site, style, open, action, picture)
         return
@@ -267,8 +234,9 @@ internal fun PostCardContent(
         ProfileCardContent(post, site, card, style, open, picture)
         return
     }
+    val blurred = post.nsfw && cards.blurNsfw
     if (card.compact) {
-        CompactCardContent(post, site, card, style, open, picture)
+        CompactCardContent(post, site, card, blurred, style, open, picture)
         return
     }
     val secondarySize = (style.fontSize - 2).sp
@@ -301,13 +269,13 @@ internal fun PostCardContent(
                 text = post.text,
                 fontSize = style.fontSize.sp,
                 lineHeight = style.lineHeight,
-                maxLines = card.textLines,
+                maxLines = card.maxLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         post.media?.takeIf { card.media }?.let { media ->
             val aspect = (media.aspectRatio ?: PICTURE_DEFAULT_ASPECT).coerceIn(PICTURE_MIN_ASPECT, PICTURE_MAX_ASPECT)
-            PostMediaBox(media, post.nsfw && card.blurNsfw, open, picture, Modifier.fillMaxWidth().heightByAspect(aspect, card.pictureHeight))
+            PostMediaBox(media, blurred, open, picture, Modifier.fillMaxWidth().heightByAspect(aspect, pictureHeight(card.pictureSize)))
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -328,7 +296,7 @@ internal fun PostCardContent(
  * the stream's title, and its numbers. Live, the picture gets Twitch's red ring and mark.
  */
 @Composable
-private fun ProfileCardContent(post: Post, site: PostSite, card: PostCardLook, style: ChatStyle, open: () -> Unit, picture: PostPicture) {
+private fun ProfileCardContent(post: Post, site: PostSite, card: PostCardSettings, style: ChatStyle, open: () -> Unit, picture: PostPicture) {
     val secondarySize = (style.fontSize - 2).sp
     // The chat's line height would spread three short lines far apart beside the picture.
     val textLineHeight = (style.fontSize * COMPACT_LINE_HEIGHT).sp
@@ -372,7 +340,7 @@ private fun ProfileCardContent(post: Post, site: PostSite, card: PostCardLook, s
                     text = post.text,
                     fontSize = style.fontSize.sp,
                     lineHeight = textLineHeight,
-                    maxLines = if (card.compact) minOf(card.textLines, COMPACT_TEXT_LINES) else card.textLines,
+                    maxLines = if (card.compact) minOf(card.textLines, COMPACT_TEXT_LINES) else card.maxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -482,7 +450,15 @@ private fun EmoteAddButton(channel: String, sourceRoomId: String?, emote: PostEm
  * text comes first, since a video's title or a post's words say more than who made them.
  */
 @Composable
-private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, style: ChatStyle, open: () -> Unit, picture: PostPicture) {
+private fun CompactCardContent(
+    post: Post,
+    site: PostSite,
+    card: PostCardSettings,
+    blurred: Boolean,
+    style: ChatStyle,
+    open: () -> Unit,
+    picture: PostPicture,
+) {
     val secondarySize = (style.fontSize - 2).sp
     // The chat's line height would make two lines of text taller than the picture beside them.
     val textLineHeight = (style.fontSize * COMPACT_LINE_HEIGHT).sp
@@ -496,10 +472,10 @@ private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, s
         media?.let {
             PostMediaBox(
                 it,
-                post.nsfw && card.blurNsfw,
+                blurred,
                 open,
                 picture,
-                Modifier.width(card.thumbnailWidth).aspectRatio(COMPACT_PICTURE_ASPECT),
+                Modifier.width(thumbnailWidth(card.pictureSize)).aspectRatio(COMPACT_PICTURE_ASPECT),
                 compact = true,
             )
         }
@@ -509,7 +485,7 @@ private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, s
             verticalArrangement = if (text) Arrangement.SpaceBetween else Arrangement.Bottom,
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = if (media != null) card.thumbnailWidth / COMPACT_PICTURE_ASPECT else 0.dp),
+                .heightIn(min = if (media != null) thumbnailWidth(card.pictureSize) / COMPACT_PICTURE_ASPECT else 0.dp),
         ) {
             if (text) {
                 Text(
@@ -540,7 +516,7 @@ private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, s
 @Composable
 private fun AuthorLine(
     post: Post,
-    card: PostCardLook,
+    card: PostCardSettings,
     style: ChatStyle,
     picture: PostPicture,
     fontSize: TextUnit,
@@ -562,7 +538,7 @@ private fun AuthorLine(
 }
 
 @Composable
-private fun ViewsLine(post: Post, card: PostCardLook, style: ChatStyle, fontSize: TextUnit, lineHeight: TextUnit) {
+private fun ViewsLine(post: Post, card: PostCardSettings, style: ChatStyle, fontSize: TextUnit, lineHeight: TextUnit) {
     val counts = if (card.counts) counts(post) else ""
     val posted = rememberPostedDate(post)?.takeIf { card.date }
     Text(
@@ -658,17 +634,14 @@ private fun PostMediaBox(
             hidden -> Overlay(if (compact) NSFW_SHORT else stringResource(R.string.post_nsfw))
             // The length in the corner already says it is a video.
             media.video && compact && media.lengthSeconds > 0 -> Unit
-            media.video && compact -> Icon(
-                Icons.Default.PlayArrow,
-                contentDescription = stringResource(R.string.video),
-                tint = Color.White,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(3.dp).size(16.dp),
-            )
             media.video -> Icon(
                 Icons.Default.PlayArrow,
                 contentDescription = stringResource(R.string.video),
                 tint = Color.White,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(6.dp).size(28.dp),
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    .padding(if (compact) 3.dp else 6.dp)
+                    .size(if (compact) 16.dp else 28.dp),
             )
         }
         val corner = when {

@@ -252,14 +252,7 @@ class SevenTvApi(private val http: OkHttpClient) : SevenTvPresenceApi, SevenTvSe
 
     /** Renames the emote [emoteId] in the set [setId] from [alias] to [newAlias]. */
     suspend fun renameEmote(token: String, setId: String, emoteId: String, alias: String, newAlias: String): SevenTvEditResult {
-        val variables = buildJsonObject {
-            put("setId", setId)
-            putJsonObject("emote") {
-                put("emoteId", emoteId)
-                put("alias", alias)
-            }
-            put("alias", newAlias)
-        }
+        val variables = JsonObject(setEmote(setId, emoteId, alias) + ("alias" to JsonPrimitive(newAlias)))
         return SevenTvAnswers.editResult(gql(token, RENAME_EMOTE, variables))
     }
 
