@@ -206,8 +206,12 @@ jobs:
           release=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
           since=${last:-$release}
           # The "!" marks a commit of any type that takes something away.
+          # The zero-width space after an "@" keeps GitHub from listing the account of that name as
+          # a contributor.
           changes() {
-            git log --no-merges --format='- %s' "$1" | grep -E '^- ((feat|fix|perf|revert)(\(|:)|[a-z]+(\([^)]*\))?!:)' || true
+            git log --no-merges --format='- %s' "$1" |
+              { grep -E '^- ((feat|fix|perf|revert)(\(|:)|[a-z]+(\([^)]*\))?!:)' || true; } |
+              sed 's/@/@\xE2\x80\x8B/g'
           }
           new=
           if [ -n "$since" ]; then new=$(changes "$since..HEAD"); fi
