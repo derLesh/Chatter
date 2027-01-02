@@ -1,0 +1,1 @@
+patch: Open the user card by holding a message anywhere, also on a link, an emote, an image or the "Replying to" line
