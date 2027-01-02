@@ -27,6 +27,7 @@ import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.chat.SiteIconSource
 import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.ui.theme.NameColorPalette
+import me.lesh.chatter.update.PlayUpdate
 
 class SettingsRepository(
     private val store: DataStore<Preferences>,
@@ -314,6 +315,21 @@ class SettingsRepository(
     }
 
     /**
+     * What Google Play reported at the last check, or null while the user does not want to know. Read
+     * together, as [settings] still has its defaults right after the start and would show it for a moment.
+     */
+    val playUpdate: Flow<PlayUpdate?> = store.data.map { p ->
+        p[PLAY_UPDATE]?.takeIf { p[StoredSettings.UPDATE_CHECK] != false }?.let { PlayUpdate(it, hiddenInChat = it == p[PLAY_UPDATE_HIDDEN]) }
+    }
+
+    suspend fun setPlayUpdate(versionCode: Int?, checkedAt: Long) = edit {
+        if (versionCode == null) it.remove(PLAY_UPDATE) else it[PLAY_UPDATE] = versionCode
+        it[UPDATE_CHECKED_AT] = checkedAt
+    }
+
+    suspend fun hidePlayUpdate(versionCode: Int) = edit { it[PLAY_UPDATE_HIDDEN] = versionCode }
+
+    /**
      * The app icon picked by hand (an [me.lesh.chatter.util.AppIcon] name) and the season window
      * whose icon was set by itself last. The pending one is chosen, but waits for the app to be left.
      * Not part of [Settings]: the launcher holds the icon itself, and a backup must not change it.
@@ -372,6 +388,8 @@ class SettingsRepository(
         private val KEYBOARD_UPRIGHT = intPreferencesKey("keyboard_height_upright")
         private val KEYBOARD_SIDEWAYS = intPreferencesKey("keyboard_height_sideways")
         private val AVAILABLE_UPDATE = stringPreferencesKey("available_update")
+        private val PLAY_UPDATE = intPreferencesKey("play_update")
+        private val PLAY_UPDATE_HIDDEN = intPreferencesKey("play_update_hidden")
         private val OWN_APP_ICON = stringPreferencesKey("own_app_icon")
         private val LAST_AUTO_APP_ICON = stringPreferencesKey("last_auto_app_icon")
         private val PENDING_APP_ICON = stringPreferencesKey("pending_app_icon")

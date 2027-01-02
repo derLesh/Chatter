@@ -168,7 +168,9 @@ import me.lesh.chatter.ui.chat.KeyboardHeight
 import me.lesh.chatter.ui.chat.PaintImages
 import me.lesh.chatter.ui.chat.PictureWaits
 import me.lesh.chatter.ui.chat.SharedEmotes
+import me.lesh.chatter.update.PlayUpdateRepository
 import me.lesh.chatter.update.UpdateRepository
+import me.lesh.chatter.update.newerVersionOnPlay
 import me.lesh.chatter.upload.CAMERA_FOLDER
 import me.lesh.chatter.upload.ImageUploader
 import me.lesh.chatter.upload.UploadHistory
@@ -388,6 +390,14 @@ class AppContainer(
     val dataSaving = DataSaving(context, settings.settings.map { it.mobileData }, scope)
     val userPictures = UserPictures({ logins -> helix.users(logins).associate { it.login.lowercase() to it.profileImageUrl } }, scope)
     val updates = UpdateRepository(http, settings, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_CHECK, dataSaving::activeWith, scope)
+    val playUpdates = PlayUpdateRepository(
+        // Checked here, so R8 leaves Play's library out of the APK for GitHub.
+        if (BuildConfig.PLAY_UPDATES) context::newerVersionOnPlay else null,
+        settings,
+        BuildConfig.VERSION_CODE,
+        dataSaving::activeWith,
+        scope,
+    )
     // Only called once connected, when [chat] exists.
     val irc: IrcConnection = IrcConnection(socketHttp, scope, situation = ::situation) { chat.priority(it) }
     private val connector = ChatConnector(irc, auth.state)
@@ -957,6 +967,12 @@ class AppContainer(
 
     /** Closes the chat connection until the app, a reply or a planned message opens it again. */
     fun closeByUser() = connector.closeByUser()
+
+    /** Each build asks only where it came from, GitHub or Google Play. */
+    fun checkForUpdate() {
+        updates.checkIfDue()
+        playUpdates.checkIfDue()
+    }
 
     private fun situation(): String = AppWatch.situation(context, appVisible = chat.windows.anyVisible.value)
 

@@ -61,7 +61,11 @@ import kotlin.math.sin
  */
 @Composable
 fun SettingsGear(updateDot: Boolean, celebrate: Boolean) {
-    val label = stringResource(R.string.settings)
+    val label = listOfNotNull(
+        stringResource(R.string.settings),
+        if (updateDot) stringResource(R.string.update_waiting) else null,
+        if (celebrate) stringResource(R.string.recap_ready) else null,
+    ).joinToString(". ")
     Box(contentAlignment = Alignment.Center) {
         if (celebrate) {
             // Wider than the icon, so the pieces fly out around it; drawn behind, never in the way.
@@ -70,7 +74,7 @@ fun SettingsGear(updateDot: Boolean, celebrate: Boolean) {
         BadgedBox(badge = { if (updateDot) Badge() }) {
             Icon(
                 Icons.Default.Settings,
-                contentDescription = if (celebrate) "$label. ${stringResource(R.string.recap_ready)}" else label,
+                contentDescription = label,
             )
         }
     }

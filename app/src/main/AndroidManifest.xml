@@ -366,6 +366,11 @@
             android:authorities="${applicationId}.mlkitinitprovider"
             tools:node="remove" />
 
+        <!-- Play's library brings it for updating inside the app; Chatter opens the store's page. -->
+        <activity
+            android:name="com.google.android.play.core.common.PlayCoreDialogWrapperActivity"
+            tools:node="remove" />
+
         <!-- Hands the picture of a look back at the year to the app it is shared with, and a file
              to the camera app to write a photo taken in the input into. -->
         <provider

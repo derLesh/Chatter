@@ -89,7 +89,7 @@ internal fun settingsViewModel(tell: suspend (UiMessage) -> Unit): SettingsViewM
         changeAppIcon = c.appIcons::pick,
         onDeviceModel = c.onDeviceModel.state,
         prepareModel = c.onDeviceModel::prepare,
-        checkForUpdate = c.updates::checkIfDue,
+        checkForUpdate = c::checkForUpdate,
         device = c.crashLog.device,
         tell = tell,
         lastingScope = c.scope,

@@ -1513,13 +1513,14 @@
     <string name="settings_changelog">Changelog</string>
     <string name="settings_changelog_summary">Changes in each Chatter version</string>
     <string name="settings_update_check">Check for updates</string>
-    <string name="settings_update_check_hint">At most once a day, on GitHub</string>
-    <string name="update_available">Chatter %1$s is out</string>
     <string name="update_installed">You have %1$s</string>
-    <string name="update_whats_new">What\'s new</string>
+    <string name="update_whats_new">New in %1$s</string>
     <string name="update_download_version">Download %1$s</string>
     <string name="update_download_hint">Your browser downloads the new version from GitHub. Open the file to install it over this app. Your channels and settings stay as they are.</string>
     <string name="update_page_title">New version</string>
+    <string name="update_waiting">Update available</string>
+    <string name="play_update_open">Update</string>
+    <string name="play_update_hide">Hide update</string>
     <string name="changelog_major">Changed</string>
     <string name="changelog_minor">New</string>
     <string name="changelog_patch">Fixed</string>
