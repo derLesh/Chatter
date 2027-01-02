@@ -80,6 +80,9 @@ val sponsoring = false
  */
 val sideloaded = (project.findProperty("distribution") as String?) == "github"
 
+/** `-Pdistribution=play` makes a debug build look for updates on Play, which a release does anyway. */
+val asOnPlay = (project.findProperty("distribution") as String?) == "play"
+
 /**
  * Whether this build may link to GitHub Sponsors. Play requires in-app payments to use its billing,
  * so only the sideloaded APK carries the link. Forgetting `-Pdistribution=github` can only leave
@@ -173,14 +176,16 @@ android {
             manifestPlaceholders["devBuildIconEnabled"] = "true"
             // People building the app themselves get the link.
             buildConfigField("boolean", "SPONSOR_LINK", "$sponsoring")
-            buildConfigField("boolean", "UPDATE_CHECK", "true")
+            buildConfigField("boolean", "UPDATE_CHECK", "${!asOnPlay}")
+            buildConfigField("boolean", "PLAY_UPDATES", "$asOnPlay")
             buildConfigField("boolean", "DEV_BUILD", "true")
         }
         release {
             buildConfigField("boolean", "SPONSOR_LINK", "$sponsorLink")
-            // Play updates its own installs and forbids pointing elsewhere, so only the sideloaded
-            // APK checks GitHub. Not a nightly: the latest release is the other app.
+            // Play forbids pointing elsewhere for updates, so only the sideloaded APK checks GitHub
+            // and the Play build asks Play. Not a nightly: the latest release is the other app.
             buildConfigField("boolean", "UPDATE_CHECK", "${sideloaded && !nightly}")
+            buildConfigField("boolean", "PLAY_UPDATES", "${!sideloaded && !nightly}")
             if (nightly) applicationIdSuffix = ".nightly"
             isMinifyEnabled = true
             isShrinkResources = true
@@ -230,6 +235,7 @@ android {
             // Maven versions of Google's libraries. ML Kit looks up its own, so genai-*.properties and
             // common.properties stay.
             excludes += listOf("play-services-*.properties", "firebase-*.properties", "transport-*.properties")
+            excludes += listOf("app-update.properties", "core-common.properties")
         }
         jniLibs {
             // Only DataStore's MultiProcessDataStoreFactory loads it, and Chatter runs in one process.
@@ -498,6 +504,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // Gemini Nano on the phone, for the catch-up summary; see OnDeviceModel.
     implementation(libs.mlkit.genai.prompt)
+    // Whether Google Play has an update; see PlayStore.
+    implementation(libs.play.app.update)
     // The token login's QR scanner; see ui/QrScanner.kt.
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)

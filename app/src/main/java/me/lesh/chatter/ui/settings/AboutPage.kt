@@ -215,15 +215,9 @@ internal fun AboutPage(settings: Settings, vm: SettingsViewModel, crashes: Crash
         item(R.string.crashes_title) { NavItem(R.string.crashes_title) { open(SettingsSubPage.Crashes) } }
         item(R.string.debug_log) { NavItem(R.string.debug_log) { open(SettingsSubPage.Log) } }
     }
-    // Only the GitHub APK has this; Play updates its own installs.
-    if (BuildConfig.UPDATE_CHECK) SettingsGroup(R.string.settings_group_updates) {
+    if (looksForUpdates) SettingsGroup(R.string.settings_group_updates) {
         item(R.string.settings_update_check) {
-            SwitchItem(
-                R.string.settings_update_check,
-                settings.updateCheck,
-                vm::setUpdateCheck,
-                R.string.settings_update_check_hint,
-            )
+            SwitchItem(R.string.settings_update_check, settings.updateCheck, vm::setUpdateCheck)
         }
     }
     // Twitch's branding rules require third-party clients to say they are not Twitch's.
@@ -235,6 +229,9 @@ internal fun AboutPage(settings: Settings, vm: SettingsViewModel, crashes: Crash
         modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 20.dp),
     )
 }
+
+/** False for a nightly, which gets its updates from neither GitHub's latest release nor Play. */
+internal val looksForUpdates = BuildConfig.UPDATE_CHECK || BuildConfig.PLAY_UPDATES
 
 /** The services Chatter uses and the libraries it ships, on a page of their own. */
 @Composable

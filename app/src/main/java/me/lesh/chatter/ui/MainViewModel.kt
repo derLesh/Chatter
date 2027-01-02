@@ -1258,7 +1258,12 @@ class MainViewModel(
     /** A newer GitHub release, for the GitHub APK; null otherwise. */
     val availableUpdate = c.updates.available
 
-    fun checkForUpdate() = c.updates.checkIfDue()
+    /** An update on Google Play, for the Play build; null otherwise. */
+    val playUpdate = c.playUpdates.available
+
+    fun checkForUpdate() = c.checkForUpdate()
+
+    fun hidePlayUpdateInChat() = c.playUpdates.hideInChat()
 
     private companion object {
         /** How long a channel must stay on screen to be remembered as the last one. */

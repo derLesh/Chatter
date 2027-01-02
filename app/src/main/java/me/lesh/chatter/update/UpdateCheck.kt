@@ -1,11 +1,11 @@
 package me.lesh.chatter.update
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import me.lesh.chatter.changelog.ChangelogParser
 import me.lesh.chatter.changelog.Release
 import me.lesh.chatter.changelog.Version
 import me.lesh.chatter.net.AppJson
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** A GitHub release, as far as the update card needs it. Stored between checks. */
@@ -86,6 +86,6 @@ object UpdateCheck {
      * Whether to ask again. A clock that went backwards counts as due, or it would never be due
      * again.
      */
-    fun isDue(lastChecked: Long?, now: Long): Boolean =
-        lastChecked == null || now < lastChecked || now - lastChecked >= INTERVAL_MS
+    fun isDue(lastChecked: Long?, now: Long, interval: Long = INTERVAL_MS): Boolean =
+        lastChecked == null || now < lastChecked || now - lastChecked >= interval
 }

@@ -106,6 +106,7 @@ import me.lesh.chatter.ui.pill.RaidOffer
 import me.lesh.chatter.ui.pill.RaidPill
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.search.SearchHint
+import me.lesh.chatter.ui.update.PlayUpdateHint
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
@@ -139,6 +140,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val rewardNames by vm.rewardNames.collectAsStateWithLifecycle()
     val inboxUnread by vm.inboxUnread.collectAsStateWithLifecycle()
     val update by vm.availableUpdate.collectAsStateWithLifecycle()
+    val playUpdate by vm.playUpdate.collectAsStateWithLifecycle()
     val recap by vm.featuredRecap.collectAsStateWithLifecycle()
     val sharedChats by vm.sharedChats.collectAsStateWithLifecycle()
     val chatPartners by vm.chatPartners.collectAsStateWithLifecycle()
@@ -406,7 +408,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
                 onSettings = onSettings,
-                settingsBadge = update != null,
+                settingsBadge = update != null || playUpdate != null,
                 celebrate = recap?.let { !it.opened && !it.hidden } == true,
                 drafts = unsent,
             ) else ChannelTopBar(
@@ -437,7 +439,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
                 onSettings = onSettings,
-                settingsBadge = update != null,
+                settingsBadge = update != null || playUpdate != null,
                 celebrate = recap?.let { !it.opened && !it.hidden } == true,
                 drafts = unsent,
             )
@@ -521,6 +523,12 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                     pictures = kept?.pictures?.size ?: 0,
                                     onGoOn = { kept?.let(vm::goOnWithPictures) },
                                     onDiscard = { kept?.let(vm.picture::letGo) },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                )
+                                PlayUpdateHint(
+                                    // The others are about what the user is in the middle of; this one can wait.
+                                    shown = playUpdate?.hiddenInChat == false && kept == null && search == null,
+                                    onHide = vm::hidePlayUpdateInChat,
                                     modifier = Modifier.align(Alignment.CenterHorizontally),
                                 )
                             }

@@ -346,8 +346,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_security, about, R.string.settings_security_summary))
         add(SearchEntry(R.string.settings_privacy, about, R.string.settings_privacy_summary))
         add(SearchEntry(R.string.settings_credits, about.copy(subPage = SettingsSubPage.Credits), R.string.settings_credits_summary))
-        // Only the GitHub APK has this switch.
-        if (BuildConfig.UPDATE_CHECK) add(SearchEntry(R.string.settings_update_check, about.copy(group = R.string.settings_group_updates), R.string.settings_update_check_hint))
+        if (looksForUpdates) add(SearchEntry(R.string.settings_update_check, about.copy(group = R.string.settings_group_updates)))
         if (BuildConfig.DEBUG) {
             val developer = SearchPlace(SettingsPage.Developer)
             add(SearchEntry(R.string.settings_show_onboarding, developer, R.string.settings_show_onboarding_hint))

@@ -30,13 +30,19 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
+import me.lesh.chatter.ui.pill.PillMaxWidth
 
-/** Over the top of the chat: something left behind that a tap goes back to and the cross ends. Hidden while [text] is null. */
+/**
+ * Over the top of the chat: something a tap goes to and the cross ends. Hidden while [text] is null.
+ * With [showTapLabel] it also says what a tap does, for a hint that could pass for a mere notice.
+ */
 @Composable
 internal fun ChatHint(
     text: String?,
@@ -46,6 +52,7 @@ internal fun ChatHint(
     onTap: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    showTapLabel: Boolean = false,
 ) {
     // Kept while the hint slides away.
     var shown by remember { mutableStateOf("") }
@@ -62,8 +69,8 @@ internal fun ChatHint(
             color = MaterialTheme.colorScheme.secondaryContainer,
             shadowElevation = 3.dp,
             modifier = Modifier
-                .padding(top = 8.dp)
-                .widthIn(max = 280.dp)
+                .padding(top = 8.dp, start = 16.dp, end = 16.dp)
+                .widthIn(max = if (showTapLabel) PillMaxWidth else 280.dp)
                 // The text alone would not say what a tap does.
                 .semantics { onClick(label = tapLabel) { onTap(); true } },
         ) {
@@ -77,6 +84,16 @@ internal fun ChatHint(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (showTapLabel) {
+                    Text(
+                        tapLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        // A screen reader already gets it as the name of the tap.
+                        modifier = Modifier.padding(start = 16.dp).clearAndSetSemantics {},
+                    )
+                }
                 IconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, closeLabel, modifier = Modifier.size(18.dp))
                 }

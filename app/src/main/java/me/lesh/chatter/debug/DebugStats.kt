@@ -77,6 +77,7 @@ class DebugStats(
             "NIGHTLY" to BuildConfig.NIGHTLY,
             "PROFILING" to BuildConfig.PROFILING,
             "UPDATE_CHECK" to BuildConfig.UPDATE_CHECK,
+            "PLAY_UPDATES" to BuildConfig.PLAY_UPDATES,
             "SPONSOR_LINK" to BuildConfig.SPONSOR_LINK,
             "ASSISTANT_ACCESS" to BuildConfig.ASSISTANT_ACCESS,
         ).filter { it.second }.joinToString { it.first }

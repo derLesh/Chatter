@@ -1481,13 +1481,14 @@
     <string name="settings_changelog">Changelog</string>
     <string name="settings_changelog_summary">Was sich in jeder Version geändert hat</string>
     <string name="settings_update_check">Nach Updates suchen</string>
-    <string name="settings_update_check_hint">Höchstens einmal am Tag, bei GitHub</string>
-    <string name="update_available">Chatter %1$s ist da</string>
     <string name="update_installed">Du hast %1$s</string>
-    <string name="update_whats_new">Was ist neu</string>
+    <string name="update_whats_new">Neu in %1$s</string>
     <string name="update_download_version">%1$s herunterladen</string>
     <string name="update_download_hint">Dein Browser lädt die neue Version von GitHub herunter. Öffne die Datei, um sie über diese App zu installieren. Deine Kanäle und Einstellungen bleiben erhalten.</string>
     <string name="update_page_title">Neue Version</string>
+    <string name="update_waiting">Update verfügbar</string>
+    <string name="play_update_open">Aktualisieren</string>
+    <string name="play_update_hide">Update ausblenden</string>
     <string name="changelog_major">Änderungen</string>
     <string name="changelog_minor">Neu</string>
     <string name="changelog_patch">Behoben</string>

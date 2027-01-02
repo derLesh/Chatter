@@ -161,6 +161,7 @@ import me.lesh.chatter.ui.settings.storageViewModel
 import me.lesh.chatter.ui.settings.tileClickable
 import me.lesh.chatter.ui.settings.uploadsViewModel
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
+import me.lesh.chatter.ui.update.PlayUpdateCard
 import me.lesh.chatter.ui.update.UpdateCard
 import me.lesh.chatter.ui.update.UpdatePage
 import me.lesh.chatter.util.shownVersion
@@ -360,6 +361,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val dark = isAppInDarkTheme()
     val auth by vm.authState.collectAsStateWithLifecycle()
     val update by vm.availableUpdate.collectAsStateWithLifecycle()
+    val playUpdate by vm.playUpdate.collectAsStateWithLifecycle()
     val recap by vm.featuredRecap.collectAsStateWithLifecycle()
     val openedNewCategories by settingsVm.openedNewCategories.collectAsStateWithLifecycle()
     val newCategories = rememberNewCategories(openedNewCategories)
@@ -617,7 +619,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                             })
                                         }
                                     }
-                                    update?.let { EnterInOrder { UpdateCard(it, shownVersion) { subPage = SettingsSubPage.Update } } }
+                                    update?.let { EnterInOrder { UpdateCard(it) { subPage = SettingsSubPage.Update } } }
+                                    if (playUpdate != null) EnterInOrder { PlayUpdateCard(shownVersion) }
                                     SettingsHomeList(settings.colorfulCategories, newCategories, notificationStatus(vm).warning) { page = it }
                                 }
                                 SettingsPage.Appearance -> AppearancePage(settings, settingsVm) { subPage = it }
