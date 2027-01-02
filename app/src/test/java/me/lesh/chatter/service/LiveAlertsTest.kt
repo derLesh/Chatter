@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -23,6 +24,7 @@ import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.MainDispatcher
 import me.lesh.chatter.testing.MemoryStore
 import me.lesh.chatter.testing.SlowStore
+import me.lesh.chatter.testing.pass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -125,6 +127,10 @@ class LiveAlertsTest {
     private val notified = mutableListOf<String>()
     private var afterNotify: suspend () -> Unit = {}
     private val connected = MutableStateFlow(true)
+    private val wakeUps = MutableSharedFlow<Unit>()
+
+    /** How long the phone slept. The clock counts it, waits do not. */
+    private var asleep = 0L
 
     /** The phone's own list, which outlives [LiveAlerts]. */
     private val phone = object : LiveNotifications {
@@ -158,7 +164,8 @@ class LiveAlertsTest {
         phone,
         backgroundScope,
         connected,
-        clock = { testScheduler.currentTime + 5_000 },
+        wakeUps,
+        clock = { testScheduler.currentTime + 5_000 + asleep },
     )
 
     private fun TestScope.start(
@@ -444,6 +451,67 @@ class LiveAlertsTest {
         advanceTimeBy(5_000)
         assertEquals(2, streams.asked.size)
         assertEquals(true, channels.info.value["forsen"]?.isLive)
+    }
+
+    /** An hour on the table: Twitch's PING wakes the phone every five minutes, for two seconds. */
+    @Test
+    fun aPhoneThatSleepsHearsOfAStreamWithTheNextPing() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        start()
+        pass(2_000)
+        assertEquals(1, streams.asked.size)
+
+        repeat(12) { ping ->
+            asleep += 5 * 60_000L - 2_000
+            if (ping == 5) streams.live = setOf("forsen")
+            wakeUps.emit(Unit)
+            runCurrent()
+            assertEquals("one look per PING", ping + 2, streams.asked.size)
+            assertEquals(if (ping < 5) emptyList() else listOf("forsen"), notified)
+            pass(2_000)
+        }
+    }
+
+    @Test
+    fun aPingBeforeALookIsDueAsksNothing() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        start()
+        pass(2_000)
+        repeat(10) {
+            asleep += 10_000
+            wakeUps.emit(Unit)
+            pass(1_000)
+        }
+        assertEquals(1, streams.asked.size)
+        asleep += 68_000 - 1
+        wakeUps.emit(Unit)
+        runCurrent()
+        assertEquals("a millisecond early", 1, streams.asked.size)
+        asleep += 1
+        wakeUps.emit(Unit)
+        runCurrent()
+        assertEquals(2, streams.asked.size)
+        pass(3 * 60_000L - 1)
+        assertEquals(2, streams.asked.size)
+        pass(1)
+        assertEquals("awake, it needs no PING", 3, streams.asked.size)
+    }
+
+    @Test
+    fun aPingAsksNothingWithLiveNotificationsOff() = runTest {
+        twitch.logIn("1")
+        visible.value = false
+        val saved = MemoryStore()
+        SettingsRepository(saved, backgroundScope).setLiveNotifications(false)
+        start(settingsStore = saved)
+        repeat(12) {
+            asleep += 5 * 60_000L
+            wakeUps.emit(Unit)
+            pass(1_000)
+        }
+        assertEquals(emptyList<List<String>>(), streams.asked)
     }
 
     /** The notification stays when Android ends the app, and a tap starts a new process. */
