@@ -243,7 +243,6 @@ private object Notices : ChatNotices {
     override fun messagesMissing() = "Missing."
     override fun messagesMaybeMissing() = "Maybe missing."
     override fun chatNotOpened(channel: String) = "Not opened."
-    override fun nicknameInCommand(nickname: String, logins: List<String>) = ""
 }
 
 /** The real stats only add to counters in memory; not measured here. */

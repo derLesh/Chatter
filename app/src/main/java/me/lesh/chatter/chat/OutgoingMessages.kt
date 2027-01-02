@@ -30,7 +30,6 @@ internal class OutgoingMessages(
     private val chatters: ChatterRegistry,
     private val commands: CommandExecutor,
     private val settings: StateFlow<Settings>,
-    private val notices: ChatNotices,
     /** By lowercase login. */
     private val nicknames: suspend () -> Map<String, String>,
     /** The active account; a message goes out as the account it was written as or not at all. */
@@ -78,8 +77,7 @@ internal class OutgoingMessages(
                 // Twitch would take the nickname for the username of a stranger.
                 val nickname = CommandParser.nicknameIn(typed, nicknames())
                 if (nickname != null && chatters.find(channel, nickname.name) == null) {
-                    say(channel, notices.nicknameInCommand(nickname.name, nickname.logins), null)
-                    return@withContext SendResult.CommandError
+                    return@withContext SendResult.NicknameInCommand(nickname.logins)
                 }
                 val asked = System.currentTimeMillis()
                 val outcome = commands.execute(command, rooms.id(channel), sender)

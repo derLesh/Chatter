@@ -34,7 +34,7 @@ class KeptPicturesTest {
     private val scope = TestScope()
 
     private class RecordingOutbox : QuietOutbox() {
-        var sendsResult = SendResult.Ok
+        var sendsResult: SendResult = SendResult.Ok
         val uploads = mutableListOf<String>()
         val sent = mutableListOf<String>()
         val discarded = mutableListOf<String>()

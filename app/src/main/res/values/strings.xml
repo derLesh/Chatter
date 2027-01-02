@@ -453,6 +453,7 @@
         <item quantity="other">%1$s cannot be reached</item>
     </plurals>
     <string name="error_rate_limited">You\'re sending messages too quickly.</string>
+    <string name="error_nickname_in_command">Commands need the username: %1$s</string>
     <string name="error_unsupported_command">Unknown command: /%1$s</string>
     <string name="list_full">This list is full. Remove an entry first.</string>
     <string name="error_invalid_channel">That is not a valid channel.</string>
@@ -552,7 +553,6 @@
     <string name="cmd_error_generic">Command failed: %1$s</string>
     <string name="cmd_error_not_confirmed">Twitch didn\'t confirm this. It may still have gone through.</string>
     <string name="cmd_error_no_user">User %1$s not found</string>
-    <string name="cmd_error_nickname">%1$s is your nickname for %2$s. Use the username in the command.</string>
     <string name="cmd_error_no_channel">The channel is not ready yet. Try again in a moment.</string>
     <string name="cmd_error_own_channel">Twitch shows this list only in your own channel.</string>
     <string name="cmd_error_no_clip">Couldn\'t create a clip on Twitch</string>

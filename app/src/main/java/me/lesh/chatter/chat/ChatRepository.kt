@@ -103,12 +103,16 @@ enum class TwitchAnswer {
     None,
 }
 
-enum class SendResult {
+sealed interface SendResult {
     /** A message went out, which is no promise that it arrives; see [TwitchAnswer]. A command worked. */
-    Ok,
-    Empty, NotConnected, RateLimited,
+    data object Ok : SendResult
+    data object Empty : SendResult
+    data object NotConnected : SendResult
+    data object RateLimited : SendResult
     /** A command did not work (unknown, wrong usage or refused); the chat says why. */
-    CommandError,
+    data object CommandError : SendResult
+    /** A command was not run, as it names the people with these [logins] by the user's nickname for them. */
+    data class NicknameInCommand(val logins: List<String>) : SendResult
 }
 
 /**
@@ -304,7 +308,6 @@ class ChatRepository(
         chatters = chatterRegistry,
         commands = commands,
         settings = settings,
-        notices = notices,
         nicknames = nicknames,
         account = { auth.account },
         say = ::system,

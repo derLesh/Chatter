@@ -49,7 +49,7 @@ class ScheduledMessagesTest {
     private val store = FakeStore()
     private val delivered = mutableListOf<String>()
     private val deliveredIds = mutableListOf<String>()
-    private var answer = SendResult.Ok
+    private var answer: SendResult = SendResult.Ok
     private var whileDelivering: suspend (ScheduledMessage) -> Unit = {}
     private val alarms = mutableListOf<Long?>()
 

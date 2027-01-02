@@ -23,9 +23,6 @@ class AppChatNotices(private val context: Context) : ChatNotices, ModLogNotices,
 
     override fun chatNotOpened(channel: String): String = context.getString(R.string.chat_not_opened, channel)
 
-    override fun nicknameInCommand(nickname: String, logins: List<String>): String =
-        context.getString(R.string.cmd_error_nickname, nickname, logins.joinToString(", "))
-
     override fun allowed(): String = str(R.string.own_held_allowed)
 
     override fun denied(): String = str(R.string.own_held_denied)

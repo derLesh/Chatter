@@ -22,9 +22,8 @@ import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Messages going out: as which account, how fast, how often, and what happens without an answer. */
@@ -48,7 +47,6 @@ class OutgoingMessagesTest {
 
     private val notices = object : ChatNotices by NoNotices {
         override fun notConfirmed() = "Not confirmed."
-        override fun nicknameInCommand(nickname: String, logins: List<String>) = "$nickname is $logins"
     }
 
     private val stats = object : ChatStats by NoStats {
@@ -95,9 +93,6 @@ class OutgoingMessagesTest {
 
     private val nicknames = NicknameRepository(MemoryStore(), scope.backgroundScope)
 
-    /** The app's own lines, as "<channel> <text>". */
-    private val said = mutableListOf<String>()
-
     private val outgoing: OutgoingMessages = run {
         val twitch = FakeTwitchLogin()
         val context = ContextWrapper(null)
@@ -114,10 +109,9 @@ class OutgoingMessagesTest {
             chatters = chatters,
             commands = CommandExecutor(context, twitch.helix, twitch.auth, WhisperSender(context, twitch.helix, twitch.auth), blocked),
             settings = settings,
-            notices = notices,
             nicknames = nicknames::stored,
             account = { active },
-            say = { channel, text, _ -> said += "$channel $text" },
+            say = { _, _, _ -> },
             pinChanged = {},
             scope = scope,
             worker = dispatcher,
@@ -254,16 +248,12 @@ class OutgoingMessagesTest {
         )
     }
 
-    /** Whether [command] got past the nicknames, to the executor. */
-    private suspend fun runs(command: String): Boolean = try {
-        val before = said.size
-        val result = send("forsen", command)
-        assertEquals(command, SendResult.CommandError, result)
-        assertEquals(command, before + 1, said.size)
-        false
+    /** Whose nickname kept [command] from running; null if it got to the executor. */
+    private suspend fun heldFor(command: String): List<String>? = try {
+        (send("forsen", command) as SendResult.NicknameInCommand).logins
     } catch (_: NullPointerException) {
         // Without a phone there is no text for its answer.
-        true
+        null
     }
 
     @Test
@@ -273,12 +263,11 @@ class OutgoingMessagesTest {
             "w", "whisper", "ban", "unban", "timeout", "untimeout", "warn", "monitor", "unmonitor", "restrict",
             "unrestrict", "shoutout", "mod", "unmod", "vip", "unvip", "raid", "block", "unblock",
         )
-        for (command in onSomeone) assertFalse(command, runs("/$command @anna 600 spam"))
-        assertEquals(setOf("forsen Anna is [xx_4nn4_xx]"), said.toSet())
-        assertFalse(runs("／ban　Anna　spam"))
-        assertTrue(runs("/ban xx_4nn4_xx"))
-        assertTrue(runs("/ban annabelle Anna"))
-        assertTrue("about no person", runs("/marker Anna"))
+        for (command in onSomeone) assertEquals(command, listOf("xx_4nn4_xx"), heldFor("/$command @anna 600 spam"))
+        assertEquals(listOf("xx_4nn4_xx"), heldFor("／ban　Anna　spam"))
+        assertNull(heldFor("/ban xx_4nn4_xx"))
+        assertNull(heldFor("/ban annabelle Anna"))
+        assertNull("about no person", heldFor("/marker Anna"))
     }
 
     @Test
@@ -286,10 +275,10 @@ class OutgoingMessagesTest {
         nicknames.set("xx_4nn4_xx", "Anna")
         nicknames.set("forsen", "Forsen")
         chatters.remember("xqc", "anna", "Anna", null)
-        assertFalse("seen in another chat", runs("/ban Anna"))
+        assertEquals("seen in another chat", listOf("xx_4nn4_xx"), heldFor("/ban Anna"))
         chatters.remember("forsen", "anna", "Anna", null)
-        assertTrue(runs("/ban Anna"))
-        assertTrue("their own username", runs("/ban Forsen"))
+        assertNull(heldFor("/ban Anna"))
+        assertNull("their own username", heldFor("/ban Forsen"))
     }
 
     @Test
@@ -298,10 +287,9 @@ class OutgoingMessagesTest {
         nicknames.set("maria_2", "Anna  Maria")
         nicknames.set("maria_3", "anna maria")
         chatters.remember("forsen", "anna", "Anna", null)
-        assertFalse(runs("/timeout Anna Maria 600"))
-        assertEquals("forsen Anna Maria is [maria_2, maria_3]", said.last())
-        assertTrue(runs("/timeout Anna 600"))
-        assertTrue(runs("/ban Anna Marias friend"))
+        assertEquals(listOf("maria_2", "maria_3"), heldFor("/timeout Anna Maria 600"))
+        assertNull(heldFor("/timeout Anna 600"))
+        assertNull(heldFor("/ban Anna Marias friend"))
     }
 
     @Test

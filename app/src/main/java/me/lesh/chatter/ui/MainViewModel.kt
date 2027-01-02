@@ -366,6 +366,8 @@ class MainViewModel(
         when (result) {
             SendResult.NotConnected -> _messages.send(UiMessage(R.string.error_not_connected))
             SendResult.RateLimited -> _messages.send(UiMessage(R.string.error_rate_limited, tone = PillTone.Warning))
+            is SendResult.NicknameInCommand ->
+                _messages.send(UiMessage(R.string.error_nickname_in_command, fill = result.logins.joinToString(", "), tone = PillTone.Warning))
             // A command error is shown in the chat.
             SendResult.Ok, SendResult.Empty, SendResult.CommandError -> Unit
         }

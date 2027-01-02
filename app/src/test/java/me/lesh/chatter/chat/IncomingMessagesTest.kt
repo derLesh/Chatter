@@ -44,7 +44,6 @@ class IncomingMessagesTest {
         override fun messagesMissing() = "Missing."
         override fun messagesMaybeMissing() = "Maybe missing."
         override fun chatNotOpened(channel: String) = ""
-        override fun nicknameInCommand(nickname: String, logins: List<String>) = ""
     }
 
     private class CountedStats : ChatStats {
