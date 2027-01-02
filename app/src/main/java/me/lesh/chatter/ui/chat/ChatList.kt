@@ -98,6 +98,8 @@ const val CHAT_LIST_TAG = "chat"
  * for a Shared Chat copy, by [ChatItem.sharedId] too. [missedMentions] are the ones never on screen, by
  * [ChatItem.mentionKey]; a button goes through those in this chat, and another one through the
  * messages AutoMod holds until they are decided.
+ * [lineFoundFor] is the mark whose line the user already found, so the chip stays away when the chat
+ * comes back; [onLineFound] receives the next one.
  * [onCatchUp] offers a summary of a long stretch of new messages and receives them, oldest first.
  *
  * [glideWatch] is told how well the chat glides with [smoothScrolling]; pausing it is up to the caller.
@@ -138,6 +140,8 @@ fun ChatList(
     partners: Map<String, ChannelMark> = emptyMap(),
     readMark: ReadMark? = null,
     onSeen: ((ReadMark) -> Unit)? = null,
+    lineFoundFor: ReadMark? = null,
+    onLineFound: (ReadMark) -> Unit = {},
     place: ReadingPlace? = null,
     onLeave: (ReadingPlace?) -> Unit = {},
     sentHere: String? = null,
@@ -192,7 +196,9 @@ fun ChatList(
     // The chip helps find the line; once the line was on screen or the user scrolled to the bottom,
     // it is done.
     val currentMark by rememberUpdatedState(readMark)
-    var chipDoneFor by remember { mutableStateOf<ReadMark?>(null) }
+    var chipDoneFor by remember { mutableStateOf(lineFoundFor) }
+    val currentOnLineFound by rememberUpdatedState(onLineFound)
+    LaunchedEffect(chipDoneFor) { chipDoneFor?.let(currentOnLineFound) }
     val lineIndex = unseen?.let { items.size - 1 - it.first }
     val lineShown by remember(listState, lineIndex) {
         derivedStateOf { lineIndex != null && listState.layoutInfo.visibleItemsInfo.any { it.index == lineIndex } }

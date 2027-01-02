@@ -18,9 +18,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.buttons
+import me.lesh.chatter.ui.click
 import me.lesh.chatter.ui.closeWindow
 import me.lesh.chatter.ui.onMain
 import me.lesh.chatter.ui.openWindow
+import me.lesh.chatter.ui.said
 import me.lesh.chatter.ui.semanticsNodes
 import me.lesh.chatter.ui.theme.ChatterTheme
 import org.junit.After
@@ -43,6 +46,7 @@ class OpeningChatTest {
     private var slidingIn by mutableStateOf(true)
     private var place: ReadingPlace? = null
     private var readMark: ReadMark? = null
+    private var lineFoundFor: ReadMark? = null
     private var jumpTo by mutableStateOf<String?>(null)
     private var found: Boolean? = null
     private lateinit var activity: MainActivity
@@ -64,6 +68,8 @@ class OpeningChatTest {
                         smoothScrolling = true,
                         slidingIn = { slidingIn },
                         readMark = readMark,
+                        lineFoundFor = lineFoundFor,
+                        onLineFound = { lineFoundFor = it },
                         place = place,
                         jumpTo = jumpTo,
                         onJumped = {
@@ -146,8 +152,24 @@ class OpeningChatTest {
         val chip = activity.resources.getQuantityString(R.plurals.unseen_messages, 9, 9)
         var chipShown = false
         framesWhile(onDraw = { chipShown = chipShown || chip in texts().map { it.first } }) { chatShown = true }
-        assertTrue(activity.getString(R.string.unseen_line) in onMain { texts() }.map { it.first })
+        assertTrue(activity.getString(R.string.unseen_line) in textsOnScreen())
         assertFalse(chipShown)
+    }
+
+    /** As behind the settings or while the phone turns. */
+    @Test
+    fun theChipStaysAwayOnceItWasUsedWhenTheChatComesBack() {
+        readMark = messages.value[READ_AT].let { ReadMark(it.id, it.timestamp) }
+        val newer = FILLED - 1 - READ_AT
+        val chip = activity.resources.getQuantityString(R.plurals.unseen_messages, newer, newer)
+        val line = activity.getString(R.string.unseen_line)
+        framesWhile { chatShown = true }
+        buttons().first { it.said == chip }.click()
+        assertTrue("Not at the line", line in textsOnScreen())
+        framesWhile { chatShown = false }
+        framesWhile { chatShown = true }
+        assertFalse("The line is on screen, so no chip is needed", line in textsOnScreen())
+        assertFalse("The chip is back", chip in textsOnScreen())
     }
 
     private fun assertFillsUpInPlace(frames: List<Map<Int, Float>>) {
@@ -176,6 +198,8 @@ class OpeningChatTest {
         instrumentation.runOnMainSync { content.viewTreeObserver.removeOnDrawListener(listener) }
         return frames
     }
+
+    private fun textsOnScreen(): List<String> = onMain { texts() }.map { it.first }
 
     private fun texts(): List<Pair<String, Float>> = content.semanticsNodes()
         .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text to node.positionInRoot.y } }
