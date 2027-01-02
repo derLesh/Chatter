@@ -14,10 +14,17 @@ inputs:
 runs:
   using: composite
   steps:
-    # It still holds files that are about to be saved.
+    # It still holds files that are about to be saved. --stop returns before the daemon is gone, and on
+    # its way out the daemon deletes lock files from the caches.
     - name: Stop Gradle
       shell: bash
-      run: ./gradlew --stop
+      run: |
+        ./gradlew --stop
+        for _ in {1..30}; do
+          pgrep -f org.gradle.launcher.daemon.bootstrap.GradleDaemon > /dev/null || exit 0
+          sleep 1
+        done
+        echo "::warning::The Gradle daemon still runs 30 seconds after it was told to stop."
 
     # The home is restored from the last entry, so without this it carries every Gradle version it
     # ever saw, each with its own copy of all libraries.
@@ -34,7 +41,9 @@ runs:
       shell: bash
       run: |
         mkdir -p app/build
-        du -shc ~/.gradle/caches ~/.gradle/wrapper .gradle app/build | tee -a "$GITHUB_STEP_SUMMARY"
+        # Only a report: a file that goes missing meanwhile must not turn master red, as the nightly
+        # and the release wait for a green run.
+        { du -shc ~/.gradle/caches ~/.gradle/wrapper .gradle app/build || true; } | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Save the Gradle home
       if: inputs.home-key != ''
