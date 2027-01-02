@@ -770,6 +770,8 @@ class AppContainer(
             }
         }
         scope.launch { irc.watchWhile(chat.windows.anyVisible) }
+        // EventSub can die alone. Twitch's PING in the chat keeps waking the phone then.
+        scope.launch { irc.pings.collect { eventSub.checkOverdue() } }
         // Lists that failed at start are retried when the app comes back; without the global set
         // there are no badges at all. Loaded data is left alone.
         scope.launch {
@@ -946,6 +948,12 @@ class AppContainer(
     fun connectUnlessClosedByUser() = connector.connectUnlessClosedByUser()
 
     fun disconnect() = connector.disconnect()
+
+    /** For when the phone wakes up: does what came due in Twitch's connections while it slept. */
+    fun checkOverdueConnections() {
+        irc.checkOverdue()
+        eventSub.checkOverdue()
+    }
 
     /** Closes the chat connection until the app, a reply or a planned message opens it again. */
     fun closeByUser() = connector.closeByUser()
