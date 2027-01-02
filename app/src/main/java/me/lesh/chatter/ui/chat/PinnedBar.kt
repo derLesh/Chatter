@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,7 +55,6 @@ import me.lesh.chatter.chat.PinnedMessage
  * The message pinned in a channel, floating over the top of its chat and cut to about two lines. A
  * tap shows all of it, with buttons to put it away and to unpin it. Null lets the last one leave.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PinnedBar(
     pin: PinnedMessage?,
@@ -82,7 +80,6 @@ fun PinnedBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Bar(
     pin: PinnedMessage,
@@ -116,7 +113,7 @@ private fun Bar(
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
-                    onClickLabel = stringResource(if (expanded) R.string.pin_show_less else R.string.pin_show_all),
+                    onClickLabel = stringResource(if (expanded) R.string.show_less else R.string.pin_show_all),
                 ) { expanded = !expanded }
                 .animateContentSize(motion.defaultSpatialSpec())
                 .padding(vertical = 6.dp),
@@ -154,7 +151,7 @@ private fun Bar(
             ) {
                 ConnectedButtons(
                     listOf(
-                        ButtonAction(R.string.action_hide_pin) { onHide(pin) },
+                        ButtonAction(R.string.hide) { onHide(pin) },
                         ButtonAction(R.string.action_unpin, ImageVector.vectorResource(R.drawable.ic_push_pin)) { onUnpin(pin) },
                     ),
                     tonal = true,

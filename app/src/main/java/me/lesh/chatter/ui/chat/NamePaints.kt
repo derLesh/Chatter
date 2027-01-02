@@ -30,7 +30,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.ImageLoader
+import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
@@ -120,9 +123,9 @@ internal object PaintImages {
     fun cached(loader: ImageLoader, url: String): PaintImage? = store(loader).cached(url)
 
     /** [measured] for a light theme, so that its first drawing does not measure on the main thread. */
-    suspend fun load(context: Context, loader: ImageLoader, url: String, measured: Boolean): PaintImage? {
+    suspend fun load(context: Context, loader: ImageLoader, url: String, measured: Boolean, lifecycle: Lifecycle): PaintImage? {
         val app = context.applicationContext
-        val image = store(loader).get(url) { decode(app, loader, url) }
+        val image = PictureWaits().untilLoaded(lifecycle) { store(loader).get(url) { decode(app, loader, url) } }
         if (measured && image != null) withContext(Dispatchers.Default) { image.brightest }
         return image
     }
@@ -130,7 +133,7 @@ internal object PaintImages {
     /** Those on screen stay with their messages. */
     fun clear() = stores.values.forEach { it.clear() }
 
-    private suspend fun decode(context: Context, loader: ImageLoader, url: String): PaintImage? {
+    private suspend fun decode(context: Context, loader: ImageLoader, url: String): PaintImage {
         val request = ImageRequest.Builder(context)
             .data(url)
             // Shaders cannot read hardware bitmaps.
@@ -139,7 +142,10 @@ internal object PaintImages {
             .size(PAINT_IMAGE_MAX_SIDE)
             .precision(Precision.INEXACT)
             .build()
-        return (loader.execute(request) as? SuccessResult)?.image?.toBitmap()?.let(::PaintImage)
+        return when (val result = loader.execute(request)) {
+            is SuccessResult -> PaintImage(result.image.toBitmap())
+            is ErrorResult -> throw result.throwable
+        }
     }
 }
 
@@ -148,7 +154,10 @@ internal object PaintImages {
 internal fun rememberPaintImage(url: String, loader: ImageLoader, dark: Boolean): PaintImage? {
     val context = LocalContext.current
     var image by remember(url, loader) { mutableStateOf(PaintImages.cached(loader, url)) }
-    if (image == null) LaunchedEffect(url, loader) { image = PaintImages.load(context, loader, url, measured = !dark) }
+    if (image == null) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(url, loader) { image = PaintImages.load(context, loader, url, measured = !dark, lifecycle) }
+    }
     return image
 }
 

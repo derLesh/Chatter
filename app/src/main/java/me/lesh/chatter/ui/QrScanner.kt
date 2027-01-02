@@ -71,6 +71,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.ui.settings.openAppSettings
 import me.lesh.chatter.util.QrDecoder
+import me.lesh.chatter.util.runCatchingCancellable
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
@@ -259,11 +260,9 @@ private fun CameraPreview(onScanned: (String) -> Unit, onUnavailable: () -> Unit
     val preview = remember { Preview.Builder().build() }
 
     LaunchedEffect(lifecycleOwner) {
-        val cameras = try {
+        val cameras = runCatchingCancellable {
             ProcessCameraProvider.awaitInstance(context)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "Camera did not start", e)
             currentOnUnavailable()
             return@LaunchedEffect

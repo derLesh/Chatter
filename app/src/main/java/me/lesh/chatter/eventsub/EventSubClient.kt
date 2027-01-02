@@ -18,6 +18,7 @@ import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.EventSubApi
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.NetworkSwitch
+import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -53,7 +54,7 @@ class EventSubClient(
 ) {
     private val lock = Any()
 
-    // --- guarded by lock ---
+    // Guarded by lock
     private var owner: String? = null
     /** Tells a new login of [owner] apart, which may be allowed what the last one was refused. */
     private var token: String? = null
@@ -65,9 +66,20 @@ class EventSubClient(
     private var sessionId: String? = null
     /** Subscriptions of the current session, with Twitch's id for each. */
     private val active = HashMap<EventSubSubscription, String>()
-    /** Twitch said no, e.g. the user is no longer a mod there; not asked again while wanted. */
+    /** The [token] each was subscribed with. */
+    private val madeWith = HashMap<EventSubSubscription, String?>()
+    /**
+     * Twitch said no on this session, e.g. the user is no longer a mod there. Every new session asks
+     * again: Twitch does not say when somebody is a mod again, and a 400 may be about the session.
+     */
     private val refused = HashSet<EventSubSubscription>()
+    /** When [modSeen] last asked again for a channel's refused ones, by its id and [clock]. */
+    private val askedAgainAt = HashMap<String, Long>()
+    /** When a session was last given up because Twitch said it had ended, by [clock]. */
+    private var sessionEndedAt: Long? = null
     private val seenMessages = LinkedHashSet<String>()
+    /** Subscriptions that ended with a lost session and are not back yet. */
+    private val interrupted = HashSet<EventSubSubscription>()
     private var networkUp = true
     /** Android's handle of the default network, null while there is none or it is not known. */
     private var network: Long? = null
@@ -107,6 +119,7 @@ class EventSubClient(
             wanted = next
             idle = false
             refused.retainAll(next.toHashSet())
+            interrupted.retainAll(next.toHashSet())
         }
         when {
             owner == null || wanted.isEmpty() -> closeSockets()
@@ -129,7 +142,9 @@ class EventSubClient(
             return@synchronized
         }
         closeSockets()
+        interrupted.clear()
         refused.clear()
+        askedAgainAt.clear()
         idle = false
         wanted = emptyList()
         this.owner = owner
@@ -137,8 +152,28 @@ class EventSubClient(
         api = owner?.let(apiFor)
     }
 
+    /**
+     * Twitch just said the user is a mod in [channelId], so what it refused there may be allowed
+     * again. If it stays refused, further signs are left alone for a while: one comes with every
+     * message the user sends.
+     */
+    fun modSeen(channelId: String) = synchronized(lock) {
+        val again = refused.filter { it.condition["broadcaster_user_id"] == channelId }
+        if (again.isEmpty()) return@synchronized
+        val now = clock()
+        if (askedAgainAt[channelId]?.let { now - it < MAX_RETRY_MS } == true) return@synchronized
+        askedAgainAt[channelId] = now
+        refused -= again.toSet()
+        resume()
+    }
+
     private fun askAgain() {
         refused.clear()
+        askedAgainAt.clear()
+        resume()
+    }
+
+    private fun resume() {
         idle = false
         retryMs = FIRST_RETRY_MS
         when {
@@ -188,7 +223,12 @@ class EventSubClient(
         movingTo?.close(NORMAL_CLOSE, null)
         socket = null
         movingTo = null
+        forgetSession()
+    }
+
+    private fun forgetSession() {
         sessionId = null
+        interrupted += active.keys
         active.clear()
     }
 
@@ -197,8 +237,7 @@ class EventSubClient(
         // scheduleReconnect would take it for a wait that still runs.
         reconnectJob?.cancel()
         AppLog.i(TAG, "Connecting (attempt ${attempt + 1})")
-        sessionId = null
-        active.clear()
+        refused.clear()
         lastActivity = clock()
         silenceLimitMs = WELCOME_TIMEOUT_MS
         val ws = http.newWebSocket(Request.Builder().url(url).build(), Listener())
@@ -228,8 +267,7 @@ class EventSubClient(
         movingTo?.cancel()
         socket = null
         movingTo = null
-        sessionId = null
-        active.clear()
+        forgetSession()
         watchdogJob?.cancel()
         stopSyncLoop()
         if (owner == null || wanted.isEmpty() || !networkUp || idle || reconnectJob?.isActive == true) return
@@ -283,6 +321,7 @@ class EventSubClient(
         var added = 0
         var refusedNow = 0
         var failed = 0
+        var gapEnded = false
         coroutineScope {
             toDrop.forEach { (subscription, id) ->
                 // Without its id it cannot be ended early; it ends with the socket.
@@ -313,13 +352,19 @@ class EventSubClient(
                                 sessionId != session -> Unit
                                 outcome is Subscribed -> {
                                     active[subscription] = outcome.id
+                                    madeWith[subscription] = token
+                                    if (interrupted.remove(subscription)) gapEnded = true
                                     added++
                                     // The session works, so the next lost one starts over with short waits.
                                     attempt = 0
                                 }
                                 // A new login may be allowed it, and has asked for another round already.
                                 outcome == Refused && token != this@EventSubClient.token -> Unit
-                                outcome == Refused -> { refused += subscription; refusedNow++ }
+                                outcome == Refused -> {
+                                    refused += subscription
+                                    refusedNow++
+                                }
+                                outcome == SessionEnded && mayReplaceEndedSession() -> scheduleReconnect()
                                 else -> failed++
                             }
                         }
@@ -327,6 +372,7 @@ class EventSubClient(
                 }
             }
         }
+        if (gapEnded) synchronized(lock) { owner?.let { _events.tryEmit(EventSubDelivery(it, EventSubEvent.GapEnded)) } }
         AppLog.d(TAG, "Subscribed to $added, refused $refusedNow, failed $failed, dropped ${toDrop.size}")
         if (failed == 0) {
             synchronized(lock) { retryMs = FIRST_RETRY_MS }
@@ -335,6 +381,19 @@ class EventSubClient(
         val wait = synchronized(lock) { retryMs.also { retryMs = (it * 2).coerceAtMost(MAX_RETRY_MS) } }
         AppLog.i(TAG, "Trying the failed ones again in ${wait / 1000} s")
         return wait
+    }
+
+    /**
+     * Twitch may have ended the session minutes before a missing keepalive shows it here. A new one
+     * is opened for that answer only once in a while, so it cannot go on for ever if Twitch says it
+     * of a session that is fine; between that, the request is just made again.
+     */
+    private fun mayReplaceEndedSession(): Boolean {
+        val now = clock()
+        if (sessionEndedAt?.let { now - it < MAX_RETRY_MS } == true) return false
+        AppLog.i(TAG, "Twitch has ended the session")
+        sessionEndedAt = now
+        return true
     }
 
     private data class SyncWork(
@@ -348,16 +407,13 @@ class EventSubClient(
     private sealed interface Outcome
     private class Subscribed(val id: String) : Outcome
     private data object Refused : Outcome
+    private data object SessionEnded : Outcome
     private data object Failed : Outcome
 
     /** Empty if Twitch does not say; it then ends with the socket. */
-    private suspend fun existingId(api: EventSubApi, subscription: EventSubSubscription, session: String): String = try {
+    private suspend fun existingId(api: EventSubApi, subscription: EventSubSubscription, session: String): String = runCatchingCancellable {
         api.findSubscription(subscription.type, subscription.condition, session).orEmpty()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        ""
-    }
+    }.getOrDefault("")
 
     /** False if it may still run and should be ended again. */
     private suspend fun unsubscribe(api: EventSubApi, id: String): Boolean = try {
@@ -382,6 +438,8 @@ class EventSubClient(
             e.code == 409 -> Subscribed(existingId(api, subscription, session))
             // The token was not accepted, which says nothing about the subscription: it may just have been renewed.
             e.code == 401 && !e.missesScope || e.code == 429 || e.code >= 500 -> Failed
+            // "websocket transport session does not exist or has already disconnected"
+            e.code == 400 && e.apiMessage?.contains("disconnected", ignoreCase = true) == true -> SessionEnded
             else -> {
                 AppLog.d(TAG, "${subscription.type} refused: HTTP ${e.code}")
                 Refused
@@ -416,7 +474,13 @@ class EventSubClient(
                     is EventSubFrame.Revocation -> active.entries.firstOrNull { it.value == frame.subscriptionId }?.let {
                         AppLog.i(TAG, "Twitch ended ${it.key.type}")
                         active.remove(it.key)
-                        refused += it.key
+                        // Logging in again revokes the old login, and its subscriptions with it.
+                        if (madeWith[it.key] == token) {
+                            refused += it.key
+                            askedAgainAt.remove(it.key.condition["broadcaster_user_id"])
+                        } else {
+                            syncRequests?.trySend(Unit)
+                        }
                     }
                     EventSubFrame.Keepalive -> AppLog.v(TAG, "Keepalive")
                     null -> Unit
@@ -439,7 +503,6 @@ class EventSubClient(
                 // The network switched while the new socket was opened on the old one.
                 if (onOtherNetwork()) networkSwitch.follow()
             } else {
-                active.clear()
                 AppLog.i(TAG, "Connected, keepalive every ${frame.keepaliveSeconds ?: KEEPALIVE_SECONDS} s, subscribing to ${wanted.size}")
                 sessionId = frame.sessionId
                 retryMs = FIRST_RETRY_MS

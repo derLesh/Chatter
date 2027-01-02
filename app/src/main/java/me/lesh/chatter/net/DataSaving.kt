@@ -27,8 +27,14 @@ class DataSaving(context: Context, mobileData: Flow<MobileData>, scope: Coroutin
     private val dataSaver = MutableStateFlow(readDataSaver())
 
     val active: StateFlow<Boolean> = combine(metered, dataSaver, mobileData) { metered, saver, choice ->
-        metered && (saver || choice == MobileData.SaveData)
+        saves(metered, saver, choice)
     }.stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** Like [active], for a [choice] just read: right after the start that one still goes by the default. */
+    fun activeWith(choice: MobileData): Boolean = saves(metered.value, dataSaver.value, choice)
+
+    private fun saves(metered: Boolean, saver: Boolean, choice: MobileData) =
+        metered && (saver || choice == MobileData.SaveData)
 
     init {
         // Only delivered to receivers registered at runtime.

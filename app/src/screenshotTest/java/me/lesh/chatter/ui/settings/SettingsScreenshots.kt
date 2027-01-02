@@ -17,12 +17,15 @@ import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.R
+import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.changelog.ChangelogParser
+import me.lesh.chatter.channels.BlockListState
 import me.lesh.chatter.chat.AuthorRole
 import me.lesh.chatter.chat.ChatRule
-import me.lesh.chatter.chat.MentionMatcher
+import me.lesh.chatter.chat.ChatSnapshot
+import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.service.BatteryRestrictions
 import me.lesh.chatter.settings.MobileData
@@ -82,7 +85,7 @@ private fun SettingsSubmenu(title: Int, content: @Composable () -> Unit) {
 @Composable fun WordListsGerman() = SettingsSubmenu(R.string.settings_filters) {
     val settings = Settings(mentionKeywords = listOf("chatter"), muteKeywords = listOf("spoiler", "leak"))
     WordLists(settings) {}
-    RulesAndBlockedUsers(ruleCount = 3, blockedCount = 0) {}
+    RulesAndBlockedUsers(ruleCount = 3, blockedCount = 0, BlockListState.Missing) {}
     SettingsGroup(R.string.settings_group_mentions) {
         item { HighlightColorPicker(settings.highlightColor) {} }
     }
@@ -90,11 +93,15 @@ private fun SettingsSubmenu(title: Int, content: @Composable () -> Unit) {
 
 @Composable
 private fun RuleEditor(rule: ChatRule) = ChatterTheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
-    RuleEditorPage(rule, savedRules = listOf(rule), MentionMatcher("", emptyList()), loadedMessages = { emptyList() }, onSave = {}, onBack = {})
+    RuleEditorPage(rule, savedRules = listOf(rule), ChatSnapshot(), loadedMessages = { emptyList() }, onSave = {}, onBack = {})
 }
 
 @PreviewTest @Preview(widthDp = 360, heightDp = 960, locale = "de")
 @Composable fun RuleByRoleGerman() = RuleEditor(ChatRule("1", "", target = RuleTarget.Role, role = AuthorRole.Moderator))
+
+@PreviewTest @Preview(widthDp = 360, heightDp = 960, locale = "de")
+@Composable fun RuleHidingAPersonGerman() =
+    RuleEditor(ChatRule("1", "nightbot", regex = true, target = RuleTarget.Author, action = RuleAction.Hide))
 
 @PreviewTest @Preview(widthDp = 360, heightDp = 960)
 @Composable fun RuleByWord() = RuleEditor(ChatRule("1", "giveaway"))
@@ -102,7 +109,7 @@ private fun RuleEditor(rule: ChatRule) = ChatterTheme(themeMode = ThemeMode.Dark
 @PreviewTest @Preview(widthDp = 360, heightDp = 840, locale = "de")
 @Composable fun RestrictedBatteryGerman() = SettingsSubmenu(R.string.settings_notifications) {
     BackgroundCard(stop = null, battery = BatteryRestrictions(restricted = true)) {}
-    MentionSettings(Settings(), open = {}, onSenderAvatars = {}, onBubbles = {})
+    MentionSettings(Settings(), open = {}, onReadWhenWritingElsewhere = {}, onSenderAvatars = {}, onBubbles = {})
 }
 
 @PreviewTest @Preview(widthDp = 360, locale = "de")
@@ -164,6 +171,43 @@ private fun EndedLogin(dark: Boolean) = Page(dark) {
 
 @PreviewTest @Preview(widthDp = 411, locale = "de")
 @Composable fun EndedLoginDarkGerman() = EndedLogin(dark = true)
+
+@Composable
+private fun EndingLogin(dark: Boolean) = Page(dark) {
+    val context = LocalContext.current
+    // Midday, so the day is the same in every time zone.
+    val account = Account("chatter", "1", token = "", refreshToken = null, expiresAt = 1_799_150_400_000, displayName = "Chatter")
+    EndingLoginCard(account, remember { ImageLoader(context) }, onLogIn = {})
+}
+
+@PreviewTest @Preview(widthDp = 411)
+@Composable fun EndingLoginLight() = EndingLogin(dark = false)
+
+@PreviewTest @Preview(widthDp = 360, locale = "de")
+@Composable fun EndingLoginDarkGerman() = EndingLogin(dark = true)
+
+/** One login that renews itself and one that ends. */
+@Composable
+private fun Accounts(dark: Boolean) = Page(dark) {
+    val context = LocalContext.current
+    val renewed = Account("chatter", "1", token = "", refreshToken = "", expiresAt = 1_799_150_400_000, displayName = "Chatter")
+    val ending = Account("second", "2", token = "", refreshToken = null, expiresAt = 1_799_150_400_000, displayName = "Second")
+    AccountsGroup(
+        listOf(renewed, ending),
+        active = renewed,
+        imageLoader = remember { ImageLoader(context) },
+        onSwitch = {},
+        onAdd = {},
+        onAddWithToken = {},
+        onLogout = {},
+    )
+}
+
+@PreviewTest @Preview(widthDp = 411)
+@Composable fun AccountsLight() = Accounts(dark = false)
+
+@PreviewTest @Preview(widthDp = 360, locale = "de")
+@Composable fun AccountsDarkGerman() = Accounts(dark = true)
 
 @PreviewTest @Preview(widthDp = 411)
 @Composable fun NoteBelowGroup() = Page(dark = false) {

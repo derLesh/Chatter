@@ -1,0 +1,1 @@
+patch: Count hidden words, blocked people and your own messages when you try out a rule

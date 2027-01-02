@@ -2,9 +2,7 @@
 # tagged "nightly", replacing the one before. Nightly is an app of its own (me.lesh.chatter.nightly),
 # so it installs next to Chatter; it is only on GitHub, never on Play.
 #
-# check picks what to build: the newest commit on master that CI passed for and the last nightly
-# did not have. build builds exactly that commit without any key; publish signs it, with no
-# Gradle in reach of the key, and replaces the release.
+# How it picks the commit and signs it: docs/ci-and-release.md, "Nightly".
 name: Nightly
 
 on:
@@ -119,7 +117,7 @@ jobs:
             echo "build=true"
           } >> "$GITHUB_OUTPUT"
 
-  # Builds without any key and hands the APK, its mapping and the notes to publish.
+  # Builds without any key and hands the APK and the notes to publish.
   build:
     name: Build
     needs: check
@@ -144,17 +142,19 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # gradle-wrapper.jar is a binary nobody reviews; this compares it with Gradle's published
-      # checksums.
-      - name: Check the Gradle wrapper
-        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
+      # Also compares gradle-wrapper.jar with Gradle's published checksums.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         # The nightly build starts without any cache another run could have written.
         with:
           cache-disabled: true
-          cache-provider: basic
+
+      # CI's settings, above all more tries for a failed download: without a cache, everything is
+      # downloaded. They are part of the commit, so nothing another run wrote gets in.
+      - name: Configure Gradle for CI
+        run: |
+          mkdir -p ~/.gradle
+          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
 
       # The versionCode is the number of commits, which only grows on master; the hash goes into
       # the version name.
@@ -177,15 +177,26 @@ jobs:
           CODE: ${{ steps.version.outputs.code }}
         run: ./gradlew :app:assembleRelease -Pdistribution=github -Pnightly="$SHORT" -PnightlyVersionCode="$CODE" -Punsigned
 
-      # The mapping turns the stack trace of a crash in this build back into readable names.
       - name: Collect the build
         run: |
           mkdir build-out
           mv app/build/outputs/apk/release/app-release-unsigned.apk build-out/unsigned.apk
-          mv app/build/outputs/mapping/release/mapping.txt build-out/chatter-nightly-mapping.txt
+
+      # The mapping turns the stack trace of a crash in this build back into readable names. It is
+      # over 100 MB and nothing to install, so it stays with the run instead of the release.
+      - name: Keep the mapping
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chatter-nightly-${{ steps.version.outputs.short }}-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          # The longest GitHub allows.
+          retention-days: 90
+          if-no-files-found: error
 
       # What is new since the last nightly; for the first one, since the last release. Below it,
-      # folded, everything since the last release, for whoever skipped a few nightlies.
+      # folded, what earlier nightlies already had since the last release, for whoever skipped a few.
+      # The two lists share no entry, so nothing old looks new where <details> is not folded.
+      # Both leave out what users don't notice, such as ci, test and docs commits.
       - name: Write the release notes
         env:
           REPOSITORY: ${{ github.repository }}
@@ -194,24 +205,39 @@ jobs:
           last=$(git rev-parse -q --verify 'refs/tags/nightly^{commit}' || true)
           release=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
           since=${last:-$release}
+          # The "!" marks a commit of any type that takes something away.
+          # The zero-width space after an "@" keeps GitHub from listing the account of that name as
+          # a contributor.
+          changes() {
+            git log --no-merges --format='- %s' "$1" |
+              { grep -E '^- ((feat|fix|perf|revert)(\(|:)|[a-z]+(\([^)]*\))?!:)' || true; } |
+              sed 's/@/@\xE2\x80\x8B/g'
+          }
+          new=
+          if [ -n "$since" ]; then new=$(changes "$since..HEAD"); fi
+          # Empty when the last nightly came before the release: the list above has everything then.
+          earlier=
+          if [ -n "$last" ] && [ -n "$release" ] && git merge-base --is-ancestor "$release" "$last"; then
+            earlier=$(changes "$release..$last")
+          fi
           {
             echo "Chatter Nightly $NAME, built from [\`$(git rev-parse --short=7 HEAD)\`](https://github.com/$REPOSITORY/commit/$(git rev-parse HEAD))."
             echo
             echo '### New since the last nightly'
             echo
-            if [ -n "$since" ] && [ "$(git rev-parse "$since^{commit}")" != "$(git rev-parse HEAD)" ]; then
-              git log --no-merges --format='- %s' "$since..HEAD"
-            else
+            if [ -n "$new" ]; then
+              echo "$new"
+            elif [ "$last" = "$(git rev-parse HEAD)" ]; then
               echo 'Nothing; this nightly was built again from the same commit.'
+            else
+              echo 'Nothing you would notice.'
             fi
-            # Only when it says more than the list above: the last nightly came after the release.
-            if [ -n "$last" ] && [ -n "$release" ] && [ "$last" != "$(git rev-parse "$release^{commit}")" ] &&
-               git merge-base --is-ancestor "$release" "$last"; then
+            if [ -n "$earlier" ]; then
               echo
               echo '<details>'
-              echo "<summary><b>New since Chatter ${release#v}</b></summary>"
+              echo "<summary><b>Earlier changes since Chatter ${release#v}</b></summary>"
               echo
-              git log --no-merges --format='- %s' "$release..HEAD"
+              echo "$earlier"
               echo
               echo '</details>'
             fi
@@ -288,7 +314,12 @@ jobs:
           "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out chatter-nightly.apk "$RUNNER_TEMP/aligned.apk"
-          "$tools/apksigner" verify chatter-nightly.apk
+          certificate=$("$tools/apksigner" verify --print-certs chatter-nightly.apk | sed -n 's/^.*certificate SHA-256 digest: //p' | head -1)
+          # Another key, such as the release one, would make everybody uninstall Nightly to update it.
+          if [ "$certificate" != 5ee2a18bdc63fc28cb4c1163e0ff4be6e3c1115d273daada3b8494ff43ea0db9 ]; then
+            echo "::error::The APK is not signed with the Nightly certificate but with $certificate."
+            exit 1
+          fi
           sha256sum chatter-nightly.apk > chatter-nightly.apk.sha256
 
       - name: Attest the APK
@@ -313,7 +344,7 @@ jobs:
             --latest=false \
             --title 'Chatter Nightly' \
             --notes-file build-out/notes.md \
-            chatter-nightly.apk chatter-nightly.apk.sha256 build-out/chatter-nightly-mapping.txt
+            chatter-nightly.apk chatter-nightly.apk.sha256
 
       - name: Summarise the build
         env:

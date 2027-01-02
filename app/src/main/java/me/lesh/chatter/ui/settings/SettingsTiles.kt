@@ -242,10 +242,9 @@ internal fun Tile(index: Int, count: Int, groupGlow: Float, revealed: Boolean, c
     }
 }
 
-private val OUTER_CORNER = 24.dp
-private val INNER_CORNER = 4.dp
+internal val OUTER_CORNER = 24.dp
+internal val INNER_CORNER = 4.dp
 
-/** Between two tiles of a group. */
 internal val TILE_GAP = 2.dp
 
 /**
@@ -328,17 +327,13 @@ internal fun CategoryIcon(icon: ImageVector, container: Color, tint: Color) {
 @Composable
 internal fun transparentItem() = ListItemDefaults.colors(containerColor = Color.Transparent)
 
-@Composable
-internal fun LinkItem(title: Int, summary: Int, url: String) =
-    LinkItem(stringResource(title), stringResource(summary), url)
-
 /** A settings row that opens a link in the browser. */
 @Composable
-internal fun LinkItem(title: String, summary: String, url: String) {
+internal fun LinkItem(title: Int, summary: Int, url: String) {
     val context = LocalContext.current
     ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(summary) },
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = { Text(stringResource(summary)) },
         trailingContent = { LeavesAppMark() },
         colors = transparentItem(),
         modifier = Modifier.tileClickable { context.openLink(url) },

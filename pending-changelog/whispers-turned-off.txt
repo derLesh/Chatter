@@ -1,0 +1,1 @@
+patch: Say when whispers are turned off in your own account instead of blaming the other person

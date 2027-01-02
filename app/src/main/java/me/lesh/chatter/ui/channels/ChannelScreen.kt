@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.channels
 
 import android.text.format.DateFormat
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -75,12 +76,13 @@ import me.lesh.chatter.chat.SharedItems
 import me.lesh.chatter.settings.postCard
 import me.lesh.chatter.ui.IconTab
 import me.lesh.chatter.ui.IconTabs
+import me.lesh.chatter.ui.KeepAppWhileOpen
 import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.MainViewModel
+import me.lesh.chatter.ui.PredictiveScreens
 import me.lesh.chatter.ui.pill.MessagePillHost
-import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.showPill
-import me.lesh.chatter.ui.rememberPredictiveTransition
+import me.lesh.chatter.ui.pillOf
 import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.theme.LiveRed
@@ -108,7 +110,6 @@ private val HEADER_AVATAR = 60.dp
  * Where the user may change the channel, a Settings tab beside it holds the title, category, tags,
  * language and 7TV set. Holding a picture or link goes to its message through [onJump].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelScreen(
     vm: MainViewModel,
@@ -134,6 +135,7 @@ fun ChannelScreen(
     var shared by remember(page) { mutableStateOf<SharedItems?>(null) }
     val draft = screenViewModel { ChannelSettingsDraft() }
     val settings = draft.of(page, account)
+    if (settings?.hasUnsaved == true) KeepAppWhileOpen()
     // Parts arriving one by one would make the page jump, so it shows once all are there, in one
     // step. The hold menu started the requests, so most are there already; a slow answer gets a
     // spinner, and one that never comes is given up on.
@@ -165,7 +167,6 @@ fun ChannelScreen(
     LaunchedEffect(page, powerSave, saveData) { shared = vm.channelPages.sharedIn(page) }
     val owner = settings != null
     var tab by rememberSaveable(page) { mutableIntStateOf(0) }
-    var saving by remember(page) { mutableStateOf(false) }
     var allOpen by rememberSaveable(page) { mutableStateOf(false) }
     var startOnLinks by rememberSaveable(page) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -176,22 +177,21 @@ fun ChannelScreen(
     LaunchedEffect(resources, leaving) {
         if (leaving) return@LaunchedEffect
         vm.messages.collect { message ->
-            snackbar.showPill(
-                message.fill
-                    ?.let { fill -> PillContent.filled(fill, message.tone) { resources.getString(message.text, it) } }
-                    ?: PillContent(resources.getString(message.text), message.tone),
-            )
+            snackbar.showPill(pillOf(message, resources))
         }
     }
     val channelOf: (PostedIn) -> ChannelInfo? = if (group != null) ({ info[it.channel] ?: ChannelInfo(it.channel) }) else ({ null })
 
-    rememberPredictiveTransition(
+    PredictiveScreens(
         current = allOpen,
         backTo = if (allOpen) false else null,
         onBack = { allOpen = false },
         label = "channel page",
-    ).AnimatedContent(transitionSpec = { slideBetweenScreens(forward = targetState) }) { all ->
-        if (!waited || shared == null) {
+        nameOf = { all -> if (all) "all" else "page" },
+        transitionSpec = { slideBetweenScreens(forward = targetState) },
+    ) { all ->
+        val sharedNow = shared
+        if (!waited || sharedNow == null) {
             // The bar with the name, so back works while the page waits.
             Column(Modifier.fillMaxSize()) {
                 PageBar(onBack, onTwitch = null, title = group?.displayName(info) ?: info[page]?.displayName ?: page)
@@ -201,11 +201,11 @@ fun ChannelScreen(
                     }
                 }
             }
-            return@AnimatedContent
+            return@PredictiveScreens
         }
         if (all) {
             MediaAndLinksScreen(
-                shared = shared ?: SharedItems.EMPTY,
+                shared = sharedNow,
                 startOnLinks = startOnLinks,
                 channelOf = channelOf,
                 imageLoader = vm.staticImageLoader,
@@ -213,7 +213,7 @@ fun ChannelScreen(
                 onHold = onJump,
                 onBack = { allOpen = false },
             )
-            return@AnimatedContent
+            return@PredictiveScreens
         }
         val uriHandler = LocalUriHandler.current
         val settingsShown = owner && tab == 1
@@ -235,27 +235,29 @@ fun ChannelScreen(
                     ) {
                         Button(
                             onClick = {
-                                saving = true
-                                val change = form.change
-                                val result = vm.channelPages.save(page, change)
+                                val result = vm.channelPages.save(page, form.change)
+                                draft.save(page, account, result)
                                 scope.launch {
-                                    // What did not go through stays as typed, to try again.
-                                    val applied = result.await()
-                                    if (applied != ChannelSettingsChange()) {
-                                        draft.saved(page, account, applied)
-                                        about = vm.channelPages.load(page).first ?: about
-                                    }
-                                    saving = false
+                                    if (result.await() != ChannelSettingsChange()) about = vm.channelPages.load(page).first ?: about
                                 }
                             },
-                            enabled = form.canSave && !form.searching && !saving,
+                            enabled = form.canSave && !form.searching && !draft.saving,
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                         ) { Text(stringResource(R.string.save)) }
                     }
                 }
             },
         ) { padding ->
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp)) {
+            val direction = LocalLayoutDirection.current
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = padding.calculateStartPadding(direction),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(direction),
+                    bottom = padding.calculateBottomPadding() + 24.dp,
+                ),
+            ) {
                 when {
                     group != null -> {
                         item(key = "header") { GroupHeader(group, info, vm.imageLoader) }
@@ -282,7 +284,7 @@ fun ChannelScreen(
                 } else {
                     if (group == null) aboutItems(about)
                     sharedItems(
-                        shared = shared,
+                        shared = sharedNow,
                         channelOf = channelOf,
                         imageLoader = vm.staticImageLoader,
                         look = tileLook,
@@ -314,11 +316,11 @@ private fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout
     val name = info?.displayName ?: login
     val facts = listOfNotNull(
         when (about?.broadcasterType) {
-            "partner" -> stringResource(R.string.channel_partner)
-            "affiliate" -> stringResource(R.string.channel_affiliate)
+            "partner" -> stringResource(R.string.user_partner)
+            "affiliate" -> stringResource(R.string.user_affiliate)
             else -> null
         },
-        about?.followers?.let { pluralStringResource(R.plurals.channel_followers, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), formatViewers(it.toInt())) },
+        about?.followers?.let { pluralStringResource(R.plurals.followers, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), formatViewers(it.toInt())) },
     ).joinToString(" · ")
     // Title and category from the same answer: the channel's, which is newer than the live poll
     // after a save, or else the poll's.
@@ -342,7 +344,6 @@ private fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout
 }
 
 /** Back, and the channel on Twitch where [onTwitch] is set. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PageBar(onBack: () -> Unit, onTwitch: (() -> Unit)?, title: String = "") {
     TopAppBar(
@@ -477,7 +478,7 @@ private fun LazyListScope.aboutItems(about: ChannelAbout?) {
 
 /** The newest pictures and links of the chat, each heading opening all of them. */
 private fun LazyListScope.sharedItems(
-    shared: SharedItems?,
+    shared: SharedItems,
     channelOf: (PostedIn) -> ChannelInfo?,
     imageLoader: ImageLoader,
     look: TileLook,
@@ -485,12 +486,6 @@ private fun LazyListScope.sharedItems(
     onAll: (links: Boolean) -> Unit,
 ) {
     item(key = "shared-band") { Spacer(Modifier.fillMaxWidth().padding(top = 16.dp).height(8.dp).background(MaterialTheme.colorScheme.surfaceContainerLow)) }
-    if (shared == null) {
-        item(key = "shared-loading") {
-            Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
-        }
-        return
-    }
     item(key = "media-heading") {
         SectionHeading(stringResource(R.string.channel_media), count = shared.media.size.takeIf { it > 0 }) { onAll(false) }
     }

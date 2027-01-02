@@ -23,17 +23,13 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.ui.said
 import me.lesh.chatter.ui.screenReaderStops
 import me.lesh.chatter.ui.showing
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Locale
@@ -44,13 +40,6 @@ class EmotePickerTabsTest {
     private data class Look(val widthDp: Int, val textSize: Float, val language: String)
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-
-    @Before
-    fun readAsGuest() = runBlocking {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
 
     @Test
     fun noTabNameIsCutOff() {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -57,9 +59,12 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.UnbanRequest
 import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.ui.pillOf
+import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.ui.screenViewModel
 import java.util.Locale
 
@@ -83,11 +88,13 @@ fun UnbanRequestsScreen(channel: String, onBack: () -> Unit) {
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
     LaunchedEffect(vm, resources) {
-        vm.messages.collect { launch { snackbar.showPill(resources.getString(it.text), it.tone) } }
+        vm.messages.collect { launch { snackbar.showPill(pillOf(it, resources)) } }
     }
+    val requests by vm.requests.collectAsStateWithLifecycle()
     UnbanRequestsPage(
         channelName = vm.channelName.collectAsStateWithLifecycle().value,
-        requests = vm.requests.collectAsStateWithLifecycle().value,
+        requests = requests.list,
+        loading = requests.loading,
         allowed = vm.allowed,
         onAnswer = vm::answer,
         onBack = onBack,
@@ -107,14 +114,15 @@ private val PendingAnswerSaver = Saver<PendingAnswer?, String>(
 
 /**
  * [requests] waiting in [channelName], oldest first, each with what the chatter wrote and, for the
- * broadcaster, when and why they were banned. Unbanning or turning one down asks first and takes an
- * answer the chatter sees. Without [allowed] the login is too old, and the page says how to fix that.
+ * broadcaster, when and why they were banned. Null when Twitch did not list them, or not yet while
+ * [loading]. Unbanning or turning one down asks first and takes an answer the chatter sees. Without
+ * [allowed] the login is too old, and the page says how to fix that.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UnbanRequestsPage(
     channelName: String,
-    requests: List<UnbanRequest>,
+    requests: List<UnbanRequest>?,
+    loading: Boolean,
     allowed: Boolean,
     onAnswer: (UnbanRequest, approve: Boolean, answer: String?) -> Unit,
     onBack: () -> Unit,
@@ -130,27 +138,19 @@ internal fun UnbanRequestsPage(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MessagePillHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(R.string.unban_requests_title))
-                        Text(
-                            channelName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                },
-            )
+            ChatPageBar(R.string.unban_requests_title, channelName, onBack)
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                !allowed -> NoRequests(stringResource(R.string.unban_requests_scopes))
-                requests.isEmpty() -> NoRequests(stringResource(R.string.unban_requests_empty_hint, channelName))
+                !allowed -> EmptyPage(R.drawable.ic_lock_open, stringResource(R.string.unban_requests_scopes))
+                requests == null && loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                requests == null -> EmptyPage(R.drawable.ic_lock_open, stringResource(R.string.unban_requests_failed))
+                requests.isEmpty() -> EmptyPage(
+                    R.drawable.ic_lock_open,
+                    stringResource(R.string.unban_requests_empty_hint, channelName),
+                    title = stringResource(R.string.unban_requests_empty),
+                )
                 else -> LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -217,13 +217,15 @@ private fun RequestCard(request: UnbanRequest, now: Long, onUnban: () -> Unit, o
 @Composable
 private fun AnswerSheet(pending: PendingAnswer, onConfirm: (String?) -> Unit, onDismiss: () -> Unit) {
     val name = pending.request.name
-    var answer by rememberSaveable(pending.request.id) { mutableStateOf("") }
+    val draft = rememberFormDraft(Form.UnbanAnswer, "${pending.request.id}/${pending.approve}")
+    var answer by draft.field("answer", "")
     FormSheet(
         title = stringResource(if (pending.approve) R.string.unban_requests_unban_title else R.string.unban_requests_deny_title, name),
         text = if (pending.approve) null else stringResource(R.string.unban_requests_deny_text, name),
         confirmLabel = stringResource(if (pending.approve) R.string.unban_requests_unban else R.string.unban_requests_deny),
         onConfirm = { onConfirm(answer.trim().ifEmpty { null }) },
         onDismiss = onDismiss,
+        draft = draft,
     ) {
         item(key = "answer") {
             OutlinedTextField(
@@ -238,23 +240,49 @@ private fun AnswerSheet(pending: PendingAnswer, onConfirm: (String?) -> Unit, on
     }
 }
 
+/** The bar of a page about one chat: what it shows, over the chat's name. */
 @Composable
-private fun NoRequests(hint: String) {
+internal fun ChatPageBar(title: Int, subtitle: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+    TopAppBar(
+        title = {
+            Column {
+                Text(stringResource(title))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+        },
+        actions = actions,
+    )
+}
+
+/** What a page of the mod tools shows instead of its list. */
+@Composable
+internal fun EmptyPage(icon: Int, text: String?, title: String? = null) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(
-                ImageVector.vectorResource(R.drawable.ic_lock_open),
+                ImageVector.vectorResource(icon),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(40.dp),
             )
-            Text(stringResource(R.string.unban_requests_empty), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            title?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
+            text?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

@@ -1,0 +1,1 @@
+minor: Get emotes and names suggested in spite of a typo, once turned on in Settings → Typing

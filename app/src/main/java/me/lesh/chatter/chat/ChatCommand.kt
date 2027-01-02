@@ -52,17 +52,36 @@ object CommandParser {
     /** Twitch's longest timeout, two weeks, in seconds. */
     const val MAX_TIMEOUT_SECONDS = 1_209_600
 
+    private const val WIDE_SLASH = '／'
+    private const val WIDE_SPACE = '\u3000'
+    private val SPACES = Regex("[\\s$WIDE_SPACE]+")
+
+    /**
+     * [text] with "/" and a plain space around its command, which Japanese keyboards type in full
+     * width: "／ban　name" would go out for everyone to read. A line break counts as that space
+     * too. As long as before, so a cursor in it stays right. After "／" only a command that exists
+     * counts, as messages start like "／(^o^)＼" too.
+     */
+    fun plain(text: String): String {
+        val wide = text.startsWith(WIDE_SLASH)
+        if (!wide && !text.startsWith('/')) return text
+        val end = text.indexOfFirst { it.isWhitespace() }.let { if (it < 0) text.length else it }
+        val name = text.substring(1, end)
+        if (wide && TwitchCommands.named(name) == null) return text
+        return "/" + name + if (end < text.length) " " + text.substring(end + 1) else ""
+    }
+
     /** Whether [text] is a `/me` message, which goes out as a chat message. */
-    fun isAction(text: String): Boolean = text.startsWith("/me ", ignoreCase = true)
+    fun isAction(text: String): Boolean = plain(text).startsWith("/me ", ignoreCase = true)
 
     /** Null for normal messages and `/me`; see [isAction]. */
     fun parse(input: String): ChatCommand? {
-        val text = input.trim()
+        val text = plain(input.trim())
         if (!text.startsWith("/") || isAction(text)) return null
-        val parts = text.substring(1).split(Regex("\\s+"), limit = 2)
+        val parts = text.substring(1).split(SPACES, limit = 2)
         val name = parts[0].lowercase()
         val rest = parts.getOrNull(1)?.trim().orEmpty()
-        val args = if (rest.isEmpty()) emptyList() else rest.split(Regex("\\s+"))
+        val args = if (rest.isEmpty()) emptyList() else rest.split(SPACES)
         val user = args.firstOrNull()?.removePrefix("@")?.lowercase()
         fun usage() = ChatCommand.Usage(TwitchCommands.named(name)!!.usage)
         fun afterFirst(n: Int) = args.drop(n).joinToString(" ").ifBlank { null }

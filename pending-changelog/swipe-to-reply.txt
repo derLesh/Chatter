@@ -1,0 +1,1 @@
+minor: Reply by swiping a message to either side instead of tapping it, if you turn on Swipe to reply under Messages

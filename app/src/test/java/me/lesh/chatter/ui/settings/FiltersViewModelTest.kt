@@ -7,11 +7,14 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.R
+import me.lesh.chatter.channels.BlockListState
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.RuleRepository
+import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.testing.MainDispatcher
 import me.lesh.chatter.testing.MemoryStore
 import me.lesh.chatter.ui.PersonActions
+import me.lesh.chatter.ui.channels.ChannelSearch
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -24,9 +27,13 @@ class FiltersViewModelTest {
 
     private val told = mutableListOf<Int>()
 
-    private fun TestScope.viewModel(rules: RuleRepository) = FiltersViewModel(
+    private var login = "me"
+    private var search: suspend (String) -> List<HelixChannelSearch>? = { emptyList() }
+
+    private fun TestScope.viewModel(rules: RuleRepository = RuleRepository(MemoryStore(), backgroundScope)) = FiltersViewModel(
         ruleStore = rules,
         blockedUsers = MutableStateFlow(emptyList()),
+        blockListState = MutableStateFlow(BlockListState.Known),
         person = PersonActions(
             scope = backgroundScope,
             usersByLogin = { emptyList() },
@@ -37,8 +44,9 @@ class FiltersViewModelTest {
             tell = {},
         ),
         newestMessages = { emptyList() },
-        searchChannels = { emptyList() },
-        login = { "me" },
+        searchChannels = { search(it) },
+        login = { login },
+        shownName = { "Me" },
         images = { error("no pictures here") },
         tell = { told += it.text },
         lastingScope = backgroundScope,
@@ -81,5 +89,15 @@ class FiltersViewModelTest {
         runCurrent()
 
         assertEquals(false, rules.rules.value.single().enabled)
+    }
+
+    @Test
+    fun theSearchForSomebodyToBlockSaysWhyItFoundNothing() = runTest {
+        val vm = viewModel()
+        assertEquals(ChannelSearch.Found(emptyList()), vm.search("mila"))
+        search = { null }
+        assertEquals(ChannelSearch.Failed, vm.search("mila"))
+        login = ""
+        assertEquals("as a guest", ChannelSearch.NeedsLogin, vm.search("mila"))
     }
 }

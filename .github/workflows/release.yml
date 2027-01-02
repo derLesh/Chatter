@@ -1,12 +1,7 @@
 # Releases Chatter from the Actions tab. The version comes from the entries in pending-changelog/,
 # as with "./gradlew releaseVersion".
 #
-# preflight checks the setup in seconds without building: secrets, keystore, branch, a green CI
-# run, something to release. build and bundle fold the changelog and build the APK and the Play
-# bundle side by side, without any key.
-# sign signs them, with no Gradle in reach of the key. publish only then pushes the release commit
-# and tag and publishes, so a failed build or signing leaves the repository untouched. play uploads
-# the bundle last, as a job of its own, so a refused upload is retried without releasing twice.
+# What each job does and why they are apart: docs/ci-and-release.md, "The release".
 name: Release
 
 on:
@@ -178,8 +173,8 @@ jobs:
           fi
           echo "Releasing $pending pending entr$([ "$pending" -eq 1 ] && echo y || echo ies)."
 
-  # Builds without any key: the APK, its mapping, the notes and the release commit, handed to the
-  # next jobs as an artifact. The bundle needs an R8 run of its own, so another job makes it meanwhile.
+  # Builds without any key: the APK, the notes and the release commit, handed to the next jobs as an
+  # artifact. The bundle needs an R8 run of its own, so another job makes it meanwhile.
   build:
     name: Build
     needs: preflight
@@ -205,7 +200,13 @@ jobs:
         # The release build starts without any cache another run could have written.
         with:
           cache-disabled: true
-          cache-provider: basic
+
+      # CI's settings, above all more tries for a failed download: without a cache, everything is
+      # downloaded. They are part of the commit, so nothing another run wrote gets in.
+      - name: Configure Gradle for CI
+        run: |
+          mkdir -p ~/.gradle
+          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
 
       # --configure-on-demand configures only the root project here, instead of configuring :app
       # twice (once before version.properties changes and again to build).
@@ -243,15 +244,22 @@ jobs:
           TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
         run: ./gradlew :app:assembleRelease -Pdistribution=github -Punsigned
 
-      # The mapping turns the stack trace of a crash in that build back into readable names.
       - name: Collect the build
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir build-out
           mv app/build/outputs/apk/release/app-release-unsigned.apk build-out/unsigned.apk
-          mv app/build/outputs/mapping/release/mapping.txt "build-out/chatter-$VERSION-mapping.txt"
           sha256sum version.properties CHANGELOG.md > build-out/version.sha256
+
+      # The mapping turns the stack trace of a crash in this build back into readable names. It is
+      # over 100 MB and nothing to install, so it stays with the run instead of the release.
+      - name: Keep the mapping
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chatter-${{ steps.version.outputs.version }}-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          # The longest GitHub allows.
+          retention-days: 90
+          if-no-files-found: error
 
       # notes.md holds the entries this release folded in, as CHANGELOG.md has them, for Play.
       # github-notes.md groups them by level for the GitHub release and links the full diff.
@@ -340,7 +348,13 @@ jobs:
         # Without any cache, as in build.
         with:
           cache-disabled: true
-          cache-provider: basic
+
+      # CI's settings, above all more tries for a failed download: without a cache, everything is
+      # downloaded. They are part of the commit, so nothing another run wrote gets in.
+      - name: Configure Gradle for CI
+        run: |
+          mkdir -p ~/.gradle
+          cat .github/gradle/gradle.properties >> ~/.gradle/gradle.properties
 
       # --configure-on-demand configures only the root project here, instead of configuring :app
       # twice (once before version.properties changes and again to build).
@@ -368,8 +382,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # The only job with the signing key, and it runs no Gradle: apksigner and jarsigner from the
-  # runner's Android SDK sign what build made.
+  # The only job that signs; besides it, only preflight sees the key. It runs no Gradle: apksigner
+  # and jarsigner from the runner's Android SDK sign what build and bundle made.
   sign:
     name: Sign
     needs: [build, bundle]
@@ -439,6 +453,12 @@ jobs:
           jarsigner -keystore "$keystore" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD \
             -sigalg SHA256withRSA -digestalg SHA-256 -signedjar "$aab" bundle-out/unsigned.aab "$KEY_ALIAS" > /dev/null
           certificate=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^.*certificate SHA-256 digest: //p' | head -1)
+          # Another key would make everybody uninstall Chatter to update it. Only the throwaway key of a
+          # dry run may differ.
+          if [ -n "$KEYSTORE_BASE64" ] && [ "$certificate" != becd94eb825c75fdd3132a47ba205a8c8b45b617acae33318be82956846b69d4 ]; then
+            echo "::error::The APK is not signed with the certificate of the releases before but with $certificate."
+            exit 1
+          fi
           # Exits 0 for an unsigned file too; -strict would fail on what every Android key is: self-signed.
           jarsigner -verify "$aab" | grep -q 'jar verified'
           sha256sum "$apk" > "$apk.sha256"
@@ -536,17 +556,24 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git am -q build-out/release.patch
+          # The patch comes from the job that runs Gradle and its plugins, so nothing else gets in.
+          if git diff --no-renames --name-only "$GITHUB_SHA" HEAD | grep -vE '^(version\.properties|CHANGELOG\.md|pending-changelog/.+)$'; then
+            echo "::error::The release commit changes more than the version and the changelog."
+            exit 1
+          fi
           git tag -a "v$VERSION" -m "Chatter $VERSION"
           git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/v$VERSION"
 
-      # A release an earlier attempt created gets its files again instead of a second release.
+      # A release an earlier attempt created gets its files again instead of a second release. It is
+      # still a draft when that attempt broke off during the upload.
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=("chatter-$VERSION.apk" "chatter-$VERSION.apk.sha256" "build-out/chatter-$VERSION-mapping.txt")
+          files=("chatter-$VERSION.apk" "chatter-$VERSION.apk.sha256")
           if gh release view "v$VERSION" > /dev/null 2>&1; then
             gh release upload "v$VERSION" --clobber "${files[@]}"
+            gh release edit "v$VERSION" --draft=false
           else
             gh release create "v$VERSION" \
               --verify-tag \

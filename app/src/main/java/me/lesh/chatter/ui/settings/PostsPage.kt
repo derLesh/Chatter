@@ -12,9 +12,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +59,6 @@ internal val POST_PICTURE_SIZES = listOf(
     PostPictureSize.Large to R.string.post_picture_large,
 )
 
-/** What turning a site on means, above all where its posts are fetched from. */
 private fun siteHint(site: PostSite): Int = when (site) {
     PostSite.X -> R.string.settings_post_site_x_hint
     PostSite.Bluesky -> R.string.settings_post_site_bluesky_hint
@@ -80,7 +76,6 @@ private fun siteTitle(site: PostSite): String = when (site) {
     else -> stringResource(R.string.settings_post_site, stringResource(siteName(site)))
 }
 
-/** The page of each site's own settings. */
 internal fun postSitePage(site: PostSite): SettingsSubPage = when (site) {
     PostSite.X -> SettingsSubPage.PostsX
     PostSite.Bluesky -> SettingsSubPage.PostsBluesky
@@ -128,9 +123,9 @@ internal fun PostsPage(settings: Settings, vm: SettingsViewModel, open: (Setting
 private fun siteSummary(site: PostSite, settings: Settings): Int = when {
     site !in settings.postSites -> R.string.settings_off
     // Its cards have one look only.
-    site == PostSite.SevenTv -> R.string.settings_post_site_on
+    site == PostSite.SevenTv -> R.string.settings_on
     settings.postCard(site).compact -> R.string.settings_post_site_on_compact
-    else -> R.string.settings_post_site_on
+    else -> R.string.settings_on
 }
 
 /** What the parts of a card are called for [site], where that differs from site to site. */
@@ -171,7 +166,9 @@ internal fun PostSitePage(site: PostSite, settings: Settings, vm: SettingsViewMo
         item(names.media) { SwitchItem(names.media, card.media, { v -> update { it.copy(media = v) } }) }
         if (card.media) {
             item(R.string.settings_post_picture_size) {
-                PictureSizeItem(card.pictureSize) { size -> update { it.copy(pictureSize = size) } }
+                SegmentedItem(R.string.settings_post_picture_size, card.pictureSize, POST_PICTURE_SIZES) { size ->
+                    update { it.copy(pictureSize = size) }
+                }
             }
         }
         item(names.counts) { SwitchItem(names.counts, card.counts, { v -> update { it.copy(counts = v) } }) }
@@ -179,15 +176,8 @@ internal fun PostSitePage(site: PostSite, settings: Settings, vm: SettingsViewMo
 }
 
 @Composable
-internal fun SiteItem(site: PostSite, on: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(siteTitle(site)) },
-        supportingContent = { Text(stringResource(siteHint(site))) },
-        trailingContent = { SettingsSwitch(checked = on, onCheckedChange = null) },
-        colors = transparentItem(),
-        modifier = Modifier.tileToggleable(on, onChange = onChange),
-    )
-}
+internal fun SiteItem(site: PostSite, on: Boolean, onChange: (Boolean) -> Unit) =
+    SwitchItem(siteTitle(site), on, onChange, stringResource(siteHint(site)))
 
 /** Saved at every step, so the preview follows the thumb. */
 @Composable
@@ -218,25 +208,6 @@ private fun TextLinesItem(title: Int, lines: Int, onChange: (Int) -> Unit) {
     )
 }
 
-@Composable
-private fun PictureSizeItem(selected: PostPictureSize, onChange: (PostPictureSize) -> Unit) {
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.settings_post_picture_size)) },
-        supportingContent = {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                POST_PICTURE_SIZES.forEachIndexed { i, (size, label) ->
-                    SegmentedButton(
-                        selected = selected == size,
-                        onClick = { onChange(size) },
-                        shape = SegmentedButtonDefaults.itemShape(i, POST_PICTURE_SIZES.size),
-                    ) { Text(stringResource(label)) }
-                }
-            }
-        },
-        colors = transparentItem(),
-    )
-}
-
 /**
  * A made-up message with a post card from [site], drawn with the current settings; without one,
  * from the first site turned on. Pictures are colored shapes, so the preview fetches nothing.
@@ -264,14 +235,17 @@ internal fun PostPreview(settings: Settings, vm: SettingsViewModel, text: Int? =
     val post = remember(postText, site) {
         if (site == PostSite.SevenTv) {
             Post(
-                name = PREVIEW_EMOTE_NAME, handle = "", avatarUrl = null, text = "",
-                replies = 0, reposts = 0, likes = 0, postedAt = 0, nsfw = false, media = null,
+                name = PREVIEW_EMOTE_NAME,
+                handle = "",
+                avatarUrl = null,
+                text = "",
+                nsfw = false,
                 emote = PostEmote(id = "preview", pictureUrl = PREVIEW_PICTURE, creator = "Chatter", aspectRatio = 1f),
             )
         } else if (site.videos) {
             Post(
                 name = "Chatter", handle = "", avatarUrl = PREVIEW_AVATAR, text = postText,
-                replies = 0, reposts = 0, likes = 0, views = 13370, postedAt = System.currentTimeMillis(), nsfw = false,
+                views = 13370, postedAt = System.currentTimeMillis(), nsfw = false,
                 label = PostLabel.Clip.takeIf { site == PostSite.Twitch },
                 media = PostMedia(
                     PREVIEW_PICTURE,

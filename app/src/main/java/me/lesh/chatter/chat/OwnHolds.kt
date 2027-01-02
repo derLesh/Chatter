@@ -1,7 +1,6 @@
 package me.lesh.chatter.chat
 
 import me.lesh.chatter.eventsub.HoldStatus
-import java.util.UUID
 
 /** How the chat words a decision on the user's held message, in the user's language. */
 interface OwnHoldNotices {
@@ -61,16 +60,7 @@ class OwnHolds(
         taken.clear()
     }
 
-    private fun system(channel: String, text: String) = buffers.add(
-        ChatItem(
-            id = UUID.randomUUID().toString(),
-            channel = channel,
-            kind = MessageKind.Notice,
-            timestamp = now(),
-            systemText = text,
-            text = text,
-        ),
-    )
+    private fun system(channel: String, text: String) = buffers.add(ChatItem.notice(channel, text, now()))
 
     private companion object {
         /** Twitch holds a message within moments of it being sent. */

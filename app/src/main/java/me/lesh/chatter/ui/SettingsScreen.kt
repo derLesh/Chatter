@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -38,7 +36,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -53,13 +50,14 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -79,7 +77,12 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.launch
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.R
+import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.auth.WrongAccountException
+import me.lesh.chatter.chat.ChatFilters
+import me.lesh.chatter.chat.ChatSnapshot
 import me.lesh.chatter.chat.MentionMatcher
+import me.lesh.chatter.chat.MuteFilter
 import me.lesh.chatter.chat.PostSite
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.stats.Stats
@@ -201,11 +204,8 @@ internal enum class SettingsPage(
     About(R.string.settings_about, R.string.settings_about_summary, SettingsSection.App, { Icons.Default.Info }, CategoryHue.Gray),
     /** What is new and not finished; marked as beta wherever it shows. */
     Beta(R.string.settings_beta, R.string.settings_beta_summary, SettingsSection.App, { drawableIcon(R.drawable.ic_science) }, CategoryHue.Lime),
-    /** Only in builds with sponsoring enabled. */
     Support(R.string.settings_support, R.string.settings_support_summary, SettingsSection.App, { Icons.Default.Favorite }, CategoryHue.Pink),
-    /** Only in debug builds. */
     Developer(R.string.settings_developer, R.string.settings_developer_summary, SettingsSection.App, { Icons.Default.Build }, CategoryHue.Gray),
-    /** Opened from the toolbar. */
     Account(R.string.settings_account, R.string.settings_account_summary, null, { Icons.Default.AccountCircle }),
     ;
 
@@ -228,10 +228,10 @@ internal enum class SettingsSubPage(val title: Int, val scrollsItself: Boolean =
     ImageUploader(R.string.settings_uploader),
     RecentUploads(R.string.settings_recent_uploads),
     HiddenEmotes(R.string.settings_hidden_emotes, scrollsItself = true),
-    ProviderTwitch(R.string.settings_provider_twitch),
-    ProviderSevenTv(R.string.settings_provider_seventv),
-    ProviderBttv(R.string.settings_provider_bttv),
-    ProviderFfz(R.string.settings_provider_ffz),
+    ProviderTwitch(R.string.provider_twitch),
+    ProviderSevenTv(R.string.provider_seventv),
+    ProviderBttv(R.string.provider_bttv),
+    ProviderFfz(R.string.provider_ffz),
     ProviderChatterino(R.string.settings_provider_chatterino),
     ProviderChatter(R.string.settings_provider_chatter),
     PostsX(R.string.post_site_x),
@@ -252,17 +252,6 @@ internal enum class SettingsSubPage(val title: Int, val scrollsItself: Boolean =
     Log(R.string.debug_log),
     Crashes(R.string.crashes_title),
 }
-
-/**
- * Twitch's login page over the settings. [signedOut] starts without Twitch's session, needed for
- * adding an account but not for logging the active one in again.
- */
-private data class TwitchLogin(val url: String, val signedOut: Boolean)
-
-private val TwitchLoginSaver = listSaver<TwitchLogin?, Any>(
-    save = { listOfNotNull(it?.url, it?.signedOut) },
-    restore = { (url, signedOut) -> TwitchLogin(url as String, signedOut as Boolean) },
-)
 
 /** [SettingsPlace.rule] while a rule is being written that is not saved yet. */
 private const val NEW_RULE = ""
@@ -285,7 +274,6 @@ private data class SettingsPlace(
     val key: String get() = "${page?.name}/${subPage?.name}/$searching/$rule"
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val tell = vm::tell
@@ -302,13 +290,15 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     // The setting a search result opened, highlighted until the page is left.
     var target by rememberSaveable { mutableStateOf<Int?>(null) }
     // Twitch's login page over the settings, while adding an account or logging in again.
-    var addAccount by rememberSaveable(stateSaver = TwitchLoginSaver) { mutableStateOf(null) }
-    // Closes the page also when the phone turned while the login went through: the callback below then
-    // belongs to the screen from before.
-    val finishedLogin by login.finishedPage.collectAsStateWithLifecycle()
-    LaunchedEffect(finishedLogin) { if (addAccount?.url == finishedLogin) addAccount = null }
+    var loginPage by rememberSaveable(stateSaver = LoginPageSaver) { mutableStateOf(null) }
     var addFailed by remember { mutableStateOf<String?>(null) }
     var addWithToken by rememberSaveable { mutableStateOf(false) }
+    val activity = LocalActivity.current
+    SideEffect { vm.loginPageOpen.value = loginPage != null || addWithToken }
+    DisposableEffect(activity) {
+        // While the phone turns the page stays open, and a sheet would come up over it for a moment.
+        onDispose { if (activity?.isChangingConfigurations != true) vm.loginPageOpen.value = false }
+    }
     // A login from the website takes over from the token screen.
     val linkedLogin by vm.linkedLogin.state.collectAsStateWithLifecycle()
     LaunchedEffect(linkedLogin != null) { if (linkedLogin != null) addWithToken = false }
@@ -324,15 +314,16 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     val requestedLogin by vm.requestedLogin.collectAsStateWithLifecycle()
     LaunchedEffect(requestedLogin) {
-        if (!requestedLogin) return@LaunchedEffect
+        val wanted = requestedLogin ?: return@LaunchedEffect
         searching = false
         searchSubPage = null
         rule = null
         subPage = null
         page = SettingsPage.Account
         addWithToken = false
-        addAccount = TwitchLogin(login.addAccountUrl(), signedOut = true)
-        vm.requestedLogin.value = false
+        loginPage = wanted.again?.let(login::logInAgainPage) ?: login.addAccountPage(wanted.returning)
+        vm.loginPageOpen.value = true
+        vm.requestedLogin.value = null
     }
     // AppRoot opened the settings for this link and leaves the page to them.
     val devLink by vm.requestedDevLink.collectAsStateWithLifecycle()
@@ -349,8 +340,6 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     val goBack = {
         when {
-            addWithToken -> addWithToken = false
-            addAccount != null -> addAccount = null
             rule != null -> rule = null
             subPage != null && subPage == openedFor -> {
                 openedFor = null
@@ -378,6 +367,17 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
+    val loginAnswer by login.answer.collectAsStateWithLifecycle()
+    LaunchedEffect(loginAnswer) {
+        val given = loginAnswer ?: return@LaunchedEffect
+        val result = given.result ?: return@LaunchedEffect
+        if (loginPage == given.page) loginPage = null
+        addFailed = result.exceptionOrNull()?.let { e ->
+            if (e is WrongAccountException) resources.getString(R.string.login_other_account, e.loggedInAs, e.wanted)
+            else resources.getString(R.string.login_failed, e.message ?: e.toString())
+        }
+        login.answerSeen(given)
+    }
     // The toolbar shows the stored profile until Twitch refreshes it.
     LaunchedEffect(Unit) { accounts.refreshProfiles() }
     // The channel page can remove channels and offers undo like the chat does.
@@ -392,25 +392,24 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     // Nothing to answer, so a pill like other failures rather than a sheet with a question.
     addFailed?.let { error ->
-        val text = stringResource(R.string.login_failed, error)
         LaunchedEffect(error) {
-            snackbar.showPill(text, PillTone.Error)
+            snackbar.showPill(error, PillTone.Error)
             addFailed = null
         }
     }
 
-    addAccount?.let { twitch ->
+    // A page keeps how far it is scrolled while a page opened from it is shown, and is back at the
+    // top when opened again: going back or sideways forgets the page left. Up here, so it also does
+    // while Twitch's page is open.
+    val pageStates = rememberSaveableStateHolder()
+
+    loginPage?.let { twitch ->
         NavigationBackHandler(
             state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-            onBackCompleted = { addAccount = null },
+            onBackCompleted = { loginPage = null },
         )
-        LoginWebView(twitch.url, Modifier.fillMaxSize().safeDrawingPadding(), signedOut = twitch.signedOut) { redirect ->
-            scope.launch {
-                val result = login.handleRedirect(redirect, twitch.url) ?: return@launch
-                addAccount = null
-                addFailed = result.exceptionOrNull()?.let { it.message ?: it.toString() }
-            }
-        }
+        // Another login may be asked for while this page is open, and a WebView keeps the page it was made for.
+        key(twitch) { TwitchLogin(twitch, loginAnswer) { redirect -> login.handleRedirect(redirect, twitch) } }
         return
     }
 
@@ -435,19 +434,21 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         searching -> place.copy(searching = false)
         else -> null
     }
-    // A page keeps how far it is scrolled while a page opened from it is shown, and is back at the
-    // top when opened again: going back or sideways forgets the page left.
-    val pageStates = rememberSaveableStateHolder()
     val left = remember { arrayOf(place) }
     LaunchedEffect(place) {
-        if (place.depth <= left[0].depth && place != left[0]) pageStates.removeState(left[0].key)
+        if (place.depth <= left[0].depth && place != left[0]) pageStates.forget(left[0].key)
         left[0] = place
     }
     // The home comes in group by group as the settings open; later it is simply there.
     val opening = remember { booleanArrayOf(true) }
     SideEffect { opening[0] = false }
     SharedTransitionLayout {
-        rememberPredictiveTransition(place, backTo, onBack = goBack, label = "settings-page").AnimatedContent(
+        PredictiveScreens(
+            current = place,
+            backTo = backTo,
+            onBack = goBack,
+            label = "settings-page",
+            nameOf = { it.key },
             transitionSpec = {
                 // The search field grows into the bar while the rest fades.
                 if (targetState.isHomeOrSearch && initialState.isHomeOrSearch) {
@@ -470,16 +471,27 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             // Full screen with its own bars, so as much of the log as possible fits.
             if (currentSub == SettingsSubPage.Log) {
                 LogScreen(settingsVm.device, auth, vm.channels.collectAsStateWithLifecycle().value.size, onBack = goBack)
-                return@AnimatedContent
+                return@PredictiveScreens
             }
             if (currentRule != null) {
                 val filters = filtersViewModel(tell)
-                // Looked up once; the editor keeps its own copy from then on.
-                val editing = remember(currentRule) { filters.rules.value.find { it.id == currentRule } }
+                val savedRules by filters.rules.collectAsStateWithLifecycle()
+                val blocked by filters.blockedUsers.collectAsStateWithLifecycle()
+                // Looked up once; the editor keeps its own copy from then on. Again once the rules are
+                // read, which can take a moment after Android ended the app with the editor open.
+                val editing = remember(currentRule, savedRules.isEmpty()) { savedRules.find { it.id == currentRule } }
                 RuleEditorPage(
                     rule = editing,
-                    savedRules = filters.rules.collectAsStateWithLifecycle().value,
-                    mentions = remember(filters.ownLogin, settings.mentionKeywords) { MentionMatcher(filters.ownLogin, settings.mentionKeywords) },
+                    savedRules = savedRules,
+                    chat = remember(filters.ownLogin, filters.ownShownName, settings.mentionKeywords, settings.muteKeywords, blocked) {
+                        ChatSnapshot(
+                            login = filters.ownLogin,
+                            filters = ChatFilters(
+                                mentions = MentionMatcher(filters.ownLogin, settings.mentionKeywords, filters.ownShownName),
+                                muted = MuteFilter(settings.muteKeywords, blocked.mapTo(HashSet()) { it.userLogin }),
+                            ),
+                        )
+                    },
                     loadedMessages = filters::messagesToTryRulesOn,
                     onSave = {
                         filters.saveRule(it)
@@ -487,7 +499,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     },
                     onBack = goBack,
                 )
-                return@AnimatedContent
+                return@PredictiveScreens
             }
             if (current == null && currentSearching) {
                 SearchPage(
@@ -504,12 +516,12 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     },
                     onBack = goBack,
                 )
-                return@AnimatedContent
+                return@PredictiveScreens
             }
             // The about page shows the wordmark instead of a heading.
             val title = currentSub?.title ?: if (current == SettingsPage.About) null else current?.title ?: R.string.settings
             val home = current == null && currentSub == null
-            pageStates.SaveableStateProvider(shownPlace.key) {
+            pageStates.SavedPlace(shownPlace.key) {
                 SettingsPageScaffold(
                     title = title,
                     onBack = goBack,
@@ -609,7 +621,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     SettingsHomeList(settings.colorfulCategories, newCategories, notificationStatus(vm).warning) { page = it }
                                 }
                                 SettingsPage.Appearance -> AppearancePage(settings, settingsVm) { subPage = it }
-                                SettingsPage.Messages -> MessagesPage(settings, settingsVm) { subPage = it }
+                                SettingsPage.Messages -> MessagesPage(settings, settingsVm, guest = auth is AuthState.Guest) { subPage = it }
                                 SettingsPage.Media -> MediaPage(settings, settingsVm, uploadsViewModel(tell)) { subPage = it }
                                 SettingsPage.Posts -> PostsPage(settings, settingsVm) { subPage = it }
                                 SettingsPage.Browser -> BrowserPage(settings, settingsVm)
@@ -617,16 +629,22 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 SettingsPage.Emotes -> EmotesPage(settings, settingsVm, hiddenListsViewModel(tell)) { subPage = it }
                                 SettingsPage.Filters -> FiltersPage(settings, settingsVm, filtersViewModel(tell)) { subPage = it }
                                 SettingsPage.Notifications -> NotificationsPage(settings, settingsVm, vm) { subPage = it }
-                                SettingsPage.Channels -> ChannelsPage(settings, settingsVm, channelsViewModel(), vm.channelActions)
+                                SettingsPage.Channels -> ChannelsPage(
+                                    settings,
+                                    settingsVm,
+                                    channelsViewModel(),
+                                    vm.channelActions,
+                                    guest = auth is AuthState.Guest,
+                                )
                                 SettingsPage.Stats -> StatsPage(statsViewModel(), vm::openRecap) { page = SettingsPage.Channels }
                                 SettingsPage.Storage -> StoragePage(settings, settingsVm, storageViewModel())
                                 SettingsPage.Backup -> BackupPage(backupViewModel())
                                 SettingsPage.Account -> AccountPage(
                                     accounts,
-                                    onAddAccount = { addAccount = TwitchLogin(login.addAccountUrl(), signedOut = true) },
+                                    onAddAccount = { loginPage = login.addAccountPage() },
                                     onAddAccountWithToken = { addWithToken = true },
-                                    // Same account: Twitch's session can stay, it only asks to grant the rest.
-                                    onReauthorize = { addAccount = TwitchLogin(login.reauthorizeUrl(), signedOut = false) },
+                                    onReauthorize = { loginPage = login.reauthorizePage() },
+                                    onLogInAgain = { userId -> loginPage = login.logInAgainPage(userId) },
                                 )
                                 SettingsPage.Beta -> BetaPage(settings, settingsVm)
                                 SettingsPage.Support -> SupportPage(vm.ownTwitchId, vm.ownLogin)
@@ -648,7 +666,6 @@ private const val SEARCH_BAR = "settings-search-bar"
  * The home keeps search and account in reach. Detail pages have a collapsing title. The [content]
  * of a page that [scrollsItself] is a [SettingsLazyList], which cannot sit in a scrolling column.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsPageScaffold(
     title: Int?,

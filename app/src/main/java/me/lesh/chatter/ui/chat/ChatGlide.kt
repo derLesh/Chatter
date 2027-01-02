@@ -15,6 +15,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,6 +36,10 @@ internal class ChatGlide(private val list: LazyListState, private val scope: Cor
     private var shift by mutableIntStateOf(0)
     private var held by mutableStateOf(false)
     private var newestBefore: Any? = null
+
+    /** How much taller than it looks the list was measured last. */
+    var extraHeight = 0
+        private set
     private var job: Job? = null
 
     /** The next layout has new messages below the one with the key [newestBefore]. */
@@ -65,7 +70,10 @@ internal class ChatGlide(private val list: LazyListState, private val scope: Cor
         .layout { measurable, constraints ->
             val height = constraints.maxHeight
             // Taller by what it is drawn further down, for the rows still on their way out at the top.
-            fun measure() = measurable.measure(constraints.copy(minHeight = height + way.left(), maxHeight = height + way.left()))
+            fun measure(): Placeable {
+                extraHeight = way.left()
+                return measurable.measure(constraints.copy(minHeight = height + extraHeight, maxHeight = height + extraHeight))
+            }
             var rows = measure()
             val arrived = Snapshot.withoutReadObservation { takeArrivedHeight() }
             if (arrived > 0) {

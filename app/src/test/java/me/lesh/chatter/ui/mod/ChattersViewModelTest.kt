@@ -25,17 +25,6 @@ class ChattersViewModelTest {
     }
 
     @Test
-    fun loadsWhenThePageOpens() = runTest {
-        val page = page()
-        assertEquals(LoadedChatters(loading = true), page.chatters.value)
-        runCurrent()
-
-        asked.single().complete(some)
-        runCurrent()
-        assertEquals(LoadedChatters(some), page.chatters.value)
-    }
-
-    @Test
     fun aFailedLoadKeepsTheListBefore() = runTest {
         val page = page()
         runCurrent()

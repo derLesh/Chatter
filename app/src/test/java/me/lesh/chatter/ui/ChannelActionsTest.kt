@@ -4,10 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -19,7 +16,10 @@ import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.chat.Raid
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixChannelSearch
+import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.SlowStore
+import me.lesh.chatter.ui.channels.ChannelSearch
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,9 +40,12 @@ class ChannelActionsTest {
     private fun TestScope.actions(vararg pages: String) = actions(stored(*pages))
 
     /** Without a login, so nothing here asks Twitch. */
-    private fun TestScope.actions(store: DataStore<Preferences>): ChannelActions {
+    private fun TestScope.actions(
+        store: DataStore<Preferences>,
+        helix: HelixApi = HelixApi(OkHttpClient()) { null },
+    ): ChannelActions {
         val here = TestScope(UnconfinedTestDispatcher(testScheduler)).backgroundScope
-        channels = ChannelRepository(store, HelixApi(OkHttpClient()) { null }, here)
+        channels = ChannelRepository(store, helix, here)
         return ChannelActions(
             scope = here,
             channels = channels,
@@ -94,6 +97,24 @@ class ChannelActionsTest {
         assertEquals(listOf("xqc", "forsen", "lirik"), channels.channels.value)
         assertEquals("Forsen!", channels.customNames.value["forsen"])
         assertEquals(listOf("forsen"), opened)
+    }
+
+    @Test
+    fun severalAddedAtOnceOpenTheFirst() = runTest {
+        val picked = listOf("forsen", "lirik").map { HelixChannelSearch("id-$it", it, it, thumbnailUrl = "https://$it") }
+        actions("").addAll(picked)
+        assertEquals(listOf("forsen", "lirik"), channels.channels.value)
+        assertEquals(listOf("forsen"), opened)
+    }
+
+    @Test
+    fun aRemovedChannelIsRememberedUntilItIsPutBack() = runTest {
+        val actions = actions("xqc", "forsen")
+        actions.remove("xqc")
+        actions.remove("forsen")
+        assertEquals(setOf("xqc", "forsen"), actions.removedPages)
+        actions.undo(removals.last())
+        assertEquals(setOf("xqc"), actions.removedPages)
     }
 
     @Test
@@ -159,30 +180,28 @@ class ChannelActionsTest {
     @Test
     fun aLiveChannelTappedBeforeTheListIsReadOpensOnceItIs() = runTest {
         val saved = stored("xqc")
-        val read = CompletableDeferred<Unit>()
-        val actions = actions(
-            object : DataStore<Preferences> by saved {
-                override val data = flow {
-                    read.await()
-                    emitAll(saved.data)
-                }
-            },
-        )
+        val slow = SlowStore(saved)
+        val actions = actions(slow)
         actions.openLive("xqc")
         actions.openLive("somebody")
         assertEquals(emptyList<String>(), opened)
 
-        read.complete(Unit)
+        slow.read.complete(Unit)
         assertEquals(listOf("xqc"), opened)
         assertEquals(listOf("xqc"), channels.channels.value)
     }
 
-    /** Twitch would refuse both; an older login lacks the scope. */
     @Test
-    fun moderatedChannelsAreNotAskedForWithoutTheRightLogin() = runTest {
-        val actions = actions("xqc")
-        assertEquals(emptyList<HelixChannelSearch>(), actions.moderatedToAdd())
-        account = Account("me", "1", "token", refreshToken = null, expiresAt = Long.MAX_VALUE, scopes = emptySet())
-        assertEquals(emptyList<HelixChannelSearch>(), actions.moderatedToAdd())
+    fun theSearchSaysWhyItFoundNothing() = runTest {
+        var answer: String? = null
+        val twitch = FakeTwitchLogin { request -> answer.takeIf { request.url.encodedPath.endsWith("/search/channels") } }
+        val actions = actions(stored("xqc"), twitch.helix)
+        assertEquals("as a guest", ChannelSearch.NeedsLogin, actions.search("forsen"))
+
+        twitch.logIn("1")
+        account = twitch.auth.account
+        assertEquals("Twitch answers with an error", ChannelSearch.Failed, actions.search("forsen"))
+        answer = """{"data":[]}"""
+        assertEquals(ChannelSearch.Found(emptyList()), actions.search("forsen"))
     }
 }

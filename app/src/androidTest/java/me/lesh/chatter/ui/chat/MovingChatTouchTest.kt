@@ -1,11 +1,9 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.Intent
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,33 +13,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
-import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBody
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.inWindow
+import me.lesh.chatter.ui.semanticsNodes
 import me.lesh.chatter.ui.theme.ChatterTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
@@ -55,14 +48,6 @@ class MovingChatTouchTest {
 
     /** What the chat did, such as "Hold 57". */
     private val done = mutableListOf<String>()
-
-    /** The login screen moves all the time, and a test waits for the screen to come to rest. */
-    @Before
-    fun readAsGuest() = runBlocking {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
 
     @Test
     fun aHoldGetsTheMessageUnderTheFinger() = inChat { chat ->
@@ -89,12 +74,10 @@ class MovingChatTouchTest {
         chat.assertFollowing()
     }
 
-    /** The list jumps to a message only after the frame that lays it out. */
     @Test
-    fun aFingerJustBeforeTheJumpGetsItsMessage() = inChat { chat ->
+    fun aFingerRightAfterNewMessagesAreDrawnGetsTheMessageUnderIt() = inChat { chat ->
         val row = newest - 6
-        val at = chat.textOf(row)
-        chat.afterDrawing({ messages.value += List(3) { message(newest + 1 + it) } }) { chat.down(at) }
+        chat.afterDrawing({ messages.value += List(3) { message(newest + 1 + it) } }) { chat.down(chat.textOf(row)) }
         SystemClock.sleep(SETTLED_MS)
         chat.tremble()
         chat.up()
@@ -202,6 +185,122 @@ class MovingChatTouchTest {
         assertEquals(held.y, chat.textOf(row).y, 2f)
     }
 
+    @Test
+    fun aSwipeToEitherSideAnswersTheMessageUnderTheFinger() = inChat(swipeToReply = true) { chat ->
+        for (side in listOf(1, -1)) {
+            done.clear()
+            val row = newest - 6
+            chat.down(chat.textOf(row))
+            repeat(10) { chat.moveBy(x = side * chat.dp(8f)) }
+            arrive(3)
+            chat.up()
+            assertEquals(listOf("Swipe $row"), done)
+            chat.assertFollowing()
+        }
+    }
+
+    @Test
+    fun aSwipeThatIsShortOrPulledBackDoesNothing() = inChat(swipeToReply = true) { chat ->
+        chat.down(chat.textOf(newest - 6))
+        repeat(5) { chat.moveBy(x = chat.dp(8f)) }
+        chat.up()
+        chat.down(chat.textOf(newest - 6))
+        repeat(10) { chat.moveBy(x = chat.dp(8f)) }
+        repeat(6) { chat.moveBy(x = -chat.dp(8f)) }
+        chat.up()
+        chat.down(chat.textOf(newest - 6))
+        repeat(10) { chat.moveBy(x = chat.dp(8f)) }
+        chat.cancel()
+        assertEquals(emptyList<String>(), done)
+        chat.assertFollowing()
+    }
+
+    @Test
+    fun aQuickScrollThatDriftsSidewaysScrolls() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        chat.down(chat.textOf(row))
+        repeat(4) { chat.moveBy(x = chat.dp(20f), y = chat.dp(30f)) }
+        // By now the list scrolls, and the finger may go anywhere.
+        repeat(6) { chat.moveBy(x = -chat.dp(30f), y = chat.dp(3f)) }
+        chat.up()
+        assertEquals(emptyList<String>(), done)
+        assertNull("Did not scroll", chat.find(newest))
+    }
+
+    @Test
+    fun theChatDoesNotScrollWhileAMessageIsPulledAside() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        val other = chat.textOf(row - 1)
+        chat.down(chat.textOf(row))
+        repeat(10) { chat.moveBy(x = chat.dp(8f)) }
+        repeat(5) { chat.moveBy(y = chat.dp(30f)) }
+        assertEquals(other, chat.textOf(row - 1))
+        chat.up()
+        assertEquals(listOf("Swipe $row"), done)
+        chat.assertFollowing()
+    }
+
+    /** A finger at rest still sends events, as its pressure changes. The list takes over from one nobody wants. */
+    @Test
+    fun theChatDoesNotScrollAfterAFingerRestedWithAMessagePulledAside() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        val other = chat.textOf(row - 1)
+        chat.down(chat.textOf(row))
+        repeat(5) { chat.moveBy(x = chat.dp(8f), y = chat.dp(2f)) }
+        repeat(5) { chat.moveBy() }
+        repeat(5) { chat.moveBy(x = -chat.dp(4f), y = chat.dp(6f)) }
+        assertEquals(other, chat.textOf(row - 1))
+        chat.up()
+        assertEquals(emptyList<String>(), done)
+        chat.assertFollowing()
+    }
+
+    @Test
+    fun theSecondOfTwoFingersScrollsOnceTheFirstIsLifted() = inChat(swipeToReply = true) { chat ->
+        val from = chat.textOf(newest - 6)
+        chat.down(from)
+        chat.down(from + Offset(chat.dp(120f), 0f))
+        chat.up()
+        repeat(6) { chat.moveBy(y = chat.dp(30f)) }
+        chat.up()
+        assertEquals(emptyList<String>(), done)
+    }
+
+    @Test
+    fun aMessageThatCannotBeAnsweredStaysInPlace() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        messages.value = messages.value.map { if (it.id == "$row") it.copy(kind = MessageKind.UserNotice) else it }
+        SystemClock.sleep(SETTLED_MS)
+        chat.down(chat.textOf(row))
+        repeat(10) { chat.moveBy(x = chat.dp(8f)) }
+        chat.up()
+        assertEquals(emptyList<String>(), done.filter { it.startsWith("Swipe") })
+    }
+
+    @Test
+    fun aSwipeThatStartsOnALinkAnswersInsteadOfOpeningIt() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        chat.down(chat.linkOf(row))
+        chat.tremble()
+        chat.up()
+        chat.down(chat.linkOf(row))
+        repeat(10) { chat.moveBy(x = -chat.dp(8f)) }
+        chat.up()
+        assertEquals(listOf("Link $row", "Swipe $row"), done)
+    }
+
+    @Test
+    fun aTapAndAHoldStillWorkWhereAMessageCanBeSwiped() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        chat.down(chat.textOf(row))
+        chat.tremble()
+        chat.up()
+        chat.down(chat.textOf(row))
+        SystemClock.sleep(HOLD_MS + 300)
+        chat.up()
+        assertEquals(listOf("Tap $row", "Hold $row"), done)
+    }
+
     private val newest get() = messages.value.last().id.toInt()
 
     private fun arrive(count: Int, waitMs: Long = SETTLED_MS) {
@@ -209,28 +308,15 @@ class MovingChatTouchTest {
         SystemClock.sleep(waitMs)
     }
 
-    private fun inChat(test: (Chat) -> Unit) {
-        // Not an ActivityScenario: closing one takes 45 seconds here, as the activity it opens for
-        // that crashes without the test library, which only the app's APK has.
-        val activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
-        try {
-            for (smooth in listOf(false, true)) {
-                done.clear()
-                show(activity, smooth)
-                test(Chat(activity))
-            }
-        } finally {
-            instrumentation.runOnMainSync { activity.finish() }
-            // The benchmark runner brings back its own activity before the next test, and waits
-            // 45 seconds for nothing while this one is still closing.
-            val closedBy = SystemClock.uptimeMillis() + CLOSED_MS
-            while (!activity.isDestroyed && SystemClock.uptimeMillis() < closedBy) SystemClock.sleep(50)
+    private fun inChat(swipeToReply: Boolean = false, test: (Chat) -> Unit) = inWindow { activity ->
+        for (smooth in listOf(false, true)) {
+            done.clear()
+            show(activity, smooth, swipeToReply)
+            test(Chat(activity))
         }
     }
 
-    private fun show(activity: MainActivity, smooth: Boolean) {
+    private fun show(activity: MainActivity, smooth: Boolean, swipeToReply: Boolean) {
         val imageLoader = ImageLoader(activity)
         val links = object : UriHandler {
             override fun openUri(uri: String) {
@@ -250,7 +336,7 @@ class MovingChatTouchTest {
                         key(smooth) {
                             ChatList(
                                 messages = messages,
-                                style = rememberChatStyle(Settings(), emptyMap()),
+                                style = rememberChatStyle(Settings(), emptyMap(), swipeToReply = swipeToReply),
                                 imageLoader = imageLoader,
                                 onGesture = { item, gesture -> done += "$gesture ${item.id}" },
                                 modifier = Modifier.fillMaxSize(),
@@ -294,8 +380,10 @@ class MovingChatTouchTest {
             instrumentation.runOnMainSync { content.viewTreeObserver.removeOnDrawListener(listener) }
         }
 
-        fun moveBy(y: Float) {
-            fingers[0] = fingers[0].let { (id, at) -> id to at + Offset(0f, y) }
+        fun dp(dp: Float): Float = dp * activity.resources.displayMetrics.density
+
+        fun moveBy(y: Float = 0f, x: Float = 0f) {
+            fingers[0] = fingers[0].let { (id, at) -> id to at + Offset(x, y) }
             send(MotionEvent.ACTION_MOVE)
             SystemClock.sleep(FRAME_MS)
         }
@@ -362,10 +450,9 @@ class MovingChatTouchTest {
 
         fun find(message: Int): Rect? {
             var found: Rect? = null
-            instrumentation.runOnMainSync {
-                found = content.composeRoot()?.semanticsOwner
-                    ?.getAllSemanticsNodes(mergingEnabled = false)
-                    ?.firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(textOfMessage(message)) } == true }
+            onMain {
+                found = content.semanticsNodes()
+                    .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(textOfMessage(message)) } == true }
                     ?.boundsInWindow
             }
             return found
@@ -385,26 +472,10 @@ class MovingChatTouchTest {
         private fun onMain(run: () -> Unit) {
             if (Looper.getMainLooper().isCurrentThread) run() else instrumentation.runOnMainSync(run)
         }
-
-        private fun View.composeRoot(): RootForTest? = when (this) {
-            is RootForTest -> this
-            is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).composeRoot() }
-            else -> null
-        }
     }
 
-    private fun message(number: Int) = ChatItem(
-        id = "$number",
-        channel = "channel",
-        kind = MessageKind.Chat,
-        timestamp = 1_790_000_000_000L + number * 1_000L,
-        login = "chatter",
-        displayName = "Chatter",
-        text = textOfMessage(number),
-        body = MessageBody.of(
-            listOf(Segment.Text("message $number, see "), Segment.Link("example.com/$number", "https://example.com/$number")),
-            emptyList(),
-        ),
+    private fun message(number: Int) = chatMessage(number, textOfMessage(number)).copy(
+        body = MessageBody.of(listOf(Segment.Text(textOfMessage(number)), Segment.Link("example.com/$number", "https://example.com/$number"))),
     )
 
     private fun textOfMessage(number: Int) = "message $number, see "
@@ -418,6 +489,5 @@ class MovingChatTouchTest {
 
         /** Longer than on a phone: on a slow emulator a tap would otherwise count as a hold. */
         const val HOLD_MS = 1_000L
-        const val CLOSED_MS = 12_000L
     }
 }

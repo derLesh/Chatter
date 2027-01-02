@@ -49,6 +49,7 @@ class EventSubFeeds(
             .distinctUntilChanged()
         // Not held back like the rest below.
         launch { login.collect { client.switchOwner(it?.userId, it?.token) } }
+        launch { rooms.modSeen.collect { channel -> rooms.id(channel)?.let(client::modSeen) } }
         // Newest first; channels stay after leaving the screen, so swiping back costs no request.
         val visited = windows.watched.scan(emptyList<String>()) { recent, shown ->
             (shown.toList() + (recent - shown)).take(EventSubPlan.MAX_VISITED)

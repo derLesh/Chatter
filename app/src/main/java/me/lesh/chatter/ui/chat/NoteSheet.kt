@@ -6,7 +6,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -18,8 +17,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.NoteRepository
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.rememberSaveableFor
+import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.util.takeWhole
 
 /** Writes or changes the private note on a chatter. An empty field deletes it. */
@@ -30,10 +30,9 @@ fun NoteSheet(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val draft = rememberFormDraft(Form.Note, login.lowercase())
     // The cursor starts at the end, so adding to a note needs no tap first.
-    var note by rememberSaveableFor(login, stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(currentNote, TextRange(currentNote.length)))
-    }
+    var note by draft.field("note", TextFieldValue(currentNote, TextRange(currentNote.length)), TextFieldValue.Saver)
     val focus = remember { FocusRequester() }
 
     FormSheet(
@@ -41,6 +40,7 @@ fun NoteSheet(
         confirmLabel = stringResource(R.string.save),
         onConfirm = { onSave(note.text) },
         onDismiss = onDismiss,
+        draft = draft,
         focusOnOpen = focus,
     ) {
         item(key = "note") {

@@ -27,9 +27,7 @@ internal object StoredSettings {
         fontSize = p[FONT_SIZE] ?: 14f,
         lineSpacing = p[LINE_SPACING]?.let { v -> LineSpacing.entries.firstOrNull { it.name == v } } ?: LineSpacing.Normal,
         emoteSize = p[EMOTE_SIZE]?.let { v -> EmoteSize.entries.firstOrNull { it.name == v } } ?: EmoteSize.Normal,
-        // Falls back to the old on/off switch.
-        timestamps = p[TIMESTAMP_FORMAT]?.let { v -> TimestampFormat.entries.firstOrNull { it.name == v } }
-            ?: if (p[TIMESTAMPS] == false) TimestampFormat.Off else TimestampFormat.Short,
+        timestamps = p[TIMESTAMP_FORMAT]?.let { v -> TimestampFormat.entries.firstOrNull { it.name == v } } ?: TimestampFormat.Short,
         nameStyle = p[NAME_STYLE]?.let { v -> NameStyle.entries.firstOrNull { it.name == v } } ?: NameStyle.OtherScripts,
         messageLimit = p[LIMIT] ?: 500,
         mentionKeywords = words(p[KEYWORDS]),
@@ -57,10 +55,12 @@ internal object StoredSettings {
         emoteSuggestions = p[EMOTE_SUGGESTIONS] ?: true,
         typedEmoteNames = p[TYPED_EMOTE_NAMES]?.let { v -> TypedEmoteNames.entries.firstOrNull { it.name == v } } ?: TypedEmoteNames.Off,
         userSuggestions = p[USER_SUGGESTIONS] ?: true,
-        botCommands = Bot.entries.toSet() - botCommandsOff(p[BOT_COMMANDS_OFF]),
+        forgiveTypos = p[FORGIVE_TYPOS] ?: false,
+        botCommands = Bot.entries.toSet() - named<Bot>(p[BOT_COMMANDS_OFF]),
         mentionWithAt = p[MENTION_WITH_AT] ?: true,
         buildStripe = p[BUILD_STRIPE] ?: true,
         alwaysCountCharacters = p[ALWAYS_COUNT_CHARACTERS] ?: false,
+        chatAboveReply = p[CHAT_ABOVE_REPLY] ?: false,
         // Falls back to the old on/off switch.
         deletedMessages = p[DELETED_MESSAGES]?.let { v -> DeletedMessages.entries.firstOrNull { it.name == v } }
             ?: if (p[SHOW_DELETED] == false) DeletedMessages.Hidden else DeletedMessages.StruckThrough,
@@ -73,12 +73,12 @@ internal object StoredSettings {
         shrinkPictures = p[SHRINK_PICTURES] ?: false,
         recentUploadsKept = p[RECENT_UPLOADS_KEPT]?.takeIf { it in UploadHistory.KEEP_OPTIONS } ?: UploadHistory.DEFAULT_KEEP,
         showGifs = p[SHOW_GIFS] ?: true,
-        postSites = postSites(p[POST_SITES]),
+        postSites = named(p[POST_SITES]),
         blurNsfwPosts = p[BLUR_NSFW_POSTS] ?: true,
         postCards = PostSite.entries.associateWith { PostCardStore.read(p, it) },
         fullLinks = p[FULL_LINKS] ?: false,
         siteIcons = p[SITE_ICONS] ?: false,
-        siteIconSources = SiteIconSource.entries.toSet() - siteIconSourcesOff(p[SITE_ICON_SOURCES_OFF]),
+        siteIconSources = SiteIconSource.entries.toSet() - named<SiteIconSource>(p[SITE_ICON_SOURCES_OFF]),
         siteIconOrder = siteIconOrder(p[SITE_ICON_ORDER]),
         linksInApp = p[LINKS_IN_APP] ?: true,
         postsInTheirApp = p[POSTS_IN_THEIR_APP] ?: true,
@@ -86,6 +86,7 @@ internal object StoredSettings {
         chatAboveLinks = p[CHAT_ABOVE_LINKS] ?: true,
         userCardAttachments = p[USER_CARD_ATTACHMENTS] ?: true,
         whispersInChat = p[WHISPERS_IN_CHAT] ?: true,
+        missedMentionsButton = p[MISSED_MENTIONS_BUTTON] ?: true,
         mobileData = p[MOBILE_DATA]?.let { v -> MobileData.entries.firstOrNull { it.name == v } } ?: MobileData.Normal,
         carouselChannels = p[CAROUSEL_CHANNELS] ?: false,
         channelOrder = p[CHANNEL_ORDER]?.let { v -> ChannelOrder.entries.firstOrNull { it.name == v } } ?: ChannelOrder.Own,
@@ -96,21 +97,24 @@ internal object StoredSettings {
         bubbles = p[BUBBLES] ?: false,
         closeWithApp = p[CLOSE_WITH_APP] ?: false,
         liveNotifications = p[LIVE_NOTIFICATIONS] ?: true,
+        readWhenWritingElsewhere = p[READ_WHEN_WRITING_ELSEWHERE] ?: false,
         senderAvatars = p[SENDER_AVATARS] ?: true,
         specialMessages = SpecialMessage.entries.toSet() - specialMessagesOff(p),
         nameColors = p[NAME_COLORS]?.let { v -> NameColorPalette.entries.firstOrNull { it.name == v } }
             ?: NameColorPalette.HslLuma,
         messageTap = p[MESSAGE_TAP]?.let { v -> TapAction.entries.firstOrNull { it.name == v } } ?: TapAction.Reply,
+        swipeToReply = p[SWIPE_TO_REPLY] ?: false,
         copyFirst = p[COPY_FIRST] ?: false,
         userCardButtonsFirst = p[USER_CARD_BUTTONS_FIRST] ?: false,
         catchUpSummary = p[CATCH_UP_SUMMARY] ?: false,
         assistantActions = p[ASSISTANT_ACTIONS] ?: false,
         colorfulCategories = p[COLORFUL_CATEGORIES] ?: false,
         sendRepeats = p[SEND_REPEATS] ?: false,
+        newestAfterSending = p[NEWEST_AFTER_SENDING] ?: false,
         nameTap = p[NAME_TAP]?.let { v -> TapAction.entries.firstOrNull { it.name == v } } ?: TapAction.UserCard,
         badgeProviders = badgeProviders(p),
         emoteProviders = emoteProviders(p[EMOTE_PROVIDERS]),
-        globalEmotesOff = emoteProviderNames(p[GLOBAL_EMOTES_OFF].orEmpty()),
+        globalEmotesOff = named(p[GLOBAL_EMOTES_OFF]),
     )
 
     /** Every setting, so a restore leaves none of them as it was. A new setting must be added here. */
@@ -145,10 +149,12 @@ internal object StoredSettings {
         p[EMOTE_SUGGESTIONS] = s.emoteSuggestions
         p[TYPED_EMOTE_NAMES] = s.typedEmoteNames.name
         p[USER_SUGGESTIONS] = s.userSuggestions
+        p[FORGIVE_TYPOS] = s.forgiveTypos
         p[BOT_COMMANDS_OFF] = (Bot.entries - s.botCommands).joinToString(",") { it.name }
         p[MENTION_WITH_AT] = s.mentionWithAt
         p[BUILD_STRIPE] = s.buildStripe
         p[ALWAYS_COUNT_CHARACTERS] = s.alwaysCountCharacters
+        p[CHAT_ABOVE_REPLY] = s.chatAboveReply
         p[READ_ONLY] = s.readOnly
         p[DELETED_MESSAGES] = s.deletedMessages.name
         p[SHOW_DELETED_WHERE_MOD] = s.showDeletedWhereMod
@@ -173,6 +179,7 @@ internal object StoredSettings {
         p[CHAT_ABOVE_LINKS] = s.chatAboveLinks
         p[USER_CARD_ATTACHMENTS] = s.userCardAttachments
         p[WHISPERS_IN_CHAT] = s.whispersInChat
+        p[MISSED_MENTIONS_BUTTON] = s.missedMentionsButton
         p[MOBILE_DATA] = s.mobileData.name
         p[CAROUSEL_CHANNELS] = s.carouselChannels
         p[CHANNEL_ORDER] = s.channelOrder.name
@@ -183,18 +190,21 @@ internal object StoredSettings {
         p[BUBBLES] = s.bubbles
         p[CLOSE_WITH_APP] = s.closeWithApp
         p[LIVE_NOTIFICATIONS] = s.liveNotifications
+        p[READ_WHEN_WRITING_ELSEWHERE] = s.readWhenWritingElsewhere
         p[SENDER_AVATARS] = s.senderAvatars
         p.remove(FIRST_MESSAGES)
         p[SPECIAL_MESSAGES_OFF] = (SpecialMessage.entries - s.specialMessages).joinToString(",") { it.name }
         p[NAME_COLORS] = s.nameColors.name
         p[MESSAGE_TAP] = s.messageTap.name
         p[NAME_TAP] = s.nameTap.name
+        p[SWIPE_TO_REPLY] = s.swipeToReply
         p[COPY_FIRST] = s.copyFirst
         p[USER_CARD_BUTTONS_FIRST] = s.userCardButtonsFirst
         p[CATCH_UP_SUMMARY] = s.catchUpSummary
         p[ASSISTANT_ACTIONS] = s.assistantActions
         p[COLORFUL_CATEGORIES] = s.colorfulCategories
         p[SEND_REPEATS] = s.sendRepeats
+        p[NEWEST_AFTER_SENDING] = s.newestAfterSending
         writeBadgeProviders(p, s.badgeProviders)
         p[EMOTE_PROVIDERS] = s.emoteProviders.joinToString(",") { it.name }
         p[GLOBAL_EMOTES_OFF] = s.globalEmotesOff.joinToString(",") { it.name }
@@ -218,30 +228,21 @@ internal object StoredSettings {
         raw?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: ImageLinks.DEFAULT_HOSTS
 
     fun specialMessagesOff(p: Preferences): Set<SpecialMessage> {
-        val off = p[SPECIAL_MESSAGES_OFF].orEmpty().split(',')
-            .mapNotNull { v -> SpecialMessage.entries.firstOrNull { it.name == v } }.toSet()
+        val off = named<SpecialMessage>(p[SPECIAL_MESSAGES_OFF])
         return if (p[FIRST_MESSAGES] == false) off + SpecialMessage.FirstMessage else off
     }
 
-    /** The bots turned off, so that one Chatter learns later starts turned on. */
-    fun botCommandsOff(raw: String?): Set<Bot> =
-        raw.orEmpty().split(',').mapNotNull { v -> Bot.entries.firstOrNull { it.name == v } }.toSet()
-
-    /** The icon services turned off, so that one Chatter learns later starts turned on. */
-    fun siteIconSourcesOff(raw: String?): Set<SiteIconSource> =
-        raw.orEmpty().split(',').mapNotNull { v -> SiteIconSource.entries.firstOrNull { it.name == v } }.toSet()
+    inline fun <reified E : Enum<E>> named(raw: String?): Set<E> =
+        raw.orEmpty().split(',').mapNotNull { v -> enumValues<E>().firstOrNull { it.name == v } }.toSet()
 
     fun siteIconOrder(raw: String?): List<SiteIconSource> =
         SiteIconSource.ordered(raw.orEmpty().split(',').mapNotNull { v -> SiteIconSource.entries.firstOrNull { it.name == v } })
 
-    fun postSites(raw: String?): Set<PostSite> =
-        raw.orEmpty().split(',').mapNotNull { v -> PostSite.entries.firstOrNull { it.name == v } }.toSet()
-
     fun badgeProviders(p: Preferences): Set<BadgeProvider> {
         val all = BadgeProvider.entries.toSet()
-        p[BADGE_PROVIDERS_OFF]?.let { return all - badgeProviderNames(it) }
+        p[BADGE_PROVIDERS_OFF]?.let { return all - named<BadgeProvider>(it) }
         val on = p[BADGE_PROVIDERS] ?: return all
-        return all - (BadgeProvider.BEFORE_FFZ - badgeProviderNames(on))
+        return all - (BadgeProvider.BEFORE_FFZ - named<BadgeProvider>(on))
     }
 
     fun writeBadgeProviders(p: MutablePreferences, on: Set<BadgeProvider>) {
@@ -249,18 +250,11 @@ internal object StoredSettings {
         p.remove(BADGE_PROVIDERS)
     }
 
-    fun badgeProviderNames(raw: String): Set<BadgeProvider> =
-        raw.split(',').mapNotNull { v -> BadgeProvider.entries.firstOrNull { it.name == v } }.toSet()
-
-    fun emoteProviders(raw: String?): Set<EmoteProvider> = raw?.let(::emoteProviderNames) ?: EmoteProvider.entries.toSet()
-
-    fun emoteProviderNames(raw: String): Set<EmoteProvider> =
-        raw.split(',').mapNotNull { v -> EmoteProvider.entries.firstOrNull { it.name == v } }.toSet()
+    fun emoteProviders(raw: String?): Set<EmoteProvider> = raw?.let { named<EmoteProvider>(it) } ?: EmoteProvider.entries.toSet()
 
     val FONT_SIZE = floatPreferencesKey("font_size")
     val LINE_SPACING = stringPreferencesKey("line_spacing")
     val EMOTE_SIZE = stringPreferencesKey("emote_size")
-    val TIMESTAMPS = booleanPreferencesKey("timestamps")
     val TIMESTAMP_FORMAT = stringPreferencesKey("timestamp_format")
     val NAME_STYLE = stringPreferencesKey("name_style")
     val LIMIT = intPreferencesKey("message_limit")
@@ -292,10 +286,13 @@ internal object StoredSettings {
     val EMOTE_SUGGESTIONS = booleanPreferencesKey("emote_suggestions")
     val TYPED_EMOTE_NAMES = stringPreferencesKey("typed_emote_names")
     val USER_SUGGESTIONS = booleanPreferencesKey("user_suggestions")
+    val FORGIVE_TYPOS = booleanPreferencesKey("forgive_typos")
+    /** Those turned off, so that a bot Chatter learns later starts turned on. */
     val BOT_COMMANDS_OFF = stringPreferencesKey("bot_commands_off")
     val MENTION_WITH_AT = booleanPreferencesKey("mention_with_at")
     val BUILD_STRIPE = booleanPreferencesKey("build_stripe")
     val ALWAYS_COUNT_CHARACTERS = booleanPreferencesKey("always_count_characters")
+    val CHAT_ABOVE_REPLY = booleanPreferencesKey("chat_above_reply")
     val READ_ONLY = booleanPreferencesKey("read_only")
     val SHOW_DELETED = booleanPreferencesKey("show_deleted")
     val DELETED_MESSAGES = stringPreferencesKey("deleted_messages")
@@ -307,6 +304,7 @@ internal object StoredSettings {
     val BLUR_NSFW_POSTS = booleanPreferencesKey("blur_nsfw_posts")
     val FULL_LINKS = booleanPreferencesKey("full_links")
     val SITE_ICONS = booleanPreferencesKey("site_icons")
+    /** Those turned off, so that a service Chatter learns later starts turned on. */
     val SITE_ICON_SOURCES_OFF = stringPreferencesKey("site_icon_sources_off")
     val SITE_ICON_ORDER = stringPreferencesKey("site_icon_order")
     val LINKS_IN_APP = booleanPreferencesKey("links_in_app")
@@ -315,6 +313,7 @@ internal object StoredSettings {
     val CHAT_ABOVE_LINKS = booleanPreferencesKey("chat_above_links")
     val USER_CARD_ATTACHMENTS = booleanPreferencesKey("user_card_attachments")
     val WHISPERS_IN_CHAT = booleanPreferencesKey("whispers_in_chat")
+    val MISSED_MENTIONS_BUTTON = booleanPreferencesKey("missed_mentions_button")
     val MOBILE_DATA = stringPreferencesKey("mobile_data")
     val IMAGE_HOSTS = stringPreferencesKey("image_hosts")
     val UPLOADER = stringPreferencesKey("uploader")
@@ -330,6 +329,7 @@ internal object StoredSettings {
     val BUBBLES = booleanPreferencesKey("chat_bubbles")
     val CLOSE_WITH_APP = booleanPreferencesKey("close_with_app")
     val LIVE_NOTIFICATIONS = booleanPreferencesKey("live_notifications")
+    val READ_WHEN_WRITING_ELSEWHERE = booleanPreferencesKey("read_when_writing_elsewhere")
     val SENDER_AVATARS = booleanPreferencesKey("notification_sender_avatars")
     val EMOTE_PROVIDERS = stringPreferencesKey("emote_providers")
     val GLOBAL_EMOTES_OFF = stringPreferencesKey("global_emotes_off")
@@ -344,10 +344,12 @@ internal object StoredSettings {
     val SPECIAL_MESSAGES_OFF = stringPreferencesKey("special_messages_off")
     val MESSAGE_TAP = stringPreferencesKey("message_tap")
     val NAME_TAP = stringPreferencesKey("name_tap")
+    val SWIPE_TO_REPLY = booleanPreferencesKey("swipe_to_reply")
     val COPY_FIRST = booleanPreferencesKey("copy_first")
     val USER_CARD_BUTTONS_FIRST = booleanPreferencesKey("user_card_buttons_first")
     val CATCH_UP_SUMMARY = booleanPreferencesKey("catch_up_summary")
     val ASSISTANT_ACTIONS = booleanPreferencesKey("assistant_actions")
     val COLORFUL_CATEGORIES = booleanPreferencesKey("colorful_categories")
     val SEND_REPEATS = booleanPreferencesKey("send_repeats")
+    val NEWEST_AFTER_SENDING = booleanPreferencesKey("newest_after_sending")
 }

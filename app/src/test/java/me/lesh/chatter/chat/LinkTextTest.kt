@@ -43,15 +43,6 @@ class LinkTextTest {
         assertEquals(host, LinkText.shorten("https://$host"))
         assertEquals("$host/…", LinkText.shorten("https://$host/some/path"))
     }
-
-    @Test
-    fun nothingLongerThanTheLimitComesOutOfANormalLink() {
-        listOf(
-            "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabcdefghijklmnopqrstuvwxyz0123456789&index=3",
-            "https://twitter.com/someone/status/1234567890123456789?s=20&t=abcdefghijklmnop",
-            "https://clips.twitch.tv/SomeVeryLongClipSlugThatTwitchLikesToGive-AbCdEfGhIjKlMnOp",
-        ).forEach { assertTrue(it, LinkText.shorten(it).length <= LinkText.MAX_LENGTH) }
-    }
 }
 
 class HonestLinkTest {

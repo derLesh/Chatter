@@ -83,13 +83,6 @@ object ImageLinks {
     private fun isPlainAscii(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
 
     /**
-     * Splits the picture links out of [segments]: returns the rest of the line and the pictures in
-     * order. The space a removed link leaves goes with it.
-     */
-    fun split(segments: List<Segment>, hosts: Collection<String>): Pair<List<Segment>, List<String>> =
-        LinkPreviews.pull(segments, hosts, postSites = emptySet()).let { it.rest to it.images }
-
-    /**
      * What the user typed as a bare host; they may paste a whole URL, and a leading "www." would
      * match less than intended.
      */

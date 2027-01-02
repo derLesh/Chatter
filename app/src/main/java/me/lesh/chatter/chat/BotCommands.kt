@@ -160,7 +160,8 @@ class BotCommands(
     private val lists: BotLists,
     private val store: BotListStore,
     private val scope: CoroutineScope,
-    private val botsOn: () -> Set<Bot>,
+    /** As stored, since every bot is on by default. */
+    private val botsOn: suspend () -> Set<Bot>,
     private val now: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -257,8 +258,9 @@ class BotCommands(
 
     private suspend fun offered(channel: String, typed: String): List<Offered> {
         val login = channel.lowercase()
+        if (!startsLikeCommand(typed) || !LOGIN.matches(login)) return emptyList()
         val bots = botsOn().sorted()
-        if (bots.isEmpty() || !startsLikeCommand(typed) || !LOGIN.matches(login)) return emptyList()
+        if (bots.isEmpty()) return emptyList()
         val here = coroutineScope {
             bots.map { bot -> async { channelList(bot, login).get()?.let { bot to it } } }.awaitAll().filterNotNull()
         }
@@ -373,10 +375,7 @@ class BotCommands(
         }
 
         /** The command that [typed] is, by its name or an alias, ignoring case. */
-        fun find(typed: String, offered: List<Offered>): BotSuggestion? =
-            findCommand(typed, offered)?.let { (bot, command) -> suggestion(bot, command) }
-
-        private fun findCommand(typed: String, offered: List<Offered>): Pair<Offered, BotCommand>? {
+        internal fun findCommand(typed: String, offered: List<Offered>): Pair<Offered, BotCommand>? {
             fun first(names: (BotCommand) -> List<String>) = offered.firstNotNullOfOrNull { bot ->
                 bot.commands.firstOrNull { command -> names(command).any { (bot.prefix + it).equals(typed, ignoreCase = true) } }?.let { bot to it }
             }

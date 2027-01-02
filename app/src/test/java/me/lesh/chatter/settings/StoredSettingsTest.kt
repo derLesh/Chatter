@@ -29,6 +29,7 @@ class StoredSettingsTest {
             nameStyle = NameStyle.Both,
             channelOrder = ChannelOrder.Unread,
             typedEmoteNames = TypedEmoteNames.Confirm,
+            forgiveTypos = true,
             messageLimit = 1000,
             mentionKeywords = listOf("gg", "hello there"),
             muteKeywords = listOf("spoiler"),
@@ -37,6 +38,7 @@ class StoredSettingsTest {
             pureBlack = true,
             highlightColor = Settings.HIGHLIGHT_ACCENT,
             readOnly = true,
+            chatAboveReply = true,
             botCommands = setOf(Bot.entries.first()),
             deletedMessages = DeletedMessages.Hidden,
             showDeletedWhereMod = true,
@@ -48,7 +50,9 @@ class StoredSettingsTest {
             nameColors = NameColorPalette.entries.last(),
             messageTap = TapAction.Nothing,
             nameTap = TapAction.Mention,
+            swipeToReply = true,
             sendRepeats = true,
+            newestAfterSending = true,
             badgeProviders = setOf(BadgeProvider.Twitch),
             emoteProviders = setOf(EmoteProvider.SevenTv),
             globalEmotesOff = setOf(EmoteProvider.Bttv),
@@ -61,12 +65,10 @@ class StoredSettingsTest {
     @Test
     fun oldSwitchesStillTurnTheirSettingsOff() {
         val old = mutablePreferencesOf(
-            booleanPreferencesKey("timestamps") to false,
             booleanPreferencesKey("show_deleted") to false,
             booleanPreferencesKey("highlight_first_messages") to false,
         )
         val read = StoredSettings.read(old)
-        assertEquals(TimestampFormat.Off, read.timestamps)
         assertEquals(DeletedMessages.Hidden, read.deletedMessages)
         assertEquals(SpecialMessage.entries.toSet() - SpecialMessage.FirstMessage, read.specialMessages)
     }
@@ -74,24 +76,11 @@ class StoredSettingsTest {
     @Test
     fun newerKeysWinOverTheOldSwitches() {
         val both = mutablePreferencesOf(
-            booleanPreferencesKey("timestamps") to false,
-            stringPreferencesKey("timestamp_format") to TimestampFormat.Twelve.name,
             booleanPreferencesKey("show_deleted") to false,
             stringPreferencesKey("deleted_messages") to DeletedMessages.GrayedOut.name,
         )
         val read = StoredSettings.read(both)
-        assertEquals(TimestampFormat.Twelve, read.timestamps)
         assertEquals(DeletedMessages.GrayedOut, read.deletedMessages)
-    }
-
-    @Test
-    fun anOldListOfBadgeProvidersTurnedOnKeepsLaterOnesOn() {
-        val old = mutablePreferencesOf(stringPreferencesKey("badge_providers") to "Twitch,Chatter")
-        // FFZ came after that list, so it is not taken as turned off.
-        assertEquals(
-            setOf(BadgeProvider.Twitch, BadgeProvider.Chatter, BadgeProvider.Ffz),
-            StoredSettings.read(old).badgeProviders,
-        )
     }
 
     @Test

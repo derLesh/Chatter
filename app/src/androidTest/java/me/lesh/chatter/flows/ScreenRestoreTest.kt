@@ -12,10 +12,10 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
+import me.lesh.chatter.ui.readAsGuest
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -37,10 +37,7 @@ class ScreenRestoreTest {
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
 
     @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
+    fun withoutLogin() = readAsGuest()
 
     @Test
     fun theSettingsPageComesBack() {
@@ -57,18 +54,31 @@ class ScreenRestoreTest {
         }
     }
 
+    /**
+     * Android saves the screen as the app is left, and that must not come back in settings opened anew.
+     * Where the list is scrolled to stands for all of it, such as Twitch's login page, which a guest has not.
+     */
     @Test
-    fun theBrowserSettingsSurviveRecreation() {
-        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+    fun settingsOpenedAnewForgetWhereTheAppWasLeft() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val first = By.text(app.getString(R.string.settings_appearance))
             tap(By.desc(app.getString(R.string.settings)))
-            expect(By.text(app.getString(R.string.settings_appearance)))
-            scrollTo(By.text(app.getString(R.string.settings_browser))).click()
-            val inApp = By.text(app.getString(R.string.settings_links_in_app))
-            expect(inApp)
+            expect(first)
+            device.findObject(By.scrollable(true)).fling(Direction.DOWN)
+            assertTrue(device.wait(Until.gone(first), TIMEOUT_MS))
 
-            activity.recreate()
-            expect(inApp)
-            scrollTo(By.text(app.getString(R.string.settings_full_links)))
+            device.pressHome()
+            assertTrue(device.wait(Until.gone(By.pkg(app.packageName)), TIMEOUT_MS))
+            app.startActivity(
+                Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            val back = By.desc(app.getString(R.string.back))
+            expect(back)
+            device.pressBack()
+            assertTrue(device.wait(Until.gone(back), TIMEOUT_MS))
+
+            tap(By.desc(app.getString(R.string.settings)))
+            expect(first)
         }
     }
 

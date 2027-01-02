@@ -1,0 +1,1 @@
+patch: Keep whispers, announcements and uploads from going out twice when the connection breaks, and say if one may have

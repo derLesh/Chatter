@@ -1,0 +1,1 @@
+minor: Go to the newest message after sending, once turned on under Settings → Typing

@@ -1,0 +1,1 @@
+patch: Offer Insert on the emote card only when you can write

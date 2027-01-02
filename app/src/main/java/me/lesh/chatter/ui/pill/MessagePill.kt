@@ -29,9 +29,9 @@ fun MessagePillHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
 /** A message for [MessagePillHost]; see [showPill]. */
 class PillMessage(
     val content: PillContent,
-    override val actionLabel: String? = null,
-    override val duration: SnackbarDuration = SnackbarDuration.Short,
+    override val actionLabel: String?,
 ) : SnackbarVisuals {
+    override val duration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long
     override val message: String get() = content.text
     override val withDismissAction: Boolean = false
 }
@@ -40,10 +40,7 @@ class PillMessage(
  * Shows [content] as a pill and waits until it is gone. One with an action stays up longer, so
  * there is time to reach for it.
  */
-suspend fun SnackbarHostState.showPill(
-    content: PillContent,
-    actionLabel: String? = null,
-    duration: SnackbarDuration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long,
-): SnackbarResult = showSnackbar(PillMessage(content, actionLabel, duration))
+suspend fun SnackbarHostState.showPill(content: PillContent, actionLabel: String? = null): SnackbarResult =
+    showSnackbar(PillMessage(content, actionLabel))
 
 suspend fun SnackbarHostState.showPill(text: String, tone: PillTone): SnackbarResult = showPill(PillContent(text, tone))

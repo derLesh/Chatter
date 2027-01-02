@@ -13,7 +13,7 @@ plugins {
     alias(libs.plugins.detekt) apply false
 }
 
-// ---- Releases ----------------------------------------------------------------------------------
+// Releases
 //
 // Changesets, the way the JavaScript tool of the same name works them: every change a user can
 // notice leaves its own file in pending-changelog/ instead of everyone editing one shared list, so
@@ -219,7 +219,7 @@ tasks.register("releaseVersion") {
     }
 }
 
-// ---- Formatting --------------------------------------------------------------------------------
+// Formatting
 //
 //   ./gradlew spotlessApply     format what changed since master
 //   ./gradlew spotlessCheck     is it formatted?
@@ -235,7 +235,7 @@ spotless {
         ktlint(libs.versions.ktlint.get())
     }
     kotlinGradle {
-        target("*.gradle.kts", "*/*.gradle.kts", ".github/gradle/*.gradle.kts")
+        target("*.gradle.kts", "*/*.gradle.kts")
         ktlint(libs.versions.ktlint.get())
     }
 }

@@ -300,7 +300,7 @@ class EventSubFrameTest {
             """,
         ).event
         assertEquals(
-            EventSubEvent.UnbanRequested("1337", "r1", "42", "viewer", "Viewer", "I am sorry", 1_793_735_940_000L),
+            EventSubEvent.UnbanRequested("1337", "r1", "Viewer", "I am sorry", 1_793_735_940_000L),
             created,
         )
         val resolved = notification(

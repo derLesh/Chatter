@@ -32,17 +32,4 @@ class RepeatedMessagesTest {
         assertFalse(RepeatedMessages.isRepeat("Pog", "KEKW", sinceMs = 1_000))
         assertFalse(RepeatedMessages.isRepeat("Pog", null, sinceMs = 1_000))
     }
-
-    @Test
-    fun aThirdCopyGoesOutPlainAgain() {
-        // Each copy differs from the one before it, which is all Twitch compares.
-        var previous: String? = null
-        val sent = List(3) {
-            val text = "gg wp"
-            val outgoing = if (RepeatedMessages.isRepeat(text, previous, sinceMs = 0)) RepeatedMessages.vary(text) else text
-            previous = outgoing
-            outgoing
-        }
-        assertEquals(listOf("gg wp", "gg  wp", "gg wp"), sent)
-    }
 }

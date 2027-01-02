@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -59,7 +58,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -139,7 +137,6 @@ internal class InputPanels(private val scope: CoroutineScope) {
         open = null
     }
 
-    /** Closes the open panel if it is one of [panels]. */
     fun closeIfOpen(vararg panels: InputPanel) {
         if (open in panels) open = null
     }
@@ -173,12 +170,6 @@ internal class InputPanels(private val scope: CoroutineScope) {
     }
 }
 
-@Composable
-internal fun rememberInputPanels(): InputPanels {
-    val scope = rememberCoroutineScope()
-    return remember(scope) { InputPanels(scope) }
-}
-
 /** What the input's Saved panel offers, newest first; [onEdit] opens where they are kept. */
 class SavedTexts(val snippets: List<Snippet>, val messages: List<SavedMessage>, val onEdit: () -> Unit)
 
@@ -188,7 +179,15 @@ class SavedTexts(val snippets: List<Snippet>, val messages: List<SavedMessage>, 
  */
 @Composable
 internal fun MenuDots(open: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, waiting: Int = 0) {
-    PanelToggle(open, enabled, onClick, modifier) {
+    IconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
+        enabled = enabled,
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        modifier = modifier,
+    ) {
         BadgedBox(badge = { if (waiting > 0 && !open) Badge { Text("$waiting") } }) {
             Icon(Icons.Default.MoreVert, contentDescription = stringResource(if (open) R.string.input_menu_close else R.string.input_menu))
         }
@@ -253,7 +252,6 @@ internal fun FromBottomUp(content: @Composable () -> Unit) {
  * allowed for. Over the chat it takes no room; otherwise it also unfolds, so what is above moves
  * along.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GrowingFromDots(visible: Boolean, dots: Offset, overChat: Boolean, content: @Composable () -> Unit) {
     val motion = MaterialTheme.motionScheme
@@ -287,8 +285,9 @@ internal fun GrowingFromDots(visible: Boolean, dots: Offset, overChat: Boolean, 
  * messages are only there while there are any, [scheduled] of them. What does not fit in one row,
  * at least [MENU_ENTRY_MIN_WIDTH] an entry, goes on in the next, and the rows share the entries
  * evenly across the panel's width (see [menuRows]): six on a phone are three and three, not five
- * and a lone one. Above the mod entries they fill as many columns as those have. What only a mod may do ([onChatModes], [onModActivity], [onChatters]) follows below a line, in
- * the same columns.
+ * and a lone one. Above the mod entries they fill as many columns as those have. What only a mod may
+ * do ([onChatModes], [onModActivity], [onChatters], [onUnbanRequests]) follows below a line, in the
+ * same columns.
  */
 @Composable
 internal fun InputMenu(
@@ -315,13 +314,13 @@ internal fun InputMenu(
         onSaved?.let { MenuItem(R.drawable.ic_bookmark_border, stringResource(R.string.saved_title), it) },
         onSendLater?.let { MenuItem(R.drawable.ic_schedule_send, stringResource(R.string.send_later), it) },
         MenuItem(R.drawable.ic_schedule, stringResource(R.string.scheduled_menu, scheduled), onScheduled).takeIf { scheduled > 0 },
-        onSearch?.let { MenuItem(R.drawable.ic_search, stringResource(R.string.chat_search_menu), it) },
+        onSearch?.let { MenuItem(R.drawable.ic_search, stringResource(R.string.chat_search_title), it) },
     )
     val modEntries = listOfNotNull(
         onChatModes?.let { MenuItem(R.drawable.ic_shield, stringResource(R.string.chat_modes), it) },
         onModActivity?.let { MenuItem(R.drawable.ic_gavel, stringResource(R.string.mod_activity_menu), it) },
-        onChatters?.let { MenuItem(R.drawable.ic_group, stringResource(R.string.chatters_menu), it) },
-        onUnbanRequests?.let { MenuItem(R.drawable.ic_lock_open, stringResource(R.string.unban_requests_menu), it, unbanRequests) },
+        onChatters?.let { MenuItem(R.drawable.ic_group, stringResource(R.string.chatters_title), it) },
+        onUnbanRequests?.let { MenuItem(R.drawable.ic_lock_open, stringResource(R.string.unban_requests_title), it, unbanRequests) },
     )
     InputPanelSurface(title = null, onClose = null, modifier, onCutOff) {
         BoxWithConstraints(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -381,7 +380,6 @@ internal fun <T> menuRows(entries: List<T>, fit: Int): List<List<T>> {
 /** Room for "Gespeichert" at the usual font size, and four columns on a 360dp phone. */
 private val MENU_ENTRY_MIN_WIDTH = 80.dp
 
-/** One of the menu's round buttons. */
 @Composable
 private fun MenuEntry(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, count: Int = 0) {
     Column(
@@ -414,28 +412,6 @@ private fun MenuEntry(icon: Int, label: String, onClick: () -> Unit, modifier: M
             modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
         )
     }
-}
-
-/** Opens and closes a panel above the input; drawn in the accent color while it is open. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PanelToggle(
-    open: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit,
-) {
-    IconButton(
-        onClick = onClick,
-        shapes = IconButtonDefaults.shapes(),
-        enabled = enabled,
-        colors = IconButtonDefaults.iconButtonColors(
-            contentColor = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        modifier = modifier,
-        content = icon,
-    )
 }
 
 /**
@@ -542,14 +518,7 @@ private fun InputPanelSurface(
     ) {
         Column(Modifier.padding(bottom = 4.dp)) {
             if (onClose != null) {
-                Box(
-                    Modifier
-                        .padding(top = 8.dp)
-                        .size(width = 32.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                        .align(Alignment.CenterHorizontally),
-                )
+                PullHandle(Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
             }
             if (title != null) {
                 Text(
@@ -667,18 +636,7 @@ internal fun RecentlySentPanel(texts: List<String>, onPick: (String) -> Unit, on
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
-        texts.forEach { text ->
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onPick(text) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
+        texts.forEach { text -> PanelLine(AnnotatedString(text)) { onPick(text) } }
     }
 }
 
@@ -712,9 +670,20 @@ internal fun SavedPanel(saved: SavedTexts, onPick: (String) -> Unit, onEdit: () 
             }
         }
         TextButton(onClick = onEdit, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) {
-            Text(stringResource(R.string.saved_panel_edit))
+            Text(stringResource(R.string.edit))
         }
     }
+}
+
+/** Shows that what is under it can be pulled down. */
+@Composable
+internal fun PullHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(width = 32.dp, height = 4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+    )
 }
 
 @Composable

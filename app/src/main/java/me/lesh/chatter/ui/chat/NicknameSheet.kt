@@ -8,7 +8,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -19,8 +18,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.NicknameRepository
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
-import me.lesh.chatter.ui.rememberSaveableFor
+import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.util.takeWhole
 
 /** Sets a chatter's nickname. An empty field restores the Twitch name, shown as placeholder. */
@@ -32,7 +32,8 @@ fun NicknameSheet(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by rememberSaveableFor(login) { mutableStateOf(currentNickname) }
+    val draft = rememberFormDraft(Form.Nickname, login.lowercase())
+    var name by draft.field("name", currentNickname)
     val focus = remember { FocusRequester() }
 
     FormSheet(
@@ -40,6 +41,7 @@ fun NicknameSheet(
         confirmLabel = stringResource(R.string.save),
         onConfirm = { onSave(name) },
         onDismiss = onDismiss,
+        draft = draft,
         focusOnOpen = focus,
     ) { finish ->
         item(key = "nickname") {

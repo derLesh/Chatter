@@ -1,0 +1,1 @@
+patch: Keep your recent uploads and their deletion links when you restore a backup

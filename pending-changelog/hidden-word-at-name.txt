@@ -1,0 +1,1 @@
+patch: Hide what a person writes when their name is a hidden word with an @ in front

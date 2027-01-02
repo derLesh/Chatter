@@ -16,6 +16,12 @@ import java.time.Instant
 
 /** Something EventSub reported, as the chat uses it. */
 sealed interface EventSubEvent {
+    /**
+     * What a lost session was subscribed to is reported again. Twitch does not tell later what
+     * happened in between.
+     */
+    data object GapEnded : EventSubEvent
+
     /** AutoMod held a message back until a mod allows or denies it. */
     data class AutoModHeld(
         val channelId: String,
@@ -79,8 +85,6 @@ sealed interface EventSubEvent {
     data class UnbanRequested(
         val channelId: String,
         val requestId: String,
-        val userId: String,
-        val login: String,
         val displayName: String,
         val text: String,
         val createdAt: Long,
@@ -100,7 +104,6 @@ sealed interface EventSubEvent {
     ) : EventSubEvent
 }
 
-/** Why AutoMod held a message. */
 sealed interface HoldReason {
     /** Twitch's own filter; [level] runs from 1, the most severe, to 4. 0 stands for none. */
     data class AutoMod(val category: String, val level: Int) : HoldReason
@@ -116,7 +119,6 @@ sealed interface HoldReason {
 
 enum class HoldStatus { Approved, Denied, Expired, Invalid }
 
-/** One frame from the EventSub socket. */
 internal sealed interface EventSubFrame {
     data class Welcome(val sessionId: String, val keepaliveSeconds: Int?) : EventSubFrame
 
@@ -154,8 +156,7 @@ internal sealed interface EventSubFrame {
             }
         }
 
-        /** The event of a notification of [type], sent at [sentAt]; internal for tests. */
-        internal fun parseEvent(type: String?, e: JsonObject, sentAt: Long? = null): EventSubEvent? {
+        private fun parseEvent(type: String?, e: JsonObject, sentAt: Long?): EventSubEvent? {
             if (type == "user.whisper.message") return whispered(e)
             if (type == EventSubPlan.RAID_TYPE) return raided(e)
             val channelId = e.str("broadcaster_user_id") ?: return null
@@ -243,8 +244,6 @@ internal sealed interface EventSubFrame {
             return EventSubEvent.UnbanRequested(
                 channelId = channelId,
                 requestId = e.str("id") ?: return null,
-                userId = e.str("user_id").orEmpty(),
-                login = login,
                 displayName = e.str("user_name")?.ifEmpty { null } ?: login,
                 text = e.str("text").orEmpty(),
                 createdAt = time(e.str("created_at")) ?: sentAt ?: System.currentTimeMillis(),
@@ -293,7 +292,7 @@ internal sealed interface EventSubFrame {
             else -> null
         }
 
-        internal fun fragments(message: JsonObject): List<HelixFragment> =
+        private fun fragments(message: JsonObject): List<HelixFragment> =
             (message["fragments"] as? JsonArray)?.mapNotNull {
                 runCatching { AppJson.decodeFromJsonElement<HelixFragment>(it) }.getOrNull()
             }.orEmpty()

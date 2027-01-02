@@ -1,0 +1,1 @@
+patch: Show the emotes of a new channel while one provider is slow to answer, and as soon as the network is back

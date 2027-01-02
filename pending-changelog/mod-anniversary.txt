@@ -1,0 +1,1 @@
+patch: Name the moderator whose anniversary the chat shows

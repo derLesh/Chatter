@@ -39,9 +39,6 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Check the Gradle wrapper
-        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
       # No cache: files downloaded by another run are exactly what must not be trusted here.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0

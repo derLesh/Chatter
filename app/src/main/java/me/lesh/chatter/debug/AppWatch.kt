@@ -69,7 +69,6 @@ object AppWatch {
         else -> "level $level"
     }
 
-    /** How much memory the app holds right now. */
     fun memory(): String {
         val runtime = Runtime.getRuntime()
         val used = (runtime.totalMemory() - runtime.freeMemory()) / 1_048_576
@@ -78,7 +77,7 @@ object AppWatch {
 
     /**
      * What the phone and the app are doing right now: "app in the background, screen off, Doze,
-     * battery saver off, process: foreground service, network: Wi-Fi, internet, …".
+     * process: foreground service, using 90 of 256 MB, network: Wi-Fi, internet, …".
      */
     fun situation(context: Context, appVisible: Boolean): String {
         val power = context.getSystemService(PowerManager::class.java)

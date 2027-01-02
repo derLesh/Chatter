@@ -9,26 +9,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,8 +48,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
@@ -86,25 +79,27 @@ import me.lesh.chatter.settings.TapAction
 import me.lesh.chatter.ui.channels.ChannelPages
 import me.lesh.chatter.ui.channels.ChannelTabBar
 import me.lesh.chatter.ui.channels.ChannelTopBar
+import me.lesh.chatter.ui.channels.NoChannels
+import me.lesh.chatter.ui.channels.readingEntries
 import me.lesh.chatter.ui.chat.ChannelMark
 import me.lesh.chatter.ui.chat.ChatActivity
 import me.lesh.chatter.ui.chat.ChatList
-import me.lesh.chatter.ui.chat.EmoteFrameRate
 import me.lesh.chatter.ui.chat.GuestBar
 import me.lesh.chatter.ui.chat.InputBar
+import me.lesh.chatter.ui.chat.KeptPicturesHint
+import me.lesh.chatter.ui.chat.LocalImageViewer
 import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.PinnedBar
 import me.lesh.chatter.ui.chat.SavedTexts
 import me.lesh.chatter.ui.chat.SendLater
-import me.lesh.chatter.ui.chat.SharedEmotes
 import me.lesh.chatter.ui.chat.noteTouches
 import me.lesh.chatter.ui.chat.rememberChatGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.chat.rememberEmoteFrameRate
 import me.lesh.chatter.ui.chat.screenOnWhileChatMoves
+import me.lesh.chatter.ui.chat.showingDeletedIn
 import me.lesh.chatter.ui.pill.MessagePillHost
-import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.RaidOffer
 import me.lesh.chatter.ui.pill.RaidPill
@@ -112,6 +107,7 @@ import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.search.SearchHint
 import java.io.File
 import java.io.IOException
+import kotlin.math.abs
 
 @Composable
 fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, onOpenChannel: (String) -> Unit) {
@@ -136,6 +132,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val subscribed by vm.subscribedChannels.collectAsStateWithLifecycle()
     val penalties by vm.penalties.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
+    val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
     val hiddenEmotes by vm.hiddenEmotes.collectAsStateWithLifecycle()
     val hiddenBadges by vm.hiddenBadgeKinds.collectAsStateWithLifecycle()
     val rewardNames by vm.rewardNames.collectAsStateWithLifecycle()
@@ -205,11 +202,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     }
 
     val sheets = rememberChatSheetState()
+    val imageViewer = LocalImageViewer.current
     // Called before the page changes, as the conversation shares the input of the page it was opened on.
     val uncoverChat = {
         if (sheets.threadOf != null) vm.leaveConversation()
         sheets.closeMessageSheets()
         vm.closeCatchUp()
+        imageViewer?.close()
     }
     val account = (auth as? AuthState.LoggedIn)?.account
     LaunchedEffect(account) {
@@ -229,16 +228,15 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     // An idle chat next to a stream keeps animating, at a lower frame rate.
     val activity = remember { ChatActivity() }
     val emoteFrameRate = rememberEmoteFrameRate(activity, settings.slowIdleEmotes)
+    val swipeReplies = settings.swipeReplies && !guest
+    val messageTap = settings.tapOnMessage(guest)
     val style = rememberChatStyle(
         settings, nicknames, rewardNames, powerSave, saveData, emoteFrameRate, hiddenEmotes, hiddenBadges,
         rememberChatGestureLabels(settings, guest),
+        blockedLogins,
+        swipeReplies,
     )
-    // Only while this screen is in front: the bubble draws the same shared emotes, and the main
-    // window being idle should not slow them there.
-    LifecycleStartEffect(emoteFrameRate) {
-        SharedEmotes.setFrameRate(emoteFrameRate)
-        onStopOrDispose { SharedEmotes.setFrameRate(EmoteFrameRate.ACTIVE) }
-    }
+    val chatStyle = style.showingDeletedIn(modChannels, settings)
 
     // Only while the chat is on screen, and unless asked otherwise only while it moves: someone
     // asleep next to an ended stream should not have the display on until the battery is empty.
@@ -282,15 +280,12 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val leaving = LocalScreenLeaving.current
+    val arriving = LocalScreenArriving.current
     LaunchedEffect(resources, settings.haptics, leaving) {
         if (leaving) return@LaunchedEffect
         vm.messages.collect { message ->
             if (settings.haptics && message.tone.isProblem) haptics.performHapticFeedback(HapticFeedbackType.Reject)
-            snackbar.showPill(
-                message.fill
-                    ?.let { fill -> PillContent.filled(fill, message.tone) { resources.getString(message.text, it) } }
-                    ?: PillContent(resources.getString(message.text), message.tone),
-            )
+            snackbar.showPill(pillOf(message, resources))
         }
     }
 
@@ -348,6 +343,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
             val index = pageKeys.indexOf(ch)
             if (index >= 0) {
                 uncoverChat()
+                // For a form Android brought back after the notification was tapped.
+                vm.formDrafts.makeWay()
                 pagerState.scrollToPage(pages.pageOf(index, pagerState.currentPage))
                 vm.requestedChannel.value = null
             }
@@ -366,10 +363,21 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
             }
             // Moving changes the user's own order, which another one would not show.
             val onMove = vm.channelActions::move.takeIf { settings.channelOrder == ChannelOrder.Own }
+            // The page on screen shows its own.
+            val unsent = vm.draftPages + pageKeys.filter { it != active && vm.picture.keptFor(groups[it]?.channels ?: listOf(it), account?.userId) != null }
             val roomState = activeChannel?.let { roomStates[it] }
             val role = activeChannel?.let { roles[it] }
             // The tabs show the role as the color of the tab's underline, the menu bar as its badge.
             val roleBadge = activeChannel?.let { ch -> role?.let { vm.roleBadge(ch, it) } }
+            val reading = { page: String ->
+                if (!settings.readOnly) emptyList() else readingEntries(
+                    moderates = page in modChannels,
+                    listsChatters = vm.listsChatters,
+                    onSearch = { vm.chatSearch.open(page) },
+                    onModActivity = { vm.openModActivity.value = page },
+                    onChatters = { vm.openChatters.value = page },
+                )
+            }
             if (settings.channelTabs) ChannelTabBar(
                 pages = pageKeys,
                 groups = groups,
@@ -393,12 +401,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onMove = onMove,
                 onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
+                reading = reading,
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
                 onSettings = onSettings,
                 settingsBadge = update != null,
                 celebrate = recap?.let { !it.opened && !it.hidden } == true,
-                drafts = vm.draftPages,
+                drafts = unsent,
             ) else ChannelTopBar(
                 pages = pageKeys,
                 groups = groups,
@@ -423,12 +432,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 onMove = onMove,
                 onMenuOpen = vm.channelPages::prepare,
                 onOpenChannel = onOpenChannel,
+                reading = reading,
                 onInbox = onInbox.takeUnless { guest },
                 inboxUnread = inboxUnread,
                 onSettings = onSettings,
                 settingsBadge = update != null,
                 celebrate = recap?.let { !it.opened && !it.hidden } == true,
-                drafts = vm.draftPages,
+                drafts = unsent,
             )
         },
     ) { padding ->
@@ -456,7 +466,13 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                     onCoveredHeight = { floatingInputHeight = it },
                 )
                 if (pageKeys.isEmpty()) {
-                    EmptyState(onAdd = { sheets.showAdd = true }, modifier = Modifier.fillMaxSize())
+                    NoChannels(
+                        vm.followedChannelOffers,
+                        vm.channelActions,
+                        vm.imageLoader,
+                        onAdd = { sheets.showAdd = true },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     // Undoing the removal of the last channel lands here.
                     MessagePillHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
                 } else {
@@ -469,24 +485,56 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                             if (pages.wrapping) "$page $shown" else shown
                         },
                         modifier = Modifier.fillMaxSize(),
+                        // Off everywhere, also beside a message that cannot be answered: the same
+                        // swipe must not answer on one row and switch the channel on the next.
+                        userScrollEnabled = !swipeReplies,
                     ) { page ->
                         val channel = pages.channelAt(page)?.let(pageKeys::getOrNull) ?: return@HorizontalPager
+                        val inSight = channel == active && !vm.chatCovered
                         // The channel of each message is only shown where channels mix.
                         val members = groups[channel]?.channels
                         val marks = remember(members, info) {
                             members?.associateWith { ChannelMark(info[it]?.avatarUrl, info[it]?.displayName ?: it) }
                         }
+                        var floatingTopHeight by remember { mutableIntStateOf(0) }
                         // The pin floats over the chat, which keeps its full height behind it.
                         Box(Modifier.fillMaxSize()) {
+                            // First, like the input, so that a chat left at its oldest message opens there again.
+                            Column(Modifier.zIndex(1f).fillMaxWidth().align(Alignment.TopCenter).onSizeChanged { floatingTopHeight = it.height }) {
+                                PinnedBar(
+                                    pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
+                                    style = chatStyle,
+                                    imageLoader = loader,
+                                    onHide = vm::hidePin,
+                                    onUnpin = vm.moderation::unpin,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                SearchHint(
+                                    words = search?.takeIf { !it.shown }?.query?.trim(),
+                                    onReturn = vm.chatSearch::returnTo,
+                                    onEnd = vm.chatSearch::end,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                )
+                                val kept = vm.picture.keptFor(members ?: listOf(channel), account?.userId)
+                                KeptPicturesHint(
+                                    pictures = kept?.pictures?.size ?: 0,
+                                    onGoOn = { kept?.let(vm::goOnWithPictures) },
+                                    onDiscard = { kept?.let(vm.picture::letGo) },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                )
+                            }
                             ChatList(
                                 messages = remember(channel) { vm.chat(channel) },
                                 channels = marks,
                                 partners = partnerMarks,
                                 readMark = vm.readMark(channel),
-                                onSeen = if (channel == active) { mark -> vm.onSeen(channel, mark) } else null,
+                                onSeen = if (inSight) { mark -> vm.onSeen(channel, mark) } else null,
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
-                                onMentionsSeen = if (channel == active) vm::onMentionsSeen else null,
+                                sentHere = vm.sentHere[channel]?.takeIf { channel == active },
+                                onSentShown = { vm.sentHere.remove(channel) },
+                                onMentionsSeen = if (inSight) vm::onMentionsSeen else null,
+                                missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
                                 status = vm.chatStatuses.shownFor(channel),
                                 unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
@@ -496,25 +544,29 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                     vm.requestedMessage.value = null
                                     if (!found) scope.launch { snackbar.showPill(resources.getString(R.string.jump_message_gone), PillTone.Info) }
                                 },
-                                style = style,
+                                style = chatStyle,
                                 imageLoader = loader,
                                 onGesture = { item, gesture ->
                                     // Holding always opens the user card, whatever taps are set to.
                                     val action = when (gesture) {
-                                        MessageGesture.Tap -> settings.messageTap
+                                        MessageGesture.Tap -> messageTap
                                         MessageGesture.NameTap -> settings.nameTap
                                         MessageGesture.Hold -> TapAction.UserCard
-                                        // A tap on the reply line opens the conversation.
                                         MessageGesture.Allow, MessageGesture.Deny -> {
                                             vm.resolveHeld(item, allow = gesture == MessageGesture.Allow)
                                             return@ChatList
                                         }
+                                        MessageGesture.Swipe -> {
+                                            vm.startReply(item)
+                                            return@ChatList
+                                        }
+                                        // A tap on the reply line.
                                         MessageGesture.Thread -> {
                                             // Otherwise the input keeps focus under the sheet and gets the
                                             // keyboard back when it closes.
                                             focusManager.clearFocus()
                                             sheets.threadOf = item
-                                            vm.startReply(item)
+                                            vm.openConversation(item)
                                             return@ChatList
                                         }
                                     }
@@ -523,7 +575,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                     // the line, so a tap on one counts as a tap on the line.
                                     val whisper = item.whisper
                                     if (whisper != null) {
-                                        if (gesture != MessageGesture.Hold && settings.messageTap == TapAction.Nothing) return@ChatList
+                                        if (gesture != MessageGesture.Hold && messageTap == TapAction.Nothing) return@ChatList
                                         val (login, name) = if (whisper.outgoing) whisper.toLogin to whisper.toDisplayName else item.login.orEmpty() to item.displayName
                                         vm.inbox.openWhisper(login, whisper.partnerUserId, name)
                                         return@ChatList
@@ -545,38 +597,27 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 onBadgeHold = { sheets.badgeToHide = it },
                                 bottomInset = { if (floatingInput) with(density) { floatingInputHeight.toDp() } else 0.dp },
                                 overlayInset = { if (floatingInput) with(density) { floatingOverlayHeight.toDp() } else 0.dp },
+                                topInset = { with(density) { floatingTopHeight.toDp() } },
+                                // Not the one after the next, which the pager builds ahead with time to spare, nor one a
+                                // tap on its tab brings up without sliding.
+                                slidingIn = { arriving() || abs(page - pagerState.currentPage) == 1 },
                                 // The page, not the channel: a wrapping pager may show the channel twice.
                                 snackbar = snackbar.takeIf { page == pagerState.currentPage },
                                 ownPill = { RaidOfferPill(vm, channel, channels, info) },
                             )
-                            Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
-                                PinnedBar(
-                                    pin = pins[channel]?.takeIf { it.item.id !in vm.hiddenPins },
-                                    style = style,
-                                    imageLoader = loader,
-                                    onHide = vm::hidePin,
-                                    onUnpin = vm.moderation::unpin,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                SearchHint(
-                                    words = search?.takeIf { !it.shown }?.query?.trim(),
-                                    onReturn = vm.chatSearch::returnTo,
-                                    onEnd = vm.chatSearch::end,
-                                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                                )
-                            }
                         }
                     }
                 }
             }
-            if (!floatingInput && !linkTabShowing) ChatInput(
+            // Without channels there is nowhere to write; a guest can still log in.
+            if (!floatingInput && !linkTabShowing && (guest || pageKeys.isNotEmpty())) ChatInput(
                 vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = false,
                 sendChannels = activeGroup?.channels.orEmpty(), channelInfo = info,
             )
         }
     }
 
-    ChatSheets(vm, sheets, style, loader, guest, partnerMarks, snackbar) {
+    ChatSheets(vm, sheets, chatStyle, loader, guest, partnerMarks) {
         ChatInput(vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = true)
     }
 }
@@ -609,17 +650,17 @@ private fun RaidOfferPill(vm: MainViewModel, channel: String, channels: List<Str
 }
 
 /**
- * The input, the login prompt for a guest, or nothing if the user only reads. [inThread]: the one
- * in the conversation sheet, which always shows the answered message; the chat's own hides it
- * meanwhile, so two inputs do not fight over the keyboard. [sendChannels] are a combined chat's
- * channels to pick from.
- */
-/**
  * The channel list the pages were last laid out for. Not state: it changes only together with the
  * list, which recomposes anyway.
  */
 private class PageAnchor(var keys: List<String>, var pages: ChannelPages)
 
+/**
+ * The input, the login prompt for a guest, or nothing if the user only reads. [inThread]: the one
+ * in the conversation sheet, which always shows the answered message; the chat's own hides it
+ * meanwhile, so two inputs do not fight over the keyboard. [sendChannels] are a combined chat's
+ * channels to pick from.
+ */
 @Composable
 private fun ChatInput(
     vm: MainViewModel,
@@ -652,10 +693,11 @@ private fun ChatInput(
     val chatModes = vm.sendChannel
         ?.takeIf { it in modChannels }
         ?.let { roomStates[it] ?: RoomState() }
+    val lostChannel = vm.lostChannel.takeIf { sendChannels.isNotEmpty() }
     InputBar(
         value = vm.input,
         onValueChange = { activity.note(); vm.autocomplete.onInputChange(it) },
-        enabled = vm.sendChannel != null,
+        enabled = vm.sendChannel != null || lostChannel != null,
         connected = connection == ConnectionState.Connected,
         sending = vm.sendingShown,
         replyTo = vm.replyTo.takeIf { inThread || sheets.threadOf == null },
@@ -672,6 +714,7 @@ private fun ChatInput(
             ChannelEmotePicker(vm.pickerEmotes, vm.sendChannel, loader, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
         },
         onSend = vm::send,
+        fieldKeyboard = vm.fieldKeyboard,
         drawnEmotes = drawnTypedEmotes(settings, vm.pickerEmotes.version, vm.sendChannel, vm.autocomplete::emoteNamed),
         recentlySent = vm::recentlySent,
         onReuseSent = vm::reuseSent,
@@ -682,6 +725,7 @@ private fun ChatInput(
         modifier = modifier.fillMaxWidth(),
         sendChannels = sendChannels,
         sendChannel = vm.sendChannel,
+        lostChannel = lostChannel,
         channelInfo = channelInfo,
         onSendChannel = vm::selectSendChannel,
         chatModes = chatModes,
@@ -699,6 +743,7 @@ private fun ChatInput(
         sendLater = sendLater(vm),
         replyPictureUrl = replyPictureUrl(vm, vm.replyTo),
         onCoveredHeight = onCoveredHeight,
+        replyOverChat = !settings.chatAboveReply,
         suggestionsOverChat = true,
         // A short conversation's sheet is lower than the menu and would cut off its top.
         menuOverChat = !inThread,
@@ -809,23 +854,4 @@ internal fun sendLater(vm: MainViewModel): SendLater {
         onTakeBack = vm::takeBackScheduled,
         onDrop = vm::dropScheduled,
     )
-}
-
-@Composable
-private fun EmptyState(onAdd: () -> Unit, modifier: Modifier) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = modifier.fillMaxWidth().padding(32.dp),
-    ) {
-        Text(stringResource(R.string.no_channels_title), style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.no_channels_text),
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onAdd) { Text(stringResource(R.string.add_channel)) }
-    }
 }

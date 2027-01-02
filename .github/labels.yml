@@ -28,9 +28,6 @@
 - name: translations
   color: '#c5def5'
   description: English and German app text
-- name: tests
-  color: '#bfdadc'
-  description: Unit tests, screen tests, benchmarks and baseline profiles
 - name: build
   color: '#bfdadc'
   description: Gradle, packaging, manifests and R8 rules
@@ -83,22 +80,10 @@
   color: '#6f42c1'
   description: Several days, worth splitting up first
 
-# Community and resolution labels keep their existing names.
+# Community labels keep GitHub's names.
 - name: good first issue
   color: '#7057ff'
   description: A small, well-defined task for a new contributor
 - name: help wanted
   color: '#008672'
   description: Contributions are welcome
-- name: question
-  color: '#d876e3'
-  description: A question about using or contributing to Chatter
-- name: duplicate
-  color: '#cfd3d7'
-  description: Already covered by another issue or pull request
-- name: invalid
-  color: '#e4e669'
-  description: Does not describe an issue with Chatter
-- name: wontfix
-  color: '#ffffff'
-  description: This will not be worked on

@@ -7,7 +7,6 @@ import java.util.Locale
 object SettingsSearch {
     private val marks = Regex("\\p{Mn}+")
     private val spaces = Regex("\\s+")
-    private val number = Regex("\\s*:?\\s*%\\d+\\$[a-z]")
 
     /** Lower case, without accents, "ß" as "ss". */
     fun normalize(text: String): String =
@@ -19,7 +18,4 @@ object SettingsSearch {
     /** Whether each of [words] occurs in one of [texts], all of them normalized; no words match nothing. */
     fun matches(words: List<String>, texts: List<String>): Boolean =
         words.isNotEmpty() && words.all { word -> texts.any { word in it } }
-
-    /** A title with a placeholder, like "Text size: %1$d", reduced to the setting's name. */
-    fun plainTitle(title: String): String = title.replace(number, "").trim()
 }

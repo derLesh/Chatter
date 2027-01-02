@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import me.lesh.chatter.net.AppJson
@@ -18,10 +19,13 @@ import me.lesh.chatter.util.takeWhole
  * the phone except in a backup file the user saves.
  */
 class NoteRepository(private val store: DataStore<Preferences>, scope: CoroutineScope) {
+    private val storedNotes = store.data.map { p -> decode(p[NOTES]).orEmpty() }
+
     /** Note by lowercase login. */
-    val notes: StateFlow<Map<String, String>> = store.data
-        .map { p -> decode(p[NOTES]).orEmpty() }
-        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    val notes: StateFlow<Map<String, String>> = storedNotes.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    /** The notes as stored, where [notes] would still be empty right after the start. */
+    suspend fun stored(): Map<String, String> = storedNotes.first()
 
     /** Sets a note; blank removes it. False when there is no room for another. */
     suspend fun set(login: String, note: String): Boolean {

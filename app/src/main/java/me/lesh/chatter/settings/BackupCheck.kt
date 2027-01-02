@@ -1,6 +1,7 @@
 package me.lesh.chatter.settings
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import me.lesh.chatter.badges.HiddenBadge
 import me.lesh.chatter.badges.HiddenBadgeRepository
@@ -78,22 +79,23 @@ object BackupCheck {
      */
     fun check(file: JsonObject, backup: SettingsBackup): CheckedBackup {
         val cleaned = clean(backup)
-        val restored = mapOf(
-            BackupPart.Rules to cleaned.rules,
-            BackupPart.Nicknames to cleaned.nicknames?.entries,
-            BackupPart.Notes to cleaned.notes?.entries,
-            BackupPart.Channels to cleaned.channels?.logins,
-            BackupPart.SavedMessages to cleaned.savedMessages,
-            BackupPart.Snippets to cleaned.snippets,
-            BackupPart.HiddenEmotes to cleaned.hiddenEmotes,
-            BackupPart.HiddenBadges to cleaned.hiddenBadges,
-            BackupPart.MentionKeywords to cleaned.settings?.mentionKeywords,
-            BackupPart.MuteKeywords to cleaned.settings?.muteKeywords,
-        )
         // Hosts are counted one by one: one the app came with since may have joined the list.
         val keptHosts = cleaned.settings?.imageHosts.orEmpty()
         val droppedHosts = backup.settings?.imageHosts.orEmpty().count { hosts(listOf(it)).none(keptHosts::contains) }
-        val leftOut = restored.mapValues { (part, kept) -> file.entriesOf(part) - (kept?.size ?: 0) } + (BackupPart.ImageHosts to droppedHosts)
+        fun within(parent: String, name: String) = (file[parent] as? JsonObject)?.get(name)
+        val leftOut = mapOf(
+            BackupPart.Rules to missing(file["rules"], cleaned.rules),
+            BackupPart.Nicknames to missing(file["nicknames"], cleaned.nicknames?.entries),
+            BackupPart.Notes to missing(file["notes"], cleaned.notes?.entries),
+            BackupPart.Channels to missing(within("channels", "logins"), cleaned.channels?.logins),
+            BackupPart.SavedMessages to missing(file["savedMessages"], cleaned.savedMessages),
+            BackupPart.Snippets to missing(file["snippets"], cleaned.snippets),
+            BackupPart.HiddenEmotes to missing(file["hiddenEmotes"], cleaned.hiddenEmotes),
+            BackupPart.HiddenBadges to missing(file["hiddenBadges"], cleaned.hiddenBadges),
+            BackupPart.MentionKeywords to missing(within("settings", "mentionKeywords"), cleaned.settings?.mentionKeywords),
+            BackupPart.MuteKeywords to missing(within("settings", "muteKeywords"), cleaned.settings?.muteKeywords),
+            BackupPart.ImageHosts to droppedHosts,
+        )
         val tooLong = backup.nicknames.orEmpty().values.count { it.trim().length > NicknameRepository.MAX_LENGTH } +
             backup.notes.orEmpty().values.count { it.trim().length > NoteRepository.MAX_LENGTH } +
             backup.snippets.orEmpty().count { SendLimits.length(it.text.trim()) > SendLimits.MAX_LENGTH } +
@@ -101,28 +103,14 @@ object BackupCheck {
         return CheckedBackup(cleaned, leftOut.filterValues { it > 0 }, tooLong)
     }
 
-    /** How many different entries this file has for [part]. */
-    private fun JsonObject.entriesOf(part: BackupPart): Int {
-        fun of(parent: String, name: String) = (this[parent] as? JsonObject)?.get(name)
-        val entries = when (part) {
-            BackupPart.Rules -> this["rules"]
-            BackupPart.Nicknames -> this["nicknames"]
-            BackupPart.Notes -> this["notes"]
-            BackupPart.Channels -> of("channels", "logins")
-            BackupPart.SavedMessages -> this["savedMessages"]
-            BackupPart.Snippets -> this["snippets"]
-            BackupPart.HiddenEmotes -> this["hiddenEmotes"]
-            BackupPart.HiddenBadges -> this["hiddenBadges"]
-            BackupPart.MentionKeywords -> of("settings", "mentionKeywords")
-            BackupPart.MuteKeywords -> of("settings", "muteKeywords")
-            BackupPart.ImageHosts -> of("settings", "imageHosts")
-            BackupPart.Settings, BackupPart.RecentEmotes -> null
-        }
-        return when (entries) {
-            is JsonArray -> entries.toSet().size
-            is JsonObject -> entries.size
+    /** How many different entries of [inFile] are not among the [kept] ones. */
+    private fun missing(inFile: JsonElement?, kept: Collection<*>?): Int {
+        val entries = when (inFile) {
+            is JsonArray -> inFile.toSet().size
+            is JsonObject -> inFile.size
             else -> 0
         }
+        return entries - (kept?.size ?: 0)
     }
 
     /** [backup] with everything out of bounds dropped or clamped. */

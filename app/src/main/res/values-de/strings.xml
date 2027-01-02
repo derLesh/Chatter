@@ -4,8 +4,6 @@
     <string name="notif_channel_connection">Chat-Verbindung</string>
     <string name="notif_channel_mentions">Erwähnungen</string>
     <string name="notif_me">Ich</string>
-    <string name="notif_connecting">Verbindung wird hergestellt …</string>
-    <string name="notif_waiting_network">Warten auf eine Verbindung …</string>
     <plurals name="notif_connected">
         <item quantity="one">Mit %d Kanal verbunden</item>
         <item quantity="other">Mit %d Kanälen verbunden</item>
@@ -16,6 +14,8 @@
     <string name="notif_reply_other_account">Nicht gesendet: Chatter nutzt inzwischen ein anderes Konto</string>
     <string name="notif_whisper_public">Neue Flüsternachricht</string>
 
+    <string name="settings_read_elsewhere">Woanders beantwortet</string>
+    <string name="settings_read_elsewhere_hint">Als gelesen markiert, wenn du z. B. am PC im Kanal schreibst</string>
     <string name="settings_sender_avatars">Profilbilder</string>
     <string name="settings_sender_avatars_hint">Zeigt das Bild des Absenders in der Benachrichtigung</string>
 
@@ -89,7 +89,6 @@
     <string name="mod_activity_deleted">Gelöscht</string>
     <string name="mod_activity_other">Sonstiges</string>
     <!-- The search of the chat, from the input's menu -->
-    <string name="chat_search_menu">Suche</string>
     <string name="chat_search_title">Suche</string>
     <string name="chat_search_field">Nachrichten durchsuchen</string>
     <string name="chat_search_clear">Text leeren</string>
@@ -110,7 +109,6 @@
     <string name="chat_search_none">Keine passenden Nachrichten</string>
     <string name="chat_search_back">Zurück zur Suche</string>
     <string name="chat_search_end">Suche beenden</string>
-    <string name="chatters_menu">Chatter</string>
     <string name="chatters_title">Chatter</string>
     <plurals name="chatters_count">
         <item quantity="one">%1$d in %2$s</item>
@@ -127,7 +125,6 @@
         <item quantity="other">%1$d weitere Chatter werden nicht angezeigt.</item>
     </plurals>
     <string name="chatters_hint">Tippe auf einen Namen, um ihn zu erwähnen.</string>
-    <string name="unban_requests_menu">Entbannungsanfragen</string>
     <string name="unban_requests_title">Entbannungsanfragen</string>
     <string name="unban_requests_empty">Keine offenen Anfragen</string>
     <string name="unban_requests_empty_hint">Anfragen von Chattern, die in %1$s gebannt sind, erscheinen hier.</string>
@@ -144,19 +141,34 @@
     <string name="unban_requests_deny_text">%1$s bleibt gebannt.</string>
     <string name="unban_requests_answer">Antwort (optional)</string>
     <string name="unban_requests_answer_hint">%1$s kann deine Antwort sehen.</string>
+    <string name="unban_requests_unban_failed">%1$s konnte nicht entbannt werden. Die Anfrage ist wieder in der Liste.</string>
     <string name="unban_requests_answer_failed">Die Antwort konnte nicht gesendet werden. Die Anfrage ist wieder in der Liste.</string>
     <string name="chat_history_loading">Letzte Nachrichten werden geladen …</string>
     <string name="chat_history_failed">Die letzten Nachrichten konnten nicht geladen werden</string>
 
     <!-- Chat -->
     <string name="reply_to">↪ Antwort an @%1$s: %2$s</string>
+    <string name="reply_to_blocked">↪ Antwort an eine blockierte Person</string>
     <string name="more_messages">Neue Nachrichten</string>
     <plurals name="new_messages_count">
         <item quantity="one">%s neue Nachricht</item>
         <item quantity="other">%s neue Nachrichten</item>
     </plurals>
+    <plurals name="unread_mentions">
+        <item quantity="one">%s ungelesene Erwähnung</item>
+        <item quantity="other">%s ungelesene Erwähnungen</item>
+    </plurals>
+    <plurals name="missed_mentions_open">
+        <item quantity="one">Zur verpassten Erwähnung springen</item>
+        <item quantity="other">Zur ältesten von %s verpassten Erwähnungen springen</item>
+    </plurals>
+    <plurals name="held_messages_open">
+        <item quantity="one">Zu der von AutoMod zurückgehaltenen Nachricht springen</item>
+        <item quantity="other">Zur nächsten von %s Nachrichten springen, die AutoMod zurückhält</item>
+    </plurals>
     <string name="unseen_line">Neu</string>
     <string name="draft_waiting">Nicht gesendete Nachricht</string>
+    <string name="form_entry_kept">Deine Eingabe bleibt erhalten</string>
     <plurals name="unseen_messages">
         <item quantity="one">%d neue Nachricht</item>
         <item quantity="other">%d neue Nachrichten</item>
@@ -168,6 +180,11 @@
     <string name="action_reply">Antworten</string>
     <string name="action_mention">Erwähnen</string>
     <string name="action_copy">Kopieren</string>
+    <string name="copy_message">Nachricht</string>
+    <string name="copy_link">Link</string>
+    <string name="copy_link_named">Link: %1$s</string>
+    <string name="share_link">Link teilen</string>
+    <string name="share_link_named">Link teilen: %1$s</string>
     <string name="action_save">Speichern</string>
     <string name="action_unsave">Gespeichert</string>
     <string name="link_cannot_open">Keine App kann diesen Link öffnen</string>
@@ -215,14 +232,30 @@
     <string name="chat_modes_non_mod_delay">Verzögerung für Nicht-Mods</string>
     <string name="reply_card_label">Antwort an</string>
     <string name="reply_card_expand">Ganze Nachricht zeigen</string>
-    <string name="reply_card_collapse">Weniger zeigen</string>
     <string name="replying_to">Antwort an @%1$s: %2$s</string>
     <string name="thread_title">Unterhaltung</string>
     <string name="thread_open">Unterhaltung öffnen</string>
+    <string name="thread_blocked_message">Nachricht einer blockierten Person</string>
+    <string name="thread_blocked_show">Anzeigen</string>
     <string name="thread_follow">Folgen</string>
     <string name="thread_unfollow">Entfolgen</string>
     <string name="cancel">Abbrechen</string>
     <string name="ok">OK</string>
+    <string name="remove">Entfernen</string>
+    <string name="delete">Löschen</string>
+    <string name="log_in">Anmelden</string>
+    <string name="close">Schließen</string>
+    <string name="try_again">Erneut versuchen</string>
+    <string name="clear">Leeren</string>
+    <string name="download">Herunterladen</string>
+    <string name="hide">Ausblenden</string>
+    <string name="show_less">Weniger zeigen</string>
+    <string name="share">Teilen</string>
+    <string name="today">Heute</string>
+    <string name="yesterday">Gestern</string>
+    <string name="settings_on">An</string>
+    <string name="whispers">Flüsternachrichten</string>
+    <string name="video">Video</string>
     <string name="emotes_recent">Zuletzt</string>
     <string name="emotes_other_channels">Andere Kanäle</string>
     <string name="emotes_empty">Hier gibt es noch keine Emotes</string>
@@ -240,6 +273,12 @@
     <!-- Channels -->
     <string name="no_channels_title">Keine Kanäle</string>
     <string name="no_channels_text">Füge einen Kanal hinzu</string>
+    <string name="no_channels_followed">Kanäle, denen du folgst</string>
+    <string name="no_channels_select">%1$s auswählen</string>
+    <plurals name="no_channels_add_selected">
+        <item quantity="one">%1$d Kanal hinzufügen</item>
+        <item quantity="other">%1$d Kanäle hinzufügen</item>
+    </plurals>
     <string name="channels">Kanäle</string>
     <string name="status_live">Live · %1$s</string>
     <string name="unread_in_channel">Ungelesene Nachrichten in %1$s</string>
@@ -249,7 +288,6 @@
     <string name="move_down">Nach unten</string>
     <string name="move_left">Nach links</string>
     <string name="move_right">Nach rechts</string>
-    <string name="remove_channel">Entfernen</string>
     <string name="reload_emotes">Emotes neu laden</string>
     <string name="emotes_reloaded">Emotes neu geladen</string>
     <string name="emotes_reloaded_without">Emotes neu geladen, aber keine Antwort von %1$s</string>
@@ -278,9 +316,7 @@
     <string name="channel_open">Kanal öffnen</string>
     <string name="channel_tab_channel">Kanal</string>
     <string name="channel_tab_settings">Einstellungen</string>
-    <string name="channel_partner">Partner</string>
-    <string name="channel_affiliate">Affiliate</string>
-    <plurals name="channel_followers">
+    <plurals name="followers">
         <item quantity="one">%1$s Follower</item>
         <item quantity="other">%1$s Follower</item>
     </plurals>
@@ -301,7 +337,6 @@
     <string name="channel_shared_source">Aus den noch geladenen Nachrichten dieses Chats</string>
     <string name="channel_shared_hint">Tippe zum Öffnen. Halte den Eintrag gedrückt, um zur Nachricht zu springen.</string>
     <string name="channel_go_to_message">Zur Nachricht springen</string>
-    <string name="channel_video">Video</string>
     <string name="channel_category_change">Ändern</string>
     <string name="channel_category_search">Kategorie suchen</string>
     <string name="channel_tags">Tags</string>
@@ -316,6 +351,8 @@
     <string name="add_channel">Kanal hinzufügen</string>
     <string name="channel_name">Kanalname</string>
     <string name="add_channel_none_found">Keine Treffer. Du kannst den genauen Kanalnamen trotzdem hinzufügen.</string>
+    <string name="add_channel_search_login">Melde dich an, um zu suchen. Du kannst den genauen Kanalnamen trotzdem hinzufügen.</string>
+    <string name="add_channel_search_failed">Suche auf Twitch fehlgeschlagen. Du kannst den genauen Kanalnamen trotzdem hinzufügen.</string>
     <string name="add_channel_named">%1$s hinzufügen</string>
     <string name="add_channel_moderated">Mod</string>
     <string name="live">LIVE</string>
@@ -329,6 +366,7 @@
     <string name="edit">Bearbeiten</string>
     <string name="input_hint_in">Nachricht in %1$s</string>
     <string name="send_in_channel">Schreibe in</string>
+    <string name="send_channel_lost">%1$s ist nicht mehr in diesem kombinierten Chat. Schreibe in:</string>
     <plurals name="combined_chat_live">
         <item quantity="one">%d Kanal live</item>
         <item quantity="other">%d Kanäle live</item>
@@ -341,6 +379,11 @@
     <string name="login_session_expired">Deine Anmeldung bei Twitch ist abgelaufen. Melde dich erneut an.</string>
     <string name="login_ended_title">Die Anmeldung von %1$s wurde beendet</string>
     <string name="login_ended_text">Du chattest jetzt als %1$s. Melde dich neu an, um das andere Konto und seine Flüsternachrichten zurückzubekommen.</string>
+    <string name="login_beside">Erneut angemeldet. Du chattest weiter als %1$s.</string>
+    <string name="login_ending_title">Die Anmeldung von %1$s endet bald</string>
+    <string name="login_ending_text">Twitch beendet diese Anmeldung am %1$s. Melde dich neu an, dann erneuert Chatter sie, solange du die App nutzt.</string>
+    <string name="login_ending_later">Nicht jetzt</string>
+    <string name="login_other_account">Du hast dich als %1$s angemeldet. Melde dich stattdessen als %2$s an.</string>
     <string name="login_failed">Anmeldung fehlgeschlagen: %1$s</string>
     <string name="login_guest">Ohne Anmeldung weiter</string>
     <string name="login_token_title">Mit Token anmelden</string>
@@ -369,15 +412,12 @@
     <string name="login_token_foreign">Dieser Token gehört zu einer anderen App, nicht zu Chatter.</string>
     <string name="login_token_unreachable">Twitch konnte nicht erreicht werden. Prüfe deine Verbindung.</string>
     <string name="login_token_unexpected">Die Anmeldung ist fehlgeschlagen.</string>
-    <string name="login_token_retry">Erneut versuchen</string>
-    <string name="login_token_confirm">Anmelden</string>
     <string name="login_token_logging_in">Anmeldung läuft …</string>
     <string name="login_link_title">Anmeldung von der Webseite</string>
     <string name="login_link_checking">Die Anmeldung wird geprüft …</string>
     <string name="login_link_ask">Als %1$s anmelden?</string>
     <string name="login_link_hint">Diese Anmeldung kommt von der Chatter-Webseite. Nimm sie nur an, wenn du dich dort gerade selbst angemeldet hast.</string>
     <string name="guest_bar">Du liest als Gast mit</string>
-    <string name="guest_log_in">Anmelden</string>
     <string name="account_guest_title">Als Gast unterwegs</string>
     <string name="account_guest_text">Ohne Anmeldung kannst du jeden Chat lesen, den du hinzufügst. Zum Schreiben, Flüstern, für Twitch-Badges und Benachrichtigungen brauchst du ein Twitch-Konto.</string>
 
@@ -387,7 +427,6 @@
     <string name="settings_font_size">Textgröße</string>
     <string name="settings_message_limit">Nachrichtenlimit pro Kanal</string>
     <string name="settings_timestamps">Zeitstempel</string>
-    <string name="settings_timestamps_off">Aus</string>
     <string name="settings_name_style">Namen anzeigen als</string>
     <string name="name_style_display">Anzeigename</string>
     <string name="name_style_login">Nutzername</string>
@@ -425,16 +464,13 @@
     <string name="action_ban">Bannen</string>
     <string name="action_pin">Anpinnen</string>
     <string name="action_unpin">Lösen</string>
-    <string name="action_hide_pin">Ausblenden</string>
     <string name="pin_5m">5 Minuten</string>
     <string name="pin_30m">30 Minuten</string>
     <string name="pin_until_stream_ends">Bis der Stream endet</string>
     <string name="pinned">Angepinnt</string>
     <string name="pinned_by">Angepinnt von %1$s</string>
     <string name="pin_show_all">Alles zeigen</string>
-    <string name="pin_show_less">Weniger zeigen</string>
     <string name="bot_hint_expand">Ganze Hilfe zeigen</string>
-    <string name="bot_hint_collapse">Weniger zeigen</string>
     <string name="bot_hint_show">Hinweis zeigen</string>
     <string name="bot_hint_hide">Hinweis ausblenden</string>
     <string name="automod_holds">Von AutoMod zurückgehalten: %1$s</string>
@@ -512,8 +548,10 @@
     <string name="cmd_blocked">%1$s ist blockiert.</string>
     <string name="cmd_unblocked">%1$s ist nicht mehr blockiert.</string>
     <string name="cmd_error_scope">Chatter braucht eine Berechtigung für diese Aktion. Melde dich unter Einstellungen → Konto erneut an.</string>
+    <string name="cmd_error_login">Twitch hat deine Anmeldung nicht akzeptiert. Melde dich unter Einstellungen → Konto erneut an.</string>
     <string name="cmd_error_permission">Nicht erlaubt: %1$s</string>
     <string name="cmd_error_generic">Befehl fehlgeschlagen: %1$s</string>
+    <string name="cmd_error_not_confirmed">Twitch hat das nicht bestätigt. Möglicherweise hat es trotzdem geklappt.</string>
     <string name="cmd_error_no_user">Nutzer %1$s nicht gefunden</string>
     <string name="cmd_error_no_channel">Der Kanal ist noch nicht bereit. Versuch es gleich noch mal.</string>
     <string name="cmd_error_own_channel">Diese Liste zeigt Twitch nur in deinem eigenen Kanal.</string>
@@ -653,21 +691,19 @@
     <string name="storage_saved_hint">Einstellungen, Kanäle, blockierte Nutzer, Postfach und Statistik</string>
     <string name="storage_logs">Logs und Absturzberichte</string>
     <string name="storage_logs_hint">Die letzten 4 Tage und 5 Abstürze</string>
-    <string name="storage_saved_messages">Gespeicherte Nachrichten</string>
     <string name="storage_saved_messages_hint">Bis zu 500 Nachrichten und 100 Textbausteine</string>
-    <string name="storage_whispers">Flüsternachrichten</string>
     <string name="storage_whispers_hint">Bis zu 1.000 pro Person und 5.000 pro Konto</string>
     <string name="storage_app">App</string>
     <string name="storage_app_hint">Chatter selbst</string>
     <string name="storage_clear_cache">Cache leeren</string>
     <string name="storage_clear_cache_hint">Bilder, Emote-Listen, Bot-Befehle und 7TV-Daten. Deine Einstellungen und gespeicherten Nachrichten bleiben.</string>
-    <string name="storage_clear">Leeren</string>
     <string name="settings_section_data">Deine Daten</string>
     <string name="settings_about">Über Chatter</string>
     <string name="settings_about_summary">Changelog, Datenschutz, Credits</string>
     <string name="settings_channels">Kanäle</string>
     <string name="settings_channels_summary">Reihenfolge, Namen, Tabs</string>
     <string name="reorder_channel">Zum Sortieren ziehen</string>
+    <string name="reorder_channel_named">%1$s verschieben</string>
     <string name="channel_notify">Benachrichtigungen bei Erwähnungen in %1$s</string>
     <string name="channel_notification_settings">Ton &amp; Vibration</string>
     <string name="channel_in_title_bar">Ungelesene anzeigen</string>
@@ -679,10 +715,6 @@
     <string name="settings_keep_screen_on_hint">Bis 10 Minuten nach der letzten Nachricht oder Berührung</string>
     <string name="settings_keep_screen_on_when_quiet">Auch bei ruhigem Chat</string>
     <string name="settings_keep_screen_on_when_quiet_hint">Bleibt an, auch wenn nichts passiert. Braucht mehr Akku.</string>
-    <string name="settings_provider_twitch">Twitch</string>
-    <string name="settings_provider_seventv">7TV</string>
-    <string name="settings_provider_bttv">BetterTTV</string>
-    <string name="settings_provider_ffz">FrankerFaceZ</string>
     <string name="settings_deleted_messages">Gelöschte Nachrichten</string>
     <string name="deleted_messages_struck_through">Durchgestrichen</string>
     <string name="deleted_messages_grayed_out">Ausgegraut</string>
@@ -719,8 +751,6 @@
     <string name="search_also_favicon">Favicon</string>
     <string name="settings_site_icon_sources">Icon-Anbieter</string>
     <string name="settings_site_icon_sources_hint">Versucht die Anbieter in dieser Reihenfolge.\nZum Sortieren ziehen.</string>
-    <string name="settings_site_icons_duckduckgo">DuckDuckGo</string>
-    <string name="settings_site_icons_google">Google</string>
     <string name="settings_media_note">Im Akkusparmodus werden verlinkte Bilder und GIFs nicht geladen</string>
     <string name="settings_group_mobile_data">Mobile Daten</string>
     <string name="settings_mobile_data">Bilder, Emotes &amp; Vorschauen</string>
@@ -759,7 +789,6 @@
         <item quantity="one">Bild senden</item>
         <item quantity="other">%d Bilder senden</item>
     </plurals>
-    <string name="picture_close">Schließen</string>
     <plurals name="picture_public">
         <item quantity="one">Jeder mit dem Link kann das Bild sehen.</item>
         <item quantity="other">Jeder mit den Links kann die Bilder sehen.</item>
@@ -777,14 +806,29 @@
     <string name="picture_uploading_several_spoken">Bild %1$d von %2$d wird hochgeladen …</string>
     <string name="picture_sending">Wird gesendet …</string>
     <string name="picture_failed_connection">Keine Verbindung zu %1$s</string>
+    <string name="picture_failed_not_confirmed">%1$s hat das Hochladen nicht bestätigt. Das Bild ist möglicherweise trotzdem online.</string>
     <string name="picture_failed_site">Das Bild konnte nicht zu %1$s hochgeladen werden</string>
-    <string name="picture_failed_too_large">Das Bild ist zu groß. Erlaubt sind höchstens 20 MB.</string>
     <string name="picture_not_sent">Hochgeladen, aber nicht gesendet</string>
     <plurals name="picture_too_long">
         <item quantity="one">Mit dem Link ist die Nachricht zu lang. Kürze den Text.</item>
         <item quantity="other">Mit den Links ist die Nachricht zu lang. Kürze den Text oder entferne ein Bild.</item>
     </plurals>
     <string name="picture_add">Bild hinzufügen</string>
+    <plurals name="picture_adding">
+        <item quantity="one">Bild wird hinzugefügt …</item>
+        <item quantity="other">Bilder werden hinzugefügt …</item>
+    </plurals>
+    <string name="picture_kept">Deine nicht gesendete Nachricht bleibt in %1$s erhalten</string>
+    <plurals name="picture_unsent">
+        <item quantity="one">%d Bild nicht gesendet</item>
+        <item quantity="other">%d Bilder nicht gesendet</item>
+    </plurals>
+    <string name="picture_unsent_go_on">Zurück zu deiner Nachricht</string>
+    <plurals name="picture_unsent_discard">
+        <item quantity="one">Bild verwerfen</item>
+        <item quantity="other">Bilder verwerfen</item>
+    </plurals>
+    <string name="picture_still_loading">Ein Bild wird noch geladen. Wenn du jetzt sendest, fehlt es.</string>
     <string name="picture_take_photo">Foto aufnehmen</string>
     <string name="picture_remove">Bild entfernen</string>
     <string name="picture_shown">Bild %1$d von %2$d</string>
@@ -842,17 +886,15 @@
     <string name="uploads_keep">Behaltene Uploads</string>
     <string name="uploads_keep_last">Die letzten %1$s</string>
     <string name="uploads_keep_fewer_text">Links und Vorschauen verschwinden aus dieser Liste. Die Bilder bleiben online, und Chatter kann sie danach nicht mehr löschen.</string>
-    <string name="uploads_keep_fewer_remove">Entfernen</string>
     <string name="uploads_show_more">Mehr anzeigen</string>
     <string name="uploads_empty">Hochgeladene Bilder erscheinen hier.</string>
     <string name="upload_copy">Link %1$s kopieren</string>
-    <string name="upload_delete">Löschen</string>
     <string name="upload_delete_one">Bild %1$s löschen</string>
+    <string name="upload_deleting_one">Bild %1$s wird gelöscht …</string>
     <string name="upload_delete_title">Bild löschen?</string>
     <string name="upload_delete_in_browser">Im Browser löschen</string>
     <string name="upload_delete_failed">Das Bild ließ sich nicht löschen</string>
     <string name="uploader_add">Uploader hinzufügen</string>
-    <string name="uploader_remove">Entfernen</string>
     <string name="uploader_about">Mehr zu %1$s</string>
     <string name="uploader_info_address">Hochladen an</string>
     <string name="uploader_info_delete">Löschen</string>
@@ -866,17 +908,14 @@
     <string name="uploader_key_local">Bleibt nur auf diesem Handy.</string>
     <string name="uploader_header">Header (optional)</string>
     <string name="uploader_header_hint">z. B. Authorization: Client-ID abc</string>
-    <string name="uploader_header_invalid">Verwende das Format Name: Wert</string>
+    <string name="uploader_header_invalid">Verwende das Format Name: Wert, ohne Umlaute oder Sonderzeichen</string>
     <string name="linked_image">Verlinktes Bild</string>
-    <string name="image_viewer_close">Schließen</string>
     <string name="image_viewer_copy_link">Link kopieren</string>
     <string name="image_viewer_open_in_browser">Im Browser öffnen</string>
     <string name="image_viewer_failed">Das Bild konnte nicht geladen werden</string>
     <string name="settings_post_site">Posts von %1$s anzeigen</string>
     <string name="settings_post_site_x_hint">Zeigt Links zu X-Posts als Karte</string>
     <string name="settings_posts">Linkvorschauen</string>
-    <string name="settings_posts_summary">X, Bluesky, YouTube, Twitch, 7TV</string>
-    <string name="settings_post_site_on">An</string>
     <string name="settings_post_site_on_compact">An · kompakt</string>
     <string name="settings_group_post_all">Für alle Vorschauen</string>
     <string name="settings_post_site_bluesky_hint">Zeigt Links zu Bluesky-Posts als Karte</string>
@@ -886,7 +925,6 @@
     <string name="settings_post_site_seventv">Emotes von 7TV anzeigen</string>
     <string name="settings_post_site_seventv_hint">Zeigt Links zu 7TV-Emotes als Karten. Melde dich unter Emotes &amp; Badges → 7TV an, um Emotes hinzuzufügen.</string>
     <string name="post_emote">7TV-Emote</string>
-    <string name="post_emote_by">von %1$s</string>
     <string name="post_emote_add">%1$s zu diesem Kanal hinzufügen</string>
     <string name="post_emote_added">Schon in diesem Kanal</string>
     <string name="seventv_name_taken">Dieser Kanal hat schon ein Emote namens %1$s</string>
@@ -904,18 +942,14 @@
     <string name="seventv_login_failed">Die Anmeldung bei 7TV ist fehlgeschlagen</string>
     <string name="seventv_login_title">Bei 7TV anmelden</string>
     <string name="seventv_login_text">Um die Emotes eines Kanals zu ändern, meldest du dich einmal mit deinem Twitch-Konto bei 7TV an. Die Anmeldung bleibt auf diesem Handy.</string>
-    <string name="seventv_login_confirm">Anmelden</string>
-    <string name="seventv_login_close">Schließen</string>
     <string name="settings_group_seventv_status">7TV-Konto</string>
     <string name="settings_seventv_logged_in">Bei 7TV angemeldet</string>
     <string name="settings_seventv_logged_in_hint">Füge Emotes in Kanälen hinzu, für die du Bearbeitungsrechte hast</string>
     <string name="settings_seventv_logged_out">Nicht bei 7TV angemeldet</string>
     <string name="settings_seventv_logged_out_hint">Emotes hinzufügen geht erst nach der Anmeldung</string>
-    <string name="settings_seventv_login">Bei 7TV anmelden</string>
     <string name="settings_seventv_login_hint">Mit deinem Twitch-Konto</string>
     <string name="settings_seventv_logout">Von 7TV abmelden</string>
     <string name="settings_seventv_logout_hint">Löscht die Anmeldung von diesem Handy</string>
-    <string name="settings_seventv_login_button">Anmelden</string>
     <string name="settings_seventv_logout_button">Abmelden</string>
     <string name="settings_post_site_youtube_hint">Zeigt Links zu YouTube-Videos als Karte</string>
     <string name="settings_off">Aus</string>
@@ -950,11 +984,11 @@
     <string name="post_label_vod">VOD</string>
     <string name="post_label_highlight">Highlight</string>
     <string name="post_label_upload">Video</string>
-    <string name="post_video">Video</string>
     <string name="post_nsfw">NSFW · Tippen zum Anzeigen</string>
     <string name="settings_group_history">Verlauf</string>
     <string name="settings_carousel">Endlos durch Kanäle wischen</string>
     <string name="settings_carousel_hint">Nach dem letzten Kanal kommt wieder der erste</string>
+    <string name="settings_carousel_swipe_replies">Ohne Wirkung, solange Wischen auf Nachrichten antwortet</string>
     <string name="settings_channel_order">Reihenfolge der Kanäle</string>
     <string name="settings_channel_order_hint">Deine eigene Reihenfolge bleibt erhalten, du kannst jederzeit zu ihr zurück</string>
     <string name="channel_order_own">Eigene Reihenfolge</string>
@@ -965,7 +999,7 @@
     <string name="channels_own_order">Deine eigene Reihenfolge</string>
     <string name="channels_own_order_hint">Entscheidet zwischen Kanälen, die sonst gleichauf wären</string>
     <string name="settings_read_only">Nur lesen</string>
-    <string name="settings_read_only_hint">Blendet das Eingabefeld aus</string>
+    <string name="settings_read_only_hint">Blendet das Eingabefeld aus.\nDie Suche ist dann im Kanalmenü.</string>
     <string name="settings_emote_suggestions">Emote-Vorschläge</string>
     <string name="settings_emote_suggestions_hint">Schlägt nach einem Doppelpunkt auch Emoji vor, z. B. :smile</string>
     <string name="settings_typed_emote_names">Emotes beim Tippen</string>
@@ -973,17 +1007,21 @@
     <string name="typed_emote_names_on">Automatisch</string>
     <string name="typed_emote_names_confirm">Mit Bestätigung</string>
     <string name="settings_user_suggestions">Namensvorschläge</string>
+    <string name="settings_forgive_typos">Tippfehler verzeihen</string>
+    <string name="settings_forgive_typos_hint">peepoHapy findet peepoHappy, @jonhson findet Johnson</string>
     <string name="settings_bot_commands">Bot-Befehle</string>
     <string name="settings_bot_commands_hint">Schlägt beim Tippen Befehle vor, z. B. !discord.\nRuft die Befehle jedes Bots höchstens einmal am Tag ab.</string>
     <string name="settings_bot_group_everywhere">Überall dieselben Befehle</string>
     <string name="settings_bot_group_channel">Kanalbefehle</string>
     <string name="settings_bot_example">z. B. %1$s</string>
-    <string name="settings_bot_commands_on">%1$d von %2$d an</string>
+    <string name="settings_count_on">%1$d von %2$d an</string>
     <string name="settings_mention_with_at">Vorgeschlagene Namen mit @ einfügen</string>
     <string name="settings_group_input">Eingabefeld ausprobieren</string>
     <string name="settings_group_sending">Senden</string>
     <string name="settings_always_count_characters">Zeichenzähler</string>
     <string name="settings_always_count_characters_hint">Ab dem ersten Zeichen statt ab 400</string>
+    <string name="settings_chat_above_reply">Chat beim Antworten nach oben schieben</string>
+    <string name="settings_chat_above_reply_hint">Neue Nachrichten bleiben über der Nachricht sichtbar, auf die du antwortest</string>
     <string name="settings_build_stripe">Build-Streifen</string>
     <string name="settings_build_stripe_hint">Zeigt links im Eingabefeld einen Streifen passend zum App-Icon</string>
     <string-array name="input_preview_sent">
@@ -1011,6 +1049,8 @@
     <string name="settings_group_in_chat">Nachrichten anzeigen</string>
     <string name="settings_group_screen">Bildschirm</string>
     <string name="settings_message_tap">Tippen auf eine Nachricht</string>
+    <string name="settings_swipe_to_reply">Wischen zum Antworten</string>
+    <string name="settings_swipe_to_reply_hint">Ersetzt Tippen zum Antworten und Wischen zwischen Kanälen</string>
     <string name="settings_name_tap">Tippen auf einen Namen</string>
     <string name="settings_tap_hint">Gedrückt halten öffnet immer die Nutzerkarte</string>
     <string name="tap_action_reply">Antworten</string>
@@ -1043,13 +1083,13 @@
     <string name="account_scopes_text">Deine Anmeldung stammt aus einer älteren Version von Chatter. Melde dich neu an.</string>
     <string name="account_reauthorize">Erneut anmelden</string>
     <string name="account_reauthorize_one">Erneut als %1$s anmelden</string>
-    <string name="account_id">%1$s</string>
     <string name="account_copy_id">Twitch-ID kopieren</string>
+    <string name="account_login_renews">Anmeldung erneuert sich selbst</string>
+    <string name="account_login_ends">Anmeldung endet am %1$s</string>
+    <string name="account_login_renews_not">Anmeldung erneuert sich nicht selbst</string>
     <string name="account_active">Du chattest mit diesem Konto</string>
     <string name="account_switch_to">Als %1$s chatten</string>
-    <string name="account_add_short">Hinzufügen</string>
     <string name="account_ended_text">Diese Anmeldung wurde beendet. Melde dich erneut an, um die Erwähnungen und Flüsternachrichten dieses Kontos zu sehen.</string>
-    <string name="account_remove">Entfernen</string>
     <string name="account_remove_title">%1$s entfernen?</string>
     <string name="account_remove_text">Das löscht Erwähnungen, Flüsternachrichten, geplante Nachrichten und die 7TV-Anmeldung des Kontos von deinem Gerät.</string>
     <string name="account_logout_title">%1$s abmelden?</string>
@@ -1059,15 +1099,10 @@
     <string name="settings_credits">Credits &amp; Lizenzen</string>
     <string name="settings_credits_summary">Dienste und Open-Source-Software</string>
     <string name="settings_credits_services">Dienste</string>
-    <string name="settings_credits_twitch">Twitch</string>
     <string name="settings_credits_twitch_summary">Chat, Emotes und Badges</string>
-    <string name="settings_credits_seventv">7TV</string>
     <string name="settings_credits_seventv_summary">Emotes</string>
-    <string name="settings_credits_bttv">BetterTTV</string>
     <string name="settings_credits_bttv_summary">Emotes</string>
-    <string name="settings_credits_ffz">FrankerFaceZ</string>
     <string name="settings_credits_ffz_summary">Emotes</string>
-    <string name="settings_credits_recent">recent-messages.robotty.de</string>
     <string name="settings_credits_recent_summary">Chatverlauf</string>
     <string name="settings_licenses">Open-Source-Lizenzen</string>
     <string name="license_open_project">Projektseite</string>
@@ -1082,7 +1117,6 @@
     <string name="settings_sponsor_claim_summary">Öffnet GitHub mit eingetragenem Twitch-Konto, damit du dein Unterstützer-Badge bekommst</string>
     <string name="settings_sponsor_note">GitHub Sponsors kennt dein Twitch-Konto nicht. Tippe auf „Ich habe gesponsert“, um es uns zu sagen</string>
     <string name="settings_source_code">Quellcode</string>
-    <string name="settings_source_code_summary">github.com/derLesh/Chatter</string>
     <string name="settings_report_issue">Problem melden</string>
     <string name="settings_report_issue_summary">Auf GitHub</string>
     <string name="settings_security">Sicherheitslücke melden</string>
@@ -1098,13 +1132,9 @@
     <string name="crashes_none">Bisher keine Abstürze</string>
     <string name="crashes_clear">Alle Abstürze löschen</string>
     <string name="crashes_clear_title">Alle Abstürze löschen?</string>
-    <string name="crashes_clear_confirm">Löschen</string>
     <string name="crash_summary">%1$s · Chatter %2$s</string>
     <string name="crash_public_note">GitHub-Issues sind öffentlich. Prüfe den Bericht vor dem Absenden.</string>
     <string name="crash_report">Auf GitHub melden</string>
-    <string name="crash_copy">Kopieren</string>
-    <string name="crash_share">Teilen</string>
-    <string name="crash_delete">Löschen</string>
     <string name="crash_report_clipboard">Der Bericht ist zu lang für das Formular. Der vollständige Bericht liegt in der Zwischenablage.</string>
     <string name="crash_offer_title">Chatter ist abgestürzt</string>
     <string name="crash_offer_title_hang">Chatter hat nicht reagiert</string>
@@ -1145,10 +1175,11 @@
     <!-- Emote settings -->
     <string name="settings_group_emotes">Emotes</string>
     <string name="settings_emotes_enabled">Emotes anzeigen</string>
-    <string name="settings_emotes_new_messages_hint">Als Bild statt als Text</string>
+    <string name="settings_emotes_new_messages_hint">Als Bild statt als Text. Gilt für neue Nachrichten.</string>
     <string name="settings_zero_width">Zero-Width-Emotes</string>
-    <string name="settings_zero_width_hint">Manche Emotes werden über das Emote davor gelegt</string>
+    <string name="settings_zero_width_hint">Manche Emotes werden über das Emote davor gelegt. Gilt für neue Nachrichten.</string>
     <string name="settings_unlisted_7tv">Nicht gelistete 7TV-Emotes</string>
+    <string name="settings_unlisted_7tv_hint">Gilt für neue Nachrichten</string>
 
     <!-- Emote card -->
     <string name="emote_channel">Kanal-Emote</string>
@@ -1160,12 +1191,10 @@
     <string name="emote_copy_name">Name kopieren</string>
     <string name="emote_open_page">Seite öffnen</string>
     <string name="emote_stack">Übereinander gelegte Emotes</string>
-    <string name="emote_hide">Ausblenden</string>
     <string name="emote_hide_everywhere">Überall</string>
     <string name="emote_hide_in_channel">Nur in %1$s</string>
     <string name="emote_seventv_editor">7TV-Editor</string>
     <string name="emote_rename">Umbenennen</string>
-    <string name="emote_remove">Entfernen</string>
     <string name="emote_add_to_channel">Zum Kanal hinzufügen</string>
     <string name="emote_add_to_set">Zum Set hinzufügen</string>
     <string name="emote_rename_title">Emote umbenennen</string>
@@ -1232,16 +1261,11 @@
     <string name="settings_seasonal_icons">Automatisch wechseln</string>
     <string name="settings_seasonal_icons_hint">Verwendet an besonderen Tagen ein passendes Icon und stellt danach deine Auswahl wieder her</string>
 
-    <!-- Namensfarben -->
+    <!-- Name colors -->
     <string name="settings_name_colors">Namensfarben</string>
     <string name="settings_name_colors_hint">Passt die Namensfarben an, damit sie besser lesbar sind</string>
     <string name="settings_name_colors_sample">Aa</string>
     <string name="name_colors_none">Keine Farbe</string>
-    <string name="name_colors_twitch">Twitch</string>
-    <string name="name_colors_hsl_luma">HSL Luma</string>
-    <string name="name_colors_hsl_loop">HSL Loop</string>
-    <string name="name_colors_luv_luma">LUV Luma</string>
-    <string name="name_colors_rgb_loop">RGB Loop</string>
 
     <string name="first_message">Erste Nachricht</string>
     <string name="suspicion_monitored">Überwacht</string>
@@ -1262,8 +1286,9 @@
     </plurals>
     <string name="settings_special_messages">Besondere Nachrichten</string>
     <string name="settings_special_messages_examples">Riesige Emotes, Effekte, Belohnungen</string>
-    <string name="settings_special_messages_on">%1$d von %2$d an</string>
     <string name="settings_whispers_in_chat">Flüsternachrichten im Chat</string>
+    <string name="settings_missed_mentions_button">Verpasste Erwähnungen</string>
+    <string name="settings_missed_mentions_button_hint">Ein @ unten im Chat springt nacheinander zu ihnen</string>
     <string name="special_giant_emotes">Riesige Emotes</string>
     <string name="special_giant_emotes_hint">Mit Bits vergrößerte Emotes</string>
     <string name="special_highlighted">Hervorgehobene Nachrichten</string>
@@ -1308,10 +1333,6 @@
         <item quantity="one">%1$s Zuschauer</item>
         <item quantity="other">%1$s Zuschauer</item>
     </plurals>
-    <plurals name="post_followers">
-        <item quantity="one">%1$s Follower</item>
-        <item quantity="other">%1$s Follower</item>
-    </plurals>
     <plurals name="post_views">
         <item quantity="one">%1$s Aufruf</item>
         <item quantity="other">%1$s Aufrufe</item>
@@ -1341,7 +1362,6 @@
         <item quantity="other">%d Wörter</item>
     </plurals>
 
-    <!-- Blockierte Nutzer -->
     <!-- Reporting -->
     <string name="action_report">Melden</string>
     <string name="report_title">%1$s melden</string>
@@ -1360,6 +1380,8 @@
     <string name="action_unblock">Blockierung aufheben</string>
     <string name="settings_blocked_users">Blockierte Nutzer</string>
     <string name="settings_blocked_none">Niemand blockiert</string>
+    <string name="settings_blocked_loading">Blockierte Nutzer werden geladen …</string>
+    <string name="settings_blocked_missing">Die blockierten Nutzer konnten nicht geladen werden</string>
     <string name="settings_blocked_unblock">Blockierung von %1$s aufheben</string>
     <string name="settings_blocked_hint">Gilt in Chatter und auf Twitch</string>
     <plurals name="settings_blocked_count">
@@ -1373,34 +1395,34 @@
     <string name="block_user_title">Nutzer blockieren</string>
     <string name="block_user_name">Twitch-Nutzername</string>
     <string name="block_user_none_found">Keine Treffer. Den genauen Nutzernamen kannst du trotzdem blockieren.</string>
+    <string name="block_user_login">Melde dich an, um jemanden zu blockieren</string>
+    <string name="block_user_search_failed">Suche auf Twitch fehlgeschlagen. Den genauen Nutzernamen kannst du trotzdem blockieren.</string>
     <string name="block_user_named">%1$s blockieren</string>
     <string name="unblock_confirm_title">Blockierung aufheben?</string>
     <string name="unblock_confirm_text">Du siehst dann wieder Nachrichten von %s</string>
     <string name="error_block_failed">Die Twitch-Blockierliste konnte nicht aktualisiert werden. Versuche es erneut.</string>
     <string name="error_user_unknown">Kein Twitch-Nutzer mit diesem Namen</string>
 
-    <!-- Spitznamen -->
+    <!-- Nicknames -->
     <string name="nickname_title">Spitzname</string>
     <string name="nickname_hint">Wird statt des Twitch-Namens angezeigt. Leer lassen, um ihn zu entfernen</string>
 
-    <!-- Notizen -->
+    <!-- Notes -->
     <string name="note_title">Notiz</string>
     <string name="note_add">Notiz hinzufügen</string>
     <string name="note_example">Zum Beispiel: der Bruder des Streamers</string>
     <string name="note_hint">Nur du siehst sie, auf diesem Telefon. Leer lassen, um sie zu löschen</string>
 
     <!-- Badges -->
-    <string name="settings_provider_chatterino">Chatterino</string>
-    <string name="settings_provider_chatter">Chatter</string>
     <string name="settings_providers">Anbieter</string>
     <plurals name="settings_provider_badges_hidden">
         <item quantity="one">%1$d Badge ausgeblendet</item>
         <item quantity="other">%1$d Badges ausgeblendet</item>
     </plurals>
-    <string name="settings_provider_on">An</string>
     <string name="settings_provider_emotes_and_badges">Emotes und Badges</string>
     <string name="settings_provider_only_emotes">Nur Emotes</string>
     <string name="settings_provider_only_badges">Nur Badges</string>
+    <string name="settings_provider_note">Änderungen gelten für neue Nachrichten</string>
     <string name="settings_provider_emotes">Emotes</string>
     <string name="settings_provider_emotes_hint">In Nachrichten und in der Emote-Auswahl</string>
     <string name="settings_provider_emotes_all_off">„Emotes anzeigen“ ist unter „Emotes &amp; Badges“ ausgeschaltet.</string>
@@ -1420,7 +1442,6 @@
     <string name="badge_show">Diese Art Badge wieder zeigen</string>
     <string name="badge_hide_title">Diese Art Badge ausblenden?</string>
     <string name="badge_hide_text">Blendet „%1$s“ in allen Kanälen aus. Unter Einstellungen → Emotes &amp; Badges kannst du das Badge beim Anbieter wieder einblenden.</string>
-    <string name="badge_hide_confirm">Ausblenden</string>
     <string name="badge_kind_subscriber">Abonnent</string>
     <string name="badge_kind_founder">Gründer</string>
     <string name="badge_kind_bits">Bits</string>
@@ -1442,7 +1463,6 @@
     <string name="update_available">Chatter %1$s ist da</string>
     <string name="update_installed">Du hast %1$s</string>
     <string name="update_whats_new">Was ist neu</string>
-    <string name="update_download">Herunterladen</string>
     <string name="update_download_version">%1$s herunterladen</string>
     <string name="update_download_hint">Dein Browser lädt die neue Version von GitHub herunter. Öffne die Datei, um sie über diese App zu installieren. Deine Kanäle und Einstellungen bleiben erhalten.</string>
     <string name="update_page_title">Neue Version</string>
@@ -1460,32 +1480,29 @@
         <item quantity="other">Alle %d Änderungen zeigen</item>
     </plurals>
 
-    <!-- Chat-Bubble -->
+    <!-- Chat bubble -->
     <string name="settings_bubbles">Chat-Bubbles</string>
     <string name="settings_bubbles_hint">Öffne den Chat aus einer Erwähnung in einem schwebenden Fenster</string>
     <string name="bubble_unavailable">Chatter öffnen, um diesen Kanal zu lesen</string>
     <string name="jump_message_gone">Diese Nachricht ist nicht mehr im Chat</string>
 
-    <!-- Erwähnungen -->
-    <string name="settings_group_controls">Antippen &amp; Vibration</string>
+    <string name="settings_group_controls">Gesten &amp; Vibration</string>
     <string name="settings_group_user_card">Nutzerkarte</string>
     <string name="settings_haptics">Vibration im Chat</string>
     <string name="settings_haptics_hint">Bei Erwähnungen im offenen Chat und manchen Berührungen</string>
 
-    <string name="shortcut_inbox">Postfach</string>
-    <string name="notif_channel_whispers">Flüsternachrichten</string>
     <string name="notif_channel_problems">Probleme</string>
     <string name="notif_not_listening">Von Twitch getrennt</string>
     <string name="notif_not_listening_service">Öffne Chatter, um wieder Erwähnungen zu bekommen.</string>
     <string name="notif_login_ended">Du chattest jetzt als %1$s. Öffne Chatter, um dich neu anzumelden.</string>
+    <string name="notif_login_ending">Sie endet am %1$s. Öffne Chatter, um dich neu anzumelden.</string>
     <string name="notif_not_listening_login">Deine Anmeldung ist abgelaufen. Melde dich erneut an.</string>
-    <!-- Statistik -->
+    <!-- Stats -->
     <string name="settings_stats">Statistik</string>
     <string name="settings_stats_summary">Nachrichten, Kanäle, aktive Tage</string>
 
     <!-- Settings overview and search -->
     <string name="settings_section_links">Links &amp; Medien</string>
-    <string name="settings_guest_login">Anmelden</string>
     <string name="settings_suggestions">Schnellzugriff</string>
     <string name="search_also_time">Uhrzeit, Zeitangaben</string>
     <string name="search_also_screen">Akku, Bildschirm bleibt an, Standby</string>
@@ -1504,6 +1521,8 @@
     <string name="search_also_mute_keywords">Stummschalten, ignorieren</string>
     <string name="search_also_rules">Regex</string>
     <string name="search_also_typed_emote_names">Autokorrektur, Namen umwandeln, Kleinschreibung, Großschreibung</string>
+    <string name="search_also_forgive_typos">Autokorrektur, Rechtschreibung, vertippt, ähnliche Namen, Legasthenie</string>
+    <string name="search_also_read_elsewhere">Anderes Gerät, Computer, synchronisieren, gesehen</string>
     <string name="search_also_channel_order">Sortieren, Sortierung</string>
     <string name="settings_theme">Design</string>
     <string name="settings_stats_sent">Gesendet</string>
@@ -1545,18 +1564,16 @@
     <string name="settings_show_recap">Jahresrückblick zeigen</string>
     <string name="settings_show_recap_hint">Öffnet den Rückblick auf dieses Jahr, auch vor Dezember</string>
 
-    <!-- Jahresrückblick -->
+    <!-- Year in review -->
     <string name="recap_title">Dein %1$d in Chatter</string>
     <string name="recap_ready">Dein Jahr in Chatter ist da</string>
     <string name="recap_card_open">Zurückblicken</string>
-    <string name="recap_hide">Ausblenden</string>
     <string name="recap_hidden">Jahresrückblick ausgeblendet. Du findest ihn weiter unter Statistik</string>
-    <string name="recap_close">Schließen</string>
     <string name="recap_previous">Vorherige Seite</string>
     <string name="recap_next">Nächste Seite</string>
     <string name="recap_intro_kicker">Dein Jahr in Chatter</string>
     <string name="recap_intro_hint">Tippe zum Fortfahren</string>
-    <string name="recap_messages_kicker">Dieses Jahr hast du</string>
+    <string name="recap_messages_kicker">%1$s hast du</string>
     <plurals name="recap_messages_unit">
         <item quantity="one">Nachricht gesendet</item>
         <item quantity="other">Nachrichten gesendet</item>
@@ -1631,7 +1648,6 @@
     <string name="recap_summary_emotes">Top-Emotes</string>
     <string name="recap_summary_channels">Top-Kanäle</string>
     <string name="recap_summary_days_grid">Dein Jahr, Tag für Tag</string>
-    <string name="recap_share">Teilen</string>
     <string name="recap_share_channels">Kanäle im Bild zeigen</string>
     <string name="recap_replay">Nochmal ansehen</string>
     <string name="recap_share_failed">Das Bild konnte nicht erstellt werden</string>
@@ -1651,13 +1667,10 @@
     <string name="whisper_unselect">Auswahl aufheben</string>
     <string name="whisper_sending">Wird gesendet</string>
     <string name="whisper_not_sent">Nicht gesendet</string>
-    <string name="whisper_try_again">Erneut versuchen</string>
     <string name="whisper_try_again_one">Erneut versuchen: %1$s</string>
-    <string name="whisper_unsent_delete">Löschen</string>
     <string name="whisper_unsent_delete_one">Flüsternachricht löschen: %1$s</string>
     <string name="action_whisper">Flüstern</string>
     <string name="action_open_on_twitch">Auf Twitch öffnen</string>
-    <string name="action_open_channel">Kanal öffnen</string>
     <string name="more_options">Weitere Optionen</string>
     <string name="user_avatar">Profilbild von %1$s</string>
     <string name="whisper_error_empty">Nichts zu flüstern</string>
@@ -1665,6 +1678,7 @@
     <string name="whisper_error_login">Mit dieser Anmeldung kann Chatter keine Flüsternachrichten senden. Melde dich unter Einstellungen → Konto erneut an.</string>
     <string name="whisper_error_phone">Für Flüsternachrichten braucht dein Twitch-Konto eine bestätigte Telefonnummer. Hinterlege und bestätige sie in den Twitch-Einstellungen.</string>
     <string name="whisper_error_restricted">Dein Twitch-Konto kann keine Flüsternachrichten senden, solange es gesperrt oder eingeschränkt ist.</string>
+    <string name="whisper_error_turned_off">Dein Twitch-Konto lässt das Senden von Flüsternachrichten nicht zu. Prüfe das in den Twitch-Einstellungen.</string>
     <string name="whisper_error_not_accepted">%1$s nimmt keine Flüsternachrichten von dir an.</string>
     <string name="whisper_error_gone">Das Twitch-Konto von %1$s ist gesperrt oder existiert nicht mehr.</string>
     <string name="whisper_error_blocked_words">Twitch lässt einige Wörter in dieser Flüsternachricht nicht zu.</string>
@@ -1673,11 +1687,8 @@
 
     <string name="inbox_title">Postfach</string>
     <string name="inbox_tab_mentions">Erwähnungen</string>
-    <string name="inbox_tab_whispers">Flüsternachrichten</string>
-    <string name="inbox_tab_saved">Gespeichert</string>
     <string name="saved_title">Gespeichert</string>
     <string name="saved_panel_none">Noch nichts gespeichert. Halte eine Nachricht gedrückt und wähle Speichern, oder lege unter Postfach → Gespeichert einen Textbaustein an.</string>
-    <string name="saved_panel_edit">Bearbeiten</string>
     <string name="saved_snippets">Textbausteine</string>
     <string name="saved_messages">Gespeicherte Nachrichten</string>
     <string name="saved_snippets_hint">Nachrichten, die du oft sendest</string>
@@ -1690,7 +1701,6 @@
     <string name="saved_in_channel">in %1$s · %2$s</string>
     <string name="saved_open_in_chat">Im Chat zeigen</string>
     <string name="saved_keep_as_snippet">Als Textbaustein speichern</string>
-    <string name="saved_remove">Entfernen</string>
     <string name="saved_message_done">Unter Postfach → Gespeichert abgelegt</string>
     <string name="saved_messages_full">Das Limit für gespeicherte Nachrichten ist erreicht. Entferne einige unter Postfach → Gespeichert.</string>
     <string name="snippet_new">Neuer Textbaustein</string>
@@ -1705,8 +1715,6 @@
     </plurals>
     <string name="inbox_in_channel">in %1$s</string>
     <string name="inbox_own_channel">im eigenen Kanal</string>
-    <string name="inbox_today">Heute</string>
-    <string name="inbox_yesterday">Gestern</string>
     <string name="inbox_whispers_empty">Keine Flüsternachrichten</string>
     <string name="inbox_whispers_empty_hint">Hier stehen eure privaten Nachrichten</string>
     <string name="inbox_whispers_search">Flüsternachrichten durchsuchen</string>
@@ -1721,18 +1729,16 @@
     <string name="inbox_empty_hint">Nachrichten mit deinem Namen oder einem hervorgehobenen Wort erscheinen hier</string>
     <string name="inbox_empty_hint_named">Nachrichten mit @%1$s oder einem hervorgehobenen Wort erscheinen hier</string>
     <string name="inbox_mark_all_read">Alle als gelesen markieren</string>
-    <string name="inbox_clear">Leeren</string>
     <string name="inbox_clear_mentions_title">Alle Erwähnungen löschen?</string>
     <string name="inbox_clear_whispers_title">Alle Flüsternachrichten löschen?</string>
     <string name="inbox_clear_text">Das lässt sich nicht rückgängig machen.</string>
-    <string name="inbox_clear_confirm">Löschen</string>
     <string name="inbox_unread_state">Ungelesen</string>
     <plurals name="inbox_unread">
         <item quantity="one">%d ungelesen</item>
         <item quantity="other">%d ungelesen</item>
     </plurals>
 
-    <!-- Regeln -->
+    <!-- Highlight rules -->
     <string name="settings_rules">Regeln</string>
     <string name="settings_rules_summary">Passende Nachrichten hervorheben, ausblenden oder als Erwähnung behandeln</string>
     <plurals name="settings_rules_count">
@@ -1764,11 +1770,12 @@
     <string name="rule_action_unmention">Keine Erwähnung</string>
     <string name="rule_keep_mention">Als Erwähnung behalten</string>
     <string name="rule_keep_mention_hint">Hervorgehoben und im Postfach, nur ohne Benachrichtigung</string>
+    <string name="rule_hide_whispers">Flüsternachrichten bleiben sichtbar</string>
     <string name="rule_color">Farbe</string>
     <string name="rule_channel">Kanal</string>
     <string name="rule_channel_hint">Leer lassen, damit die Regel in jedem Kanal gilt</string>
     <string name="rule_regex">Regulärer Ausdruck</string>
-    <string name="rule_regex_hint">Das Muster so verwenden, wie es dasteht, statt ein Wort zu suchen</string>
+    <string name="rule_regex_hint">Sucht nach einem Muster statt nach einem Wort, unabhängig von Groß- und Kleinschreibung</string>
     <string name="rule_try">Ausprobieren</string>
     <string name="rule_try_hint">Gib eine Beispielnachricht ein, um die Regel zu testen. Es wird nichts gesendet.</string>
     <string name="rule_try_in_channel">In %s</string>
@@ -1777,6 +1784,7 @@
     <string name="rule_try_matches">Diese Nachricht passt zur Regel</string>
     <string name="rule_try_no_match">Diese Nachricht passt nicht zur Regel</string>
     <string name="rule_try_other">Diese Nachricht passt, aber die Regel gilt nur in %s</string>
+    <string name="rule_try_own">Regeln gelten nicht für deine eigenen Nachrichten</string>
     <string name="rule_try_unusable">Die Regel lässt sich nicht testen, weil das Muster ungültig ist oder nicht unterstützt wird</string>
     <string name="rule_try_shown">Im Chat: ganz normal angezeigt</string>
     <string name="rule_try_highlighted">Im Chat: hervorgehoben</string>
@@ -1794,7 +1802,6 @@
     <string name="backup_last_none">Noch keins</string>
     <string name="backup_export">Backup erstellen</string>
     <string name="backup_export_hint">Einstellungen, Kanäle, Notizen und gespeicherte Nachrichten in einer Datei</string>
-    <string name="backup_save">Speichern</string>
     <string name="backup_import">Backup wiederherstellen</string>
     <string name="backup_import_hint">Ersetzt deine Einstellungen und Daten durch die aus dem Backup</string>
     <string name="backup_exported">Backup gespeichert</string>
@@ -1872,10 +1879,8 @@
     <string name="debug_gc_run">Garbage Collection starten</string>
     <string name="debug_log">Log</string>
     <string name="debug_log_report">Fehler melden</string>
-    <string name="debug_log_copy">Kopieren</string>
     <string name="debug_log_copy_failed">Log konnte nicht kopiert werden</string>
     <string name="debug_log_copied_newest">Nur die neuesten Einträge wurden kopiert. Speichere das Log, um alles zu bekommen.</string>
-    <string name="debug_log_save">Speichern</string>
     <string name="debug_log_clear">Log leeren</string>
     <string name="debug_log_empty">Noch nichts</string>
     <string name="debug_log_saved">Log gespeichert</string>
@@ -1890,8 +1895,6 @@
     <string name="debug_log_report_full_text">GitHub-Issues sind öffentlich. Jeder kann die Namen und Links im Log sehen.</string>
     <string name="debug_log_filter">Filtern</string>
     <string name="debug_log_newest">Zum neuesten Eintrag</string>
-    <string name="debug_log_today">Heute</string>
-    <string name="debug_log_yesterday">Gestern</string>
     <string name="debug_log_line_warn">Warnung</string>
     <string name="debug_log_line_error">Fehler</string>
     <string name="debug_log_no_match">Keine passenden Logeinträge</string>
@@ -1902,7 +1905,6 @@
     <string name="debug_log_level_verbose">Details</string>
     <string name="debug_log_clear_title">Log leeren?</string>
     <string name="debug_log_clear_text">Löscht auch die Logs früherer Tage.</string>
-    <string name="debug_log_clear_confirm">Leeren</string>
     <plurals name="debug_log_count">
         <item quantity="one">%1$d Zeile</item>
         <item quantity="other">%1$d Zeilen</item>
@@ -1917,7 +1919,6 @@
     <string name="debug_section_process">Prozess</string>
     <string name="debug_section_chat">Chat</string>
     <string name="debug_section_caches">Caches</string>
-    <string name="debug_section_crashes">Abstürze</string>
     <string name="debug_version">Version</string>
     <string name="debug_version_code">Versionscode</string>
     <string name="debug_build_type">Build-Typ</string>
@@ -1930,9 +1931,7 @@
     <string name="debug_updated">Aktualisiert</string>
     <string name="debug_installer">Installiert von</string>
     <string name="debug_model">Modell</string>
-    <string name="debug_android">Android</string>
     <string name="debug_security_patch">Sicherheitspatch</string>
-    <string name="debug_abis">ABIs</string>
     <string name="debug_cpu_cores">CPU-Kerne</string>
     <string name="debug_screen">Bildschirm</string>
     <string name="debug_language">Sprache</string>
@@ -1948,7 +1947,6 @@
     <string name="debug_heap_limit_value">%1$d MB, groß %2$d MB</string>
     <string name="debug_gc">Garbage Collections</string>
     <string name="debug_gc_value">%1$s, %2$s ms insgesamt</string>
-    <string name="debug_pid">PID</string>
     <string name="debug_uptime">Laufzeit</string>
     <string name="debug_threads">Threads</string>
     <string name="debug_chat_visible">Chat sichtbar</string>
@@ -1995,6 +1993,7 @@
     <string name="settings_live_channels_summary">Für hinzugefügte Kanäle standardmäßig an. Schalte hier Benachrichtigungen für andere Kanäle ein.</string>
     <string name="live_channels_in_list">Deine Kanäle</string>
     <string name="live_channels_followed">Andere gefolgte Kanäle</string>
+    <string name="live_channels_background_hint">Um im Hintergrund benachrichtigt zu werden, füge einen Kanal hinzu.</string>
     <string name="live_channels_loading">Gefolgte Kanäle werden geladen …</string>
     <string name="live_channels_none">Keine weiteren gefolgten Kanäle</string>
     <string name="live_channels_failed">Die gefolgten Kanäle konnten nicht geladen werden</string>
@@ -2010,6 +2009,8 @@
     <string name="settings_catch_up_hint">Ab 30 neuen Nachrichten kann Gemini Nano den Chat auf deinem Handy zusammenfassen. Google bekommt Nutzungs- und Diagnosedaten, aber nicht den Chat.</string>
     <string name="settings_send_repeats">Gleiche Nachricht nochmal senden</string>
     <string name="settings_send_repeats_hint">Twitch blockiert Wiederholungen 30 Sekunden lang. Chatter umgeht das mit einem unsichtbaren Leerzeichen.</string>
+    <string name="settings_newest_after_sending">Nach dem Senden zur neuesten Nachricht</string>
+    <string name="settings_newest_after_sending_hint">Wenn du hochgescrollt hast oder zu einer Nachricht gesprungen bist</string>
     <string name="send_later">Später senden</string>
     <string name="send_later_in_minutes">In %d Min.</string>
     <string name="send_later_in_hours">In %d Std.</string>
@@ -2028,9 +2029,8 @@
     <string name="scheduled_at">%1$s · %2$s</string>
     <string name="scheduled_failed">Nicht gesendet · %1$s</string>
     <string name="scheduled_failed_in">In %1$s nicht gesendet · %2$s</string>
-    <string name="scheduled_sending">Wird gesendet… · %1$s</string>
+    <string name="scheduled_sending">Wird gesendet … · %1$s</string>
     <string name="scheduled_drop">Nicht senden: %1$s</string>
-    <string name="scheduled_edit">Bearbeiten</string>
     <string name="scheduled_edit_blocked">Leere das Eingabefeld zum Bearbeiten</string>
     <string name="error_scheduled_failed">Eine geplante Nachricht in %1$s konnte nicht gesendet werden</string>
     <string name="notif_scheduled_failed">Deine geplante Nachricht konnte nicht gesendet werden</string>
@@ -2039,7 +2039,6 @@
     <string name="model_state_downloadable">Gemini Nano muss heruntergeladen werden.</string>
     <string name="model_state_downloading">Gemini Nano wird heruntergeladen …</string>
     <string name="model_state_ready">Gemini Nano ist bereit</string>
-    <string name="model_download">Herunterladen</string>
     <string name="model_check_again">Erneut prüfen</string>
     <string name="settings_assistant">Assistenten-Zugriff</string>
     <string name="settings_assistant_hint">Sag einem Assistenten wie Gemini z. B. „Schreib in xqc gg“ oder „Habe ich neue Erwähnungen?“</string>

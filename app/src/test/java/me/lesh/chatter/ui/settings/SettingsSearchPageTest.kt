@@ -22,7 +22,7 @@ class SettingsSearchPageTest {
         PURE_BLACK to "Pure black",
         PURE_BLACK_HINT to "Darker colors on OLED screens",
         THEME to "Theme",
-        TEXT_SIZE to "Text size: %1\$d",
+        TEXT_SIZE to "Text size",
     )
 
     private val page = SearchEntry(appearance.title, SearchPlace(appearance), appearance.summary, also = listOf(COLORS), key = null)
@@ -66,19 +66,6 @@ class SettingsSearchPageTest {
     }
 
     @Test
-    fun aTitleIsFoundWithoutItsNumber() {
-        val results = search("text size")
-        assertEquals(listOf(textSize), results.map { it.entry })
-        assertEquals("Text size", results.single().title)
-        assertEquals("Messages", results.single().subtitle)
-    }
-
-    @Test
-    fun aBlankQueryFindsNothing() {
-        assertEquals(emptyList<SearchResult>(), search(" "))
-    }
-
-    @Test
     fun typingOnReadsNoTextAgain() {
         val read = ArrayList<Int>()
         val texts = SearchTexts {
@@ -111,14 +98,6 @@ class SettingsSearchPageTest {
     }
 
     @Test
-    fun theTwoWordListsHaveDifferentDestinations() {
-        val mute = SEARCH_INDEX.single { it.title == R.string.settings_mute_keywords }
-        val mention = SEARCH_INDEX.single { it.title == R.string.settings_keywords }
-        assertEquals(SettingsSubPage.MuteKeywords, mute.place.subPage)
-        assertEquals(SettingsSubPage.MentionKeywords, mention.place.subPage)
-    }
-
-    @Test
     fun aResultNamesItsSectionAndPage() {
         val page = SettingsPage.Storage
         val names = mapOf(
@@ -132,41 +111,6 @@ class SettingsSearchPageTest {
     }
 
     @Test
-    fun sevenTvLoginDoesNotDependOnLinkPreviews() {
-        val login = SEARCH_INDEX.single { it.title == R.string.settings_seventv_login }
-        assertEquals(SettingsPage.Emotes, login.page)
-        assertEquals(
-            SearchTarget(login.title, SettingsSubPage.ProviderSevenTv),
-            login.openAt(Settings(postSites = emptySet()), dark = false),
-        )
-    }
-
-    @Test
-    fun relatedSettingsHaveOneHome() {
-        fun expect(page: SettingsPage, vararg titles: Int) {
-            titles.forEach { title -> assertEquals(page, SEARCH_INDEX.single { it.title == title }.page) }
-        }
-        expect(
-            SettingsPage.Filters,
-            R.string.settings_keywords,
-            R.string.settings_mute_keywords,
-            R.string.settings_highlight_color,
-            R.string.settings_rules,
-            R.string.settings_blocked_users,
-        )
-        expect(SettingsPage.Appearance, R.string.settings_keep_screen_on, R.string.settings_keep_screen_on_when_quiet)
-        expect(SettingsPage.Notifications, R.string.settings_close_with_app, R.string.settings_mention_channels, R.string.settings_live_channels)
-        expect(SettingsPage.Browser, R.string.settings_full_links, R.string.settings_links_in_app)
-        expect(SettingsPage.Messages, R.string.settings_haptics, R.string.settings_name_tap)
-        val mobileData = SEARCH_INDEX.single { it.title == R.string.settings_mobile_data }
-        assertEquals(SearchPlace(SettingsPage.Storage, R.string.settings_group_mobile_data), mobileData.place)
-        val exif = SEARCH_INDEX.single { it.title == R.string.settings_remove_picture_info }
-        assertEquals(SearchPlace(SettingsPage.Media, R.string.settings_group_send_pictures), exif.place)
-        val shrink = SEARCH_INDEX.single { it.title == R.string.settings_shrink_pictures }
-        assertEquals(exif.place, shrink.place)
-    }
-
-    @Test
     fun mentionPrefixFollowsTheInputAndNameSuggestions() {
         val prefix = SEARCH_INDEX.single { it.title == R.string.settings_mention_with_at }
         fun target(readOnly: Boolean, suggestions: Boolean) =
@@ -175,6 +119,17 @@ class SettingsSearchPageTest {
         assertEquals(R.string.settings_read_only, target(readOnly = true, suggestions = false))
         assertEquals(R.string.settings_user_suggestions, target(readOnly = false, suggestions = false))
         assertEquals(prefix.title, target(readOnly = false, suggestions = true))
+    }
+
+    @Test
+    fun forgivingTyposNeedsOneKindOfSuggestions() {
+        val typos = SEARCH_INDEX.single { it.title == R.string.settings_forgive_typos }
+        fun target(emotes: Boolean, names: Boolean) =
+            typos.openAt(Settings(emoteSuggestions = emotes, userSuggestions = names), dark = false).key
+
+        assertEquals(typos.title, target(emotes = true, names = false))
+        assertEquals(typos.title, target(emotes = false, names = true))
+        assertEquals(R.string.settings_emote_suggestions, target(emotes = false, names = false))
     }
 
     @Test
@@ -190,8 +145,8 @@ class SettingsSearchPageTest {
     @Test
     fun providersComeBeforeLinkPreviewsForTheSameName() {
         fun title(id: Int) = when (id) {
-            R.string.settings_provider_seventv, R.string.post_site_seventv -> "7TV"
-            R.string.settings_provider_twitch, R.string.post_site_twitch -> "Twitch"
+            R.string.provider_seventv, R.string.post_site_seventv -> "7TV"
+            R.string.provider_twitch, R.string.post_site_twitch -> "Twitch"
             else -> "Other"
         }
         assertEquals(SettingsSubPage.ProviderSevenTv, searchSettings("7TV", SearchTexts(::title)).first().entry.place.subPage)

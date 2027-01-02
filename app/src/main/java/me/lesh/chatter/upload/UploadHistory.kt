@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,15 +39,13 @@ data class RecentUpload(
 )
 
 /**
- * The last pictures uploaded, as many as [keep] says, each with a preview of a few KB, so they can
- * be copied or deleted again: under 10 MB at the most, 1,000. It stays on this phone: the folder is outside the settings backup and the transfer to a
- * new phone (data_extraction_rules.xml lists only what moves), and a deletion link never goes into
- * the log, since it deletes the picture.
+ * The last pictures uploaded, as many as [keep] says, each with a preview of a few KB: under 10 MB at
+ * the most, 1,000. It stays on this phone: the folder is outside the settings backup and the transfer
+ * to a new phone, since data_extraction_rules.xml lists only what moves.
  *
- * A deletion can carry the key the user gave the site, catbox.moe's userhash or Imgur's Client-ID,
- * so its form and header values are encrypted like the logins, each on its own and marked as in
- * [UploaderSecrets], and only decrypted to delete. Its link stays readable: it can delete only that
- * one picture, and older builds use it as it is.
+ * The form and header values of a deletion are encrypted, as they can hold the user's key for the
+ * site. Its link stays readable: it can delete only that one picture, and older builds use it as it
+ * is.
  */
 class UploadHistory(
     private val dir: File,
@@ -61,6 +61,11 @@ class UploadHistory(
 ) {
     private val _uploads = MutableStateFlow<List<RecentUpload>>(emptyList())
     val uploads: StateFlow<List<RecentUpload>> = _uploads.asStateFlow()
+
+    private val _deleting = MutableStateFlow<Set<String>>(emptySet())
+    /** Ids of the uploads whose site is being asked to delete them. */
+    val deleting: StateFlow<Set<String>> = _deleting.asStateFlow()
+
     private val lock = Mutex()
     private val file = WholeTextFile(File(dir, LIST_FILE), unsaved)
 
@@ -116,6 +121,19 @@ class UploadHistory(
         // A preview leaves with its entry; the picture on the site stays.
         uploads.drop(count).forEach { deletePreview(it.id) }
         save(uploads.take(count))
+    }
+
+    /**
+     * Runs [delete] with [id] in [deleting], or not at all while one is running for it: the site no
+     * longer knows a picture deleted a moment ago, and its answer would pass for a failure.
+     */
+    suspend fun deleteOnce(id: String, delete: suspend () -> Unit) {
+        if (id in _deleting.getAndUpdate { it + id }) return
+        try {
+            delete()
+        } finally {
+            _deleting.update { it - id }
+        }
     }
 
     /** Forgets [id], after it was deleted from its site. */

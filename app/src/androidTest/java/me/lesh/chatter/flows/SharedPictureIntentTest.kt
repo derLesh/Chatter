@@ -9,9 +9,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
+import me.lesh.chatter.ui.readAsGuest
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -23,10 +23,7 @@ class SharedPictureIntentTest {
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
 
     @Before
-    fun readAsGuest() = runBlocking {
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
+    fun withoutLogin() = readAsGuest()
 
     @Test
     fun brokenSharesDoNotCrashTheOpenApp() {

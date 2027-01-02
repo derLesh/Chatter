@@ -13,7 +13,6 @@ object XPosts {
     /** Post ids are 64-bit numbers. */
     private const val MAX_ID = 20
 
-    /** Where the pictures are. */
     private const val IMAGE_HOST = "twimg.com"
 
     /** The post id [url] links to. Only digits, since the id goes into an address built here. */

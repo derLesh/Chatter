@@ -25,8 +25,8 @@ internal class HeldChat(private val latest: State<List<ChatItem>>) : State<List<
     val isHeld get() = held != null
 
     /**
-     * What the finger sees. A new message is laid out a moment before the list jumps to it, and a
-     * finger that comes down in between goes for a row the jump would still move.
+     * What the finger sees. A new message is known a moment before it is laid out, and a finger that
+     * comes down in between goes for a row it would still move.
      */
     private var onScreen: List<ChatItem> = value
 

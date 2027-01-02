@@ -1,14 +1,11 @@
 package me.lesh.chatter.ui.inbox
 
-import android.content.ClipData
 import android.text.format.DateFormat
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,18 +14,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -38,27 +30,20 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
@@ -74,18 +59,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -98,7 +78,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,9 +110,13 @@ import me.lesh.chatter.chat.searchWhispers
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.LocalTimeZone
+import me.lesh.chatter.ui.LocalToday
+import me.lesh.chatter.ui.PredictiveScreens
 import me.lesh.chatter.ui.ScreenViewModels
+import me.lesh.chatter.ui.SearchBar
 import me.lesh.chatter.ui.UiMessage
 import me.lesh.chatter.ui.channels.ChannelAvatar
+import me.lesh.chatter.ui.chat.copyText
 import me.lesh.chatter.ui.chat.rememberChatStyle
 import me.lesh.chatter.ui.fixedTopRow
 import me.lesh.chatter.ui.notInList
@@ -142,7 +125,6 @@ import me.lesh.chatter.ui.phoneTimeFormat
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.pillOf
-import me.lesh.chatter.ui.rememberPredictiveTransition
 import me.lesh.chatter.ui.screenViewModel
 import me.lesh.chatter.ui.slideBetweenScreens
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
@@ -226,6 +208,7 @@ internal fun InboxScreen(
 
     val pager = place.pager
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Not context.resources, which does not follow a language change.
     val resources = LocalResources.current
@@ -249,7 +232,6 @@ internal fun InboxScreen(
     LaunchedEffect(savedMessages, onSaved, emoteVersion) {
         if (onSaved) drawnSaved = vm.drawSaved(savedMessages).associateBy { it.id }
     }
-    val clipboard = LocalClipboard.current
     val fullText = pluralStringResource(R.plurals.snippets_full, SavedMessages.MAX_SNIPPETS, SavedMessages.MAX_SNIPPETS)
     val keptText = stringResource(R.string.snippet_kept)
     // Only a message turned into a snippet says so: one written in the sheet shows up right there.
@@ -270,12 +252,14 @@ internal fun InboxScreen(
     }
 
     val page = target?.let { InboxPage.Chat(it) } ?: InboxPage.Lists
-    rememberPredictiveTransition(
+    PredictiveScreens(
         current = page,
         backTo = InboxPage.Lists.takeIf { page is InboxPage.Chat },
         onBack = navigation::closeWhisper,
         label = "inbox",
-    ).AnimatedContent(transitionSpec = { slideBetweenScreens(forward = targetState is InboxPage.Chat) }) { shown ->
+        nameOf = { it.toString() },
+        transitionSpec = { slideBetweenScreens(forward = targetState is InboxPage.Chat) },
+    ) { shown ->
         when (shown) {
             InboxPage.Lists -> InboxContent(
                 pager = pager,
@@ -326,9 +310,7 @@ internal fun InboxScreen(
                         },
                         onEditSnippet = { snippetSheet = it.id },
                         actions = SavedMessageActions(
-                            onCopy = { message ->
-                                scope.launch { clipboard.setClipEntry(ClipData.newPlainText(null, message.text).toClipEntry()) }
-                            },
+                            onCopy = { message -> context.copyText(message.text) },
                             onOpen = { message -> onOpenSaved(message.channel, message.id) },
                             onKeepAsSnippet = { message -> putSnippet(message.typed, null, true) },
                             onRemove = { message -> vm.unsaveMessage(message.id) },
@@ -396,7 +378,6 @@ private sealed interface InboxPage {
 }
 
 /** The inbox as it looks, without the view model, so it can be shown with sample data. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InboxContent(
     pager: PagerState,
@@ -472,7 +453,7 @@ internal fun InboxContent(
         },
         topBar = {
             if (searching) {
-                WhisperSearchBar(whisperQuery.orEmpty(), onQuery = onWhisperQuery, onClose = { onWhisperQuery(null) })
+                SearchBar(R.string.inbox_whispers_search, whisperQuery.orEmpty(), onQuery = onWhisperQuery, onClose = { onWhisperQuery(null) })
             } else TopAppBar(
                 title = { Text(stringResource(R.string.inbox_title)) },
                 navigationIcon = {
@@ -493,7 +474,7 @@ internal fun InboxContent(
                     }
                     if (hasItems) {
                         IconButton(onClick = { onClear(pager.currentPage) }) {
-                            Icon(Icons.Outlined.Delete, stringResource(R.string.inbox_clear))
+                            Icon(Icons.Outlined.Delete, stringResource(R.string.clear))
                         }
                     }
                 },
@@ -533,7 +514,7 @@ internal fun ClearInboxSheet(tab: Int, onConfirm: () -> Unit, onDismiss: () -> U
     FormSheet(
         title = stringResource(if (tab == INBOX_TAB_MENTIONS) R.string.inbox_clear_mentions_title else R.string.inbox_clear_whispers_title),
         text = stringResource(R.string.inbox_clear_text),
-        confirmLabel = stringResource(R.string.inbox_clear_confirm),
+        confirmLabel = stringResource(R.string.delete),
         onConfirm = onConfirm,
         onDismiss = onDismiss,
         destructive = true,
@@ -709,46 +690,6 @@ private fun withSender(whisper: InboxWhisper, you: String, text: AnnotatedString
     }
 
 /**
- * The top bar while the whispers are searched: back closes the search, the field takes the focus
- * when it opens empty.
- */
-@Composable
-private fun WhisperSearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    // Not on the way back from a conversation the search opened; the keyboard would cover the results.
-    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
-    Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-        ) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-            TextField(
-                value = query,
-                onValueChange = onQuery,
-                placeholder = { Text(stringResource(R.string.inbox_whispers_search)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier.weight(1f).focusRequester(focus),
-            )
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, stringResource(R.string.settings_search_clear)) }
-            }
-        }
-    }
-}
-
-/**
  * The people whose name matches [query], then the whispers that contain it, newest first, the
  * match marked. A whisper opens its conversation scrolled to it.
  */
@@ -819,12 +760,12 @@ private fun WhisperSearchResults(
 }
 
 @Composable
-private fun SectionHeading(text: String) {
+private fun SectionHeading(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, top = 20.dp, bottom = 8.dp)
             .semantics { heading() },
@@ -851,7 +792,6 @@ internal fun highlightAll(text: String, query: String, style: SpanStyle): Annota
  * [entries], newest first, as tiles under a heading for each day: strong outer corners and slight
  * ones between, like the settings, so a day reads as one block. Without [byDay], one block.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun <T> DayList(
     entries: List<T>,
@@ -875,11 +815,11 @@ private fun <T> DayList(
         if (!byDay && newest != null && first?.key == newest) list.requestScrollToItem(first.index, list.firstVisibleItemScrollOffset)
         onDispose { }
     }
-    val today = LocalDate.now(zone)
-    // Back on screen, a list looks for the row it showed first. By then something new can be above
-    // the one at the top, and a conversation can have moved up there with a new whisper.
+    val today = LocalToday.current
+    // Back on screen, a list looks for the row it showed first, and a conversation can have moved to
+    // the top with a new whisper by then.
     DisposableEffect(list) {
-        if (list.firstVisibleItemIndex == 0 || !byDay) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        if (!byDay) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
         onDispose { }
     }
     LazyColumn(
@@ -889,7 +829,10 @@ private fun <T> DayList(
     ) {
         fixedTopRow()
         days.forEach { (day, onDay) ->
-            if (day != null) stickyHeader(key = "day-$day", contentType = "day") { DayHeading(day, today) }
+            if (day != null) stickyHeader(key = "day-$day", contentType = "day") {
+                // Opaque, since the rows scroll under it.
+                SectionHeading(dayLabel(day, today), Modifier.background(MaterialTheme.colorScheme.surface))
+            }
             tiles(onDay, key, row)
         }
         if (footer != null) item(key = "footer", contentType = "footer") { footer() }
@@ -897,7 +840,7 @@ private fun <T> DayList(
 }
 
 /** [entries] as one block of tiles: strong outer corners, slight ones between. */
-private fun <T> LazyListScope.tiles(entries: List<T>, key: (T) -> String, row: @Composable (T) -> Unit) {
+internal fun <T> LazyListScope.tiles(entries: List<T>, key: (T) -> String, row: @Composable (T) -> Unit) {
     itemsIndexed(entries, key = { _, entry -> key(entry) }, contentType = { _, _ -> "row" }) { i, entry ->
         val top = if (i == 0) OUTER_CORNER else INNER_CORNER
         val bottom = if (i == entries.lastIndex) OUTER_CORNER else INNER_CORNER
@@ -919,8 +862,8 @@ internal fun shortWhen(timestamp: Long): String {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val zone = LocalTimeZone.current
-    val today = LocalDate.now(zone)
-    val yesterday = stringResource(R.string.inbox_yesterday)
+    val today = LocalToday.current
+    val yesterday = stringResource(R.string.yesterday)
     return remember(timestamp, today, zone, locale, yesterday) {
         val day = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
         val skeleton = when {
@@ -937,8 +880,8 @@ internal fun shortWhen(timestamp: Long): String {
 /** "Heute", "Gestern" or the weekday and date. */
 @Composable
 internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
-    today -> stringResource(R.string.inbox_today)
-    today.minusDays(1) -> stringResource(R.string.inbox_yesterday)
+    today -> stringResource(R.string.today)
+    today.minusDays(1) -> stringResource(R.string.yesterday)
     else -> {
         val locale = LocalConfiguration.current.locales[0]
         val skeleton = if (day.year == today.year) "EEEEdMMMM" else "EEEEdMMMMyyyy"
@@ -946,20 +889,6 @@ internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
             day.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
         }
     }
-}
-
-@Composable
-private fun DayHeading(day: LocalDate, today: LocalDate) {
-    Text(
-        dayLabel(day, today),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(start = 16.dp, top = 20.dp, bottom = 8.dp)
-            .semantics { heading() },
-    )
 }
 
 /**
@@ -1031,8 +960,8 @@ private fun BoxScope.CornerBadge(ring: Color, picture: @Composable () -> Unit) {
 }
 
 /**
- * Whispers have no picture; the sender's initial in their color stands in. The letter leans towards
- * the text color, since a name color is tuned for the screen background, not for its own tint.
+ * Shows until the profile picture is loaded, or where there is none. The letter leans towards the
+ * text color, since a name color is tuned for the screen background, not for its own tint.
  */
 @Composable
 internal fun InitialAvatar(name: String, color: Color, size: Dp = AVATAR_SIZE) {
