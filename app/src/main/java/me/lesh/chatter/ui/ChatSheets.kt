@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import kotlinx.serialization.Serializable
@@ -313,8 +314,10 @@ internal fun ChannelEmotePicker(
     imageLoader: ImageLoader,
     modifier: Modifier,
     settled: () -> Boolean,
+    typed: () -> TextFieldValue,
     onPick: (Emote) -> Unit,
     onPickEmoji: (Emoji) -> Unit,
+    onDeleteBackward: () -> Unit,
 ) {
     val version by source.version.collectAsStateWithLifecycle()
     val emotes = remember(channel, version) { source.listed.forChannel(channel) }
@@ -327,8 +330,10 @@ internal fun ChannelEmotePicker(
         emoji = emoji,
         recent = source.recent.collectAsStateWithLifecycle().value,
         imageLoader = imageLoader,
+        typed = typed,
         onPick = onPick,
         onPickEmoji = onPickEmoji,
+        onDeleteBackward = onDeleteBackward,
         onReload = { source.reload(channel) },
         modifier = modifier,
         settled = settled,

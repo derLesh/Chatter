@@ -32,6 +32,31 @@ class AutocompleteTest {
     }
 
     @Test
+    fun deletingBackwardTakesBackWhatWasInserted() {
+        assertEquals("hi " to 3, Autocomplete.deleteWordBackward("hi Kappa ", 9, 9))
+        assertEquals("hi " to 3, Autocomplete.deleteWordBackward("hi Kappa", 8, 8))
+        assertEquals("" to 0, Autocomplete.deleteWordBackward("Kappa ", 6, 6))
+        assertEquals("the text behind the cursor stays", "a b" to 2, Autocomplete.deleteWordBackward("a Kappa b", 8, 8))
+        assertEquals("in the middle of a word", "a ppa" to 2, Autocomplete.deleteWordBackward("a Kappa", 4, 4))
+        assertEquals("only spaces", "" to 0, Autocomplete.deleteWordBackward("  ", 2, 2))
+        assertEquals("nothing before the cursor", "Kappa" to 0, Autocomplete.deleteWordBackward("Kappa", 0, 0))
+        assertEquals("" to 0, Autocomplete.deleteWordBackward("", 0, 0))
+    }
+
+    @Test
+    fun deletingBackwardStopsAtALineBreak() {
+        assertEquals("hello\n" to 6, Autocomplete.deleteWordBackward("hello\nKappa ", 12, 12))
+        assertEquals("hello\n" to 6, Autocomplete.deleteWordBackward("hello\n  ", 8, 8))
+        assertEquals("helloworld" to 5, Autocomplete.deleteWordBackward("hello\nworld", 6, 6))
+    }
+
+    @Test
+    fun deletingBackwardDeletesOnlyTheSelection() {
+        assertEquals("alpha " to 6, Autocomplete.deleteWordBackward("alpha beta", 6, 10))
+        assertEquals("alpha " to 6, Autocomplete.deleteWordBackward("alpha beta", 10, 6))
+    }
+
+    @Test
     fun emoteRanking() {
         val list = listOf(e("OMEGALUL"), e("LULW"), e("LUL"), e("lulWut"), e("KEKW"))
         assertEquals(listOf("LUL", "LULW", "lulWut", "OMEGALUL"), Autocomplete.rankEmotes("LUL", list).map { it.name })
