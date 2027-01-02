@@ -310,6 +310,7 @@
     <string name="undo">Undo</string>
     <string name="card_banned">%1$s banned</string>
     <string name="card_timed_out">%1$s timed out</string>
+    <string name="card_blocked">%1$s blocked</string>
     <string name="undo_ban_failed">%1$s is still banned</string>
     <string name="undo_timeout_failed">%1$s is still timed out</string>
     <string name="undo_banned_since">Not lifted: %1$s has since been banned</string>

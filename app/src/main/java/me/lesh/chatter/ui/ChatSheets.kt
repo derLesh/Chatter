@@ -187,7 +187,7 @@ fun ChatSheets(
             copyFirst = settings.copyFirst,
             buttonsFirst = settings.userCardButtonsFirst,
             onBlock = vm.person::setBlocked,
-            onBlockLogin = vm.person::blockByLogin,
+            onBlockLogin = { vm.person.blockByLogin(it, reporting = true) },
             onNickname = { sheets.nicknameTarget = item.login?.let { NicknameTarget(it, item.displayName ?: it) } },
             onNote = { sheets.noteTarget = item.login },
             onBadgeHidden = { badge, hidden -> if (hidden) vm.hideBadge(badge) else vm.showBadge(badge.kind) },

@@ -29,6 +29,7 @@ class PersonActionsTest {
     private var whileLookingUp = {}
     private val blocks = mutableListOf<String>()
     private val told = mutableListOf<Int>()
+    private val offers = mutableListOf<TakenBlock>()
 
     private fun TestScope.actions() = PersonActions(
         scope = backgroundScope,
@@ -45,6 +46,7 @@ class PersonActionsTest {
         keepNickname = { _, _ -> room },
         keepNote = { _, _ -> room },
         tell = { told += it.text },
+        offerUndo = { offers += it },
     )
 
     @Test
@@ -87,6 +89,61 @@ class PersonActionsTest {
         actions().setBlocked(viewer, blocked = false)
         runCurrent()
         assertEquals(listOf("7 false"), blocks)
+        assertEquals(listOf(R.string.error_block_failed), told)
+    }
+
+    @Test
+    fun offersToUndoABlockOnlyOnceTwitchTookIt() = runTest {
+        val actions = actions()
+        blockTaken = false
+        actions.setBlocked(viewer, blocked = true)
+        runCurrent()
+        assertEquals(0, offers.size)
+
+        blockTaken = true
+        actions.setBlocked(viewer, blocked = true)
+        runCurrent()
+        assertEquals("viewer", offers.single().user.userLogin)
+        assertEquals(false, offers.single().reporting)
+    }
+
+    @Test
+    fun offersNothingForAnUnblock() = runTest {
+        actions().setBlocked(viewer, blocked = false)
+        runCurrent()
+        assertEquals(listOf("7 false"), blocks)
+        assertEquals(0, offers.size)
+    }
+
+    @Test
+    fun aBlockWithAReportIsOfferedForTheWayBack() = runTest {
+        actions().blockByLogin("viewer", reporting = true)
+        runCurrent()
+        assertEquals(true, offers.single().reporting)
+    }
+
+    @Test
+    fun undoUnblocksAsTheAccountThatBlockedAndOffersNothingAgain() = runTest {
+        val blockedFrom = activeAccount
+        val actions = actions()
+        actions.setBlocked(viewer, blocked = true)
+        runCurrent()
+        activeAccount = HelixApi(OkHttpClient()) { null }
+        actions.undo(offers.single())
+        runCurrent()
+        assertEquals(listOf("7 true", "7 false"), blocks)
+        assertEquals(listOf(blockedFrom, blockedFrom), blockedAs)
+        assertEquals(1, offers.size)
+    }
+
+    @Test
+    fun saysWhenTwitchRefusesTheUndo() = runTest {
+        val actions = actions()
+        actions.setBlocked(viewer, blocked = true)
+        runCurrent()
+        blockTaken = false
+        actions.undo(offers.single())
+        runCurrent()
         assertEquals(listOf(R.string.error_block_failed), told)
     }
 
