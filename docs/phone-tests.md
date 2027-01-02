@@ -173,7 +173,7 @@ site. Run them after a change to `upload/PictureDrawing.kt` or `upload/PictureSh
 
 `InputMenuRoomTest` taps every entry of a mod's input menu with the height of an upright phone, one
 on its side and a small split screen, with and without a reply, at the usual and the largest font
-size. Run it after a change to the menu or to what lies around the message field.
+size, and those that stay while something is typed. Run it after a change to the menu or to what lies around the message field.
 
 ## Blocked people in a conversation
 

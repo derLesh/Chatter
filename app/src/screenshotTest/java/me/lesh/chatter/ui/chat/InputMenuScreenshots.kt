@@ -12,19 +12,19 @@ import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 
 /*
- * The input's menu, for a viewer and for a mod, whose own entries follow below a line. And cut off
- * where the room above the input is lower than its two rows.
+ * The input's menu, for a viewer and for a mod, whose own entries follow below a line. Cut off
+ * where the room above the input is lower than its two rows, and as it is while something is typed.
  */
 
 @Composable
-private fun Menu(dark: Boolean, mod: Boolean) {
+private fun Menu(dark: Boolean, mod: Boolean, writing: Boolean = false) {
     ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
             InputMenu(
-                onPickPicture = {},
-                onTakePhoto = {},
-                onRecentlySent = {},
-                onSaved = {},
+                onPickPicture = if (writing) null else ({}),
+                onTakePhoto = if (writing) null else ({}),
+                onRecentlySent = if (writing) null else ({}),
+                onSaved = if (writing) null else ({}),
                 onChatModes = if (mod) ({}) else null,
                 onSendLater = {},
                 scheduled = 0,
@@ -51,3 +51,9 @@ private fun Menu(dark: Boolean, mod: Boolean) {
 
 @PreviewTest @Preview(widthDp = 411, locale = "de")
 @Composable fun InputMenuModDark() = Menu(dark = true, mod = true)
+
+@PreviewTest @Preview(widthDp = 411)
+@Composable fun InputMenuViewerWriting() = Menu(dark = false, mod = false, writing = true)
+
+@PreviewTest @Preview(widthDp = 320, locale = "de", fontScale = 2f)
+@Composable fun InputMenuModWritingSmallLargeText() = Menu(dark = true, mod = true, writing = true)
