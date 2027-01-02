@@ -89,6 +89,9 @@ class IrcConnection(
     /** Twitch answered the last attempt, but with an error such as "too many requests". */
     private var turnedAway = false
     private var reconnectJob: Job? = null
+
+    /** By [clock], when [reconnectJob] tries again. */
+    private var reconnectAt = 0L
     private var watchdogJob: Job? = null
     private var handshakeJob: Job? = null
     private var joinJob: Job? = null
@@ -368,7 +371,7 @@ class IrcConnection(
         handshakeJob = scope.launch {
             delay(HANDSHAKE_TIMEOUT_MS)
             // The welcome may have come while this waited for the lock.
-            lost(ws, "no welcome from Twitch within ${HANDSHAKE_TIMEOUT_MS / 1000} s") { _state.value != ConnectionState.Connected }
+            lost(ws, NO_WELCOME) { _state.value != ConnectionState.Connected }
         }
     }
 
@@ -415,6 +418,7 @@ class IrcConnection(
         val delayMs = if (immediate) 0L else backoffMs(attempt, networkValidated) + Random.nextLong(0, 1000)
         attempt++
         AppLog.i(TAG, "Trying again in ${delayMs / 1000} s (attempt ${attempt + 1}${if (networkValidated) "" else ", internet not confirmed by Android, so waiting longer"})")
+        reconnectAt = clock() + delayMs
         reconnectJob = scope.launch {
             delay(delayMs)
             // Cancelling does not stop it any more once it waits for the lock.
@@ -432,13 +436,31 @@ class IrcConnection(
     private fun startWatchdog(ws: WebSocket) {
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
-            while (isActive) {
-                val silence = clock() - lastActivity
-                if (silence >= SILENCE_LIMIT_MS) {
-                    lost(ws, "no traffic for ${silence / 1000} s, the connection likely died unnoticed", immediate = true)
-                    break
-                }
-                delay(SILENCE_LIMIT_MS - silence)
+            while (isActive && !lostIfSilent(ws)) delay(SILENCE_LIMIT_MS - (clock() - lastActivity))
+        }
+    }
+
+    private fun lostIfSilent(ws: WebSocket): Boolean {
+        val silence = clock() - lastActivity
+        if (silence < SILENCE_LIMIT_MS) return false
+        lost(ws, "no traffic for ${silence / 1000} s, the connection likely died unnoticed", immediate = true)
+        return true
+    }
+
+    /**
+     * Does what the waits here would have done by now, had they not stood still while the phone slept:
+     * gives up a silent connection or a login without an answer, or tries again.
+     */
+    fun checkOverdue() {
+        val ws = synchronized(lock) {
+            if (socket == null && reconnectJob?.isActive == true && clock() >= reconnectAt) openSocket()
+            socket
+        } ?: return
+        if (_state.value == ConnectionState.Connected) {
+            lostIfSilent(ws)
+        } else {
+            lost(ws, NO_WELCOME, immediate = true) {
+                _state.value != ConnectionState.Connected && clock() - openedAt >= HANDSHAKE_TIMEOUT_MS
             }
         }
     }
@@ -685,6 +707,7 @@ class IrcConnection(
 
         /** How long Twitch has to answer the login. */
         private const val HANDSHAKE_TIMEOUT_MS = 20_000L
+        private const val NO_WELCOME = "no welcome from Twitch within ${HANDSHAKE_TIMEOUT_MS / 1000} s"
 
         /** Silence after which a connected socket counts as dead. */
         private const val SILENCE_LIMIT_MS = 6 * 60_000L

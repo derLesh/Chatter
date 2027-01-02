@@ -33,7 +33,8 @@ import me.lesh.chatter.util.AppIcon
 
 /**
  * Keeps the process and the chat WebSocket alive in the background so mentions arrive in real time.
- * Besides its notification it does nothing; the idle socket costs little battery.
+ * Besides its notification it only keeps an alarm for a connection that dies while the phone
+ * sleeps, see [ConnectionAlarm]; the idle socket costs little battery.
  */
 class ChatService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -106,6 +107,9 @@ class ChatService : Service() {
                 container.notifier.refreshWhispers()
                 if (owner != null) container.notifier.keepWhisperShortcuts(owner, conversations)
             }
+        }
+        scope.launch(Dispatchers.Default) {
+            wakeForLostConnection(this@ChatService, container.irc.state, container.irc.pings, container::checkOverdueConnections)
         }
         // Runs while someone is logged in with at least one channel. Logging out keeps the
         // channels, so the login is watched as well. A guest gets no mentions or whispers and needs
