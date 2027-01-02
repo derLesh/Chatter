@@ -18,6 +18,7 @@ import coil3.ImageLoader
 import kotlinx.serialization.Serializable
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.net.AppJson
@@ -167,13 +168,14 @@ fun ChatSheets(
         onDispose { }
     }
     sheets.actionItem?.let { item ->
+        val penalty = item.login?.let { penalizedChatters[item.channel]?.get(it.lowercase()) }
         UserCardSheet(
             // As the account active now: the message may be from before a switch.
             item = item.copy(isOwn = item.login != null && item.login.equals(vm.ownLogin, ignoreCase = true)),
             canModerate = item.channel in modChannels,
             // What Twitch said since the message, e.g. a mod restricted them meanwhile.
             suspicion = item.login?.let { suspiciousChatters[item.channel]?.get(it.lowercase()) } ?: item.suspicion,
-            penalty = item.login?.let { penalizedChatters[item.channel]?.get(it.lowercase()) },
+            penalty = penalty,
             guest = guest,
             style = if (settings.userCardAttachments) style else style.withoutAttachments(),
             imageLoader = loader,
@@ -201,7 +203,7 @@ fun ChatSheets(
             onTimeout = { seconds, reason -> vm.moderation.timeOut(item, seconds, reason) },
             onBan = { reason -> vm.moderation.ban(item, reason) },
             onLowTrust = { vm.moderation.setLowTrust(item, it) },
-            onLiftPenalty = { vm.moderation.liftPenalty(item) },
+            onLiftPenalty = { vm.moderation.liftPenalty(item, timeoutOnly = penalty is Penalty.TimedOut) },
             onDismiss = { sheets.actionItem = null },
         )
     }

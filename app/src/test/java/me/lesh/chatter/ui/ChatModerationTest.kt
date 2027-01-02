@@ -126,13 +126,20 @@ class ChatModerationTest {
         moderation.delete(message)
         moderation.pin(message, seconds = 60)
         moderation.unpin(PinnedMessage(message, pinnedBy = "mod", endsAt = null))
-        moderation.liftPenalty(message)
+        moderation.liftPenalty(message, timeoutOnly = false)
+        moderation.liftPenalty(message, timeoutOnly = true)
         moderation.setLowTrust(message, LowTrust.Monitored)
         runs.forEach { it.outcome.complete(worked) }
         runCurrent()
 
         assertEquals(
-            listOf(ChatCommand.Delete("m1"), ChatCommand.Pin("m1", 60), ChatCommand.Unpin("m1"), ChatCommand.Unban("viewer")),
+            listOf(
+                ChatCommand.Delete("m1"),
+                ChatCommand.Pin("m1", 60),
+                ChatCommand.Unpin("m1"),
+                ChatCommand.Unban("viewer"),
+                ChatCommand.Unban("viewer", timeoutOnly = true),
+            ),
             runs.map { it.command },
         )
         assertEquals(listOf("forsen"), runs.map { it.channel }.distinct())

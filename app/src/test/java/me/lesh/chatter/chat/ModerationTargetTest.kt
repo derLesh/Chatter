@@ -90,7 +90,7 @@ class ModerationTargetTest {
     fun aMessagesAuthorIsNotLookedUp() {
         assertEquals(listOf("ban 5"), requestsOf { ban(message(), reason = null) })
         assertEquals(listOf("ban 5"), requestsOf { timeOut(message(), seconds = 600, reason = null) })
-        assertEquals(listOf("unban 5"), requestsOf { liftPenalty(message()) })
+        assertEquals(listOf("unban 5"), requestsOf { liftPenalty(message(), timeoutOnly = false) })
     }
 
     @Test

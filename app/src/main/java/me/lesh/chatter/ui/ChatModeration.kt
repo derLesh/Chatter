@@ -63,10 +63,10 @@ internal class ChatModeration(
         runWithUndo(item, ChatCommand.Ban(login, reason, item.userId))
     }
 
-    /** Ends the timeout or ban of [item]'s author. */
-    fun liftPenalty(item: ChatItem) {
+    /** Ends the timeout or ban of [item]'s author; [timeoutOnly] where the card showed a timeout. */
+    fun liftPenalty(item: ChatItem, timeoutOnly: Boolean) {
         val login = item.login ?: return
-        run(item.channel, ChatCommand.Unban(login, item.userId), account)
+        run(item.channel, ChatCommand.Unban(login, item.userId, timeoutOnly), account)
     }
 
     /** Runs [command] on the author of [item] and, once Twitch took it, offers to take it back. */
