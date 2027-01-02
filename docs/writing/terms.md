@@ -34,6 +34,7 @@ them, so people who type them find the setting. How to write around these terms 
 | Reply | Antwort | | A response linked to another message. The button is "Reply" / "Antworten". |
 | Whisper | Flüsternachricht | DM | A private Twitch message. The list is "Whispers" / "Flüsternachrichten", the action "Whisper" / "Flüstern". |
 | Mention | Erwähnung | | A message that calls your attention to your name or a configured match. "Mention" / "Erwähnen" inserts someone's name. |
+| Missed mention | Verpasste Erwähnung | | A mention in the chat that was never on screen. It can be read in the inbox already: opening its chat does that. |
 | Inbox | Postfach | | Where you find mentions, whispers and saved items. |
 | Saved | Gespeichert | | The inbox section for both saved messages and snippets. |
 | Saved message | Gespeicherte Nachricht | | A message kept from chat for later. |
@@ -65,6 +66,7 @@ Keep their words apart.
 | Warning | Warnung | | A moderation notice sent to a chatter. The action is "Warn" / "Verwarnen". |
 | Blocked term | Gesperrtes Wort | | A channel moderation term, unlike a personal filter. |
 | Blocked link | Blockierter Link | | A link that made AutoMod hold a message. Twitch's own word in both languages. |
+| Held message | Zurückgehaltene Nachricht | | A message AutoMod shows only to mods until one of them allows or denies it. |
 | Mod activity | Mod-Aktivität | | The record of moderation actions in a channel. |
 
 ## Chat modes

@@ -7,7 +7,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.RecentMessages
 import me.lesh.chatter.settings.Settings
@@ -26,21 +25,13 @@ class MissedMessagesTest {
     private val buffers = MessageBuffers(scope, dispatcher, settings)
 
     private val builder = MessageBuilder(
-        object : EmoteSource {
-            override fun lookup(channelId: String?, word: String): Emote? = null
-            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
-        },
+        NoEmotes,
         { _, _, _ -> emptyList() },
     )
 
-    private val notices = object : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
-        override fun notConfirmed() = ""
+    private val notices = object : ChatNotices by NoNotices {
         override fun messagesMissing() = "missing"
         override fun messagesMaybeMissing() = "maybe missing"
-        override fun chatNotOpened(channel: String) = ""
     }
 
     /** Everything written per channel, as the history service has it; null while it is down. */
@@ -159,7 +150,7 @@ class MissedMessagesTest {
 
         assertEquals(emptyList<ChatItem>(), missed.fill("a"))
         assertEquals(texts(1..100), shown("a"))
-        assertFalse("not asked for again", missed.hasGap("a"))
+        assertTrue("the service was only down", missed.hasGap("a"))
     }
 
     @Test

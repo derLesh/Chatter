@@ -44,7 +44,7 @@
 <p class="lang"><a href="#deutsch">Auf Deutsch lesen →</a></p>
 
 <h1>Chatter — Privacy Policy</h1>
-<p class="sub">Last updated: 28 December 2026</p>
+<p class="sub">Last updated: 31 December 2026</p>
 
 <p>Chatter is an independent Twitch chat client for Android with public source code. There is no
 account with Chatter, and no analytics, crash reporting or advertising in the app. The one exception
@@ -58,9 +58,12 @@ leaves it.</p>
 <p>All of the following is kept in Chatter's private app storage and never sent anywhere by the
 developer:</p>
 <ul>
-  <li><strong>Your Twitch login.</strong> The OAuth access token Twitch issues, your Twitch username
-      and user id. The token is encrypted with a key held in the Android Keystore, which never
-      leaves the device.</li>
+  <li><strong>Your Twitch login.</strong> The OAuth tokens Twitch issues, your Twitch username
+      and user id. One is the access token Chatter uses at Twitch, the other the refresh token it
+      renews the login with; a login by link or pasted token has only the first. The tokens are
+      encrypted with a key held in the Android Keystore, which never leaves the device. Chatter also
+      remembers which account last logged in on Twitch's page in the app, and whether you were
+      reminded that a login ends soon.</li>
   <li><strong>Your 7TV login.</strong> If you log in to change emotes, Chatter stores your 7TV user id
       and whether it has verified the link to your Twitch account. It encrypts the session token
       with a key in the Android Keystore. When you log out of 7TV or Twitch or remove that Twitch
@@ -81,7 +84,8 @@ developer:</p>
       whispers you receive and the ones you send, which together make up each conversation. They are
       kept per Twitch account until you clear them, log out of the account or remove it: at most
       1,000 whispers per person and 5,000 per account, after which the oldest are deleted.</li>
-  <li><strong>Messages you planned to send later</strong>, until they go out or you drop them.</li>
+  <li><strong>Messages you planned to send later</strong>, until they go out, you drop them, or
+      you log out of the account or remove it.</li>
   <li><strong>Messages you saved</strong> from the chat, with their channel, who wrote them and when,
       and the <strong>snippets</strong> you wrote to send again: at most 500 messages and 100
       snippets, until you remove them.</li>
@@ -94,7 +98,7 @@ developer:</p>
   <li><strong>Usage counters</strong> shown under Settings &rarr; Stats and in the look back at your year:
       how many messages you sent, per channel, per day and per hour of the day, how often you were
       mentioned, your most used emotes, at most 64 a year, and the names of the chatters you
-      @mention or reply to most and of those who mention you most, at most 32 of each a year. The year's figures are kept for this year and the
+      @mention or reply to most and of those who mention you most, at most 128 of each a year. The year's figures are kept for this year and the
       two before. Those names are shown only in the app and never go on the picture of your year. Chatter also counts
       how many messages arrived and, for the last seven days, how many of them came per channel while it
       was in the background and how much data it used. These are local numbers and are not reported anywhere. The picture of
@@ -107,7 +111,9 @@ developer:</p>
       1,000: each one's link, a small preview, the
       site, the time, and, where the site gives one, the link that deletes it again, so you can
       copy or delete them under Settings → Images &amp; GIFs. A picture you are about to send waits
-      in the app's cache until it is sent or you close the screen. If you edit it there, the original
+      in the app's cache until it is sent or you close the screen. If the screen closes because you
+      tapped a notification, it waits in the chat it was for until you send or discard it, or remove
+      the channel or your account from Chatter. If you edit it before sending, the original
       waits beside it, so you can take the changes back, and only the edited one is uploaded. None of
       it goes into a backup or to a new phone, and the log never holds a link to delete with. The same goes for the upload
       sites you set up and the keys you gave them. The keys are encrypted the same way as your
@@ -151,7 +157,7 @@ Twitch access token except Twitch itself.</p>
   <tr>
     <td>Twitch</td>
     <td><code>id.twitch.tv</code>, <code>api.twitch.tv</code>, <code>irc-ws.chat.twitch.tv</code>, <code>eventsub.wss.twitch.tv</code>, <code>static-cdn.jtvnw.net</code>, <code>clips-media-assets2.twitch.tv</code> (clip stills), <code>d3aqoihi2n8ty8.cloudfront.net</code> (cheermotes)</td>
-    <td>Your access token, the messages you write, and the channels you join. This is the chat
+    <td>Your access token, the refresh token when Chatter renews your login, the messages you write, and the channels you join. This is the chat
         service itself. While you are logged in, the app also asks every few minutes which of your
         channels are live: while it is on the screen, and in the background while live notifications
         are on. If you turned those on for a channel you follow but have not added to Chatter, it
@@ -160,7 +166,9 @@ Twitch access token except Twitch itself.</p>
         you moderate, it also asks for the open unban requests, and sends your answer when you unban
         someone or turn them down. When you
         open the sheet for adding a channel, it asks Twitch which channels you moderate, to suggest
-        them as you type.</td>
+        them as you type. While you are logged in and no channel is open, the empty chat window asks
+        which of the channels you follow are live and, if fewer than three are, which ones you
+        followed last, to suggest up to three.</td>
   </tr>
   <tr>
     <td>7TV</td>
@@ -431,10 +439,10 @@ to report them — reports are handled by Twitch, since Twitch hosts the content
 Service set the minimum age for that.</p>
 
 <h2>Deleting your data</h2>
-<p>Logging out removes the stored token and your login from the device, and with them that account's
-mentions, whispers and 7TV login. When Twitch ends a login, for example after a password change, only
-the token is removed. The account's name, user id, picture address, mentions, whispers and 7TV login
-stay, so they are there when you log in again. &ldquo;Remove&rdquo; under Settings &rarr; Account
+<p>Logging out removes the stored tokens and your login from the device, and with them that account's
+mentions, whispers, scheduled messages and 7TV login. When Twitch ends a login, for example after a
+password change, only the tokens are removed. The account's name, user id, picture address, mentions,
+whispers, scheduled messages and 7TV login stay, so they are there when you log in again. &ldquo;Remove&rdquo; under Settings &rarr; Account
 deletes them. Uninstalling Chatter, or
 clearing its storage under Android's app settings, removes everything listed above. Because Chatter
 stores nothing on a server, there is no data for the developer to delete on request. To delete your
@@ -453,7 +461,7 @@ Twitch Interactive, Inc.</p>
 <hr>
 
 <h1 id="deutsch">Chatter — Datenschutzerklärung</h1>
-<p class="sub">Zuletzt aktualisiert: 28. Dezember 2026</p>
+<p class="sub">Zuletzt aktualisiert: 31. Dezember 2026</p>
 
 <p>Chatter ist ein unabhängiger Twitch-Chat-Client für Android mit öffentlichem Quellcode. Es gibt
 kein Konto bei Chatter und in der App weder Analyse- noch Absturzberichte oder Werbung. Die einzige
@@ -466,9 +474,12 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
 <p>Alles Folgende liegt im privaten App-Speicher von Chatter und wird von der Entwicklung nirgendwohin
 übertragen:</p>
 <ul>
-  <li><strong>Der Twitch-Login.</strong> Das von Twitch ausgestellte OAuth-Token, der Twitch-Benutzername
-      und die Benutzer-ID. Das Token ist mit einem Schlüssel verschlüsselt, der den Android Keystore
-      nie verlässt.</li>
+  <li><strong>Der Twitch-Login.</strong> Die von Twitch ausgestellten OAuth-Tokens, der Twitch-Benutzername
+      und die Benutzer-ID. Mit dem Zugriffs-Token greift Chatter auf Twitch zu, mit dem
+      Erneuerungs-Token verlängert es die Anmeldung; bei einer Anmeldung per Link oder eingefügtem Token
+      gibt es nur das erste. Die Tokens sind mit einem Schlüssel verschlüsselt, der den Android Keystore
+      nie verlässt. Chatter merkt sich außerdem, welches Konto sich zuletzt auf der Seite von Twitch in
+      der App angemeldet hat und ob du an das Ende einer Anmeldung erinnert wurdest.</li>
   <li><strong>Dein 7TV-Login.</strong> Wenn du dich zum Ändern von Emotes anmeldest, speichert Chatter
       deine 7TV-Benutzer-ID und ob die Zuordnung zu deinem Twitch-Konto geprüft wurde. Das Sitzungs-Token
       verschlüsselt Chatter mit einem Schlüssel aus dem Android Keystore. Meldest du dich bei 7TV oder
@@ -491,8 +502,8 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
       empfangene und gesendete Whispers, die zusammen jede Unterhaltung ergeben. Sie bleiben je
       Twitch-Konto gespeichert, bis du sie leerst, dich vom Konto abmeldest oder es entfernst:
       höchstens 1.000 Whispers pro Person und 5.000 pro Konto, danach werden die ältesten gelöscht.</li>
-  <li><strong>Nachrichten, die du für später geplant hast</strong>, bis sie rausgehen oder du sie
-      verwirfst.</li>
+  <li><strong>Nachrichten, die du für später geplant hast</strong>, bis sie rausgehen, du sie
+      verwirfst, dich vom Konto abmeldest oder es entfernst.</li>
   <li><strong>Gespeicherte Nachrichten</strong> aus dem Chat, mit ihrem Kanal, wer sie geschrieben hat
       und wann, und die <strong>Textbausteine</strong>, die du zum erneuten Senden angelegt hast:
       höchstens 500 Nachrichten und 100 Textbausteine, bis du sie entfernst.</li>
@@ -505,7 +516,7 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
       viele Nachrichten du gesendet hast, pro Kanal, pro Tag und pro Tageszeit, wie oft du erwähnt
       wurdest, deine meistgenutzten Emotes, höchstens 64 pro Jahr, und die Namen der Chatter, die du am
       häufigsten mit @ erwähnst oder denen du antwortest, und derer, die dich am häufigsten erwähnen,
-      höchstens je 32 pro Jahr. Die Zahlen eines Jahres
+      höchstens je 128 pro Jahr. Die Zahlen eines Jahres
       bleiben für dieses und die zwei Jahre davor. Diese Namen zeigt nur die App, im Bild deines Jahres
       stehen sie nie. Chatter zählt auch, wie viele Nachrichten ankamen, und für die letzten sieben
       Tage, wie viele davon pro Kanal im Hintergrund kamen und wie viele Daten es verbraucht hat.
@@ -520,7 +531,9 @@ Erklärung beschreibt, was auf dem Telefon bleibt und was es verlässt.</p>
       Vorschau, die Seite, die Zeit und, wo die Seite einen liefert, der Link, der es wieder löscht,
       damit du sie unter Einstellungen → Bilder &amp; GIFs kopieren oder löschen kannst. Ein Bild,
       das du gleich senden willst, wartet im Cache der App, bis es gesendet ist oder du den
-      Bildschirm schließt. Bearbeitest du es dort, wartet das Original daneben, damit du die
+      Bildschirm schließt. Schließt er sich, weil du auf eine Benachrichtigung getippt hast, wartet es
+      in dem Chat, für den es war, bis du es sendest oder verwirfst oder den Kanal oder dein Konto aus
+      Chatter entfernst. Bearbeitest du es vor dem Senden, wartet das Original daneben, damit du die
       Änderungen zurücknehmen kannst, und nur das bearbeitete wird hochgeladen. Nichts davon kommt in ein Backup oder auf ein neues Handy, und ein Link
       zum Löschen steht nie im Log. Dasselbe gilt für die Upload-Seiten, die du einrichtest, und
       die Schlüssel, die du ihnen gibst. Die Schlüssel sind genauso verschlüsselt wie dein
@@ -568,7 +581,7 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
   <tr>
     <td>Twitch</td>
     <td><code>id.twitch.tv</code>, <code>api.twitch.tv</code>, <code>irc-ws.chat.twitch.tv</code>, <code>eventsub.wss.twitch.tv</code>, <code>static-cdn.jtvnw.net</code>, <code>clips-media-assets2.twitch.tv</code> (Vorschaubilder von Clips), <code>d3aqoihi2n8ty8.cloudfront.net</code> (Cheermotes)</td>
-    <td>Das Token, die geschriebenen Nachrichten und die betretenen Kanäle — der Chat-Dienst selbst.
+    <td>Das Zugriffs-Token, beim Verlängern der Anmeldung das Erneuerungs-Token, die geschriebenen Nachrichten und die betretenen Kanäle — der Chat-Dienst selbst.
         Solange du angemeldet bist, fragt die App außerdem alle paar Minuten, welche deiner Kanäle live
         sind: während sie auf dem Bildschirm ist, und im Hintergrund, solange Live-Benachrichtigungen an
         sind. Hast du diese für einen Kanal eingeschaltet, dem du folgst, den du in Chatter aber nicht
@@ -577,7 +590,9 @@ und außer Twitch selbst erhält kein Dritter das Twitch-Token.</p>
         Nachrichten. In moderierten Kanälen fragt sie außerdem nach offenen Entbannungsanfragen und
         sendet deine Antwort, wenn du jemanden entbannst oder ablehnst. Öffnest du das Fenster zum
         Hinzufügen eines Kanals, fragt sie Twitch, welche Kanäle du moderierst, um sie dir beim Tippen
-        vorzuschlagen.</td>
+        vorzuschlagen. Bist du angemeldet und ist kein Kanal offen, fragt das leere Chatfenster, welche der
+        Kanäle live sind, denen du folgst, und bei weniger als dreien auch, welchen du zuletzt gefolgt
+        bist, um dir bis zu drei vorzuschlagen.</td>
   </tr>
   <tr>
     <td>7TV</td>
@@ -866,10 +881,10 @@ Meldungen bearbeitet Twitch, da Twitch die Inhalte bereitstellt.</p>
 dafür regeln die Nutzungsbedingungen von Twitch.</p>
 
 <h2>Daten löschen</h2>
-<p>Das Abmelden entfernt das gespeicherte Token und den Login vom Gerät und damit auch die
-Erwähnungen, Whispers und den 7TV-Login dieses Kontos. Beendet Twitch einen Login, zum Beispiel nach
-einer Passwortänderung, wird nur das Token entfernt. Name, Benutzer-ID, Bildadresse, Erwähnungen,
-Whispers und 7TV-Login des Kontos bleiben, damit sie nach dem erneuten Anmelden wieder da sind.
+<p>Das Abmelden entfernt die gespeicherten Tokens und den Login vom Gerät und damit auch die
+Erwähnungen, Whispers, geplanten Nachrichten und den 7TV-Login dieses Kontos. Beendet Twitch einen Login, zum Beispiel nach
+einer Passwortänderung, werden nur die Tokens entfernt. Name, Benutzer-ID, Bildadresse, Erwähnungen,
+Whispers, geplante Nachrichten und 7TV-Login des Kontos bleiben, damit sie nach dem erneuten Anmelden wieder da sind.
 &bdquo;Entfernen&ldquo; unter Einstellungen &rarr; Konto löscht sie. Das Deinstallieren von
 Chatter oder das Löschen seines Speichers in den Android-Einstellungen entfernt alles oben
 Genannte. Da Chatter nichts auf einem Server speichert, gibt es keine Daten, die die Entwicklung

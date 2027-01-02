@@ -9,7 +9,7 @@ object Addressees {
         val mentioned = message.segments.filterIsInstance<Segment.Mention>().mapNotNull { mention ->
             // The segment holds the word as typed, "@Name," included.
             val name = mention.name.removePrefix("@").trimEnd { !it.isLetterOrDigit() && it != '_' }
-            name.takeIf { LOGIN.matches(it) }?.let { TalkedTo(it.lowercase(), it) }
+            (mention.login ?: name.takeIf { LOGIN.matches(it) })?.let { TalkedTo(it.lowercase(), name) }
         }
         val answered = message.reply?.takeIf { it.parentLogin.isNotEmpty() }?.let {
             TalkedTo(it.parentLogin.lowercase(), it.parentDisplayName.ifEmpty { it.parentLogin })

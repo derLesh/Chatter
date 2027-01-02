@@ -1,9 +1,9 @@
 package me.lesh.chatter.emotes
 
 import me.lesh.chatter.chat.CheerSource
-import me.lesh.chatter.chat.EmoteSource
 import me.lesh.chatter.chat.MentionMatcher
 import me.lesh.chatter.chat.MessageBuilder
+import me.lesh.chatter.chat.NoEmotes
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.AppJson
@@ -54,10 +54,7 @@ class CheermoteTest {
     }
 
     private val builder = MessageBuilder(
-        emotes = object : EmoteSource {
-            override fun lookup(channelId: String?, word: String): Emote? = null
-            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
-        },
+        emotes = NoEmotes,
         badges = { _, _, _ -> emptyList() },
         cheers = CheerSource { _, prefix -> cheermotes.firstOrNull { it.prefix.equals(prefix, ignoreCase = true) } },
     )

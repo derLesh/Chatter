@@ -114,8 +114,14 @@ fun PillSurface(
         Surface(modifier, PillShape, color, contentColor, shadowElevation = shadowElevation, content = content)
     } else {
         Surface(
-            onClick, modifier, enabled, PillShape, color, contentColor,
-            shadowElevation = shadowElevation, content = content,
+            onClick,
+            modifier,
+            enabled,
+            PillShape,
+            color,
+            contentColor,
+            shadowElevation = shadowElevation,
+            content = content,
         )
     }
 }
@@ -186,12 +192,7 @@ internal fun PillIcon(tone: PillTone) {
     }
 }
 
-internal fun highlighted(text: String, highlight: IntRange?): AnnotatedString {
-    if (highlight == null || highlight.isEmpty() || highlight.first < 0 || highlight.last >= text.length) {
-        return AnnotatedString(text)
-    }
-    return buildAnnotatedString {
-        append(text)
-        addStyle(SpanStyle(fontWeight = FontWeight.Bold), highlight.first, highlight.last + 1)
-    }
+internal fun highlighted(text: String, highlight: IntRange?): AnnotatedString = buildAnnotatedString {
+    append(text)
+    if (highlight != null) addStyle(SpanStyle(fontWeight = FontWeight.Bold), highlight.first, highlight.last + 1)
 }

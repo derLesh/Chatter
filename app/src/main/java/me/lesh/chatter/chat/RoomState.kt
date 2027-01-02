@@ -15,8 +15,6 @@ data class RoomState(
     /** Seconds Twitch holds back messages from everyone but mods; 0 means off. */
     val nonModDelay: Int = 0,
 ) {
-    val isDefault: Boolean get() = this == RoomState()
-
     /** ROOMSTATE may contain only the changed tags, so it is applied on top of the old state. */
     fun update(tags: Map<String, String>): RoomState = copy(
         emoteOnly = tags["emote-only"]?.let { it == "1" } ?: emoteOnly,

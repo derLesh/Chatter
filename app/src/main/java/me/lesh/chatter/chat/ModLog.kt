@@ -1,7 +1,6 @@
 package me.lesh.chatter.chat
 
 import me.lesh.chatter.eventsub.ModAction
-import java.util.UUID
 import kotlin.math.abs
 
 /** How the chat words what a mod did, in the user's language. */
@@ -156,14 +155,9 @@ class ModLog(
     private fun warnKey(channel: String, target: String) = key(channel, target, timeout = false) + "\u0000w"
 
     private fun add(channel: String, text: String): String {
-        val id = UUID.randomUUID().toString()
-        buffers.add(
-            ChatItem(
-                id = id, channel = channel, kind = MessageKind.Notice,
-                timestamp = now(), systemText = text, text = text,
-            )
-        )
-        return id
+        val line = ChatItem.notice(channel, text, now())
+        buffers.add(line)
+        return line.id
     }
 
     private companion object {

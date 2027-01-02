@@ -2,11 +2,8 @@ package me.lesh.chatter.net
 
 import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.debug.LogNote
-import okhttp3.MediaType.Companion.toMediaType
+import me.lesh.chatter.testing.answer
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,8 +15,7 @@ class LogNotesTest {
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
         notes += request.tag(LogNote::class.java).let { it?.text to it?.channelId }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("")
-            .body((answers.removeFirstOrNull() ?: "{}").toResponseBody("application/json".toMediaType())).build()
+        chain.answer(answers.removeFirstOrNull() ?: "{}")
     }.build()
 
     private val helix = HelixApi(http) { "token" }

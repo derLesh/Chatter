@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -16,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBuilder
+import me.lesh.chatter.chat.ReplyInfo
 import me.lesh.chatter.chat.SiteIconSource
 import me.lesh.chatter.chat.chatterName
 import me.lesh.chatter.emotes.HiddenEmotes
@@ -63,6 +65,8 @@ data class ChatStyle(
     /** Nicknames by lowercase login. */
     val nicknames: Map<String, String>,
     val nameStyle: NameStyle = NameStyle.OtherScripts,
+    /** Lowercase logins of the people the user blocked. */
+    val blocked: Set<String> = emptySet(),
     /** Whether holding a message vibrates. */
     val haptics: Boolean,
     /** Hosts whose image links are shown as images. Empty when linked images are off. */
@@ -87,7 +91,6 @@ data class ChatStyle(
     val specialMessages: Set<SpecialMessage> = emptySet(),
     /** Background of a message highlighted with channel points. */
     val highlightedBackground: Color = Color.Transparent,
-    /** Background of a whisper shown in the chat. */
     val whisperBackground: Color = Color.Transparent,
     /** What TalkBack says for the mark of a whisper received or sent. */
     val whisperReceivedText: String = "",
@@ -107,6 +110,8 @@ data class ChatStyle(
     /** Kinds of badges left out; see [me.lesh.chatter.badges.Badge.kind]. */
     val hiddenBadges: Set<String> = emptySet(),
     val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
+    /** Channels that show deleted messages in spite of [DeletedMessages.Hidden]; see [showingDeletedIn]. */
+    val deletedShownIn: Set<String> = emptySet(),
     /** What stands in for the text under [DeletedMessages.TextReplaced]. */
     val deletedText: String = "",
     /** [deletedText] with the mod who deleted it, `%1$s`. */
@@ -115,6 +120,8 @@ data class ChatStyle(
     val deletedByNote: String = "",
     /** What TalkBack says touching a message does; null where messages are display only. */
     val gestureLabels: GestureLabels? = null,
+    /** Whether a message can be pulled aside to answer it, where touching one does anything at all. */
+    val swipeToReply: Boolean = false,
     /** What the rows are drawn on, under every row's tint: the chat, or a sheet's surface; see [over]. */
     val background: Color = Color.Unspecified,
     /**
@@ -142,12 +149,38 @@ fun DeletedMessages.lookOf(item: ChatItem): DeletedMessages? = when {
     else -> this
 }
 
+/** Whether the words [item] quotes were deleted and are not to be seen. */
+fun ChatStyle.hidesQuoteOf(item: ChatItem): Boolean = item.reply?.parentDeleted == true && when (deletedMessages) {
+    DeletedMessages.TextReplaced -> true
+    DeletedMessages.Hidden -> item.channel !in deletedShownIn
+    DeletedMessages.StruckThrough, DeletedMessages.GrayedOut -> false
+}
+
+/** This style with deleted messages shown in the [moderated] channels, where the [settings] ask for it. */
+@Composable
+fun ChatStyle.showingDeletedIn(moderated: Set<String>, settings: Settings): ChatStyle =
+    remember(this, moderated, settings.showDeletedWhereMod) {
+        if (settings.showDeletedWhereMod) copy(deletedShownIn = moderated) else this
+    }
+
 /**
  * Whether [item] can be answered: not a notice, not the user's own message before Twitch confirmed
  * it, and not one whose text a deletion took away, as the input would quote it.
  */
 fun DeletedMessages.canAnswer(item: ChatItem): Boolean =
     item.canReply && !item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && lookOf(item) != DeletedMessages.TextReplaced
+
+/**
+ * What a screen reader says of [item] where only its look shows that it is gone. Null for the
+ * others, and where its line says it in words already.
+ */
+@StringRes
+internal fun DeletedMessages.spokenState(item: ChatItem): Int? = when {
+    !item.deleted -> null
+    item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) -> R.string.whisper_not_sent
+    item.deletedBy != null || lookOf(item) == DeletedMessages.TextReplaced -> null
+    else -> R.string.message_deleted
+}
 
 /**
  * This style with the links of a message that looks like [look]. A link's own color and decoration
@@ -174,7 +207,13 @@ fun ChatStyle.nameOf(login: String?, displayName: String?): String =
     chatterName(displayName, login, nameStyle, login?.let { nicknames[it.lowercase()] })
 
 /**
- * The chat style from the settings, shared by the chat screen and the bubble.
+ * Whether [reply] answers someone the user blocked, whose name and words it would bring back. Looked up
+ * when drawing, so unblocking shows them again.
+ */
+fun ChatStyle.answersBlocked(reply: ReplyInfo): Boolean = reply.parentLogin.lowercase() in blocked
+
+/**
+ * The chat style from the settings.
  *
  * [powerSave] is Android's battery saver and [saveData] Data Saver or the user's save-data choice
  * on metered networks. Both stop linked images, GIFs, post cards and site icons, like they still animated emotes;
@@ -191,6 +230,8 @@ fun rememberChatStyle(
     hiddenEmotes: HiddenEmotes = HiddenEmotes.NONE,
     hiddenBadges: Set<String> = emptySet(),
     gestureLabels: GestureLabels? = null,
+    blocked: Set<String> = emptySet(),
+    swipeToReply: Boolean = false,
 ): ChatStyle {
     val dark = isAppInDarkTheme()
     val timeZone = LocalTimeZone.current
@@ -205,7 +246,7 @@ fun rememberChatStyle(
         settings.fontSize, settings.lineSpacing, settings.emoteSize, settings.timestamps, settings.nameStyle, settings.highlightColor,
         settings.alternateBackground, settings.messageDividers,
         settings.nameColors, settings.haptics, postCardStyle(settings),
-        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.siteIcons, settings.siteIconSources, settings.siteIconOrder, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, deletedByText, deletedByNote, gestureLabels, dark, timeZone, colors,
+        settings.inlineImages, settings.imageHosts, settings.showGifs, settings.fullLinks, settings.siteIcons, settings.siteIconSources, settings.siteIconOrder, settings.sevenTvPaints, settings.specialMessages, powerSave, saveData, emoteFrameRate, nicknames, blocked, hiddenEmotes, hiddenBadges, rewardNames, settings.deletedMessages, deletedText, deletedByText, deletedByNote, gestureLabels, swipeToReply, dark, timeZone, colors,
     ) {
         ChatStyle(
             fontSize = settings.fontSize,
@@ -232,6 +273,7 @@ fun rememberChatStyle(
             nameColors = settings.nameColors,
             nicknames = nicknames,
             nameStyle = settings.nameStyle,
+            blocked = blocked,
             haptics = settings.haptics,
             // Off or either saver means no allowed hosts, so the row checks only one thing. Links
             // stay links.
@@ -262,6 +304,7 @@ fun rememberChatStyle(
             deletedByText = deletedByText,
             deletedByNote = deletedByNote,
             gestureLabels = gestureLabels,
+            swipeToReply = swipeToReply,
             background = colors.background,
         )
     }

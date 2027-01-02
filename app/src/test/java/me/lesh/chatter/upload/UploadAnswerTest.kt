@@ -109,6 +109,7 @@ class UploadAnswerTest {
         assertNull(UploadAnswer.header("no colon"))
         assertNull(UploadAnswer.header("Two words: x"))
         assertNull(UploadAnswer.header("Name:"))
+        assertNull("nothing HTTP can send", UploadAnswer.header("X-Key: schlüssel"))
     }
 
     @Test

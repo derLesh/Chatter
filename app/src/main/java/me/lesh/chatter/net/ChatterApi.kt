@@ -18,7 +18,6 @@ data class ChatterBadges(val badges: List<ChatterBadge> = emptyList())
 @Serializable
 data class ChatterBadge(
     val id: String = "",
-    val title: String = "",
     /**
      * By the app theme they suit ("dark", "light"), then by scale ("1x", "2x", "4x"); paths relative
      * to the API, like "/v2/chatter/badges/chatter/dark/2x.png".

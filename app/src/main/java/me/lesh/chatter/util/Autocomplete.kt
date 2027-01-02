@@ -6,18 +6,21 @@ import me.lesh.chatter.emotes.TwitchSmileys
 
 /** Input autocomplete helpers, free of Android for the tests. */
 object Autocomplete {
-    /** The word the cursor is in, from its start to the next space; [finished] if the cursor is past that space. */
+    /** The word the cursor is in, from its start to the next space or line break; [finished] if the cursor is past that space. */
     data class Word(val start: Int, val end: Int, val text: String, val finished: Boolean = false)
 
-    fun currentWord(text: String, cursor: Int): Word? {
-        if (cursor < 0 || cursor > text.length) return null
+    fun currentWord(typed: String, cursor: Int): Word? {
+        // Twitch finds no emote next to a full-width space, but Chatter takes one between a command's words.
+        val text = if (isCommand(typed)) typed.replace('\u3000', ' ') else typed
         var start = cursor
-        while (start > 0 && text[start - 1] != ' ') start--
+        while (start > 0 && !text[start - 1].endsWord()) start--
         var end = cursor
-        while (end < text.length && text[end] != ' ') end++
+        while (end < text.length && !text[end].endsWord()) end++
         if (start == end) return null
         return Word(start, end, text.substring(start, end))
     }
+
+    private fun Char.endsWord() = this == ' ' || this == '\n'
 
     /** The word the cursor has just left with a space. */
     fun finishedWord(text: String, cursor: Int): Word? {
@@ -26,7 +29,9 @@ object Autocomplete {
     }
 
     /** Whether [text] is a command, whose words are names and numbers; /me is a message. */
-    fun isCommand(text: String): Boolean = text.startsWith("/") && !CommandParser.isAction(text)
+    fun isCommand(text: String): Boolean = CommandParser.plain(text).startsWith("/") && !CommandParser.isAction(text)
+
+    private val byLength = compareBy<Emote>({ it.name.length }, { TwitchSmileys.order(it.name) }, { it.name })
 
     /**
      * Exact-case prefix, then case-insensitive prefix, then substring; shorter names first within
@@ -44,17 +49,18 @@ object Autocomplete {
             e.name.startsWith(query, ignoreCase = true) -> prefix += e
             e.name.contains(query, ignoreCase = true) -> contains += e
         }
-        val byLength = compareBy<Emote>({ it.name.length }, { TwitchSmileys.order(it.name) }, { it.name })
         return (exact.sortedWith(byLength) + prefix.sortedWith(byLength) + contains.sortedWith(byLength)).take(limit)
     }
 
     /** Keeps recency order (most recently active first), prefix matches first. */
-    fun rankUsers(query: String, users: List<String>, limit: Int = 30): List<String> {
+    fun rankUsers(query: String, users: List<String>, limit: Int = 30): List<String> = rankUsers(query, users, limit) { listOf(it) }
+
+    /** Like the other [rankUsers], for users who can be found by any of [namesOf]. */
+    fun <T> rankUsers(query: String, users: List<T>, limit: Int, namesOf: (T) -> List<String>): List<T> {
         val q = query.removePrefix("@")
         if (q.isEmpty()) return users.take(limit)
-        val prefix = users.filter { it.startsWith(q, ignoreCase = true) }
-        val contains = users.filter { !it.startsWith(q, ignoreCase = true) && it.contains(q, ignoreCase = true) }
-        return (prefix + contains).take(limit)
+        val (prefix, rest) = users.partition { user -> namesOf(user).any { it.startsWith(q, ignoreCase = true) } }
+        return (prefix + rest.filter { user -> namesOf(user).any { it.contains(q, ignoreCase = true) } }).take(limit)
     }
 
     /** Replaces [word] with [replacement] and a space. Returns the new text and cursor position. */
@@ -68,11 +74,46 @@ object Autocomplete {
 
     /** Inserts [value] at [cursor], adding spaces around it where needed. */
     fun insert(text: String, cursor: Int, value: String): Pair<String, Int> {
-        val c = cursor.coerceIn(0, text.length)
-        val before = text.substring(0, c)
-        val after = text.substring(c)
-        val lead = if (before.isEmpty() || before.endsWith(" ")) "" else " "
+        val before = text.substring(0, cursor)
+        val after = text.substring(cursor)
+        val lead = if (before.isEmpty() || before.last().endsWord()) "" else " "
         val insert = "$lead$value "
-        return (before + insert + after.trimStart()) to (before.length + insert.length)
+        return (before + insert + after.trimStart(' ')) to (before.length + insert.length)
     }
+
+    /** The emotes [typed] misses by one slip, for when [rankEmotes] finds none; shorter names first. */
+    fun emotesOneLetterOff(typed: String, emotes: List<Emote>): List<Emote> =
+        if (!canHoldTypo(typed)) emptyList() else emotes.filter { isOneLetterOff(typed, it.name) }.sortedWith(byLength)
+
+    /** Like [emotesOneLetterOff] for [rankUsers], in the order of [users]. */
+    fun usersOneLetterOff(typed: String, users: List<String>): List<String> {
+        val name = typed.removePrefix("@")
+        return if (!canHoldTypo(name)) emptyList() else users.filter { isOneLetterOff(name, it) }
+    }
+
+    /**
+     * Only what logins and nearly all emote names are made of. In a name in Chinese or Korean one
+     * other character is another name, and "hello!" is no slip.
+     */
+    private fun canHoldTypo(typed: String): Boolean =
+        typed.length >= MIN_TYPO_LENGTH && typed.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' } && !typed.all { it in '0'..'9' }
+
+    /**
+     * Whether one letter is missing, too many or wrong in [typed], or two neighbors are swapped.
+     * [name] has to be long enough too: ordinary words are often one letter from a short emote.
+     */
+    private fun isOneLetterOff(typed: String, name: String): Boolean {
+        if (name.length < MIN_TYPO_LENGTH || name.length - typed.length !in -1..1) return false
+        val shorter = minOf(typed.length, name.length)
+        var slip = 0
+        while (slip < shorter && typed[slip].equals(name[slip], ignoreCase = true)) slip++
+        fun sameFrom(inTyped: Int, inName: Int): Boolean {
+            val left = typed.length - inTyped
+            return left >= 0 && left == name.length - inName && typed.regionMatches(inTyped, name, inName, left, ignoreCase = true)
+        }
+        val swapped = slip + 1 < shorter && typed[slip].equals(name[slip + 1], ignoreCase = true) && typed[slip + 1].equals(name[slip], ignoreCase = true)
+        return sameFrom(slip, slip + 1) || sameFrom(slip + 1, slip) || sameFrom(slip + 1, slip + 1) || (swapped && sameFrom(slip + 2, slip + 2))
+    }
+
+    private const val MIN_TYPO_LENGTH = 5
 }

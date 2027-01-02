@@ -21,7 +21,6 @@ import coil3.disk.directory
 import coil3.gif.AnimatedImageDecoder
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.crossfade
 import coil3.request.maxBitmapSize
 import coil3.serviceLoaderEnabled
 import coil3.size.Size
@@ -48,12 +47,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.ai.OnDeviceModel
 import me.lesh.chatter.assistant.AssistantAccess
+import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AccountBound
 import me.lesh.chatter.auth.AccountLifecycle
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.DevLogin
+import me.lesh.chatter.auth.LoginEndingReminder
+import me.lesh.chatter.auth.LoginTimes
 import me.lesh.chatter.auth.TwitchScopes
+import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.badges.BadgeRepository
 import me.lesh.chatter.badges.HiddenBadgeRepository
 import me.lesh.chatter.badges.SevenTvCosmeticsFile
@@ -65,17 +68,23 @@ import me.lesh.chatter.channels.ChannelAboutSource
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.ChannelSettings
 import me.lesh.chatter.channels.ChannelSorting
+import me.lesh.chatter.chat.AnsweredElsewhere
 import me.lesh.chatter.chat.AppChatNotices
 import me.lesh.chatter.chat.BlueskyPostSource
 import me.lesh.chatter.chat.BotCommands
 import me.lesh.chatter.chat.BotListFiles
+import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRepository
 import me.lesh.chatter.chat.ChatterRegistry
 import me.lesh.chatter.chat.CommandExecutor
 import me.lesh.chatter.chat.DeliveredSends
 import me.lesh.chatter.chat.EmoteOptions
+import me.lesh.chatter.chat.InboxChange
+import me.lesh.chatter.chat.MentionCopy
+import me.lesh.chatter.chat.MentionEvent
 import me.lesh.chatter.chat.MentionInboxRepository
 import me.lesh.chatter.chat.MessageBuilder
+import me.lesh.chatter.chat.MissedMentions
 import me.lesh.chatter.chat.NicknameRepository
 import me.lesh.chatter.chat.NoteRepository
 import me.lesh.chatter.chat.PostRepository
@@ -125,6 +134,7 @@ import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.net.BlueskyApi
 import me.lesh.chatter.net.BotApi
 import me.lesh.chatter.net.ChatterApi
+import me.lesh.chatter.net.ConnectionsPerNetwork
 import me.lesh.chatter.net.DataSaving
 import me.lesh.chatter.net.FxTwitterApi
 import me.lesh.chatter.net.HelixApi
@@ -133,10 +143,12 @@ import me.lesh.chatter.net.ImageSizeLimit
 import me.lesh.chatter.net.NetworkLoss
 import me.lesh.chatter.net.PictureMemory
 import me.lesh.chatter.net.PictureMemoryLimit
+import me.lesh.chatter.net.SentOnce
 import me.lesh.chatter.net.ServiceTrouble
 import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.net.YouTubeApi
+import me.lesh.chatter.net.sendWithin
 import me.lesh.chatter.service.BackgroundHealth
 import me.lesh.chatter.service.ChatNotifier
 import me.lesh.chatter.service.LiveAlerts
@@ -150,9 +162,11 @@ import me.lesh.chatter.storage.AllKeptLists
 import me.lesh.chatter.storage.KeepingStore
 import me.lesh.chatter.storage.StorageUsage
 import me.lesh.chatter.storage.UnsavedChanges
+import me.lesh.chatter.ui.bubble.BubbleDrafts
 import me.lesh.chatter.ui.chat.GlideWatch
 import me.lesh.chatter.ui.chat.KeyboardHeight
 import me.lesh.chatter.ui.chat.PaintImages
+import me.lesh.chatter.ui.chat.PictureWaits
 import me.lesh.chatter.ui.chat.SharedEmotes
 import me.lesh.chatter.update.UpdateRepository
 import me.lesh.chatter.upload.CAMERA_FOLDER
@@ -209,15 +223,18 @@ class AppContainer(
     /** Done once the start has read how earlier runs ended, so a hang found there can be offered too. */
     val earlierExitsRead = CompletableDeferred<Unit>()
 
+    private val connectionsPerNetwork = ConnectionsPerNetwork()
+
     private val baseHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         // Emote and badge lists are a few hundred kilobytes and requested on every start and join.
         // Most providers let an unchanged list come from here; 7TV sends its own in full every time.
         .cache(Cache(context.cacheDir.resolve("http"), HTTP_CACHE_BYTES))
+        .addInterceptor(connectionsPerNetwork)
         .build()
 
-    val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).build()
+    val http: OkHttpClient = baseHttp.newBuilder().addInterceptor(HttpLog("Http")).addNetworkInterceptor(SentOnce).build()
 
     // Same pool, no read timeout: the chat socket may be silent for minutes.
     private val socketHttp: OkHttpClient = baseHttp.newBuilder()
@@ -256,7 +273,10 @@ class AppContainer(
     /** False while a setting is only in memory, for where no toast of [unsaved] shows. */
     val settingsSaved: Boolean get() = settingsStore.saved
     val auth = AuthRepository(authStore, http)
-    val helix = HelixApi(http) { auth.freshToken() }.also { auth.helix = it }
+    val helix = HelixApi(http, renew = auth::renewed) { auth.freshToken() }.also { auth.helix = it }
+    /** Logins that end within a week and cannot renew themselves. */
+    val endingLogins: StateFlow<List<Account>> =
+        LoginTimes.endingSoon(auth.accounts).stateIn(scope, SharingStarted.Eagerly, emptyList())
     val thirdParty = ThirdPartyApi(http)
     /** The picture being sent sits in the cache; what was uploaded is listed in files, not backed up. */
     val imageUploader = ImageUploader(
@@ -286,7 +306,7 @@ class AppContainer(
         BotApi(http),
         BotListFiles(context.cacheDir.resolve("bot-commands")),
         scope,
-        botsOn = { settings.settings.value.botCommands },
+        botsOn = { settings.stored().botCommands },
     )
     val twitchCommands = TwitchCommands { context.getString(it) }
     private val sevenTvApi = SevenTvApi(http)
@@ -310,6 +330,7 @@ class AppContainer(
         thirdParty,
         trouble,
         providersOn = { settings.settings.value.emoteProvidersOn },
+        awaitSettings = { settings.stored() },
         files = emoteListFiles,
         twitchFiles = twitchEmoteFiles,
         sevenTvSetApi = sevenTvApi,
@@ -321,10 +342,12 @@ class AppContainer(
         supporterTitle = { context.getString(R.string.badge_supporter) },
         contributorTitle = { context.getString(R.string.badge_contributor) },
         trouble = trouble,
-        ffzRoomFromEmotes = { EmoteProvider.Ffz in settings.settings.value.emoteProvidersOn },
+        ffzRoomsOn = { settings.stored().let { BadgeProvider.Ffz in it.badgeProviders && it.ffzChannelBadges } },
+        ffzRoomFromEmotes = { EmoteProvider.Ffz in settings.stored().emoteProvidersOn },
         cosmeticsFile = SevenTvCosmeticsFile(context.cacheDir.resolve("seventv-names.json.gz")),
         twitchFiles = twitchBadgeFiles,
         online = ::internetConfirmed,
+        switchedOn = { settings.stored().badgeProviders },
     )
     private val cheermotes = CheermoteRepository(helix, trouble, cheermoteFiles)
     val channels = ChannelRepository(channelStore, helix, scope)
@@ -342,7 +365,8 @@ class AppContainer(
     /** The active account's user id; null for a guest or nobody. */
     private val activeUserId: StateFlow<String?> =
         auth.state.map { (it as? AuthState.LoggedIn)?.account?.userId }.stateIn(scope, SharingStarted.Eagerly, null)
-    val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible.value }
+    val inbox = MentionInboxRepository(inboxStore, activeUserId, scope) { chat.windows.anyVisible }
+    val missedMentions = MissedMentions(activeUserId, scope)
     val whisperInbox = WhisperInboxRepository(WhisperFiles(context.filesDir.resolve("whispers"), unsaved), inboxStore, activeUserId, auth.knownUserIds, scope)
     val sevenTvEditing = SevenTvEditing(
         authStore,
@@ -359,11 +383,11 @@ class AppContainer(
     val stats = StatsRepository(statsStore, scope)
     val backgroundHealth = BackgroundHealth(context, healthStore, scope)
     val backup = BackupManager(settings, rules, nicknames, notes, saved, hiddenEmotes, hiddenBadges, channels, scope)
-    val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, firstStart, scope)
+    val changelog = ChangelogRepository(context, settings, BuildConfig.VERSION_NAME, scope)
     /** True while Chatter saves data; see [DataSaving]. */
     val dataSaving = DataSaving(context, settings.settings.map { it.mobileData }, scope)
     val userPictures = UserPictures({ logins -> helix.users(logins).associate { it.login.lowercase() to it.profileImageUrl } }, scope)
-    val updates = UpdateRepository(http, settings, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_CHECK, dataSaving.active, scope)
+    val updates = UpdateRepository(http, settings, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_CHECK, dataSaving::activeWith, scope)
     // Only called once connected, when [chat] exists.
     val irc: IrcConnection = IrcConnection(socketHttp, scope, situation = ::situation) { chat.priority(it) }
     private val connector = ChatConnector(irc, auth.state)
@@ -387,7 +411,9 @@ class AppContainer(
         CommandExecutor(context, helix, auth, whisperSender, blocked), chatNotices, chatNotices, chatNotices, chatters, blocked, stats,
         rules.rules, settings.settings, eventSub.events, scope,
         onWrote = sevenTvPresence::wrote,
+        onAnsweredElsewhere = { channel -> notifier.clearAnswered(channel) },
         storedWhispers = { whisperInbox.whispers.value },
+        awaitSettings = { settings.stored() },
     )
     val channelSorting = ChannelSorting(
         channels,
@@ -411,6 +437,7 @@ class AppContainer(
     val notificationAnswers = NotificationAnswers(scope)
 
     val deliveredSends = DeliveredSends(healthStore)
+    internal val bubbleDrafts = BubbleDrafts()
 
     /** Messages the user planned to send later. */
     val scheduled = ScheduledMessages(
@@ -454,7 +481,7 @@ class AppContainer(
     }
 
     private val sevenTvEvents = SevenTvEventClient(socketHttp, scope, situation = ::situation)
-    private val sevenTvLive = SevenTvLiveUpdates(context, sevenTvEvents, emotes, badges, chat, auth.state, settings.settings, scope)
+    private val sevenTvLive = SevenTvLiveUpdates(context, sevenTvEvents, emotes, badges, chat, auth.state, settings.settings, { settings.stored() }, scope)
 
     val imageLoader: ImageLoader = imageLoader(animated = true)
     private val staticImageLoaderOnce = lazy { imageLoader(animated = false) }
@@ -502,7 +529,16 @@ class AppContainer(
         channelIcons,
         scope,
     )
-    val liveAlerts = LiveAlerts(helix, auth, channels, settings.liveNotifications, chat.windows.anyVisible, notifier::notifyLive, scope)
+    val liveAlerts = LiveAlerts(
+        helix,
+        auth,
+        channels,
+        settings.liveNotifications,
+        chat.windows.anyVisible,
+        notifier,
+        scope,
+        connected = irc.state.map { it == ConnectionState.Connected },
+    )
 
     /** What each account loads, and what goes with it; see [AccountLifecycle]. */
     private val accountData = object : AccountBound {
@@ -544,18 +580,13 @@ class AppContainer(
             sevenTvEditing.forget(userIds)
             settings.forgetOwnSevenTvStyle(userIds)
         }
-
-        override suspend fun adoptOwnerless(userIds: List<String>) {
-            inbox.adoptOwnerless(userIds)
-            whisperInbox.adoptOwnerless(userIds)
-        }
     }
 
     /** Logins, logouts, account switches and token renewals, for everything bound to an account. */
     internal val accountLifecycle = AccountLifecycle(auth, connector, irc.state, accountData, scope)
 
     /** Gemini Nano, for the catch-up summary (beta). */
-    val onDeviceModel = OnDeviceModel(context)
+    val onDeviceModel = OnDeviceModel(context, wanted = { settings.settings.value.catchUpSummary })
     private val assistantAccess = AssistantAccess(context)
 
     private val _powerSaveMode = MutableStateFlow(false)
@@ -590,6 +621,9 @@ class AppContainer(
         // A provider switched on is loaded now; one switched off is no longer waited for.
         scope.launch {
             settings.settings.map { it.emoteProvidersOn }.distinctUntilChanged().drop(1).collect { emotes.retryMissing() }
+        }
+        scope.launch {
+            settings.settings.map { it.badgeProviders }.distinctUntilChanged().drop(1).collect { badges.loadSwitchedOn() }
         }
         // Only once the beta is on; until then ML Kit is not touched at all.
         scope.launch {
@@ -669,15 +703,7 @@ class AppContainer(
                 before = now
             }
         }
-        // Every mention goes into the inbox of the account it was matched for, which may no longer
-        // be the active one. Guests have no inbox.
-        scope.launch {
-            chat.inboxMentions.collect { m ->
-                AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
-                // Not for an account removed while the mention was on its way.
-                m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
-            }
-        }
+        scope.launch { chat.inboxChanges.collect(::applyToInbox) }
         // A whisper already names its account; the active one may have changed since it arrived.
         scope.launch {
             chat.whispers.collect { (whisper, emotesOnly, announce) ->
@@ -695,7 +721,6 @@ class AppContainer(
         scope.launch {
             auth.restore()
             DevLogin.logInIfWaiting(context.filesDir, auth)
-            accountLifecycle.adoptOwnerlessData()
         }
         accountLifecycle.start()
         // The user did not ask for this. Without a word the app would go quiet, or write as the
@@ -717,25 +742,35 @@ class AppContainer(
             auth.ended.map { list -> list.any { !it.seen } }.distinctUntilChanged().drop(1).filter { !it }
                 .collect { notifier.clearLoginEnded() }
         }
+        scope.launch {
+            // Before, there would seem to be nothing to remind of, and the notification from before the start would go.
+            auth.state.first { it != AuthState.Loading }
+            LoginEndingReminder(
+                keep = notifier::keepLoginEnding,
+                notify = { notifier.notifyLoginEnding(it.userId, it.name, it.expiresAt) },
+                markNotified = auth::markEndingNotified,
+            ).watch(LoginTimes.endingSoon(auth.accounts), chat.windows.appVisible)
+        }
         // Connected means the network is back, even one Android never confirms. What failed without
         // it is fetched now instead of when the app is next opened.
         scope.launch {
             irc.state.collect {
                 if (it != ConnectionState.Connected) return@collect
                 launch { badges.retryMissing() }
+                launch { channels.retryMissing() }
                 emotes.networkIsBack()
-                if (chat.windows.anyVisible.value) launch { refreshOwnTwitchEmotes() }
+                // In the background they wait until the app is opened, below.
+                if (chat.windows.anyVisible.value) {
+                    launch { emotes.retryMissing() }
+                    launch { refreshOwnTwitchEmotes() }
+                }
             }
         }
+        scope.launch { irc.watchWhile(chat.windows.anyVisible) }
         // Lists that failed at start are retried when the app comes back; without the global set
         // there are no badges at all. Loaded data is left alone.
         scope.launch {
             chat.windows.anyVisible.collect { visible ->
-                if (visible) {
-                    // Someone looking at "Connecting…" should not wait out a long backoff.
-                    irc.retryNow()
-                    irc.checkAliveIfQuiet()
-                }
                 // Android may end the process any time after the app leaves the screen.
                 if (!visible) {
                     inbox.saveNow()
@@ -745,6 +780,7 @@ class AppContainer(
                 if (visible && auth.account != null) {
                     // On its own: with twenty requests and more it would hold up the saving above.
                     launch { refreshOwnTwitchEmotes() }
+                    launch { channels.retryMissing() }
                     badges.retryMissing()
                     cheermotes.retryMissing()
                     emotes.retryMissing()
@@ -771,6 +807,33 @@ class AppContainer(
         registerNetworkCallback()
         watchPowerSaveMode()
         watchPhoneState()
+    }
+
+    /** A change belongs to the account it was matched for, which may no longer be the active one. */
+    private suspend fun applyToInbox(change: InboxChange) {
+        when (change) {
+            is MentionEvent -> keepMention(change)
+            is MentionCopy -> keepCopy(change)
+            is AnsweredElsewhere -> inbox.markChannelRead(change.channel, change.owner)
+        }
+    }
+
+    private suspend fun keepMention(m: MentionEvent) {
+        AppLog.d("Chat", "Mention in ${AppLog.channel(m.item.channel)}${if (m.seen) ", seen on screen" else ""}")
+        // Guests have no inbox, nor has an account removed while the mention was on its way.
+        m.owner?.takeIf { it in auth.knownUserIds.value }?.let { inbox.add(m.item, read = m.seen, account = it) }
+        addMissed(m.item, m.seen, m.owner)
+    }
+
+    private suspend fun keepCopy(copy: MentionCopy) {
+        copy.owner?.let { inbox.addCopy(copy.item, read = copy.seen, account = it) }
+        addMissed(copy.item, copy.seen, copy.owner)
+    }
+
+    private fun addMissed(item: ChatItem, seen: Boolean, owner: String?) {
+        // The rest are found unread in the inbox when their chat is opened, except a guest's. After
+        // the inbox has it, or one whose chat opens right now would be missed by both.
+        if (owner == null || seen || chat.windows.isWatching(item.channel)) missedMentions.add(listOf(item.mentionKey), owner)
     }
 
     private suspend fun refreshOwnTwitchEmotes() {
@@ -833,17 +896,29 @@ class AppContainer(
 
     /**
      * Sends a whisper typed into a notification. The stored login and Twitch's answer together get
-     * up to [maxWaitMs]: a dead network can hold up a request for much longer.
+     * up to [maxWaitMs]: a dead network can hold up a request for much longer. The whisper is kept
+     * under [id] once Twitch accepts it, which can be after this returned.
      */
-    suspend fun whisperFromNotification(account: String?, login: String, userId: String?, text: String, maxWaitMs: Long): WhisperResult =
-        withTimeoutOrNull(maxWaitMs) {
+    suspend fun whisperFromNotification(
+        account: String?,
+        login: String,
+        userId: String?,
+        text: String,
+        id: String,
+        maxWaitMs: Long,
+    ): WhisperResult {
+        val notConnected = whisperNotSent(R.string.error_not_connected)
+        return scope.sendWithin(maxWaitMs, notSent = notConnected, onItsWay = whisperNotSent(R.string.chat_not_confirmed)) { departure ->
             when {
-                auth.state.first { it != AuthState.Loading } !is AuthState.LoggedIn -> null
+                auth.state.first { it != AuthState.Loading } !is AuthState.LoggedIn -> notConnected
                 // A whisper sent as another account would reveal that account to a stranger.
-                auth.account?.userId != account -> WhisperResult(sent = false, message = context.getString(R.string.notif_reply_other_account))
-                else -> whisperSender.send(login, userId, text, account)
+                auth.account?.userId != account -> whisperNotSent(R.string.notif_reply_other_account)
+                else -> whisperSender.send(login, userId, text, account, id, departure = departure)
             }
-        } ?: WhisperResult(sent = false, message = context.getString(R.string.error_not_connected))
+        }
+    }
+
+    private fun whisperNotSent(why: Int) = WhisperResult(sent = false, message = context.getString(why))
 
     /**
      * What was read in a notification, by [account]. The broadcast may have started the process, which
@@ -871,10 +946,6 @@ class AppContainer(
     /** Closes the chat connection until the app, a reply or a planned message opens it again. */
     fun closeByUser() = connector.closeByUser()
 
-    /**
-     * Android's battery saver. While it is on, emotes are drawn as stills regardless of the
-     * setting.
-     */
     private fun situation(): String = AppWatch.situation(context, appVisible = chat.windows.anyVisible.value)
 
     /** Screen, Doze and charging explain most connections that end while the phone lies still. */
@@ -934,9 +1005,10 @@ class AppContainer(
             lastNetwork = now
         }
         /** Tells the chat whether there is a network and whether it reaches the internet. */
-        fun tellChat(network: Network?) {
-            val caps = network?.let { cm.getNetworkCapabilities(it) }
+        fun tellChat(network: Network?, caps: NetworkCapabilities? = network?.let { cm.getNetworkCapabilities(it) }) {
             logNetwork(caps)
+            // First: the chat asks for its missed messages as soon as it is back.
+            connectionsPerNetwork.setNetwork(network?.networkHandle)
             irc.setNetwork(network?.networkHandle, validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
             sevenTvEvents.setNetwork(network?.networkHandle)
             eventSub.setNetwork(network?.networkHandle)
@@ -954,11 +1026,9 @@ class AppContainer(
             override fun onLost(network: Network) = loss.lost()
             // Validation, metering or hotspot state changed.
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                logNetwork(caps)
-                irc.setNetwork(network.networkHandle, validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
-                sevenTvEvents.setNetwork(network.networkHandle)
-                eventSub.setNetwork(network.networkHandle)
+                tellChat(network, caps)
                 dataSaving.networkChanged()
+                PictureWaits.setNetwork(network.networkHandle, reachesInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
             }
         })
     }
@@ -1010,7 +1080,6 @@ class AppContainer(
             .maxBitmapSize(Size(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
             .memoryCache { memory }
             .diskCache { diskCache }
-            .crossfade(false)
             .build()
     }
 }

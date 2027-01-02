@@ -12,25 +12,36 @@ import kotlin.math.abs
 /**
  * Where a chat is read further up: the message at the bottom of the screen, by its [key] and
  * [timestamp], with [offset] pixels of it out of sight. [newestWhenLeft] is the time of the newest
- * message when the user left the bottom, which the button counts from.
+ * message when the user left the bottom, which the button counts from. [showsHeld]: a message AutoMod
+ * holds was on screen too. [carried] is the message the user jumped to, if it was still on its way up
+ * to the middle.
  */
-data class ReadingPlace(val key: String, val timestamp: Long, val offset: Int, val newestWhenLeft: Long?) {
+data class ReadingPlace(
+    val key: String,
+    val timestamp: Long,
+    val offset: Int,
+    val newestWhenLeft: Long?,
+    val showsHeld: Boolean = false,
+    val carried: String? = null,
+) {
     /**
      * The row of this place in a list of [items], newest first. If its message was deleted, the next
-     * newer one stands in; null once the chat no longer reaches back that far.
+     * newer one stands in; null once the chat no longer reaches back that far. A held message stays on
+     * top while a busy chat runs through below it: whoever is reading it stays there until it is decided.
      */
     fun rowIn(items: List<ChatItem>): Int? {
         val at = items.indexOfLast { it.listKey == key }
         if (at >= 0) return items.lastIndex - at
         val next = items.indexOfFirst { it.timestamp >= timestamp }
-        return if (next > 0) items.lastIndex - next else null
+        val reachesBack = next > 0 && (showsHeld || items.subList(0, next).any { !it.awaitsDecision })
+        return if (reachesBack) items.lastIndex - next else null
     }
 }
 
 /**
  * Where each page of a window is read further up while it is off screen: behind another tab, behind
- * another screen, or while the phone turns. In memory only. A page left at its newest message has
- * no place here and opens at the newest again.
+ * another screen, or while the phone turns. In memory only. A page that followed its newest message
+ * has no place here and opens at the newest again.
  */
 class ReadingPlaces {
     private var pages: Set<String> = emptySet()
@@ -54,7 +65,7 @@ class ReadingPlaces {
 /**
  * Holds the place in [listState] while the user reads further up. Opens the list at [start] instead
  * of at its newest message, and passes the place to [onLeave] when the list leaves the screen, or
- * null if it was at its newest message.
+ * null if it followed its newest message.
  */
 @Composable
 internal fun HoldReadingPlace(
@@ -69,7 +80,8 @@ internal fun HoldReadingPlace(
     val currentItems by rememberUpdatedState(items)
     val currentOnLeave by rememberUpdatedState(onLeave)
     fun placeNow(rows: List<ChatItem>) =
-        if (!follow.leftNewest) null else listState.placeIn(rows, newSinceLeft.since) ?: held.place
+        if (!follow.leftNewest) null
+        else listState.placeIn(rows, newSinceLeft.since)?.copy(carried = follow.carried) ?: held.place
     DisposableEffect(Unit) {
         onDispose { currentOnLeave(placeNow(currentItems)) }
     }
@@ -82,7 +94,7 @@ internal fun HoldReadingPlace(
                 follow.followFrom(items.lastOrNull()?.listKey)
             } else if (!follow.leftNewest) {
                 // The chat just opened.
-                follow.leave()
+                if (place.carried == null) follow.leave() else follow.carry(place.carried, newest = null)
                 newSinceLeft.goOnFrom(place.newestWhenLeft)
                 listState.requestScrollToItem(row, place.offset)
             } else if (abs(row - listState.firstVisibleItemIndex) > FOUND_BY_COMPOSE) {
@@ -98,7 +110,8 @@ private class HeldPlace(var place: ReadingPlace?)
 private fun LazyListState.placeIn(items: List<ChatItem>, newestWhenLeft: Long?): ReadingPlace? {
     val key = layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }?.key
     val item = items.lastOrNull { it.listKey == key } ?: return null
-    return ReadingPlace(item.listKey, item.timestamp, firstVisibleItemScrollOffset, newestWhenLeft)
+    val showsHeld = items.any { held -> held.awaitsDecision && layoutInfo.visibleItemsInfo.any { it.key == held.listKey } }
+    return ReadingPlace(item.listKey, item.timestamp, firstVisibleItemScrollOffset, newestWhenLeft, showsHeld)
 }
 
 /**

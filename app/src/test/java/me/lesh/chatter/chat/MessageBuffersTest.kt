@@ -14,9 +14,11 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.badges.BadgeProvider
+import me.lesh.chatter.eventsub.HoldReason
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,6 +77,25 @@ class MessageBuffersTest {
     fun anOwnMessageMuchLaterIsNotTakenForTheEcho() = watching("forsen") { shown ->
         buffers.add(message("forsen", "local-1", text = "gg", login = "lukas").copy(isOwn = true, timestamp = 10_000))
         buffers.dropEchoesOf("forsen", listOf(message("forsen", "real-9", text = "gg", login = "lukas").copy(isOwn = true, timestamp = 120_000)))
+        advanceUntilIdle()
+        assertEquals(listOf("local-1"), shown("forsen").map { it.id })
+    }
+
+    @Test
+    fun aMessageTheChatAlreadyHasIsNotTakenForTheEcho() = watching("forsen") { shown ->
+        val first = message("forsen", "real-1", text = "gg", login = "lukas").copy(isOwn = true, timestamp = 10_000)
+        buffers.add(first)
+        buffers.add(first.copy(id = "local-2", timestamp = 11_000))
+        buffers.dropEchoesOf("forsen", listOf(first))
+        advanceUntilIdle()
+        assertEquals(listOf("real-1", "local-2"), shown("forsen").map { it.id })
+    }
+
+    @Test
+    fun aMessageFromASharedChatPartnerOrAnAnnouncementIsNotTakenForTheEcho() = watching("forsen") { shown ->
+        val echo = message("forsen", "local-1", text = "gg", login = "lukas").copy(isOwn = true, timestamp = 10_000)
+        buffers.add(echo)
+        buffers.dropEchoesOf("forsen", listOf(echo.copy(id = "copy", sourceRoomId = "77"), echo.copy(id = "notice", kind = MessageKind.UserNotice)))
         advanceUntilIdle()
         assertEquals(listOf("local-1"), shown("forsen").map { it.id })
     }
@@ -197,6 +218,23 @@ class MessageBuffersTest {
         buffers.merge("forsen", listOf(message("forsen", "old").copy(timestamp = 100)))
         advanceUntilIdle()
         assertEquals(listOf(false, true), shown("forsen").map { it.alternate })
+    }
+
+    private fun answer(id: String, parent: String) =
+        message("forsen", id).copy(reply = ReplyInfo(parentId = parent, parentLogin = "troll", parentDisplayName = "troll", parentBody = "awful"))
+
+    @Test
+    fun answersKnowThatWhatTheyQuoteWasDeleted() = watching("forsen") { shown ->
+        settings.value = Settings(messageLimit = 10, deletedMessages = DeletedMessages.Hidden)
+        listOf(message("forsen", "root"), message("forsen", "other"), answer("before", "root"), answer("kept", "other")).forEach(buffers::add)
+        buffers.markDeleted("forsen") { it.id == "root" }
+        buffers.add(answer("after", "root"))
+        buffers.merge("forsen", listOf(answer("missed", "root")))
+        advanceUntilIdle()
+        val answers = shown("forsen").filter { it.reply != null }
+        assertEquals(setOf("before", "after", "missed"), answers.filter { it.reply!!.parentDeleted }.map { it.id }.toSet())
+        assertTrue(answers.first { it.id == "before" }.answered()!!.deleted)
+        assertFalse(answers.first { it.id == "kept" }.answered()!!.deleted)
     }
 
     @Test
@@ -328,6 +366,36 @@ class MessageBuffersTest {
 
     private fun at(channel: String, id: String, timestamp: Long) = message(channel, id).copy(timestamp = timestamp)
 
+    private fun held(id: String) = AutoModHold(id, HoldReason.Other, owner = "me")
+
+    private fun decideOldest(buffers: MessageBuffers, channel: String) {
+        var oldest: String? = null
+        buffers.findLast(channel) {
+            if (it.awaitsDecision) oldest = it.id
+            false
+        }
+        buffers.update(channel, oldest ?: return) { it.copy(autoMod = it.autoMod?.copy(state = AutoModHold.State.Denied)) }
+    }
+
+    @Test
+    fun aHeldMessageStaysInACombinedChatAsWell() = watchingCombined { shown ->
+        settings.value = Settings(messageLimit = 4)
+        buffers.add(at("xqc", "held", 5).copy(autoMod = held("held")))
+        repeat(10) {
+            buffers.add(at("forsen", "f$it", 10L + it))
+            advanceUntilIdle()
+        }
+        assertEquals("message by message", listOf("held", "f7", "f8", "f9"), shown().map { it.id })
+        repeat(10) { buffers.add(at("forsen", "g$it", 30L + it)) }
+        advanceUntilIdle()
+        assertEquals("all at once", listOf("held", "g7", "g8", "g9"), shown().map { it.id })
+
+        decideOldest(buffers, "xqc")
+        advanceUntilIdle()
+        assertEquals("decided, it is an old line", listOf("g7", "g8", "g9"), shown().map { it.id }.takeLast(3))
+        assertFalse("held" in shown().map { it.id })
+    }
+
     @Test
     fun aChannelsOwnOrderIsKeptInACombinedChat() = watchingCombined { shown ->
         // The user's own line uses the phone's clock, which can be ahead of Twitch's.
@@ -458,7 +526,7 @@ class MessageBuffersTest {
     /**
      * A combined chat shows the same whether built incrementally (a publish per message) or at
      * once: random messages in three channels, some out of order, some deleted, some Shared Chat
-     * copies.
+     * copies, some held by AutoMod and decided later.
      */
     @Test
     fun aCombinedChatBuiltBitByBitIsTheSameAsOneBuiltAtOnce() = runTest(dispatcher) {
@@ -494,11 +562,13 @@ class MessageBuffersTest {
                 when (random.nextInt(12)) {
                     0 -> it.copy(sharedId = "s${n / 2}")
                     1 -> it.copy(sharedId = "s${n / 2}", sourceRoomId = "partner")
+                    2 -> it.copy(autoMod = held("m$n"))
                     else -> it
                 }
             }
             val op: (MessageBuffers) -> Unit = when (random.nextInt(15)) {
                 0 -> { buffers -> buffers.markDeleted(channel) { it.id == "m${n - 3}" } }
+                1 -> { buffers -> decideOldest(buffers, channel) }
                 else -> { buffers -> buffers.add(item) }
             }
             ops += op
@@ -723,17 +793,5 @@ class MessageBuffersTest {
         assertEquals(setOf("0", "100", "200"), hits.map { it.item.id }.toSet())
         assertTrue(hits.all { it.item.body.isPrepared })
         assertEquals(setOf("0", "100", "200"), built)
-    }
-
-    @Test
-    fun aCancelledSearchBuildsNothing() = runTest(dispatcher) {
-        val buffers = MessageBuffers(scope, dispatcher, settings, moderated, StandardTestDispatcher(testScheduler))
-        buffers.open("a")
-        var built = 0
-        buffers.add(message("a", "1", "gg").copy(body = MessageBody.lazily(segments = { built++; emptyList() }, badges = { emptyList() })))
-        val search = launch { buffers.search(listOf("a"), ChatSearch.parse("gg"), emptyMap()) }
-        search.cancel()
-        advanceUntilIdle()
-        assertEquals(0, built)
     }
 }

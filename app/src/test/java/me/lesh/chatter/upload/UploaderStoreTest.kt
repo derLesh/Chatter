@@ -6,7 +6,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.net.AppJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +15,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.util.Base64
 
 /** The keys of the upload sites: encrypted on the phone, taken over from older versions, kept through keystore trouble. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -24,24 +22,7 @@ class UploaderStoreTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    /** False while the keystore does not answer, as it may right after the phone starts. */
-    private var answering = true
-
-    /** Raised when the keystore loses its key: what was encrypted before can never be read again. */
-    private var keyGeneration = 1
-
-    /** Stands in for TokenCipher: Base64, so the file holds nothing in the clear, under the key generation. */
-    private val encrypt: (String) -> String = { plain ->
-        check(answering) { "The keystore did not answer" }
-        "$keyGeneration/" + Base64.getEncoder().encodeToString(plain.toByteArray())
-    }
-    private val decrypt: (String) -> Decrypted = { encrypted ->
-        when {
-            !answering -> Decrypted.Unavailable
-            encrypted.substringBefore('/') != "$keyGeneration" -> Decrypted.Lost
-            else -> Decrypted.Plain(String(Base64.getDecoder().decode(encrypted.substringAfter('/'))))
-        }
-    }
+    private val keystore = TestKeys()
 
     private val own = CustomUploader(
         "mine",
@@ -53,7 +34,7 @@ class UploaderStoreTest {
     private fun file() = folder.root.resolve("uploaders.json")
 
     private fun store(file: File, scope: TestScope) =
-        UploaderStore(file, scope.backgroundScope, io = StandardTestDispatcher(scope.testScheduler), encrypt = encrypt, decrypt = decrypt)
+        UploaderStore(file, scope.backgroundScope, io = StandardTestDispatcher(scope.testScheduler), encrypt = keystore::encrypt, decrypt = keystore::decrypt)
 
     private fun assertNothingInTheClear(file: File) {
         val text = file.readText()
@@ -103,7 +84,7 @@ class UploaderStoreTest {
         val file = file()
         store(file, this).update { withKeys }
 
-        answering = false
+        keystore.answering = false
         val store = store(file, this)
         val waiting = store.stored()
         assertEquals(mapOf("Authorization" to ""), waiting.custom.single().host.headers)
@@ -114,7 +95,7 @@ class UploaderStoreTest {
         val second = CustomUploader("second", UploadHost("https://second.example/upload", "file", "link"))
         store.update { it.copy(custom = it.custom + second, keys = it.keys - "imgur.com") }
 
-        answering = true
+        keystore.answering = true
         val all = withKeys.copy(custom = withKeys.custom + second)
         assertEquals(all, store.stored())
         assertEquals(all, store(file, this).stored())
@@ -125,11 +106,11 @@ class UploaderStoreTest {
         val file = file()
         store(file, this).update { withKeys }
 
-        answering = false
+        keystore.answering = false
         val store = store(file, this)
         store.update { it.copy(keys = it.keys + ("imgur.com" to "new-client-id")) }
 
-        answering = true
+        keystore.answering = true
         val replaced = withKeys.copy(keys = withKeys.keys + ("imgur.com" to "new-client-id"))
         assertEquals(replaced, store.stored())
         assertEquals(replaced, store(file, this).stored())
@@ -141,11 +122,11 @@ class UploaderStoreTest {
         val file = file()
         store(file, this).update { withKeys }
 
-        answering = false
+        keystore.answering = false
         val store = store(file, this)
         assertEquals(emptyMap<String, String>(), store.stored().keys)
 
-        answering = true
+        keystore.answering = true
         val shown = mutableListOf<UploaderSetup>()
         backgroundScope.launch { store.setup.collect { shown += it } }
         runCurrent()
@@ -158,7 +139,7 @@ class UploaderStoreTest {
         val file = file()
         store(file, this).update { withKeys }
 
-        keyGeneration++
+        keystore.loseTheKey()
         val store = store(file, this)
         val left = store.stored()
         assertEquals(emptyMap<String, String>(), left.keys)
@@ -175,12 +156,12 @@ class UploaderStoreTest {
         val file = file()
         val store = store(file, this)
 
-        answering = false
+        keystore.answering = false
         store.update { it.copy(keys = mapOf("catbox.moe" to "catbox-hash")) }
         assertEquals("catbox-hash", store.setup.value.keys["catbox.moe"])
         assertFalse(file.exists())
 
-        answering = true
+        keystore.answering = true
         store.stored()
         assertNothingInTheClear(file)
         assertEquals(mapOf("catbox.moe" to "catbox-hash"), store(file, this).stored().keys)

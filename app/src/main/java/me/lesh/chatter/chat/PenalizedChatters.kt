@@ -18,7 +18,7 @@ class PenalizedChatters(private val now: () -> Long = System::currentTimeMillis)
     /** Per channel, by lowercase login. A timeout that ran out stays until replaced; check its end. */
     val penalties: StateFlow<Map<String, Map<String, Penalty>>> = _penalties
 
-    fun timedOut(channel: String, login: String, seconds: Long) = put(channel, login, Penalty.TimedOut(now() + seconds * 1000))
+    fun timedOut(channel: String, login: String, seconds: Long) = put(channel, login, Penalty.TimedOut.startingAt(now(), seconds))
 
     fun banned(channel: String, login: String) = put(channel, login, Penalty.Banned)
 

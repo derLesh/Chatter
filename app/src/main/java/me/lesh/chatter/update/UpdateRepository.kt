@@ -1,12 +1,5 @@
 package me.lesh.chatter.update
 
-import me.lesh.chatter.debug.AppLog
-import me.lesh.chatter.changelog.Version
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.DataSaving
-import me.lesh.chatter.net.fetch
-import me.lesh.chatter.settings.SettingsRepository
-import me.lesh.chatter.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,6 +9,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.lesh.chatter.changelog.Version
+import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.DataSaving
+import me.lesh.chatter.net.fetch
+import me.lesh.chatter.settings.MobileData
+import me.lesh.chatter.settings.SettingsRepository
+import me.lesh.chatter.util.runCatchingCancellable
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -31,10 +32,9 @@ class UpdateRepository(
     private val settings: SettingsRepository,
     versionName: String,
     private val enabled: Boolean,
-    /** While true the check waits; see [DataSaving]. */
-    private val saveData: StateFlow<Boolean>,
+    /** Whether to save data under that setting, and so not check; see [DataSaving]. */
+    private val savesData: (MobileData) -> Boolean,
     private val scope: CoroutineScope,
-    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val installed = Version.parse(versionName)
 
@@ -54,8 +54,9 @@ class UpdateRepository(
     fun checkIfDue() {
         if (!enabled || checking?.isActive == true) return
         checking = scope.launch {
-            if (!settings.settings.first().updateCheck || saveData.value) return@launch
-            val now = clock()
+            val chosen = settings.stored()
+            if (!chosen.updateCheck || savesData(chosen.mobileData)) return@launch
+            val now = System.currentTimeMillis()
             if (!UpdateCheck.isDue(settings.updateCheckedAt.first(), now)) return@launch
             val request = Request.Builder()
                 .url(UpdateCheck.LATEST_URL)

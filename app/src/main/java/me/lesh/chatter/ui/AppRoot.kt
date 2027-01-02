@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -8,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,6 +38,8 @@ import me.lesh.chatter.ui.settings.CrashOfferSheet
 /** The screens after login: the chat and those it opens over itself, deepest last for the slide's direction. */
 private enum class Screen { Chat, Search, Channel, ModActivity, Chatters, UnbanRequests, Inbox, Picture, Settings, Recap }
 
+private const val SETTINGS_PLACE = "settings"
+
 @Composable
 fun AppRoot(vm: MainViewModel) {
     val auth by vm.authState.collectAsStateWithLifecycle()
@@ -48,6 +50,8 @@ fun AppRoot(vm: MainViewModel) {
     val inboxPlace = key((auth as? AuthState.LoggedIn)?.account?.userId) { rememberInboxPlace() }
     // The channel or combined chat whose page is open over the chat.
     var channelPage by rememberSaveable { mutableStateOf<String?>(null) }
+    // The combined chat's page [channelPage] was opened from.
+    var combinedPage by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Requested from outside (shortcut, whisper notification). The inbox clears it after scrolling
     // to the tab. A guest has no mentions or whispers, so no inbox either.
@@ -102,7 +106,7 @@ fun AppRoot(vm: MainViewModel) {
     // The settings have Twitch's login page for another account and show who is logged in after it.
     val requestedLogin by vm.requestedLogin.collectAsStateWithLifecycle()
     LaunchedEffect(requestedLogin) {
-        if (!requestedLogin) return@LaunchedEffect
+        if (requestedLogin == null) return@LaunchedEffect
         vm.closeRecap()
         showSettings = true
     }
@@ -110,11 +114,13 @@ fun AppRoot(vm: MainViewModel) {
     val devLink by vm.requestedDevLink.collectAsStateWithLifecycle()
     LaunchedEffect(devLink) {
         val link = devLink ?: return@LaunchedEffect
+        vm.formDrafts.makeWay()
         vm.closeRecap()
         vm.inbox.closeWhisper()
         showSettings = link is DevLink.Settings
         showInbox = false
         channelPage = (link as? DevLink.ChannelPage)?.channel
+        combinedPage = null
         vm.openModActivity.value = (link as? DevLink.ModActivity)?.channel
         vm.openChatters.value = (link as? DevLink.Chatters)?.channel
         vm.openUnbanRequests.value = (link as? DevLink.UnbanRequests)?.channel
@@ -206,6 +212,11 @@ fun AppRoot(vm: MainViewModel) {
                 search?.shown == true -> Screen.Search
                 else -> Screen.Chat
             }
+            // The disposal is for the introduction screens above, which take all of this away.
+            DisposableEffect(screen == Screen.Chat) {
+                vm.setChatCovered(ChatCover.Screen, screen != Screen.Chat)
+                onDispose { vm.setChatCovered(ChatCover.Screen, true) }
+            }
             val toChat = {
                 showSettings = false
                 showInbox = false
@@ -215,28 +226,33 @@ fun AppRoot(vm: MainViewModel) {
                 vm.openUnbanRequests.value = null
                 vm.inbox.closeWhisper()
             }
+            val leaveChannelPage = {
+                channelPage = combinedPage
+                combinedPage = null
+            }
             val back: () -> Unit = when (screen) {
                 Screen.Recap -> vm::closeRecap
                 Screen.Settings -> if (picture || showInbox) ({ showSettings = false }) else toChat
                 Screen.Picture -> ({ if (vm.picture.isBusy) vm.picture.cancel() else vm.picture.close() })
                 Screen.Search -> vm.chatSearch::end
+                Screen.Channel -> if (combinedPage != null) leaveChannelPage else toChat
                 else -> toChat
             }
             // The look back covers the settings and takes them out of composition; this brings them
             // back on the page it was opened from. Closed settings start at their home again.
             val settingsState = rememberSaveableStateHolder()
-            LaunchedEffect(showSettings) { if (!showSettings) settingsState.removeState(Screen.Settings) }
+            LaunchedEffect(showSettings) { if (!showSettings) settingsState.forget(SETTINGS_PLACE) }
             // The search leaves composition for a message it found and comes back where it was; a
             // new search starts at the top.
             val searchKey = search?.key
             var keptSearch by rememberSaveable { mutableStateOf<String?>(null) }
             LaunchedEffect(searchKey) {
-                keptSearch?.takeIf { it != searchKey }?.let { settingsState.removeState("search$it") }
+                keptSearch?.takeIf { it != searchKey }?.let { settingsState.forget("search$it") }
                 keptSearch = searchKey
             }
             // The chat leaves composition while another screen covers it, and is only underneath
             // while one slides or is dragged away.
-            rememberPredictiveTransition(
+            PredictiveScreens(
                 current = screen,
                 backTo = when {
                     screen == Screen.Chat -> null
@@ -246,22 +262,28 @@ fun AppRoot(vm: MainViewModel) {
                     screen == Screen.Settings && picture -> Screen.Picture
                     screen == Screen.Settings && showInbox -> Screen.Inbox
                     screen == Screen.Picture && showInbox -> Screen.Inbox
+                    screen == Screen.Channel && combinedPage != null -> Screen.Channel
                     screen != Screen.Search && search?.shown == true -> Screen.Search
                     else -> Screen.Chat
                 },
                 onBack = back,
                 label = "screen",
-            ).AnimatedContent(
+                nameOf = { it.name },
                 transitionSpec = { slideBetweenScreens(forward = targetState.ordinal > initialState.ordinal) },
             ) { shown ->
                 val leaving = transition.targetState != EnterExitState.Visible
-                CompositionLocalProvider(LocalScreenLeaving provides leaving) {
+                val arriving = remember(transition) { { transition.currentState == EnterExitState.PreEnter } }
+                CompositionLocalProvider(
+                    LocalScreenLeaving provides leaving,
+                    LocalScreenArriving provides arriving,
+                    LocalFormDrafts provides vm.formDrafts,
+                ) {
                     ScreenViewModels {
                         when (shown) {
                             Screen.Recap -> RecapScreen(vm, shownRecapYear, onClose = vm::closeRecap)
-                            Screen.Settings -> settingsState.SaveableStateProvider(Screen.Settings) { SettingsScreen(vm, onBack = back) }
+                            Screen.Settings -> settingsState.SavedPlace(SETTINGS_PLACE) { SettingsScreen(vm, onBack = back) }
                             Screen.Search -> shownSearch?.let { session ->
-                                settingsState.SaveableStateProvider("search${session.key}") {
+                                settingsState.SavedPlace("search${session.key}") {
                                     ChatSearchScreen(vm, session, onBack = vm.chatSearch::end)
                                 }
                             }
@@ -295,7 +317,8 @@ fun AppRoot(vm: MainViewModel) {
                             Screen.Chatters -> key(shownChattersChannel) {
                                 ChattersScreen(
                                     shownChattersChannel,
-                                    onMention = { name -> vm.mentionName(shownChattersChannel, name) },
+                                    onMention = if (vm.settings.collectAsStateWithLifecycle().value.readOnly) null
+                                    else ({ name -> vm.mentionName(shownChattersChannel, name) }),
                                     onBack = toChat,
                                 )
                             }
@@ -303,12 +326,15 @@ fun AppRoot(vm: MainViewModel) {
                             Screen.Channel -> ChannelScreen(
                                 vm,
                                 page = shownChannelPage,
-                                onOpenPage = { channelPage = it },
+                                onOpenPage = { member ->
+                                    combinedPage = shownChannelPage
+                                    channelPage = member
+                                },
                                 onJump = { posted ->
                                     vm.openMessage(shownChannelPage, posted.messageId)
                                     channelPage = null
                                 },
-                                onBack = { channelPage = null },
+                                onBack = leaveChannelPage,
                             )
                             Screen.Chat -> MainScreen(
                                 vm,
@@ -317,7 +343,10 @@ fun AppRoot(vm: MainViewModel) {
                                     showInbox = true
                                 },
                                 onSettings = { showSettings = true },
-                                onOpenChannel = { channelPage = it },
+                                onOpenChannel = {
+                                    channelPage = it
+                                    combinedPage = null
+                                },
                             )
                         }
                     }
@@ -328,6 +357,7 @@ fun AppRoot(vm: MainViewModel) {
             CrashOfferSheet(vm)
             SevenTvLoginHost(vm)
             LoginEndedSheet(vm)
+            LoginEndingSheet(vm)
         }
     }
 }

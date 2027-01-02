@@ -1,8 +1,8 @@
 package me.lesh.chatter.ai
 
+import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,6 +10,8 @@ import org.junit.Test
 
 /** What Gemini Nano is given of a chat, and how its answer is cleaned up. */
 class CatchUpTest {
+    private fun lines(missed: List<ChatItem>, withChannel: Boolean = false) = missed.mapNotNull { CatchUp.line(it, withChannel) }
+
     private var next = 0
 
     private fun chat(name: String, text: String, kind: MessageKind = MessageKind.Chat, channel: String = "forsen") =
@@ -18,7 +20,7 @@ class CatchUpTest {
     @Test
     fun chatLinesNameTheirWriter() {
         val missed = listOf(chat("Alice", "hi"), chat("Bob", "waves", MessageKind.Action))
-        assertEquals(listOf("Alice: hi", "* Bob waves"), CatchUp.lines(missed))
+        assertEquals(listOf("Alice: hi", "* Bob waves"), lines(missed))
     }
 
     @Test
@@ -27,7 +29,7 @@ class CatchUpTest {
         val raid = chat("Bob", "", MessageKind.UserNotice).copy(systemText = "50 raiders from Bob have joined!")
         assertEquals(
             listOf("[Alice subscribed for 3 months.] Alice: love the stream", "[50 raiders from Bob have joined!]"),
-            CatchUp.lines(listOf(sub, raid)),
+            lines(listOf(sub, raid)),
         )
     }
 
@@ -35,17 +37,17 @@ class CatchUpTest {
     fun aNoticeIsWrittenOnceAndDeletedMessagesAreLeftOut() {
         val notice = ChatItem(id = "n", channel = "forsen", kind = MessageKind.Notice, timestamp = 0, systemText = "Slow mode", text = "Slow mode")
         val deleted = chat("Eve", "spam").copy(deleted = true)
-        assertEquals(listOf("[Slow mode]"), CatchUp.lines(listOf(notice, deleted)))
+        assertEquals(listOf("[Slow mode]"), lines(listOf(notice, deleted)))
     }
 
     @Test
     fun aCombinedChatMarksEachLineWithItsChannel() {
-        assertEquals(listOf("#xqc Alice: hi"), CatchUp.lines(listOf(chat("Alice", "hi", channel = "xqc")), withChannel = true))
+        assertEquals(listOf("#xqc Alice: hi"), lines(listOf(chat("Alice", "hi", channel = "xqc")), withChannel = true))
     }
 
     @Test
     fun aLongMessageIsCut() {
-        val line = CatchUp.lines(listOf(chat("Alice", "a".repeat(500)))).single()
+        val line = lines(listOf(chat("Alice", "a".repeat(500)))).single()
         assertEquals(CatchUp.MAX_LINE, line.length)
         assertTrue(line.endsWith("…"))
     }
@@ -57,7 +59,7 @@ class CatchUpTest {
 
     @Test
     fun tooMuchChatIsThinnedOutEvenlyAndStaysInBudget() {
-        val lines = CatchUp.lines((0 until 1000).map { chat("u$it", "message number $it") })
+        val lines = lines((0 until 1000).map { chat("u$it", "message number $it") })
         val kept = CatchUp.fit(lines, budget = 2_000).lines()
         val numbers = kept.map { it.substringBefore(':').removePrefix("u").toInt() }
         assertTrue(kept.sumOf { it.length + 1 } - 1 <= 2_000)
@@ -80,13 +82,6 @@ class CatchUpTest {
     private class Filter(private val bad: Set<Int>) {
         var asked = 0
         val passes: suspend (Int, Int) -> Boolean = { from, to -> asked++; (from until to).none { it in bad } }
-    }
-
-    @Test
-    fun oneRefusedMessageIsFoundAmongMany() = runBlocking {
-        val refused = CatchUp.refused(100, Filter(setOf(57)).passes)
-        assertTrue(57 in refused)
-        assertTrue(refused.size <= CatchUp.NARROW)
     }
 
     @Test

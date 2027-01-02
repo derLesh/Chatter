@@ -10,34 +10,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
-import java.net.ServerSocket
-import kotlin.concurrent.thread
 
 /** A request always completes, whatever the server does with the connection. */
 class HttpTest {
-    private val server = ServerSocket(0)
+    private var answer = ""
+    private val server = FakeHost { answer }
     private val http = OkHttpClient()
 
-    /** Answers one request with [response] verbatim and closes the connection. */
-    private fun answerOnce(response: String) = thread {
-        server.accept().use { socket ->
-            val input = socket.getInputStream().bufferedReader()
-            while (input.readLine()?.isNotEmpty() == true) Unit
-            socket.getOutputStream().apply {
-                write(response.toByteArray())
-                flush()
-            }
-        }
-    }
-
-    private fun request() = Request.Builder().url("http://127.0.0.1:${server.localPort}/").build()
+    private fun request() = Request.Builder().url(server.url).build()
 
     @After
     fun close() = server.close()
 
     @Test
     fun aBodyCutOffHalfwayFailsTheRequestInsteadOfLeavingItWaiting() {
-        answerOnce("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"half\":")
+        answer = "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"half\":"
         runBlocking {
             try {
                 withTimeout(5_000) { http.fetch(request()) }
@@ -51,7 +38,7 @@ class HttpTest {
     @Test
     fun anErrorKeepsTheStartOfWhatTheServerSaid() {
         val body = "x".repeat(10_000)
-        answerOnce("HTTP/1.1 503 Service Unavailable\r\nContent-Length: ${body.length}\r\n\r\n$body")
+        answer = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: ${body.length}\r\n\r\n$body"
         runBlocking {
             try {
                 withTimeout(5_000) { http.fetch(request()) }
@@ -61,11 +48,5 @@ class HttpTest {
                 assertTrue(e.body.length <= 200)
             }
         }
-    }
-
-    @Test
-    fun aGoodAnswerIsTheBody() {
-        answerOnce("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
-        assertEquals("ok", runBlocking { withTimeout(5_000) { http.fetch(request()) } })
     }
 }

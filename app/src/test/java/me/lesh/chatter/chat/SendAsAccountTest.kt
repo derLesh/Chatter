@@ -21,8 +21,6 @@ import me.lesh.chatter.net.ChatterApi
 import me.lesh.chatter.net.NotLoggedInException
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.stats.TalkedTo
-import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.testing.FakeWebSockets
 import me.lesh.chatter.testing.MemoryStore
@@ -125,21 +123,5 @@ class SendAsAccountTest {
 
         assertTrue("$refused", refused is NotLoggedInException)
         assertTrue(twitch.requests.none { it.url.encodedPath.startsWith("/helix/moderation") })
-    }
-
-    private object NoNotices : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
-        override fun notConfirmed() = ""
-        override fun messagesMissing() = ""
-        override fun messagesMaybeMissing() = ""
-        override fun chatNotOpened(channel: String) = ""
-    }
-
-    private object NoStats : ChatStats {
-        override fun countReceived(channel: String) = Unit
-        override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) = Unit
     }
 }

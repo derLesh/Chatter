@@ -43,7 +43,7 @@ data class InboxWhisper(
     /** ARGB color from the `color` tag, or null if the sender never picked one. */
     val color: Int? = null,
     val read: Boolean = false,
-    /** The receiving account's user id; null for rows from before owners were stored. */
+    /** The receiving account's user id. */
     val owner: String? = null,
     /** Sent by the user. Twitch keeps no history to read, so this is the only record of it. */
     val outgoing: Boolean = false,
@@ -146,7 +146,7 @@ class WhisperInboxRepository(
     private val _unreadCount = MutableStateFlow(0)
 
     /**
-     * The active account's whispers, newest first; see [InboxOwners]. Set in the same step as the
+     * The active account's whispers, newest first. Set in the same step as the
      * change, so whoever waited for a change finds it here.
      */
     val whispers: StateFlow<List<InboxWhisper>> = _whispers
@@ -273,17 +273,6 @@ class WhisperInboxRepository(
         publish()
     }
 
-    /** See [InboxOwners.adoptOwnerless]; only whispers from before owners were stored lack one. */
-    suspend fun adoptOwnerless(accounts: Collection<String>) = locked {
-        val ownerless = readLegacy() ?: return@locked
-        if (ownerless.isEmpty()) return@locked
-        val adopted = InboxOwners.adoptOwnerless(ownerless, accounts, { it.owner }) { row, id -> row.copy(owner = id) }
-        if (adopted !== ownerless && moveIn(adopted.filter { it.owner != null })) {
-            legacy.edit { it.remove(LEGACY) }
-        }
-        publish()
-    }
-
     /** Bytes on disk, for the storage page. */
     fun size(): Long = files.size()
 
@@ -393,23 +382,21 @@ class WhisperInboxRepository(
     }
 
     /**
-     * Moves the list older versions kept into [files], once per start. Whispers without an owner
-     * stay until [adoptOwnerless] settles them, and a list that cannot be read stays as it is; see
-     * [decodeStored]. Only under [changing].
+     * Moves the list older versions kept into [files], once per start. One that cannot be read stays
+     * as it is; see [decodeStored]. Only under [changing].
      */
     private suspend fun moveLegacy() {
         if (legacyMoved) return
         legacyMoved = true
         val stored = legacy.data.first()[LEGACY] ?: return
         val all = decodeStored<List<InboxWhisper>>(stored, emptyList(), "whispers") ?: return
-        val ownerless = all.filter { it.owner == null }
         // Only once every file is written: the list stays, and is moved again on the next start.
         if (!moveIn(all.filter { it.owner != null })) return
-        legacy.edit { if (ownerless.isEmpty()) it.remove(LEGACY) else it[LEGACY] = AppJson.encodeToString(ownerless) }
-        AppLog.i(TAG, "Moved ${all.size - ownerless.size} whispers into files")
+        legacy.edit { it.remove(LEGACY) }
+        AppLog.i(TAG, "Moved ${all.size} whispers into files")
     }
 
-    /** The whispers without an owner that wait in the old list, or null if it cannot be read. */
+    /** The old list, where [moveLegacy] had to leave it, or null if it cannot be read. */
     private suspend fun readLegacy(): List<InboxWhisper>? =
         decodeStored(legacy.data.first()[LEGACY], emptyList(), "whispers")
 

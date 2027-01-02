@@ -21,11 +21,15 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.ChatItem
+import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.TimestampFormat
 
 /**
@@ -64,11 +69,21 @@ fun ThreadSheet(
     val all by messages.collectAsStateWithLifecycle()
     val thread = remember(all, threadId) { all.filter { it.id == threadId || it.reply?.threadId == threadId } }
     // The first message may have left the buffer; every direct answer still quotes it.
-    val lostRoot = remember(thread, threadId) {
+    val lostRoot = remember(thread, threadId, style) {
         if (thread.firstOrNull()?.id == threadId) null
-        else thread.firstOrNull { it.reply?.parentId == threadId }?.answered()
+        else thread.firstOrNull { it.reply?.parentId == threadId }
+            ?.takeUnless { style.deletedMessages == DeletedMessages.Hidden && style.hidesQuoteOf(it) }
+            ?.answered()
     }
-    val gesture = remember(onAnswer) { { item: ChatItem, _: MessageGesture -> onAnswer(item) } }
+    // Everyone at once: whoever uncovers one message wants to follow the conversation.
+    var blockedShown by rememberSaveable(threadId) { mutableStateOf(false) }
+    val shownStyle = remember(style, blockedShown) { if (blockedShown) style.copy(blocked = emptySet()) else style }
+    val gesture = remember(onAnswer, shownStyle) {
+        { item: ChatItem, touch: MessageGesture ->
+            if (touch == MessageGesture.Thread && item.reply?.let(shownStyle::answersBlocked) == true) blockedShown = true
+            else if (touch.answers(swiping = shownStyle.swipeToReply)) onAnswer(item)
+        }
+    }
 
     // Full height right away: the input is at the bottom, and a half-open sheet would put it under
     // the keyboard.
@@ -108,7 +123,7 @@ fun ThreadSheet(
                 val list = rememberLazyListState()
                 FollowNewest(list, remember(thread) { thread.asReversed() }, key = { it.listKey }, isOwn = { it.isOwn })
                 // Reversed like the chat, so it opens at the newest end.
-                val sheetStyle = style.over(MaterialTheme.colorScheme.surfaceContainerLow)
+                val sheetStyle = shownStyle.over(MaterialTheme.colorScheme.surfaceContainerLow)
                 LazyColumn(state = list, reverseLayout = true, modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
                     val count = thread.size
                     items(count = count, key = { thread[count - 1 - it].listKey }) { index ->
@@ -117,6 +132,10 @@ fun ThreadSheet(
                     }
                     lostRoot?.let { root ->
                         item(key = "root") {
+                            if (root.login?.lowercase() in sheetStyle.blocked) {
+                                BlockedMessage(onShow = { blockedShown = true })
+                                return@item
+                            }
                             // Twitch does not say when it was written.
                             val rootStyle = remember(sheetStyle) { sheetStyle.copy(timestamps = TimestampFormat.Off) }
                             MessageRow(root, rootStyle, imageLoader, gesture)
@@ -126,6 +145,20 @@ fun ThreadSheet(
                 input()
             }
         }
+    }
+}
+
+/** Stands in for a message of someone the user blocked. */
+@Composable
+private fun BlockedMessage(onShow: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        Text(
+            stringResource(R.string.thread_blocked_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onShow) { Text(stringResource(R.string.thread_blocked_show)) }
     }
 }
 

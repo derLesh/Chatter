@@ -37,7 +37,6 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:localeConfig="@xml/locales_config"
         android:enableOnBackInvokedCallback="true"
@@ -85,7 +84,6 @@
             android:enabled="${lightIconEnabled}"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -98,7 +96,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_dark"
-            android:roundIcon="@mipmap/ic_launcher_dark"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -111,7 +108,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_purple"
-            android:roundIcon="@mipmap/ic_launcher_purple"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -124,7 +120,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_blue"
-            android:roundIcon="@mipmap/ic_launcher_blue"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -137,7 +132,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_teal"
-            android:roundIcon="@mipmap/ic_launcher_teal"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -150,7 +144,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_green"
-            android:roundIcon="@mipmap/ic_launcher_green"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -163,7 +156,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_yellow"
-            android:roundIcon="@mipmap/ic_launcher_yellow"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -176,7 +168,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_orange"
-            android:roundIcon="@mipmap/ic_launcher_orange"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -189,7 +180,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_red"
-            android:roundIcon="@mipmap/ic_launcher_red"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -202,7 +192,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_pink"
-            android:roundIcon="@mipmap/ic_launcher_pink"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -215,7 +204,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_pride"
-            android:roundIcon="@mipmap/ic_launcher_pride"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -228,7 +216,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_valentine"
-            android:roundIcon="@mipmap/ic_launcher_valentine"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -241,7 +228,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_easter"
-            android:roundIcon="@mipmap/ic_launcher_easter"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -254,7 +240,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_halloween"
-            android:roundIcon="@mipmap/ic_launcher_halloween"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -267,7 +252,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_christmas"
-            android:roundIcon="@mipmap/ic_launcher_christmas"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -280,7 +264,6 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_newyear"
-            android:roundIcon="@mipmap/ic_launcher_newyear"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -293,7 +276,6 @@
             android:enabled="${nightlyIconEnabled}"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_night"
-            android:roundIcon="@mipmap/ic_launcher_night"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -306,7 +288,6 @@
             android:enabled="${devBuildIconEnabled}"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_blueprint"
-            android:roundIcon="@mipmap/ic_launcher_blueprint"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

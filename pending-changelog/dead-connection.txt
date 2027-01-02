@@ -1,0 +1,1 @@
+patch: Reconnect within a minute after the connection died unnoticed while you read the chat, instead of after up to six

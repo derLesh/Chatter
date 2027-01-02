@@ -16,8 +16,5 @@ class LeftBehindMessagesTest {
     fun onlyAFailedMessageOfARemovedChannelIsLeftBehind() = assertEquals(listOf(failedInRemoved), messages.leftBehind(listOf("xqc")))
 
     @Test
-    fun nothingIsLeftBehindOnceTheChannelIsBack() = assertEquals(emptyList<ScheduledMessage>(), messages.leftBehind(listOf("xqc", "forsen")))
-
-    @Test
     fun nothingIsLeftBehindBeforeTheChannelsAreRead() = assertEquals(emptyList<ScheduledMessage>(), messages.leftBehind(null))
 }

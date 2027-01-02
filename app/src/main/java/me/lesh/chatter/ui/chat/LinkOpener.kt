@@ -3,6 +3,8 @@ package me.lesh.chatter.ui.chat
 import android.app.Application
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -82,9 +84,10 @@ fun rememberLinkOpener(settings: Settings, tabs: LinkTabs): UriHandler {
             override fun openUri(uri: String) {
                 // A newer tap wins, wherever its link goes.
                 tabs.dropWaiting()
-                val link = lowercaseScheme(uri)
+                // A keyboard that capitalises the first word writes `Https://`, which no app or browser takes.
+                val target = uri.toUri().normalizeScheme()
+                val link = target.toString()
                 if (inApp && isWebLink(link)) {
-                    val target = link.toUri()
                     val toApp = postsInTheirApp || PostLinks.find(link, PostSite.entries.toSet()) == null
                     if (toApp && openInOwnApp(context, target)) return
                     // Only the default browser: another one would surprise with other logins and
@@ -129,21 +132,14 @@ internal fun Context.openLink(link: String) {
     }
 }
 
+/** [label] says what the text is; a keyboard's clipboard list may show it. */
+internal fun Context.copyText(text: String, label: String? = null) {
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
 /** True for the links a Custom Tab can show; `mailto:`, `tel:` and app links go to their apps. */
 fun isWebLink(uri: String): Boolean =
     uri.startsWith("https://", ignoreCase = true) || uri.startsWith("http://", ignoreCase = true)
-
-/**
- * [uri] with its scheme in lower case. Chat writes `Https://` when a keyboard capitalises the
- * first word, and Android matches schemes case-sensitively, so no app or browser would take it.
- */
-fun lowercaseScheme(uri: String): String {
-    val colon = uri.indexOf(':')
-    if (colon <= 0) return uri
-    val scheme = uri.substring(0, colon)
-    if (!scheme.all { it.isLetterOrDigit() || it in "+-." }) return uri
-    return scheme.lowercase() + uri.substring(colon)
-}
 
 private class TabLook(
     val toolbarColor: Int,

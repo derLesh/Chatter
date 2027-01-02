@@ -73,8 +73,7 @@ import org.junit.runner.RunWith
  * parsing, building, filters, the chatter registry and the buffer.
  *
  * Each test reports time and allocations per message; garbage makes the collector run and keeps the
- * CPU awake. Run `./gradlew :app:connectedMicrobenchmarkAndroidTest` with a phone attached, or the
- * Benchmark workflow, which compares a branch with master.
+ * CPU awake. Run `./gradlew :app:connectedMicrobenchmarkAndroidTest` with a phone attached.
  */
 @RunWith(AndroidJUnit4::class)
 class MessageCostBenchmark {
@@ -169,7 +168,7 @@ class MessageCostBenchmark {
     }
 }
 
-// ---- the providers, answering with a busy channel's worth of emotes and badges -----------------
+// The providers, answering with a busy channel's worth of emotes and badges
 
 private object NoTwitchEmotes : TwitchEmoteApi {
     override suspend fun userEmotes(userId: String): List<HelixEmote> = emptyList()
@@ -250,5 +249,5 @@ private object Notices : ChatNotices {
 private object NoStats : ChatStats {
     override fun countReceived(channel: String) = Unit
     override fun countMention(by: TalkedTo?) = Unit
-    override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) = Unit
+    override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) = Unit
 }

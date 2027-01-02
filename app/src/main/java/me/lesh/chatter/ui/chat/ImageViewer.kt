@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.ClipData
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
@@ -39,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -72,8 +72,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
@@ -93,16 +91,16 @@ import coil3.asImage
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import coil3.size.Size as CoilSize
 import coil3.toBitmap
-import me.lesh.chatter.R
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import me.lesh.chatter.R
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import coil3.size.Size as CoilSize
 
 /**
  * Where a shown image sits in the chat, so the viewer can grow out of it and shrink back into it.
@@ -125,6 +123,9 @@ interface ImageViewer {
 
     /** Whether the viewer is drawn over [origin]; its thumbnail hides then, so the image seems to move. */
     fun covers(origin: ImageOrigin): Boolean
+
+    /** Without the animation back into the thumbnail. */
+    fun close()
 }
 
 /** Null without an [ImageViewerHost] around, as in Compose previews: the image then opens as a link. */
@@ -134,9 +135,11 @@ val LocalImageViewer = staticCompositionLocalOf<ImageViewer?> { null }
  * Provides [LocalImageViewer] to [content] and draws the image it shows. Sits above the chat, so the
  * viewer stays open while its message scrolls out of the list. Always uses the animated [loader]:
  * the user asked for this one image.
+ *
+ * [onShowing] receives whether an image hides [content], also one that is back after a rotation.
  */
 @Composable
-fun ImageViewerHost(loader: ImageLoader, content: @Composable () -> Unit) {
+fun ImageViewerHost(loader: ImageLoader, onShowing: (Boolean) -> Unit, content: @Composable () -> Unit) {
     var shownUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var shownTitle by rememberSaveable { mutableStateOf<String?>(null) }
     // Not saved: after a rotation the thumbnail is a different one, and the viewer fades instead.
@@ -152,7 +155,18 @@ fun ImageViewerHost(loader: ImageLoader, content: @Composable () -> Unit) {
             }
 
             override fun covers(origin: ImageOrigin) = covering && shownOrigin === origin
+
+            override fun close() {
+                shownUrl = null
+                shownOrigin = null
+                covering = false
+            }
         }
+    }
+    val showing = shownUrl != null
+    DisposableEffect(showing) {
+        onShowing(showing)
+        onDispose { }
     }
     CompositionLocalProvider(LocalImageViewer provides viewer) { content() }
     // Keyed, so a new image starts afresh and an old closing animation cannot close it.
@@ -164,11 +178,7 @@ fun ImageViewerHost(loader: ImageLoader, content: @Composable () -> Unit) {
                 origin = shownOrigin,
                 loader = loader,
                 onCover = { covering = true },
-                onClosed = {
-                    shownUrl = null
-                    shownOrigin = null
-                    covering = false
-                },
+                onClosed = viewer::close,
             )
         }
     }
@@ -245,7 +255,6 @@ private fun ImageViewerDialog(
             reveal.animateTo(1f, if (thumbnail != null) spatial else effects)
         }
         val uriHandler = LocalUriHandler.current
-        val clipboard = LocalClipboard.current
         val density = LocalDensity.current
         val dismissDistance = with(density) { DISMISS_DISTANCE.toPx() }
         val cornerRadius = with(density) { LINKED_IMAGE_CORNER.toPx() }
@@ -353,7 +362,7 @@ private fun ImageViewerDialog(
                     .padding(12.dp),
             ) {
                 Surface(onClick = ::close, shape = CircleShape, color = BUBBLE_COLOR, contentColor = Color.White) {
-                    Icon(Icons.Default.Close, stringResource(R.string.image_viewer_close), Modifier.padding(10.dp))
+                    Icon(Icons.Default.Close, stringResource(R.string.close), Modifier.padding(10.dp))
                 }
             }
             AnimatedVisibility(
@@ -367,7 +376,7 @@ private fun ImageViewerDialog(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ViewerBubble(R.drawable.ic_content_copy, R.string.image_viewer_copy_link) {
-                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(url, url))) }
+                        context.copyText(url)
                     }
                     ViewerBubble(R.drawable.ic_open_in_new, R.string.image_viewer_open_in_browser) {
                         // Closed at once: the browser covers it anyway, and the link check may ask

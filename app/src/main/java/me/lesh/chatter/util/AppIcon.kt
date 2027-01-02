@@ -16,33 +16,33 @@ enum class AppIconGroup(val title: Int) {
 
 /**
  * The launcher icon. Each icon is an activity-alias in the manifest and exactly one is enabled; the
- * package manager is the only place that knows which. [background] is the adaptive icon's
- * background, which the picker draws under the glyph; [blackGlyph] for the light ones.
+ * package manager is the only place that knows which. The picker draws the same [background]
+ * and [foreground] as the launcher.
  */
 enum class AppIcon(
     private val alias: String,
     val label: Int,
     val background: Int,
     val group: AppIconGroup,
-    val blackGlyph: Boolean = false,
+    val foreground: Int = R.drawable.ic_launcher_monochrome,
     val season: IconSeason? = null,
 ) {
-    Light(".LauncherLight", R.string.app_icon_light, R.drawable.ic_launcher_background_white, AppIconGroup.Colors, blackGlyph = true),
+    Light(".LauncherLight", R.string.app_icon_light, R.drawable.ic_launcher_background_white, AppIconGroup.Colors, foreground = R.drawable.ic_launcher_foreground),
     Dark(".LauncherDark", R.string.app_icon_dark, R.drawable.ic_launcher_background_black, AppIconGroup.Colors),
     Purple(".LauncherPurple", R.string.app_icon_purple, R.drawable.ic_launcher_background_purple, AppIconGroup.Colors),
     Blue(".LauncherBlue", R.string.app_icon_blue, R.drawable.ic_launcher_background_blue, AppIconGroup.Colors),
     Teal(".LauncherTeal", R.string.app_icon_teal, R.drawable.ic_launcher_background_teal, AppIconGroup.Colors),
     Green(".LauncherGreen", R.string.app_icon_green, R.drawable.ic_launcher_background_green, AppIconGroup.Colors),
-    Yellow(".LauncherYellow", R.string.app_icon_yellow, R.drawable.ic_launcher_background_yellow, AppIconGroup.Colors, blackGlyph = true),
+    Yellow(".LauncherYellow", R.string.app_icon_yellow, R.drawable.ic_launcher_background_yellow, AppIconGroup.Colors, foreground = R.drawable.ic_launcher_foreground),
     Orange(".LauncherOrange", R.string.app_icon_orange, R.drawable.ic_launcher_background_orange, AppIconGroup.Colors),
     Red(".LauncherRed", R.string.app_icon_red, R.drawable.ic_launcher_background_red, AppIconGroup.Colors),
     Pink(".LauncherPink", R.string.app_icon_pink, R.drawable.ic_launcher_background_pink, AppIconGroup.Colors),
     Pride(".LauncherPride", R.string.app_icon_pride, R.drawable.ic_launcher_background_pride, AppIconGroup.Colors),
     Valentine(".LauncherValentine", R.string.app_icon_valentine, R.drawable.ic_launcher_background_valentine, AppIconGroup.Seasons, season = IconSeason.Valentine),
-    Easter(".LauncherEaster", R.string.app_icon_easter, R.drawable.ic_launcher_background_easter, AppIconGroup.Seasons, blackGlyph = true, season = IconSeason.Easter),
-    Halloween(".LauncherHalloween", R.string.app_icon_halloween, R.drawable.ic_launcher_background_halloween, AppIconGroup.Seasons, blackGlyph = true, season = IconSeason.Halloween),
+    Easter(".LauncherEaster", R.string.app_icon_easter, R.drawable.ic_launcher_background_easter, AppIconGroup.Seasons, foreground = R.drawable.ic_launcher_foreground, season = IconSeason.Easter),
+    Halloween(".LauncherHalloween", R.string.app_icon_halloween, R.drawable.ic_launcher_background_halloween, AppIconGroup.Seasons, foreground = R.drawable.ic_launcher_foreground_halloween, season = IconSeason.Halloween),
     Christmas(".LauncherChristmas", R.string.app_icon_christmas, R.drawable.ic_launcher_background_christmas, AppIconGroup.Seasons, season = IconSeason.Christmas),
-    NewYear(".LauncherNewYear", R.string.app_icon_new_year, R.drawable.ic_launcher_background_newyear, AppIconGroup.Seasons, season = IconSeason.NewYear),
+    NewYear(".LauncherNewYear", R.string.app_icon_new_year, R.drawable.ic_launcher_background_newyear, AppIconGroup.Seasons, foreground = R.drawable.ic_launcher_foreground_newyear, season = IconSeason.NewYear),
     Nightly(".LauncherNightly", R.string.app_icon_nightly, R.drawable.ic_launcher_background_night, AppIconGroup.Build),
     DevBuild(".LauncherDevBuild", R.string.app_icon_dev_build, R.drawable.ic_launcher_background_blueprint, AppIconGroup.Build),
     ;

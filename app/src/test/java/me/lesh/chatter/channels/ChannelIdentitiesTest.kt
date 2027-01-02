@@ -2,19 +2,16 @@ package me.lesh.chatter.channels
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.SlowStore
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -25,17 +22,6 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChannelIdentitiesTest {
-    private class SlowStore(saved: Preferences) : DataStore<Preferences> {
-        private val store = MemoryStore(saved)
-        val read = CompletableDeferred<Unit>()
-        override val data = flow {
-            read.await()
-            emitAll(store.data)
-        }
-
-        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) = store.updateData(transform)
-    }
-
     private fun TestScope.heardFrom(store: DataStore<Preferences>): Pair<ChannelRepository, List<List<String>>> {
         val channels = ChannelRepository(store, HelixApi(OkHttpClient()) { null }, backgroundScope)
         val heard = mutableListOf<List<String>>()
@@ -46,7 +32,7 @@ class ChannelIdentitiesTest {
 
     @Test
     fun nothingComesBeforeTheChannelsAreRead() = runTest {
-        val store = SlowStore(preferencesOf(stringPreferencesKey("channels") to "forsen,xqc"))
+        val store = SlowStore(MemoryStore(preferencesOf(stringPreferencesKey("channels") to "forsen,xqc")))
         val (_, heard) = heardFrom(store)
         assertEquals(emptyList<List<String>>(), heard)
         store.read.complete(Unit)
@@ -56,7 +42,7 @@ class ChannelIdentitiesTest {
 
     @Test
     fun reallyHavingNoChannelsIsSaid() = runTest {
-        val store = SlowStore(emptyPreferences())
+        val store = SlowStore()
         val (_, heard) = heardFrom(store)
         store.read.complete(Unit)
         runCurrent()

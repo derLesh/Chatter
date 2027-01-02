@@ -1,10 +1,11 @@
 package me.lesh.chatter.chat
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.RecentMessages
+import me.lesh.chatter.net.isTransientFailure
+import me.lesh.chatter.util.runCatchingCancellable
 
 /**
  * Fetches what was said while the connection was down or before Twitch confirmed a JOIN, and puts a
@@ -91,25 +92,25 @@ class MissedMessages(
     /**
      * Fills the gap of [channel] and returns the messages that were missed. Without [joined] Twitch
      * has not confirmed the JOIN yet, so what is written until then stays a gap to fill later.
-     * Refused, it is not asked for again.
+     * The gap stays open when the service was only down, and is closed when it refused.
      */
     suspend fun fill(channel: String, joined: Boolean = true): List<ChatItem> {
         val gap = withContext(worker) { gaps[channel] } ?: return emptyList()
         val since = gap.since
         val limit = if (since == null) FIRST_LOAD else minOf(MOST_PER_REQUEST, messageLimit())
-        val answer = try {
+        var serviceDown = false
+        val answer = runCatchingCancellable {
             fetch(channel, limit, since?.minus(OVERLAP_MS)?.coerceAtLeast(0))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        }.onFailure { e ->
             AppLog.w(TAG, "Missed messages for ${AppLog.channel(channel)} failed: ${e.message}")
-            null
-        }
+            serviceDown = e.isTransientFailure()
+        }.getOrNull()
         return withContext(worker) {
             // The channel was closed or the chat reset meanwhile.
             if (gaps[channel] !== gap) return@withContext emptyList()
             // Before the gap is closed: merging asks [missedFrom].
             val fresh = answer?.let { merge(channel, it.messages) }.orEmpty()
-            gaps.remove(channel)
+            if (!serviceDown) gaps.remove(channel)
             if (since != null) mark(channel, since, gap, answer, limit)
             if (!joined && answer != null) {
                 val newest = maxOf(since ?: 0L, answer.messages.mapNotNull(::sentAt).maxOrNull() ?: 0L)
@@ -140,10 +141,7 @@ class MissedMessages(
     private fun addLine(channel: String, id: String, at: Long, text: String) {
         // At the top of the chat it would say nothing: what is above has been trimmed as well.
         if (!buffers.hasWrittenBefore(channel, at)) return
-        buffers.merge(
-            channel,
-            listOf(ChatItem(id = id, channel = channel, kind = MessageKind.Notice, timestamp = at, systemText = text, text = text)),
-        )
+        buffers.merge(channel, listOf(ChatItem.notice(channel, text, at, id)))
     }
 
     private fun sentAt(line: String): Long? = SENT_AT.find(line)?.groupValues?.get(1)?.toLongOrNull()

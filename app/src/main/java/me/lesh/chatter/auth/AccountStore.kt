@@ -13,8 +13,9 @@ data class StoredAccount(
     val userId: String,
     /** Encrypted. */
     val token: String,
-    /** Encrypted; only accounts from the old device code login have one. */
+    /** Encrypted; logins by link or pasted token and those from before the code login have none. */
     val refreshToken: String? = null,
+    val renewedAt: Long = 0L,
     val expiresAt: Long = 0L,
     val displayName: String = "",
     val avatarUrl: String = "",
@@ -23,6 +24,8 @@ data class StoredAccount(
     val following: Int? = null,
     /** As `/oauth2/validate` reported them; null for entries from before scopes were stored. */
     val scopes: List<String>? = null,
+    val endingNotified: Boolean = false,
+    val endingSeen: Boolean = false,
 )
 
 /**
@@ -37,6 +40,8 @@ data class EndedLogin(
     val avatarUrl: String = "",
     /** Whether the user was told that it ended. */
     val seen: Boolean = false,
+    /** Whether it was the account in use until then. */
+    val wasActive: Boolean = false,
 ) {
     /** The display name, or the login if Twitch has none. */
     val name: String get() = displayName.ifEmpty { login }

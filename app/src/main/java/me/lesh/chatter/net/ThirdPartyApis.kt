@@ -2,11 +2,10 @@ package me.lesh.chatter.net
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-// ---- BetterTTV ---------------------------------------------------------------
+// BetterTTV
 
 @Serializable
 data class BttvEmote(
@@ -20,12 +19,12 @@ data class BttvEmote(
 )
 
 @Serializable
-data class BttvUser(val displayName: String = "", val name: String = "")
+data class BttvUser(val displayName: String = "")
 
 @Serializable
 data class BttvChannel(val channelEmotes: List<BttvEmote> = emptyList(), val sharedEmotes: List<BttvEmote> = emptyList())
 
-// ---- FrankerFaceZ ------------------------------------------------------------
+// FrankerFaceZ
 
 @Serializable
 data class FfzEmote(
@@ -42,7 +41,7 @@ data class FfzEmote(
 )
 
 @Serializable
-data class FfzOwner(@kotlinx.serialization.SerialName("display_name") val displayName: String = "", val name: String = "")
+data class FfzOwner(@kotlinx.serialization.SerialName("display_name") val displayName: String = "")
 
 @Serializable
 data class FfzSet(val emoticons: List<FfzEmote> = emptyList())
@@ -63,7 +62,7 @@ data class FfzRoomInfo(
     @kotlinx.serialization.SerialName("vip_badge") val vipBadge: Map<String, String?>? = null,
 )
 
-// ---- 7TV ---------------------------------------------------------------------
+// 7TV
 
 @Serializable
 data class SevenTvEmoteSet(val id: String = "", val emotes: List<SevenTvActiveEmote>? = null)
@@ -99,7 +98,7 @@ data class SevenTvUser(
 @Serializable
 data class SevenTvUserRef(val id: String = "")
 
-// ---- Badges from other clients -----------------------------------------------
+// Badges from other clients
 
 /** Chatterino's own badge list (contributors, donators, ...), wearers listed by Twitch user id. */
 @Serializable
@@ -132,13 +131,12 @@ data class FfzBadge(
     val urls: Map<String, String?> = emptyMap(),
 )
 
-// ---- Recent messages (history) -----------------------------------------------
+// Recent messages (history)
 
 @Serializable
 data class RecentMessages(
     /** IRC lines, oldest first. */
     val messages: List<String> = emptyList(),
-    val error: JsonElement? = null,
     @SerialName("error_code") val errorCode: String? = null,
 ) {
     companion object {

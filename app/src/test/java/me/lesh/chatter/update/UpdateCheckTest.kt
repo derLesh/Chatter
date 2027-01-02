@@ -9,10 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateCheckTest {
-    /**
-     * Trimmed from api.github.com's answer for v0.5.0: the fields the check reads, and a few it
-     * ignores.
-     */
+    /** Trimmed from api.github.com's answer: the fields the check reads, and a few it ignores. */
     private val latest = """
         {
           "url": "https://api.github.com/repos/derLesh/Chatter/releases/1",

@@ -14,7 +14,8 @@ data class ReadMark(val id: String, val timestamp: Long)
 
 /**
  * The part of a list newer than a [ReadMark]: [count] messages from [first], oldest first.
- * [cutOff]: more arrived than the list holds, so the start was already trimmed.
+ * [cutOff]: more arrived than the list holds, so the start was already trimmed. A message AutoMod
+ * holds can still be above that.
  */
 data class Unseen(val first: Int, val count: Int, val cutOff: Boolean)
 
@@ -33,7 +34,7 @@ fun ReadMark.unseenIn(items: List<ChatItem>): Unseen? {
         count++
     }
     if (count == 0) return null
-    return Unseen(first, count, cutOff = at < 0 && after == 0)
+    return Unseen(first, count, cutOff = at < 0 && items.subList(0, after).all { it.awaitsDecision })
 }
 
 // A whisper is no news of the channel; the inbox counts it.

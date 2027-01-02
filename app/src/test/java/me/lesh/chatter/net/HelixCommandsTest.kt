@@ -1,7 +1,7 @@
 package me.lesh.chatter.net
 
-import me.lesh.chatter.testing.FakeTwitchLogin
 import kotlinx.coroutines.runBlocking
+import me.lesh.chatter.testing.FakeTwitchLogin
 import okhttp3.Request
 import okio.Buffer
 import org.junit.Assert.assertEquals
@@ -25,6 +25,22 @@ class HelixCommandsTest {
     private fun loggedIn(block: suspend () -> Unit) = runBlocking {
         twitch.logIn("2")
         block()
+    }
+
+    @Test
+    fun aNameThatIsNoLoginFindsNobody() = loggedIn {
+        answer("GET /helix/users", """{"data":[{"id":"5","login":"daniel","display_name":"다니엘"}]}""")
+        assertEquals(emptyList<HelixUser>(), helix.users(listOf("다니엘")))
+        assertEquals("5", helix.users(listOf("다니엘", "daniel")).single().id)
+        assertEquals(mapOf("login" to "daniel"), sent().query())
+    }
+
+    /** The rows of what was found are keyed by the id, and a key twice closes the app. */
+    @Test
+    fun aChannelTheSearchSendsTwiceIsFoundOnce() = loggedIn {
+        val channel = """{"id":"5","broadcaster_login":"daniel","display_name":"Daniel"}"""
+        answer("GET /helix/search/channels", """{"data":[$channel,$channel]}""")
+        assertEquals(listOf("5"), helix.searchChannels("dan").map { it.id })
     }
 
     @Test

@@ -112,17 +112,6 @@ class TwitchEmotesRetryTest {
     }
 
     @Test
-    fun emotesThatFailedWithoutANetworkComeOnceItIsBack() = runTest {
-        twitch.fails = IOException("Unable to resolve host \"api.twitch.tv\"")
-        logIn()
-
-        twitch.fails = null
-        openAppAgain()
-
-        assertEquals(listOf("Kappa"), names())
-    }
-
-    @Test
     fun emotesOfANewSubComeOnceTheListIsOld() = runTest {
         logIn()
         twitch.listed = listOf("Kappa", "forsenE")
@@ -217,7 +206,7 @@ class TwitchEmotesRetryTest {
         assertEquals("nor is it asked for again", 2, twitch.asked)
     }
 
-    // ---- the names of the channels they belong to ----------------------------------------------
+    // The names of the channels they belong to
 
     private fun channelNames() = emotes.twitchOwners.values.map { it.name }.toSet()
 

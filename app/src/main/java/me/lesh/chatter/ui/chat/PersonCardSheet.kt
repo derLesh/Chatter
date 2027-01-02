@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +25,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.R
 import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.ui.MakesWay
 import me.lesh.chatter.ui.rememberSaveableFor
 
 /**
@@ -68,6 +67,8 @@ fun PersonCardSheet(
         profileWaited = true
         if (user == null) user = loading.await()
     }
+    // A form opened from the card makes way by itself; the card would stay over the whisper.
+    MakesWay(onDismiss)
     if (!profileWaited) return
 
     ModalBottomSheet(
@@ -85,19 +86,7 @@ fun PersonCardSheet(
                         uriHandler.openUri("https://www.twitch.tv/$login")
                     },
                 ),
-                listOfNotNull(
-                    // Blocking needs the profile's Twitch id; reporting works without it.
-                    user?.let { user ->
-                        ButtonAction(
-                            label = if (blocked) R.string.action_unblock else R.string.action_block,
-                            icon = if (blocked) Icons.Default.Check else Icons.Default.Clear,
-                            danger = !blocked,
-                        ) { onBlock(user, !blocked); onDismiss() }
-                    },
-                    ButtonAction(R.string.action_report, ImageVector.vectorResource(R.drawable.ic_report_flag), danger = true) {
-                        reporting = true
-                    },
-                ),
+                blockAndReport(user, blocked, { user, block -> onBlock(user, block); onDismiss() }) { reporting = true },
             )
             Header(
                 login, displayName, color, badges = emptyList(), user, style, imageLoader, menu,
@@ -108,7 +97,7 @@ fun PersonCardSheet(
             NoteRow(note, onNote)
             ConnectedButtons(
                 listOf(
-                    ButtonAction(R.string.action_open_channel, ImageVector.vectorResource(R.drawable.ic_channel)) {
+                    ButtonAction(R.string.channel_open, ImageVector.vectorResource(R.drawable.ic_channel)) {
                         onOpenChannel()
                         onDismiss()
                     },

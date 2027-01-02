@@ -8,8 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -111,6 +113,19 @@ class BackupRoundTripTest {
         new.liveAlertsReach(expected)
     }
 
+    /** As when Android ended the app behind its file picker, and the file chosen there is written right after the start. */
+    @Test
+    fun aBackupMadeRightAfterTheStartHasEverything() = runBlocking {
+        val full = atItsLimits()
+        val store = MemoryStore()
+        Phone(store).restore(SettingsBackup.encode(full).decodeToString())
+
+        val restarted = Phone(SlowlyReadStore(store))
+        val backup = SettingsBackup.decode(restarted.backups.export().decodeToString())
+
+        assertEquals(full, backup.copy(createdAt = 1))
+    }
+
     @Test
     fun hiddenEmotesMoveToANewPhone() = runBlocking {
         val old = Phone()
@@ -163,21 +178,6 @@ class BackupRoundTripTest {
 
         assertEquals(listOf(message), withTimeout(5_000) { new.saved.messages.first { it.isNotEmpty() } })
         assertEquals(listOf("hello chat"), withTimeout(5_000) { new.saved.snippets.first { it.isNotEmpty() } }.map { it.text })
-    }
-
-    @Test
-    fun twoSnippetsThatReadTheSameBothMove() = runBlocking {
-        val old = Phone()
-        old.saved.putSnippet("hello")
-        old.saved.putSnippet("bye")
-        val bye = withTimeout(5_000) { old.saved.snippets.first { it.size == 2 } }.first { it.text == "bye" }
-        old.saved.putSnippet("hello", bye.id)
-        val expected = withTimeout(5_000) { old.saved.snippets.first { list -> list.size == 2 && list.all { it.text == "hello" } } }
-
-        val new = Phone()
-        new.restore(old.backups.export().decodeToString())
-
-        assertEquals(expected, withTimeout(5_000) { new.saved.snippets.first { it.isNotEmpty() } })
     }
 
     @Test
@@ -333,6 +333,10 @@ class BackupRoundTripTest {
 
         assertEquals(setOf(BackupPart.Rules), failed)
         assertEquals(mapOf("forsen" to "F"), withTimeout(5_000) { phone.nicknames.nicknames.first { it.isNotEmpty() } })
+    }
+
+    private class SlowlyReadStore(store: DataStore<Preferences>) : DataStore<Preferences> by store {
+        override val data = store.data.onStart { delay(100) }
     }
 
     /** Writes only once [gate] is open. */

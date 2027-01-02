@@ -6,6 +6,7 @@ import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import me.lesh.chatter.R
+import me.lesh.chatter.channels.BlockListState
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.RuleRepository
@@ -13,6 +14,7 @@ import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.ui.PersonActions
 import me.lesh.chatter.ui.UiMessage
+import me.lesh.chatter.ui.channels.ChannelSearch
 import me.lesh.chatter.ui.launchOnMain
 import me.lesh.chatter.ui.personActions
 import me.lesh.chatter.ui.screenViewModel
@@ -21,18 +23,25 @@ import me.lesh.chatter.ui.screenViewModel
 internal class FiltersViewModel(
     private val ruleStore: RuleRepository,
     val blockedUsers: StateFlow<List<HelixBlockedUser>>,
+    val blockListState: StateFlow<BlockListState>,
     val person: PersonActions,
     /** The newest messages in memory, at most as many as asked for. */
     private val newestMessages: suspend (Int) -> List<ChatItem>,
-    val searchChannels: suspend (String) -> List<HelixChannelSearch>,
+    private val searchChannels: suspend (String) -> List<HelixChannelSearch>?,
     private val login: () -> String,
+    private val shownName: () -> String,
     private val images: () -> ImageLoader,
     private val tell: suspend (UiMessage) -> Unit,
     private val lastingScope: CoroutineScope,
 ) : ViewModel() {
     val rules: StateFlow<List<ChatRule>> = ruleStore.rules
     val ownLogin: String get() = login()
+    val ownShownName: String get() = shownName()
     val imageLoader: ImageLoader get() = images()
+
+    suspend fun search(query: String): ChannelSearch =
+        if (ownLogin.isEmpty()) ChannelSearch.NeedsLogin
+        else searchChannels(query)?.let(ChannelSearch::Found) ?: ChannelSearch.Failed
 
     /** For trying a rule on them in the editor. */
     suspend fun messagesToTryRulesOn(): List<ChatItem> = newestMessages(RULE_TRY_MESSAGES)
@@ -60,10 +69,12 @@ internal fun filtersViewModel(tell: suspend (UiMessage) -> Unit): FiltersViewMod
     FiltersViewModel(
         ruleStore = c.rules,
         blockedUsers = c.blocked.blocked,
+        blockListState = c.blocked.state,
         person = c.personActions(c.scope, tell),
         newestMessages = c.chat::newestMessages,
         searchChannels = c.channels::search,
         login = { c.auth.account?.login.orEmpty() },
+        shownName = { c.auth.account?.name.orEmpty() },
         images = { c.imageLoader },
         tell = tell,
         lastingScope = c.scope,

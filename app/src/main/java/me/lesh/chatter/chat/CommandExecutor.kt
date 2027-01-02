@@ -8,11 +8,13 @@ import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.eventsub.EventSubPlan
+import me.lesh.chatter.net.AnswerLostException
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixRoleHolder
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.net.NotLoggedInException
+import me.lesh.chatter.util.durationText
 
 /**
  * What running a command gave: the line to show in the chat, and whether it [worked]. [link] goes
@@ -81,10 +83,9 @@ class CommandExecutor(
 
     private fun failure(e: Exception): CommandOutcome = when {
         e is NotLoggedInException -> failed(R.string.notif_reply_other_account)
+        e is AnswerLostException -> failed(R.string.cmd_error_not_confirmed)
         e !is HttpException -> failed(R.string.cmd_error_generic, e.message ?: e.toString())
-        e.missesScope -> failed(R.string.cmd_error_scope)
-        e.code == 401 || e.code == 403 -> failed(R.string.cmd_error_permission, e.apiMessage ?: "")
-        else -> failed(R.string.cmd_error_generic, e.apiMessage ?: "HTTP ${e.code}")
+        else -> failed(refusalText(e), e.apiMessage ?: "HTTP ${e.code}")
     }
 
     private suspend fun run(command: ChatCommand, channel: String, me: String, helix: HelixApi): CommandOutcome = when (command) {
@@ -177,7 +178,7 @@ class CommandExecutor(
         }
         is ChatCommand.Marker -> {
             val marker = helix.createMarker(channel, command.description)
-            if (marker == null) done(R.string.cmd_marker_set) else done(R.string.cmd_marker_at, streamTime(marker.positionSeconds))
+            if (marker == null) done(R.string.cmd_marker_set) else done(R.string.cmd_marker_at, durationText(marker.positionSeconds.toLong()))
         }
         is ChatCommand.Color -> {
             helix.setChatColor(me, command.color)
@@ -232,13 +233,6 @@ class CommandExecutor(
         else -> "${seconds}s"
     }
 
-    /** How far into a stream, like a video player shows it: "1:02:03", or "2:03" in the first hour. */
-    private fun streamTime(seconds: Int): String {
-        val hours = seconds / 3600
-        val minutes = seconds % 3600 / 60
-        return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds % 60) else "%d:%02d".format(minutes, seconds % 60)
-    }
-
     private fun done(res: Int, vararg args: Any) = CommandOutcome(str(res, *args), worked = true)
 
     private fun failed(res: Int, vararg args: Any) = CommandOutcome(str(res, *args), worked = false)
@@ -246,4 +240,14 @@ class CommandExecutor(
     private fun str(res: Int, vararg args: Any) = context.getString(res, *args)
 
     private fun plural(res: Int, count: Int, vararg args: Any) = context.resources.getQuantityString(res, count, *args)
+}
+
+/** The string for a command Twitch refused with [e]; those without a next step take Twitch's reason. */
+internal fun refusalText(e: HttpException): Int = when {
+    e.missesScope -> R.string.cmd_error_scope
+    // Another 401 can be about a permission: "The ID in broadcaster_id must match the user ID found
+    // in the request's OAuth token".
+    e.code == 401 && e.apiMessage?.contains("invalid oauth token", ignoreCase = true) == true -> R.string.cmd_error_login
+    e.code == 401 || e.code == 403 -> R.string.cmd_error_permission
+    else -> R.string.cmd_error_generic
 }

@@ -68,14 +68,18 @@ class BadgeRepository(
     private val contributorTitle: () -> String,
     /** Where unreachable lists are reported. */
     private val trouble: ServiceTrouble = ServiceTrouble(),
+    /** Whether channels' mod and VIP pictures from FFZ are wanted. As stored, like [switchedOn]. */
+    private val ffzRoomsOn: suspend () -> Boolean = { true },
     /** True while the emote repository loads FFZ's rooms anyway and hands them over through [ffzRoom]. */
-    private val ffzRoomFromEmotes: () -> Boolean = { false },
+    private val ffzRoomFromEmotes: suspend () -> Boolean = { false },
     /** Keeps the 7TV badges and paints between starts; null keeps none. */
     private val cosmeticsFile: SevenTvCosmeticsFile? = null,
     /** Keeps Twitch's badge lists between starts; null keeps none. */
     private val twitchFiles: TwitchBadgeFiles? = null,
     /** Whether the phone reaches the internet. Without it a failed fetch says nothing about the provider. */
     private val online: () -> Boolean = { true },
+    /** Whose lists to ask for. As stored, since [enabled] still holds every provider right after the start. */
+    private val switchedOn: suspend () -> Set<BadgeProvider> = { BadgeProvider.entries.toSet() },
     /** Injected for tests. */
     private val now: () -> Long = System::currentTimeMillis,
 ) : BadgeSource {
@@ -370,7 +374,7 @@ class BadgeRepository(
      * FFZ's room is mostly emotes, so it is asked here only while the emote repository does not: for a
      * partner, which that never loads, once.
      */
-    private fun asksFfzRoom(channelId: String, partner: Boolean): Boolean =
+    private suspend fun asksFfzRoom(channelId: String, partner: Boolean): Boolean =
         if (partner) partnerRoomsAsked.add(channelId) else !ffzRoomFromEmotes()
 
     /** A channel's FFZ room, from the emote repository or asked here; null if it has none. */
@@ -381,17 +385,26 @@ class BadgeRepository(
     }
 
     /** False if Twitch was asked and did not answer. */
-    private suspend fun loadChannel(channelId: String, expectedLifetime: Any?, partner: Boolean = false): Boolean {
+    private suspend fun loadChannel(channelId: String, expectedLifetime: Any?, partner: Boolean = false): Boolean = coroutineScope {
         val lifetime = synchronized(channelLock) {
-            if (expectedLifetime != null && channelLifetimes[channelId] !== expectedLifetime) return true
+            if (expectedLifetime != null && channelLifetimes[channelId] !== expectedLifetime) return@coroutineScope true
             channelLifetimes.getOrPut(channelId) { Any() }
         }
+        // Alongside: Twitch's badges do not hang on what it waits for.
+        launch { loadFfzRoom(channelId, lifetime, partner) }
+        loadTwitchChannel(channelId, lifetime)
+    }
+
+    private suspend fun loadFfzRoom(channelId: String, lifetime: Any, partner: Boolean) {
         // The settings come first, so a partner is not marked as asked while its room is not wanted.
-        if (BadgeProvider.Ffz in enabled && ffzChannelBadges && asksFfzRoom(channelId, partner)) {
-            runCatchingCancellable { thirdParty.ffzRoom(channelId) }
-                .onSuccess { room -> if (synchronized(channelLock) { channelLifetimes[channelId] === lifetime }) ffzRoom(channelId, room?.room) }
-                .onFailure { AppLog.w(TAG, "FFZ room failed: ${it.message}") }
-        }
+        if (!ffzRoomsOn() || !asksFfzRoom(channelId, partner)) return
+        runCatchingCancellable { thirdParty.ffzRoom(channelId) }
+            .onSuccess { room -> if (synchronized(channelLock) { channelLifetimes[channelId] === lifetime }) ffzRoom(channelId, room?.room) }
+            .onFailure { AppLog.w(TAG, "FFZ room failed: ${it.message}") }
+    }
+
+    /** False if Twitch was asked and did not answer. */
+    private suspend fun loadTwitchChannel(channelId: String, lifetime: Any): Boolean {
         if (fresh(restoreChannel(channelId, lifetime))) {
             synchronized(channelLock) {
                 if (channelLifetimes[channelId] !== lifetime) return true
@@ -483,6 +496,9 @@ class BadgeRepository(
         launch { thirdPartyRetry.unlessDown(::loadThirdParty) }
     }
 
+    /** Fetches the list of a provider just switched on, also while another one is down. */
+    suspend fun loadSwitchedOn(): Unit = thirdPartyRetry.evenIfDown(::loadThirdParty)
+
     private suspend fun loadMissingTwitch(): Boolean {
         var answered = loadGlobal()
         val pending = synchronized(channelLock) {
@@ -505,8 +521,13 @@ class BadgeRepository(
 
         /** [load] returns false if the provider did not answer. */
         suspend fun unlessDown(load: suspend () -> Boolean): Unit = lock.withLock {
+            if (now() - downAt >= RETRY_AFTER_MS) attempt(load)
+        }
+
+        suspend fun evenIfDown(load: suspend () -> Boolean): Unit = lock.withLock { attempt(load) }
+
+        private suspend fun attempt(load: suspend () -> Boolean) {
             val at = now()
-            if (at - downAt < RETRY_AFTER_MS) return@withLock
             val onlineBefore = online()
             if (!load() && onlineBefore && online()) downAt = at
         }
@@ -515,13 +536,14 @@ class BadgeRepository(
     /**
      * Chatterino's and FFZ's badge lists and Chatter's supporters and contributors. One request
      * each for all users, then looked up by user id. Only missing lists are fetched, so one that
-     * failed at start is picked up later. 7TV badges arrive over the EventAPI. False if one is still
-     * missing.
+     * failed at start is picked up later, and none whose badges are switched off. 7TV badges arrive
+     * over the EventAPI. False if one did not answer.
      */
     suspend fun loadThirdParty(): Boolean {
+        val wanted = switchedOn().filter(::isMissing)
         var changed = false
 
-        if (chatterinoBadges == null) {
+        if (BadgeProvider.Chatterino in wanted) {
             runCatchingCancellable { thirdParty.chatterinoBadges() }
                 .onSuccess { list ->
                     val byUser = HashMap<String, MutableList<Badge>>()
@@ -541,7 +563,7 @@ class BadgeRepository(
                 }
         }
 
-        if (ffzBadges == null) {
+        if (BadgeProvider.Ffz in wanted) {
             runCatchingCancellable { thirdParty.ffzBadges() }
                 .onSuccess { list ->
                     ffzBadges = list.badges.mapNotNull { badge ->
@@ -567,7 +589,7 @@ class BadgeRepository(
                 }
         }
 
-        if (supporterBadges == null || contributorBadges == null) {
+        if (BadgeProvider.Chatter in wanted) {
             // Both lists need the badge pictures; asked for once between them.
             var chatterBadgeList: List<ChatterBadge>? = null
             suspend fun chatterBadges() = chatterBadgeList ?: chatter.badges().badges.also { chatterBadgeList = it }
@@ -600,7 +622,14 @@ class BadgeRepository(
             thirdPartyBadges = mergeThirdParty()
             changes.changed()
         }
-        return chatterinoBadges != null && ffzBadges != null && supporterBadges != null && contributorBadges != null
+        return wanted.none(::isMissing)
+    }
+
+    private fun isMissing(provider: BadgeProvider): Boolean = when (provider) {
+        BadgeProvider.Chatterino -> chatterinoBadges == null
+        BadgeProvider.Ffz -> ffzBadges == null
+        BadgeProvider.Chatter -> supporterBadges == null || contributorBadges == null
+        BadgeProvider.Twitch, BadgeProvider.SevenTv -> false
     }
 
     /** [wearers] by Twitch user id, each wearing the badge [badgeId] from Chatter's [badges]. */
@@ -672,7 +701,6 @@ class BadgeRepository(
         /** 7TV does not tell who took something off while Chatter was closed, so what it told wears out. */
         const val KEEP_COSMETICS_MS = 7L * 24 * 60 * 60_000
 
-        /** The supporter badge's id in Chatter's badge list. */
         const val SUPPORTER_BADGE_ID = "chatter"
 
         const val SUPPORTER_SET = "supporter"

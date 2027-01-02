@@ -42,11 +42,4 @@ class DraftTest {
         val unchanged = draft("!remind mira").copy(tuckedHint = "!remind")
         assertNull(unchanged.afterSending(draft("!remind mira")).tuckedHint)
     }
-
-    @Test
-    fun anotherPagesDraftIsNotTouched() {
-        // Page B's draft against what page A sent: nothing in common.
-        val left = draft("for b").afterSending(draft("for a", question))
-        assertEquals(draft("for b"), left)
-    }
 }

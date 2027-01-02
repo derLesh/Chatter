@@ -1,5 +1,8 @@
 package me.lesh.chatter.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.Transition
@@ -20,6 +23,25 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.launch
 
 /**
+ * Shows the screen for [current] and slides to the next one; the back gesture can hold that halfway,
+ * see [rememberPredictiveTransition].
+ *
+ * [nameOf] names a screen for what is saved below it, as in [SavedPlace], and has to be another one
+ * for every screen.
+ */
+@Composable
+fun <T> PredictiveScreens(
+    current: T,
+    backTo: T?,
+    onBack: () -> Unit,
+    label: String,
+    nameOf: (T) -> String,
+    transitionSpec: AnimatedContentTransitionScope<T>.() -> ContentTransform,
+    content: @Composable AnimatedContentScope.(T) -> Unit,
+) = rememberPredictiveTransition(current, backTo, onBack, label)
+    .AnimatedContent(transitionSpec = transitionSpec, contentKey = nameOf, content = content)
+
+/**
  * A screen transition the back gesture can hold halfway. While the user drags, the transition is
  * seeked from [current] towards [backTo]; releasing calls [onBack] and finishes the move,
  * cancelling slides back.
@@ -28,7 +50,7 @@ import kotlinx.coroutines.launch
  * Other changes of [current] animate normally.
  */
 @Composable
-fun <T> rememberPredictiveTransition(current: T, backTo: T?, onBack: () -> Unit, label: String): Transition<T> {
+private fun <T> rememberPredictiveTransition(current: T, backTo: T?, onBack: () -> Unit, label: String): Transition<T> {
     val seekable = remember { SeekableTransitionState(current) }
     val scope = rememberCoroutineScope()
     val back = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)

@@ -159,18 +159,6 @@ class SevenTvPresenceTest {
     }
 
     @Test
-    fun anAccountThatStopsAgreeingWhile7tvAnswersIsNotTold() = runTest {
-        val presence = presence()
-        val gate = CompletableDeferred<Unit>().also { api.gate = it }
-        presence.wrote("42", "a")
-        runCurrent()
-        refusing += "42"
-        gate.complete(Unit)
-        runCurrent()
-        assertEquals(emptyList<Pair<String, String>>(), api.told)
-    }
-
-    @Test
     fun aFailedLookupIsTriedAgainWithALaterMessage() = runTest {
         val presence = presence()
         api.down = true

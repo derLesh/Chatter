@@ -8,7 +8,7 @@ import org.junit.Test
 
 /** How the bots' usage texts are read, and what the input offers while a command's arguments are typed. */
 class BotUsageTest {
-    // ---- Reading a usage ---------------------------------------------------------
+    // Reading a usage
 
     @Test
     fun theCommandIsTakenOffEachWayOfWritingIt() {
@@ -51,7 +51,7 @@ class BotUsageTest {
         listOf("<name>", "<users-only>x", "<query>").forEach { assertFalse(it, BotUsage.forms(it).single().single().namesSomeone) }
     }
 
-    // ---- Supibot's examples ------------------------------------------------------
+    // Supibot's examples
 
     @Test
     fun supibotsExamplesBecomeWaysOfWritingTheCommand() {
@@ -113,7 +113,7 @@ class BotUsageTest {
         assertEquals("kc <username>", BotUsage.fromExamples(examples, listOf("\$osrs"), listOf("activity")))
     }
 
-    // ---- Where the cursor is ---------------------------------------------------------
+    // Where the cursor is
 
     /** Supibot takes values in quotes, like on:"tomorrow 10am", spaces and all. */
     @Test

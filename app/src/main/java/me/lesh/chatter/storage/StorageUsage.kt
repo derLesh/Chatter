@@ -99,7 +99,7 @@ class StorageUsage(
         clearSevenTv()
         // Pictures of the look back at the year that were shared, and a photo left by the camera app.
         PICTURE_DIRS.forEach { context.cacheDir.resolve(it).deleteRecursively() }
-        // Only those an app ended mid-send left behind; a picture still on the send screen stays.
+        // Only those an app ended mid-send left behind; a picture still to be sent stays.
         runCatching { uploader.discardUnused(restored = emptyList()) }
             .onFailure { AppLog.w(TAG, "Could not delete the pictures left from sending", it) }
         WebViewCache(context.cacheDir, context.dataDir).clear()

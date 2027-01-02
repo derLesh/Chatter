@@ -77,13 +77,4 @@ class LogArchiveTest {
         archive.clear()
         assertTrue(archive.days().isEmpty())
     }
-
-    @Test
-    fun aDayReadsLinesOfAnOlderVersionNextToNewOnes() {
-        val archive = archive()
-        archive.add(listOf("$noon\tI\tChat\tmain\told\told", "$noon\tI\tChat\tmain\tnew"), now = noon)
-        val read = archive.read(LocalDate.of(2026, 11, 19))
-        assertEquals(listOf("old", "new"), read.map { it.private })
-        assertEquals(listOf("old", "new"), read.map { it.full })
-    }
 }

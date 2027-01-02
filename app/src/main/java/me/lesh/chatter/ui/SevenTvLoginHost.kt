@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +27,6 @@ import me.lesh.chatter.auth.SevenTvLogin
  * The 7TV login: first the sheet asking for it when an emote's add button needs it, then 7TV's
  * login page over everything else. 7TV logs in with Twitch, so the page is Twitch's.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SevenTvLoginHost(vm: MainViewModel) {
     val asking by vm.sevenTv.askLogin.collectAsStateWithLifecycle()
@@ -36,7 +34,7 @@ fun SevenTvLoginHost(vm: MainViewModel) {
         FormSheet(
             title = stringResource(R.string.seventv_login_title),
             text = stringResource(R.string.seventv_login_text),
-            confirmLabel = stringResource(R.string.seventv_login_confirm),
+            confirmLabel = stringResource(R.string.log_in),
             onConfirm = { vm.sevenTv.openLogin(emote) },
             onDismiss = vm.sevenTv::dismissLoginQuestion,
         )
@@ -53,7 +51,7 @@ fun SevenTvLoginHost(vm: MainViewModel) {
                 title = { Text(stringResource(R.string.seventv_login_title)) },
                 navigationIcon = {
                     IconButton(onClick = vm.sevenTv::closeLogin) {
-                        Icon(Icons.Default.Close, stringResource(R.string.seventv_login_close))
+                        Icon(Icons.Default.Close, stringResource(R.string.close))
                     }
                 },
             )

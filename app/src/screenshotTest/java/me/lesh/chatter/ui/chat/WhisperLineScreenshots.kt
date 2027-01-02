@@ -1,13 +1,7 @@
 package me.lesh.chatter.ui.chat
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBody
@@ -15,8 +9,6 @@ import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.chat.WhisperLine
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.settings.ThemeMode
-import me.lesh.chatter.ui.theme.ChatterTheme
 
 /*
  * Whispers in the chat between channel messages: one received, one sent, and a long one that wraps.
@@ -42,22 +34,16 @@ private val lines = listOf(
     line("3", "PixelPal", 0xFF2E8B57, "sure, after the stream", WhisperLine("northlight", "Northlight", 0xFFFF7F50.toInt(), outgoing = true, partnerUserId = "7")),
     line("4", "CoffeeCat", 0xFF1E90FF, "that raid was huge"),
     line(
-        "5", "Northlight", 0xFFFF7F50, "great, then let's meet in my channel and plan the charity stream for next weekend",
+        "5",
+        "Northlight",
+        0xFFFF7F50,
+        "great, then let's meet in my channel and plan the charity stream for next weekend",
         WhisperLine("pixelpal", "PixelPal", 0xFF2E8B57.toInt(), outgoing = false, partnerUserId = "7"),
     ),
 )
 
 @Composable
-private fun WhisperLines(dark: Boolean) {
-    ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
-        val context = LocalContext.current
-        val imageLoader = remember { ImageLoader(context) }
-        Surface(color = MaterialTheme.colorScheme.background) {
-            val style = rememberChatStyle(Settings(), nicknames = emptyMap())
-            Column { lines.forEach { MessageRow(it, style, imageLoader, onGesture = { _, _ -> }) } }
-        }
-    }
-}
+private fun WhisperLines(dark: Boolean) = ScreenshotMessages(lines, Settings(), dark)
 
 @PreviewTest
 @Preview(widthDp = 400)
