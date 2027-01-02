@@ -23,7 +23,7 @@ class JoinGapTest : JoinGapSetup() {
         say("c1", "between")
         pass(200)
         say("c1", "live")
-        pass(2_000)
+        pass(4_000)
 
         assertEquals(listOf("before", "between", "live"), shown("c1"))
         val (first, second) = askedFor("c1")
@@ -79,7 +79,7 @@ class JoinGapTest : JoinGapSetup() {
         scope.runCurrent()
         assertEquals(listOf(scope.currentTime), askedFor("c25").map { it.at })
         say("c25", "between")
-        pass(1_000)
+        pass(4_000)
         assertEquals(listOf("before", "between"), shown("c25"))
         assertEquals(2, askedFor("c25").size)
     }
@@ -131,7 +131,7 @@ class JoinGapTest : JoinGapSetup() {
         assertEquals(null, chat.connectionStatus.value)
         say("c1", "between")
         confirming = true
-        pass(2_000)
+        pass(4_000)
         assertEquals(listOf("live", "offline", "between"), shown("c1"))
         assertEquals(2, askedFor("c1").size)
     }
@@ -167,6 +167,198 @@ class JoinGapTest : JoinGapSetup() {
         pass(15_000)
         assertEquals((names + "c1").sorted(), asked.map { it.channel }.sorted())
         assertEquals(listOf("offline"), shown("c7"))
+    }
+
+    @Test
+    fun aServiceThatIsBackAfterADropFillsTheGapWithoutANewConnection() {
+        openApp()
+        pass(15_000)
+        names.forEach { say(it, "before-$it") }
+        pass(1_000)
+        serviceStatus = 500
+        reconnect { names.forEach { say(it, "offline-$it") } }
+        pass(2_000)
+        say("c1", "live-c1")
+        pass(30_000)
+        assertTrue("tried several times", askedFor("c1").count { it.status == 500 } >= 3)
+        assertEquals(listOf("before-c1", "maybe missing", "live-c1"), rowsIn("c1").map { it.text })
+        serviceStatus = 200
+        pass(130_000)
+        assertEquals(listOf("before-c1", "offline-c1", "live-c1"), rowsIn("c1").map { it.text })
+        names.drop(1).forEach { assertEquals(listOf("before-$it", "offline-$it"), shown(it)) }
+        assertEquals("the unread line stands above what was missed", names.toSet(), gaps.map { it.channel }.toSet())
+        asked.clear()
+        keepAlive(minutes = 10)
+        assertEquals(emptyList<Asked>(), asked)
+    }
+
+    @Test
+    fun aServiceThatIsBackAfterTheStartBringsTheHistoryWithoutANewConnection() {
+        val failures = mutableListOf<String>()
+        scope.launch { chat.historyFailed.collect(failures::add) }
+        names.forEach { say(it, "before-$it") }
+        serviceStatus = 500
+        openApp()
+        say("c1", "live-c1")
+        pass(20_000)
+        assertEquals(emptyList<String>(), shown("c2"))
+        serviceStatus = 200
+        pass(150_000)
+        assertEquals(listOf("before-c1", "live-c1"), shown("c1"))
+        names.drop(1).forEach { assertEquals(listOf("before-$it"), shown(it)) }
+        assertEquals("told once, not for each try", 1, failures.count { it == "c2" })
+        asked.clear()
+        keepAlive(minutes = 10)
+        assertEquals(emptyList<Asked>(), asked)
+    }
+
+    @Test
+    fun aServiceThatStaysDownIsGivenUpUntilTheNextConnection() {
+        serviceStatus = 500
+        openApp()
+        keepAlive(minutes = 12)
+        names.drop(1).forEach { assertEquals("the first and four more", 5, askedFor(it).size) }
+        asked.clear()
+        keepAlive(minutes = 30)
+        assertEquals(emptyList<Asked>(), asked)
+
+        reconnect { say("c2", "offline") }
+        pass(25_000)
+        assertTrue("a new connection starts over", askedFor("c2").size >= 2)
+        serviceStatus = 200
+        pass(130_000)
+        assertEquals(listOf("offline"), shown("c2"))
+    }
+
+    @Test
+    fun timeWithoutANetworkUsesUpNoTries() {
+        names.forEach { say(it, "before-$it") }
+        serviceStatus = 500
+        runBlocking { auth.addToken("token").getOrThrow() }
+        connection.setNetwork(null, validated = false)
+        connection.connect("me", "token")
+        chat.resync()
+        pass(900_000)
+        names.forEach { assertTrue("only the first try", askedFor(it).size <= 1) }
+        asked.clear()
+        connection.setNetwork(1, validated = true)
+        pass(300)
+        welcome()
+        pass(45_000)
+        assertTrue("${askedFor("c1").size} tries", askedFor("c1").size >= 3)
+        serviceStatus = 200
+        pass(130_000)
+        names.forEach { assertEquals(listOf("before-$it"), shown(it)) }
+    }
+
+    @Test
+    fun aLogoutOrARemovedChannelEndsTheTries() {
+        serviceStatus = 500
+        openApp()
+        pass(15_000)
+        scope.launch { channels.remove("c2") }
+        pass(1_000)
+        asked.clear()
+        keepAlive(minutes = 3)
+        assertEquals(emptyList<Asked>(), askedFor("c2"))
+        assertTrue(askedFor("c3").isNotEmpty())
+        connection.disconnect()
+        chat.reset()
+        pass(1_000)
+        asked.clear()
+        pass(900_000)
+        assertEquals(emptyList<Asked>(), asked)
+    }
+
+    @Test
+    fun aMentionFoundLateIsReportedOnceWithItsOwnTime() {
+        settings.value = Settings(mentionKeywords = listOf("ping"))
+        openApp()
+        pass(15_000)
+        say("c2", "before")
+        pass(1_000)
+        serviceStatus = 500
+        reconnect { say("c2", "missed", "ping") }
+        val writtenAt = said.single { "id=missed;" in it.line }.at
+        pass(30_000)
+        assertEquals(emptyList<String>(), mentions)
+        serviceStatus = 200
+        pass(130_000)
+        assertEquals(listOf("missed"), mentions)
+        assertEquals(listOf("missed"), notified)
+        assertEquals(writtenAt, inboxChanges.filterIsInstance<MentionEvent>().single().item.timestamp)
+        assertEquals(mapOf("c2" to 1), chat.unreadMentions.value)
+        reconnect()
+        pass(30_000)
+        assertEquals(listOf("missed"), mentions)
+    }
+
+    @Test
+    fun afterAnAccountSwitchTheMissedMentionsAreTheNewAccounts() {
+        openApp()
+        pass(15_000)
+        say("c2", "before")
+        pass(1_000)
+        serviceStatus = 500
+        reconnect {
+            say("c2", "for-me", "@me")
+            say("c2", "for-second", "@second")
+        }
+        pass(10_000)
+        runBlocking { auth.addToken(SECOND_TOKEN).getOrThrow() }
+        assertEquals("10", auth.account?.userId)
+        connection.connect("second", SECOND_TOKEN)
+        confirmed.clear()
+        chat.resync()
+        pass(300)
+        welcome()
+        pass(2_000)
+        serviceStatus = 200
+        pass(130_000)
+        assertEquals(listOf("before", "for-me", "for-second"), shown("c2"))
+        assertEquals(listOf("for-second" to "10"), inboxChanges.filterIsInstance<MentionEvent>().map { it.item.id to it.owner })
+        assertEquals(listOf("for-second"), notified)
+    }
+
+    /** The history service gets some messages only seconds after they were written. */
+    @Test
+    fun whatTheServiceGetsLateIsNotMissingAfterTheJoin() {
+        settings.value = Settings(mentionKeywords = listOf("ping"))
+        names.forEach { say(it, "before-$it") }
+        openApp()
+        receivedAfterMs = { 2_400 }
+        names.forEach { say(it, "late-$it") }
+        receivedAfterMs = { 100 }
+        pass(200)
+        say("c1", "live")
+        pass(20_000)
+        assertEquals(listOf("before-c1", "late-c1", "live"), shown("c1"))
+        names.take(20).drop(1).forEach { assertEquals(listOf("before-$it", "late-$it"), shown(it)) }
+
+        asked.clear()
+        reconnect {
+            names.forEach { say(it, "offline-$it") }
+        }
+        receivedAfterMs = { 2_400 }
+        names.forEach { say(it, "just-before-$it", "ping") }
+        receivedAfterMs = { 100 }
+        pass(200)
+        say("c2", "live-c2")
+        pass(20_000)
+        assertEquals(listOf("before-c1", "late-c1", "live", "offline-c1", "just-before-c1"), shown("c1"))
+        assertEquals(listOf("before-c2", "late-c2", "offline-c2", "just-before-c2", "live-c2"), shown("c2"))
+        names.drop(2).forEach { assertEquals(listOf("before-$it", "late-$it", "offline-$it", "just-before-$it"), shown(it)) }
+        assertEquals("each mention once", names.map { "just-before-$it" }.sorted(), mentions.sorted())
+        assertEquals("the one on screen does not notify", names.drop(1).map { "just-before-$it" }.sorted(), notified.sorted())
+        assertEquals(names.drop(1).associateWith { 1 }, chat.unreadMentions.value)
+        assertEquals("no more requests than ever", (names + "c1").sorted(), asked.map { it.channel }.sorted())
+        assertEquals(emptyList<String>(), noticesIn("c1") + noticesIn("c2"))
+    }
+
+    /** Twitch's own PING keeps the connection from counting as dead. */
+    private fun keepAlive(minutes: Int) = repeat(minutes) {
+        sockets.opened.last().receive("PING :tmi.twitch.tv\r\n")
+        pass(60_000)
     }
 
     @Test
@@ -348,6 +540,38 @@ class JoinGapTest : JoinGapSetup() {
     }
 
     @Test
+    fun whatWasWrittenWithoutANetworkIsUnreadLikeWhatCameLive() {
+        settings.value = Settings(mentionKeywords = listOf("ping"))
+        names.forEach { say(it, "old-$it") }
+        openApp()
+        pass(20_000)
+        noticesIn("c1")
+        assertEquals("history from before the start is not new", emptyMap<String, Int>(), chat.unreadMessages.value)
+        say("c3", "live")
+        pass(1_000)
+
+        reconnect {
+            say("c1", "watched")
+            say("c2", "missed")
+            say("c2", "mention", "ping")
+            transmit("c2", "@id=own;tmi-sent-ts=${phoneTime()};user-id=9 :me!me@me PRIVMSG #c2 :hi")
+            say("c3", "missed-too")
+            say("c4", "deleted")
+            delete("c4", "deleted")
+        }
+        pass(20_000)
+        noticesIn("c1")
+        assertEquals(mapOf("c2" to 2, "c3" to 2), chat.unreadMessages.value)
+        assertEquals(setOf("c2", "c3"), chat.channelsWithNews.value)
+        assertEquals(listOf("mention"), mentions)
+
+        reconnect()
+        pass(20_000)
+        noticesIn("c1")
+        assertEquals("another reconnect counts none again", mapOf("c2" to 2, "c3" to 2), chat.unreadMessages.value)
+    }
+
+    @Test
     fun mentionsFromBeforeAChannelWasRemovedAreNotReportedAgain() {
         settings.value = Settings(mentionKeywords = listOf("ping"))
         openApp()
@@ -379,7 +603,7 @@ class JoinGapTest : JoinGapSetup() {
         say("c1", "between")
         delete("c1", "before")
         delete("c1", "between")
-        pass(2_000)
+        pass(4_000)
         assertEquals(mapOf("before" to true, "between" to true), items("c1").associate { it.id to it.deleted })
     }
 }

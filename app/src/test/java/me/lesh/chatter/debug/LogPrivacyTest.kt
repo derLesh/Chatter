@@ -54,14 +54,9 @@ class LogPrivacyTest {
 
     @Test
     fun codeAndTimesThatLookCloseStay() {
-        for (text in listOf("Chat::onMessage", "at 12:30", "ratio 16:9:4")) {
+        for (text in listOf("Chat::onMessage", "at 12:30", "ratio 16:9:4", "Trying again at 12:30:05 with 0.9.0")) {
             assertEquals(text, LogPrivacy.clean(text))
         }
-    }
-
-    @Test
-    fun timesAndVersionsStay() {
-        assertEquals("Trying again at 12:30:05 with 0.9.0", LogPrivacy.clean("Trying again at 12:30:05 with 0.9.0"))
     }
 
     @Test

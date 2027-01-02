@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -107,7 +106,6 @@ internal class ShownWhen(
 
 private val unlessReadOnly = ShownWhen(R.string.settings_read_only, onParent = true) { s, _ -> !s.readOnly }
 
-/** What each site's page sets; a search for one finds the sites, whose pages have it. */
 /** What [site]'s own page has besides its switch; the 7TV page has nothing more. */
 private fun postPartTerms(site: PostSite): List<Int> {
     if (site == PostSite.SevenTv) return emptyList()
@@ -172,12 +170,14 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         )
         add(SearchEntry(R.string.settings_special_messages, inChat.copy(subPage = SettingsSubPage.SpecialMessages), also = SPECIAL_MESSAGE_TITLES.map { it.second }))
         add(SearchEntry(R.string.settings_whispers_in_chat, inChat))
+        add(SearchEntry(R.string.settings_missed_mentions_button, inChat, R.string.settings_missed_mentions_button_hint))
         val history = SearchPlace(SettingsPage.Messages, R.string.settings_group_history)
         add(SearchEntry(R.string.settings_message_limit, history))
         add(SearchEntry(R.string.settings_load_history, history, R.string.settings_load_history_hint))
         val controls = SearchPlace(SettingsPage.Messages, R.string.settings_group_controls)
         add(SearchEntry(R.string.settings_message_tap, controls))
         add(SearchEntry(R.string.settings_name_tap, controls))
+        add(SearchEntry(R.string.settings_swipe_to_reply, controls, R.string.settings_swipe_to_reply_hint))
         add(SearchEntry(R.string.settings_haptics, controls, R.string.settings_haptics_hint))
         val userCard = SearchPlace(SettingsPage.Messages, R.string.settings_group_user_card)
         add(SearchEntry(R.string.settings_user_card_buttons_first, userCard, R.string.settings_user_card_buttons_first_hint))
@@ -197,11 +197,22 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
                 shownWhen = ShownWhen(R.string.settings_user_suggestions, requires = unlessReadOnly) { s, _ -> s.userSuggestions },
             ),
         )
+        add(
+            SearchEntry(
+                R.string.settings_forgive_typos,
+                suggestions,
+                R.string.settings_forgive_typos_hint,
+                also = listOf(R.string.search_also_forgive_typos),
+                shownWhen = ShownWhen(R.string.settings_emote_suggestions, requires = unlessReadOnly) { s, _ -> s.emoteSuggestions || s.userSuggestions },
+            ),
+        )
         val input = SearchPlace(SettingsPage.Typing, R.string.settings_group_input)
         add(SearchEntry(R.string.settings_always_count_characters, input, R.string.settings_always_count_characters_hint, shownWhen = unlessReadOnly))
+        add(SearchEntry(R.string.settings_chat_above_reply, input, R.string.settings_chat_above_reply_hint, shownWhen = unlessReadOnly))
         if (BuildStripe.offered) add(SearchEntry(R.string.settings_build_stripe, input, R.string.settings_build_stripe_hint, shownWhen = unlessReadOnly))
         val sending = SearchPlace(SettingsPage.Typing, R.string.settings_group_sending)
         add(SearchEntry(R.string.settings_send_repeats, sending, R.string.settings_send_repeats_hint))
+        add(SearchEntry(R.string.settings_newest_after_sending, sending, R.string.settings_newest_after_sending_hint, shownWhen = unlessReadOnly))
         val emotes = SearchPlace(SettingsPage.Emotes, R.string.settings_group_emotes)
         add(SearchEntry(R.string.settings_emotes_enabled, emotes, R.string.settings_emotes_new_messages_hint))
         add(SearchEntry(R.string.settings_emote_size, emotes))
@@ -242,7 +253,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
             ),
         )
         val sevenTv = onPageOf(Provider.SevenTv)
-        add(SearchEntry(R.string.settings_seventv_login, sevenTv, R.string.settings_seventv_login_hint, also = listOf(R.string.settings_seventv_logout)))
+        add(SearchEntry(R.string.seventv_login_title, sevenTv, R.string.settings_seventv_login_hint, also = listOf(R.string.settings_seventv_logout)))
         val badgesOn = ShownWhen(R.string.settings_provider_badges) { s, _ -> BadgeProvider.SevenTv in s.badgeProviders }
         val anyEmotes = ShownWhen(R.string.settings_emotes_enabled, onParent = true) { s, _ -> s.emotesEnabled }
         val emotesOn = ShownWhen(R.string.settings_provider_emotes, requires = anyEmotes) { s, _ -> EmoteProvider.SevenTv in s.emoteProviders }
@@ -259,6 +270,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.settings_highlight_color, SearchPlace(SettingsPage.Filters, R.string.settings_group_mentions), R.string.settings_highlight_color_hint, also = listOf(R.string.search_also_highlight_color)))
         val mentions = SearchPlace(SettingsPage.Notifications, R.string.settings_group_mentions)
         add(SearchEntry(R.string.settings_mention_channels, mentions.copy(subPage = SettingsSubPage.MentionChannels), R.string.settings_mention_channels_hint, also = listOf(R.string.channel_notification_settings)))
+        add(SearchEntry(R.string.settings_read_elsewhere, mentions, R.string.settings_read_elsewhere_hint, also = listOf(R.string.search_also_read_elsewhere)))
         add(SearchEntry(R.string.settings_sender_avatars, mentions, R.string.settings_sender_avatars_hint))
         add(SearchEntry(R.string.settings_bubbles, mentions, R.string.settings_bubbles_hint))
         val live = SearchPlace(SettingsPage.Notifications, R.string.settings_group_live)
@@ -316,7 +328,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         add(SearchEntry(R.string.backup_export, backup, R.string.backup_export_hint))
         add(SearchEntry(R.string.backup_import, backup, R.string.backup_import_hint))
         val account = SearchPlace(SettingsPage.Account)
-        add(SearchEntry(R.string.settings_group_accounts, account, also = listOf(R.string.account_add_short)))
+        add(SearchEntry(R.string.settings_group_accounts, account, also = listOf(R.string.add)))
         add(SearchEntry(R.string.logout, account))
         val labs = SearchPlace(SettingsPage.Beta)
         add(SearchEntry(R.string.settings_catch_up, labs, R.string.settings_catch_up_hint))
@@ -350,7 +362,7 @@ internal class SearchTexts(private val string: (Int) -> String) {
     private val plain = HashMap<Int, String>()
     private val normalized = HashMap<Int, String>()
 
-    fun plain(res: Int): String = plain.getOrPut(res) { SettingsSearch.plainTitle(string(res)) }
+    fun plain(res: Int): String = plain.getOrPut(res) { string(res) }
 
     fun normalized(res: Int): String = normalized.getOrPut(res) { SettingsSearch.normalize(plain(res)) }
 }
@@ -389,7 +401,6 @@ internal fun searchSettings(query: String, texts: SearchTexts, index: List<Searc
  * Search over all settings: a field in the title bar and the matches below, each with its category.
  * A result opens its page or sub-page at the setting. [modifier] goes on the search bar.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchPage(modifier: Modifier, colorful: Boolean, query: String, onQuery: (String) -> Unit, onOpen: (SearchEntry) -> Unit, onBack: () -> Unit) {
     val resources = LocalResources.current

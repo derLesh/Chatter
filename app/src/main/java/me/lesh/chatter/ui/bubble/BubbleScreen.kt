@@ -53,8 +53,10 @@ import me.lesh.chatter.ui.chat.EmoteTap
 import me.lesh.chatter.ui.chat.InputBar
 import me.lesh.chatter.ui.chat.LocalLinkTabShowing
 import me.lesh.chatter.ui.chat.MessageGesture
+import me.lesh.chatter.ui.chat.answers
 import me.lesh.chatter.ui.chat.rememberAnswerGestureLabels
 import me.lesh.chatter.ui.chat.rememberChatStyle
+import me.lesh.chatter.ui.chat.showingDeletedIn
 import me.lesh.chatter.ui.drawnTypedEmotes
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.showPill
@@ -71,6 +73,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
     val auth by vm.authState.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
+    val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
     val hiddenEmotes by vm.hiddenEmotes.collectAsStateWithLifecycle()
     val hiddenBadges by vm.hiddenBadgeKinds.collectAsStateWithLifecycle()
     val rewardNames by vm.rewardNames.collectAsStateWithLifecycle()
@@ -98,7 +101,9 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
         saveData,
         hiddenEmotes = hiddenEmotes,
         hiddenBadges = hiddenBadges,
-        gestureLabels = rememberAnswerGestureLabels(canAnswer = !settings.readOnly),
+        gestureLabels = rememberAnswerGestureLabels(canAnswer = !settings.readOnly, swiping = settings.swipeReplies),
+        blocked = blockedLogins,
+        swipeToReply = settings.swipeReplies,
     )
     val loader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
     var emoteCard by remember { mutableStateOf<EmoteTap?>(null) }
@@ -160,6 +165,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                 InputBar(
                     value = vm.input,
                     onValueChange = vm.autocomplete::onInputChange,
+                    fieldKeyboard = vm.fieldKeyboard,
                     enabled = true,
                     connected = connection == ConnectionState.Connected,
                     sending = vm.sendingShown,
@@ -206,7 +212,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                 )
                 ChatList(
                     messages = remember(channel) { vm.chat(channel) },
-                    style = style,
+                    style = style.showingDeletedIn(modChannels, settings),
                     imageLoader = loader,
                     // No user card: a bubble is too small for the sheet, and answering is what one
                     // does there.
@@ -214,8 +220,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                         when (gesture) {
                             MessageGesture.Allow, MessageGesture.Deny ->
                                 vm.resolveHeld(item, allow = gesture == MessageGesture.Allow)
-                            MessageGesture.Tap, MessageGesture.NameTap, MessageGesture.Hold, MessageGesture.Thread ->
-                                vm.startReply(item)
+                            else -> if (gesture.answers(swiping = settings.swipeReplies)) vm.startReply(item)
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -225,7 +230,10 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     partners = partnerMarks,
                     place = vm.readingPlaces.of(channel),
                     onLeave = { vm.readingPlaces.keep(channel, it) },
-                    onMentionsSeen = vm::onMentionsSeen,
+                    sentHere = vm.sentHere[channel],
+                    onSentShown = { vm.sentHere.remove(channel) },
+                    onMentionsSeen = if (vm.chatCovered) null else vm::onMentionsSeen,
+                    missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                     status = vm.chatStatuses.shownFor(channel),
                     unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
                     jumpTo = jump?.takeIf { it.channel == channel }?.id,
@@ -245,7 +253,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
             emotes = tap.seg.all,
             channel = tap.channel,
             imageLoader = loader,
-            onInsert = { vm.autocomplete.insertEmote(it) },
+            onInsert = if (settings.readOnly) null else vm.autocomplete::insertEmote,
             onHide = vm::hideEmote,
             onDismiss = { emoteCard = null },
         )

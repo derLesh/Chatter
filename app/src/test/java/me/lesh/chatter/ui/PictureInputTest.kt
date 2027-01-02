@@ -60,6 +60,7 @@ class PictureInputTest {
             assertEquals(7, session)
             added += pictures
         },
+        keep = { _, _, _, _ -> error("nothing else is open") },
         room = { room },
         tellOnScreen = { toldOnScreen += it.text },
         channels = channels,
@@ -171,7 +172,7 @@ class PictureInputTest {
 
     private val swipeOn = {
         chat = "second"
-        reply = null
+        reply = question.copy(id = "q2", channel = "second")
     }
 
     @Test fun aPictureGoesToTheChatItCameInWhenTheUserSwipesOn() {
@@ -182,13 +183,9 @@ class PictureInputTest {
         assertEquals("a share answers nothing", listOf(question, question, null), answered)
     }
 
-    @Test fun aReplyStartedInTheNextChatIsNotTheOneThePictureAnswers() {
-        val other = question.copy(id = "q2", channel = "second")
-        whileCopying({ input.openPicked(listOf(Uri.EMPTY)) }) {
-            chat = "second"
-            reply = other
-        }
-        assertEquals(question, answered.single())
+    @Test fun aReplyCancelledWhileThePictureIsCopiedStaysCancelled() {
+        whileCopying({ input.openPicked(listOf(Uri.EMPTY)) }) { reply = null }
+        assertEquals(listOf<ChatItem?>(null), answered)
     }
 
     @Test fun aPictureGoesToTheChatOnScreenWhenItsOwnIsRemovedMeanwhile() {

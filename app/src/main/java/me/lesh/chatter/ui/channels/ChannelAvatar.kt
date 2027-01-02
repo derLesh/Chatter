@@ -32,7 +32,6 @@ fun ChannelAvatar(info: ChannelInfo?, imageLoader: ImageLoader, size: Dp, showLi
                 .size(size)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                // The red ring means "live" wherever an avatar appears.
                 .then(if (showLive && info?.isLive == true) Modifier.border(2.dp, LiveRed, CircleShape) else Modifier),
         )
     }

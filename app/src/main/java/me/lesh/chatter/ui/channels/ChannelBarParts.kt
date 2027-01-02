@@ -1,5 +1,7 @@
 package me.lesh.chatter.ui.channels
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -15,7 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +50,25 @@ internal val ChatRole.label: Int?
         ChatRole.Viewer -> null
     }
 
+/** An entry of a page's menu that opens something to read about its chat. */
+class ReadingEntry(@StringRes val label: Int, @DrawableRes val icon: Int, val onClick: () -> Unit)
+
+/**
+ * What a page's menu offers someone who only reads: with the input its menu is gone, which has
+ * these otherwise. Unban requests stay away, as they are there to be answered.
+ */
+internal fun readingEntries(
+    moderates: Boolean,
+    listsChatters: Boolean,
+    onSearch: () -> Unit,
+    onModActivity: () -> Unit,
+    onChatters: () -> Unit,
+): List<ReadingEntry> = listOfNotNull(
+    ReadingEntry(R.string.chat_search_title, R.drawable.ic_search, onSearch),
+    ReadingEntry(R.string.mod_activity_title, R.drawable.ic_gavel, onModActivity).takeIf { moderates },
+    ReadingEntry(R.string.chatters_title, R.drawable.ic_group, onChatters).takeIf { moderates && listsChatters },
+)
+
 /** Next to a page's name: it has an unsent draft. */
 @Composable
 internal fun DraftMark() {
@@ -74,6 +95,9 @@ internal fun InboxButton(unread: Int, onClick: () -> Unit) {
     }
 }
 
+/** Joins facts about a stream. A line never starts with the dot. */
+internal const val FACTS_SEPARATOR = "\u00A0· "
+
 internal fun formatCount(n: Int): String = if (n > 999) "999+" else n.toString()
 
 /** How long a stream runs since [since], in whole minutes; null in its first minute. */
@@ -83,18 +107,22 @@ internal fun minutesLive(since: Long, now: Long): Int? = ((now - since) / 60_000
 @Composable
 internal fun liveFor(since: Long): String? {
     val lifecycle = LocalLifecycleOwner.current
-    var now by remember(since) { mutableLongStateOf(System.currentTimeMillis()) }
+    var minutes by remember(since) { mutableStateOf(minutesLive(since, System.currentTimeMillis())) }
     LaunchedEffect(since, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                now = System.currentTimeMillis()
+                val now = System.currentTimeMillis()
+                minutes = minutesLive(since, now)
                 delay(60_000 - (now - since).mod(60_000L))
             }
         }
     }
-    val minutes = minutesLive(since, now) ?: return null
-    return if (minutes < 60) stringResource(R.string.live_for_minutes, minutes)
-    else stringResource(R.string.live_for_hours, minutes / 60, minutes % 60)
+    val live = minutes ?: return null
+    return when {
+        live < 60 -> stringResource(R.string.live_for_minutes, live)
+        live % 60 == 0 -> stringResource(R.string.live_for_full_hours, live / 60)
+        else -> stringResource(R.string.live_for_hours, live / 60, live % 60)
+    }
 }
 
 fun formatViewers(n: Int): String = when {

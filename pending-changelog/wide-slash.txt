@@ -1,0 +1,1 @@
+patch: Run commands typed with the wide slash and space of a Japanese keyboard instead of sending them to the chat

@@ -24,6 +24,34 @@ class AllKeptLists(private val parts: List<KeptLists>) : KeptLists {
     override fun clear() = parts.forEach { runCatching { it.clear() } }
 }
 
+/** One small gzip file per key in [folder], for the keys that match [keys]. */
+open class KeptListFolder internal constructor(private val folder: File, private val keys: Regex) : KeptLists {
+    /** Null without a file, and for one that cannot be read. */
+    internal fun text(key: String): String? = file(key)?.let(GzipText::read)
+
+    /** At most [most] files stay, those written longest ago go first; the one of [spare] does not count. */
+    internal fun keep(key: String, text: String, most: Int, spare: String? = null) {
+        val file = file(key) ?: return
+        if (GzipText.write(file, text) && key != spare) GzipText.trim(folder, SUFFIX, most, spare?.plus(SUFFIX))
+    }
+
+    fun delete(key: String) {
+        file(key)?.delete()
+    }
+
+    override fun size(): Long = folder.listFiles()?.sumOf { it.length() } ?: 0L
+
+    override fun clear() {
+        folder.deleteRecursively()
+    }
+
+    private fun file(key: String): File? = if (keys.matches(key)) File(folder, "$key$SUFFIX") else null
+
+    private companion object {
+        const val SUFFIX = ".tsv.gz"
+    }
+}
+
 /** A small gzip text file, read and written whole. */
 internal object GzipText {
     /** Null without a file, and for one that cannot be read. */

@@ -183,7 +183,6 @@ class ScheduledMessages(
         store.update { all -> all.filterNot { it.account in userIds } }
     }
 
-    /** Sends every message whose time has come. */
     suspend fun sendDue() = sending.withLock {
         val at = now()
         var due = emptyList<ScheduledMessage>()
@@ -196,13 +195,14 @@ class ScheduledMessages(
         } catch (e: IOException) {
             val (late, onTime) = due.partition { at - it.sendAt > MISSED_AFTER_MS }
             AppLog.w(TAG, "Could not save ${due.size} planned messages as sending, ${onTime.size} wait for another try", e)
-            failListed(late.mapTo(HashSet()) { it.id })
+            val lateIds = late.mapTo(HashSet()) { it.id }
+            if (lateIds.isNotEmpty()) markFailed { it.id in lateIds }
             if (onTime.isNotEmpty()) retryAt.value = at + RETRY_MS
             return@withLock
         }
         due.sortedBy { it.sendAt }.forEach { message ->
             // Hours late, e.g. after the phone was off, it would no longer fit the chat.
-            if (at - message.sendAt > MISSED_AFTER_MS) return@forEach failListed(setOf(message.id))
+            if (at - message.sendAt > MISSED_AFTER_MS) return@forEach markFailed { it.id == message.id }
             // Before it goes out: Twitch can refuse it while the list is still being written.
             synchronized(refusable) { refusable[message.id] = Outgoing(message, sentAt = null) }
             val waited = (now() - at).coerceAtLeast(0)
@@ -216,7 +216,7 @@ class ScheduledMessages(
                 store.update { all -> all.filterNot { it.id == message.id && it.sending } }
             } else {
                 synchronized(refusable) { refusable.remove(message.id) }
-                failListed(setOf(message.id))
+                markFailed { it.id == message.id }
             }
         }
     }
@@ -229,22 +229,14 @@ class ScheduledMessages(
     }
 
     /** Marks the messages a process ended in the middle of sending as failed; see [ScheduledMessage.sending]. */
-    private suspend fun recoverInterrupted() = sending.withLock {
-        var interrupted = emptyList<ScheduledMessage>()
-        store.update { all ->
-            interrupted = all.filter { it.sending }
-            if (interrupted.isEmpty()) all else all.map { if (it.sending) it.copy(sending = false, failed = true) else it }
-        }
-        interrupted.forEach { _failures.tryEmit(it) }
-    }
+    private suspend fun recoverInterrupted() = sending.withLock { markFailed { it.sending } }
 
-    /** Marks [ids] as failed in one write, where they are still on the list: one taken back or forgotten stays gone. */
-    private suspend fun failListed(ids: Set<String>) {
-        if (ids.isEmpty()) return
+    /** In one write, and only those still on the list: one taken back or forgotten stays gone. */
+    private suspend fun markFailed(which: (ScheduledMessage) -> Boolean) {
         var failed = emptyList<ScheduledMessage>()
         store.update { all ->
-            failed = all.filter { it.id in ids }
-            if (failed.isEmpty()) all else all.map { if (it.id in ids) it.copy(sending = false, failed = true) else it }
+            failed = all.filter(which)
+            if (failed.isEmpty()) all else all.map { if (which(it)) it.copy(sending = false, failed = true) else it }
         }
         failed.forEach { _failures.tryEmit(it) }
     }

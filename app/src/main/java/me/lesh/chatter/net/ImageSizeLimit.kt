@@ -1,5 +1,6 @@
 package me.lesh.chatter.net
 
+import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
 import okhttp3.ResponseBody
@@ -8,6 +9,8 @@ import okio.Buffer
 import okio.ForwardingSource
 import okio.IOException
 import okio.buffer
+
+class PictureTooLargeException(maxBytes: Long, url: HttpUrl) : IOException("Picture larger than $maxBytes bytes: $url")
 
 /**
  * Fails a picture larger than [maxBytes], which then falls back like any picture that did not
@@ -19,19 +22,19 @@ class ImageSizeLimit(private val maxBytes: Long) : Interceptor {
         val response = chain.proceed(chain.request())
         if (response.body.contentLength() > maxBytes) {
             response.close()
-            throw IOException("Picture larger than $maxBytes bytes: ${chain.request().url}")
+            throw PictureTooLargeException(maxBytes, chain.request().url)
         }
-        return response.newBuilder().body(limited(response.body)).build()
+        return response.newBuilder().body(limited(response.body, chain.request().url)).build()
     }
 
-    private fun limited(body: ResponseBody): ResponseBody {
+    private fun limited(body: ResponseBody, url: HttpUrl): ResponseBody {
         val source = object : ForwardingSource(body.source()) {
             private var read = 0L
 
             override fun read(sink: Buffer, byteCount: Long): Long {
                 val count = super.read(sink, byteCount)
                 if (count > 0) read += count
-                if (read > maxBytes) throw IOException("Picture larger than $maxBytes bytes")
+                if (read > maxBytes) throw PictureTooLargeException(maxBytes, url)
                 return count
             }
         }

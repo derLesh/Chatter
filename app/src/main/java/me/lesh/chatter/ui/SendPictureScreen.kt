@@ -16,22 +16,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -39,20 +43,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -60,8 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -75,12 +73,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -90,7 +86,6 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.irc.ConnectionState
@@ -104,6 +99,7 @@ import me.lesh.chatter.ui.pill.PillSurface
 import me.lesh.chatter.ui.pill.PillTone
 import me.lesh.chatter.ui.pill.StatusPill
 import me.lesh.chatter.ui.pill.showPill
+import me.lesh.chatter.ui.settings.OptionSheet
 import me.lesh.chatter.upload.UploadTarget
 
 /**
@@ -125,7 +121,6 @@ fun SendPictureScreen(vm: MainViewModel) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SendPicture(vm: MainViewModel) {
     val sender = vm.picture
@@ -136,7 +131,7 @@ private fun SendPicture(vm: MainViewModel) {
     val takePhoto = takePhoto(vm)
     val auth by vm.authState.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
-    val channelsLoaded by vm.channelsLoaded.collectAsStateWithLifecycle()
+    val savedChannels by vm.savedChannels.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val targets = vm.uploaderSetup.collectAsStateWithLifecycle().value.targets
     val connection by vm.connection.collectAsStateWithLifecycle()
@@ -145,9 +140,10 @@ private fun SendPicture(vm: MainViewModel) {
     val saveData by vm.saveData.collectAsStateWithLifecycle()
     // As in the chat: the setting, battery saver and data saving all still the emotes.
     val emoteLoader = if (settings.animatedEmotes && !powerSave && !saveData) vm.imageLoader else vm.staticImageLoader
-    var choosingChannel by rememberSaveable { mutableStateOf(false) }
-    var choosingUploader by rememberSaveable { mutableStateOf(false) }
-    var addingChannel by rememberSaveable { mutableStateOf(false) }
+    // Not saved: after Android ended the app the pictures may be gone, and these would open over the next ones.
+    var choosingChannel by retain { mutableStateOf(false) }
+    var choosingUploader by retain { mutableStateOf(false) }
+    var addingChannel by retain { mutableStateOf(false) }
 
     // A channel closed meanwhile, or none known yet when the picture came in on a cold start.
     LaunchedEffect(channels, sender.channel) {
@@ -206,10 +202,13 @@ private fun SendPicture(vm: MainViewModel) {
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
             ) {
                 IconButton(onClick = { if (sender.isBusy) sender.cancel() else sender.close() }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.picture_close), tint = Color.White)
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = Color.White)
                 }
                 Text(
                     pluralStringResource(R.plurals.picture_title, pictures.size, pictures.size),
@@ -255,11 +254,14 @@ private fun SendPicture(vm: MainViewModel) {
                     .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
             ) {
                 when {
-                    auth == AuthState.Guest -> Gate(R.string.picture_log_in, R.string.guest_log_in, vm::leaveGuest)
-                    channelsLoaded && channels.isEmpty() -> Gate(R.string.picture_no_channel, R.string.picture_open_channel) { addingChannel = true }
+                    auth == AuthState.Guest -> Gate(R.string.picture_log_in, R.string.log_in, vm::leaveGuest)
+                    savedChannels?.isEmpty() == true -> Gate(R.string.picture_no_channel, R.string.picture_open_channel) { addingChannel = true }
                     else -> {
                         PictureStrip(sender, vm.imageLoader, onAdd = pick, onTakePhoto = takePhoto)
-                        StatusPill(uploadPill(sender.step, sender.uploader?.name.orEmpty(), pictures.size))
+                        StatusPill(
+                            if (sender.awaited > 0) PillContent(pluralStringResource(R.plurals.picture_adding, sender.awaited), PillTone.Busy)
+                            else uploadPill(sender.step, sender.uploader?.name.orEmpty(), pictures.size),
+                        )
                         if (sender.step == PictureStep.Ready) {
                             Text(
                                 pluralStringResource(R.plurals.picture_public, pictures.size),
@@ -292,6 +294,7 @@ private fun SendPicture(vm: MainViewModel) {
                             onValueChange = vm.autocomplete::onPictureTextChange,
                             // Offline the picture would be uploaded for a message that cannot go out.
                             enabled = sender.canSend && connection == ConnectionState.Connected,
+                            sendHeld = sender.awaited > 0,
                             replyTo = sender.replyTo,
                             replyPictureUrl = replyPictureUrl(vm, sender.replyTo),
                             suggestions = sender.suggestions,
@@ -324,7 +327,7 @@ private fun SendPicture(vm: MainViewModel) {
     }
 
     if (choosingChannel) {
-        PickSheet(
+        OptionSheet(
             title = stringResource(R.string.picture_send_to),
             options = channels,
             selected = sender.channel,
@@ -335,7 +338,7 @@ private fun SendPicture(vm: MainViewModel) {
         )
     }
     if (choosingUploader) {
-        PickSheet(
+        OptionSheet(
             title = stringResource(R.string.picture_uploader),
             hint = pluralStringResource(R.plurals.picture_uploader_once, pictures.count { it.uploaded == null }),
             options = targets,
@@ -443,10 +446,13 @@ private fun uploadPill(step: PictureStep, site: String, pictures: Int): PillCont
         UploadFailure.NoConnection -> LocalResources.current.let { resources ->
             PillContent.filled(site, PillTone.Offline) { resources.getString(R.string.picture_failed_connection, it) }
         }
+        UploadFailure.NotConfirmed -> LocalResources.current.let { resources ->
+            PillContent.filled(site, PillTone.Error) { resources.getString(R.string.picture_failed_not_confirmed, it) }
+        }
         UploadFailure.SiteError -> LocalResources.current.let { resources ->
             PillContent.filled(site, PillTone.Error) { resources.getString(R.string.picture_failed_site, it) }
         }
-        UploadFailure.TooLarge -> PillContent(stringResource(R.string.picture_failed_too_large), PillTone.Error)
+        UploadFailure.TooLarge -> PillContent(stringResource(R.string.picture_too_large), PillTone.Error)
     }
 }
 
@@ -599,69 +605,6 @@ internal fun UploaderIcon(favicon: Int?, name: String?, size: Dp) {
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
-        }
-    }
-}
-
-/**
- * A sheet of options, one row each with a radio button and a picture. Picking one closes it.
- * [footer] gets `close`, which slides the sheet away before running its action.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun <T> PickSheet(
-    title: String,
-    options: List<T>,
-    selected: T?,
-    label: @Composable (T) -> String,
-    icon: @Composable (T) -> Unit,
-    onPick: (T) -> Unit,
-    onDismiss: () -> Unit,
-    hint: String? = null,
-    footer: (@Composable (close: (() -> Unit) -> Unit) -> Unit)? = null,
-) {
-    val sheet = rememberModalBottomSheetState()
-    val scope = rememberCoroutineScope()
-    val close = { action: () -> Unit ->
-        scope.launch { sheet.hide() }.invokeOnCompletion {
-            onDismiss()
-            action()
-        }
-        Unit
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            hint?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
-                )
-            }
-            options.forEach { option ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .selectable(selected = option == selected, role = Role.RadioButton, onClick = { close { onPick(option) } })
-                        .padding(vertical = 4.dp),
-                ) {
-                    RadioButton(selected = option == selected, onClick = null, modifier = Modifier.size(48.dp))
-                    icon(option)
-                    Spacer(Modifier.width(12.dp))
-                    Text(label(option), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            footer?.invoke(close)
         }
     }
 }

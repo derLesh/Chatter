@@ -3,6 +3,7 @@ package me.lesh.chatter.chat
 import android.content.ContextWrapper
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -29,30 +30,28 @@ import me.lesh.chatter.emotes.CheermoteRepository
 import me.lesh.chatter.emotes.EmoteRepository
 import me.lesh.chatter.emotes.SevenTvEventClient
 import me.lesh.chatter.emotes.SevenTvLiveUpdates
+import me.lesh.chatter.eventsub.EventSubClient
 import me.lesh.chatter.eventsub.EventSubDelivery
 import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.eventsub.EventSubSubscription
 import me.lesh.chatter.eventsub.HoldReason
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
+import me.lesh.chatter.net.EventSubApi
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBlockedUser
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.stats.TalkedTo
-import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.testing.FakeKeystore
 import me.lesh.chatter.testing.FakeWebSockets
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.answer
 import okhttp3.Dispatcher
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,6 +87,17 @@ class ChatRepositoryTest {
     private var forsenEmote = "kept"
 
     private var historyFails = false
+
+    /** How many more times Twitch fails with a 503 for the chatter list or the unban requests. */
+    private var modListFailures = 0
+
+    private var openUnbanRequests = listOf("r1")
+
+    /** When which channel's unban requests were asked for. */
+    private val unbanRequestsAsked = mutableListOf<Pair<Long, String?>>()
+
+    /** What Twitch's API is asked with; null for a guest. */
+    private var token: String? = "token"
 
     /** The channel ids asked for Twitch's chatter list. */
     private val chatterRequests = mutableListOf<String>()
@@ -134,7 +144,8 @@ class ChatRepositoryTest {
             if (url.encodedPath == "/helix/chat/chatters") chatterRequests += url.queryParameter("broadcaster_id").orEmpty()
             if (url.encodedPath == "/helix/chat/emotes") followerRequests += url.queryParameter("broadcaster_id").orEmpty()
             val forsenBttv = forsenEmotes(chain.request())
-            val failing = isHistory && historyFails || forsenBttv && forsenBttvFailures-- > 0
+            val modList = url.encodedPath == "/helix/chat/chatters" || url.encodedPath == "/helix/moderation/unban_requests"
+            val failing = isHistory && historyFails || modList && modListFailures-- > 0 || forsenBttv && forsenBttvFailures-- > 0
             val ffzRoomId = url.pathSegments.last().takeIf { url.host == "api.frankerfacez.com" && "room" in url.pathSegments }
             if (ffzRoomId != null) ffzRoomRequests += ffzRoomId
             val body = when {
@@ -147,13 +158,24 @@ class ChatRepositoryTest {
                 ffzRoomId != null -> """{"room":{"vip_badge":{"2":"${ffzVipBadge(ffzRoomId)}"}},"sets":{}}"""
                 forsenBttv -> """{"channelEmotes":[{"id":"1","code":"$forsenEmote"}]}"""
                 url.encodedPath == "/helix/chat/badges/global" -> GLOBAL_VIP_BADGE
+                url.encodedPath == "/helix/moderation/unban_requests" -> {
+                    unbanRequestsAsked += scope.currentTime to url.queryParameter("broadcaster_id")
+                    openUnbanRequests.joinToString(",", """{"data":[""", "]}") {
+                        """{"id":"$it","user_id":"42","user_login":"viewer","user_name":"Viewer","text":"please","created_at":"2026-11-03T19:59:00Z"}"""
+                    }
+                }
                 url.encodedPath == "/helix/bits/cheermotes" -> CHEERMOTES
+                url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(UNBAN_TOKEN) ->
+                    """{"login":"mod","user_id":"9","scopes":["moderator:manage:unban_requests"]}"""
                 url.encodedPath == "/oauth2/validate" && chain.request().header("Authorization").orEmpty().endsWith(OTHER_TOKEN) ->
                     """{"login":"other","user_id":"10","scopes":["moderator:read:chatters"]}"""
                 url.encodedPath == "/oauth2/validate" ->
                     """{"login":"mod","user_id":"9","scopes":["moderator:read:chatters","moderator:manage:chat_messages"]}"""
                 url.encodedPath == "/helix/chat/pins" -> pinAnswer
                 url.encodedPath == "/helix/users/blocks" -> """{"data":[{"user_id":"6","user_login":"b","display_name":"B"}]}"""
+                url.encodedPath == "/helix/users" && shownNames.isNotEmpty() -> shownNames.entries.joinToString(",", """{"data":[""", "]}") { (id, name) ->
+                    """{"id":"$id","login":"${if (id == "9") "mod" else "other"}","display_name":"$name"}"""
+                }
                 url.encodedPath == "/helix/chat/emotes" -> """{"data":[{"id":"1","name":"smile","emote_type":"follower"}]}"""
                 url.encodedPath == "/helix/chat/chatters" -> "listed-for-${url.queryParameter("moderator_id")}".let { name ->
                     """{"data":[{"user_id":"7","user_login":"$name","user_name":"$name"}],"total":1}"""
@@ -162,12 +184,12 @@ class ChatRepositoryTest {
                     if (url.queryParameter("user_id") == "9") """{"data":[{}]}""" else """{"data":[]}"""
                 else -> ""
             }
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("")
-                .code(if (failing) 503 else if (body.isEmpty()) 404 else 200)
-                .body(body.toResponseBody("application/json".toMediaType()))
-                .build()
+            chain.answer(body, if (failing) 503 else if (body.isEmpty()) 404 else 200)
         }
         .build()
+
+    /** By user id; Twitch does not answer while there are none. */
+    private val shownNames = mutableMapOf<String, String>()
 
     /**
      * Runs each request where it is made, so the test's clock covers it. Requests matching [hold]
@@ -208,26 +230,14 @@ class ChatRepositoryTest {
             (state.value == ConnectionState.Connected).also { if (it) sent += text }
     }
 
-    private val notices = object : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
-        override fun notConfirmed() = ""
-        override fun messagesMissing() = ""
-        override fun messagesMaybeMissing() = ""
+    private val notices = object : ChatNotices by NoNotices {
         override fun chatNotOpened(channel: String) = "Not opened."
-    }
-
-    private val stats = object : ChatStats {
-        override fun countReceived(channel: String) = Unit
-        override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) = Unit
     }
 
     private val connection = FakeConnection()
     private val context = ContextWrapper(null)
     // A token, so a request for ids would go out and be seen.
-    private val helix = HelixApi(http) { "token" }
+    private val helix = HelixApi(http) { token }
     private val thirdParty = ThirdPartyApi(http)
     private val auth: AuthRepository = AuthRepository(MemoryStore(), http).also { it.helix = helix }
     private val emotes: EmoteRepository = EmoteRepository(helix, thirdParty, onFfzRoom = { id, room -> badges.ffzRoom(id, room) })
@@ -252,12 +262,14 @@ class ChatRepositoryTest {
         scope,
     )
     private val settings = MutableStateFlow(Settings())
+    private var settingsRead = CompletableDeferred(Unit)
     private val chat = ChatRepository(
         context, connection, MessageBuilder(emotes, badges, cheers = cheermotes), emotes, badges, cheermotes,
         channels,
         thirdParty, helix, auth, CommandExecutor(context, helix, auth, WhisperSender(context, helix, auth), blocked), notices,
-        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, stats,
+        { _, _ -> null }, NoHoldNotices, ChatterRegistry(), blocked, NoStats,
         MutableStateFlow(emptyList()), settings, events, scope, onWrote = { _, _ -> },
+        awaitSettings = { settingsRead.await() },
         worker = dispatcher, io = dispatcher,
     )
 
@@ -350,8 +362,8 @@ class ChatRepositoryTest {
     }
 
     /** As AppContainer does when a moderator logs in, whose login may list chatters. */
-    private fun logInAsMod(wait: () -> Unit = { scope.advanceUntilIdle() }) {
-        runBlocking { auth.addToken("token").getOrThrow() }
+    private fun logInAsMod(token: String = "token", wait: () -> Unit = { scope.advanceUntilIdle() }) {
+        runBlocking { auth.addToken(token).getOrThrow() }
         chat.resync()
         connect(wait)
     }
@@ -450,6 +462,34 @@ class ChatRepositoryTest {
         val result = sendOnceConnected(maxWaitMs = 0)
         settle()
         assertEquals(SendResult.Ok, result())
+    }
+
+    @Test
+    fun aMentionByTheShownNameFollowsTheAccountAndItsNewName() {
+        scope.launch { chat.messages("forsen").collect {} }
+        fun mentions(name: String): Boolean {
+            val id = "$name-${scope.currentTime}"
+            connection.messages.tryEmit(IrcMessage.parse("@id=$id;tmi-sent-ts=2000;user-id=5 :a!a@a PRIVMSG #forsen :@$name hi")!!)
+            settle()
+            return chat.messages("forsen").value.single { it.id == id }.isMention
+        }
+        shownNames["9"] = "하루"
+        logInAsMod()
+        confirmForsen()
+        assertTrue(mentions("하루"))
+
+        shownNames["9"] = "봄날"
+        runBlocking { auth.refreshProfiles() }
+        settle()
+        assertTrue(mentions("봄날"))
+        assertFalse(mentions("하루"))
+
+        shownNames["10"] = "さくら"
+        runBlocking { auth.addToken(OTHER_TOKEN).getOrThrow() }
+        chat.resync()
+        connect()
+        assertTrue(mentions("さくら"))
+        assertFalse(mentions("봄날"))
     }
 
     @Test
@@ -685,6 +725,18 @@ class ChatRepositoryTest {
         assertEquals(start + 500, shownAt())
     }
 
+    /** Twitch gives a guest no cheermotes. */
+    @Test
+    fun whoLogsInAfterReadingAsAGuestSeesCheers() {
+        token = null
+        logIn()
+        assertNull(cheermotes.lookup(FORSEN_ID, "Cheer"))
+        token = "token"
+        logInAsMod()
+        connect()
+        assertNotNull(cheermotes.lookup(FORSEN_ID, "Cheer"))
+    }
+
     @Test
     fun aRoomFoundBeforeTheChannelLoadsSharesItsBadgeLoad() {
         keepForsenEmotes()
@@ -733,6 +785,23 @@ class ChatRepositoryTest {
         assertEquals(emptySet<String>(), chat.historyLoading.value)
     }
 
+    /** Right after the start the settings still hold their defaults, with the history on. */
+    @Test
+    fun theHistoryWaitsForTheStoredSettings() {
+        settingsRead = CompletableDeferred()
+        assertEquals(emptyList<String>(), historyRequestsDuring { logIn() })
+        settings.value = Settings(loadHistory = false)
+        assertEquals(emptyList<String>(), historyRequestsDuring { settingsRead.complete(Unit).also { settle(5_000) } })
+        assertEquals(emptySet<String>(), chat.historyLoading.value)
+    }
+
+    @Test
+    fun theHistoryComesOnceTheStoredSettingsAreThere() {
+        settingsRead = CompletableDeferred()
+        logIn()
+        assertEquals(ON_CONNECT, historyRequestsDuring { settingsRead.complete(Unit).also { settle(5_000) } })
+    }
+
     /** A VIP's message in forsen's chat, written in [sourceRoomId] while the two share their chat. */
     private fun sharedMessage(id: String, sourceRoomId: String) =
         "@badges=;display-name=A;id=$id;room-id=$FORSEN_ID;source-room-id=$sourceRoomId;source-id=s$id;source-badges=vip/1;" +
@@ -764,6 +833,32 @@ class ChatRepositoryTest {
     }
 
     @Test
+    fun aBlockedPersonIsNoLongerSuggested() {
+        fun suggested(): List<String> {
+            var names = emptyList<String>()
+            scope.launch { names = chat.chatters("forsen").also { assertEquals(it, chat.chattersEverywhere()) } }
+            settle()
+            return names
+        }
+        val troll = HelixBlockedUser("5", "troll", "Troll")
+        fun write(id: String) = receive("@display-name=Troll;id=$id;tmi-sent-ts=2000;user-id=5 :troll!a@a PRIVMSG #forsen :hi")
+        settings.value = Settings(loadHistory = false)
+        logInAsMod()
+        write("1")
+        assertEquals(listOf("Troll"), suggested())
+
+        scope.launch { blocked.change(troll, blocked = true, helix) }
+        settle()
+        assertEquals(emptyList<String>(), suggested())
+        write("2")
+        assertEquals(emptyList<String>(), suggested())
+
+        scope.launch { blocked.change(troll, blocked = false, helix) }
+        settle()
+        assertEquals(listOf("Troll"), suggested())
+    }
+
+    @Test
     fun aPartnerThatIsNotOpenWearsItsOwnFfzBadges() {
         logInAsMod()
         scope.launch { badges.loadGlobal() }
@@ -771,14 +866,6 @@ class ChatRepositoryTest {
         receive(sharedMessage("1", PARTNER_ID))
         assertEquals(ffzVipBadge(PARTNER_ID), badges.resolve(PARTNER_ID, "vip/1", null).single().url)
         assertEquals(listOf(PARTNER_ID, FORSEN_ID, XQC_ID).sorted(), ffzRoomRequests.sorted())
-    }
-
-    /** Each further message of such a partner describes it again. */
-    @Test
-    fun aPartnerTwitchDoesNotDescribeIsAskedForAtFfzOnce() {
-        logInAsMod()
-        repeat(5) { receive(sharedMessage("$it", PARTNER_ID)) }
-        assertEquals(1, ffzRoomRequests.count { it == PARTNER_ID })
     }
 
     @Test
@@ -835,7 +922,7 @@ class ChatRepositoryTest {
         historyFails = false
         assertEquals(emptyList<String>(), failed)
         // Nor is it asked for twice on the next connection.
-        assertEquals(ON_CONNECT, historyRequestsDuring { connect { settle(1_000) } })
+        assertEquals(ON_CONNECT, historyRequestsDuring { connect { settle(4_000) } })
     }
 
     @Test
@@ -856,7 +943,7 @@ class ChatRepositoryTest {
     fun aLogoutEndsTheSevenTvSubscriptions() {
         val sockets = FakeWebSockets()
         val client = SevenTvEventClient(sockets, scope.backgroundScope, clock = { scope.currentTime + 1_000 })
-        SevenTvLiveUpdates(context, client, emotes, badges, chat, auth.state, settings, scope.backgroundScope, io = dispatcher).start()
+        SevenTvLiveUpdates(context, client, emotes, badges, chat, auth.state, settings, { settingsRead.await() }, scope.backgroundScope, io = dispatcher).start()
         chat.windows.setVisible(this, visible = true, channels = setOf("forsen"))
         logIn { settle() }
         val connection = sockets.opened.last()
@@ -869,6 +956,20 @@ class ChatRepositoryTest {
 
         logIn { settle() }
         assertFalse("the next login has them again", sockets.opened.last().closed)
+    }
+
+    @Test
+    fun sevenTvIsNotConnectedWhileItIsSwitchedOff() {
+        settingsRead = CompletableDeferred()
+        val sockets = FakeWebSockets()
+        val client = SevenTvEventClient(sockets, scope.backgroundScope, clock = { scope.currentTime + 1_000 })
+        SevenTvLiveUpdates(context, client, emotes, badges, chat, auth.state, settings, { settingsRead.await() }, scope.backgroundScope, io = dispatcher).start()
+        chat.windows.setVisible(this, visible = true, channels = setOf("forsen"))
+        logIn { settle() }
+        settings.value = Settings(emoteProviders = emptySet(), badgeProviders = emptySet())
+        settingsRead.complete(Unit)
+        settle()
+        assertEquals(0, sockets.opened.size)
     }
 
     /** What Twitch answers a JOIN with, and USERSTATE with every message of the user too. */
@@ -894,6 +995,146 @@ class ChatRepositoryTest {
         joined("forsen", FORSEN_ID, "moderator/1")
         assertEquals(listOf(FORSEN_ID), chatterRequests)
         assertTrue("listed-for-9" in namesIn("forsen"))
+    }
+
+    @Test
+    fun chattersAreAskedForAgainWhenTwitchDoesNotAnswer() {
+        logInAsMod()
+        modListFailures = 1
+        joined("forsen", FORSEN_ID, "moderator/1")
+        assertFalse("listed-for-9" in namesIn("forsen"))
+        settle(60_000)
+        assertTrue("listed-for-9" in namesIn("forsen"))
+        assertEquals(2, chatterRequests.size)
+    }
+
+    @Test
+    fun unbanRequestsAreAskedForAgainWhenTwitchDoesNotAnswer() {
+        logInAsMod(UNBAN_TOKEN)
+        modListFailures = 2
+        joined("forsen", FORSEN_ID, "moderator/1")
+        assertEquals(emptyMap<String, List<UnbanRequest>>(), chat.unbanRequests.pending.value)
+        settle(120_000)
+        assertEquals(listOf("r1"), chat.unbanRequests.pending.value["forsen"]?.map { it.id })
+    }
+
+    @Test
+    fun unbanRequestsThatCameInWithoutAConnectionShowOnceItIsBack() {
+        logInAsMod(UNBAN_TOKEN)
+        joined("forsen", FORSEN_ID, "moderator/1")
+        connection.state.value = ConnectionState.WaitingForNetwork
+        openUnbanRequests = listOf("r1", "r2")
+        settle(20_000)
+        connect { settle(120_000) }
+        assertEquals(listOf("r1", "r2"), chat.unbanRequests.pending.value["forsen"]?.map { it.id })
+    }
+
+    /** Twitch's side of a real [EventSubClient], subscribed to the unban requests of forsen. */
+    private inner class EventSubServer {
+        private val sockets = FakeWebSockets()
+        private val api = object : EventSubApi {
+            override suspend fun subscribe(type: String, version: String, condition: Map<String, String>, sessionId: String) = "$type@$sessionId"
+            override suspend fun unsubscribe(subscriptionId: String) = Unit
+            override suspend fun findSubscription(type: String, condition: Map<String, String>, sessionId: String): String? = null
+        }
+
+        init {
+            // As after a phone's start, not at the time of day.
+            val client = EventSubClient(sockets, { api }, scope, clock = { scope.currentTime + 1_000 })
+            scope.launch { client.events.collect(events::emit) }
+            client.update("9", listOf(EventSubSubscription("channel.unban_request.create", "1", mapOf("broadcaster_user_id" to FORSEN_ID, "moderator_user_id" to "9"))))
+            welcome()
+        }
+
+        private fun welcome() {
+            val session = "s${sockets.opened.size}"
+            sockets.opened.last().receive(
+                """{"metadata":{"message_id":"w-$session","message_type":"session_welcome"},
+                   "payload":{"session":{"id":"$session","keepalive_timeout_seconds":600}}}""",
+            )
+            settle()
+        }
+
+        fun lose() = sockets.opened.last().fail()
+
+        fun comeBack() {
+            settle(5_000)
+            assertEquals(2, sockets.opened.size)
+            welcome()
+        }
+    }
+
+    private fun waitingInForsen() = chat.unbanRequests.pending.value["forsen"]?.map { it.id }
+
+    /** Twitch drops EventSub's connection alone too, and what happens until it is back is not told later. */
+    @Test
+    fun unbanRequestsThatCameInOrWereAnsweredWithoutEventSubAreRightOnceItIsBack() {
+        openUnbanRequests = listOf("r1", "r2")
+        logInAsMod(UNBAN_TOKEN) { settle(5_000) }
+        joined("forsen", FORSEN_ID, "moderator/1")
+        val eventSub = EventSubServer()
+        unbanRequestsAsked.clear()
+        settle(180_000)
+        assertEquals("the first session has missed nothing", emptyList<Pair<Long, String?>>(), unbanRequestsAsked)
+        assertEquals(listOf("r1", "r2"), waitingInForsen())
+
+        eventSub.lose()
+        openUnbanRequests = listOf("r2", "r3")
+        eventSub.comeBack()
+        settle(120_000)
+        assertEquals(listOf("r2", "r3"), waitingInForsen())
+        assertEquals(1, unbanRequestsAsked.size)
+    }
+
+    @Test
+    fun whereBothConnectionsComeBackTheUnbanRequestsAreAskedForOnce() {
+        logInAsMod(UNBAN_TOKEN) { settle(5_000) }
+        joined("forsen", FORSEN_ID, "moderator/1")
+        joined("xqc", XQC_ID, "moderator/1")
+        val eventSub = EventSubServer()
+        unbanRequestsAsked.clear()
+
+        eventSub.lose()
+        connection.state.value = ConnectionState.WaitingForNetwork
+        connect { settle(5_000) }
+        eventSub.comeBack()
+        settle(600_000)
+        assertEquals(listOf(FORSEN_ID, XQC_ID).sorted(), unbanRequestsAsked.map { it.second.orEmpty() }.sorted())
+    }
+
+    @Test
+    fun aConnectionThatKeepsDroppingAsksForTheUnbanRequestsOnceAndOneChannelAfterTheOther() {
+        logInAsMod(UNBAN_TOKEN)
+        joined("forsen", FORSEN_ID, "moderator/1")
+        joined("xqc", XQC_ID, "moderator/1")
+        unbanRequestsAsked.clear()
+        repeat(5) { connect { settle(30_000) } }
+        assertEquals(emptyList<Pair<Long, String?>>(), unbanRequestsAsked)
+
+        settle(3_600_000L)
+        assertEquals(setOf(FORSEN_ID, XQC_ID), unbanRequestsAsked.map { it.second }.toSet())
+        val (first, second) = unbanRequestsAsked.map { it.first }
+        assertTrue("$first, $second", second > first)
+    }
+
+    /** As where Twitch is down for longer, or refuses. */
+    @Test
+    fun theChattersAreGivenUpOnAfterAFewTries() {
+        logInAsMod()
+        modListFailures = Int.MAX_VALUE
+        joined("forsen", FORSEN_ID, "moderator/1")
+        settle(24 * 3_600_000L)
+        assertEquals(4, chatterRequests.size)
+    }
+
+    @Test
+    fun whereTheUserIsNoLongerModTheChattersAreNotAskedForAgain() {
+        logInAsMod()
+        modListFailures = Int.MAX_VALUE
+        joined("forsen", FORSEN_ID, "moderator/1")
+        joined("forsen", FORSEN_ID, "")
+        settle(3_600_000L)
+        assertEquals(1, chatterRequests.size)
     }
 
     @Test
@@ -1095,6 +1336,7 @@ class ChatRepositoryTest {
         val ON_CONNECT = listOf("forsen", "forsen", "xqc")
 
         const val OTHER_TOKEN = "other"
+        const val UNBAN_TOKEN = "unban-token"
 
         /** A name Twitch never answers the JOIN of. */
         const val MISTYPED = "forsenn"

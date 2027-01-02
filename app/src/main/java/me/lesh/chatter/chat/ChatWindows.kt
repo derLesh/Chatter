@@ -17,6 +17,7 @@ class ChatWindows {
     private val open = ConcurrentHashMap.newKeySet<Any>()
     private val openBubbles = ConcurrentHashMap.newKeySet<Any>()
     private val shown = ConcurrentHashMap<Any, Set<String>>()
+    private val covered = ConcurrentHashMap.newKeySet<Any>()
 
     private val _anyVisible = MutableStateFlow(false)
     /** Whether any window of the app is in front. */
@@ -55,7 +56,6 @@ class ChatWindows {
     /** Whether the app has something open that closing it would lose, such as a draft or a login. Main thread only. */
     fun hasUnfinished(): Boolean = unfinished.values.any { it() }
 
-    /** Whether [window] itself is on screen. */
     fun isVisible(window: Any): Boolean = window in open
 
     /** A window came to the front or left it, showing [channels] while there. */
@@ -74,11 +74,30 @@ class ChatWindows {
     /** The channels a window shows now; empty while it shows no chat. */
     fun setChannels(window: Any, channels: Set<String>) {
         if (channels.isEmpty()) shown.remove(window) else shown[window] = channels
-        _watched.value = shown.values.flatMapTo(HashSet()) { it }
+        updateWatched()
+    }
+
+    /** Another screen, such as the settings, covers the chat of [window] or no longer does. */
+    fun setCovered(window: Any, isCovered: Boolean) {
+        if (isCovered) covered.add(window) else covered.remove(window)
+        updateWatched()
+    }
+
+    private fun updateWatched() {
+        _watched.value = shown.entries.filter { it.key !in covered }.flatMapTo(HashSet()) { it.value }
     }
 
     /** Whether [channel] is on screen in any window. */
-    fun isWatching(channel: String): Boolean = shown.values.any { channel in it }
+    fun isWatching(channel: String): Boolean = channel in _watched.value
+
+    /**
+     * Whether the user learns of a mention in [channel] without a notification. The app counts the
+     * unread mentions of every channel, while a bubble shows nothing but its own channel.
+     */
+    fun tellsOfMention(channel: String): Boolean = appVisible.value || isWatching(channel)
+
+    /** Like [tellsOfMention], for a whisper; a bubble shows it only with [whispersInChat]. */
+    fun tellsOfWhisper(whispersInChat: Boolean): Boolean = appVisible.value || (whispersInChat && _watched.value.isNotEmpty())
 
     /** The person whose whisper conversation the inbox shows, or null while it shows none. */
     val whisperConversation = MutableStateFlow<WhisperPartner?>(null)

@@ -7,10 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,16 +15,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -38,7 +31,11 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.KnownChatter
 import me.lesh.chatter.chat.WhisperConversation
 import me.lesh.chatter.net.HelixUser
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
+import me.lesh.chatter.ui.nameField
+import me.lesh.chatter.ui.noneFound
+import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.theme.readableNameColor
 
@@ -72,7 +69,8 @@ internal fun NewWhisperSheet(
     onStart: (WhisperCandidate) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val draft = rememberFormDraft(Form.NewWhisper)
+    var query by draft.field("name", "")
     var chatters by remember { mutableStateOf(emptyList<KnownChatter>()) }
     // Twitch's answer for the typed name; until it comes, "no such user" would be a guess.
     var lookup by remember { mutableStateOf<Lookup?>(null) }
@@ -110,29 +108,13 @@ internal fun NewWhisperSheet(
         confirmLabel = stringResource(R.string.action_whisper),
         onConfirm = { onStart(start()) },
         onDismiss = onDismiss,
+        draft = draft,
         confirmEnabled = canStart,
         focusOnOpen = focus,
     ) { finish ->
-        item(key = "field") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                label = { Text(stringResource(R.string.new_whisper_name)) },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (canStart) finish { onStart(start()) } }),
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).focusRequester(focus),
-            )
-        }
+        nameField(R.string.new_whisper_name, query, { query = it }, focus) { if (canStart) finish { onStart(start()) } }
         if (typed.isNotEmpty() && (unknown || candidates.isEmpty() && !isLogin(typed))) {
-            item(key = "none") {
-                Text(
-                    stringResource(if (unknown) R.string.error_user_unknown else R.string.new_whisper_none_found),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                )
-            }
+            noneFound(if (unknown) R.string.error_user_unknown else R.string.new_whisper_none_found)
         }
         items(candidates, key = { "person:${it.login}" }) { candidate ->
             CandidateRow(
@@ -184,8 +166,10 @@ private data class Lookup(val login: String, val user: HelixUser?, val answered:
 
 /** The people whispered with, most recent first, then everyone seen in the open channels. */
 internal fun knownCandidates(conversations: List<WhisperConversation>, chatters: List<KnownChatter>): List<WhisperCandidate> =
-    (conversations.map { WhisperCandidate(it.login, it.userId, it.displayName, it.color) } +
-        chatters.map { WhisperCandidate(it.login, null, it.displayName, it.color) })
+    (
+        conversations.map { WhisperCandidate(it.login, it.userId, it.displayName, it.color) } +
+            chatters.map { WhisperCandidate(it.login, null, it.displayName, it.color) }
+        )
         .distinctBy { it.login }
 
 /**
@@ -197,13 +181,12 @@ internal fun rankCandidates(
     typed: String,
     nicknames: Map<String, String>,
     found: HelixUser?,
-    limit: Int = MAX_CANDIDATES,
 ): List<WhisperCandidate> {
     val account = found?.let { user ->
         val seen = known.firstOrNull { it.login == user.login.lowercase() }
         WhisperCandidate(user.login.lowercase(), user.id, user.displayName, seen?.color, user.profileImageUrl.ifEmpty { null })
     }
-    val room = if (account == null) limit else limit - 1
+    val room = if (account == null) MAX_CANDIDATES else MAX_CANDIDATES - 1
     // One pass that stops once the list is full: busy channels make thousands of people.
     val starting = ArrayList<WhisperCandidate>()
     val rest = ArrayList<WhisperCandidate>()
@@ -214,8 +197,10 @@ internal fun rankCandidates(
         when {
             typed.isEmpty() || c.displayName.startsWith(typed, ignoreCase = true) || c.login.startsWith(typed, ignoreCase = true) ||
                 nickname?.startsWith(typed, ignoreCase = true) == true -> starting += c
-            rest.size < room && (c.displayName.contains(typed, ignoreCase = true) || c.login.contains(typed, ignoreCase = true) ||
-                nickname?.contains(typed, ignoreCase = true) == true) -> rest += c
+            rest.size < room && (
+                c.displayName.contains(typed, ignoreCase = true) || c.login.contains(typed, ignoreCase = true) ||
+                    nickname?.contains(typed, ignoreCase = true) == true
+                ) -> rest += c
         }
     }
     val matching = (starting + rest).take(room)

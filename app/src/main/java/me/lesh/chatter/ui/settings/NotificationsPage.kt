@@ -2,7 +2,6 @@ package me.lesh.chatter.ui.settings
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,7 +61,7 @@ internal fun NotificationsPage(settings: Settings, vm: SettingsViewModel, main: 
     val stop by main.backgroundStop.collectAsStateWithLifecycle()
     if (!status.allowed) NotificationsOffCard()
     BackgroundCard(stop, status.battery, main::dismissBackgroundStop)
-    MentionSettings(settings, open, vm::setSenderAvatars, vm::setBubbles)
+    MentionSettings(settings, open, vm::setReadWhenWritingElsewhere, vm::setSenderAvatars, vm::setBubbles)
     SettingsGroup(R.string.settings_group_live) {
         item(R.string.settings_live_notifications) {
             SwitchItem(R.string.settings_live_notifications, settings.liveNotifications, vm::setLiveNotifications, R.string.settings_live_notifications_hint)
@@ -70,13 +69,7 @@ internal fun NotificationsPage(settings: Settings, vm: SettingsViewModel, main: 
         // Without the switch the choice per channel changes nothing.
         if (settings.liveNotifications) {
             item(R.string.settings_live_channels) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_live_channels)) },
-                    supportingContent = { Text(stringResource(R.string.settings_live_channels_summary)) },
-                    trailingContent = { NavChevron() },
-                    colors = transparentItem(),
-                    modifier = Modifier.tileClickable { open(SettingsSubPage.LiveChannels) },
-                )
+                NavItem(R.string.settings_live_channels, stringResource(R.string.settings_live_channels_summary)) { open(SettingsSubPage.LiveChannels) }
             }
         }
     }
@@ -100,17 +93,20 @@ internal fun NotificationsPage(settings: Settings, vm: SettingsViewModel, main: 
 internal fun MentionSettings(
     settings: Settings,
     open: (SettingsSubPage) -> Unit,
+    onReadWhenWritingElsewhere: (Boolean) -> Unit,
     onSenderAvatars: (Boolean) -> Unit,
     onBubbles: (Boolean) -> Unit,
 ) {
     SettingsGroup(R.string.settings_group_mentions) {
         item(R.string.settings_mention_channels) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_mention_channels)) },
-                supportingContent = { Text(stringResource(R.string.settings_mention_channels_hint)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.MentionChannels) },
+            NavItem(R.string.settings_mention_channels, stringResource(R.string.settings_mention_channels_hint)) { open(SettingsSubPage.MentionChannels) }
+        }
+        item(R.string.settings_read_elsewhere) {
+            SwitchItem(
+                R.string.settings_read_elsewhere,
+                settings.readWhenWritingElsewhere,
+                onReadWhenWritingElsewhere,
+                R.string.settings_read_elsewhere_hint,
             )
         }
         item(R.string.settings_sender_avatars) {
@@ -133,9 +129,7 @@ internal fun MentionChannelsPage(vm: ChannelsViewModel) {
     val info by vm.channelInfo.collectAsStateWithLifecycle()
     val muted by vm.muted.collectAsStateWithLifecycle()
     SettingsGroup(R.string.live_channels_in_list, hint = if (channels.isEmpty()) null else R.string.settings_mention_sound_hint) {
-        if (channels.isEmpty()) item {
-            ListItem(headlineContent = { Text(stringResource(R.string.no_channels_title)) }, colors = transparentItem())
-        }
+        if (channels.isEmpty()) item { EmptyItem(R.string.no_channels_title) }
         channels.forEach { login ->
             item {
                 ChannelAlertSwitch(
@@ -177,11 +171,9 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
                 }
             }
         }
-        group(R.string.live_channels_followed) {
+        group(R.string.live_channels_followed, hint = liveAlertsHint(channels, others)) {
             when {
-                loading -> tile("loading") {
-                    ListItem(headlineContent = { Text(stringResource(R.string.live_channels_loading)) }, colors = transparentItem())
-                }
+                loading -> tile("loading") { EmptyItem(R.string.live_channels_loading) }
                 others == null -> tile("failed") {
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.live_channels_failed)) },
@@ -189,9 +181,7 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
                         colors = transparentItem(),
                     )
                 }
-                others.isEmpty() -> tile("none") {
-                    ListItem(headlineContent = { Text(stringResource(R.string.live_channels_none)) }, colors = transparentItem())
-                }
+                others.isEmpty() -> tile("none") { EmptyItem(R.string.live_channels_none) }
                 else -> tiles("followed", others, key = { it.login }) { follow ->
                     ChannelAlertSwitch(follow.displayName.ifEmpty { follow.login }, choices.wanted(follow.login, inList = false), {
                         vm.setLiveAlert(follow.login, it)
@@ -201,6 +191,10 @@ internal fun LiveChannelsPage(vm: ChannelsViewModel) {
         }
     }
 }
+
+/** For whoever can turn on alerts but added no channel: nothing keeps Chatter running in the background then. */
+internal fun liveAlertsHint(channels: List<String>, others: List<HelixFollowedChannel>?): Int? =
+    R.string.live_channels_background_hint.takeIf { channels.isEmpty() && !others.isNullOrEmpty() }
 
 /** Followed channels outside the chat list come without a picture. */
 @Composable

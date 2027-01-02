@@ -1,10 +1,6 @@
 package me.lesh.chatter.ui.inbox
 
-import android.content.Intent
 import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -12,19 +8,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
-import androidx.compose.ui.semantics.getOrNull
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
-import me.lesh.chatter.MainActivity
 import me.lesh.chatter.chat.InboxMention
 import me.lesh.chatter.chat.InboxWhisper
 import me.lesh.chatter.chat.ModActivityEntry
@@ -32,13 +21,14 @@ import me.lesh.chatter.chat.conversationsOf
 import me.lesh.chatter.eventsub.ModAction
 import me.lesh.chatter.eventsub.ModTarget
 import me.lesh.chatter.ui.mod.ModActivityPage
-import me.lesh.chatter.ui.theme.ChatterTheme
+import me.lesh.chatter.ui.screenReaderStops
+import me.lesh.chatter.ui.showing
+import me.lesh.chatter.ui.texts
 import me.lesh.chatter.util.INBOX_TAB_MENTIONS
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -46,20 +36,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NewestOnTopTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private lateinit var activity: MainActivity
 
     private var whispers by mutableStateOf(List(30) { whisper(it) })
     private var mentions by mutableStateOf(List(30) { mention(it) })
     private var actions by mutableStateOf(List(30) { action(it) })
     private var query by mutableStateOf<String?>(null)
-
-    /** The login screen moves all the time, and a test waits for the screen to come to rest. */
-    @Before
-    fun readAsGuest() = runBlocking {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
 
     @Test
     fun aNewWhisperShowsAtTheTop() = showing({ Inbox(INBOX_TAB_WHISPERS) }) {
@@ -147,7 +128,7 @@ class NewestOnTopTest {
         nameOf = { _, displayName -> displayName },
         nicknames = emptyMap(),
         ownLogin = "me",
-        imageLoader = remember { ImageLoader(activity) },
+        imageLoader = LocalContext.current.let { remember { ImageLoader(it) } },
         snackbar = remember { SnackbarHostState() },
         whisperQuery = query,
         onWhisperQuery = {},
@@ -161,52 +142,22 @@ class NewestOnTopTest {
         savedTab = {},
     )
 
-    private fun showing(content: @Composable () -> Unit, test: () -> Unit) {
-        // Not an ActivityScenario; see MovingChatTouchTest.
-        activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
-        try {
-            change { activity.setContent { ChatterTheme { content() } } }
-            test()
-        } finally {
-            instrumentation.runOnMainSync { activity.finish() }
-            val closedBy = SystemClock.uptimeMillis() + CLOSED_MS
-            while (!activity.isDestroyed && SystemClock.uptimeMillis() < closedBy) SystemClock.sleep(50)
-        }
-    }
-
     private fun change(change: () -> Unit) {
         instrumentation.runOnMainSync(change)
         SystemClock.sleep(SETTLED_MS)
     }
 
-    private fun scrollTo(row: Int) = change {
-        nodes().firstNotNullOf { it.config.getOrNull(SemanticsActions.ScrollToIndex)?.takeIf { _ -> SemanticsProperties.VerticalScrollAxisRange in it.config } }
-            .action!!.invoke(row)
+    private fun scrollTo(row: Int) {
+        val list = screenReaderStops().first { SemanticsActions.ScrollToIndex in it.config && SemanticsProperties.VerticalScrollAxisRange in it.config }
+        change { list.config[SemanticsActions.ScrollToIndex].action!!(row) }
     }
 
     /** Where [text] is drawn, in pixels from the top; null while any of it is out of sight. */
-    private fun rowTop(text: String): Float? {
-        var top: Float? = null
-        instrumentation.runOnMainSync {
-            top = nodes()
-                .filter { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { text in it.text } == true }
-                .map { it.boundsInWindow to it.size.height }
-                .firstOrNull { (seen, height) -> height > 0 && seen.height >= height - 1 }
-                ?.first?.top
-        }
-        return top
-    }
-
-    private fun nodes(): List<SemanticsNode> =
-        checkNotNull(activity.findViewById<View>(android.R.id.content).composeRoot()).semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
-
-    private fun View.composeRoot(): RootForTest? = when (this) {
-        is RootForTest -> this
-        is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).composeRoot() }
-        else -> null
-    }
+    private fun rowTop(text: String): Float? = texts()
+        .filter { node -> node.config[SemanticsProperties.Text].any { text in it.text } }
+        .map { it.boundsInWindow to it.size.height }
+        .firstOrNull { (seen, height) -> height > 0 && seen.height >= height - 1 }
+        ?.first?.top
 
     private fun whisper(number: Int, person: Int = number, name: String = "person$person") =
         InboxWhisper("w$number", name, displayName = name, text = "whisper $number.", timestamp = NOW - number * MINUTE, read = true)
@@ -224,6 +175,5 @@ class NewestOnTopTest {
         /** Midday in Europe, so all rows are of one day. */
         const val NOW = 1_764_068_400_000L
         const val SETTLED_MS = 1_200L
-        const val CLOSED_MS = 5_000L
     }
 }

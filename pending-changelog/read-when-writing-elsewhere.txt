@@ -1,0 +1,1 @@
+minor: Mark mentions as read when you write in their channel on another device, if turned on in Settings → Notifications

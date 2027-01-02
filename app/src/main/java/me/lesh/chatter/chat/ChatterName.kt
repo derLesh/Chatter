@@ -17,3 +17,7 @@ fun chatterName(displayName: String?, login: String?, style: NameStyle, nickname
         NameStyle.Both -> if (display == login) display else "$display ($login)"
     }
 }
+
+/** How a command names someone: the display name where it is only the [login] in other capitals, else the login. */
+fun nameInCommand(displayName: String, login: String): String =
+    if (displayName.equals(login, ignoreCase = true)) displayName else login

@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.settings
 
-import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -28,31 +28,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.SettingsSubPage
 import me.lesh.chatter.ui.UploaderIcon
+import me.lesh.chatter.ui.chat.copyText
 import me.lesh.chatter.ui.chat.openLink
+import me.lesh.chatter.ui.rememberFormDraft
 import me.lesh.chatter.upload.CustomUploader
 import me.lesh.chatter.upload.PresetUploader
 import me.lesh.chatter.upload.RecentUpload
@@ -150,7 +151,6 @@ internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, upload
             item {
                 val target = UploadTarget.of(preset, setup.keys[preset.id])
                 UploaderRow(
-                    target = target,
                     favicon = preset.favicon,
                     name = preset.title,
                     selected = chosen == preset.id,
@@ -164,7 +164,6 @@ internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, upload
             item {
                 val target = UploadTarget.of(custom)
                 UploaderRow(
-                    target = target,
                     favicon = null,
                     name = custom.host.domain,
                     selected = chosen == custom.id,
@@ -199,7 +198,7 @@ internal fun ImageUploaderPage(settings: Settings, vm: SettingsViewModel, upload
 }
 
 @Composable
-private fun UploaderRow(target: UploadTarget?, favicon: Int?, name: String, selected: Boolean, onSelect: () -> Unit, onInfo: () -> Unit) {
+private fun UploaderRow(favicon: Int?, name: String, selected: Boolean, onSelect: () -> Unit, onInfo: () -> Unit) {
     ListItem(
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,7 +220,8 @@ private fun UploaderRow(target: UploadTarget?, favicon: Int?, name: String, sele
 /** What a site Chatter knows does with a picture, and the field for its key if it takes one. */
 @Composable
 private fun PresetUploaderSheet(preset: PresetUploader, key: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var entered by rememberSaveable { mutableStateOf(key) }
+    val draft = rememberFormDraft(Form.UploaderKey, preset.title)
+    var entered by draft.field("key", key, inMemoryOnly = true)
     val target = UploadTarget.of(preset, entered)
     val siteKey = preset.key
     FormSheet(
@@ -229,6 +229,7 @@ private fun PresetUploaderSheet(preset: PresetUploader, key: String, onSave: (St
         confirmLabel = stringResource(if (siteKey != null) R.string.save else R.string.ok),
         onConfirm = { if (siteKey != null) onSave(entered) },
         onDismiss = onDismiss,
+        draft = draft,
     ) {
         // Asked with a stand-in key, so the address shows before a needed key is entered.
         UploadTarget.of(preset, "key")?.let { item(key = "address") { InfoRow(R.string.uploader_info_address, it.host.url) } }
@@ -283,11 +284,12 @@ private fun InfoRow(label: Int, value: String) {
 @Composable
 private fun CustomUploaderSheet(existing: CustomUploader?, onSave: (UploadHost) -> Unit, onRemove: (() -> Unit)?, onDismiss: () -> Unit) {
     val start = existing?.host ?: UploadHost.EMPTY
-    var url by rememberSaveable { mutableStateOf(start.url) }
-    var field by rememberSaveable { mutableStateOf(start.field) }
-    var link by rememberSaveable { mutableStateOf(start.linkKey) }
-    var delete by rememberSaveable { mutableStateOf(start.deleteKey) }
-    var header by rememberSaveable { mutableStateOf(start.headers.entries.firstOrNull()?.let { "${it.key}: ${it.value}" }.orEmpty()) }
+    val draft = rememberFormDraft(Form.OwnUploader, existing?.id.orEmpty())
+    var url by draft.field("url", start.url)
+    var field by draft.field("field", start.field)
+    var link by draft.field("link", start.linkKey)
+    var delete by draft.field("delete", start.deleteKey)
+    var header by draft.field("header", start.headers.entries.firstOrNull()?.let { "${it.key}: ${it.value}" }.orEmpty(), inMemoryOnly = true)
     val parsedHeader = UploadAnswer.header(header)
     val headerWrong = header.isNotBlank() && parsedHeader == null
     val host = UploadHost(
@@ -304,10 +306,11 @@ private fun CustomUploaderSheet(existing: CustomUploader?, onSave: (UploadHost) 
         confirmEnabled = host.isValid && !headerWrong,
         onConfirm = { onSave(host) },
         onDismiss = onDismiss,
+        draft = draft,
         titleAction = onRemove?.let { remove ->
             { finish ->
                 IconButton(onClick = { finish(remove) }) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.uploader_remove), tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.remove), tint = MaterialTheme.colorScheme.error)
                 }
             }
         },
@@ -376,12 +379,13 @@ internal fun RecentUploadsKeptAction(settings: Settings, vm: UploadsViewModel) {
             onDismiss = { choosing = false },
         )
     }
-    keepFewer?.let { count ->
+    // The uploads may not be read yet after Android ended the app with the question open.
+    keepFewer?.takeIf { it < uploads.size }?.let { count ->
         val leaving = uploads.size - count
         FormSheet(
             title = pluralStringResource(R.plurals.uploads_keep_fewer_title, leaving, NumberFormat.getIntegerInstance().format(leaving)),
             text = stringResource(R.string.uploads_keep_fewer_text),
-            confirmLabel = stringResource(R.string.uploads_keep_fewer_remove),
+            confirmLabel = stringResource(R.string.remove),
             destructive = true,
             onConfirm = { vm.setKept(count) },
             onDismiss = { keepFewer = null },
@@ -396,10 +400,9 @@ internal fun RecentUploadsKeptAction(settings: Settings, vm: UploadsViewModel) {
 @Composable
 internal fun RecentUploadsPage(vm: UploadsViewModel) {
     val uploads by vm.recent.collectAsStateWithLifecycle()
+    val deleting by vm.deleting.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var askingAbout by rememberSaveable { mutableStateOf<String?>(null) }
     var shown by rememberSaveable { mutableIntStateOf(ROWS_AT_ONCE) }
     val open = { url: String -> context.openLink(url) }
 
@@ -422,15 +425,16 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
                         },
                         trailingContent = {
                             Row {
-                                IconButton(onClick = {
-                                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(upload.link, upload.link))) }
-                                }) {
+                                IconButton(onClick = { context.copyText(upload.link) }) {
                                     Icon(painterResource(R.drawable.ic_content_copy), contentDescription = stringResource(R.string.upload_copy, address))
                                 }
                                 // Kept as room when the site cannot delete, so the copy buttons stay in line.
                                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                    if (upload.deletion != null) {
-                                        IconButton(onClick = { deleting = upload.id }) {
+                                    if (upload.id in deleting) {
+                                        val description = stringResource(R.string.upload_deleting_one, address)
+                                        CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = description })
+                                    } else if (upload.deletion != null) {
+                                        IconButton(onClick = { askingAbout = upload.id }) {
                                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.upload_delete_one, address), tint = MaterialTheme.colorScheme.error)
                                         }
                                     }
@@ -450,17 +454,17 @@ internal fun RecentUploadsPage(vm: UploadsViewModel) {
         }
     }
 
-    uploads.firstOrNull { it.id == deleting }?.let { upload ->
+    uploads.firstOrNull { it.id == askingAbout }?.let { upload ->
         val deletion = upload.deletion ?: return@let
         FormSheet(
             title = stringResource(R.string.upload_delete_title),
-            confirmLabel = stringResource(if (deletion.inBrowser) R.string.upload_delete_in_browser else R.string.upload_delete),
+            confirmLabel = stringResource(if (deletion.inBrowser) R.string.upload_delete_in_browser else R.string.delete),
             destructive = true,
             onConfirm = {
                 if (deletion.inBrowser) open(deletion.url)
                 vm.delete(upload)
             },
-            onDismiss = { deleting = null },
+            onDismiss = { askingAbout = null },
         ) {
             item(key = "picture") {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp)) {

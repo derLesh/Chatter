@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.settings
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,12 +43,6 @@ internal fun BotCommandsPage(settings: Settings, vm: SettingsViewModel) {
 
 @Composable
 private fun BotItem(bot: Bot, on: Boolean, onChange: (Boolean) -> Unit) {
-    val example = exampleOf(bot)
-    ListItem(
-        headlineContent = { Text(stringResource(botName(bot))) },
-        supportingContent = example?.let { { Text(stringResource(R.string.settings_bot_example, it)) } },
-        trailingContent = { SettingsSwitch(checked = on, onCheckedChange = null) },
-        colors = transparentItem(),
-        modifier = Modifier.tileToggleable(on, onChange = onChange),
-    )
+    val example = exampleOf(bot)?.let { stringResource(R.string.settings_bot_example, it) }
+    SwitchItem(stringResource(botName(bot)), on, onChange, example)
 }

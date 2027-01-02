@@ -4,7 +4,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,9 +21,8 @@ class HighlightColorTest {
         for (scheme in schemes) {
             for (argb in colors) {
                 assertEquals(Color(argb), highlightColor(argb, scheme))
-                val background = highlightBackground(argb, scheme).compositeOver(scheme.surface).luminance()
-                val text = scheme.onSurface.luminance()
-                val contrast = (maxOf(text, background) + 0.05f) / (minOf(text, background) + 0.05f)
+                val background = highlightBackground(argb, scheme).compositeOver(scheme.surface)
+                val contrast = contrast(scheme.onSurface, background)
                 assertTrue("Text contrast for $argb: $contrast", contrast >= 4.5f)
             }
         }

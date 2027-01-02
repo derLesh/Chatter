@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.channels.BlockedUsersRepository
 import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.emotes.EmoteProvider
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.settings.Settings
@@ -35,28 +36,21 @@ class OutgoingMessagesTest {
     private val builder = MessageBuilder(
         object : EmoteSource {
             override fun lookup(channelId: String?, word: String): Emote? = null
-            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
+            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? =
+                if (word == "Kappa") Emote("Kappa", "25", "k", EmoteProvider.Twitch) else null
         },
         { _, _, _ -> emptyList() },
         chatters,
     )
 
-    private val notices = object : ChatNotices {
-        override fun chatCleared() = ""
-        override fun timeout(name: String, seconds: Int) = ""
-        override fun ban(name: String) = ""
+    private val notices = object : ChatNotices by NoNotices {
         override fun notConfirmed() = "Not confirmed."
-        override fun messagesMissing() = ""
-        override fun messagesMaybeMissing() = ""
-        override fun chatNotOpened(channel: String) = ""
     }
 
-    private val stats = object : ChatStats {
-        var sent = 0
-        override fun countReceived(channel: String) = Unit
-        override fun countMention(by: TalkedTo?) = Unit
-        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>) {
-            sent++
+    private val stats = object : ChatStats by NoStats {
+        val sent = mutableListOf<String>()
+        override fun countSent(channel: String, emotes: Collection<UsedEmote>, people: Collection<TalkedTo>, at: Long) {
+            sent += "$channel ${emotes.map { it.name }} ${people.map { it.login }}"
         }
     }
 
@@ -109,7 +103,6 @@ class OutgoingMessagesTest {
             modLog = ModLog(buffers, { _, _ -> null }),
             penalized = PenalizedChatters(),
             commands = CommandExecutor(context, twitch.helix, twitch.auth, WhisperSender(context, twitch.helix, twitch.auth), blocked),
-            stats = stats,
             settings = settings,
             account = { active },
             say = { _, _, _ -> },
@@ -122,6 +115,26 @@ class OutgoingMessagesTest {
 
     private suspend fun send(channel: String, text: String, account: String? = "1", sendId: String = text) =
         outgoing.send(channel, text, replyTo = null, sendId = sendId, asAccount = account)
+
+    /** IRC has no line breaks: the connection sends a space for each, which is what everybody else reads. */
+    @Test
+    fun severalLinesShowAsTheyWentOut() = scope.runTest {
+        buffers.open("forsen")
+        send("forsen", "Rules:\nKappa\nhttps://example.com\nbe nice")
+        val shown = buffers.newest(1).single()
+        assertEquals(1, shown.segments.filterIsInstance<Segment.EmoteSeg>().size)
+        assertEquals(listOf("https://example.com"), shown.segments.filterIsInstance<Segment.Link>().map { it.url })
+        assertEquals("Rules: Kappa https://example.com be nice", shown.text)
+    }
+
+    @Test
+    fun aMessageIsCountedWithItsEmotesAndPeopleOnceTwitchTookIt() = scope.runTest {
+        buffers.open("forsen")
+        send("forsen", "Kappa @nymn Kappa")
+        assertEquals(emptyList<String>(), stats.sent)
+        incoming.handle(IrcMessage.parse("@id=real :tmi.twitch.tv USERSTATE #forsen")!!)
+        assertEquals(listOf("forsen [Kappa] [nymn]"), stats.sent)
+    }
 
     @Test
     fun aMessageGoesOutOnlyAsTheAccountItWasWrittenAs() = scope.runTest {
@@ -141,7 +154,6 @@ class OutgoingMessagesTest {
         assertEquals(listOf(SendResult.Ok, SendResult.Ok, SendResult.Ok), listOf(first, second, elsewhere).map { it.await() })
 
         assertEquals(listOf("0 forsen one", "0 xqc three", "1000 forsen two"), connection.sent.sorted())
-        assertEquals(3, stats.sent)
     }
 
     @Test
@@ -169,11 +181,13 @@ class OutgoingMessagesTest {
         send("forsen", "same", sendId = "b")
         settings.value = Settings(sendRepeats = true)
         send("forsen", "same", sendId = "c")
+        send("forsen", "same", sendId = "d")
 
         val texts = connection.sent.map { it.substringAfter("forsen ") }
         assertEquals(listOf("same", "same"), texts.take(2))
         assertNotEquals("same", texts[2])
         assertEquals(RepeatedMessages.vary("same"), texts[2])
+        assertEquals("it differs from the one before it, which is all Twitch compares", "same", texts[3])
     }
 
     @Test
@@ -190,6 +204,53 @@ class OutgoingMessagesTest {
         send("forsen", "/me waves")
         send("xqc", "/Me waves")
         assertEquals(listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc \u0001ACTION waves\u0001"), connection.sent)
+    }
+
+    @Test
+    fun aCommandFromAJapaneseKeyboardStaysOutOfTheChat() = scope.runTest {
+        for (command in listOf("／ban　troll　spam", "／w friend see you", "／timeout　troll")) {
+            try {
+                send("forsen", command)
+            } catch (_: NullPointerException) {
+                // It ran as a command: without a phone there is no text for its answer.
+            }
+        }
+        assertEquals(emptyList<String>(), connection.sent)
+
+        send("forsen", "／me　waves")
+        send("xqc", "／(^o^)＼")
+        assertEquals(listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc ／(^o^)＼"), connection.sent)
+    }
+
+    @Test
+    fun aLineBreakEndsACommandsNameToo() = scope.runTest {
+        for (command in listOf("／ban\ntroll", "／ban\r\ntroll", "／w\nfriend see you", "/ban\ntroll")) {
+            try {
+                send("forsen", command)
+            } catch (_: NullPointerException) {
+                // It ran as a command: without a phone there is no text for its answer.
+            }
+        }
+        assertEquals(emptyList<String>(), connection.sent)
+
+        send("forsen", "/me\nwaves")
+        send("xqc", "／me\nwaves")
+        send("nymn", "／(^o^)＼\nhi")
+        assertEquals(
+            listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc \u0001ACTION waves\u0001", "0 nymn ／(^o^)＼ hi"),
+            connection.sent,
+        )
+    }
+
+    @Test
+    fun aRepeatedActionFromAJapaneseKeyboardIsChangedInItsText() = scope.runTest {
+        settings.value = Settings(sendRepeats = true)
+        send("forsen", "／me　waves hello", sendId = "a")
+        send("forsen", "／me　waves hello", sendId = "b")
+        assertEquals(
+            listOf("\u0001ACTION waves hello\u0001", "\u0001ACTION waves  hello\u0001"),
+            connection.sent.map { it.substringAfter("forsen ") },
+        )
     }
 
     @Test

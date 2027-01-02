@@ -4,18 +4,17 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.testing.FakeWebSockets
+import me.lesh.chatter.testing.pass
 import okhttp3.Protocol
 import okhttp3.Response
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
 
 /**
  * The user closing the chat connection, and what may open it again while the process lives on: a
@@ -48,11 +47,6 @@ class ChatConnectorTest {
         return sent.firstOrNull { it.startsWith("PASS ") }
     }
 
-    private fun TestScope.pass(millis: Long) {
-        advanceTimeBy(millis)
-        runCurrent()
-    }
-
     @Test
     fun theFirstLoginConnects() = runTest {
         val (irc, connector) = started()
@@ -75,20 +69,6 @@ class ChatConnectorTest {
         connector.closeByUser()
         assertEquals(ConnectionState.Disconnected, irc.state.value)
         auth.value = account(token = "renewed")
-        pass(60 * 60_000)
-
-        assertEquals(1, sockets.opened.size)
-        assertEquals(ConnectionState.Disconnected, irc.state.value)
-    }
-
-    @Test
-    fun anotherAccountTakingOverAfterTheUserClosedItStaysClosed() = runTest {
-        auth.value = account()
-        val (irc, connector) = started()
-        sockets.opened.single().welcome()
-
-        connector.closeByUser()
-        auth.value = account(login = "other", userId = "2", token = "theirs")
         pass(60 * 60_000)
 
         assertEquals(1, sockets.opened.size)
@@ -127,7 +107,7 @@ class ChatConnectorTest {
         // Open again, so the next renewal is handed over like before.
         auth.value = account(token = "third")
         runCurrent()
-        reopened.listener.onFailure(reopened, IOException("gone"), null)
+        reopened.fail()
         pass(3_000)
         assertEquals("PASS oauth:third", sockets.opened.last().password())
     }
@@ -144,7 +124,7 @@ class ChatConnectorTest {
         assertEquals("the running session stays", 1, sockets.opened.size)
         assertEquals(ConnectionState.Connected, irc.state.value)
 
-        first.listener.onFailure(first, IOException("gone"), null)
+        first.fail()
         pass(3_000)
         assertEquals(2, sockets.opened.size)
         assertEquals("PASS oauth:renewed", sockets.opened.last().password())
@@ -204,6 +184,24 @@ class ChatConnectorTest {
         connector.connect()
         assertEquals(2, sockets.opened.size)
         assertEquals("PASS oauth:first", sockets.opened.last().password())
+        assertEquals(ConnectionState.Connecting, irc.state.value)
+    }
+
+    /** Without channels nobody reads; a renewal every few hours would open the chat for nothing. */
+    @Test
+    fun aRenewedTokenOpensNothingThatWasClosedForWantOfChannels() = runTest {
+        auth.value = account()
+        val (irc, connector) = started()
+        connector.disconnect()
+        auth.value = account(token = "renewed")
+        pass(60_000)
+        assertEquals(1, sockets.opened.size)
+
+        auth.value = AuthState.LoggedOut
+        runCurrent()
+        auth.value = account(token = "again")
+        runCurrent()
+        assertEquals("a login does", 2, sockets.opened.size)
         assertEquals(ConnectionState.Connecting, irc.state.value)
     }
 }

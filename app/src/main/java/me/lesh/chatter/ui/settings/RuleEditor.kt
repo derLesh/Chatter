@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,7 +66,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.chat.AuthorRole
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRule
-import me.lesh.chatter.chat.MentionMatcher
+import me.lesh.chatter.chat.ChatSnapshot
 import me.lesh.chatter.chat.PatternProblem
 import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.chat.RuleEngine
@@ -77,6 +76,7 @@ import me.lesh.chatter.chat.RuleRepository
 import me.lesh.chatter.chat.RuleResult
 import me.lesh.chatter.chat.RuleTarget
 import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.ui.KeepAppWhileOpen
 import java.util.UUID
 
 /** Colors a rule can use; the first means "use the mention color". */
@@ -95,15 +95,14 @@ private val RuleSaver = Saver<ChatRule, String>(
 /**
  * Edits one rule on a page of its own: what to look for, where, and what to do. A new rule
  * ([rule] null) starts from [ChatRule]'s defaults; an existing one keeps its id. Back leaves
- * without saving. The rule can be tried on a made-up message, among [savedRules], and on
- * [loadedMessages]. A made-up message with what [mentions] finds is a mention, as in the chat.
+ * without saving. The rule can be tried on a made-up message, among [savedRules] and with what else
+ * [chat] hides or makes a mention, and on [loadedMessages].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RuleEditorPage(
     rule: ChatRule?,
     savedRules: List<ChatRule>,
-    mentions: MentionMatcher,
+    chat: ChatSnapshot,
     loadedMessages: suspend () -> List<ChatItem>,
     onSave: (ChatRule) -> Unit,
     onBack: () -> Unit,
@@ -111,6 +110,7 @@ internal fun RuleEditorPage(
     var draft by rememberSaveable(stateSaver = RuleSaver) {
         mutableStateOf(rule ?: ChatRule(id = UUID.randomUUID().toString(), pattern = ""))
     }
+    KeepAppWhileOpen()
     val toSave = remember(draft) { draft.forSaving() }
     val problem = remember(toSave.pattern, toSave.regex) {
         if (toSave.regex) RuleEngine.problem(toSave.pattern) else null
@@ -215,6 +215,15 @@ internal fun RuleEditorPage(
                 }
             }
 
+            if (draft.action == RuleAction.Hide && draft.target != RuleTarget.Message) {
+                Text(
+                    stringResource(R.string.rule_hide_whispers),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
             // Hidden messages are never drawn, and a silencing rule adds no highlight of its own.
             if (draft.action == RuleAction.Highlight || draft.action == RuleAction.Notify) {
                 Label(R.string.rule_color)
@@ -233,7 +242,7 @@ internal fun RuleEditorPage(
                 ),
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
-            RuleTry(toSave, savedRules, mentions, loadedMessages)
+            RuleTry(toSave, savedRules, chat, loadedMessages)
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -347,7 +356,7 @@ private fun ColorRow(selected: Int?, onSelect: (Int?) -> Unit) {
 private fun RuleTry(
     rule: ChatRule,
     savedRules: List<ChatRule>,
-    mentions: MentionMatcher,
+    chat: ChatSnapshot,
     loadedMessages: suspend () -> List<ChatItem>,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -404,8 +413,8 @@ private fun RuleTry(
     val channel = if (ruleChannel != null && inRuleChannel) ruleChannel else ""
     val triedRole = authorRole.takeIf { byRole }
     if (rule.isComplete && (text.isNotBlank() || author.isNotBlank() || triedRole != null)) {
-        val preview = remember(rule, savedRules, mentions, channel, author, text, triedRole) {
-            RulePreview.of(rule, savedRules, channel, author, text, mentions, triedRole)
+        val preview = remember(rule, savedRules, chat, channel, author, text, triedRole) {
+            RulePreview.of(rule, savedRules, channel, author, text, chat, triedRole)
         }
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -418,6 +427,7 @@ private fun RuleTry(
                         is RuleOutcome.Unusable -> stringResource(R.string.rule_try_unusable)
                         RuleOutcome.NoMatch -> stringResource(R.string.rule_try_no_match)
                         RuleOutcome.OtherChannel -> stringResource(R.string.rule_try_other, ruleChannel.orEmpty())
+                        RuleOutcome.OwnMessage -> stringResource(R.string.rule_try_own)
                         RuleOutcome.Matches -> stringResource(R.string.rule_try_matches)
                     },
                     style = MaterialTheme.typography.bodyMedium,

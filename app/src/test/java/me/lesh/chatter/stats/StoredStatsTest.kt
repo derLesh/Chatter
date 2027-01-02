@@ -35,7 +35,7 @@ class StoredStatsTest {
     fun unreadableStatsAreNeverWrittenOver() = runTest {
         val store = MemoryStore(preferencesOf(key to unreadable))
         val stats = started(store)
-        stats.countSent("forsen", emptyList(), emptyList())
+        stats.countSent("forsen", emptyList(), emptyList(), at = System.currentTimeMillis())
         stats.countMention(null)
         stats.saveNow()
         testScheduler.advanceTimeBy(60 * 60_000L)
@@ -50,7 +50,7 @@ class StoredStatsTest {
         val store = MemoryStore(preferencesOf(key to unreadable))
         val stats = started(store)
         stats.reset()
-        stats.countSent("forsen", emptyList(), emptyList())
+        stats.countSent("forsen", emptyList(), emptyList(), at = System.currentTimeMillis())
         stats.saveNow()
         runCurrent()
 
@@ -63,7 +63,7 @@ class StoredStatsTest {
     fun readableStatsCountOn() = runTest {
         val store = MemoryStore(preferencesOf(key to AppJson.encodeToString(Stats(sent = 41, since = 1))))
         val stats = started(store)
-        stats.countSent("forsen", emptyList(), emptyList())
+        stats.countSent("forsen", emptyList(), emptyList(), at = System.currentTimeMillis())
         stats.saveNow()
         runCurrent()
 
@@ -71,11 +71,43 @@ class StoredStatsTest {
     }
 
     @Test
+    fun whatIsCountedInTheOpenAppIsSavedSoonAlsoAfterACountInTheBackground() = runTest {
+        val store = MemoryStore(preferencesOf(key to AppJson.encodeToString(Stats(since = 1))))
+        suspend fun saved() = AppJson.decodeFromString<Stats>(stored(store)!!)
+        val inFront = MutableStateFlow(false)
+        val stats = StatsRepository(store, backgroundScope)
+        stats.start(inFront)
+        runCurrent()
+        stats.countReceived("forsen")
+        testScheduler.advanceTimeBy(60_000L)
+
+        inFront.value = true
+        runCurrent()
+        stats.countMention(null)
+        testScheduler.advanceTimeBy(31_000L)
+        assertEquals(1L, saved().mentions)
+
+        // A short look at the app brings no early write for what comes after it.
+        inFront.value = false
+        runCurrent()
+        inFront.value = true
+        runCurrent()
+        stats.countReceived("forsen")
+        inFront.value = false
+        runCurrent()
+        stats.countReceived("forsen")
+        testScheduler.advanceTimeBy(9 * 60_000L)
+        assertEquals("in the background it can wait", 2L, saved().received)
+        testScheduler.advanceTimeBy(2 * 60_000L)
+        assertEquals(3L, saved().received)
+    }
+
+    @Test
     fun whatIsCountedBeforeTheStoredStatsAreReadIsAdded() = runTest {
         val store = MemoryStore(preferencesOf(key to AppJson.encodeToString(Stats(sent = 41, received = 5, since = 1))))
         val stats = StatsRepository(store, backgroundScope)
         stats.start(MutableStateFlow(true))
-        stats.countSent("forsen", emptyList(), emptyList())
+        stats.countSent("forsen", emptyList(), emptyList(), at = System.currentTimeMillis())
         stats.countReceived("forsen")
         stats.live().first()
         stats.countMention(null)
@@ -101,6 +133,10 @@ class StoredStatsTest {
         val counted = stats.live().first()
         assertEquals(listOf(2L, 1L), listOf(2026, 2027).map { counted.year(it).received })
         assertEquals(mapOf("2026-12-31" to mapOf("forsen" to 2L), "2027-01-01" to mapOf("forsen" to 1L)), counted.backgroundReceived)
+
+        stats.countSent("forsen", emptyList(), emptyList(), at = at("2026-12-31T23:59"))
+        assertEquals(setOf("2026-12-31"), stats.live().first().activeDays)
+        assertEquals(listOf(1L, 0L), listOf(2026, 2027).map { stats.live().first().year(it).sent })
     }
 
     @Test

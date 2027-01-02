@@ -1,6 +1,5 @@
 package me.lesh.chatter.flows
 
-import android.app.Activity
 import android.content.Intent
 import android.os.SystemClock
 import android.view.View
@@ -15,8 +14,6 @@ import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
@@ -32,6 +29,9 @@ import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.chat.CHAT_LIST_TAG
+import me.lesh.chatter.ui.closeWindow
+import me.lesh.chatter.ui.readAsGuest
+import me.lesh.chatter.ui.waitFor
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import me.lesh.chatter.util.EXTRA_MESSAGE
 import org.junit.After
@@ -67,9 +67,8 @@ class ReadingPlaceTest {
         // The chat never comes to rest, and looking for a row would wait for that.
         Configurator.getInstance().waitForIdleTimeout = 0
         device.setOrientationNatural()
+        readAsGuest()
         runBlocking {
-            app.container.settings.setOnboardingSeen(true)
-            app.container.auth.continueAsGuest()
             app.container.channels.add(first.channel)
             app.container.channels.add(second.channel)
         }
@@ -90,12 +89,7 @@ class ReadingPlaceTest {
     fun closeTheChats() {
         writing.cancel()
         device.unfreezeRotation()
-        val activity = activity()
-        instrumentation.runOnMainSync { activity?.finish() }
-        // The benchmark runner brings back its own activity before the next test, and waits 45
-        // seconds for nothing while this one is still closing.
-        val closedBy = SystemClock.uptimeMillis() + CLOSED_MS
-        while (activity?.isDestroyed == false && SystemClock.uptimeMillis() < closedBy) SystemClock.sleep(50)
+        activity()?.closeWindow()
         runBlocking {
             app.container.channels.remove(first.channel)
             app.container.channels.remove(second.channel)
@@ -352,23 +346,6 @@ class ReadingPlaceTest {
         val shown = activity()
         instrumentation.runOnMainSync { shown?.window?.decorView?.let(::collect) }
         return texts
-    }
-
-    private fun activity(): Activity? {
-        var shown: Activity? = null
-        instrumentation.runOnMainSync {
-            shown = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull { it is MainActivity }
-        }
-        return shown
-    }
-
-    private fun waitFor(condition: () -> Boolean): Boolean {
-        val until = SystemClock.uptimeMillis() + TIMEOUT_MS
-        while (SystemClock.uptimeMillis() < until) {
-            if (condition()) return true
-            SystemClock.sleep(50)
-        }
-        return false
     }
 
     private companion object {

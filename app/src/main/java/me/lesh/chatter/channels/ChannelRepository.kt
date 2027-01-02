@@ -24,16 +24,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.chat.TwitchPosts
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.net.HelixStream
 import me.lesh.chatter.net.decodeStored
+import me.lesh.chatter.settings.ChannelBackup
 import me.lesh.chatter.util.runCatchingCancellable
 import java.time.Instant
 import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data class ChannelInfo(
@@ -45,7 +47,7 @@ data class ChannelInfo(
     val viewers: Int = 0,
     val title: String = "",
     val game: String = "",
-    /** Milliseconds since the epoch, by Twitch's clock; null while offline. */
+    /** Milliseconds since the epoch, by Twitch's clock; null while offline or when Twitch did not say. */
     val liveSince: Long? = null,
 )
 
@@ -85,7 +87,6 @@ class ChannelRepository(
      */
     val channels: StateFlow<List<String>> = store.data
         .map(::channelsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /**
@@ -94,29 +95,26 @@ class ChannelRepository(
      */
     val savedChannels: StateFlow<List<String>?> = store.data
         .map(::channelsIn)
-        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     private fun channelsIn(p: Preferences): List<String> =
         split(p[CHANNELS]).filterNot(ChannelGroup::isKey).filter { VALID.matches(it) }
 
-    /** Whether [channels] has been read; before that its empty list says nothing. */
-    val loaded: StateFlow<Boolean> = store.data
-        .map { true }
-        .stateIn(scope, SharingStarted.Eagerly, false)
-
     /** Combined chats by their key in [pages]. */
     val groups: StateFlow<Map<String, ChannelGroup>> = store.data
-        .map { p -> decodeGroups(p[GROUPS]).orEmpty().associateBy { it.key } }
-        .distinctUntilChanged()
+        .map(::groupsIn)
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    private fun groupsIn(p: Preferences): Map<String, ChannelGroup> = decodeGroups(p[GROUPS]).orEmpty().associateBy { it.key }
 
     private val _info = MutableStateFlow<Map<String, ChannelInfo>>(emptyMap())
 
     /** Custom channel names by login. */
     val customNames: StateFlow<Map<String, String>> = store.data
-        .map { p -> decodeNames(p[CUSTOM_NAMES]).orEmpty() }
+        .map(::customNamesIn)
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    private fun customNamesIn(p: Preferences): Map<String, String> = decodeNames(p[CUSTOM_NAMES]).orEmpty()
 
     /** Profile info with custom names applied. */
     val info: StateFlow<Map<String, ChannelInfo>> = combine(_info, customNames) { info, names ->
@@ -147,14 +145,15 @@ class ChannelRepository(
 
     /** Channels with notifications off. */
     val mutedChannels: StateFlow<Set<String>> = store.data
-        .map { p -> p[MUTED].orEmpty().split(',').filter { it.isNotEmpty() }.toSet() }
+        .map { p -> split(p[MUTED]).toSet() }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     /** Which channels notify when they go live; see [LiveAlertChoices]. */
     val liveAlerts: StateFlow<LiveAlertChoices> = store.data
-        .map { p -> LiveAlertChoices(on = split(p[LIVE_ON]).toSet(), off = split(p[LIVE_OFF]).toSet()) }
-        .distinctUntilChanged()
+        .map(::liveAlertsIn)
         .stateIn(scope, SharingStarted.Eagerly, LiveAlertChoices())
+
+    private fun liveAlertsIn(p: Preferences) = LiveAlertChoices(on = split(p[LIVE_ON]).toSet(), off = split(p[LIVE_OFF]).toSet())
 
     /** Read from the store, since [liveAlerts] can still be empty when a tap starts the app. */
     suspend fun liveAlertTurnedOn(login: String): Boolean = login in split(store.data.first()[LIVE_ON])
@@ -171,24 +170,22 @@ class ChannelRepository(
 
     /** Channels hidden from the unread strip in the title bar. */
     val hiddenUnread: StateFlow<Set<String>> = store.data
-        .map { p -> p[NO_TITLE_BAR].orEmpty().split(',').filter { it.isNotEmpty() }.toSet() }
+        .map { p -> split(p[NO_TITLE_BAR]).toSet() }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
-    suspend fun setUnreadVisible(login: String, visible: Boolean) {
+    suspend fun setUnreadVisible(login: String, visible: Boolean) = setListed(NO_TITLE_BAR, login, !visible)
+
+    suspend fun setNotify(login: String, enabled: Boolean) = setListed(MUTED, login, !enabled)
+
+    private suspend fun setListed(list: Preferences.Key<String>, login: String, listed: Boolean) {
         store.edit { p ->
-            val hidden = p[NO_TITLE_BAR].orEmpty().split(',').filter { it.isNotEmpty() }.toMutableSet()
-            if (visible) hidden -= login else hidden += login
-            p[NO_TITLE_BAR] = hidden.joinToString(",")
+            val logins = split(p[list]).toSet()
+            p[list] = (if (listed) logins + login else logins - login).joinToString(",")
         }
     }
 
-    suspend fun setNotify(login: String, enabled: Boolean) {
-        store.edit { p ->
-            val muted = p[MUTED].orEmpty().split(',').filter { it.isNotEmpty() }.toMutableSet()
-            if (enabled) muted -= login else muted += login
-            p[MUTED] = muted.joinToString(",")
-        }
-    }
+    /** Channels Twitch did not answer for when asked for their name and picture. */
+    private val unanswered = ConcurrentHashMap.newKeySet<String>()
 
     private val cacheLock = Mutex()
     private var cacheRead = false
@@ -241,8 +238,11 @@ class ChannelRepository(
             if (!room) return@edit
             // Before the channel shows up in [channels], where its chat starts loading at once.
             if (found != null) _info.update {
-                it + (login to (it[login] ?: ChannelInfo(login)).copy(id = found.id, displayName = found.displayName, avatarUrl = found.thumbnailUrl))
+                val old = it[login] ?: ChannelInfo(login)
+                it + (login to old.copy(id = found.id, displayName = found.displayName, avatarUrl = found.thumbnailUrl.ifEmpty { old.avatarUrl }))
             }
+            // Offered without its picture, which [retryMissing] then gets.
+            if (found?.thumbnailUrl?.isEmpty() == true) unanswered += login
             p[CHANNELS] = (list + login).joinToString(",")
         }
         if (!room) return Added.NoRoom
@@ -265,7 +265,6 @@ class ChannelRepository(
         return removed
     }
 
-    /** Undoes a [remove]. */
     suspend fun putBack(removed: RemovedPage) {
         store.edit { p -> p.lists()?.let { p.write(it.putBack(removed)) } }
     }
@@ -280,7 +279,7 @@ class ChannelRepository(
         names = decodeNames(this[CUSTOM_NAMES]) ?: return null,
         muted = split(this[MUTED]).toSet(),
         hiddenUnread = split(this[NO_TITLE_BAR]).toSet(),
-        liveAlertsOff = split(this[LIVE_OFF]).toSet(),
+        liveAlerts = LiveAlertChoices(on = split(this[LIVE_ON]).toSet(), off = split(this[LIVE_OFF]).toSet()),
     )
 
     private fun MutablePreferences.write(lists: ChannelLists) {
@@ -289,7 +288,8 @@ class ChannelRepository(
         this[CUSTOM_NAMES] = AppJson.encodeToString(lists.names)
         this[MUTED] = lists.muted.joinToString(",")
         this[NO_TITLE_BAR] = lists.hiddenUnread.joinToString(",")
-        this[LIVE_OFF] = lists.liveAlertsOff.joinToString(",")
+        this[LIVE_ON] = lists.liveAlerts.on.joinToString(",")
+        this[LIVE_OFF] = lists.liveAlerts.off.joinToString(",")
     }
 
     /**
@@ -346,6 +346,21 @@ class ChannelRepository(
         }
     }
 
+    /** The channel list and everything set on it as stored, where the flows would still be empty right after the start. */
+    suspend fun stored(): ChannelBackup {
+        val p = store.data.first()
+        val alerts = liveAlertsIn(p)
+        return ChannelBackup(
+            logins = pagesIn(p),
+            names = customNamesIn(p),
+            notificationsOff = split(p[MUTED]),
+            hiddenUnread = split(p[NO_TITLE_BAR]),
+            groups = groupsIn(p).values.toList(),
+            liveAlertsOn = alerts.on.toList(),
+            liveAlertsOff = alerts.off.toList(),
+        )
+    }
+
     /**
      * Replaces the channel list and everything set on it, for restoring a backup. Invalid logins
      * are dropped.
@@ -388,14 +403,14 @@ class ChannelRepository(
     /** Fetches id, display name and avatar. Returns the Twitch user id per login. */
     suspend fun refreshUsers(logins: List<String>): Map<String, String> {
         if (logins.isEmpty()) return emptyMap()
-        val users = try {
+        val users = runCatchingCancellable {
             helix.users(logins)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "users failed: ${e.message}")
+            unanswered += logins
             return emptyMap()
         }
+        unanswered -= logins.toSet()
         _info.update { current ->
             current + users.associate { u ->
                 val old = current[u.login] ?: ChannelInfo(u.login)
@@ -404,6 +419,11 @@ class ChannelRepository(
         }
         saveCache()
         return users.associate { it.login to it.id }
+    }
+
+    /** Asks once more for the channels still without a picture because Twitch did not answer. */
+    suspend fun retryMissing() {
+        refreshUsers(channels.value.filter { it in unanswered && _info.value[it]?.avatarUrl == null })
     }
 
     /**
@@ -424,11 +444,9 @@ class ChannelRepository(
     suspend fun refreshLive() {
         val logins = channels.value
         if (logins.isEmpty()) return
-        val streams = try {
+        val streams = runCatchingCancellable {
             helix.liveStreams(logins)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "streams failed: ${e.message}")
             return
         }
@@ -452,8 +470,12 @@ class ChannelRepository(
         }
     }
 
-    suspend fun search(query: String): List<HelixChannelSearch> =
-        if (query.isBlank()) emptyList() else runCatchingCancellable { helix.searchChannels(query.trim()) }.getOrDefault(emptyList())
+    /** Shows no channel as live any more, for when nobody can ask Twitch about them. */
+    fun forgetLive() = applyLive(_info.value.keys.toList(), emptyList())
+
+    /** Null when Twitch did not answer. */
+    suspend fun search(query: String): List<HelixChannelSearch>? =
+        if (query.isBlank()) emptyList() else runCatchingCancellable { helix.searchChannels(query.trim()) }.getOrNull()
 
     /**
      * The channels [userId] moderates, with picture and whether they are live; empty if Twitch
@@ -517,11 +539,29 @@ class ChannelRepository(
 
         private val VALID = Regex("^[a-z0-9_]{1,25}$")
 
+        private val TWITCH_ADDRESS = Regex("(?:^|[^\\w.-])(?:([\\w-]+)\\.)?twitch\\.tv(?:/(\\S*))?$", RegexOption.IGNORE_CASE)
+
+        /** Whose addresses are about a channel, unlike those of clips.twitch.tv. */
+        private val CHANNEL_HOSTS = setOf("", "www", "m", "go", "player", "dashboard")
+
+        /** In front of a channel's name in the address of its chat alone, its moderator view or its dashboard. */
+        private val CHANNEL_VIEWS = setOf("popout", "moderator", "embed", "u")
+
+        /** The login [input] names, typed or as the address of a page of the channel. */
         fun normalize(input: String): String? {
-            val login = input.trim().removePrefix("#").removePrefix("@")
-                .substringAfterLast("twitch.tv/").substringBefore('/').substringBefore('?')
-                .lowercase()
-            return login.takeIf { VALID.matches(it) }
+            val typed = input.trim()
+            val address = TWITCH_ADDRESS.find(typed)
+            val name = if (address == null) typed.removePrefix("#").removePrefix("@") else channelIn(address)
+            return name?.lowercase()?.takeIf { VALID.matches(it) }
+        }
+
+        private fun channelIn(address: MatchResult): String? {
+            val (host, rest) = address.destructured
+            if (host.lowercase() !in CHANNEL_HOSTS) return null
+            if (host.equals("player", ignoreCase = true)) return rest.substringAfter("channel=", "").substringBefore('&')
+            return rest.substringBefore('?').substringBefore('#').split('/')
+                .firstOrNull { it.isNotEmpty() && it.lowercase() !in CHANNEL_VIEWS }
+                ?.takeUnless(TwitchPosts::isPageOfTwitch)
         }
     }
 }

@@ -70,6 +70,10 @@ class ChannelCacheTest {
         val stored = runBlocking { store.data.first()[stringPreferencesKey("channel_info")]!! }
         assertTrue(AppJson.decodeFromString<List<ChannelInfo>>(stored).none { it.liveSince != null })
 
+        channels.applyLive(listOf("xqc"), listOf(HelixStream(userLogin = "xqc", startedAt = "2026-12-29T19:00:00Z")))
+        scope.advanceUntilIdle()
+        assertEquals("the next stream has its own start", 1_798_570_800_000, channels.info.value.getValue("xqc").liveSince)
+
         channels.applyLive(listOf("xqc"), emptyList())
         scope.advanceUntilIdle()
         assertNull(channels.info.value.getValue("xqc").liveSince)

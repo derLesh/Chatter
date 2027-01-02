@@ -1,11 +1,10 @@
 package me.lesh.chatter.ui.channels
 
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -84,8 +87,9 @@ import me.lesh.chatter.ui.theme.isAppInDarkTheme
  * The bar above the chat in tab mode: every page in swipe order, the add button, inbox and settings
  * in one row. The user sees where a swipe will go before making it.
  *
- * The line under the tabs only shows the role, Shared Chat and chat modes; a channel
- * with none of them has no line. Holding a tab opens the same options as the channel menu.
+ * The line under the tabs shows Shared Chat and the chat modes, or the channels of a combined chat;
+ * without any of them there is no line. The user's role is the color of the tab's underline. Holding
+ * a tab opens the same options as the channel menu.
  */
 @Composable
 fun ChannelTabBar(
@@ -116,6 +120,7 @@ fun ChannelTabBar(
     /** A tab's menu opened; the place to find out early whether its page will have a Settings tab. */
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
     /** Null for a guest, who has no inbox. */
     onInbox: (() -> Unit)?,
     inboxUnread: Int,
@@ -151,6 +156,7 @@ fun ChannelTabBar(
                     onMove = onMove,
                     onMenuOpen = onMenuOpen,
                     onOpenChannel = onOpenChannel,
+                    reading = reading,
                     modifier = Modifier.weight(1f),
                 )
                 if (onInbox != null) InboxButton(inboxUnread, onInbox)
@@ -170,7 +176,6 @@ fun ChannelTabBar(
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ChannelTabs(
     pages: List<String>,
@@ -193,6 +198,7 @@ private fun ChannelTabs(
     onMove: ((String, Int) -> Unit)?,
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
     modifier: Modifier,
 ) {
     // A combined chat's channels are unknown for a moment after start; its tab would have neither
@@ -203,6 +209,10 @@ private fun ChannelTabs(
     // whenever its index changes, so falling back to the first tab would leave it at the start.
     val lastSelected = remember { SelectedTab() }
     if (selected >= 0) lastSelected.index = selected
+    val scroll = rememberScrollState()
+    // The row starts no scroll to where it stands already, but lets one to the tab before run on:
+    // back from the inbox to the first channel, that would leave its tab out of sight.
+    LaunchedEffect(selected) { if (scroll.isScrollInProgress) scroll.stopScroll() }
     val channelCount = pages.count { !ChannelGroup.isKey(it) }
     // Moving a tab slides it and its neighbour into their new places instead of jumping there.
     LookaheadScope {
@@ -210,6 +220,7 @@ private fun ChannelTabs(
         PrimaryScrollableTabRow(
             // The row cannot show "no tab selected" (briefly after start, after a removal, or with no
             // channels); it draws no indicator then.
+            scrollState = scroll,
             selectedTabIndex = lastSelected.index.coerceIn(0, shown.lastIndex.coerceAtLeast(0)),
             containerColor = MaterialTheme.colorScheme.barColor,
             edgePadding = 4.dp,
@@ -243,16 +254,17 @@ private fun ChannelTabs(
                         selected = isSelected,
                         // Said aloud for the tab whose underline shows it.
                         roleName = role?.label?.takeIf { isSelected }?.let { stringResource(it) },
+                        live = liveSaid(group, info[page], info),
                         mentions = mentions,
                         hasNew = hasNew,
                         hasDraft = page in drafts,
                         onClick = { onSelect(page) },
                         onMenuOpen = { onMenuOpen(page) },
                         onOpenChannel = { onOpenChannel(page) },
-                        status = { pageStatus(group, info[page], info) },
+                        status = { pageStatus(group, info[page], info, withTime = true) },
                         onMoveLeft = onMove?.let { move -> { move(page, -1) } }.takeIf { position > 0 },
                         onMoveRight = onMove?.let { move -> { move(page, 1) } }.takeIf { position < pages.lastIndex },
-                        actions = if (group != null) listOf(
+                        actions = reading(page).map { TabAction(stringResource(it.label), { Icon(painterResource(it.icon), null) }, it.onClick) } + if (group != null) listOf(
                             TabAction(stringResource(R.string.edit), { Icon(Icons.Default.Edit, null) }) { onEditGroup(page) },
                         ) else listOfNotNull(
                             // Combining needs at least two channels.
@@ -281,11 +293,23 @@ private class SelectedTab(var index: Int = 0)
 private class TabAction(val label: String, val icon: @Composable () -> Unit, val onClick: () -> Unit)
 
 /**
- * A page's live line under its name in the menu: a channel's viewers, time and category, or how many
- * of a combined chat's channels are live; null while nothing is.
+ * What the red ring around a tab's picture says to a screen reader. Not [pageStatus]: with the
+ * viewers in it, each new count would be read out on the tab it is on.
  */
 @Composable
-private fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>): String? {
+private fun liveSaid(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>): String? = when {
+    group != null -> pageStatus(group, channel, info)
+    channel?.isLive == true -> stringResource(R.string.live)
+    else -> null
+}
+
+/**
+ * A page's live line under its name in the menu: a channel's viewers and category, or how many
+ * of a combined chat's channels are live; null while nothing is. [withTime] adds how long a channel
+ * has been live, for where there is room for it.
+ */
+@Composable
+internal fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>, withTime: Boolean = false): String? {
     if (group != null) {
         val live = group.channels.count { info[it]?.isLive == true }
         return if (live > 0) pluralStringResource(R.plurals.combined_chat_live, live, live) else null
@@ -293,9 +317,9 @@ private fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<St
     if (channel?.isLive != true) return null
     return listOf(
         stringResource(R.string.status_live, formatViewers(channel.viewers)),
-        channel.liveSince?.let { liveFor(it) }.orEmpty(),
+        channel.liveSince?.takeIf { withTime }?.let { liveFor(it) }.orEmpty(),
         channel.game,
-    ).filter { it.isNotEmpty() }.joinToString(" · ")
+    ).filter { it.isNotEmpty() }.joinToString(FACTS_SEPARATOR)
 }
 
 /**
@@ -303,13 +327,13 @@ private fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<St
  * page itself as its header, which opens its channel page, then moving it, [actions] and removing.
  * [onMoveLeft] and [onMoveRight] are null at either end.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelTab(
     name: String,
     avatar: @Composable (Dp) -> Unit,
     selected: Boolean,
     roleName: String?,
+    live: String?,
     mentions: Int,
     hasNew: Boolean,
     hasDraft: Boolean,
@@ -325,6 +349,12 @@ private fun ChannelTab(
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
+    // Without the number of new messages: a screen reader reads out each change on the tab it is on.
+    val news = when {
+        mentions > 0 -> pluralStringResource(R.plurals.unread_mentions, mentions, formatCount(mentions))
+        hasNew -> stringResource(R.string.more_messages)
+        else -> null
+    }
     // Quiet tabs step well back on a dark theme, so a tab with new messages stands out even when
     // the accent is white and the dot has no color of its own; on a light one that grey would be
     // too faint to read.
@@ -341,7 +371,7 @@ private fun ChannelTab(
             .semantics {
                 role = Role.Tab
                 this.selected = selected
-                roleName?.let { stateDescription = it }
+                listOfNotNull(roleName, live, news).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString() }
             }
             .combinedClickable(
                 onLongClickLabel = stringResource(R.string.channel_options),
@@ -372,7 +402,7 @@ private fun ChannelTab(
                 }
                 if (mentions > 0) {
                     Spacer(Modifier.width(6.dp))
-                    Badge { Text(formatCount(mentions)) }
+                    Badge(Modifier.clearAndSetSemantics {}) { Text(formatCount(mentions)) }
                 } else if (hasNew) {
                     Spacer(Modifier.width(6.dp))
                     Box(
@@ -386,7 +416,8 @@ private fun ChannelTab(
         }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                Column(Modifier.width(MENU_WIDTH)) {
+                // On a phone on its side not every entry fits.
+                Column(Modifier.width(MENU_WIDTH).verticalScroll(rememberScrollState())) {
                     MenuHeader(name, status(), avatar) { open = false; onOpenChannel() }
                     if (onMoveLeft != null || onMoveRight != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 10.dp)) {
@@ -404,7 +435,7 @@ private fun ChannelTab(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.remove_channel)) },
+                        text = { Text(stringResource(R.string.remove)) },
                         leadingIcon = { Icon(Icons.Default.Delete, null) },
                         colors = MenuDefaults.itemColors(
                             textColor = MaterialTheme.colorScheme.error,
@@ -433,7 +464,7 @@ private fun MenuHeader(name: String, status: String?, avatar: @Composable (Dp) -
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (status != null) {
-                Text(status, style = MaterialTheme.typography.labelMedium, color = LiveRed, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(status, style = MaterialTheme.typography.labelMedium, color = LiveRed, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

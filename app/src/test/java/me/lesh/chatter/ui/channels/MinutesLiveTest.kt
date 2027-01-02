@@ -11,6 +11,7 @@ class MinutesLiveTest {
     fun countsWholeMinutes() {
         assertEquals(1, minutesLive(start, now = start + 60_000))
         assertEquals(134, minutesLive(start, now = start + 134 * 60_000L + 59_999))
+        assertEquals("a stream over a day long", 1_500, minutesLive(start, now = start + 1_500 * 60_000L))
     }
 
     @Test

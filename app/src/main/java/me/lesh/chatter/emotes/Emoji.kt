@@ -29,8 +29,6 @@ object EmojiCatalog {
     fun parse(text: String): List<Emoji> {
         val groups = EmojiGroup.entries.associateBy { it.key }
         return text.lineSequence().mapNotNull { line ->
-            // Not "#" alone, which begins the emoji for the hash key.
-            if (line.startsWith("# ")) return@mapNotNull null
             val fields = line.trimEnd('\r').split('\t')
             val group = fields.getOrNull(1)?.let(groups::get) ?: return@mapNotNull null
             val shortcodes = fields.getOrNull(2)?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()

@@ -13,7 +13,7 @@ import me.lesh.chatter.chat.BotUsage
 import me.lesh.chatter.chat.ChannelBot
 import okhttp3.OkHttpClient
 
-// ---- Supibot -------------------------------------------------------------------
+// Supibot
 
 @Serializable
 data class SupibotCommands(val data: List<SupibotCommand> = emptyList())
@@ -54,7 +54,7 @@ data class SupibotChannels(val data: List<SupibotChannel> = emptyList())
 @Serializable
 data class SupibotChannel(val mode: String = "")
 
-// ---- PotatBot ------------------------------------------------------------------
+// PotatBot
 
 @Serializable
 data class PotatCommand(
@@ -72,12 +72,12 @@ data class PotatCommand(
     val availablePlatforms: List<String>? = null,
 )
 
-/** An unknown name comes back as one entry without a channel, not as a 404. */
+/** [data] is empty for a channel PotatBot is not in. */
 @Serializable
-data class PotatUsers(val data: List<PotatUser> = emptyList())
+data class PotatChannels(val data: List<PotatChannelEntry> = emptyList())
 
 @Serializable
-data class PotatUser(val channel: PotatChannel? = null)
+data class PotatChannelEntry(val channel: PotatChannel? = null)
 
 @Serializable
 data class PotatChannel(
@@ -104,7 +104,7 @@ data class PotatChannelCommand(
     @SerialName("reward_id") val rewardId: JsonElement? = null,
 )
 
-// ---- ChronophylosBot -------------------------------------------------------------
+// ChronophylosBot
 
 /** [channel] is the one channel the bot is in; its commands are not that channel's own. */
 @Serializable
@@ -123,7 +123,7 @@ data class ChronophylosCommand(
     val usage: String = "",
 )
 
-// ---- StreamElements --------------------------------------------------------------
+// StreamElements
 
 @Serializable
 data class StreamElementsChannel(@SerialName("_id") val id: String)
@@ -139,7 +139,7 @@ data class StreamElementsCommand(
     val accessLevel: Int = 100,
 )
 
-// ---- Fossabot -------------------------------------------------------------------
+// Fossabot
 
 @Serializable
 data class FossabotChannel(val channel: FossabotChannelId)
@@ -161,7 +161,7 @@ data class FossabotCommand(
     @SerialName("role_ids") val roleIds: List<String> = emptyList(),
 )
 
-// ---- Nightbot ---------------------------------------------------------------------
+// Nightbot
 
 @Serializable
 data class NightbotChannel(val channel: NightbotChannelId)
@@ -175,7 +175,7 @@ data class NightbotCommands(val commands: List<NightbotCommand> = emptyList())
 @Serializable
 data class NightbotCommand(val name: String, val message: String = "", val userLevel: String = "everyone")
 
-// ---- Moobot ---------------------------------------------------------------------
+// Moobot
 
 /** Empty for a name Moobot does not know. */
 @Serializable
@@ -199,7 +199,7 @@ data class MoobotCommand(
     val command: String? = null,
 )
 
-// ---- Streamlabs -------------------------------------------------------------------
+// Streamlabs
 
 /** [token] stands for the channel in every other request. */
 @Serializable
@@ -270,8 +270,8 @@ internal object BotCommandLists {
      * Null where PotatBot is not. A command the channel added is typed after the prefix, unless
      * its name starts with a sign of its own: "!obliterate" is typed just so.
      */
-    fun potatBotIn(users: PotatUsers): ChannelBot? {
-        val channel = users.data.firstOrNull()?.channel?.takeIf { it.state == "JOINED" } ?: return null
+    fun potatBotIn(channels: PotatChannels): ChannelBot? {
+        val channel = channels.data.firstOrNull()?.channel?.takeIf { it.state == "JOINED" } ?: return null
         val prefix = channel.settings.prefix
         val prefixes = (if (prefix is JsonArray) prefix.toList() else listOfNotNull(prefix))
             .mapNotNull { text -> (text as? JsonPrimitive)?.takeIf { it.isString }?.content }
@@ -429,7 +429,7 @@ class BotApi(private val http: OkHttpClient) : BotLists {
 
     override suspend fun inChannel(bot: Bot, login: String): ChannelBot? = when (bot) {
         Bot.Supibot -> BotCommandLists.supibotIn(http.getJson("https://supinic.com/api/bot/channel/previousList?username=$login"))
-        Bot.PotatBot -> BotCommandLists.potatBotIn(http.getJson("https://api.potat.app/users/$login"))
+        Bot.PotatBot -> BotCommandLists.potatBotIn(http.getJsonOrNull("https://api.potat.app/channels/$login") ?: PotatChannels())
         Bot.ChronophylosBot -> BotCommandLists.chronophylosBotIn(http.getJson("https://twitch.chronophylos.com/commands.json"), login)
         Bot.Fossabot -> fossabot(login)
         Bot.Moobot -> moobot(login)

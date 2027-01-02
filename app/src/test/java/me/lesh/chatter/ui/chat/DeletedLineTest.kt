@@ -8,6 +8,7 @@ import me.lesh.chatter.badges.BadgeProvider
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBody
 import me.lesh.chatter.chat.MessageKind
+import me.lesh.chatter.chat.ReplyInfo
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.emotes.EmoteProvider
@@ -61,6 +62,22 @@ class DeletedLineTest {
     private fun line(look: DeletedMessages, item: ChatItem = message) = buildLine(item, style(look), onName = null, channel = null)
 
     private fun BuiltLine.isStruckThrough() = text.spanStyles.any { it.item.textDecoration == TextDecoration.LineThrough }
+
+    @Test
+    fun aQuoteShowsDeletedWordsOnlyWhereTheMessageItselfDoes() {
+        fun answer(channel: String, parentDeleted: Boolean = true) = message.copy(
+            channel = channel,
+            deleted = false,
+            reply = ReplyInfo("0", "troll", "troll", "awful", parentDeleted = parentDeleted),
+        )
+        val hidden = style(DeletedMessages.Hidden).copy(deletedShownIn = setOf("xqc"))
+        assertTrue(hidden.hidesQuoteOf(answer("forsen")))
+        assertFalse("the user is a mod there", hidden.hidesQuoteOf(answer("xqc")))
+        assertTrue(style(DeletedMessages.TextReplaced).hidesQuoteOf(answer("forsen")))
+        assertFalse(style(DeletedMessages.StruckThrough).hidesQuoteOf(answer("forsen")))
+        assertFalse(style(DeletedMessages.GrayedOut).hidesQuoteOf(answer("forsen")))
+        assertFalse(hidden.hidesQuoteOf(answer("forsen", parentDeleted = false)))
+    }
 
     @Test
     fun replacedTextLeavesNothingOfTheMessage() {

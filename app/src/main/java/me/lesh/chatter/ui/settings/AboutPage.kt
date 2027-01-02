@@ -20,9 +20,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -63,13 +63,7 @@ import java.util.Date
 internal fun SupportPage(ownTwitchId: String?, ownLogin: String) {
     SettingsGroup {
         item { LinkItem(R.string.settings_sponsor, R.string.settings_sponsor_summary, SPONSOR_URL) }
-        item {
-            LinkItem(
-                stringResource(R.string.settings_sponsor_claim),
-                stringResource(R.string.settings_sponsor_claim_summary),
-                claimUrl(ownTwitchId, ownLogin),
-            )
-        }
+        item { LinkItem(R.string.settings_sponsor_claim, R.string.settings_sponsor_claim_summary, claimUrl(ownTwitchId, ownLogin)) }
     }
     Text(
         stringResource(R.string.settings_sponsor_note),
@@ -92,10 +86,6 @@ private fun claimUrl(twitchId: String?, login: String): String =
         .build()
         .toString()
 
-/**
- * Opens the bug report form with version, Android and device filled in. After a crash it first
- * asks whether to add it; see [rememberReportIssue].
- */
 @Composable
 private fun ReportIssueItem(reportIssue: () -> Unit) {
     ListItem(
@@ -209,47 +199,21 @@ internal fun AboutPage(settings: Settings, vm: SettingsViewModel, crashes: Crash
     }
     SettingsGroup {
         item(R.string.settings_changelog) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_changelog)) },
-                supportingContent = { Text(stringResource(R.string.settings_changelog_summary)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.Changelog) },
-            )
+            NavItem(R.string.settings_changelog, stringResource(R.string.settings_changelog_summary)) { open(SettingsSubPage.Changelog) }
         }
         item(R.string.settings_source_code) { LinkItem(R.string.settings_source_code, R.string.settings_source_code_summary, REPO_URL) }
         // A security hole goes to a private report, not into a public issue like a bug.
         item(R.string.settings_security) { LinkItem(R.string.settings_security, R.string.settings_security_summary, SECURITY_URL) }
         item(R.string.settings_privacy) { LinkItem(R.string.settings_privacy, R.string.settings_privacy_summary, PRIVACY_URL) }
         item(R.string.settings_credits) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_credits)) },
-                supportingContent = { Text(stringResource(R.string.settings_credits_summary)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.Credits) },
-            )
+            NavItem(R.string.settings_credits, stringResource(R.string.settings_credits_summary)) { open(SettingsSubPage.Credits) }
         }
     }
     // Asked for a crash or the log, anyone finds them here.
     SettingsGroup(R.string.settings_problems) {
         if (!BuildConfig.NIGHTLY) item(R.string.settings_report_issue) { ReportIssueItem(reportIssue) }
-        item(R.string.crashes_title) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.crashes_title)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.Crashes) },
-            )
-        }
-        item(R.string.debug_log) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.debug_log)) },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.Log) },
-            )
-        }
+        item(R.string.crashes_title) { NavItem(R.string.crashes_title) { open(SettingsSubPage.Crashes) } }
+        item(R.string.debug_log) { NavItem(R.string.debug_log) { open(SettingsSubPage.Log) } }
     }
     // Only the GitHub APK has this; Play updates its own installs.
     if (BuildConfig.UPDATE_CHECK) SettingsGroup(R.string.settings_group_updates) {
@@ -299,7 +263,6 @@ internal fun CreditsPage() {
     }
 }
 
-/** A shipped library for the license list, with its license name and text. */
 private data class Dependency(
     val name: String,
     val url: String,
@@ -328,13 +291,8 @@ private fun LicenseSheet(dependency: Dependency, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     // About 11 kB, read off the first frame so the sheet opens instantly.
-    var text by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        text = withContext(Dispatchers.IO) {
-            runCatching {
-                resources.openRawResource(dependency.text).bufferedReader().use { it.readText() }
-            }.getOrDefault("")
-        }
+    val text by produceState("") {
+        value = withContext(Dispatchers.IO) { resources.openRawResource(dependency.text).bufferedReader().use { it.readText() } }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(
@@ -364,12 +322,11 @@ private fun LicenseSheet(dependency: Dependency, onDismiss: () -> Unit) {
     }
 }
 
-/** The services Chatter uses, each linking to its source. */
 private val CREDITS = listOf(
-    Triple(R.string.settings_credits_twitch, R.string.settings_credits_twitch_summary, "https://twitch.tv"),
-    Triple(R.string.settings_credits_seventv, R.string.settings_credits_seventv_summary, "https://7tv.app"),
-    Triple(R.string.settings_credits_bttv, R.string.settings_credits_bttv_summary, "https://betterttv.com"),
-    Triple(R.string.settings_credits_ffz, R.string.settings_credits_ffz_summary, "https://frankerfacez.com"),
+    Triple(R.string.provider_twitch, R.string.settings_credits_twitch_summary, "https://twitch.tv"),
+    Triple(R.string.provider_seventv, R.string.settings_credits_seventv_summary, "https://7tv.app"),
+    Triple(R.string.provider_bttv, R.string.settings_credits_bttv_summary, "https://betterttv.com"),
+    Triple(R.string.provider_ffz, R.string.settings_credits_ffz_summary, "https://frankerfacez.com"),
     Triple(R.string.settings_credits_recent, R.string.settings_credits_recent_summary, "https://recent-messages.robotty.de"),
 )
 

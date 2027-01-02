@@ -1,0 +1,1 @@
+patch: Wait for your settings at the start before contacting emote, history, bot and update services

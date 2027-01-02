@@ -23,7 +23,6 @@ internal object DarkGlyphs {
 
     /** Whether [pixels], as ARGB, are a dark shape on a see-through background. */
     fun isDarkGlyph(pixels: IntArray): Boolean {
-        if (pixels.isEmpty()) return false
         var solid = 0
         var light = 0
         for (p in pixels) {

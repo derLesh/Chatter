@@ -74,6 +74,40 @@ class BlockedUsersRepositoryTest {
         assertEquals(listOf(0L, 5_000L, 15_000L, 35_000L), askedAt)
     }
 
+    /** Else the settings would say that nobody is blocked. */
+    @Test
+    fun aListTwitchNeverSentIsNotAnEmptyOne() = runTest {
+        val blocked = keepingRepository()
+        assertEquals(BlockListState.Known, blocked.state.value)
+        val states = mutableListOf<BlockListState>()
+        onAsk = {
+            states += blocked.state.value
+            if (states.size < 3) throw IOException("offline")
+        }
+        answer = { _, _ -> page() }
+        blocked.load("1")
+        assertEquals(listOf(BlockListState.Loading, BlockListState.Missing, BlockListState.Missing), states)
+        assertEquals("Twitch says that nobody is blocked", BlockListState.Known, blocked.state.value)
+
+        onAsk = { throw HttpException(401, """{"message":"Missing scope: user:read:blocked_users"}""") }
+        blocked.load("1")
+        assertEquals("a login without the permission", BlockListState.Missing, blocked.state.value)
+        blocked.clear()
+        assertEquals("a guest blocks nobody", BlockListState.Known, blocked.state.value)
+    }
+
+    @Test
+    fun theKeptListIsKnownWhileTwitchFails() = runTest {
+        files.write("1", listOf(user("71", "blockedby1")))
+        val blocked = keepingRepository()
+        onAsk = {
+            assertEquals(BlockListState.Known, blocked.state.value)
+            if (asked.size < 3) throw IOException("offline")
+        }
+        blocked.load("1")
+        assertEquals(3, asked.size)
+    }
+
     @Test
     fun loggingOutEndsTheRetries() = runTest {
         val blocked = repository()
@@ -138,6 +172,31 @@ class BlockedUsersRepositoryTest {
         assertEquals(kept.take(2), files.read("1"))
     }
 
+    /** Taken as whole, the part would show everybody missing from it again. */
+    @Test
+    fun aListTwitchNeverEndsDoesNotShortenTheKeptOne() = runTest {
+        val kept = List(3) { user("$it", "blocked$it") }
+        files.write("1", kept)
+        val blocked = keepingRepository()
+        answer = { _, _ -> page(kept[0], next = "same") }
+        var askedAgainAt = 0L
+        var shownMeanwhile = emptyList<HelixBlockedUser>()
+        var writtenMeanwhile: List<HelixBlockedUser>? = null
+        onAsk = {
+            if (asked.size == 3) {
+                askedAgainAt = currentTime
+                shownMeanwhile = blocked.list.value.users
+                writtenMeanwhile = files.read("1")
+                answer = { _, _ -> page(kept[1]) }
+            }
+        }
+        blocked.load("1")
+        assertEquals("a wait before it is asked for again", 5_000L, askedAgainAt)
+        assertEquals(kept, shownMeanwhile)
+        assertEquals(kept, writtenMeanwhile)
+        assertEquals(listOf(kept[1]), files.read("1"))
+    }
+
     @Test
     fun aBrokenFileCountsAsNone() = runTest {
         files.write("1", listOf(user("5", "someone")))
@@ -152,9 +211,9 @@ class BlockedUsersRepositoryTest {
     fun blockingAndUnblockingUpdateTheFileAtOnce() = runTest {
         val blocked = keepingRepository()
         blocked.load("1")
-        blocked.setBlocked(user("9", "alsoblocked"), blocked = true)
+        blocked.setBlocked(user("9", "alsoblocked"), blocked = true, twitch.helix)
         assertEquals(listOf("alsoblocked", "blockedby1"), files.read("1")?.map { it.userLogin })
-        blocked.setBlocked(user("71", "blockedby1"), blocked = false)
+        blocked.setBlocked(user("71", "blockedby1"), blocked = false, twitch.helix)
         assertEquals(listOf("alsoblocked"), files.read("1")?.map { it.userLogin })
     }
 
@@ -166,8 +225,8 @@ class BlockedUsersRepositoryTest {
         onAsk = { if (asked.size == 1) throw IOException("offline") }
         val load = launch { blocked.load("1") }
         testScheduler.runCurrent()
-        blocked.setBlocked(user("9", "alsoblocked"), blocked = true)
-        blocked.setBlocked(user("71", "blockedby1"), blocked = false)
+        blocked.setBlocked(user("9", "alsoblocked"), blocked = true, twitch.helix)
+        blocked.setBlocked(user("71", "blockedby1"), blocked = false, twitch.helix)
         assertEquals("before Twitch's list is in", listOf("alsoblocked"), files.read("1")?.map { it.userLogin })
         load.join()
         assertEquals(listOf("alsoblocked"), blocked.logins())
@@ -207,7 +266,7 @@ class BlockedUsersRepositoryTest {
         // Twitch confirms a block after the logout already deleted the file.
         onPhone = false
         blocked.forget(setOf("2"))
-        blocked.setBlocked(user("9", "alsoblocked"), blocked = true)
+        blocked.setBlocked(user("9", "alsoblocked"), blocked = true, twitch.helix)
         assertNull(files.read("2"))
     }
 

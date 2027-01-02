@@ -31,6 +31,7 @@ import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.SevenTvChannel
 import me.lesh.chatter.net.SevenTvEditResult
 import me.lesh.chatter.net.SevenTvLoginStart
+import me.lesh.chatter.util.runCatchingCancellable
 import java.util.concurrent.ConcurrentHashMap
 
 /** What the button on a 7TV emote's card shows. */
@@ -199,19 +200,16 @@ class SevenTvEditing(
      */
     private suspend fun editableSet(roomId: String, fresh: Boolean = false): String? {
         val twitchUserId = activeUserId.value ?: return null
-        return try {
+        return runCatchingCancellable {
             val wasCached = channels[roomId]?.fresh == true
             val cached = channelAccount(roomId) ?: return null
             val ask = fresh && wasCached && mayEdit(cached, roomId, twitchUserId)
             val owner = (if (ask) refreshChannel(roomId) else cached) ?: return null
             val activeSet = owner.style?.activeEmoteSetId?.takeIf { it.isNotEmpty() } ?: return null
             activeSet.takeIf { mayEdit(owner, roomId, twitchUserId) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.onFailure { e ->
             AppLog.w(TAG, "Could not tell whether emotes can be changed: ${e.message}")
-            null
-        }
+        }.getOrNull()
     }
 
     /**
@@ -221,18 +219,15 @@ class SevenTvEditing(
      */
     override suspend fun sets(channel: String, emoteId: String, name: String): List<EmoteSetChoice>? {
         val roomId = channelId(channel) ?: return null
-        return try {
+        return runCatchingCancellable {
             val active = refreshChannel(roomId)?.style?.activeEmoteSetId ?: return null
             api.ownedSets(roomId, name).orEmpty()
                 .filter { it.kind == NORMAL }
                 .map { set -> EmoteSetChoice(set.id, set.name, set.id == active, set.emotes.items.any { it.id == emoteId }) }
                 .sortedByDescending { it.active }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.onFailure { e ->
             AppLog.w(TAG, "Could not load the 7TV emote sets: ${e.message}")
-            null
-        }
+        }.getOrNull()
     }
 
     /** Whether the user may switch [channel]'s active emote set, as its streamer or a 7TV editor. */
@@ -245,7 +240,7 @@ class SevenTvEditing(
      */
     suspend fun channelSets(channel: String): ChannelEmoteSets? {
         val roomId = channelId(channel) ?: return null
-        return try {
+        return runCatchingCancellable {
             val active = editableSet(roomId, fresh = true) ?: return null
             val owner = channels[roomId]?.value ?: return null
             val sets = api.setNames(roomId).orEmpty()
@@ -253,12 +248,9 @@ class SevenTvEditing(
                 .map { ChannelEmoteSet(it.id, it.name, it.id == active) }
                 .sortedByDescending { it.active }
             ChannelEmoteSets(owner.id, sets)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.onFailure { e ->
             AppLog.w(TAG, "Could not load the 7TV emote sets: ${e.message}")
-            null
-        }
+        }.getOrNull()
     }
 
     /**
@@ -331,7 +323,7 @@ class SevenTvEditing(
     ): EmoteEditOutcome {
         val twitchUserId = activeUserId.value?.takeIf { account == null || it == account } ?: return EmoteEditOutcome.Failed
         val roomId = sourceRoomId ?: channelId(channel) ?: return EmoteEditOutcome.Failed
-        return try {
+        return runCatchingCancellable {
             val login = storedLogin(twitchUserId) ?: return EmoteEditOutcome.NeedsLogin
             val token = when (val opened = withContext(Dispatchers.IO) { decrypt(login.token) }) {
                 is Decrypted.Plain -> opened.text
@@ -366,9 +358,7 @@ class SevenTvEditing(
                     EmoteEditOutcome.Failed
                 }
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.w(TAG, "Could not $what on 7TV: ${e.message}")
             EmoteEditOutcome.Failed
         }
@@ -471,11 +461,9 @@ class SevenTvEditing(
 
     /** So [token] stops working at 7TV too, where it can be reached. */
     private suspend fun endSession(token: String) {
-        try {
+        runCatchingCancellable {
             api.logout(token)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.onFailure { e ->
             AppLog.w(TAG, "Could not end the session at 7TV: ${e.message}")
         }
     }

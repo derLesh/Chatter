@@ -153,7 +153,10 @@ class MessageBuffers(
         val buffer = buffers[item.channel] ?: return
         if (!ids.getOrPut(item.channel) { HashSet() }.add(item.id)) return
         val alternate = !(buffer.lastOrNull()?.alternate ?: true)
-        buffer.addLast(if (item.alternate == alternate) item else item.copy(alternate = alternate))
+        val parent = item.reply?.parentId
+        val parentDeleted = parent != null && buffer.any { it.deleted && it.id == parent }
+        val added = if (parentDeleted) item.withParentDeleted() else item
+        buffer.addLast(if (added.alternate == alternate) added else added.copy(alternate = alternate))
         // Trimming only removes messages older than the oldest a combined chat with the same limit
         // still shows, so this stays an append.
         trim(item.channel, buffer)
@@ -178,9 +181,6 @@ class MessageBuffers(
 
     /** When the oldest message in [channel] that Twitch sent was written; see [newestWritten]. */
     fun oldestWritten(channel: String): Long? = buffers[channel]?.firstOrNull(::isFromTwitch)?.timestamp
-
-    /** The whispers shown in [channel]. */
-    fun whispersIn(channel: String): List<ChatItem> = buffers[channel]?.filter { it.whisper != null }.orEmpty()
 
     /** What of [items] never was in [channel]. What is older than all it holds was there and got trimmed. */
     fun neverIn(channel: String, items: List<ChatItem>): List<ChatItem> {
@@ -207,6 +207,7 @@ class MessageBuffers(
         buffer.clear()
         // Renumber the alternating backgrounds (only on join and reconnect).
         merged.forEachIndexed { i, m -> buffer.addLast(if (m.alternate == (i % 2 == 1)) m else m.copy(alternate = i % 2 == 1)) }
+        markDeletedParents(buffer)
         trim(channel, buffer)
         reshape(channel)
         pagesShowing(channel).filter { flows[it]?.value.isNullOrEmpty() }.forEach(::publishAtOnce)
@@ -214,23 +215,47 @@ class MessageBuffers(
     }
 
     /**
-     * Drops the user's unconfirmed local copies of [own] messages fetched from history: Twitch took
-     * them after all, and only the answer naming their id was lost with the connection.
+     * Drops the user's unconfirmed local copies of messages that are among [items], which Twitch sent
+     * back: it took them after all, and only the answer naming their id was lost with the connection.
+     * Returns the ids of the copies. Has to run before [items] are added.
      */
-    fun dropEchoesOf(channel: String, own: List<ChatItem>) {
-        if (own.isEmpty()) return
-        val buffer = buffers[channel] ?: return
-        val known = ids[channel]
-        val removed = buffer.removeAll { echo ->
-            echo.isOwn && echo.id.startsWith("local-") &&
-                own.any { sameWords(it.text, echo.text) && abs(it.timestamp - echo.timestamp) < ECHO_MATCH_MS }
-                    .also { if (it) known?.remove(echo.id) }
+    fun dropEchoesOf(channel: String, items: List<ChatItem>): Set<String> {
+        val echoes = buffers[channel].orEmpty().filterTo(ArrayList()) { it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) }
+        if (echoes.isEmpty()) return emptySet()
+        val known = ids[channel].orEmpty()
+        val dropped = HashSet<String>()
+        for (item in items) {
+            // One the chat already has is another message with the same words.
+            if (item.id in known) continue
+            // Each stands for one copy only: the same words may have been sent again and lost.
+            val echo = echoes.filter { isEcho(it, of = item) }.minByOrNull { abs(item.timestamp - it.timestamp) } ?: continue
+            echoes.remove(echo)
+            dropped += echo.id
         }
-        if (removed) reshape(channel)
+        dropped.forEach { remove(channel, it) }
+        return dropped
+    }
+
+    /** By login, as after an account switch the message is no longer the user's own. */
+    private fun isEcho(echo: ChatItem, of: ChatItem): Boolean =
+        of.kind != MessageKind.UserNotice && of.sourceRoomId == null && of.login.equals(echo.login, ignoreCase = true) &&
+            of.timestamp - echo.timestamp in -ECHO_EARLIER_MS..ECHO_MATCH_MS && sameWords(of.text, echo.text)
+
+    /**
+     * Whether the user's own [message] went out from this phone. Twitch can still send one back: when a
+     * mod lets through what AutoMod held, however much later, or when the connection changed while it was
+     * on its way. [refused] has the ids of the lines Twitch refused, and whether AutoMod holds them.
+     */
+    fun wasSentHere(message: ChatItem, refused: Map<String, Boolean>): Boolean = buffers[message.channel].orEmpty().any {
+        it.isOwn && !it.historical &&
+            (
+                it.id == message.id || it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && sameWords(it.text, message.text) &&
+                    (refused[it.id] ?: (abs(it.timestamp - message.timestamp) < ECHO_MATCH_MS))
+                )
     }
 
     /** Equal but for spacing: a repeated line went out with an extra space; see [RepeatedMessages]. */
-    private fun sameWords(a: String, b: String): Boolean {
+    fun sameWords(a: String, b: String): Boolean {
         fun String.words() = filterNot { it.isWhitespace() || it == RepeatedMessages.SUFFIX.last() }
         return a.words() == b.words()
     }
@@ -273,35 +298,34 @@ class MessageBuffers(
     /** Bodies are replaced so Compose redraws them; untouched channels keep their body objects. */
     fun rebuildAll(channelIds: Set<String>? = null) {
         buffers.forEach { (channel, buffer) ->
-            var changed = false
-            for (i in buffer.indices) {
-                val item = buffer[i]
-                val body = item.body.rebuilt(channelIds)
-                if (body !== item.body) {
-                    buffer[i] = item.copy(body = body)
-                    changed = true
-                }
-            }
-            if (changed) reshape(channel)
+            if (buffer.replaceEach { it.withBody(it.body.rebuilt(channelIds)) }) reshape(channel)
         }
     }
 
     /** Gives [login]'s messages the 7TV badge and paint they wear now. */
     fun restyle(login: String, badge: Badge?, paint: NamePaint?) {
         buffers.forEach { (channel, buffer) ->
-            var changed = false
-            for (i in buffer.indices) {
-                val item = buffer[i]
-                if (!login.equals(item.login, ignoreCase = true)) continue
-                val body = item.body.withSevenTv(badge, paint)
-                if (body !== item.body) {
-                    buffer[i] = item.copy(body = body)
-                    changed = true
-                }
+            val changed = buffer.replaceEach {
+                if (login.equals(it.login, ignoreCase = true)) it.withBody(it.body.withSevenTv(badge, paint)) else it
             }
             if (changed) reshape(channel)
         }
     }
+
+    /** Puts what [change] returns in each message's place. True if it returned another one for any. */
+    private inline fun ArrayDeque<ChatItem>.replaceEach(change: (ChatItem) -> ChatItem): Boolean {
+        var changed = false
+        for (i in indices) {
+            val item = this[i]
+            val new = change(item)
+            if (new === item) continue
+            this[i] = new
+            changed = true
+        }
+        return changed
+    }
+
+    private fun ChatItem.withBody(new: MessageBody): ChatItem = if (new === body) this else copy(body = new)
 
     /** The newest message in [channel] that [predicate] accepts. On the worker, unlike [find]. */
     fun findLast(channel: String, predicate: (ChatItem) -> Boolean): ChatItem? = buffers[channel]?.lastOrNull(predicate)
@@ -322,16 +346,23 @@ class MessageBuffers(
     /** Strikes through messages a moderator deleted; [deletedBy] is the mod, if known. */
     fun markDeleted(channel: String, deletedBy: String? = null, predicate: (ChatItem) -> Boolean) {
         val buffer = buffers[channel] ?: return
-        var changed = false
-        for (i in buffer.indices) {
-            val item = buffer[i]
-            if (!item.deleted && predicate(item)) {
-                buffer[i] = item.copy(deleted = true, deletedBy = deletedBy)
-                changed = true
-            }
-        }
-        if (changed) reshape(channel)
+        val changed = buffer.replaceEach { if (!it.deleted && predicate(it)) it.copy(deleted = true, deletedBy = deletedBy) else it }
+        if (!changed) return
+        markDeletedParents(buffer)
+        reshape(channel)
     }
+
+    /** An answer quotes its parent, so it has to know when that is gone. */
+    private fun markDeletedParents(buffer: ArrayDeque<ChatItem>) {
+        val deleted = buffer.mapNotNullTo(HashSet()) { item -> item.id.takeIf { item.deleted } }
+        if (deleted.isEmpty()) return
+        for (i in buffer.indices) {
+            val reply = buffer[i].reply ?: continue
+            if (!reply.parentDeleted && reply.parentId in deleted) buffer[i] = buffer[i].withParentDeleted()
+        }
+    }
+
+    private fun ChatItem.withParentDeleted() = copy(reply = reply?.copy(parentDeleted = true))
 
     /** A retained Shared Chat copy still needs badges from the channel it was written in. */
     fun usesBadgeChannel(channelId: String): Boolean =
@@ -447,15 +478,13 @@ class MessageBuffers(
 
     private fun trim(channel: String, buffer: ArrayDeque<ChatItem>, limit: Int = settings.value.messageLimit) {
         val known = ids[channel]
-        while (buffer.size > limit) known?.remove(buffer.removeFirst().id)
+        while (buffer.size > limit) known?.remove(buffer.removeAt(buffer.nextToTrim { it }).id)
     }
 
     private fun snapshot(channel: String): List<ChatItem> {
         groups[channel]?.let { return snapshotGroup(channel, it) }
         val buffer = buffers[channel] ?: return emptyList()
-        val out = if (showsDeleted(channel)) buffer.toList()
-        else buffer.filterTo(ArrayList(buffer.size)) { !it.deleted }
-        return out
+        return if (showsDeleted(channel)) buffer.toList() else buffer.filterTo(ArrayList(buffer.size)) { !it.deleted }
     }
 
     private fun showsDeleted(channel: String): Boolean =
@@ -623,18 +652,14 @@ class MessageBuffers(
 
         fun trimTo(limit: Int) {
             while (rows.size > limit) {
-                val row = rows.removeFirst()
+                val row = rows.removeAt(rows.nextToTrim { it.source })
                 byId.remove(row.source.id)
                 row.source.sharedId?.let { shared -= it }
             }
         }
 
         /** A new list in display order; preparation happens before publication. */
-        fun publish(): List<ChatItem> {
-            val out = rows.map { it.shown }
-            published = out
-            return out
-        }
+        fun publish(): List<ChatItem> = rows.map { it.shown }.also { published = it }
     }
 
     /** Only worker-built bodies reach the UI, with older rows filled in between incoming messages. */
@@ -739,7 +764,13 @@ class MessageBuffers(
          */
         const val PUBLISH_INTERVAL_MS = 100L
 
-        /** How far apart an echo and Twitch's copy of it may be timed, both on Twitch's clock. */
+        /**
+         * How much earlier than an echo Twitch's copy of it may be timed. Twitch cannot have it before
+         * it was sent, but the echo's time is an estimate, and history has its service's clock.
+         */
+        const val ECHO_EARLIER_MS = 5_000L
+
+        /** The same for later: a slow network can hold a message up. */
         const val ECHO_MATCH_MS = 30_000L
     }
 }

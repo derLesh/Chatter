@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import me.lesh.chatter.net.AppJson
@@ -18,10 +19,13 @@ import me.lesh.chatter.util.takeWhole
  * that person chats.
  */
 class NicknameRepository(private val store: DataStore<Preferences>, scope: CoroutineScope) {
+    private val storedNicknames = store.data.map { p -> decode(p[NICKNAMES]).orEmpty() }
+
     /** Nickname by lowercase login. */
-    val nicknames: StateFlow<Map<String, String>> = store.data
-        .map { p -> decode(p[NICKNAMES]).orEmpty() }
-        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    val nicknames: StateFlow<Map<String, String>> = storedNicknames.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    /** The nicknames as stored, where [nicknames] would still be empty right after the start. */
+    suspend fun stored(): Map<String, String> = storedNicknames.first()
 
     /** Sets a nickname; blank restores the Twitch name. False when there is no room for another. */
     suspend fun set(login: String, nickname: String): Boolean {

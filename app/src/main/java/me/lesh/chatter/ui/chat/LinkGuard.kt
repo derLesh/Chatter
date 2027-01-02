@@ -1,7 +1,6 @@
 package me.lesh.chatter.ui.chat
 
 import android.app.Application
-import android.content.ClipData
 import android.view.View
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
@@ -19,11 +18,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -33,10 +29,6 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import me.lesh.chatter.R
-import me.lesh.chatter.chat.LinkText
-import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.ui.FormSheet
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -44,7 +36,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
+import me.lesh.chatter.R
+import me.lesh.chatter.chat.LinkText
+import me.lesh.chatter.settings.Settings
+import me.lesh.chatter.ui.FormSheet
 
 /**
  * Asks before opening a link disguised as another site (see [LinkText.isUnusual]) and shows where
@@ -84,9 +79,6 @@ fun LinkGuard(settings: Settings, content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize().padding(covered).consumeWindowInsets(covered)) { content() }
     }
 
-    // Out here: the copy runs once the sheet is gone, and a scope inside it would be gone too.
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     asking?.let { uri ->
         val honest = LinkText.honest(uri)
         FormSheet(
@@ -107,9 +99,7 @@ fun LinkGuard(settings: Settings, content: @Composable () -> Unit) {
             // Where it really goes, to look at in peace or send to someone who knows.
             item(key = "copy") {
                 TextButton(
-                    onClick = {
-                        finish { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(honest, honest))) } }
-                    },
+                    onClick = { finish { context.copyText(honest) } },
                     modifier = Modifier.padding(top = 4.dp),
                 ) { Text(stringResource(R.string.action_copy)) }
             }

@@ -10,11 +10,11 @@ import kotlinx.coroutines.withContext
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.debug.AppLog
+import me.lesh.chatter.eventsub.EventSubFrame
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixFragment
 import me.lesh.chatter.net.HelixPinnedMessage
 import me.lesh.chatter.net.HttpException
-import java.time.Instant
 
 /** A message a moderator pinned above a channel's chat. */
 data class PinnedMessage(
@@ -42,7 +42,6 @@ class PinnedMessages(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _pins = MutableStateFlow<Map<String, PinnedMessage>>(emptyMap())
-    /** The pinned message per channel. */
     val pins: StateFlow<Map<String, PinnedMessage>> = _pins
 
     /** Keeps the pin of [channel] current for as long as the caller lets this run. */
@@ -107,9 +106,13 @@ class PinnedMessages(
         _pins.value = emptyMap()
     }
 
-    /** The message as the chat shows it; built from the pin once it left the chat. */
-    private suspend fun toPinned(channel: String, channelId: String, pin: HelixPinnedMessage): PinnedMessage {
+    /**
+     * The message as the chat shows it; built from the pin once it left the chat. Null where Twitch
+     * sent no message to build it from.
+     */
+    private suspend fun toPinned(channel: String, channelId: String, pin: HelixPinnedMessage): PinnedMessage? {
         val item = buffers.find(channel, pin.messageId) ?: withContext(worker) {
+            val message = pin.message ?: return@withContext null
             // The user's own badges and color are known here even without the message.
             val own = pin.senderLogin.equals(auth.account?.login, ignoreCase = true)
             val ownState = if (own) rooms.userState(channel) else null
@@ -120,18 +123,15 @@ class PinnedMessages(
                 login = pin.senderLogin,
                 displayName = pin.senderName.ifEmpty { pin.senderLogin },
                 userId = pin.senderId.ifEmpty { null },
-                text = pin.message.text,
-                emotesTag = emotesTag(pin.message.fragments),
-                timestamp = parseTime(pin.startsAt) ?: now(),
+                text = message.text,
+                emotesTag = emotesTag(message.fragments),
+                timestamp = EventSubFrame.time(pin.startsAt) ?: now(),
                 badgesTag = ownState?.get("badges"),
                 color = MessageBuilder.parseColor(ownState?.get("color")),
             ).also { it.body.prepare() }
-        }
-        return PinnedMessage(item, pin.pinnedByName, parseTime(pin.endsAt))
+        } ?: return null
+        return PinnedMessage(item, pin.pinnedByName, EventSubFrame.time(pin.endsAt))
     }
-
-    private fun parseTime(rfc3339: String?): Long? =
-        rfc3339?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
 
     private companion object {
         const val TAG = "PinnedMessages"

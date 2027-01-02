@@ -19,22 +19,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +45,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,7 +103,6 @@ internal enum class ModActivityFilter(val label: Int) {
  * What mods did in [channelName] this session, newest first, narrowed by a row of filters. Without
  * [reportedByTwitch] the login is too old for Twitch to report it, and the page says how to fix that.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ModActivityPage(
     channelName: String,
@@ -124,21 +118,7 @@ internal fun ModActivityPage(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(R.string.mod_activity_title))
-                        Text(
-                            channelName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                },
-            )
+            ChatPageBar(R.string.mod_activity_title, channelName, onBack)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -157,11 +137,12 @@ internal fun ModActivityPage(
                 }
             }
             when {
-                entries.isEmpty() -> EmptyActivity(
+                entries.isEmpty() -> EmptyPage(
+                    R.drawable.ic_gavel,
+                    stringResource(if (reportedByTwitch) R.string.mod_activity_empty_hint else R.string.mod_activity_scopes, channelName),
                     title = stringResource(R.string.mod_activity_empty),
-                    hint = stringResource(if (reportedByTwitch) R.string.mod_activity_empty_hint else R.string.mod_activity_scopes, channelName),
                 )
-                shown.isEmpty() -> EmptyActivity(title = stringResource(R.string.mod_activity_filtered_empty), hint = null)
+                shown.isEmpty() -> EmptyPage(R.drawable.ic_gavel, text = null, title = stringResource(R.string.mod_activity_filtered_empty))
                 else -> ActivityList(shown)
             }
         }
@@ -191,29 +172,6 @@ private fun ActivityList(entries: List<ModActivityEntry>) {
                     )
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun EmptyActivity(title: String, hint: String?) {
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(
-                ImageVector.vectorResource(R.drawable.ic_gavel),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(40.dp),
-            )
-            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            hint?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
         }
     }
 }

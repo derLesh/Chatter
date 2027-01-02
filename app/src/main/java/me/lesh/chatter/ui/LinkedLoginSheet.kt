@@ -53,7 +53,7 @@ fun LinkedLoginSheet(vm: MainViewModel) {
                 is LinkedLogin.Failed -> tokenLoginError(context, state.error)
                 else -> null
             },
-            confirmLabel = stringResource(if (state is LinkedLogin.Failed) R.string.ok else R.string.login_token_confirm),
+            confirmLabel = stringResource(if (state is LinkedLogin.Failed) R.string.ok else R.string.log_in),
             confirmEnabled = state !is LinkedLogin.Checking,
             onConfirm = {
                 when (state) {

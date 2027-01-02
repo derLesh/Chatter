@@ -20,8 +20,6 @@ import me.lesh.chatter.emotes.EmoteEditOutcome
 import me.lesh.chatter.emotes.EmoteSetChoice
 import me.lesh.chatter.emotes.SevenTvEditor
 import me.lesh.chatter.net.SevenTvLoginStart
-import me.lesh.chatter.ui.chat.EmoteAdding
-import me.lesh.chatter.ui.chat.EmoteEditing
 import me.lesh.chatter.ui.pill.PillTone
 import java.io.IOException
 
@@ -105,45 +103,49 @@ class SevenTvEdits(
     private var loginStarting: Job? = null
     private val changesMade = MutableStateFlow(0)
 
-    // A change or login here, another account, or 7TV's live update of any channel's emotes.
-    private val revision: Flow<Any> = combine(changesMade, activeAccount, emoteVersion) { made, account, emotes ->
+    /**
+     * Changes whenever what [button] and [access] say may have changed: a change or login here,
+     * another account, or 7TV's live update of any channel's emotes.
+     */
+    val revision: Flow<Any> = combine(changesMade, activeAccount, emoteVersion) { made, account, emotes ->
         Triple(made, account, emotes)
     }
 
-    val adding: EmoteAdding = object : EmoteAdding {
-        override val revision: Flow<Any> = this@SevenTvEdits.revision
+    /** What a linked emote's card offers. [sourceRoomId]: the Shared Chat partner the link was written in; its emotes are meant then. */
+    suspend fun button(channel: String, sourceRoomId: String?, emoteId: String): EmoteButton =
+        editor.button(channel, sourceRoomId, emoteId)
 
-        override suspend fun button(channel: String, sourceRoomId: String?, emoteId: String): EmoteButton =
-            editor.button(channel, sourceRoomId, emoteId)
-
-        override suspend fun add(channel: String, sourceRoomId: String?, emoteId: String, name: String) {
-            val add = PendingEmoteEdit.Add(channel, sourceRoomId, null, emoteId, name, activeAccount.value, quiet = true)
-            // The card may scroll away meanwhile, which only ends the wait.
-            scope.launch { edit(add) }.join()
-        }
+    /** Adds an emote from its link's card, or asks for the 7TV login first. Returns once 7TV has answered. */
+    suspend fun addLinked(channel: String, sourceRoomId: String?, emoteId: String, name: String) {
+        val add = PendingEmoteEdit.Add(channel, sourceRoomId, null, emoteId, name, activeAccount.value, quiet = true)
+        // The card may scroll away meanwhile, which only ends the wait.
+        scope.launch { edit(add) }.join()
     }
 
-    /** The emote card's changes run here rather than on the card, which closes as they start. */
-    val editing: EmoteEditing = object : EmoteEditing {
-        override val revision: Flow<Any> = this@SevenTvEdits.revision
+    /**
+     * What the emote card may offer for the emote shown as [shownName]; null if the user may not
+     * change [channel]'s 7TV emotes. [fresh] asks 7TV rather than its cache, once when the card opens.
+     */
+    suspend fun access(channel: String, emoteId: String, shownName: String, fresh: Boolean): EmoteAccess? =
+        editor.access(channel, emoteId, shownName, fresh)
 
-        override suspend fun access(channel: String, emoteId: String, shownName: String, fresh: Boolean): EmoteAccess? =
-            editor.access(channel, emoteId, shownName, fresh)
+    /** [channel]'s emote sets; null if 7TV could not be asked. */
+    suspend fun sets(channel: String, emoteId: String, name: String): List<EmoteSetChoice>? = editor.sets(channel, emoteId, name)
 
-        override suspend fun sets(channel: String, emoteId: String, name: String): List<EmoteSetChoice>? =
-            editor.sets(channel, emoteId, name)
+    // The emote card's changes. They run here rather than on the card, which closes as they start.
 
-        override fun add(channel: String, set: EmoteSetChoice?, emoteId: String, name: String) {
-            scope.launch { edit(PendingEmoteEdit.Add(channel, null, set, emoteId, name, activeAccount.value, quiet = false)) }
-        }
+    /** Adds the emote to [set], or to the channel's active set for null. */
+    fun add(channel: String, set: EmoteSetChoice?, emoteId: String, name: String) {
+        scope.launch { edit(PendingEmoteEdit.Add(channel, null, set, emoteId, name, activeAccount.value, quiet = false)) }
+    }
 
-        override fun rename(channel: String, setId: String, emoteId: String, name: String, newName: String) {
-            scope.launch { edit(PendingEmoteEdit.Rename(channel, setId, emoteId, name, newName, activeAccount.value)) }
-        }
+    /** In [setId], the active set the card was shown for; [EmoteAccess.activeSetId]. The same for [remove]. */
+    fun rename(channel: String, setId: String, emoteId: String, name: String, newName: String) {
+        scope.launch { edit(PendingEmoteEdit.Rename(channel, setId, emoteId, name, newName, activeAccount.value)) }
+    }
 
-        override fun remove(channel: String, setId: String, emoteId: String, name: String) {
-            scope.launch { edit(PendingEmoteEdit.Remove(channel, setId, emoteId, name, activeAccount.value)) }
-        }
+    fun remove(channel: String, setId: String, emoteId: String, name: String) {
+        scope.launch { edit(PendingEmoteEdit.Remove(channel, setId, emoteId, name, activeAccount.value)) }
     }
 
     /** Makes [edit] as the account it names, and says how it went; one that needs the login asks for it. */

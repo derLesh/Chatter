@@ -75,7 +75,7 @@ internal fun StorageGroup(report: StorageReport?, recentUploadsKept: Int, cleari
                 headlineContent = { Text(stringResource(R.string.storage_clear_cache)) },
                 supportingContent = { Text(stringResource(R.string.storage_clear_cache_hint)) },
                 trailingContent = {
-                    OutlinedButton(enabled = !clearing, onClick = onClear) { Text(stringResource(R.string.storage_clear)) }
+                    OutlinedButton(enabled = !clearing, onClick = onClear) { Text(stringResource(R.string.clear)) }
                 },
                 colors = transparentItem(),
             )
@@ -86,8 +86,8 @@ internal fun StorageGroup(report: StorageReport?, recentUploadsKept: Int, cleari
         item { SizeRow(R.string.storage_seventv_names, stringResource(R.string.storage_seventv_names_hint), report?.sevenTvNames, total) }
         item { SizeRow(R.string.storage_saved, stringResource(R.string.storage_saved_hint), report?.otherSaved, total) }
         item { SizeRow(R.string.storage_logs, stringResource(R.string.storage_logs_hint), report?.logs, total) }
-        item { SizeRow(R.string.storage_saved_messages, stringResource(R.string.storage_saved_messages_hint), report?.savedMessages, total) }
-        item { SizeRow(R.string.storage_whispers, stringResource(R.string.storage_whispers_hint), report?.whispers, total) }
+        item { SizeRow(R.string.saved_messages, stringResource(R.string.storage_saved_messages_hint), report?.savedMessages, total) }
+        item { SizeRow(R.string.whispers, stringResource(R.string.storage_whispers_hint), report?.whispers, total) }
         item {
             SizeRow(
                 R.string.settings_recent_uploads,
@@ -150,7 +150,7 @@ private fun SizeRow(title: Int, hint: String, bytes: Long?, total: Long?) {
 
 /** Only for the eye: the sizes next to it say the same. Anything above nothing shows as a dot. */
 @Composable
-private fun ShareBar(share: Float, modifier: Modifier) {
+internal fun ShareBar(share: Float, modifier: Modifier) {
     val shown by animateFloatAsState(share.coerceIn(0f, 1f), MaterialTheme.motionScheme.slowEffectsSpec(), label = "share")
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val bar = MaterialTheme.colorScheme.primary

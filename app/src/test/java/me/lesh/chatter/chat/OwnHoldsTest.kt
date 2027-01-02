@@ -2,11 +2,8 @@ package me.lesh.chatter.chat
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.eventsub.HoldStatus
 import me.lesh.chatter.settings.Settings
 import org.junit.Assert.assertEquals
@@ -38,15 +35,7 @@ class OwnHoldsTest {
         deleted = deleted,
     )
 
-    private fun shown(body: (shown: () -> List<ChatItem>) -> Unit) = runTest(dispatcher) {
-        buffers.open("forsen")
-        val watcher = launch { buffers.messages("forsen").collect {} }
-        body {
-            advanceUntilIdle()
-            buffers.messages("forsen").value
-        }
-        watcher.cancel()
-    }
+    private fun shown(body: (shown: () -> List<ChatItem>) -> Unit) = buffers.watched(dispatcher, "forsen") { shown -> body { shown("forsen") } }
 
     @Test
     fun anAllowedMessageLosesItsStrokeAndTakesTwitchsId() = shown { shown ->

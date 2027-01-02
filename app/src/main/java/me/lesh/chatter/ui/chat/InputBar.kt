@@ -1,11 +1,12 @@
 package me.lesh.chatter.ui.chat
 
+import android.content.res.Configuration
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
@@ -18,8 +19,10 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -31,10 +34,10 @@ import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,11 +67,11 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.DropdownMenuPopupPositionProvider
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -98,6 +101,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -130,6 +134,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -171,6 +177,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
@@ -186,11 +193,13 @@ import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.SlowWait
 import me.lesh.chatter.chat.UsageForm
 import me.lesh.chatter.ui.DrawnEmotes
+import me.lesh.chatter.ui.FieldKeyboard
 import me.lesh.chatter.ui.Suggestion
 import me.lesh.chatter.ui.channels.ChannelAvatar
 import me.lesh.chatter.ui.inbox.PersonAvatar
 import me.lesh.chatter.ui.theme.isAppInDarkTheme
 import me.lesh.chatter.ui.theme.readableNameColor
+import me.lesh.chatter.util.durationText
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -203,12 +212,16 @@ import kotlin.math.roundToInt
  * does not take frames from the slide. Without it the button does nothing, as in a preview.
  *
  * On a combined chat [sendChannels] are its channels, and a picture in front of the input shows
- * [sendChannel]; tapping it picks another. Without [onCancelReply] the reply strip cannot be
- * closed, as in a conversation. Each increment of [replyStarts] opens the keyboard; the reply
- * itself cannot signal that, since it also returns with a page's draft. The reply shows as a card
- * with [replyPictureUrl], the picture of the person answered, if known.
+ * [sendChannel]; tapping it picks another. A text written for a [lostChannel], which is no longer
+ * one of them, waits until the user picks one from a card above the input.
+ *
+ * Without [onCancelReply] the reply strip cannot be closed, as in a conversation. Each increment
+ * of [replyStarts] opens the keyboard; the reply itself cannot signal that, since it also returns
+ * with a page's draft. The reply shows as a card with [replyPictureUrl], the picture of the person
+ * answered, if known.
  * [onCoveredHeight] gets the input's height without the reply, which floats over the chat instead
- * of pushing it up.
+ * of pushing it up. Without [replyOverChat] the reply counts too and grows out of the input, so the
+ * chat moves up along with it.
  *
  * Twitch's limits are shown before sending: remaining characters as the text nears [maxLength], or
  * for every message with [alwaysCountCharacters], slow mode ([slowWait]) as seconds on the send
@@ -237,7 +250,7 @@ import kotlin.math.roundToInt
  * planned messages open as a panel from the menu; only failed ones show above the input.
  *
  * With [suggestionsOverChat] the suggestions take no room: they slide up above the input, over
- * the chat, so a chat that makes room for the input does not move while typing. A bot command's
+ * the chat, so a chat that makes room for the input does not move while typing. A command's
  * hint sits right on the input, below the suggestions and a reply, and can be pulled down behind it
  * for the rest of that command; only its edge then shows, and takes room.
  *
@@ -246,11 +259,11 @@ import kotlin.math.roundToInt
  *
  * With [drawnEmotes] the names of emotes in the typed text show as the emotes; see [EmotesInText].
  *
- * Without the chat [connected] the input stays usable and only the send button shows it, by a
- * cloud: a message sent then waits for the connection, with a ring around the button while
- * [sending]. The button pops once the connection is back, so the user sees they can send again.
+ * Without the chat [connected] a message sent waits for the connection, shown while [sending]; see
+ * [SendButton].
+ *
+ * With [sendHeld] everything but Send can be used.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun InputBar(
     value: TextFieldValue,
@@ -273,6 +286,7 @@ internal fun InputBar(
     penalty: Penalty? = null,
     sendChannels: List<String> = emptyList(),
     sendChannel: String? = null,
+    lostChannel: String? = null,
     channelInfo: Map<String, ChannelInfo> = emptyMap(),
     onSendChannel: (String) -> Unit = {},
     chatModes: RoomState? = null,
@@ -287,6 +301,7 @@ internal fun InputBar(
     buildStripe: Boolean = false,
     replyPictureUrl: String? = null,
     onCoveredHeight: ((Int) -> Unit)? = null,
+    replyOverChat: Boolean = true,
     suggestionsOverChat: Boolean = false,
     menuOverChat: Boolean = true,
     onPickPicture: (() -> Unit)? = null,
@@ -299,9 +314,11 @@ internal fun InputBar(
     draftShown: Int = 0,
     connected: Boolean = true,
     sending: Boolean = false,
+    sendHeld: Boolean = false,
     maxLength: Int = SendLimits.MAX_LENGTH,
     hint: String? = null,
     drawnEmotes: DrawnEmotes? = null,
+    fieldKeyboard: FieldKeyboard = remember { FieldKeyboard() },
     clock: () -> Long = System::currentTimeMillis,
 ) {
     val stripe = buildStripe && BuildStripe.offered
@@ -309,6 +326,7 @@ internal fun InputBar(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var emotesOpen by remember { mutableStateOf(false) }
+    var askedForKeyboard by remember { mutableIntStateOf(0) }
     LaunchedEffect(enabled) { if (!enabled) emotesOpen = false }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
@@ -334,10 +352,10 @@ internal fun InputBar(
             delay((ahead - 1) % 1000 + 1)
         }
     }
-    val timedOutUntil = (penalty as? Penalty.TimedOut)?.until ?: 0L
-    val secondsTimedOut = { ((timedOutUntil - clock() + 999) / 1000).coerceAtLeast(0) }
-    var timeoutLeft by remember(timedOutUntil) { mutableLongStateOf(secondsTimedOut()) }
-    LaunchedEffect(timedOutUntil) {
+    val timeout = penalty as? Penalty.TimedOut
+    val secondsTimedOut = { timeout?.secondsLeft(clock()) ?: 0L }
+    var timeoutLeft by remember(timeout) { mutableLongStateOf(secondsTimedOut()) }
+    LaunchedEffect(timeout) {
         while (timeoutLeft > 0) {
             delay(250)
             timeoutLeft = secondsTimedOut()
@@ -345,11 +363,11 @@ internal fun InputBar(
     }
     val length = remember(value.text, attachedLength) { SendLimits.length(value.text) + attachedLength }
     val tooLong = length > maxLength
-    val canSend = enabled && (value.text.isNotBlank() || attachedLength > 0) && !tooLong && waitLeft == 0 && timeoutLeft == 0L
+    val canSend = enabled && !sendHeld && lostChannel == null && (value.text.isNotBlank() || attachedLength > 0) && !tooLong && waitLeft == 0 && timeoutLeft == 0L
     val plannedTime = sendLater?.plannedTime
     val planning = plannedTime != null
     // Slow mode and a timeout end, so a message can be planned for after them.
-    val canPlan = planning && enabled && value.text.isNotBlank() && !tooLong
+    val canPlan = planning && enabled && lostChannel == null && value.text.isNotBlank() && !tooLong
     // The page and channel the time is being picked for: a change of either meanwhile closes the
     // picker, so the time never lands on another message.
     val pickingFor = "${sendLater?.page}/$sendChannel"
@@ -382,7 +400,7 @@ internal fun InputBar(
     // Without a channel to write in, the planned messages can still be dropped.
     val menuUsable = enabled || waiting.isNotEmpty()
     val scope = rememberCoroutineScope()
-    val panels = rememberInputPanels()
+    val panels = remember { InputPanels(scope) }
     val menuAnchor = remember { MenuAnchor() }
     var menuOrigin by remember { mutableStateOf(Offset.Unspecified) }
     // Typing changes or takes away the menu, and what the panels show belongs to the channel the
@@ -541,17 +559,20 @@ internal fun InputBar(
             // Always there, so the reply's height goes back to zero once it has slid away.
             Box(Modifier.onSizeChanged { replyHeight[0] = it.height }) {
                 Column {
-                    RisingFromInput(plannedTime) { time ->
+                    RisingFromInput(plannedTime, takesRoom = !replyOverChat) { time ->
                         PlannedTimeBar(time, onChange = chooseTime, onStop = { sendLater?.onPlanTime(null) })
                     }
-                    RisingFromInput(replyTo) { item ->
+                    RisingFromInput(replyTo, takesRoom = !replyOverChat) { item ->
                         ReplyCard(item, replyPictureUrl, imageLoader, onCancelReply)
+                    }
+                    RisingFromInput(lostChannel, takesRoom = !replyOverChat) { lost ->
+                        LostChannelCard(lost, sendChannels, channelInfo, imageLoader, onSendChannel)
                     }
                 }
             }
         }
     }
-    val covered = if (onCoveredHeight == null) Modifier else Modifier.onSizeChanged { onCoveredHeight(it.height - replyHeight[0]) }
+    val covered = if (onCoveredHeight == null) Modifier else Modifier.onSizeChanged { onCoveredHeight(if (replyOverChat) it.height - replyHeight[0] else it.height) }
     // No bar of its own: the input sits on the chat background.
     // Around the whole input, so the field can lie over a chip growing into the hint, whose lower
     // edge runs on behind it.
@@ -704,7 +725,7 @@ internal fun InputBar(
                     SendChannelPicker(sendChannels, sendChannel, channelInfo, imageLoader, enabled, onSendChannel)
                 }
                 if (emotesOpen) {
-                    IconButton(onClick = { focus.requestFocus(); keyboard?.show() }, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { focus.requestFocus(); keyboard?.show(); askedForKeyboard++ }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(R.drawable.ic_keyboard), contentDescription = stringResource(R.string.input_keyboard))
                     }
                 } else {
@@ -712,6 +733,7 @@ internal fun InputBar(
                         onClick = {
                             if (emotePicker != null) {
                                 keyboard?.hide()
+                                askedForKeyboard = 0
                                 emotesOpen = true
                             }
                         },
@@ -786,6 +808,7 @@ internal fun InputBar(
             InputField(
                 value = value,
                 onValueChange = onValueChange,
+                keyboard = fieldKeyboard,
                 enabled = enabled,
                 emotes = drawnEmotes?.let { rememberEmotesInText(value, it, imageLoader, MaterialTheme.typography.bodyLarge) },
                 keyboardOptions = keyboardOptions,
@@ -838,7 +861,7 @@ internal fun InputBar(
                     .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f)
                     .layoutId(INPUT_FIELD),
             )
-            if (emotePicker != null) EmotePanel(emotesOpen, onClose = { emotesOpen = false }, content = emotePicker)
+            if (emotePicker != null) EmotePanel(emotesOpen, askedForKeyboard, onClose = { emotesOpen = false }, content = emotePicker)
         }
     }
 }
@@ -875,6 +898,20 @@ private const val PANEL_SHARE_UPRIGHT = 0.35f
 private const val PANEL_SHARE_SIDEWAYS = 0.5f
 
 /**
+ * Below this it is no keyboard, only the strip of suggestions above a connected one, or what
+ * split screen leaves of it. The picker would have no room for its emotes.
+ */
+private val LOWEST_KEYBOARD = 120.dp
+
+/** How high the emote panel is, in px: as the [keyboard] was, or a share of the [window] if that was none. */
+internal fun Density.panelHeight(keyboard: Int, window: IntSize): Int =
+    if (keyboard >= LOWEST_KEYBOARD.roundToPx()) {
+        keyboard
+    } else {
+        (window.height * if (window.width > window.height) PANEL_SHARE_SIDEWAYS else PANEL_SHARE_UPRIGHT).roundToInt()
+    }
+
+/**
  * The emote picker where the keyboard was. It takes exactly the room the keyboard gives up, so the
  * input above stays put: it grows while the keyboard slides down and shrinks under it when the
  * keyboard comes back (its button, or a tap in the input), and then calls [onClose]. Opened
@@ -884,10 +921,11 @@ private const val PANEL_SHARE_SIDEWAYS = 0.5f
  * the input and closes once pulled far or flung, as the keyboard would go; a short pull springs
  * back.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EmotePanel(
     open: Boolean,
+    /** Grows with each tap on the keyboard button. */
+    askedForKeyboard: Int,
     onClose: () -> Unit,
     content: @Composable (modifier: Modifier, settled: () -> Boolean) -> Unit,
 ) {
@@ -899,10 +937,19 @@ private fun EmotePanel(
     fun sideways() = window.containerSize.run { width > height }
     // What the keyboard lifts the input by: the screen edge padding already covers the bar.
     fun lift(insets: WindowInsets) = (insets.getBottom(density) - navigationBar.getBottom(density)).coerceAtLeast(0)
-    fun fullHeight() = KeyboardHeight.of(sideways()).takeIf { it > 0 }
-        ?: (window.containerSize.height * if (sideways()) PANEL_SHARE_SIDEWAYS else PANEL_SHARE_UPRIGHT).roundToInt()
+    val activity = LocalActivity.current
+    fun sharesScreen() = activity?.isInMultiWindowMode == true
+    // In split screen Android moves the lower app up and the keyboard covers only the rest of it,
+    // so what it lifts there says nothing about the full screen.
+    var liftBesideOthers by remember { mutableIntStateOf(0) }
+    fun fullHeight() = density.panelHeight(
+        keyboard = if (sharesScreen()) liftBesideOthers else KeyboardHeight.of(sideways()),
+        window = window.containerSize,
+    )
     LaunchedEffect(Unit) {
-        snapshotFlow { lift(imeTarget) }.collect { if (it > 0) KeyboardHeight.record(sideways(), it) }
+        snapshotFlow { lift(imeTarget) }
+            .filter { it >= with(density) { LOWEST_KEYBOARD.roundToPx() } }
+            .collect { if (sharesScreen()) liftBesideOthers = it else KeyboardHeight.record(sideways(), it) }
     }
     val reveal = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(false) }
@@ -923,6 +970,13 @@ private fun EmotePanel(
             if (lift(ime) == 0 && pulled == 0f) reveal.animateTo(0f) else reveal.snapTo(0f)
             shown = false
         }
+    }
+    val realKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+    LaunchedEffect(askedForKeyboard) {
+        if (askedForKeyboard == 0 || !realKeyboard) return@LaunchedEffect
+        delay(KEYBOARD_STARTS_WITHIN_MS)
+        // Android may leave the keyboard on the screen away for a real one. If it is coming, its arrival closes the panel.
+        if (lift(ime) == lift(imeTarget)) onClose()
     }
     val settled = remember {
         derivedStateOf { !reveal.isRunning && reveal.value == 1f && lift(ime) == 0 }
@@ -987,14 +1041,7 @@ private fun EmotePanel(
             .draggable(drag, Orientation.Vertical, onDragStopped = { letGo(it) }),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .padding(top = 8.dp)
-                    .size(width = 32.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                    .align(Alignment.CenterHorizontally),
-            )
+            PullHandle(Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
             content(Modifier.fillMaxWidth().weight(1f), settled::value)
         }
     }
@@ -1002,14 +1049,19 @@ private fun EmotePanel(
 
 private const val MAX_LINES = 4
 
+/** Closed before the keyboard on the screen starts to rise, the panel would drop the input and lift it again. */
+private const val KEYBOARD_STARTS_WITHIN_MS = 500L
+
 /**
  * The input as one rounded field with every button inside it, one touch target high. Built on
  * [BasicTextField], since Material's text field is never lower than 56dp.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun InputField(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
+    keyboard: FieldKeyboard,
     enabled: Boolean,
     emotes: EmotesInText?,
     keyboardOptions: KeyboardOptions,
@@ -1026,50 +1078,52 @@ private fun InputField(
     val fieldColor = if (enabled) colors.surfaceContainerHighest else colors.surfaceContainerHigh
     val textColor = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
     val placeholderColor = if (enabled) colors.onSurfaceVariant else colors.onSurfaceVariant.copy(alpha = 0.38f)
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        enabled = enabled,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
-        cursorBrush = SolidColor(colors.primary),
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        // The emotes lie on the text, so it scrolls in a box around both instead of on its own.
-        maxLines = if (emotes == null) MAX_LINES else Int.MAX_VALUE,
-        visualTransformation = emotes?.transformation ?: VisualTransformation.None,
-        onTextLayout = { emotes?.textLayout = it },
-        modifier = modifier.tabMovesFocus(LocalFocusManager.current).fillMaxWidth(),
-        decorationBox = { innerTextField ->
-            // At the bottom, so the buttons stay by the thumb while a long message grows upwards.
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(FIELD_CORNER))
-                    .background(fieldColor)
-                    .buildStripe(stripe, fieldColor)
-                    .then(if (outlined) Modifier.border(2.dp, colors.primary, RoundedCornerShape(FIELD_CORNER)) else Modifier)
-                    .padding(horizontal = 4.dp),
-            ) {
+    InterceptPlatformTextInput(keyboard) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+            cursorBrush = SolidColor(colors.primary),
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            // The emotes lie on the text, so it scrolls in a box around both instead of on its own.
+            maxLines = if (emotes == null) MAX_LINES else Int.MAX_VALUE,
+            visualTransformation = emotes?.transformation ?: VisualTransformation.None,
+            onTextLayout = { emotes?.textLayout = it },
+            modifier = modifier.tabMovesFocus(LocalFocusManager.current).fillMaxWidth(),
+            decorationBox = { innerTextField ->
+                // At the bottom, so the buttons stay by the thumb while a long message grows upwards.
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy((-8).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { leadingButtons() }
-                // 12dp above and below a 24sp line: one line is as high as the buttons.
-                Box(Modifier.weight(1f).padding(start = 4.dp, top = 12.dp, bottom = 12.dp)) {
-                    if (value.text.isEmpty()) {
-                        CompositionLocalProvider(LocalContentColor provides placeholderColor) {
-                            ProvideTextStyle(MaterialTheme.typography.bodyLarge) { placeholder() }
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(FIELD_CORNER))
+                        .background(fieldColor)
+                        .buildStripe(stripe, fieldColor)
+                        .then(if (outlined) Modifier.border(2.dp, colors.primary, RoundedCornerShape(FIELD_CORNER)) else Modifier)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((-8).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { leadingButtons() }
+                    // 12dp above and below a 24sp line: one line is as high as the buttons.
+                    Box(Modifier.weight(1f).padding(start = 4.dp, top = 12.dp, bottom = 12.dp)) {
+                        if (value.text.isEmpty()) {
+                            CompositionLocalProvider(LocalContentColor provides placeholderColor) {
+                                ProvideTextStyle(MaterialTheme.typography.bodyLarge) { placeholder() }
+                            }
                         }
+                        if (emotes == null) innerTextField() else emotes.Over(MAX_LINES, innerTextField)
                     }
-                    if (emotes == null) innerTextField() else emotes.Over(MAX_LINES, innerTextField)
+                    if (trailing != null) {
+                        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { trailing() }
+                    }
+                    sendButton()
                 }
-                if (trailing != null) {
-                    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { trailing() }
-                }
-                sendButton()
-            }
-        },
-    )
+            },
+        )
+    }
 }
 
 /**
@@ -1081,7 +1135,6 @@ private fun InputField(
  * while a message is [waitingForConnection]. When the connection is back it fills again with a
  * pop, and with something [typed] the phone ticks too: the moment the user can send again.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SendButton(
     canSend: Boolean,
@@ -1093,7 +1146,6 @@ private fun SendButton(
     waitingForConnection: Boolean,
     typed: Boolean,
     onSend: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
@@ -1121,7 +1173,7 @@ private fun SendButton(
     }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.graphicsLayer {
+        modifier = Modifier.graphicsLayer {
             scaleX = pop.value
             scaleY = pop.value
         },
@@ -1244,6 +1296,43 @@ private fun SendChannelPicker(
     }
 }
 
+/** Says why the text cannot go out: its channel [lost] is no longer one of the combined chat's [channels]. */
+@Composable
+private fun LostChannelCard(
+    lost: String,
+    channels: List<String>,
+    info: Map<String, ChannelInfo>,
+    imageLoader: ImageLoader,
+    onSelect: (String) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(top = 12.dp, bottom = 4.dp),
+    ) {
+        Text(
+            stringResource(R.string.send_channel_lost, info[lost]?.displayName ?: lost),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        ) {
+            channels.forEach { login ->
+                AssistChip(
+                    onClick = { onSelect(login) },
+                    label = { Text(info[login]?.displayName ?: login, maxLines = 1) },
+                    leadingIcon = { ChannelAvatar(info[login], imageLoader, 20.dp) },
+                )
+            }
+        }
+    }
+}
+
 /**
  * Places a menu right on top of its anchor. Material keeps menus 48dp from the window edges, which
  * would float the send picker's menu far above the input.
@@ -1272,14 +1361,9 @@ private class OnTopOfAnchor : DropdownMenuPopupPositionProvider {
 /** A timeout's rest: "4:32", "1:04:32", or whole days for the long ones Twitch allows (up to 14). */
 @Composable
 internal fun timeLeft(seconds: Long): String {
-    val hours = seconds / 3600
-    val minutes = seconds / 60 % 60
-    val secs = seconds % 60
-    return when {
-        hours >= 24 -> ((seconds + 86_399) / 86_400).toInt().let { pluralStringResource(R.plurals.timeout_days_left, it, it) }
-        hours > 0 -> "%d:%02d:%02d".format(hours, minutes, secs)
-        else -> "%d:%02d".format(minutes, secs)
-    }
+    if (seconds < 86_400) return durationText(seconds)
+    val days = ((seconds + 86_399) / 86_400).toInt()
+    return pluralStringResource(R.plurals.timeout_days_left, days, days)
 }
 
 /** Shown instead of the placeholder while this restriction applies. */
@@ -1350,7 +1434,7 @@ private fun SuggestionRow(
                     is Suggestion.BotCommandSuggestion -> s.command.let { command ->
                         CommandChip(command.typed, command.arguments, command.description, stringResource(botName(command.bot)))
                     }
-                    is Suggestion.ArgumentSuggestion -> Text(s.value, style = MaterialTheme.typography.bodyMedium)
+                    is Suggestion.ArgumentSuggestion -> Text(s.shown, style = MaterialTheme.typography.bodyMedium)
                     is Suggestion.EmojiSuggestion -> {
                         Text(s.emoji.value, fontSize = 20.sp)
                         Spacer(Modifier.width(6.dp))
@@ -1422,7 +1506,7 @@ private fun CommandChip(typed: String, arguments: String, description: String, s
 }
 
 /**
- * How a bot command is written, with the argument the cursor is in picked out, and what the
+ * How a command is written, with the argument the cursor is in picked out, and what the
  * command does. Several ways of writing it are split by "|", three at most; a tap opens all of
  * them, one per line, with the whole description.
  *
@@ -1432,7 +1516,6 @@ private fun CommandChip(typed: String, arguments: String, description: String, s
  * so a chip growing into it disappears behind the field in one move. [surface] goes on the hint
  * itself, inside the gap to the screen's edges.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ArgumentHintBar(
     hint: ArgumentHint,
@@ -1471,7 +1554,7 @@ private fun ArgumentHintBar(
                     onClickLabel = stringResource(
                         when {
                             tucked -> R.string.bot_hint_show
-                            open -> R.string.bot_hint_collapse
+                            open -> R.string.show_less
                             else -> R.string.bot_hint_expand
                         },
                     ),
@@ -1486,12 +1569,7 @@ private fun ArgumentHintBar(
         // Outside the scrolling part, so an opened hint can still be pulled down by it.
         if (onTuck != null) {
             Box(Modifier.fillMaxWidth().height(HINT_PEEK), contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier
-                        .size(width = 32.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
-                )
+                PullHandle()
             }
         }
         Column(
@@ -1588,7 +1666,7 @@ private const val MORPH_STIFFNESS = Spring.StiffnessLow
 /** How much of a tucked command hint still shows above the input field: its handle. */
 private val HINT_PEEK = 14.dp
 
-/** What lies over the chat above the input: a bot command's hint, the suggestions, and the draft they belong to. */
+/** What lies over the chat above the input: a command's hint, the suggestions, and the draft they belong to. */
 private data class CommandOverlay(val hint: ArgumentHint?, val suggestions: List<Suggestion>, val tucked: Boolean, val draft: Int)
 
 /**
@@ -1645,7 +1723,6 @@ private const val TUCK_FLING_TRAVELS_PER_SECOND = 8f
  * It takes none while it is all out over the chat, and the edge once tucked, growing with the pull
  * so the chat moves up along with it instead of jumping at the end.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PullsDownBehindInput(
     pull: HintPull,
@@ -1704,17 +1781,18 @@ private fun PullsDownBehindInput(
  * Slides [value] up out from behind the input while there is one, and back down, with Material 3's
  * motion. It leaves showing what it showed last, not empty.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+private fun <T : Any> RisingFromInput(value: T?, takesRoom: Boolean = false, content: @Composable (T) -> Unit) {
     val motion = MaterialTheme.motionScheme
     var shown by remember { mutableStateOf(value) }
     if (value != null) shown = value
     AnimatedVisibility(
         visible = value != null,
-        modifier = modifier,
-        enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(motion.defaultEffectsSpec()),
-        exit = slideOutVertically(motion.fastSpatialSpec()) { it } + fadeOut(motion.fastEffectsSpec()),
+        // Sliding takes the whole height at once, from which the chat would jump.
+        enter = (if (takesRoom) expandVertically(expandFrom = Alignment.Top) else slideInVertically(motion.defaultSpatialSpec()) { it }) +
+            fadeIn(motion.defaultEffectsSpec()),
+        exit = (if (takesRoom) shrinkVertically(shrinkTowards = Alignment.Top) else slideOutVertically(motion.fastSpatialSpec()) { it }) +
+            fadeOut(motion.fastEffectsSpec()),
     ) {
         shown?.let { content(it) }
     }
@@ -1724,7 +1802,6 @@ private fun <T : Any> RisingFromInput(value: T?, modifier: Modifier = Modifier, 
  * Who the message being written answers, as a card: the person's picture, "Replying to name" and
  * what they wrote, in two lines; a tap shows a longer message whole.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ReplyCard(item: ChatItem, pictureUrl: String?, imageLoader: ImageLoader, onCancel: (() -> Unit)?) {
     val motion = MaterialTheme.motionScheme
@@ -1745,7 +1822,7 @@ private fun ReplyCard(item: ChatItem, pictureUrl: String?, imageLoader: ImageLoa
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(
                 enabled = cutOff || expanded,
-                onClickLabel = stringResource(if (expanded) R.string.reply_card_collapse else R.string.reply_card_expand),
+                onClickLabel = stringResource(if (expanded) R.string.show_less else R.string.reply_card_expand),
             ) { expanded = !expanded }
             .animateContentSize(motion.defaultSpatialSpec())
             .padding(start = 8.dp, end = if (onCancel != null) 0.dp else 12.dp),
@@ -1794,6 +1871,6 @@ fun GuestBar(onLogIn: () -> Unit, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        FilledTonalButton(onClick = onLogIn) { Text(stringResource(R.string.guest_log_in)) }
+        FilledTonalButton(onClick = onLogIn) { Text(stringResource(R.string.log_in)) }
     }
 }

@@ -1,5 +1,6 @@
 package me.lesh.chatter.ui.chat
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,80 +11,139 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Frames per second for animated emotes. At or above [ACTIVE] the RenderThread animates them at
- * their own pace; below, [SharedEmotes] steps them at the lower rate, which is also requested via
- * `preferredFrameRate`. See [rememberEmoteFrameRate].
+ * Frames per second animated emotes ask the display for via `preferredFrameRate`. Only a wish: how
+ * often they really change is up to [EmotePace].
  */
 object EmoteFrameRate {
-    /** Smooth for any emote, a quarter of what a 120 Hz screen would draw. */
     const val ACTIVE = 30f
-
-    /** Still clearly moving, at a third of the frames. */
     const val IDLE = 10f
-
-    /** Idle time before emotes slow down. */
-    const val IDLE_AFTER_MS = 3 * 60_000L
 }
+
+/** How [SharedEmotes] moves animated emotes, by how long ago the chat was touched. */
+enum class EmotePace(val stepMs: Long) {
+    /**
+     * The RenderThread animates each emote by itself, which keeps the main thread free for a
+     * scroll. A dozen different ones change at a dozen moments, and each draws the whole window.
+     */
+    Own(0),
+
+    /**
+     * Changes that come within 20 ms are shown together, which draws the window far less often and
+     * is too short to see.
+     */
+    Rest(20),
+
+    /** Still clearly moving, e.g. on a phone next to the stream. */
+    Idle(100),
+}
+
+/** Long enough for a fling to end, as scrolling is smoother at [EmotePace.Own]. */
+internal const val REST_AFTER_MS = 3_000L
+internal const val IDLE_AFTER_MS = 3 * 60_000L
 
 /**
  * When the chat was last touched. Not state: a touch must not recompose, only wake
  * [rememberEmoteFrameRate] and [screenOnWhileChatMoves].
  */
-class ChatActivity {
-    @Volatile var last: Long = System.currentTimeMillis()
-        private set
+class ChatActivity(private val clock: () -> Long = SystemClock::uptimeMillis) {
+    private var last = clock()
+    val quietMs: Long get() = clock() - last
     private val touched = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Every touch from now on; earlier ones are not replayed. */
     val touches: Flow<Unit> = touched
 
     fun note() {
-        last = System.currentTimeMillis()
+        last = clock()
         touched.tryEmit(Unit)
     }
 
-    // Touches from before the chat went idle do not end it, so only new ones count.
+    // Touches from before the chat went quiet do not end it, so only new ones count.
     internal suspend fun awaitTouch() = touches.first()
 }
 
+/** The pace for [activity] from now on. Never [EmotePace.Idle] unless [slowWhenIdle]. */
+internal fun emotePaces(activity: ChatActivity, slowWhenIdle: Boolean): Flow<EmotePace> = flow {
+    while (true) {
+        val quiet = activity.quietMs
+        when {
+            quiet < REST_AFTER_MS -> {
+                emit(EmotePace.Own)
+                delay(REST_AFTER_MS - quiet)
+            }
+            slowWhenIdle && quiet >= IDLE_AFTER_MS -> {
+                emit(EmotePace.Idle)
+                activity.awaitTouch()
+            }
+            else -> {
+                emit(EmotePace.Rest)
+                if (slowWhenIdle) withTimeoutOrNull(IDLE_AFTER_MS - quiet) { activity.awaitTouch() } else activity.awaitTouch()
+            }
+        }
+    }
+}.distinctUntilChanged()
+
 /**
- * [EmoteFrameRate.ACTIVE], or [EmoteFrameRate.IDLE] once the chat was not touched for
- * [EmoteFrameRate.IDLE_AFTER_MS], e.g. a phone next to the stream. The next touch restores the full
- * rate. Always active when [enabled] is false.
+ * The bubble and whispers draw the same emotes, and this chat at rest says nothing about them.
+ * [stopStepping] alone would not do: the next emote that comes or goes starts it again by the pace.
+ */
+internal suspend fun Flow<EmotePace>.setUntilLeft(setPace: (EmotePace) -> Unit, stopStepping: () -> Unit) {
+    try {
+        collect { setPace(it) }
+    } finally {
+        stopStepping()
+        setPace(EmotePace.Own)
+    }
+}
+
+/**
+ * Sets the [EmotePace] of the shared emotes while this screen is in front, and returns the
+ * [EmoteFrameRate] to ask for. Coming to rest and the touch after it leave that rate as it is: it
+ * is part of the chat's style, and a new one builds every row again.
  */
 @Composable
-fun rememberEmoteFrameRate(activity: ChatActivity, enabled: Boolean): Float {
+fun rememberEmoteFrameRate(activity: ChatActivity, slowWhenIdle: Boolean): Float {
     var idle by remember { mutableStateOf(false) }
-    LaunchedEffect(activity, enabled) {
-        idle = false
-        if (!enabled) return@LaunchedEffect
-        while (true) {
-            val quiet = System.currentTimeMillis() - activity.last
-            if (quiet < EmoteFrameRate.IDLE_AFTER_MS) {
-                delay(EmoteFrameRate.IDLE_AFTER_MS - quiet)
-                continue
-            }
-            idle = true
-            activity.awaitTouch()
-            idle = false
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(activity, slowWhenIdle, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            emotePaces(activity, slowWhenIdle)
+                .onEach { idle = it == EmotePace.Idle }
+                .setUntilLeft(SharedEmotes::setPace, SharedEmotes::stopStepping)
         }
     }
     return if (idle) EmoteFrameRate.IDLE else EmoteFrameRate.ACTIVE
 }
 
-/** Notes every touch inside without consuming it. */
+/** Notes every touch inside without consuming it, and that a finger or mouse wheel keeps moving. */
 fun Modifier.noteTouches(activity: ChatActivity): Modifier = pointerInput(activity) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type == PointerEventType.Press) activity.note()
+            when (event.type) {
+                PointerEventType.Press, PointerEventType.Release -> activity.note()
+                PointerEventType.Move, PointerEventType.Scroll -> {
+                    // Up to 120 a second, and each note wakes whoever waits for one.
+                    val hovers = event.type == PointerEventType.Move && event.changes.none { it.pressed }
+                    if (!hovers && activity.quietMs >= MOVE_NOTED_EVERY_MS) activity.note()
+                }
+            }
         }
     }
 }
+
+private const val MOVE_NOTED_EVERY_MS = 500L

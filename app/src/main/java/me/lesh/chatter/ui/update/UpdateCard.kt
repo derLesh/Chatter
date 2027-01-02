@@ -65,7 +65,7 @@ fun UpdateCard(update: AvailableUpdate, installed: String, onWhatsNew: () -> Uni
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) {
                 TextButton(onClick = onWhatsNew) { Text(stringResource(R.string.update_whats_new)) }
-                Button(onClick = { download(context, update) }) { Text(stringResource(R.string.update_download)) }
+                Button(onClick = { download(context, update) }) { Text(stringResource(R.string.download)) }
             }
         }
     }

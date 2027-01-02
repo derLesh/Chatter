@@ -19,10 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,7 +51,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -79,6 +75,7 @@ import me.lesh.chatter.ui.chat.MessageGesture
 import me.lesh.chatter.ui.chat.MessageRow
 import me.lesh.chatter.ui.chat.nameOf
 import me.lesh.chatter.ui.chat.rememberChatStyle
+import me.lesh.chatter.ui.mod.ChatPageBar
 
 /**
  * The search of the messages loaded in [session]'s chat, or in every open chat. A tap on a result
@@ -89,6 +86,7 @@ import me.lesh.chatter.ui.chat.rememberChatStyle
 fun ChatSearchScreen(vm: MainViewModel, session: ChatSearchSession, onBack: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val nicknames by vm.nicknames.collectAsStateWithLifecycle()
+    val blockedLogins by vm.blockedLogins.collectAsStateWithLifecycle()
     val pages by vm.pages.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     val info by vm.channelInfo.collectAsStateWithLifecycle()
@@ -108,6 +106,7 @@ fun ChatSearchScreen(vm: MainViewModel, session: ChatSearchSession, onBack: () -
         saveData = saveData,
         hiddenEmotes = hiddenEmotes,
         hiddenBadges = hiddenBadges,
+        blocked = blockedLogins,
     )
 
     // The page searched first keeps a message that is also on another page. A combined chat's
@@ -189,7 +188,6 @@ internal class SearchResults(val key: String, val hits: List<SearchHit>) {
  * running. [scope] names what is searched, a channel or all of them; [marks] gives the channel
  * shown in front of a result.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatSearchPage(
     session: ChatSearchSession,
@@ -237,23 +235,7 @@ internal fun ChatSearchPage(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(R.string.chat_search_title))
-                        Text(
-                            scope,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                },
-            )
+            ChatPageBar(R.string.chat_search_title, scope, onBack)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -333,7 +315,7 @@ internal fun ChatSearchPage(
                                         MessageGesture.Tap, MessageGesture.Thread -> onOpen(hit)
                                         MessageGesture.Allow -> onResolveHeld(hit.item, true)
                                         MessageGesture.Deny -> onResolveHeld(hit.item, false)
-                                        MessageGesture.Hold -> Unit
+                                        MessageGesture.Hold, MessageGesture.Swipe -> Unit
                                     }
                                 },
                                 channel = marks(item),

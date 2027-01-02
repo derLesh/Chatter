@@ -13,7 +13,7 @@
   <a href="https://github.com/derLesh/Chatter/actions/workflows/ci.yml"><img src="https://github.com/derLesh/Chatter/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
   <a href="https://github.com/derLesh/Chatter/releases/latest"><img src="https://img.shields.io/github/v/release/derLesh/Chatter?label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white" alt="Android 13+">
-  <img src="https://img.shields.io/badge/Kotlin-2.3-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.3">
+  <img src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.4">
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
 </p>
 
@@ -70,7 +70,7 @@ from the newest tested changes. It may have bugs. You can install it next to Cha
 - Change text size, line spacing, timestamps and name colors
 - Pick which badges and special messages you see
 - Choose a light, dark or pure black theme, with dynamic colors from your wallpaper
-- Choose an app icon in one of eight colors or a Pride design
+- Choose an app icon in one of ten colors, a Pride design or one for the season
 
 **Notifications**
 

@@ -212,20 +212,17 @@ private fun ChatPreview(messages: List<ChatItem>, settings: Settings, fontSize: 
 
 /** A choice of two or three short options, spelled out as buttons under the title. */
 @Composable
-internal fun <T> SegmentedItem(title: Int, selected: T, options: List<Pair<T, Int>>, onSelect: (T) -> Unit, hint: Int? = null) {
+internal fun <T> SegmentedItem(title: Int, selected: T, options: List<Pair<T, Int>>, onSelect: (T) -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(title)) },
         supportingContent = {
-            Column {
-                hint?.let { Text(stringResource(it)) }
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    options.forEachIndexed { i, (option, label) ->
-                        SegmentedButton(
-                            selected = selected == option,
-                            onClick = { onSelect(option) },
-                            shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                        ) { Text(stringResource(label)) }
-                    }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                options.forEachIndexed { i, (option, label) ->
+                    SegmentedButton(
+                        selected = selected == option,
+                        onClick = { onSelect(option) },
+                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    ) { Text(stringResource(label)) }
                 }
             }
         },
@@ -253,10 +250,9 @@ private fun TimestampPicker(selected: TimestampFormat, onSelect: (TimestampForma
         title = R.string.settings_timestamps,
         value = selected,
         options = TimestampFormat.entries,
-        // Each option shows the current time in its format.
         label = { format ->
             format.pattern?.let { SimpleDateFormat(it, Locale.getDefault()).format(Date(now)) }
-                ?: stringResource(R.string.settings_timestamps_off)
+                ?: stringResource(R.string.settings_off)
         },
         onPick = onSelect,
     )
@@ -308,7 +304,6 @@ private fun AppIconItem(vm: SettingsViewModel, onOpen: () -> Unit) {
     )
 }
 
-/** Sample chatters' name colors, to compare the palettes. */
 private val NAME_COLOR_LABELS = listOf(
     NameColorPalette.None to R.string.name_colors_none,
     NameColorPalette.Twitch to R.string.name_colors_twitch,
@@ -338,7 +333,6 @@ private fun NameColorPicker(selected: NameColorPalette, onSelect: (NameColorPale
         label = { palette -> stringResource(NAME_COLOR_LABELS.first { it.first == palette }.second) },
         onPick = onSelect,
         hint = R.string.settings_name_colors_hint,
-        // The same names in every palette, to compare them.
         preview = { palette ->
             NAME_COLOR_SAMPLES.forEach { argb ->
                 val color = readableNameColor(argb, null, dark, palette)

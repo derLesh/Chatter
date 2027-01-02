@@ -1,0 +1,1 @@
+patch: Reach the message you jump to also near the start of a chat, and keep it in sight until you scroll

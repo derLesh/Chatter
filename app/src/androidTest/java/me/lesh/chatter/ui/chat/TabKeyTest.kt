@@ -5,28 +5,26 @@ import android.view.KeyEvent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.ui.click
 import me.lesh.chatter.ui.said
 import me.lesh.chatter.ui.screenReaderStops
 import me.lesh.chatter.ui.showing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -35,13 +33,6 @@ import org.junit.runner.RunWith
 class TabKeyTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private var draft by mutableStateOf(TextFieldValue("hello"))
-
-    @Before
-    fun readAsGuest() = runBlocking {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        app.container.settings.setOnboardingSeen(true)
-        app.container.auth.continueAsGuest()
-    }
 
     @Test
     fun tabMovesOnFromTheMessageField() = withTheFieldFocused {
@@ -70,23 +61,9 @@ class TabKeyTest {
     }
 
     private fun withTheFieldFocused(test: () -> Unit) = showing({
-        val context = LocalContext.current
         Column {
             Button(onClick = {}) { Text("Above") }
-            InputBar(
-                value = draft,
-                onValueChange = { draft = it },
-                enabled = true,
-                replyTo = null,
-                suggestions = emptyList(),
-                imageLoader = remember { ImageLoader(context) },
-                onSuggestion = {},
-                onCancelReply = null,
-                emotePicker = null,
-                onSend = {},
-                recentlySent = { emptyList() },
-                onReuseSent = {},
-            )
+            PlainInputBar(draft, { draft = it })
             Button(onClick = {}) { Text("Below") }
         }
     }) {
@@ -108,4 +85,27 @@ class TabKeyTest {
         }
         while (focused().let { it == null || it.id == before } && SystemClock.uptimeMillis() < now + 15_000) SystemClock.sleep(50)
     }
+}
+
+@Composable
+internal fun PlainInputBar(
+    draft: TextFieldValue,
+    onDraft: (TextFieldValue) -> Unit,
+    emotePicker: (@Composable (Modifier, () -> Boolean) -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    InputBar(
+        value = draft,
+        onValueChange = onDraft,
+        enabled = true,
+        replyTo = null,
+        suggestions = emptyList(),
+        imageLoader = remember { ImageLoader(context) },
+        onSuggestion = {},
+        onCancelReply = null,
+        emotePicker = emotePicker,
+        onSend = {},
+        recentlySent = { emptyList() },
+        onReuseSent = {},
+    )
 }

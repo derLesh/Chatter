@@ -1,7 +1,6 @@
 package me.lesh.chatter.changelog
 
 import android.content.Context
-import me.lesh.chatter.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.lesh.chatter.settings.SettingsRepository
 
 /**
  * The bundled changelog and how much of it the user has read. Shown in the settings, and after an
@@ -19,7 +19,6 @@ class ChangelogRepository(
     private val context: Context,
     private val settings: SettingsRepository,
     private val versionName: String,
-    private val firstStart: Boolean,
     private val scope: CoroutineScope,
 ) {
     private val _releases = MutableStateFlow<List<Release>>(emptyList())
@@ -39,7 +38,6 @@ class ChangelogRepository(
         }
     }
 
-    /** Marks the current version as read. */
     fun markRead() {
         _unread.value = emptyList()
         scope.launch { settings.setSeenVersion(versionName) }
@@ -53,13 +51,9 @@ class ChangelogRepository(
         val current = version ?: return emptyList()
         val seen = settings.seenVersion.first()?.let { Version.parse(it) }
         if (seen == null) {
-            // Nothing recorded yet. A fresh install has nothing to report; an update from a version
-            // that did not track this shows the current release.
-            if (firstStart) {
-                settings.setSeenVersion(versionName)
-                return emptyList()
-            }
-            return _releases.value.filter { it.version == current }
+            // A fresh install has nothing to report.
+            settings.setSeenVersion(versionName)
+            return emptyList()
         }
         // Stays unread on a patch release, so the notes come with the next bigger one.
         if (seen.isOnlyAFixAwayFrom(current)) return emptyList()

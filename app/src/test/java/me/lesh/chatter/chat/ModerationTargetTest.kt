@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.channels.BlockedUsersRepository
-import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.testing.FakeTwitchLogin
 import me.lesh.chatter.ui.ChatModeration
@@ -35,10 +34,7 @@ class ModerationTargetTest {
     }
     private val mod = Account("user1", "1", "token-1", refreshToken = null, expiresAt = Long.MAX_VALUE, scopes = setOf("moderator:manage:banned_users"))
     private val builder = MessageBuilder(
-        object : EmoteSource {
-            override fun lookup(channelId: String?, word: String): Emote? = null
-            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
-        },
+        NoEmotes,
         { _, _, _ -> emptyList() },
     )
 

@@ -9,11 +9,12 @@ import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.eventsub.EventSubFrame
 import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.net.HelixBan
 import me.lesh.chatter.net.HelixUnbanRequest
-import java.time.Instant
+import me.lesh.chatter.util.runCatchingCancellable
 
 /**
  * A banned chatter's request to be unbanned. [askedAt] and [bannedAt] are epoch millis; the ban's
@@ -22,8 +23,6 @@ import java.time.Instant
 @Serializable
 data class UnbanRequest(
     val id: String,
-    val userId: String,
-    val login: String,
     val name: String,
     val text: String,
     val askedAt: Long,
@@ -56,33 +55,37 @@ class UnbanRequests(
     /** Whether the login lets Chatter read and answer them; older logins do not. */
     val allowed: Boolean get() = TwitchScopes.allows(auth.account?.scopes, EventSubPlan.UNBAN_REQUESTS_SCOPE)
 
-    /** Asks Twitch for the open requests of [channel]; false when that failed. */
+    /**
+     * Asks Twitch for the open requests of [channel]; false when that failed. Of a list that broke off
+     * or never ends, what came is shown next to the ones already known: those missing are not answered.
+     */
     suspend fun load(channel: String): Boolean {
         val account = auth.account ?: return false
         val channelId = rooms.id(channel) ?: return false
         if (!allowed) return false
         val before = pending.value[channel].orEmpty().mapTo(HashSet()) { it.id }
-        val requests = try {
+        val pages = runCatchingCancellable {
             helix.pendingUnbanRequests(channelId, account.userId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.d(TAG, "No unban requests for ${AppLog.channel(channel)}: ${e.message}")
             return false
         }
+        val requests = pages.entries
+        val failed = pages.cutShort != null && !pages.isEndless
+        if (failed) AppLog.d(TAG, "Not all unban requests for ${AppLog.channel(channel)}: ${pages.cutShort.message}")
         val bans = if (account.userId == channelId) bansOf(channelId, requests) else emptyMap()
         val loaded = requests.map { it.toRequest(bans[it.userId]) }
         _pending.update { all ->
             if (!isStillFor(account.userId, channel)) return@update all
             val closed = answered.value + answering.value
-            val arrivedMeanwhile = all[channel].orEmpty().filter { it.id !in before }
-            all + (channel to (loaded + arrivedMeanwhile).distinctBy { it.id }.filterNot { it.id in closed }.sortedBy { it.askedAt })
+            val kept = all[channel].orEmpty().filter { pages.cutShort != null || it.id !in before }
+            all + (channel to (loaded + kept).distinctBy { it.id }.filterNot { it.id in closed }.sortedBy { it.askedAt })
         }
-        return auth.account?.userId == account.userId
+        return !failed && auth.account?.userId == account.userId
     }
 
     fun onRequested(channel: String, event: EventSubEvent.UnbanRequested) {
-        val request = UnbanRequest(event.requestId, event.userId, event.login, event.displayName, event.text, event.createdAt)
+        val request = UnbanRequest(event.requestId, event.displayName, event.text, event.createdAt)
         _pending.update { all ->
             val earlier = all[channel].orEmpty()
             if (earlier.any { it.id == request.id }) all else all + (channel to earlier + request)
@@ -147,11 +150,9 @@ class UnbanRequests(
     /** By user id. A failure only leaves the bans out. */
     private suspend fun bansOf(channelId: String, requests: List<HelixUnbanRequest>): Map<String, HelixBan> {
         if (requests.isEmpty()) return emptyMap()
-        return try {
+        return runCatchingCancellable {
             helix.bans(channelId, requests.map { it.userId }.distinct()).associateBy { it.userId }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        }.getOrElse { e ->
             AppLog.d(TAG, "No bans for the unban requests: ${e.message}")
             emptyMap()
         }
@@ -159,17 +160,12 @@ class UnbanRequests(
 
     private fun HelixUnbanRequest.toRequest(ban: HelixBan?) = UnbanRequest(
         id = id,
-        userId = userId,
-        login = userLogin,
         name = userName.ifEmpty { userLogin },
         text = text,
-        askedAt = parseTime(createdAt) ?: System.currentTimeMillis(),
-        bannedAt = parseTime(ban?.createdAt),
+        askedAt = EventSubFrame.time(createdAt) ?: System.currentTimeMillis(),
+        bannedAt = EventSubFrame.time(ban?.createdAt),
         banReason = ban?.reason?.ifBlank { null },
     )
-
-    private fun parseTime(rfc3339: String?): Long? =
-        rfc3339?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
 
     private companion object {
         const val TAG = "UnbanRequests"

@@ -1,7 +1,9 @@
 package me.lesh.chatter.ui.chat
 
+import me.lesh.chatter.chat.AutoModHold
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
+import me.lesh.chatter.eventsub.HoldReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -26,7 +28,6 @@ class ReadMarkTest {
 
     @Test
     fun aHiddenLastMessageIsFoundAgainByItsTime() {
-        // "b" was deleted by a moderator and is hidden.
         assertEquals(Unseen(first = 1, count = 3, cutOff = false), ReadMark("gone", 150).unseenIn(list))
     }
 
@@ -46,5 +47,13 @@ class ReadMarkTest {
     fun theLineGoesAboveTheFirstMessageSomeoneElseWrote() {
         val withLine = listOf(at("a", 100), ChatItem(id = "line", channel = "forsen", kind = MessageKind.Notice, timestamp = 150), at("b", 200))
         assertEquals(Unseen(first = 2, count = 1, cutOff = false), ReadMark("a", 100).unseenIn(withLine))
+    }
+
+    /** It stays on top of a busy chat, above what is gone already. */
+    @Test
+    fun aHeldMessageOnTopDoesNotHideThatMoreWasThere() {
+        val held = at("held", 20).copy(autoMod = AutoModHold("held", HoldReason.Other, owner = "me"))
+        assertEquals(Unseen(first = 1, count = 4, cutOff = true), ReadMark("trimmed", 50).unseenIn(listOf(held) + list))
+        assertEquals(Unseen(first = 3, count = 2, cutOff = false), ReadMark("b", 200).unseenIn(listOf(held) + list))
     }
 }
