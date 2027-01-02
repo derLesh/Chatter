@@ -1,6 +1,7 @@
 package me.lesh.chatter.flows
 
 import android.content.Intent
+import android.graphics.Rect
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -98,7 +99,20 @@ class RaidOfferTest {
         assertEquals(channel, chat.activePage.value)
     }
 
-    private fun tap(button: Int) = find(By.text(app.getString(button))).click()
+    /** Once the button rests: the pill slides in and moves with the status below it, and a tap on the way would miss. */
+    private fun tap(button: Int) {
+        val label = By.text(app.getString(button))
+        var before: Rect? = null
+        val rests = waitFor(TIMEOUT_MS) {
+            val now = find(label).visibleBounds
+            (now == before).also {
+                before = now
+                Thread.sleep(RESTS_MS)
+            }
+        }
+        assertTrue("Still moving", rests)
+        find(label).click()
+    }
 
     private fun find(what: BySelector) = device.wait(Until.findObject(what), TIMEOUT_MS).also { assertNotNull("No $what", it) }
 
@@ -108,5 +122,6 @@ class RaidOfferTest {
         const val TARGET = "chatter_test_target"
         const val TARGET_NAME = "Chatter_Test_Target"
         const val TIMEOUT_MS = 10_000L
+        const val RESTS_MS = 300L
     }
 }
