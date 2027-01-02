@@ -279,6 +279,9 @@
     </plurals>
     <string name="channels">Kanäle</string>
     <string name="status_live">Live · %1$s</string>
+    <string name="live_for_minutes">seit\u00A0%1$d\u00A0Min.</string>
+    <string name="live_for_full_hours">seit\u00A0%1$d\u00A0Std.</string>
+    <string name="live_for_hours">seit\u00A0%1$d\u00A0Std. %2$d\u00A0Min.</string>
     <string name="unread_in_channel">Ungelesene Nachrichten in %1$s</string>
     <string name="channel_options">Kanal-Optionen</string>
     <string name="channel_options_one">Optionen für %1$s</string>
@@ -319,8 +322,8 @@
         <item quantity="other">%1$s Follower</item>
     </plurals>
     <plurals name="channel_watching">
-        <item quantity="one">Live · %1$s schaut zu</item>
-        <item quantity="other">Live · %1$s schauen zu</item>
+        <item quantity="one">%1$s schaut zu</item>
+        <item quantity="other">%1$s schauen zu</item>
     </plurals>
     <string name="channel_since">Seit %1$s</string>
     <string name="channel_members">Kanäle</string>

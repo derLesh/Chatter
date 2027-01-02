@@ -48,15 +48,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
@@ -312,7 +314,7 @@ fun ChannelScreen(
  * then its title and category. The same for every channel, with or without the owner's tabs below.
  */
 @Composable
-private fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout?, imageLoader: ImageLoader) {
+internal fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout?, imageLoader: ImageLoader) {
     val name = info?.displayName ?: login
     val facts = listOfNotNull(
         when (about?.broadcasterType) {
@@ -335,7 +337,7 @@ private fun ChannelHeader(login: String, info: ChannelInfo?, about: ChannelAbout
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (facts.isNotEmpty()) Text(facts, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (info?.isLive == true) LiveLine(info.viewers, Modifier.padding(top = 4.dp))
+                if (info?.isLive == true) LiveLine(info.viewers, info.liveSince, Modifier.padding(top = 2.dp))
             }
         }
         if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
@@ -359,17 +361,22 @@ private fun PageBar(onBack: () -> Unit, onTwitch: (() -> Unit)?, title: String =
     )
 }
 
-/** "Live · 12,431 watching" on Twitch's red. */
+/** "LIVE · 12,431 watching · for 2 h 14 min". Only the first word is red, as the picture beside it already has a red ring. */
 @Composable
-private fun LiveLine(viewers: Int, modifier: Modifier = Modifier) {
-    Text(
+private fun LiveLine(viewers: Int, since: Long?, modifier: Modifier = Modifier) {
+    val live = stringResource(R.string.live)
+    val rest = listOfNotNull(
         pluralStringResource(R.plurals.channel_watching, viewers, NumberFormat.getIntegerInstance().format(viewers)),
-        style = MaterialTheme.typography.labelLarge,
-        color = Color.White,
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(LiveRed)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+        since?.let { liveFor(it) },
+    )
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = LiveRed)) { append(live) }
+            rest.forEach { append(FACTS_SEPARATOR + it) }
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
     )
 }
 
