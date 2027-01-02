@@ -261,7 +261,7 @@ private fun ChannelTabs(
                         onClick = { onSelect(page) },
                         onMenuOpen = { onMenuOpen(page) },
                         onOpenChannel = { onOpenChannel(page) },
-                        status = pageStatus(group, info[page], info),
+                        status = { pageStatus(group, info[page], info, withTime = true) },
                         onMoveLeft = onMove?.let { move -> { move(page, -1) } }.takeIf { position > 0 },
                         onMoveRight = onMove?.let { move -> { move(page, 1) } }.takeIf { position < pages.lastIndex },
                         actions = reading(page).map { TabAction(stringResource(it.label), { Icon(painterResource(it.icon), null) }, it.onClick) } + if (group != null) listOf(
@@ -305,16 +305,21 @@ private fun liveSaid(group: ChannelGroup?, channel: ChannelInfo?, info: Map<Stri
 
 /**
  * A page's live line under its name in the menu: a channel's viewers and category, or how many
- * of a combined chat's channels are live; null while nothing is.
+ * of a combined chat's channels are live; null while nothing is. [withTime] adds how long a channel
+ * has been live, for where there is room for it.
  */
 @Composable
-internal fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>): String? {
+internal fun pageStatus(group: ChannelGroup?, channel: ChannelInfo?, info: Map<String, ChannelInfo>, withTime: Boolean = false): String? {
     if (group != null) {
         val live = group.channels.count { info[it]?.isLive == true }
         return if (live > 0) pluralStringResource(R.plurals.combined_chat_live, live, live) else null
     }
     if (channel?.isLive != true) return null
-    return listOf(stringResource(R.string.status_live, formatViewers(channel.viewers)), channel.game).filter { it.isNotEmpty() }.joinToString(" · ")
+    return listOf(
+        stringResource(R.string.status_live, formatViewers(channel.viewers)),
+        channel.liveSince?.takeIf { withTime }?.let { liveFor(it) }.orEmpty(),
+        channel.game,
+    ).filter { it.isNotEmpty() }.joinToString(FACTS_SEPARATOR)
 }
 
 /**
@@ -335,7 +340,8 @@ private fun ChannelTab(
     onClick: () -> Unit,
     onMenuOpen: () -> Unit,
     onOpenChannel: () -> Unit,
-    status: String?,
+    /** Asked while the menu is open only, as its time moves on. */
+    status: @Composable () -> String?,
     onMoveLeft: (() -> Unit)?,
     onMoveRight: (() -> Unit)?,
     actions: List<TabAction>,
@@ -412,7 +418,7 @@ private fun ChannelTab(
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
                 // On a phone on its side not every entry fits.
                 Column(Modifier.width(MENU_WIDTH).verticalScroll(rememberScrollState())) {
-                    MenuHeader(name, status, avatar) { open = false; onOpenChannel() }
+                    MenuHeader(name, status(), avatar) { open = false; onOpenChannel() }
                     if (onMoveLeft != null || onMoveRight != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 10.dp)) {
                             // Both stay, one greyed out at an end, so the arrows keep their places.
@@ -458,7 +464,7 @@ private fun MenuHeader(name: String, status: String?, avatar: @Composable (Dp) -
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (status != null) {
-                Text(status, style = MaterialTheme.typography.labelMedium, color = LiveRed, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(status, style = MaterialTheme.typography.labelMedium, color = LiveRed, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

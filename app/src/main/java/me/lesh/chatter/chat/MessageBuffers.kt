@@ -369,14 +369,13 @@ class MessageBuffers(
         buffers.values.any { buffer -> buffer.any { it.sourceRoomId == channelId } }
 
     /** Drops what the mute list covers now, e.g. after a word was added. */
-    fun dropMuted(muted: MuteFilter) {
-        buffers.forEach { (channel, buffer) ->
-            val known = ids[channel]
-            val removed = buffer.removeAll { item ->
-                muted.mutes(item).also { if (it) known?.remove(item.id) }
-            }
-            if (removed) reshape(channel)
-        }
+    fun dropMuted(muted: MuteFilter) = buffers.keys.forEach { removeAll(it, muted::mutes) }
+
+    fun removeAll(channel: String, predicate: (ChatItem) -> Boolean) {
+        val buffer = buffers[channel] ?: return
+        val known = ids[channel]
+        val removed = buffer.removeAll { item -> predicate(item).also { if (it) known?.remove(item.id) } }
+        if (removed) reshape(channel)
     }
 
     /** Drops every whisper shown in the chats, e.g. when another account becomes active. */

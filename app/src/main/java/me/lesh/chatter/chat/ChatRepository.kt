@@ -470,6 +470,11 @@ class ChatRepository(
         }
 
         scope.launch(worker) {
+            settings.map { it.giftsInOneLine }.distinctUntilChanged()
+                .collect { state = state.copy(filters = state.filters.copy(giftsInOneLine = it)) }
+        }
+
+        scope.launch(worker) {
             channelRepo.channels.collect { syncChannels(it) }
         }
 
@@ -625,6 +630,11 @@ class ChatRepository(
     fun clearUnread(channel: String) {
         _unreadMentions.update { it - channel }
         scope.launch(worker) { buffers.clearUnread(channel) }
+    }
+
+    /** The mentions [account] got in [channel] were read outside the chat, so its other new messages stay unread. */
+    fun clearUnreadMentions(channel: String, account: String) = scope.launch(worker) {
+        if (account == unreadOwner) _unreadMentions.update { it - channel }
     }
 
     /** The latest messages of one user in a channel, oldest first, for the user card. */
@@ -933,6 +943,7 @@ class ChatRepository(
         removed.forEach { ch ->
             irc.part(ch)
             buffers.close(ch)
+            incoming.forgetGifts(ch)
             chatterRegistry.remove(ch)
             rooms.forget(ch)
             sharedChats.forget(ch)
@@ -1276,7 +1287,7 @@ class ChatRepository(
         val history = HistoryLines(lines)
         val built = history.items { msg ->
             builder.build(msg, current.login, rooms.id(channel), mentions, historical = true)
-                ?.takeIf { !current.filters.hides(it) }
+                ?.takeIf { !incoming.leavesOut(it, current) }
                 ?.let { rules.apply(it) }
                 ?.also { incoming.rememberChatter(channel, it) }
         }

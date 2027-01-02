@@ -396,6 +396,8 @@ class MessageBuilder(
             watchStreak = if (msg.tagIs("msg-id", "viewermilestone") && msg.tagIs("msg-param-category", "watch-streak")) {
                 msg.tag("msg-param-value")?.toIntOrNull()?.takeIf { it > 0 }
             } else null,
+            communityGift = msg.tag("msg-param-community-gift-id")?.ifEmpty { null }
+                ?.let { CommunityGift(it, recipient = msg.tag("msg-param-recipient-user-name")) },
             userId = userId,
         )
     }

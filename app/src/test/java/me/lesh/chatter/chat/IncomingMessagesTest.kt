@@ -149,6 +149,57 @@ class IncomingMessagesTest {
         assertEquals(listOf("hello"), buffers.messages("forsen").value.map { it.text })
     }
 
+    private fun gift(id: String, recipient: String?, at: Long = 1_000) = line(
+        "@id=$id;login=generous;display-name=Generous;msg-id=${if (recipient == null) "submysterygift" else "subgift"};" +
+            "msg-param-community-gift-id=7;tmi-sent-ts=$at;system-msg=$id" +
+            (recipient?.let { ";msg-param-recipient-id=9;msg-param-recipient-user-name=$it" } ?: ";msg-param-mass-gift-count=50") +
+            " :tmi.twitch.tv USERNOTICE #forsen",
+    )
+
+    @Test
+    fun aGiftOfManySubsIsOneLineWhenAskedFor() = runTest(dispatcher) {
+        buffers.open("forsen")
+        filters = filters.copy(giftsInOneLine = true)
+        incoming.handle(gift("whole", recipient = null))
+        incoming.handle(gift("a", "someone"))
+        incoming.handle(gift("mine", "lukas"))
+        incoming.handle(gift("b", "other", at = 5_000))
+
+        assertEquals("the names do not count as unread", mapOf("forsen" to 2), unreadAfterPublish())
+        assertEquals(listOf("whole", "mine"), buffers.messages("forsen").value.map { it.id })
+        assertEquals("a reconnect does not fetch them again", 5_000L, incoming.lastLive("forsen"))
+    }
+
+    @Test
+    fun namesThatCameBeforeTheHistoryBroughtTheirGiftGoAgain() = runTest(dispatcher) {
+        buffers.open("forsen")
+        filters = filters.copy(giftsInOneLine = true)
+        incoming.handle(gift("mine", "lukas", at = 2_000))
+        incoming.handle(gift("b", "other", at = 2_001))
+        unreadAfterPublish()
+        assertEquals("no line says yet who gifts", listOf("mine", "b"), buffers.messages("forsen").value.map { it.id })
+
+        val current = ChatSnapshot(self, accounts[self], filters)
+        val whole = builder.build(gift("whole", recipient = null), self, null, filters.mentions, historical = true)!!
+        assertFalse(incoming.leavesOut(whole, current))
+        incoming.addHistory("forsen", listOf(whole), missedFrom = null, current)
+        unreadAfterPublish()
+        assertEquals(listOf("whole", "mine"), buffers.messages("forsen").value.map { it.id })
+    }
+
+    @Test
+    fun aGiftShowsEveryNameUnlessAskedOtherwise() = runTest(dispatcher) {
+        buffers.open("forsen")
+        incoming.handle(gift("whole", recipient = null))
+        incoming.handle(gift("a", "someone"))
+        // Turned on in the middle of a gift: the rest of it is covered already.
+        filters = filters.copy(giftsInOneLine = true)
+        incoming.handle(gift("b", "other"))
+
+        unreadAfterPublish()
+        assertEquals(listOf("whole", "a"), buffers.messages("forsen").value.map { it.id })
+    }
+
     @Test
     fun aMutedMessageStillMarksHowFarTheChannelHasBeenRead() = runTest(dispatcher) {
         buffers.open("forsen")

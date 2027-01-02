@@ -10,6 +10,7 @@
     </plurals>
     <string name="notif_disconnect">Disconnect</string>
     <string name="notif_reply">Reply</string>
+    <string name="notif_mark_read">Mark as read</string>
     <string name="notif_reply_failed">Couldn\'t send your reply</string>
     <string name="notif_reply_other_account">Not sent: Chatter now uses a different account</string>
     <string name="notif_whisper_public">New whisper</string>
@@ -285,6 +286,9 @@
     </plurals>
     <string name="channels">Channels</string>
     <string name="status_live">Live · %1$s</string>
+    <string name="live_for_minutes">for\u00A0%1$d\u00A0min</string>
+    <string name="live_for_full_hours">for\u00A0%1$d\u00A0h</string>
+    <string name="live_for_hours">for\u00A0%1$d\u00A0h %2$d\u00A0min</string>
     <string name="unread_in_channel">Unread messages in %1$s</string>
     <string name="channel_options">Channel options</string>
     <string name="channel_options_one">Options for %1$s</string>
@@ -325,8 +329,8 @@
         <item quantity="other">%1$s followers</item>
     </plurals>
     <plurals name="channel_watching">
-        <item quantity="one">Live · %1$s watching</item>
-        <item quantity="other">Live · %1$s watching</item>
+        <item quantity="one">%1$s watching</item>
+        <item quantity="other">%1$s watching</item>
     </plurals>
     <string name="channel_since">Since %1$s</string>
     <string name="channel_members">Channels</string>
@@ -1317,6 +1321,8 @@
     </plurals>
     <string name="settings_special_messages">Special messages</string>
     <string name="settings_special_messages_examples">Giant emotes, effects, rewards</string>
+    <string name="settings_gifts_in_one_line">Gifted subs in one line</string>
+    <string name="settings_gifts_in_one_line_hint">Leaves out who got them.\nYour own channel still shows every name.</string>
     <string name="settings_whispers_in_chat">Whispers in chat</string>
     <string name="settings_missed_mentions_button">Missed mentions</string>
     <string name="settings_missed_mentions_button_hint">An @ at the bottom of the chat goes to each of them</string>

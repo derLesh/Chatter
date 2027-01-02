@@ -1,0 +1,1 @@
+minor: Show gifted subs as one line instead of one for each person, under Settings → Messages
