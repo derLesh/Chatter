@@ -26,6 +26,7 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -58,6 +59,7 @@ import me.lesh.chatter.util.EXTRA_LIVE_CHANNEL
 import me.lesh.chatter.util.EXTRA_MESSAGE
 import me.lesh.chatter.util.EXTRA_WHISPER
 import me.lesh.chatter.util.EXTRA_WHISPER_LOGIN
+import me.lesh.chatter.util.EXTRA_WHISPERS_UP_TO
 import me.lesh.chatter.util.EXTRA_WHISPER_USER_ID
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 import me.lesh.chatter.util.appLaunchIntent
@@ -454,7 +456,12 @@ class ChatNotifier(
             .setLocusId(LocusIdCompat(shortcutId))
             .setContentIntent(openChannelIntent(context, channel, jumpTo))
             .addAction(mentionReplyAction(channel, account))
-            .addAction(markReadAction(contentUri("mentions-read", channel)) { putExtra(EXTRA_CHANNEL, channel).putExtra(EXTRA_ACCOUNT, account) })
+            .apply {
+                // A guest has no inbox.
+                if (account != null) addAction(
+                    markReadAction(contentUri("mentions-read", channel)) { putExtra(EXTRA_CHANNEL, channel).putExtra(EXTRA_ACCOUNT, account) },
+                )
+            }
             .setOnlyAlertOnce(!alert)
             .apply { if (settings.value.bubbles) setBubbleMetadata(bubbleMetadata(channel, icon, jumpTo)) }
             .build()
@@ -467,9 +474,8 @@ class ChatNotifier(
      * it the bubble. [unlessBubble] is for a bubble that is not running: Android ended it, holds
      * the text written there, and would delete it with the bubble.
      */
-    fun clear(channel: String, unlessBubble: Boolean = false) {
+    fun clear(channel: String, unlessBubble: Boolean = false): Job =
         scope.launch(worker) { if (!unlessBubble || !hasBubble(channel)) clearNow(channel) }
-    }
 
     private fun hasBubble(channel: String): Boolean = runCatching {
         context.getSystemService(ActivityManager::class.java).appTasks.any { task ->
@@ -601,10 +607,12 @@ class ChatNotifier(
     }
 
     /**
-     * Removes the notification of the whispers [owner] got from [partner]. Its shortcut stays until the
+     * Removes the notification of the whispers [owner] got from [partner], unless one came that is
+     * not read yet: that one's own update is on its way or already up. The shortcut stays until the
      * next [refreshWhispers], which needs the login to be read and would take the others down before.
      */
     suspend fun clearWhispersWith(owner: String, partner: WhisperPartner) = whisperLock.withLock {
+        if (whisperNotificationLines(whispersWith(owner, partner)).isNotEmpty()) return@withLock
         shownWhispers()
             .filter { shown -> shown.notification.extras.let { it.getString(EXTRA_WHISPER_OWNER) == owner && partner.isShownIn(it) } }
             .forEach { manager.cancel(it.tag, WHISPER_NOTIFICATION_ID) }
@@ -813,6 +821,7 @@ class ChatNotifier(
             .addAction(
                 markReadAction(contentUri("whispers-read", login)) {
                     putExtra(EXTRA_WHISPER, login).putExtra(EXTRA_WHISPER_USER_ID, userId).putExtra(EXTRA_ACCOUNT, owner)
+                    putExtra(EXTRA_WHISPERS_UP_TO, lines.maxOfOrNull { it.timestamp } ?: 0)
                 },
             )
             // As for mentions: only a new whisper sounds, not the user's answer or a refresh.

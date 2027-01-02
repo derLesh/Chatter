@@ -240,12 +240,15 @@ class WhisperInboxRepository(
         if (list.none { !it.read && it.id in ids }) list else list.map { if (!it.read && it.id in ids) it.copy(read = true) else it }
     }
 
-    /** Reads everything [owner] received from [partner], whichever account is active. */
-    suspend fun markReadWith(owner: String, partner: WhisperPartner) {
+    /**
+     * Reads what [owner] received from [partner] until [upTo], in epoch milliseconds, whichever
+     * account is active.
+     */
+    suspend fun markReadWith(owner: String, partner: WhisperPartner, upTo: Long) {
+        fun seen(whisper: InboxWhisper) = !whisper.read && whisper.timestamp <= upTo && partner.isWith(whisper)
         locked {
             change(owner) { list ->
-                if (list.none { !it.read && partner.isWith(it) }) list
-                else list.map { if (!it.read && partner.isWith(it)) it.copy(read = true) else it }
+                if (list.none(::seen)) list else list.map { if (seen(it)) it.copy(read = true) else it }
             }
         }
     }

@@ -196,7 +196,7 @@ class WhisperInboxTest {
         inbox.add(whisper("2", owner = "a", login = "other", userId = "8"))
         inbox.add(whisper("1", owner = "b"))
 
-        inbox.markReadWith("a", WhisperPartner("friend", "7"))
+        inbox.markReadWith("a", WhisperPartner("friend", "7"), upTo = Long.MAX_VALUE)
         assertEquals("the active account's stays unread", 1, inbox.unreadCount.value)
         active.value = "a"
         runCurrent()
@@ -204,6 +204,18 @@ class WhisperInboxTest {
 
         inbox.saveNow().join()
         assertTrue(AppJson.decodeFromString<List<InboxWhisper>>(fileOf("a", "7").readText()).single().read)
+    }
+
+    @Test
+    fun aWhisperNotYetInTheNotificationStaysUnread() = runTest {
+        val inbox = inbox(backgroundScope)
+        inbox.add(whisper("shown", owner = "a").copy(timestamp = 1_000))
+        inbox.add(whisper("just came", owner = "a").copy(timestamp = 1_001))
+
+        inbox.markReadWith("a", WhisperPartner("friend", "7"), upTo = 1_000)
+        active.value = "a"
+        runCurrent()
+        assertEquals(mapOf("shown" to true, "just came" to false), inbox.whispers.value.associate { it.id to it.read })
     }
 
     @Test

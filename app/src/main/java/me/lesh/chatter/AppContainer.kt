@@ -925,15 +925,16 @@ class AppContainer(
      * can end again right after it, so this returns once it is saved.
      */
     suspend fun mentionsReadInNotification(account: String, channel: String) {
-        notifier.clear(channel)
-        chat.clearUnreadMentions(channel, account)
+        val bubbleOpen = withContext(Dispatchers.Main) { bubbleDrafts.isOpen(channel) }
+        notifier.clear(channel, unlessBubble = !bubbleOpen).join()
+        chat.clearUnreadMentions(channel, account).join()
         inbox.markChannelRead(channel, account)
         inbox.saveNow().join()
     }
 
-    /** Like [mentionsReadInNotification], for the whispers [account] got from [partner]. */
-    suspend fun whispersReadInNotification(account: String, partner: WhisperPartner) {
-        whisperInbox.markReadWith(account, partner)
+    /** Like [mentionsReadInNotification], for the whispers [account] got from [partner], the newest shown at [upTo]. */
+    suspend fun whispersReadInNotification(account: String, partner: WhisperPartner, upTo: Long) {
+        whisperInbox.markReadWith(account, partner, upTo)
         notifier.clearWhispersWith(account, partner)
         whisperInbox.saveNow().join()
     }
