@@ -138,6 +138,10 @@ link reach the message under the finger, a swipe answers it, a flick up stays up
 follows again once the finger lifts at the bottom. Run it after a change to how `ChatList` follows new messages or takes
 touches, and after a Compose update.
 
+`HoldAnywhereTest` holds and taps each part of a message, from its name to a link card: a hold opens
+the message's card, a tap does what the part does, and badges, Allow and Deny keep their own. Run it
+after a change to what can be touched in `MessageRow`, and after a Compose update.
+
 ## Pictures after an outage
 
 `PicturesAfterOutageTest` keeps a message on screen whose emote, badge, image, post and site icon

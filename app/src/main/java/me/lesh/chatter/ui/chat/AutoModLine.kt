@@ -50,7 +50,7 @@ internal fun LineMark(icon: Int, text: String, color: Color, style: ChatStyle) {
 
 /** Deny and allow, under a held message that is still open. */
 @Composable
-internal fun AutoModButtons(onDecide: (allow: Boolean) -> Unit) {
+internal fun AutoModButtons(modifier: Modifier = Modifier, onDecide: (allow: Boolean) -> Unit) {
     ConnectedButtons(
         listOf(
             ButtonAction(R.string.automod_deny, danger = true) { onDecide(false) },
@@ -58,7 +58,7 @@ internal fun AutoModButtons(onDecide: (allow: Boolean) -> Unit) {
         ),
         tonal = true,
         compact = true,
-        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+        modifier = modifier.padding(top = 4.dp, bottom = 2.dp),
     )
 }
 

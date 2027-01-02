@@ -594,6 +594,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 glideWatch = vm.glideWatch,
                                 onEmoteClick = { sheets.emoteCard = it },
                                 onBadgeHold = { sheets.badgeToHide = it },
+                                holdAnywhere = true,
                                 bottomInset = { if (floatingInput) with(density) { floatingInputHeight.toDp() } else 0.dp },
                                 overlayInset = { if (floatingInput) with(density) { floatingOverlayHeight.toDp() } else 0.dp },
                                 topInset = { with(density) { floatingTopHeight.toDp() } },
