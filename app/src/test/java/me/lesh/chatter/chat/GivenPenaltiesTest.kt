@@ -84,4 +84,46 @@ class GivenPenaltiesTest {
         irc(null)
         assertEquals(Penalty.Banned, given.replacedBy.value)
     }
+
+    /** Another mod was faster with the ban, so its report looked like the user's. */
+    @Test
+    fun aReportTakenForARefusedBanCountsAsSomeoneElses() {
+        val given = timeOut()
+        irc(600)
+        val ban = penalties.asking("forsen", ChatCommand.Ban("viewer", null))!!
+        irc(null)
+        penalties.refused(ban)
+        assertEquals(Penalty.Banned, given.replacedBy.value)
+    }
+
+    /** IRC was rejoining during the first one. */
+    @Test
+    fun aTimeoutIrcMissedDoesNotTakeTheNextOnesReport() {
+        timeOut()
+        val answeredFirst = timeOut()
+        irc(600)
+        irc(600)
+        assertEquals(Penalty.TimedOut.startingAt(clock, 600), answeredFirst.replacedBy.value)
+
+        val reportedFirst = penalties.asking("xqc", ChatCommand.Timeout("viewer", 600, null)).let {
+            penalties.worked(it!!)
+            penalties.asking("xqc", ChatCommand.Timeout("viewer", 600, null))!!
+        }
+        penalties.reported("xqc", "viewer", 600, PenaltySource.Irc, byUser = true)
+        penalties.worked(reportedFirst)
+        assertNull(reportedFirst.replacedBy.value)
+        penalties.reported("xqc", "viewer", 600, PenaltySource.Irc, byUser = true)
+        assertEquals(Penalty.TimedOut.startingAt(clock, 600), reportedFirst.replacedBy.value)
+    }
+
+    @Test
+    fun aLateEventSubReportOfTheUsersShorterTimeoutLeavesTheNextOne() {
+        timeOut(60)
+        irc(60)
+        val longer = timeOut(600)
+        irc(600)
+        eventSub(60, byUser = true)
+        eventSub(600, byUser = true)
+        assertNull(longer.replacedBy.value)
+    }
 }

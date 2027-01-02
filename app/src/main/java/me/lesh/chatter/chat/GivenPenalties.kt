@@ -51,25 +51,37 @@ class GivenPenalties(private val now: () -> Long = System::currentTimeMillis) {
         return given
     }
 
+    /** Twitch did not take [given], or its answer was lost. */
     fun refused(given: GivenPenalty) {
+        // What was taken for its report is then another mod's, or it went through after all.
+        if (given.reportedBy.isNotEmpty()) replaceEarlier(given)
         latest.remove(given)
     }
 
     /** Twitch took [given], which ends what the user gave the same person before. */
-    fun worked(given: GivenPenalty) =
+    fun worked(given: GivenPenalty) = replaceEarlier(given)
+
+    private fun replaceEarlier(given: GivenPenalty) =
         to(given.channel, given.login).takeWhile { it !== given }.forEach { it.replace(penalty(given.seconds)) }
 
     /** [login] was banned, or timed out for [seconds]. [byUser] is false if [source] named another mod. */
     fun reported(channel: String, login: String, seconds: Long?, source: PenaltySource, byUser: Boolean) {
         val toThem = to(channel, login.lowercase())
-        val own = if (byUser) toThem.firstOrNull { it.expects(source, seconds) } else null
+        val own = if (byUser) toThem.lastOrNull { it.expects(source, seconds) } else null
         if (own != null) own.reportedBy += source else toThem.forEach { it.replace(penalty(seconds)) }
     }
 
+    fun forget(channel: String) {
+        latest.removeAll { it.channel == channel }
+    }
+
+    fun clear() = latest.clear()
+
     private fun to(channel: String, login: String) = latest.filter { it.channel == channel && it.login == login }
 
+    /** IRC may have missed one that was replaced, and the next report is not for it. EventSub names the user, so a late one can be. */
     private fun GivenPenalty.expects(source: PenaltySource, length: Long?): Boolean =
-        source !in reportedBy && now() - askedAt <= REPORTED_WITHIN_MS &&
+        source !in reportedBy && (source == PenaltySource.EventSub || replacedBy.value == null) && now() - askedAt <= REPORTED_WITHIN_MS &&
             if (seconds == null || length == null) seconds == length else abs(seconds - length) <= LENGTH_SLACK_S
 
     private fun penalty(seconds: Long?) = if (seconds == null) Penalty.Banned else Penalty.TimedOut.startingAt(now(), seconds)

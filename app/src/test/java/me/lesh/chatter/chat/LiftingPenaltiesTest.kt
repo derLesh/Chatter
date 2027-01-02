@@ -26,10 +26,11 @@ class LiftingPenaltiesTest {
     /** Runs while Twitch works on a lookup or on a ban, timeout or unban. */
     private var duringLookup = {}
     private var duringBan = {}
+    private var refuses = false
     private val twitch = FakeTwitchLogin { request ->
         when (request.url.encodedPath) {
             "/helix/users" -> """{"data":[{"id":"5","login":"viewer","display_name":"Viewer"}]}""".also { duringLookup() }
-            "/helix/moderation/bans" -> "{}".also { duringBan() }
+            "/helix/moderation/bans" -> "{}".also { duringBan() }.takeUnless { refuses }
             else -> null
         }
     }
@@ -80,8 +81,8 @@ class LiftingPenaltiesTest {
                 try {
                     executor.execute(command, channelId, account, isBanned)
                 } catch (_: NullPointerException) {
-                    // Its text needs a phone. It worked if Twitch was asked.
-                    CommandOutcome("", worked = asked().size > before)
+                    // Its text needs a phone.
+                    CommandOutcome("", worked = asked().size > before && !refuses)
                 }
             },
             settings = settings,
@@ -144,6 +145,20 @@ class LiftingPenaltiesTest {
         timeoutArrives(86_400)
         tapUndo(undo)
         assertEquals(listOf("POST"), asked())
+    }
+
+    /** Twitch refuses the user's ban then, as the person is banned already. */
+    @Test
+    fun undoLeavesABanAnotherModGaveJustBeforeTheUsersOwn() = runBlocking {
+        val undo = timeOut()!!
+        timeoutArrives(600)
+        duringBan = ::banArrives
+        refuses = true
+        assertEquals(SendResult.CommandError, type("/ban viewer"))
+        duringBan = {}
+        refuses = false
+        assertFalse(tapUndo(undo).worked)
+        assertEquals(listOf("POST", "POST"), asked())
     }
 
     @Test

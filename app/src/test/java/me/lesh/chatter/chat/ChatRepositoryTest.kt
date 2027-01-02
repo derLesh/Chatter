@@ -1320,15 +1320,15 @@ class ChatRepositoryTest {
     fun eventSubTellsTheUsersOwnTimeoutFromAnotherMods() {
         logInAsMod()
         joined("forsen", FORSEN_ID, "moderator/1")
-        val given = chat.penalized.given.asking("forsen", ChatCommand.Timeout("viewer", 600, null))!!
-        val timeout = ModAction.Timeout(ModTarget("viewer", "Viewer"), 600, reason = null)
-        events.tryEmit(EventSubDelivery(owner = "9", EventSubEvent.Moderation(FORSEN_ID, "Me", moderatorId = "9", timeout)))
-        settle()
-        assertNull(given.replacedBy.value)
-
-        events.tryEmit(EventSubDelivery(owner = "9", EventSubEvent.Moderation(FORSEN_ID, "Mod", moderatorId = "8", timeout)))
-        settle()
-        assertTrue(given.replacedBy.value is Penalty.TimedOut)
+        fun replacedAfterATimeoutBy(moderatorId: String): Penalty? {
+            val given = chat.penalized.given.asking("forsen", ChatCommand.Timeout("viewer", 600, null))!!
+            val timeout = ModAction.Timeout(ModTarget("viewer", "Viewer"), 600, reason = null)
+            events.tryEmit(EventSubDelivery(owner = "9", EventSubEvent.Moderation(FORSEN_ID, "Somebody", moderatorId, timeout)))
+            settle()
+            return given.replacedBy.value
+        }
+        assertNull(replacedAfterATimeoutBy("9"))
+        assertTrue(replacedAfterATimeoutBy("8") is Penalty.TimedOut)
     }
 
     @Test

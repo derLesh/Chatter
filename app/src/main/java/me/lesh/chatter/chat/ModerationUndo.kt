@@ -19,7 +19,7 @@ class ModerationUndo(
     val given: GivenPenalty? = null,
 ) {
     /** Twitch lifts a timeout with the same call as a ban. */
-    val command: ChatCommand get() = ChatCommand.Unban(login, userId, given = given)
+    val command: ChatCommand get() = ChatCommand.Unban(login, userId, timeoutOnly = timeout, given)
 
     companion object {
         /** What takes back [command], run in [channel] as [account]; null if there is nothing to take back. */

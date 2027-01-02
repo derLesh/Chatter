@@ -53,6 +53,29 @@ class PenalizedChattersTest {
         assertEquals(Penalty.TimedOut(clock, clock + 60_000), penaltyOf("spammer"))
     }
 
+    @Test
+    fun aTimeoutEventSubReportsLateLeavesTheUndoOfTheUsersBan() {
+        chatters.timedOut("forsen", "spammer", 60)
+        val ban = chatters.given.asking("forsen", ChatCommand.Ban("spammer", null))!!
+        chatters.given.worked(ban)
+        chatters.banned("forsen", "spammer")
+        chatters.onModAction("forsen", ModAction.Timeout(spammer, 60, reason = null), byUser = false)
+        assertNull(ban.replacedBy.value)
+    }
+
+    @Test
+    fun leavingAChannelAndLoggingOutForgetWhatTheUserGave() {
+        val left = chatters.given.asking("forsen", ChatCommand.Ban("spammer", null))!!
+        chatters.forget("forsen")
+        chatters.given.reported("forsen", "spammer", 60, PenaltySource.Irc, byUser = true)
+        assertNull(left.replacedBy.value)
+
+        val loggedOut = chatters.given.asking("xqc", ChatCommand.Ban("spammer", null))!!
+        chatters.clear()
+        chatters.given.reported("xqc", "spammer", 60, PenaltySource.Irc, byUser = true)
+        assertNull(loggedOut.replacedBy.value)
+    }
+
     /** Asked for every message in the chat. */
     @Test
     fun liftingWhereNobodyIsPenalizedChangesNothing() {

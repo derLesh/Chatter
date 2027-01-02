@@ -45,7 +45,8 @@ class PenalizedChatters(private val now: () -> Long = System::currentTimeMillis)
             is ModAction.Timeout -> {
                 // Twitch times out nobody who is banned, and EventSub would have told of an unban: IRC was
                 // faster with the ban, and this is the timeout before it.
-                if (!isBanned(channel, action.target.login)) timedOut(channel, action.target.login, action.seconds.toLong())
+                if (isBanned(channel, action.target.login)) return
+                timedOut(channel, action.target.login, action.seconds.toLong())
                 given.reported(channel, action.target.login, action.seconds.toLong(), PenaltySource.EventSub, byUser)
             }
             is ModAction.Ban -> {
@@ -58,12 +59,17 @@ class PenalizedChatters(private val now: () -> Long = System::currentTimeMillis)
         }
     }
 
-    fun forget(channel: String) = _penalties.update { it - channel }
+    fun forget(channel: String) {
+        given.forget(channel)
+        _penalties.update { it - channel }
+    }
 
+    /** [given] stays: while the channels are joined again nothing is moderated, and an undo may still be on offer. */
     fun keepOnly(channels: Set<String>) =
         _penalties.update { all -> if (all.keys.all { it in channels }) all else all.filterKeys { it in channels } }
 
     fun clear() {
+        given.clear()
         _penalties.value = emptyMap()
     }
 
