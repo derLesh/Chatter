@@ -9,7 +9,13 @@ sealed interface ChatCommand {
     // [userId] is only set for the author of a message, from that message. A typed name has none and
     // is looked up.
     data class Ban(val user: String, val reason: String?, val userId: String? = null) : ChatCommand
-    data class Unban(val user: String, val userId: String? = null) : ChatCommand
+    /** Lifts a ban or timeout. [timeoutOnly] leaves a ban alone, [given] everything but that one. */
+    data class Unban(
+        val user: String,
+        val userId: String? = null,
+        val timeoutOnly: Boolean = false,
+        val given: GivenPenalty? = null,
+    ) : ChatCommand
     data class Timeout(val user: String, val seconds: Int, val reason: String?, val userId: String? = null) : ChatCommand
     /** [user] can write again once they confirm the warning. */
     data class Warn(val user: String, val reason: String) : ChatCommand
@@ -91,7 +97,7 @@ object CommandParser {
 
         return when (name) {
             "ban" -> user?.let { ChatCommand.Ban(it, afterFirst(1)) } ?: usage()
-            "unban", "untimeout" -> user?.let { ChatCommand.Unban(it) } ?: usage()
+            "unban", "untimeout" -> user?.let { ChatCommand.Unban(it, timeoutOnly = name == "untimeout") } ?: usage()
             "timeout" -> {
                 if (user == null) return usage()
                 val seconds = args.getOrNull(1)?.let { parseDuration(it) }

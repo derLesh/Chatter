@@ -1,0 +1,1 @@
+minor: See how long a stream has been live, on the channel page and in the menu of a held tab

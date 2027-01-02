@@ -603,6 +603,8 @@ data class HelixStream(
     @SerialName("viewer_count") val viewerCount: Int = 0,
     val title: String = "",
     @SerialName("game_name") val gameName: String = "",
+    /** ISO 8601, like "2026-11-15T12:00:00Z". */
+    @SerialName("started_at") val startedAt: String = "",
 )
 
 @Serializable

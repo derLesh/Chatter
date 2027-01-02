@@ -49,7 +49,7 @@ class ModerationTargetTest {
         val blocked = BlockedUsersRepository(twitch.helix, CoroutineScope(Dispatchers.Unconfined))
         val executor = CommandExecutor(context, twitch.helix, twitch.auth, WhisperSender(context, twitch.helix, twitch.auth), blocked)
         try {
-            executor.execute(command, CHANNEL_ID, mod)
+            executor.execute(command, CHANNEL_ID, mod) { false }
         } catch (_: NullPointerException) {
             // No resources outside a phone.
         }
@@ -90,7 +90,7 @@ class ModerationTargetTest {
     fun aMessagesAuthorIsNotLookedUp() {
         assertEquals(listOf("ban 5"), requestsOf { ban(message(), reason = null) })
         assertEquals(listOf("ban 5"), requestsOf { timeOut(message(), seconds = 600, reason = null) })
-        assertEquals(listOf("unban 5"), requestsOf { liftPenalty(message()) })
+        assertEquals(listOf("unban 5"), requestsOf { liftPenalty(message(), timeoutOnly = false) })
     }
 
     @Test

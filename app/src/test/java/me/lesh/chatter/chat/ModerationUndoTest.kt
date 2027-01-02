@@ -23,9 +23,9 @@ class ModerationUndoTest {
     }
 
     @Test
-    fun aTimeoutIsTakenBackByAnUnbanToo() {
+    fun aTimeoutIsTakenBackByAnUnbanThatLeavesABan() {
         val undo = ModerationUndo.after("forsen", ChatCommand.Timeout("viewer", 600, null), worked, "Viewer", mod)!!
-        assertEquals(ChatCommand.Unban("viewer"), undo.command)
+        assertEquals(ChatCommand.Unban("viewer", timeoutOnly = true), undo.command)
         assertTrue(undo.timeout)
     }
 

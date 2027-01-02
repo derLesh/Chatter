@@ -11,6 +11,7 @@ import me.lesh.chatter.chat.CommandOutcome
 import me.lesh.chatter.chat.LowTrust
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
+import me.lesh.chatter.chat.replacedText
 
 /**
  * What a moderator does to a message or its author, from the user card and the pin over the chat.
@@ -62,10 +63,10 @@ internal class ChatModeration(
         runWithUndo(item, ChatCommand.Ban(login, reason, item.userId))
     }
 
-    /** Ends the timeout or ban of [item]'s author. */
-    fun liftPenalty(item: ChatItem) {
+    /** Ends the timeout or ban of [item]'s author; [timeoutOnly] where the card showed a timeout. */
+    fun liftPenalty(item: ChatItem, timeoutOnly: Boolean) {
         val login = item.login ?: return
-        run(item.channel, ChatCommand.Unban(login, item.userId), account)
+        run(item.channel, ChatCommand.Unban(login, item.userId, timeoutOnly), account)
     }
 
     /** Runs [command] on the author of [item] and, once Twitch took it, offers to take it back. */
@@ -83,7 +84,9 @@ internal class ChatModeration(
         scope.launch {
             val outcome = run(undo.channel, undo.command, undo.account).await()
             if (!outcome.worked) {
-                tell(UiMessage(if (undo.timeout) R.string.undo_timeout_failed else R.string.undo_ban_failed, fill = undo.name))
+                val text = undo.given?.replacedBy?.value?.let(::replacedText)
+                    ?: if (undo.timeout) R.string.undo_timeout_failed else R.string.undo_ban_failed
+                tell(UiMessage(text, fill = undo.name))
             }
         }
     }

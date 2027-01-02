@@ -28,7 +28,7 @@ internal class OutgoingMessages(
     private val modLog: ModLog,
     private val penalized: PenalizedChatters,
     private val chatters: ChatterRegistry,
-    private val commands: CommandExecutor,
+    private val execute: suspend (command: ChatCommand, channelId: String?, account: Account?, isBanned: (login: String) -> Boolean) -> CommandOutcome,
     private val settings: StateFlow<Settings>,
     /** By lowercase login. */
     private val nicknames: suspend () -> Map<String, String>,
@@ -79,10 +79,7 @@ internal class OutgoingMessages(
                 if (nickname != null && chatters.find(channel, nickname.name) == null) {
                     return@withContext SendResult.NicknameInCommand(nickname.logins)
                 }
-                val asked = System.currentTimeMillis()
-                val outcome = commands.execute(command, rooms.id(channel), sender)
-                report(channel, command, outcome, asked)
-                return@withContext if (outcome.worked) SendResult.Ok else SendResult.CommandError
+                return@withContext if (executeAndReport(channel, command, sender).worked) SendResult.Ok else SendResult.CommandError
             }
 
             // IRC has no line breaks: everybody else reads a space for each, and so does the user.
@@ -139,12 +136,25 @@ internal class OutgoingMessages(
      */
     fun runCommand(channel: String, command: ChatCommand, asAccount: Account?): Deferred<CommandOutcome> =
         scope.async(worker) {
-            val asked = System.currentTimeMillis()
-            val outcome = commands.execute(command, rooms.id(channel), asAccount)
-            report(channel, command, outcome, asked)
+            val outcome = executeAndReport(channel, command, asAccount)
             if (command is ChatCommand.Pin || command is ChatCommand.Unpin) scope.launch { pinChanged(channel) }
             outcome
         }
+
+    private suspend fun executeAndReport(channel: String, command: ChatCommand, account: Account?): CommandOutcome {
+        val asked = System.currentTimeMillis()
+        val given = penalized.given.asking(channel, command)
+        val outcome = execute(command, rooms.id(channel), account) { login -> penalized.isBanned(channel, login) }
+        when {
+            given == null -> Unit
+            outcome.worked -> penalized.given.worked(given)
+            else -> penalized.given.refused(given)
+        }
+        // Another mod's ban can arrive before Twitch's answer to the user's timeout, and is the later one.
+        if (outcome.worked && given?.replacedBy?.value == null) remember(channel, command)
+        report(channel, command, outcome, asked)
+        return outcome.copy(given = given.takeIf { outcome.worked })
+    }
 
     /**
      * Twitch answers a sent message within a second. Without an answer the connection may have died
@@ -171,7 +181,6 @@ internal class OutgoingMessages(
      * Helix's answer.
      */
     private fun report(channel: String, command: ChatCommand, outcome: CommandOutcome, asked: Long) {
-        if (outcome.worked) remember(channel, command)
         fun say() = say(channel, outcome.text, outcome.link)
         if (!outcome.worked) return say()
         val reported: () -> Boolean = when {

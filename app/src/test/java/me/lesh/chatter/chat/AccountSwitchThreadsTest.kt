@@ -33,6 +33,7 @@ import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -172,6 +173,29 @@ class AccountSwitchThreadsTest {
         reply("other", to = "someone", id = "c")
         assertEquals(listOf("a@id-lesh"), inbox)
         assertEquals(emptyMap<String, Int>(), chat.unreadMentions.value)
+    }
+
+    @Test
+    fun mentionsReadInTheirNotificationLeaveTheOtherNewMessagesUnread() {
+        // The number of new messages goes out only while someone watches a chat.
+        scope.launch { chat.messages("forsen").collect {} }
+        reply("someone", to = "lesh", id = "a")
+        receive("@id=b;display-name=other :other!other@other.tmi.twitch.tv PRIVMSG #forsen :hello")
+        val unread = chat.unreadMessages.value
+        assertTrue(unread.getValue("forsen") > 0)
+
+        chat.clearUnreadMentions("forsen", account = "id-lesh")
+        scope.advanceUntilIdle()
+        assertEquals(emptyMap<String, Int>(), chat.unreadMentions.value)
+        assertEquals(unread, chat.unreadMessages.value)
+    }
+
+    @Test
+    fun aNotificationOfThePreviousAccountLeavesTheCountsOfThisOne() {
+        reply("someone", to = "lesh", id = "a")
+        chat.clearUnreadMentions("forsen", account = "id-leshbot")
+        scope.advanceUntilIdle()
+        assertEquals(mapOf("forsen" to 1), chat.unreadMentions.value)
     }
 
     @Test
