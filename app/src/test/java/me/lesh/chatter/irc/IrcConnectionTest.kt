@@ -92,6 +92,83 @@ class IrcConnectionTest {
         assertEquals(2, sockets.opened.size)
     }
 
+    @Test
+    fun aConnectionThatDiedWhileThePhoneSleptIsReplacedAtOnce() = runTest {
+        val irc = connection()
+        val socket = irc.connected()
+        pass(2_000)
+        asleep += 6 * 60_000 - 2_001
+        irc.checkOverdue()
+        runCurrent()
+        assertFalse("the silence is still allowed", socket.cancelled)
+        asleep += 1
+        irc.checkOverdue()
+        runCurrent()
+        assertTrue(socket.cancelled)
+        assertEquals(2, sockets.opened.size)
+        sockets.opened.last().welcomes()
+        assertEquals(ConnectionState.Connected, irc.state.value)
+    }
+
+    @Test
+    fun aLoginThatGotNoAnswerWhileThePhoneSleptIsTriedAgainAtOnce() = runTest {
+        val irc = connection()
+        irc.connectAnonymously()
+        val socket = sockets.opened.single()
+        irc.checkOverdue()
+        runCurrent()
+        assertFalse(socket.cancelled)
+        asleep += 20_000
+        irc.checkOverdue()
+        runCurrent()
+        assertTrue(socket.cancelled)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    /** What ends the five minutes between attempts must not start them over with short waits. */
+    @Test
+    fun anAttemptThatCameDueWhileThePhoneSleptIsMadeOnceAndTheWaitsStayLong() = runTest {
+        val irc = connection()
+        irc.connectAnonymously()
+        repeat(20) {
+            sockets.opened.last().fail()
+            pass(5 * 60_000 + 1_000)
+        }
+        sockets.opened.last().fail()
+        val before = sockets.opened.size
+        asleep += 4 * 60_000
+        irc.checkOverdue()
+        assertEquals("not due yet", before, sockets.opened.size)
+        asleep += 61_000
+        irc.checkOverdue()
+        irc.checkOverdue()
+        assertEquals(before + 1, sockets.opened.size)
+        sockets.opened.last().fail()
+        pass(5 * 60_000 - 1)
+        assertEquals(before + 1, sockets.opened.size)
+        pass(1_001)
+        assertEquals(before + 2, sockets.opened.size)
+    }
+
+    @Test
+    fun afterASleepNothingIsTriedWithoutANetworkOrALogin() = runTest {
+        val irc = connection()
+        irc.setNetwork(WIFI, validated = true)
+        irc.connected()
+        irc.setNetwork(null, validated = false)
+        asleep += 60 * 60_000
+        irc.checkOverdue()
+        assertEquals(1, sockets.opened.size)
+        irc.setNetwork(WIFI, validated = true)
+        sockets.opened.last().receive(":tmi.twitch.tv NOTICE * :Login authentication failed\r\n")
+        asleep += 60 * 60_000
+        irc.checkOverdue()
+        irc.disconnect()
+        irc.checkOverdue()
+        pass(60_000)
+        assertEquals(2, sockets.opened.size)
+    }
+
     private val FakeWebSockets.Socket.pings get() = sent.count { it.startsWith("PING ") }
 
     /** Without the check, the watchdog replaces it only once its own six minutes have passed. */
