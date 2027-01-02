@@ -142,7 +142,7 @@ private fun OneLine(
         val cross = closes.single().measure(loose)
         val labelled = buttons.single().measure(loose)
         val room = constraints.maxWidth - start - gap - cross.width - end
-        fun Measurable.fitsBeside(button: Placeable) = maxIntrinsicWidth(Constraints.Infinity) <= room - button.width
+        fun Measurable.fitsBeside(neighbor: Placeable) = maxIntrinsicWidth(Constraints.Infinity) <= room - neighbor.width
 
         val shown = texts.single().takeIf { it.fitsBeside(labelled) } ?: shortTexts.single()
         val action = if (shown.fitsBeside(labelled)) labelled else iconButtons.single().measure(loose)
