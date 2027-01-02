@@ -51,6 +51,23 @@ class IrcConnectionTest {
     }
 
     @Test
+    fun onlyTwitchsPingIsToldOn() = runTest {
+        val irc = connection()
+        var told = 0
+        backgroundScope.launch { irc.pings.collect { told++ } }
+        runCurrent()
+        val socket = irc.connected()
+        socket.receive(":a!a@a PRIVMSG #c :PING\r\n")
+        socket.receive(":tmi.twitch.tv PONG tmi.twitch.tv :chatter\r\n")
+        runCurrent()
+        assertEquals(0, told)
+        socket.receive("PING :tmi.twitch.tv\r\n")
+        runCurrent()
+        assertEquals(1, told)
+        assertTrue("PONG :tmi.twitch.tv" in socket.sent)
+    }
+
+    @Test
     fun anAnsweredCheckKeepsTheConnection() = runTest {
         val irc = connection()
         val socket = irc.connected()

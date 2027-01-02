@@ -51,6 +51,8 @@ class LiveAlerts(
     private val scope: CoroutineScope,
     /** Whether the chat is connected, which says best that the network is back. */
     private val connected: Flow<Boolean>,
+    /** Something woke the phone. Waits stand still while it sleeps, so a look can be overdue by then. */
+    private val wakeUps: Flow<Unit>,
     /** Milliseconds; not the phone's own clock, which can be set back. */
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
@@ -135,7 +137,7 @@ class LiveAlerts(
                             retryWait *= 2
                         }
                     } else {
-                        delay(untilDue)
+                        withTimeoutOrNull(untilDue) { wakeUps.first { untilNextLook(lastLook, interval, clock()) == 0L } }
                     }
                     val startedAt = clock()
                     listMissing = !look(userId, onScreen)

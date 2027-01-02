@@ -3,9 +3,11 @@ package me.lesh.chatter.irc
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -69,6 +71,14 @@ class IrcConnection(
     // Bounded, so a chat worker that cannot keep up costs a reconnect instead of all the memory.
     private val incoming = Channel<IrcMessage>(MAX_QUEUED)
     override val messages: Flow<IrcMessage> = incoming.receiveAsFlow()
+
+    private val _pings = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /**
+     * Twitch's PINGs, one about every five minutes however quiet the channels are. Each wakes the
+     * phone and its radio, so what came due while the phone slept costs least right then: a wait
+     * like [delay] stands still in deep sleep.
+     */
+    val pings: Flow<Unit> = _pings
 
     private var socket: WebSocket? = null
     private var credentials: Pair<String, String>? = null // login to token
@@ -496,6 +506,7 @@ class IrcConnection(
                     lastCommand = "PING"
                     webSocket.send("PONG" + text.substring(lineStart + 4, end))
                     AppLog.v(TAG, "PING answered")
+                    _pings.tryEmit(Unit)
                     continue
                 }
                 val msg = IrcMessage.parse(text, lineStart, end) ?: continue
