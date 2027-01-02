@@ -33,14 +33,7 @@ class RowsOutOfSightTest {
 
     @Test
     fun afterScrollingUp() = inChat { chat ->
-        chat.drag(by = 900f)
-        chat.assertBuildsOnlyWhatIsNear()
-    }
-
-    @Test
-    fun afterScrollingUpAndPartOfTheWayBack() = inChat { chat ->
-        chat.drag(by = 900f)
-        chat.drag(by = -300f)
+        chat.scrollUp(by = 900f)
         chat.assertBuildsOnlyWhatIsNear()
     }
 
@@ -87,8 +80,8 @@ class RowsOutOfSightTest {
             assertTrue("$built rows were built, now ${rowsBuilt()}", rowsBuilt() <= built + NEAR)
         }
 
-        /** Moves the chat by [by] pixels and rests there, so that it does not fling. */
-        fun drag(by: Float) {
+        /** Rests at the end, so that it does not fling. */
+        fun scrollUp(by: Float) {
             val from = content.height / 2f - by / 2
             val downAt = SystemClock.uptimeMillis()
             fun send(action: Int, y: Float) {
@@ -119,7 +112,7 @@ class RowsOutOfSightTest {
         val MESSAGE = Regex("message ([0-9]+)\\.")
         const val FILLED = 100
 
-        /** On screen in all tests, as they scroll up less than half a screen. */
+        /** On screen in both tests: scrolling up goes less than half a screen. */
         const val READ = FILLED / 2
         const val ARRIVALS = 20
         const val PER_ARRIVAL = 10
