@@ -1,1 +1,1 @@
-patch: Get missed and recent messages that were left out in busy chats or when loading them failed at first
+patch: Get missed messages right after switching to mobile data, in busy or empty chats and when loading failed at first

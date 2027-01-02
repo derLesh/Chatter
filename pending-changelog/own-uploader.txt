@@ -1,0 +1,1 @@
+patch: Say when your own uploader can't work, keep it out of the private log, and send nothing to one you removed

@@ -1,1 +1,0 @@
-patch: Use less battery while you are scrolled up in a busy chat

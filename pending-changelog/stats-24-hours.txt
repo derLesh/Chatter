@@ -1,1 +1,0 @@
-patch: Show the hours in the stats and the recap in 24-hour time when the phone is set to it

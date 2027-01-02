@@ -1,1 +1,1 @@
-patch: Keep Chatter open when its icon changes; the new icon shows once you leave Chatter with nothing unsaved
+patch: Keep Chatter open when its icon changes, and get the season's icon back with automatic changes on again

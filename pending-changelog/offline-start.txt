@@ -1,0 +1,1 @@
+patch: Get channel names, pictures and your Twitch emotes after a start without a network, without a restart

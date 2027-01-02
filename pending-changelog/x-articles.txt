@@ -1,1 +1,0 @@
-patch: Show the title, the first lines and the cover of X Articles instead of only a name and numbers

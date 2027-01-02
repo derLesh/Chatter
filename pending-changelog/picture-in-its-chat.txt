@@ -1,1 +1,1 @@
-patch: Send an image to the chat you picked it in, with your reply, even if you swipe on before it opens
+patch: Send an image to the chat you picked it in, with your reply, and stay in the combined chat afterwards

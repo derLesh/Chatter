@@ -1,1 +1,1 @@
-patch: Send whispers and keep drafts for the right person when a username now belongs to someone else
+patch: Whisper to the right person when a username changed hands, and follow an account's new name after a rename

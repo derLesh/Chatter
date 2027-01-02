@@ -1,1 +1,0 @@
-patch: See how many messages are new, and jump to the first of them, also while a message is pinned

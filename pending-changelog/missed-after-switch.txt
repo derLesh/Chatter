@@ -1,1 +1,0 @@
-patch: Get the messages you missed right away when Wi-Fi drops out and mobile data takes over

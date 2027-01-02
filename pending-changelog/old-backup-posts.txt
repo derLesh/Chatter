@@ -1,1 +1,0 @@
-patch: Restore how posts look from backups made with Chatter 0.12.1 or older

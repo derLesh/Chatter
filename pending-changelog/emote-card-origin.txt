@@ -1,1 +1,0 @@
-patch: Stop calling subscriber emotes in other people's messages global on the emote card

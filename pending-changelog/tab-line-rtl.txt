@@ -1,1 +1,0 @@
-patch: Find the line under the chosen tab when the app runs from right to left

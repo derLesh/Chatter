@@ -1,0 +1,1 @@
+patch: Hear in TalkBack what buttons and switches are for, which tabs are live or unread, and if a message was deleted

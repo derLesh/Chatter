@@ -1,1 +1,1 @@
-patch: Keep the last minutes of your stats and mentions if Chatter closes unexpectedly
+patch: Keep your latest mentions and stats when Chatter closes unexpectedly, and older mentions of every account

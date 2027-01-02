@@ -1,1 +1,0 @@
-patch: Say why the chat doesn't open when you tap a mention from a channel you removed

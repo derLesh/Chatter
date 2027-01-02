@@ -1,0 +1,1 @@
+patch: Keep what you were writing when you open a notification, a conversation or a bubble, or have to log in again

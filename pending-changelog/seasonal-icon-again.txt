@@ -1,1 +1,0 @@
-patch: Bring back the season's app icon when you turn automatic changes on again

@@ -1,0 +1,1 @@
+patch: See your first channel's tab right away when you open it, and the chosen tab's line in right-to-left languages

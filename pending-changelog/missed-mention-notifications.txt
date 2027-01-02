@@ -1,0 +1,1 @@
+patch: Get notified about mentions also with a bubble open, in a partly silenced Shared Chat and after many live alerts

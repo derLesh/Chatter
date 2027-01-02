@@ -1,0 +1,1 @@
+patch: Say how to log in again when a command or whisper fails because the login has ended

@@ -1,1 +1,1 @@
-patch: Count messages right after the start too, and those around midnight for the right day and year
+patch: Count messages in the stats for the right day, only once Twitch took them, and streaks over New Year in full

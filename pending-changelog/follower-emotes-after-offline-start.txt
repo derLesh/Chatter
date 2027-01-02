@@ -1,1 +1,0 @@
-patch: Get a channel's Twitch follower emotes after starting without a network, without a restart

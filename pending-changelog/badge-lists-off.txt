@@ -1,1 +1,0 @@
-patch: Use no data on Chatterino, FFZ and Chatter badge lists while their badges are off

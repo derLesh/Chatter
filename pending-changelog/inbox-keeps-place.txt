@@ -1,1 +1,0 @@
-patch: Keep your place in the inbox when you open a message or whisper from it and go back

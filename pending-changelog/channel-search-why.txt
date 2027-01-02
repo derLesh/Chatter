@@ -1,1 +1,0 @@
-patch: See in Add channel when the search needs a login or failed, instead of "No results"

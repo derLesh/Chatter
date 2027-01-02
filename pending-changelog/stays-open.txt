@@ -1,0 +1,1 @@
+patch: Keep Chatter from closing with a very long text, a summary of a very busy chat or a channel Twitch lists twice

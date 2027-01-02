@@ -1,1 +1,0 @@
-patch: Keep search, mod activity and the list of chatters in the channel's menu when Read only is on

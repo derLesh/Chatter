@@ -1,0 +1,1 @@
+patch: Go back to the chat or page you opened a settings or channel page from, also from a combined chat's page

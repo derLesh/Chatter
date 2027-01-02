@@ -1,1 +1,0 @@
-patch: Get notified about a mention in a Shared Chat when only one of its channels has notifications off

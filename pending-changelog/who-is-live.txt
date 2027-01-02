@@ -1,0 +1,1 @@
+patch: See who is live soon after you open Chatter, also when it started offline, and no longer after you log out

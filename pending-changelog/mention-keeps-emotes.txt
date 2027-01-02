@@ -1,1 +1,0 @@
-patch: Keep the emotes you picked when you mention someone, and show the keyboard when you start a reply

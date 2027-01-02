@@ -1,1 +1,0 @@
-patch: Don't send images to an uploader you removed, and keep the image you shared last

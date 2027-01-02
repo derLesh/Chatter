@@ -1,1 +1,1 @@
-patch: See new mentions, whispers and mod activity right away while their list is at the top
+patch: Keep your place in the inbox, and see new mentions, whispers, replies and mod activity right away at the newest

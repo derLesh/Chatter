@@ -1,0 +1,1 @@
+patch: Read stats and the emote picker's tabs in full with large text, and see when a long channel name is cut off

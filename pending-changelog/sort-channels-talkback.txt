@@ -1,1 +1,0 @@
-patch: Sort your channels with TalkBack too, with Move up and Move down

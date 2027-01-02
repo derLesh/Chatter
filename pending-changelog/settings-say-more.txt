@@ -1,0 +1,1 @@
+patch: Read in the settings which emote and badge options are for new messages only, and what a rule leaves visible

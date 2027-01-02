@@ -1,1 +1,0 @@
-patch: Say so when Twitch emotes couldn't be reloaded

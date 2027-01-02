@@ -1,0 +1,1 @@
+patch: Restore how posts look and recent emotes from old backups, and keep your uploads with their deletion links

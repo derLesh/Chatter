@@ -1,1 +1,1 @@
-patch: See the message of a notification you tap while sending images, and go on with your images and text later
+patch: Keep images you were about to send when you tap a notification, or open a bubble after Android closed Chatter

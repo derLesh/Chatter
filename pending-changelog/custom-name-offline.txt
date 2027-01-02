@@ -1,1 +1,0 @@
-patch: Show the names you gave channels also before Twitch has answered

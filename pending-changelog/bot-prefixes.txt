@@ -1,1 +1,0 @@
-patch: Suggest bot commands after every prefix the bot has in a channel

@@ -1,0 +1,1 @@
+patch: Say so when a reply from a notification wasn't sent or confirmed, and keep what you wrote readable

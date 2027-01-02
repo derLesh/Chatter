@@ -1,0 +1,1 @@
+patch: Apply rules to @names and #channels, and count hidden words, blocked people and your messages when trying one

@@ -1,2 +1,1 @@
-patch: Hear in TalkBack who wrote a whisper
-patch: Open links in whispers and on the user card with TalkBack or a connected keyboard
+patch: Sort your channels with TalkBack, hear who wrote a whisper, and open links in whispers and on the user card

@@ -1,1 +1,0 @@
-patch: Keep a live notification off that you turned off, also after you remove the channel

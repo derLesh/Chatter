@@ -1,1 +1,1 @@
-patch: Keep another mod's ban when you undo or end a timeout
+patch: Keep another mod's ban when you undo or end a timeout, and see new timeouts in an open user card right away

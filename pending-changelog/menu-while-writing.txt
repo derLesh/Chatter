@@ -1,1 +1,0 @@
-patch: Keep search and the mod entries in the menu of the message field while you write

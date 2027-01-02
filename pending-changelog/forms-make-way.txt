@@ -1,1 +1,1 @@
-patch: See the message of a notification you tap instead of the form you had open; what you entered is kept
+patch: Keep forms and the login page as you left them when you turn the phone, and forms when you tap a notification

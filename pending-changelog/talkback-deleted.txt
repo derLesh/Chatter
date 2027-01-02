@@ -1,1 +1,0 @@
-patch: Hear from TalkBack that a message was deleted or not sent

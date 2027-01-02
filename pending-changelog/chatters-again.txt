@@ -1,1 +1,0 @@
-patch: Suggest everyone in the chats you moderate and count unban requests, also if Twitch doesn't answer at first

@@ -1,1 +1,1 @@
-patch: Find the people who mention you most in the stats even when thousands do
+patch: Find who mentions you most in the stats even when thousands do, without people you blocked

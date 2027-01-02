@@ -1,1 +1,1 @@
-patch: Keep following a quiet chat once its messages fill the screen, instead of standing still
+patch: Keep following a quiet chat once it fills the screen, and offer the jump to the first new message only once

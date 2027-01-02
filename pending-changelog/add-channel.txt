@@ -1,0 +1,1 @@
+patch: Add the right channel from any pasted Twitch address, and see no results for another name while you type

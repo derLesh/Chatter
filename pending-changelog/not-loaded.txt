@@ -1,0 +1,1 @@
+patch: Say so when blocked users, unban requests, followed channels or Twitch emotes couldn't load, or a search failed

@@ -1,1 +1,0 @@
-patch: Stay logged out of an account whose saved login could not be read at the start before

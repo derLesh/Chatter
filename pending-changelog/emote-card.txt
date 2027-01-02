@@ -1,0 +1,1 @@
+patch: Stop calling others' subscriber emotes global on the emote card, and offer Insert only when you can write

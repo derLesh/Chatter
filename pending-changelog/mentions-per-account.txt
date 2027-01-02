@@ -1,1 +1,0 @@
-patch: Keep older mentions of one account when another account gets many

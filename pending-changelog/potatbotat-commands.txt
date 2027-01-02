@@ -1,1 +1,1 @@
-patch: Suggest PotatBotat's commands again
+patch: Suggest PotatBotat's commands again, and bot commands after every prefix the bot has in a channel

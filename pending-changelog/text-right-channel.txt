@@ -1,0 +1,1 @@
+patch: Keep a text or reply in its own channel when you open a notification or take the channel out of a combined chat

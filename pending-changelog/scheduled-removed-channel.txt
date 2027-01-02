@@ -1,1 +1,0 @@
-patch: Find a scheduled message that failed because you removed its channel under Scheduled in the other chats

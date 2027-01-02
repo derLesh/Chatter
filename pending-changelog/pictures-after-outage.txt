@@ -1,1 +1,0 @@
-patch: Load missing emotes and images in the messages on screen once the network or their site is back

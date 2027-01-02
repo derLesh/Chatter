@@ -1,0 +1,1 @@
+patch: See when a scheduled message is being sent, and find one that failed because you removed its channel

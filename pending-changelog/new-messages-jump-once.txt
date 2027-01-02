@@ -1,1 +1,0 @@
-patch: Don't offer the jump to the first new message again when you come back from the settings or the inbox

@@ -1,1 +1,0 @@
-patch: Delete whispers that could not be sent along with their conversation

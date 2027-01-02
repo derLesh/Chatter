@@ -1,1 +1,0 @@
-patch: Keep the "New" line in its place when the phone turns or switches to dark mode

@@ -1,1 +1,1 @@
-patch: Keep messages AutoMod holds in reach until they are decided, in busy chats too, with a button that leads to them
+patch: Keep messages AutoMod holds in reach until they are decided, with a button to them, and see ones held for links

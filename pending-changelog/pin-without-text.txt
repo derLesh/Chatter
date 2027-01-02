@@ -1,1 +1,0 @@
-patch: Show no empty bar for a pinned message whose text Twitch no longer has

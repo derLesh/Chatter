@@ -1,0 +1,1 @@
+patch: Use sheets, menus and the channel page on a phone held sideways, and the emote picker in split screen

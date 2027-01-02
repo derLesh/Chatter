@@ -1,1 +1,0 @@
-patch: See emotes in the picker again after typing in split screen, not only its tabs

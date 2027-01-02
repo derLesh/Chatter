@@ -1,1 +1,0 @@
-patch: Say so when Twitch couldn't unban someone whose request you approved, and keep the request in the list

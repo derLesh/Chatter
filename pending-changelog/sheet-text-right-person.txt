@@ -1,1 +1,0 @@
-patch: Keep a sheet open with its text when you turn the phone, instead of putting the text into the next person's

@@ -1,1 +1,0 @@
-patch: Keep Chatter from closing while it summarizes a very busy chat

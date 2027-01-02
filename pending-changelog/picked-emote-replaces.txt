@@ -1,1 +1,0 @@
-patch: Replace the selected text when you pick an emote or mention someone

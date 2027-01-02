@@ -1,1 +1,1 @@
-patch: See the notification that a channel is live go away once its stream has ended
+patch: See live notifications go away once the stream has ended, and keep those off that you turned off

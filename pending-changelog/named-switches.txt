@@ -1,1 +1,0 @@
-patch: Hear in TalkBack what switches, options, sliders and buttons in lists and over the chat are for

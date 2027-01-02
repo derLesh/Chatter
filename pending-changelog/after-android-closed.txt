@@ -1,0 +1,1 @@
+patch: Go on with a whisper, a rule or saving a backup or log after Android closed Chatter in the background

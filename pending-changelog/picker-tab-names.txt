@@ -1,1 +1,0 @@
-patch: Read the full names on the emote picker's tabs, also on narrow screens and with large text

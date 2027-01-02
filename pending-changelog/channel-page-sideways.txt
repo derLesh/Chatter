@@ -1,1 +1,0 @@
-patch: Use the right edge of the channel page and the send screen sideways without the navigation buttons on top

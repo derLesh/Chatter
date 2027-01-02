@@ -1,0 +1,1 @@
+patch: Send with Enter, leave the message field with Tab and close the emote picker on a connected keyboard

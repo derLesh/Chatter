@@ -1,1 +1,1 @@
-patch: See unban requests and who is in the chat even if Twitch's list never ends or breaks off
+patch: See who is in the chat and all unban requests even if Twitch's list breaks off, without answered ones coming back

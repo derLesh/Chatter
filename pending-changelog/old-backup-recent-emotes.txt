@@ -1,1 +1,0 @@
-patch: Restore the recently used emotes from backups made with Chatter 0.8.0 or older

@@ -1,1 +1,0 @@
-patch: Send with Enter on a connected keyboard instead of adding a line break

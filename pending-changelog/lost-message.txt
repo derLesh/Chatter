@@ -1,1 +1,1 @@
-patch: Mark a message lost with the connection as not sent instead of the one written after it
+patch: Mark the right message as not sent when the connection breaks, and don't offer one again that went out

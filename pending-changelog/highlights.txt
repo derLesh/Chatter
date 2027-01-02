@@ -1,0 +1,5 @@
+highlight: Suggestions despite typos | Finds mistyped emotes and names too, once turned on in Settings → Typing
+highlight: Go along with raids | A button over the chat opens the raided channel's chat
+highlight: Missed mentions | The @ button in the chat takes you from one to the next
+highlight: Stay logged in | Your next login on Twitch's page renews itself, and older ones remind you a week before they end
+highlight: Swipe to reply | Swipe a message to either side, once turned on in Settings → Messages

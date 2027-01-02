@@ -1,1 +1,0 @@
-patch: Show moderators the pinned message until it ends on a phone whose clock is fast

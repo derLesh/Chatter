@@ -1,1 +1,0 @@
-patch: Keep what you were writing when Twitch ends your login and you log in again

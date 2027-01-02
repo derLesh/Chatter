@@ -1,0 +1,1 @@
+patch: Keep search and the mod entries in the menus while you write and when Read only is on

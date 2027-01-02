@@ -1,2 +1,0 @@
-patch: Keep Chatter from being reported as not responding when a reply from a notification has no network
-patch: Say so when Twitch refused or didn't confirm a reply from a notification, and keep what you wrote readable

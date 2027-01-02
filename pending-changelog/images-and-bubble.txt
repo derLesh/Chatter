@@ -1,1 +1,0 @@
-patch: Keep images you were about to send when Android closes Chatter and you open a chat bubble first

@@ -1,1 +1,0 @@
-patch: Say how to log in again without losing your whispers when Chatter can't send one

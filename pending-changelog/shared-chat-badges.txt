@@ -1,1 +1,0 @@
-patch: Show no sub badge in Shared Chat for people who have none in the channel they write in

@@ -1,0 +1,1 @@
+patch: Open the right chat, whisper or inbox from notifications, also when Chatter was closed or its icon changed

@@ -1,1 +1,0 @@
-patch: Reach the oldest messages of a chat also while a message is pinned, such as one AutoMod holds

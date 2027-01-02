@@ -1,0 +1,1 @@
+patch: Reach the first new and the oldest messages also while one is pinned, and see no empty bar for a pin without text

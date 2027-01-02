@@ -1,1 +1,0 @@
-patch: Stop showing channels as live after you log out

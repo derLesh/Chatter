@@ -1,1 +1,0 @@
-patch: Say right away that a reply from a notification wasn't sent when you are logged out

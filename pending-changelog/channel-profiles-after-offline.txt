@@ -1,1 +1,0 @@
-patch: Get the name and picture of a channel added or restored without a network, without a restart

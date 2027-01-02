@@ -1,0 +1,1 @@
+patch: Contact no emote, badge, history or bot service you turned off, not even in the moment Chatter starts

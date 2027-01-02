@@ -1,0 +1,1 @@
+patch: Keep all accounts when a login link starts Chatter, stay on the one in use, and stay logged out once you log out

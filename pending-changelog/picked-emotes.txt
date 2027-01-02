@@ -1,0 +1,1 @@
+patch: Keep the emotes you picked when you mention someone, and replace the selected text with what you pick

@@ -1,1 +1,0 @@
-patch: Keep numbers and times in the stats and the year in review whole with large text

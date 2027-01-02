@@ -1,1 +1,1 @@
-patch: Say that there is no network instead of trying to reconnect over and over until it is back
+patch: Say that there is no network instead of reconnecting over and over, and mark channels with missed messages unread

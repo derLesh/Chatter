@@ -1,2 +1,0 @@
-patch: Keep a whisper you were writing, and its conversation open, when Android closes Chatter in the background
-patch: Stop offering a message for sending again that went out while you were already in another app

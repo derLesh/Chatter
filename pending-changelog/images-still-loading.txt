@@ -1,1 +1,1 @@
-patch: Keep every image you pick or take while others are still loading; Send waits until all are ready
+patch: Keep every image you pick while others still load, and get text and links back when Twitch refuses the message

@@ -1,1 +1,0 @@
-patch: Say so when blocked users couldn't be loaded instead of showing that nobody is blocked

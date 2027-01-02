@@ -1,1 +1,1 @@
-patch: Show the 7TV emote set you switched to after logging in to 7TV for it
+patch: Finish adding a 7TV emote when its message scrolls away, and show the set you switched to after a 7TV login

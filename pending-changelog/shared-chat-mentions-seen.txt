@@ -1,1 +1,0 @@
-patch: Don't notify about a Shared Chat mention you are looking at, and mark it as read in the inbox
