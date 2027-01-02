@@ -22,7 +22,7 @@ class CommandParserTest {
         assertEquals(ChatCommand.Timeout("troll", 600, null), CommandParser.parse("/timeout troll"))
         assertEquals(ChatCommand.Timeout("troll", 3600, "calm down"), CommandParser.parse("/timeout troll 1h calm down"))
         assertEquals(ChatCommand.Timeout("troll", 1_209_600, null), CommandParser.parse("/timeout troll 5w"))
-        assertEquals(ChatCommand.Unban("troll"), CommandParser.parse("/untimeout troll"))
+        assertEquals(ChatCommand.Unban("troll", timeoutOnly = true), CommandParser.parse("/untimeout troll"))
     }
 
     @Test

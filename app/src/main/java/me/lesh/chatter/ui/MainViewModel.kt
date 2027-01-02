@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -107,13 +109,18 @@ data class CatchUpSummary(
 )
 
 /** Something just done that the snackbar offers to take back; see [MainViewModel.undo]. */
-sealed interface UndoOffer
+sealed interface UndoOffer {
+    /** Emits once there is nothing left to take back. */
+    val withdrawn: Flow<Unit> get() = emptyFlow()
+}
 
 /** A just removed channel or combined chat, with the name it was shown under. */
 class Removal(val name: String, val removed: RemovedPage) : UndoOffer
 
 /** A ban or timeout given from the user card. */
-class ModerationOffer(val undo: ModerationUndo) : UndoOffer
+class ModerationOffer(val undo: ModerationUndo) : UndoOffer {
+    override val withdrawn: Flow<Unit> = undo.given?.replacedBy?.filterNotNull()?.map { } ?: emptyFlow()
+}
 
 /**
  * What the chat window reads and does, and the requests that move between its screens. The other

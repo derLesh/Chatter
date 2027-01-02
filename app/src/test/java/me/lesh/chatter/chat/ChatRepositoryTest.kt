@@ -35,6 +35,8 @@ import me.lesh.chatter.eventsub.EventSubDelivery
 import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.eventsub.EventSubSubscription
 import me.lesh.chatter.eventsub.HoldReason
+import me.lesh.chatter.eventsub.ModAction
+import me.lesh.chatter.eventsub.ModTarget
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.ChatterApi
@@ -1312,6 +1314,21 @@ class ChatRepositoryTest {
         events.tryEmit(EventSubDelivery(owner = "9", held))
         settle()
         assertEquals(listOf("held"), chat.messages("forsen").value.mapNotNull { it.autoMod?.messageId })
+    }
+
+    @Test
+    fun eventSubTellsTheUsersOwnTimeoutFromAnotherMods() {
+        logInAsMod()
+        joined("forsen", FORSEN_ID, "moderator/1")
+        val given = chat.penalized.given.asking("forsen", ChatCommand.Timeout("viewer", 600, null))!!
+        val timeout = ModAction.Timeout(ModTarget("viewer", "Viewer"), 600, reason = null)
+        events.tryEmit(EventSubDelivery(owner = "9", EventSubEvent.Moderation(FORSEN_ID, "Me", moderatorId = "9", timeout)))
+        settle()
+        assertNull(given.replacedBy.value)
+
+        events.tryEmit(EventSubDelivery(owner = "9", EventSubEvent.Moderation(FORSEN_ID, "Mod", moderatorId = "8", timeout)))
+        settle()
+        assertTrue(given.replacedBy.value is Penalty.TimedOut)
     }
 
     @Test

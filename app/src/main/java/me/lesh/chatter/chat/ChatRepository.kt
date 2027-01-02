@@ -299,7 +299,7 @@ class ChatRepository(
         buffers = buffers,
         modLog = modLog,
         penalized = penalized,
-        commands = commands,
+        execute = commands::execute,
         settings = settings,
         account = { auth.account },
         say = ::system,
@@ -1428,7 +1428,7 @@ class ChatRepository(
             is EventSubEvent.AutoModResolved -> autoMod.onResolved(event)
             is EventSubEvent.Moderation -> rooms.channelOf(event.channelId)?.takeIf { it in rooms.moderated.value }?.let {
                 modLog.fromEventSub(it, event.moderator, event.action)
-                penalized.onModAction(it, event.action)
+                penalized.onModAction(it, event.action, byUser = event.moderatorId == delivery.owner)
                 modActivity.record(it, event.moderator, event.action)
             }
             is EventSubEvent.OwnMessageHeld -> {

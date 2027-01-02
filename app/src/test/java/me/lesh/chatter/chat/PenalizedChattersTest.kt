@@ -31,15 +31,26 @@ class PenalizedChattersTest {
 
     @Test
     fun eventSubReportsPenaltiesAndTheirEnd() {
-        chatters.onModAction("forsen", ModAction.Timeout(spammer, 60, reason = null))
+        chatters.onModAction("forsen", ModAction.Timeout(spammer, 60, reason = null), byUser = false)
         assertEquals(Penalty.TimedOut(clock, clock + 60_000), penaltyOf("spammer"))
-        chatters.onModAction("forsen", ModAction.Untimeout(spammer))
+        chatters.onModAction("forsen", ModAction.Untimeout(spammer), byUser = false)
         assertNull(penaltyOf("spammer"))
 
-        chatters.onModAction("forsen", ModAction.Ban(spammer, reason = null))
+        chatters.onModAction("forsen", ModAction.Ban(spammer, reason = null), byUser = false)
         assertEquals(Penalty.Banned, penaltyOf("spammer"))
-        chatters.onModAction("forsen", ModAction.Unban(spammer))
+        chatters.onModAction("forsen", ModAction.Unban(spammer), byUser = false)
         assertTrue(chatters.penalties.value.isEmpty())
+    }
+
+    @Test
+    fun aTimeoutEventSubReportsLateDoesNotHideTheBanAfterIt() {
+        chatters.banned("forsen", "spammer")
+        chatters.onModAction("forsen", ModAction.Timeout(spammer, 60, reason = null), byUser = false)
+        assertTrue(chatters.isBanned("forsen", "Spammer"))
+
+        chatters.onModAction("forsen", ModAction.Unban(spammer), byUser = false)
+        chatters.onModAction("forsen", ModAction.Timeout(spammer, 60, reason = null), byUser = false)
+        assertEquals(Penalty.TimedOut(clock, clock + 60_000), penaltyOf("spammer"))
     }
 
     /** Asked for every message in the chat. */

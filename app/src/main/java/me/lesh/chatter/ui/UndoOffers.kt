@@ -6,6 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalResources
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import me.lesh.chatter.R
 import me.lesh.chatter.ui.pill.PillContent
 import me.lesh.chatter.ui.pill.PillTone
@@ -30,11 +34,17 @@ fun OfferUndo(vm: MainViewModel, snackbar: SnackbarHostState) {
                 is Removal -> offer.name to R.string.page_removed
                 is ModerationOffer -> offer.undo.name to if (offer.undo.timeout) R.string.card_timed_out else R.string.card_banned
             }
-            val result = snackbar.showPill(
-                PillContent.filled(name, PillTone.Plain) { resources.getString(format, it) },
-                actionLabel = resources.getString(R.string.undo),
-            )
+            val result = offer.whileOffered {
+                snackbar.showPill(
+                    PillContent.filled(name, PillTone.Plain) { resources.getString(format, it) },
+                    actionLabel = resources.getString(R.string.undo),
+                )
+            }
             if (result == SnackbarResult.ActionPerformed) vm.undo(offer)
         }
     }
 }
+
+/** What [show] gives, or null if the offer is withdrawn first, which cancels [show]. */
+internal suspend fun <T : Any> UndoOffer.whileOffered(show: suspend () -> T): T? =
+    merge(withdrawn.map { null }, flow<T?> { emit(show()) }).first()

@@ -555,7 +555,10 @@ class IncomingMessages(
             rooms.penalize(channel, if (seconds == null) Penalty.Banned else Penalty.TimedOut.startingAt(now(), seconds))
         }
         if (penalized != null && moderates(channel)) {
-            if (duration != null) penalized.timedOut(channel, target, duration.toLongOrNull() ?: 0) else penalized.banned(channel, target)
+            val length = duration?.let { it.toLongOrNull() ?: 0 }
+            if (length != null) penalized.timedOut(channel, target, length) else penalized.banned(channel, target)
+            // IRC names no mod, so it may be the user's.
+            penalized.given.reported(channel, target, length, PenaltySource.Irc, byUser = true)
         }
         val seconds = duration?.toIntOrNull()
         val text = if (duration != null) notices.timeout(target, seconds ?: 0) else notices.ban(target)

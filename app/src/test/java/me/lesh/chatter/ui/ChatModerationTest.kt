@@ -2,6 +2,8 @@ package me.lesh.chatter.ui
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -10,12 +12,16 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.chat.ChatCommand
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.CommandOutcome
+import me.lesh.chatter.chat.GivenPenalties
 import me.lesh.chatter.chat.LowTrust
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.ModerationUndo
+import me.lesh.chatter.chat.PenaltySource
 import me.lesh.chatter.chat.PinnedMessage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What the user card does as a mod, and what it offers to take back. */
@@ -82,6 +88,36 @@ class ChatModerationTest {
         runs.last().outcome.complete(refused)
         runCurrent()
         assertEquals(listOf(UiMessage(R.string.undo_ban_failed, fill = "Viewer")), told)
+    }
+
+    @Test
+    fun anOfferIsWithdrawnOnceAnotherModBansAndUndoSaysWhy() = runTest {
+        val penalties = GivenPenalties()
+        val moderation = moderation()
+        moderation.timeOut(message, seconds = 600, reason = null)
+        runCurrent()
+        val given = penalties.asking("forsen", runs.single().command)
+        runs.single().outcome.complete(worked.copy(given = given))
+        runCurrent()
+
+        val pill = async { ModerationOffer(offers.single()).whileOffered { awaitCancellation() } }
+        runCurrent()
+        assertTrue(pill.isActive)
+        penalties.reported("forsen", "viewer", seconds = null, PenaltySource.Irc, byUser = true)
+        runCurrent()
+        assertNull(pill.await())
+
+        moderation.undo(offers.single())
+        runCurrent()
+        runs.last().outcome.complete(refused)
+        runCurrent()
+        assertEquals(listOf(UiMessage(R.string.undo_banned_since, fill = "Viewer")), told)
+    }
+
+    @Test
+    fun anOfferThatStandsGivesTheAnswer() = runTest {
+        val offer = ModerationOffer(ModerationUndo("forsen", "viewer", "Viewer", timeout = true, mod))
+        assertEquals("tapped", offer.whileOffered { "tapped" })
     }
 
     @Test

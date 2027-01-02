@@ -154,7 +154,7 @@ class EventSubFrameTest {
             "timeout",
             ""","timeout":{"user_id":"2","user_login":"viewer","user_name":"Viewer","reason":"spam","expires_at":"2026-11-03T20:10:00Z"}""",
         )
-        assertEquals(EventSubEvent.Moderation("1", "Mod", ModAction.Timeout(ModTarget("viewer", "Viewer"), 600, "spam")), event)
+        assertEquals(EventSubEvent.Moderation("1", "Mod", "3", ModAction.Timeout(ModTarget("viewer", "Viewer"), 600, "spam")), event)
     }
 
     @Test
@@ -185,7 +185,7 @@ class EventSubFrameTest {
     @Test
     fun aDeleteNamesTheMessageAndWhoseItWas() {
         assertEquals(
-            EventSubEvent.Moderation("1", "Mod", ModAction.Delete(ModTarget("viewer", "Viewer"), "x", "hi")),
+            EventSubEvent.Moderation("1", "Mod", "3", ModAction.Delete(ModTarget("viewer", "Viewer"), "x", "hi")),
             moderation("delete", ""","delete":{"user_id":"2","user_login":"viewer","user_name":"Viewer","message_id":"x","message_body":"hi"}"""),
         )
         assertNull("no message to mark", moderation("delete", ""","delete":{"user_id":"2","user_login":"viewer","user_name":"Viewer","message_id":""}"""))

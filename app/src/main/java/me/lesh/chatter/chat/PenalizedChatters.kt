@@ -13,6 +13,9 @@ import me.lesh.chatter.eventsub.ModAction
  * Touched on the chat worker only.
  */
 class PenalizedChatters(private val now: () -> Long = System::currentTimeMillis) {
+    /** Those the user gave, to take back. */
+    val given = GivenPenalties(now)
+
     private val _penalties = MutableStateFlow<Map<String, Map<String, Penalty>>>(emptyMap())
 
     /** Per channel, by lowercase login. A timeout that ran out stays until replaced; check its end. */
@@ -34,10 +37,21 @@ class PenalizedChatters(private val now: () -> Long = System::currentTimeMillis)
         }
     }
 
-    fun onModAction(channel: String, action: ModAction) {
+    fun isBanned(channel: String, login: String): Boolean = _penalties.value[channel]?.get(login.lowercase()) == Penalty.Banned
+
+    /** What EventSub reported; [byUser] if the active account did it, here or elsewhere. */
+    fun onModAction(channel: String, action: ModAction, byUser: Boolean) {
         when (action) {
-            is ModAction.Timeout -> timedOut(channel, action.target.login, action.seconds.toLong())
-            is ModAction.Ban -> banned(channel, action.target.login)
+            is ModAction.Timeout -> {
+                // Twitch times out nobody who is banned, and EventSub would have told of an unban: IRC was
+                // faster with the ban, and this is the timeout before it.
+                if (!isBanned(channel, action.target.login)) timedOut(channel, action.target.login, action.seconds.toLong())
+                given.reported(channel, action.target.login, action.seconds.toLong(), PenaltySource.EventSub, byUser)
+            }
+            is ModAction.Ban -> {
+                banned(channel, action.target.login)
+                given.reported(channel, action.target.login, seconds = null, PenaltySource.EventSub, byUser)
+            }
             is ModAction.Untimeout -> lifted(channel, action.target.login)
             is ModAction.Unban -> lifted(channel, action.target.login)
             else -> Unit

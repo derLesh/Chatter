@@ -49,7 +49,7 @@ class ModerationTargetTest {
         val blocked = BlockedUsersRepository(twitch.helix, CoroutineScope(Dispatchers.Unconfined))
         val executor = CommandExecutor(context, twitch.helix, twitch.auth, WhisperSender(context, twitch.helix, twitch.auth), blocked)
         try {
-            executor.execute(command, CHANNEL_ID, mod)
+            executor.execute(command, CHANNEL_ID, mod) { false }
         } catch (_: NullPointerException) {
             // No resources outside a phone.
         }
