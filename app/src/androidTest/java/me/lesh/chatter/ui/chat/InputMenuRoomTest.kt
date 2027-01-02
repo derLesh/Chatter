@@ -55,6 +55,8 @@ class InputMenuRoomTest {
         R.string.unban_requests_title,
     )
 
+    private val pictures = listOf(R.string.input_pick_picture, R.string.input_camera)
+
     /** What was tapped, one of [entries], or 0 for the tabs. */
     private val tapped = mutableListOf<Int>()
 
@@ -67,10 +69,25 @@ class InputMenuRoomTest {
     @Test
     fun inASmallSplitScreenEveryEntryTakesATap() = assertAllTapped(heightDp = 260)
 
-    private fun assertAllTapped(heightDp: Int) = inWindow { activity ->
+    @Test
+    fun whileWritingEveryEntryLeftTakesATap() = assertAllTapped(heightDp = 780, DRAFT, entries - pictures)
+
+    @Test
+    fun whileWritingOnItsSideEveryEntryLeftTakesATap() = assertAllTapped(heightDp = 340, DRAFT, entries - pictures)
+
+    @Test
+    fun whileWritingNothingOffersToReplaceTheText() = inWindow { activity ->
+        show(activity, heightDp = 780, fontScale = 1f, reply = false, DRAFT)
+        activity.tap(checkNotNull(activity.settledNode { it.says(R.string.input_menu) }).boundsInWindow.center)
+        checkNotNull(activity.settledNode { it.says(R.string.send_later) })
+        val replacing = pictures + R.string.recently_sent + R.string.saved_title
+        assertEquals(emptyList<Int>(), replacing.filter { entry -> activity.node { it.says(entry) } != null })
+    }
+
+    private fun assertAllTapped(heightDp: Int, draft: String = "", entries: List<Int> = this.entries) = inWindow { activity ->
         val missed = mutableListOf<String>()
         for (fontScale in listOf(1f, 2f)) for (reply in listOf(false, true)) {
-            show(activity, heightDp, fontScale, reply)
+            show(activity, heightDp, fontScale, reply, draft)
             val reached = entries.filter { activity.tapInMenu(it) }
             if (reached != entries) missed += "font $fontScale, reply $reply: only ${reached.size} of ${entries.size}"
         }
@@ -78,7 +95,7 @@ class InputMenuRoomTest {
     }
 
     /** The input below tabs, as in the chat, in the top [heightDp] of the screen. */
-    private fun show(activity: MainActivity, heightDp: Int, fontScale: Float, reply: Boolean) {
+    private fun show(activity: MainActivity, heightDp: Int, fontScale: Float, reply: Boolean, draft: String) {
         val imageLoader = ImageLoader(activity)
         val note = { entry: Int -> { tapped += entry } }
         instrumentation.runOnMainSync {
@@ -93,7 +110,7 @@ class InputMenuRoomTest {
                             ) { padding ->
                                 Box(Modifier.fillMaxSize().padding(padding)) {
                                     InputBar(
-                                        value = TextFieldValue(""),
+                                        value = TextFieldValue(draft),
                                         onValueChange = {},
                                         enabled = true,
                                         replyTo = if (reply) answered else null,
@@ -107,6 +124,8 @@ class InputMenuRoomTest {
                                         onReuseSent = {},
                                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                                         chatModes = RoomState(),
+                                        sendLater = sendLater,
+                                        saved = SavedTexts(emptyList(), emptyList(), onEdit = {}),
                                         onPickPicture = note(R.string.input_pick_picture),
                                         onTakePhoto = note(R.string.input_camera),
                                         onSearch = note(R.string.chat_search_title),
@@ -173,7 +192,19 @@ class InputMenuRoomTest {
 
     private val answered = chatMessage(1)
 
+    private val sendLater = SendLater(
+        page = null,
+        waiting = emptyList(),
+        leftBehind = emptyList(),
+        plannedTime = null,
+        onPlanTime = {},
+        onSendPlanned = { true },
+        onTakeBack = {},
+        onDrop = {},
+    )
+
     private companion object {
         const val FRAME_MS = 16L
+        const val DRAFT = "half a mess"
     }
 }
