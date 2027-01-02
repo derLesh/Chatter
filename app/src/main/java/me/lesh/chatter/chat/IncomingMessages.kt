@@ -15,6 +15,8 @@ data class ChatFilters(
     val watchStreaks: Boolean = true,
     /** Whether the active account's whispers also show in every open chat. */
     val whispersInChat: Boolean = true,
+    /** Whether a gift of many subs is one line; see [CommunityGifts]. */
+    val giftsInOneLine: Boolean = false,
 ) {
     /** Whether [item] is left out of the chat, before rules see it. */
     fun hides(item: ChatItem): Boolean = muted.mutes(item) || (item.watchStreak != null && !watchStreaks)
@@ -90,6 +92,7 @@ class IncomingMessages(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val whisperCopies = WhisperCopies(now)
+    private val gifts = CommunityGifts()
 
     private class ReportedMention(
         /** The channel that counts it as unread; null once a copy was seen. */
@@ -272,7 +275,10 @@ class IncomingMessages(
         uncounted.clear()
         refusedHere.clear()
         mentionedShared.clear()
+        gifts.clear()
     }
+
+    fun forgetGifts(channel: String) = gifts.forget(channel)
 
     /**
      * For every message as it arrives, also one that has to wait for its channel's emotes before
@@ -346,7 +352,7 @@ class IncomingMessages(
         if (unconfirmed[channel]?.any { it.answerLost } == true) sentBack(channel, listOf(built))
         // A partner's message says nothing about this channel's bans.
         if (built.sourceRoomId == null) built.login?.let { penalized?.lifted(channel, it) }
-        if (current.filters.hides(built)) return
+        if (leavesOut(built, current)) return
         built.rewardId?.let { onReward(it, rooms.id(channel)) }
         val marked = suspicious?.marked(built) ?: built
         val item = rules.apply(marked)?.let { followThread(it, current) } ?: return
@@ -358,6 +364,13 @@ class IncomingMessages(
         if (!item.isOwn && !watched) buffers.countUnread(channel)
         if (item.isMention) reportMention(item, watched, current)
     }
+
+    /**
+     * Whether [item], live or from the history, does not reach the chat at all. Asked for each message
+     * in the order they were written.
+     */
+    fun leavesOut(item: ChatItem, current: ChatSnapshot): Boolean =
+        current.filters.hides(item) || (gifts.isCovered(item, current.login) && current.filters.giftsInOneLine)
 
     /**
      * Twitch sends a message to all connections of its author but the one it was written on, and
@@ -373,6 +386,10 @@ class IncomingMessages(
      * followed thread. Null for history that is simply old. [current] is the snapshot the items were built with.
      */
     fun addHistory(channel: String, items: List<ChatItem>, missedFrom: Long?, current: ChatSnapshot): List<ChatItem> {
+        // The last names of a gift can arrive live before the history brings its first line.
+        if (current.filters.giftsInOneLine && items.any { it.communityGift != null }) {
+            buffers.removeAll(channel) { gifts.isCovered(it, current.login) }
+        }
         if (missedFrom == null) return buffers.merge(channel, items).onEach(::countIfTurnedUp)
         val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it, current) else it })
         val watched = windows.isWatching(channel)

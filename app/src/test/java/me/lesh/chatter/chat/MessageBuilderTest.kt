@@ -628,4 +628,18 @@ class MessageBuilderTest {
             assertEquals(text, shown, MessageBuilder.hasLink(text))
         }
     }
+
+    @Test
+    fun aGiftOfManySubsIsTiedTogetherByItsId() {
+        fun notice(tags: String) = IrcMessage.parse(
+            "@id=n;login=user;display-name=User;$tags;system-msg=User\\sgifted :tmi.twitch.tv USERNOTICE #chan",
+        )!!
+        val whole = build(notice("msg-id=submysterygift;msg-param-mass-gift-count=50;msg-param-community-gift-id=123"))
+        assertEquals(CommunityGift("123", recipient = null), whole.communityGift)
+        val one = build(notice("msg-id=subgift;msg-param-community-gift-id=123;msg-param-recipient-user-name=someone"))
+        assertEquals(CommunityGift("123", recipient = "someone"), one.communityGift)
+        val fromPartner = notice("msg-id=sharedchatnotice;source-msg-id=subgift;msg-param-community-gift-id=123;msg-param-recipient-user-name=someone")
+        assertEquals("under Twitch's name for a partner's notice too", one.communityGift, build(fromPartner).communityGift)
+        assertEquals("to one chosen person", null, build(notice("msg-id=subgift;msg-param-recipient-user-name=someone")).communityGift)
+    }
 }
