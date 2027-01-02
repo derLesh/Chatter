@@ -18,9 +18,9 @@ import me.lesh.chatter.util.durationText
 
 /**
  * What running a command gave: the line to show in the chat, and whether it [worked]. [link] goes
- * after the line, like a new clip's.
+ * after the line, like a new clip's. [given] is the ban or timeout it gave.
  */
-data class CommandOutcome(val text: String, val worked: Boolean, val link: String? = null)
+data class CommandOutcome(val text: String, val worked: Boolean, val link: String? = null, val given: GivenPenalty? = null)
 
 /** Runs [ChatCommand]s through Helix and returns a line to show in the chat. */
 class CommandExecutor(
@@ -30,8 +30,11 @@ class CommandExecutor(
     private val whispers: WhisperSender,
     private val blocked: BlockedUsersRepository,
 ) {
-    /** Runs [command] as [account] only: after a switch it fails instead of running as the next one. */
-    suspend fun execute(command: ChatCommand, channelId: String?, account: Account?): CommandOutcome {
+    /**
+     * Runs [command] as [account] only: after a switch it fails instead of running as the next one.
+     * [isBanned] says whether someone is known to be banned in the channel.
+     */
+    suspend fun execute(command: ChatCommand, channelId: String?, account: Account?, isBanned: (login: String) -> Boolean): CommandOutcome {
         val me = account?.userId ?: return failed(R.string.error_not_connected)
         // Whispers and blocks need no channel; every other command does. Twitch tells the channel's
         // id right after joining it.
@@ -49,7 +52,7 @@ class CommandExecutor(
             if (!TwitchScopes.allows(account.scopes, scope)) return failed(R.string.cmd_error_scope)
         }
         return try {
-            run(command, channelId.orEmpty(), me, helix.onlyWhile { auth.account?.userId == me })
+            run(command, channelId.orEmpty(), me, helix.onlyWhile { auth.account?.userId == me }, isBanned)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -88,7 +91,13 @@ class CommandExecutor(
         else -> failed(refusalText(e), e.apiMessage ?: "HTTP ${e.code}")
     }
 
-    private suspend fun run(command: ChatCommand, channel: String, me: String, helix: HelixApi): CommandOutcome = when (command) {
+    private suspend fun run(
+        command: ChatCommand,
+        channel: String,
+        me: String,
+        helix: HelixApi,
+        isBanned: (login: String) -> Boolean,
+    ): CommandOutcome = when (command) {
         is ChatCommand.Ban -> {
             helix.ban(channel, me, command.userId ?: userId(command.user), null, command.reason)
             done(R.string.cmd_banned, command.user)
@@ -98,8 +107,15 @@ class CommandExecutor(
             done(R.string.cmd_timed_out, command.user, formatDuration(command.seconds))
         }
         is ChatCommand.Unban -> {
-            helix.unban(channel, me, command.userId ?: userId(command.user))
-            done(R.string.cmd_unbanned, command.user)
+            val userId = command.userId ?: userId(command.user)
+            // Checked last, as another mod can ban them during the lookup.
+            val kept = keptText(command, isBanned(command.user))
+            if (kept != null) {
+                failed(kept, command.user)
+            } else {
+                helix.unban(channel, me, userId)
+                done(R.string.cmd_unbanned, command.user)
+            }
         }
         is ChatCommand.Warn -> {
             helix.warn(channel, me, userId(command.user), command.reason)
@@ -240,6 +256,19 @@ class CommandExecutor(
     private fun str(res: Int, vararg args: Any) = context.getString(res, *args)
 
     private fun plural(res: Int, count: Int, vararg args: Any) = context.resources.getQuantityString(res, count, *args)
+}
+
+/**
+ * The string saying why [command] must not go out, or null if it may: Twitch has one call for bans
+ * and timeouts, and it lifts whatever is in force.
+ */
+internal fun keptText(command: ChatCommand.Unban, isBanned: Boolean): Int? =
+    command.given?.replacedBy?.value?.let(::replacedText) ?: R.string.cmd_error_banned.takeIf { command.timeoutOnly && isBanned }
+
+/** The string for not taking back a ban or timeout that [penalty] replaced. */
+internal fun replacedText(penalty: Penalty): Int = when (penalty) {
+    Penalty.Banned -> R.string.undo_banned_since
+    is Penalty.TimedOut -> R.string.undo_timed_out_since
 }
 
 /** The string for a command Twitch refused with [e]; those without a next step take Twitch's reason. */

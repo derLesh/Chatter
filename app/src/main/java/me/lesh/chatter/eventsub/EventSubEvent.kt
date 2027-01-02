@@ -57,6 +57,7 @@ sealed interface EventSubEvent {
     data class Moderation(
         val channelId: String,
         val moderator: String,
+        val moderatorId: String?,
         val action: ModAction,
     ) : EventSubEvent
 
@@ -175,7 +176,7 @@ internal sealed interface EventSubFrame {
                 "channel.update" -> EventSubEvent.ChannelUpdated(channelId, e.str("title").orEmpty(), e.str("category_name").orEmpty())
                 "channel.moderate" -> ModAction.parse(e, sentAt ?: System.currentTimeMillis())?.let { action ->
                     val moderator = e.str("moderator_user_name")?.ifEmpty { null } ?: e.str("moderator_user_login") ?: return null
-                    EventSubEvent.Moderation(channelId, moderator, action)
+                    EventSubEvent.Moderation(channelId, moderator, e.str("moderator_user_id"), action)
                 }
                 "channel.suspicious_user.message" -> suspiciousMessage(channelId, e)
                 "channel.unban_request.create" -> {

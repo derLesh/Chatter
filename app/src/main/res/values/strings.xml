@@ -300,6 +300,8 @@
     <string name="card_timed_out">%1$s timed out</string>
     <string name="undo_ban_failed">%1$s is still banned</string>
     <string name="undo_timeout_failed">%1$s is still timed out</string>
+    <string name="undo_banned_since">Not lifted: %1$s has since been banned</string>
+    <string name="undo_timed_out_since">Not lifted: %1$s has since been timed out</string>
     <string name="rename_channel">Rename</string>
     <string name="rename_channel_hint">Give the channel a nickname</string>
     <string name="channel_settings_stream">Stream</string>
@@ -554,6 +556,7 @@
     <string name="cmd_error_login">Twitch didn\'t accept your login. Log in again under Settings → Account.</string>
     <string name="cmd_error_permission">Not allowed: %1$s</string>
     <string name="cmd_error_generic">Command failed: %1$s</string>
+    <string name="cmd_error_banned">%1$s is banned. Use /unban to lift the ban.</string>
     <string name="cmd_error_not_confirmed">Twitch didn\'t confirm this. It may still have gone through.</string>
     <string name="cmd_error_no_user">User %1$s not found</string>
     <string name="cmd_error_no_channel">The channel is not ready yet. Try again in a moment.</string>

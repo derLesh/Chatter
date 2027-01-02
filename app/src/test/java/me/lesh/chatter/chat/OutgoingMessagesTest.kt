@@ -102,7 +102,7 @@ class OutgoingMessagesTest {
             buffers = buffers,
             modLog = ModLog(buffers, { _, _ -> null }),
             penalized = PenalizedChatters(),
-            commands = CommandExecutor(context, twitch.helix, twitch.auth, WhisperSender(context, twitch.helix, twitch.auth), blocked),
+            execute = CommandExecutor(context, twitch.helix, twitch.auth, WhisperSender(context, twitch.helix, twitch.auth), blocked)::execute,
             settings = settings,
             account = { active },
             say = { _, _, _ -> },
