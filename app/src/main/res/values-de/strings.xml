@@ -296,6 +296,7 @@
     <string name="undo">Rückgängig</string>
     <string name="card_banned">%1$s gebannt</string>
     <string name="card_timed_out">Timeout für %1$s</string>
+    <string name="card_blocked">%1$s blockiert</string>
     <string name="undo_ban_failed">%1$s ist weiter gebannt</string>
     <string name="undo_timeout_failed">Der Timeout für %1$s ist weiterhin aktiv</string>
     <string name="undo_banned_since">Nicht aufgehoben: %1$s wurde inzwischen gebannt</string>

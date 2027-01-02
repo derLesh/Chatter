@@ -36,6 +36,7 @@ import me.lesh.chatter.ai.ModelTrouble
 import me.lesh.chatter.auth.AuthState
 import me.lesh.chatter.auth.EndedLogin
 import me.lesh.chatter.badges.Badge
+import me.lesh.chatter.channels.BlockList
 import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.channels.RemovedPage
 import me.lesh.chatter.channels.displayName
@@ -120,6 +121,16 @@ class Removal(val name: String, val removed: RemovedPage) : UndoOffer
 /** A ban or timeout given from the user card. */
 class ModerationOffer(val undo: ModerationUndo) : UndoOffer {
     override val withdrawn: Flow<Unit> = undo.given?.replacedBy?.filterNotNull()?.map { } ?: emptyFlow()
+}
+
+/** A block from the user card. */
+internal class BlockOffer(val block: TakenBlock, blockList: StateFlow<BlockList>) : UndoOffer {
+    val name = block.user.displayName.ifEmpty { block.user.userLogin }
+    private val owner = blockList.value.owner
+
+    /** Once the person was unblocked elsewhere or the list is another account's. */
+    override val withdrawn: Flow<Unit> =
+        blockList.filter { list -> list.owner != owner || list.users.none { it.userId == block.user.userId } }.map { }
 }
 
 /**
@@ -476,7 +487,7 @@ class MainViewModel(
     )
 
     /** What the user does to a person from their card or in the settings. */
-    internal val person = c.personActions(viewModelScope, ::tell)
+    internal val person = c.personActions(viewModelScope, ::tell, offerUndo = { offerUndo(BlockOffer(it, c.blocked.list)) })
 
     /**
      * The page the pager should scroll to: one requested from outside (a notification tap), or one
@@ -1190,6 +1201,7 @@ class MainViewModel(
     fun undo(offer: UndoOffer) = when (offer) {
         is Removal -> channelActions.undo(offer)
         is ModerationOffer -> moderation.undo(offer.undo)
+        is BlockOffer -> person.undo(offer.block)
     }
 
     /** Reads the battery settings again, e.g. after the user changed them. */
