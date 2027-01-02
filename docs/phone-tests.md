@@ -116,6 +116,12 @@ carry it up to the middle and no further, also in a short chat, with the keyboar
 chat was left on the way. Run it after a change to how `ChatList` jumps or follows new
 messages, and after a Compose update.
 
+## Rows out of sight
+
+`RowsOutOfSightTest` counts the rows a chat keeps built while it is read further up and messages arrive
+below: about a screen of them, however many come. Run it after a change to how `ChatList` lays out its
+rows and after a Compose update.
+
 ## Lists with the newest on top
 
 `NewestOnTopTest` lets entries arrive in the mentions, the whispers and the mod activity: at the top
