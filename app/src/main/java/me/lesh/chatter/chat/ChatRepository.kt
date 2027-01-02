@@ -51,6 +51,7 @@ import me.lesh.chatter.eventsub.EventSubEvent
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcMessage
 import me.lesh.chatter.net.HelixApi
+import me.lesh.chatter.net.RecentMessages
 import me.lesh.chatter.net.ThirdPartyApi
 import me.lesh.chatter.net.isTransientFailure
 import me.lesh.chatter.settings.Settings
@@ -286,7 +287,7 @@ class ChatRepository(
         worker,
         messageLimit = { settings.value.messageLimit },
         lastLive = incoming::lastLive,
-        fetch = thirdParty::recentMessages,
+        fetch = ::askHistory,
         // A channel that had no messages before the gap has trimmed none either.
         merge = { channel, lines -> mergeHistory(channel, lines, missedOnly = missed.hadMessages(channel)) },
     )
@@ -362,6 +363,13 @@ class ChatRepository(
 
     /** Channels whose recent messages could not be loaded, and why; tried again on the next connect at the latest. */
     private val historyMissing: MutableMap<String, Throwable> = ConcurrentHashMap()
+
+    private val _historyAnswered = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    /** Whether the history service answered when it was last asked about a channel. Without an entry it was not asked. */
+    val historyAnswered: StateFlow<Map<String, Boolean>> = _historyAnswered
+
+    /** Channels whose JOIN Twitch has confirmed on this connection. */
+    val confirmedJoins: StateFlow<Set<String>> get() = irc.confirmedJoins
 
     private val _historyFailed = MutableSharedFlow<String>(extraBufferCapacity = 16)
     /** A channel whose recent messages could not be loaded. */
@@ -873,6 +881,7 @@ class ChatRepository(
         _historyLoading.value = emptySet()
         held.clear()
         historyMissing.clear()
+        _historyAnswered.value = emptyMap()
         listLoads.clear()
         joinedChannels = emptyList()
         // What comes after a logout is a first load, and nothing is missed in channels that start empty.
@@ -959,6 +968,7 @@ class ChatRepository(
             _historyLoading.update { it - ch }
             missed.forget(ch)
             historyMissing.remove(ch)
+            _historyAnswered.update { it - ch }
             _unreadMentions.update { it - ch }
         }
         val keptIds = list.mapNotNullTo(HashSet()) { rooms.id(it) ?: channelRepo.idOf(it) }
@@ -1254,7 +1264,7 @@ class ChatRepository(
         awaitSettings()
         if (!settings.value.loadHistory) return null
         val lines = runCatchingCancellable {
-            thirdParty.recentMessages(channel, MissedMessages.FIRST_LOAD).messages
+            askHistory(channel, MissedMessages.FIRST_LOAD).messages
         }.getOrElse { e ->
             AppLog.w(TAG, "History for ${AppLog.channel(channel)} failed: ${e.message}")
             withContext(worker) {
@@ -1268,6 +1278,14 @@ class ChatRepository(
         historyMissing.remove(channel)
         withContext(worker) { awaitBlockList() }
         return lines
+    }
+
+    private suspend fun askHistory(channel: String, limit: Int, after: Long? = null): RecentMessages {
+        val answer = runCatchingCancellable { thirdParty.recentMessages(channel, limit, after) }
+        withContext(worker) {
+            if (channel in joinedChannels) _historyAnswered.update { it + (channel to answer.isSuccess) }
+        }
+        return answer.getOrThrow()
     }
 
     /**

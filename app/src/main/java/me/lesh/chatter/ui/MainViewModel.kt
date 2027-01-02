@@ -752,6 +752,8 @@ class MainViewModel(
     }
 
     val chatStatuses = ChatStatuses(c.chat.connectionStatus, c.chat.historyLoading, historyFailed, groups)
+    val emptyChatReasons =
+        EmptyChatReasons(c.chat.connectionStatus, c.chat.confirmedJoins, c.chat.historyLoading, c.chat.historyAnswered, settings, groups)
 
     init {
         viewModelScope.launch { c.chat.gapsFilled.collect(::markGap) }

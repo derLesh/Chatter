@@ -143,6 +143,9 @@
     <string name="unban_requests_answer_failed">Die Antwort konnte nicht gesendet werden. Die Anfrage ist wieder in der Liste.</string>
     <string name="chat_history_loading">Letzte Nachrichten werden geladen …</string>
     <string name="chat_history_failed">Die letzten Nachrichten konnten nicht geladen werden</string>
+    <string name="chat_empty">Keine früheren Nachrichten zum Anzeigen</string>
+    <string name="chat_empty_loading_off">„Frühere Nachrichten laden“ ist ausgeschaltet</string>
+    <string name="chat_empty_hint">Neue Nachrichten erscheinen hier</string>
 
     <!-- Chat -->
     <string name="reply_to">↪ Antwort an @%1$s: %2$s</string>

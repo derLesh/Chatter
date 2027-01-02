@@ -113,7 +113,8 @@ const val CHAT_LIST_TAG = "chat"
  * While it is [slidingIn], the older rows follow over the next frames; see [OpeningRows].
  *
  * [status] shows a pill above the input while the connection comes back or the history loads;
- * between those it names the outside services in [unreachable].
+ * between those it names the outside services in [unreachable]. While there is no message,
+ * [emptyReason] says why in the middle.
  *
  * [jumpTo] is the id of a message to scroll to and flash; [onJumped] then says whether it was still
  * there, and the caller clears [jumpTo].
@@ -151,6 +152,7 @@ fun ChatList(
     onCatchUp: ((List<ChatItem>) -> Unit)? = null,
     status: ChatStatus? = null,
     unreachable: List<String> = emptyList(),
+    emptyReason: EmptyChatReason? = null,
     jumpTo: String? = null,
     onJumped: (found: Boolean) -> Unit = {},
     bottomInset: () -> Dp = { 0.dp },
@@ -397,6 +399,7 @@ fun ChatList(
                 }
             }
         }
+        if (items.isEmpty()) EmptyChat(emptyReason, topInset, overlayInset)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -438,7 +441,9 @@ fun ChatList(
                 .padding(bottom = 12.dp),
         ) {
             snackbar?.let { MessagePillHost(it) }
-            StatusPill(chatStatusPill(status, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
+            // The empty chat says it itself, and for longer.
+            val saidInside = status == ChatStatus.HistoryFailed && items.isEmpty() && emptyReason == EmptyChatReason.LoadingFailed
+            StatusPill(chatStatusPill(status.takeUnless { saidInside }, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
             ChatButtons(
                 // After a jump the list can stand at the bottom, where there is nowhere to go yet.
                 leftNewest = follow.leftNewest && listState.canScrollBackward,
