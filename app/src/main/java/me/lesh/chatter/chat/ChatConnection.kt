@@ -51,6 +51,9 @@ interface ChatNotices {
 
     /** Twitch never answered the JOIN of [channel], as with a mistyped name or a suspended channel. */
     fun chatNotOpened(channel: String): String
+
+    /** A command was not run, as [nickname] is what the user calls [logins] and no username. */
+    fun nicknameInCommand(nickname: String, logins: List<String>): String
 }
 
 /** Counting while messages arrive; implemented by [me.lesh.chatter.stats.StatsRepository]. */

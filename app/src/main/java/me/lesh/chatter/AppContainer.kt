@@ -413,6 +413,7 @@ class AppContainer(
         onAnsweredElsewhere = { channel -> notifier.clearAnswered(channel) },
         storedWhispers = { whisperInbox.whispers.value },
         awaitSettings = { settings.stored() },
+        nicknames = nicknames::stored,
     )
     val channelSorting = ChannelSorting(
         channels,

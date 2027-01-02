@@ -463,6 +463,7 @@ class MainViewModel(
             rememberEmote = { name -> saveSetting { addRecentEmote(name) } },
         ),
         chattersIn = c.chat::people,
+        nicknames = { c.nicknames.nicknames.value },
         botCommands = c.botCommands,
         twitchCommands = c.twitchCommands,
         roleIn = ::roleIn,

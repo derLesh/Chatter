@@ -44,6 +44,7 @@ class InputSuggestionsTest {
         emotes: List<String> = emptyList(),
         role: ChatRole = ChatRole.Broadcaster,
         people: List<KnownChatter> = emptyList(),
+        nicknames: Map<String, String> = emptyMap(),
         chatters: suspend (String) -> List<String>,
     ) = InputSuggestions(
         scope,
@@ -57,6 +58,7 @@ class InputSuggestionsTest {
             rememberEmote = {},
         ),
         chattersIn = { people },
+        nicknames = { nicknames },
         botCommands = BotCommands(bots, BotListFiles(File("unused")), scope, botsOn = { emptySet() }),
         twitchCommands = TwitchCommands { "Description" },
         roleIn = { role },
@@ -110,6 +112,28 @@ class InputSuggestionsTest {
         assertEquals(ChatCommand.Timeout("daniel_two", 600, null), CommandParser.parse(composer.input.text + "10m"))
         input.applySuggestion(offeredFor(input, "/ban @dan").first())
         assertEquals("/ban @daniel ", composer.input.text)
+    }
+
+    @Test fun aCommandFindsPeopleByNicknameAndWritesTheirUsername() {
+        val people = sharedName + KnownChatter("xx_4nn4_xx", "xX_4nn4_Xx", null)
+        val nicknames = mapOf("xx_4nn4_xx" to "Anna", "daniel" to "Anna Maria", "gone" to "Annika", "forsen" to "forsen")
+        val input = suggestions(people = people, nicknames = nicknames) { emptyList() }
+
+        val offered = offeredFor(input, "/timeout @ann")
+        assertEquals(listOf("@daniel", "@xX_4nn4_Xx", "@gone"), offered.map { it.value })
+        assertEquals(listOf("@Anna Maria (daniel)", "@Anna (xX_4nn4_Xx)", "@Annika (gone)"), offered.map { it.shown })
+        assertEquals(listOf("Anna (xX_4nn4_Xx)"), offeredFor(input, "/w 4nn4").map { it.shown })
+        assertEquals(
+            "someone not in the chat only once they are looked for",
+            listOf("Anna Maria (daniel)", "다니엘 (daniel_two)", "Forsen", "Anna (xX_4nn4_Xx)"),
+            offeredFor(input, "/ban ").map { it.shown },
+        )
+
+        input.applySuggestion(offeredFor(input, "/timeout Anna").first { it.shown.startsWith("Anna (") })
+        assertEquals("/timeout xX_4nn4_Xx ", composer.input.text)
+
+        val off = suggestions(Settings(userSuggestions = false), people = people, nicknames = nicknames) { emptyList() }
+        assertEquals(emptyList<String>(), offeredFor(off, "/ban Anna").map { it.value })
     }
 
     @Test fun aMentionPutIntoACommandNamesTheLogin() {

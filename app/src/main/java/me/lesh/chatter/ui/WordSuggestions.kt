@@ -97,10 +97,10 @@ internal class WordSuggestions(
     private suspend fun names(channel: String?, typed: String, limit: Int = 30): List<String> =
         if (!settings.value.userSuggestions) emptyList() else Autocomplete.rankUsers(typed, namesIn(channel), limit)
 
-    /** Like [names], for those of [chatters] whose name or login matches [typed]. */
-    fun people(typed: String, chatters: List<KnownChatter>, limit: Int): List<KnownChatter> =
+    /** Like [names], for those of [chatters] whose name, login or nickname matches [typed]. [nicknames] are by login. */
+    fun people(typed: String, chatters: List<KnownChatter>, nicknames: Map<String, String>, limit: Int): List<KnownChatter> =
         if (!settings.value.userSuggestions) emptyList()
-        else Autocomplete.rankUsers(typed, chatters, limit) { listOf(it.displayName, it.login) }
+        else Autocomplete.rankUsers(typed, chatters, limit) { listOfNotNull(it.displayName, it.login, nicknames[it.login]) }
 
     /** [typed] with the word at the cursor replaced by [s]; null if there is no word to replace. */
     fun apply(typed: TextFieldValue, s: Suggestion): TextFieldValue? {

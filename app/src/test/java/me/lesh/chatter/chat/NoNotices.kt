@@ -12,6 +12,7 @@ object NoNotices : ChatNotices {
     override fun messagesMissing() = ""
     override fun messagesMaybeMissing() = ""
     override fun chatNotOpened(channel: String) = ""
+    override fun nicknameInCommand(nickname: String, logins: List<String>) = ""
 }
 
 object NoStats : ChatStats {

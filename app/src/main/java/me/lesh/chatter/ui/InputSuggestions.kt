@@ -33,7 +33,7 @@ sealed interface Suggestion {
     data class BotCommandSuggestion(val command: BotSuggestion) : Suggestion
     /**
      * A word for a command's argument, like one of its choices or a login. [shown] also says whom a
-     * login means when their name is in another script.
+     * login means when they have a nickname or their name is in another script.
      */
     data class ArgumentSuggestion(val value: String, val shown: String = value) : Suggestion
     /** [shortcode] is the one that matched what was typed. */
@@ -50,6 +50,8 @@ internal class InputSuggestions(
     private val picture: PictureSender,
     private val words: WordSuggestions,
     private val chattersIn: suspend (channel: String) -> List<KnownChatter>,
+    /** By lowercase login. */
+    private val nicknames: () -> Map<String, String>,
     private val botCommands: BotCommands,
     private val twitchCommands: TwitchCommands,
     private val roleIn: (String) -> ChatRole,
@@ -120,16 +122,30 @@ internal class InputSuggestions(
     /**
      * The argument's choices, names where it wants someone, then the named parameters. Offered
      * before anything is typed; an "@" the user typed stays. Someone is written by login: Twitch and
-     * the bots find nobody by a name in another script, which several people can share.
+     * the bots find nobody by a nickname or a name in another script, which several people can share.
      */
     private suspend fun argumentSuggestions(channel: String, hint: ArgumentHint, typed: String): List<Suggestion> {
         val at = if (typed.startsWith("@")) "@" else ""
-        val people = if (!hint.namesSomeone) emptyList() else words.people(typed, chattersIn(channel), limit = 15).map {
-            Suggestion.ArgumentSuggestion(at + nameInCommand(it.displayName, it.login), at + chatterName(it.displayName, it.login, NameStyle.OtherScripts))
+        val people = if (!hint.namesSomeone) emptyList() else peopleFor(channel, typed.removePrefix("@")).map {
+            Suggestion.ArgumentSuggestion(at + nameInCommand(it.displayName, it.login), at + nameToPick(it))
         }
         // A chatter can be called like a choice, and the chip row takes each one once.
         return (hint.choices.map { Suggestion.ArgumentSuggestion(it) } + people + hint.parameters.map { Suggestion.ArgumentSuggestion(it) })
             .distinctBy { it.value.lowercase() }
+    }
+
+    /** Once something is [typed], also people with a nickname who are not in the chat, as for /unban or /w. */
+    private suspend fun peopleFor(channel: String, typed: String): List<KnownChatter> {
+        val nicknames = nicknames()
+        val here = chattersIn(channel)
+        val elsewhere = if (typed.isEmpty()) emptySet() else nicknames.keys - here.mapTo(HashSet()) { it.login }
+        return words.people(typed, here + elsewhere.map { KnownChatter(it, it, null) }, nicknames, limit = 15)
+    }
+
+    private fun nameToPick(person: KnownChatter): String {
+        val nickname = nicknames()[person.login]?.takeUnless { it.equals(person.login, ignoreCase = true) }
+            ?: return chatterName(person.displayName, person.login, NameStyle.OtherScripts)
+        return "$nickname (${nameInCommand(person.displayName, person.login)})"
     }
 
     private suspend fun rank(channel: String, word: Autocomplete.Word, inCommand: Boolean): List<Suggestion> {

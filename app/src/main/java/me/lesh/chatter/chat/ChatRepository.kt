@@ -150,6 +150,8 @@ class ChatRepository(
     private val storedWhispers: () -> List<InboxWhisper> = { emptyList() },
     /** Returns once [settings] holds what is stored: by default the history is on. */
     private val awaitSettings: suspend () -> Unit = {},
+    /** The user's nicknames for others, by lowercase login. */
+    nicknames: suspend () -> Map<String, String> = { emptyMap() },
     /** The phone's time of day. */
     private val now: () -> Long = System::currentTimeMillis,
     /** Injected for tests. */
@@ -299,8 +301,11 @@ class ChatRepository(
         buffers = buffers,
         modLog = modLog,
         penalized = penalized,
+        chatters = chatterRegistry,
         commands = commands,
         settings = settings,
+        notices = notices,
+        nicknames = nicknames,
         account = { auth.account },
         say = ::system,
         pinChanged = { pins.refresh(it) },

@@ -27,8 +27,12 @@ internal class OutgoingMessages(
     private val buffers: MessageBuffers,
     private val modLog: ModLog,
     private val penalized: PenalizedChatters,
+    private val chatters: ChatterRegistry,
     private val commands: CommandExecutor,
     private val settings: StateFlow<Settings>,
+    private val notices: ChatNotices,
+    /** By lowercase login. */
+    private val nicknames: suspend () -> Map<String, String>,
     /** The active account; a message goes out as the account it was written as or not at all. */
     private val account: () -> Account?,
     /** Puts a line of the app's own into a channel's chat, with [link] after the text. */
@@ -71,6 +75,12 @@ internal class OutgoingMessages(
             // A guest connection is read-only, and every command needs a login.
             val sender = account()?.takeIf { it.userId == asAccount } ?: return@withContext SendResult.NotConnected
             CommandParser.parse(typed)?.let { command ->
+                // Twitch would take the nickname for the username of a stranger.
+                val nickname = CommandParser.nicknameIn(typed, nicknames())
+                if (nickname != null && chatters.find(channel, nickname.name) == null) {
+                    say(channel, notices.nicknameInCommand(nickname.name, nickname.logins), null)
+                    return@withContext SendResult.CommandError
+                }
                 val asked = System.currentTimeMillis()
                 val outcome = commands.execute(command, rooms.id(channel), sender)
                 report(channel, command, outcome, asked)

@@ -550,6 +550,7 @@
     <string name="cmd_error_generic">Befehl fehlgeschlagen: %1$s</string>
     <string name="cmd_error_not_confirmed">Twitch hat das nicht bestätigt. Möglicherweise hat es trotzdem geklappt.</string>
     <string name="cmd_error_no_user">Nutzer %1$s nicht gefunden</string>
+    <string name="cmd_error_nickname">%1$s ist dein Spitzname für %2$s. Verwende im Befehl den Nutzernamen.</string>
     <string name="cmd_error_no_channel">Der Kanal ist noch nicht bereit. Versuch es gleich noch mal.</string>
     <string name="cmd_error_own_channel">Diese Liste zeigt Twitch nur in deinem eigenen Kanal.</string>
     <string name="cmd_error_no_clip">Twitch hat keinen Clip erstellt</string>
