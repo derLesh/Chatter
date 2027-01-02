@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -134,7 +135,10 @@ fun rememberEmoteFrameRate(activity: ChatActivity, slowWhenIdle: Boolean): Float
  * Notes every touch inside without consuming it, and that a finger or mouse wheel keeps moving. So
  * do the keys of a connected keyboard, which scroll the chat too.
  */
-fun Modifier.noteTouches(activity: ChatActivity): Modifier = onPreviewKeyEvent {
+fun Modifier.noteTouches(activity: ChatActivity): Modifier = onFocusChanged {
+    // The first key only brings the focus in and never arrives as one.
+    if (it.hasFocus) activity.note()
+}.onPreviewKeyEvent {
     activity.note()
     false
 }.pointerInput(activity) {
