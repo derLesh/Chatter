@@ -38,6 +38,8 @@
     <string name="channel_new_category">Neue Kategorie: %1$s</string>
     <string name="chat_raid">%1$s hat %2$s geraidet.</string>
     <string name="raid_offer">%1$s raidet %2$s</string>
+    <!-- Read by screen readers instead of "Öffnen" on the button of a raid. -->
+    <string name="raid_offer_open">%1$s öffnen</string>
     <string name="raid_offer_close">Raid ausblenden</string>
     <string name="own_held_allowed">Ein Mod hat deine zurückgehaltene Nachricht freigegeben.</string>
     <string name="own_held_denied">Ein Mod hat deine zurückgehaltene Nachricht abgelehnt. Niemand sonst hat sie gesehen.</string>

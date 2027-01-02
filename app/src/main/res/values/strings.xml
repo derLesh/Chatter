@@ -38,6 +38,8 @@
     <string name="channel_new_category">New category: %1$s</string>
     <string name="chat_raid">%1$s raided %2$s.</string>
     <string name="raid_offer">%1$s is raiding %2$s</string>
+    <!-- Read by screen readers instead of "Open" on the button of a raid. -->
+    <string name="raid_offer_open">Open %1$s</string>
     <string name="raid_offer_close">Hide raid</string>
     <string name="own_held_allowed">A mod approved your held message.</string>
     <string name="own_held_denied">A mod rejected your held message. Nobody else saw it.</string>

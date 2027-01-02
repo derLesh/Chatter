@@ -4,8 +4,6 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
@@ -15,6 +13,9 @@ import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.R
 import me.lesh.chatter.eventsub.EventSubEvent
+import me.lesh.chatter.ui.closeWindow
+import me.lesh.chatter.ui.readAsGuest
+import me.lesh.chatter.ui.waitFor
 import me.lesh.chatter.util.EXTRA_CHANNEL
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -27,17 +28,15 @@ import org.junit.runner.RunWith
 /** Going along with a raid from the pill over the chat, in made-up channels read as a guest. */
 @RunWith(AndroidJUnit4::class)
 class RaidOfferTest {
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val device = UiDevice.getInstance(instrumentation)
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
     private val chat = app.container.chat
     private val pill = By.text(app.getString(R.string.raid_offer, RAIDING, TARGET_NAME))
 
     @Before
     fun openTheChat() {
+        readAsGuest()
         runBlocking {
-            app.container.settings.setOnboardingSeen(true)
-            app.container.auth.continueAsGuest()
             app.container.channels.add(RAIDING)
             app.container.channels.add(OTHER)
         }
@@ -46,9 +45,7 @@ class RaidOfferTest {
 
     @After
     fun closeTheChat() {
-        instrumentation.runOnMainSync {
-            ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).forEach { it.finish() }
-        }
+        activity()?.closeWindow()
         runBlocking { listOf(RAIDING, OTHER, TARGET).forEach { app.container.channels.remove(it) } }
     }
 
@@ -97,8 +94,7 @@ class RaidOfferTest {
     }
 
     private fun assertShown(channel: String) {
-        val until = System.nanoTime() + TIMEOUT_MS * 1_000_000
-        while (chat.activePage.value != channel && System.nanoTime() < until) Thread.sleep(50)
+        waitFor(TIMEOUT_MS) { chat.activePage.value == channel }
         assertEquals(channel, chat.activePage.value)
     }
 

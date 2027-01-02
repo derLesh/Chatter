@@ -14,7 +14,7 @@ import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.theme.ChatterTheme
 
-/* The raid offer over the chat: to a new channel, to an open one, and with the longest names in little room. */
+/* The raid offer over the chat: to a new channel, to an open one, and in little room: with the longest names and with large text. */
 
 @Composable
 private fun Raid(from: String, target: String, targetInList: Boolean, dark: Boolean) {
@@ -35,3 +35,9 @@ private fun Raid(from: String, target: String, targetInList: Boolean, dark: Bool
 
 @PreviewTest @Preview(widthDp = 320, locale = "de")
 @Composable fun RaidWithLongNames() = Raid("AChannelWithTheLongestName", "AnotherChannelWithOneToo", targetInList = false, dark = false)
+
+@PreviewTest @Preview(widthDp = 411, locale = "de")
+@Composable fun RaidToNewChannelGerman() = Raid("Northlight", "CoffeeCat", targetInList = false, dark = false)
+
+@PreviewTest @Preview(widthDp = 360, locale = "de", fontScale = 2f)
+@Composable fun RaidInLargeText() = Raid("Northlight", "CoffeeCat", targetInList = false, dark = true)
