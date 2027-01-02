@@ -163,6 +163,8 @@ fun ChatList(
     slidingIn: () -> Boolean = { false },
     /** Shown above the status, so neither covers the input or the other. */
     snackbar: SnackbarHostState? = null,
+    /** A pill of the caller's for this chat, above the others. */
+    ownPill: @Composable () -> Unit = {},
 ) {
     // Deleted messages are already filtered by the repository.
     val latest = messages.collectAsStateWithLifecycle()
@@ -442,6 +444,7 @@ fun ChatList(
                 .offset { IntOffset(0, -currentOverlayInset().roundToPx()) }
                 .padding(bottom = 12.dp),
         ) {
+            ownPill()
             snackbar?.let { MessagePillHost(it) }
             // The empty chat says it itself, and for longer.
             val saidInside = status == ChatStatus.HistoryFailed && items.isEmpty() && emptyReason == EmptyChatReason.LoadingFailed

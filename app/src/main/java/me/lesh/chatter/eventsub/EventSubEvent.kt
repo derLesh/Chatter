@@ -53,6 +53,9 @@ sealed interface EventSubEvent {
     /** The channel's title or category changed, or something else about the stream. */
     data class ChannelUpdated(val channelId: String, val title: String, val category: String) : EventSubEvent
 
+    /** The channel sent its viewers to another one. Twitch says so when they are sent, not when the countdown starts. */
+    data class Raided(val channelId: String, val channelName: String, val targetLogin: String, val targetName: String) : EventSubEvent
+
     /** A mod did [action]; [moderator] is their display name. */
     data class Moderation(
         val channelId: String,
@@ -156,6 +159,7 @@ internal sealed interface EventSubFrame {
 
         private fun parseEvent(type: String?, e: JsonObject, sentAt: Long?): EventSubEvent? {
             if (type == "user.whisper.message") return whispered(e)
+            if (type == EventSubPlan.RAID_TYPE) return raided(e)
             val channelId = e.str("broadcaster_user_id") ?: return null
             return when (type) {
                 "automod.message.hold" -> autoModHeld(channelId, e)
@@ -179,16 +183,7 @@ internal sealed interface EventSubFrame {
                     EventSubEvent.Moderation(channelId, moderator, e.str("moderator_user_id"), action)
                 }
                 "channel.suspicious_user.message" -> suspiciousMessage(channelId, e)
-                "channel.unban_request.create" -> {
-                    val login = e.str("user_login") ?: return null
-                    EventSubEvent.UnbanRequested(
-                        channelId = channelId,
-                        requestId = e.str("id") ?: return null,
-                        displayName = e.str("user_name")?.ifEmpty { null } ?: login,
-                        text = e.str("text").orEmpty(),
-                        createdAt = time(e.str("created_at")) ?: sentAt ?: System.currentTimeMillis(),
-                    )
-                }
+                "channel.unban_request.create" -> unbanRequested(channelId, e, sentAt)
                 "channel.unban_request.resolve" -> e.str("id")?.let { EventSubEvent.UnbanRequestResolved(channelId, it) }
                 "channel.suspicious_user.update" -> {
                     val login = e.str("user_login") ?: return null
@@ -231,6 +226,28 @@ internal sealed interface EventSubFrame {
                 fromDisplayName = e.str("from_user_name")?.ifEmpty { null } ?: login,
                 toUserId = e.str("to_user_id") ?: return null,
                 text = e.obj("whisper")?.str("text") ?: return null,
+            )
+        }
+
+        private fun raided(e: JsonObject): EventSubEvent.Raided? {
+            val login = e.str("from_broadcaster_user_login") ?: return null
+            val target = e.str("to_broadcaster_user_login") ?: return null
+            return EventSubEvent.Raided(
+                channelId = e.str("from_broadcaster_user_id") ?: return null,
+                channelName = e.str("from_broadcaster_user_name")?.ifEmpty { null } ?: login,
+                targetLogin = target.lowercase(),
+                targetName = e.str("to_broadcaster_user_name")?.ifEmpty { null } ?: target,
+            )
+        }
+
+        private fun unbanRequested(channelId: String, e: JsonObject, sentAt: Long?): EventSubEvent.UnbanRequested? {
+            val login = e.str("user_login") ?: return null
+            return EventSubEvent.UnbanRequested(
+                channelId = channelId,
+                requestId = e.str("id") ?: return null,
+                displayName = e.str("user_name")?.ifEmpty { null } ?: login,
+                text = e.str("text").orEmpty(),
+                createdAt = time(e.str("created_at")) ?: sentAt ?: System.currentTimeMillis(),
             )
         }
 

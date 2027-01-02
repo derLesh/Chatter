@@ -64,8 +64,26 @@ class EventSubPlanTest {
     fun titlesAreHeardForAFewOfTheLatestChannelsOnly() {
         val visited = (1..30).map { it.toString() }
         val updates = EventSubPlan.subscriptions("me", scopes = setOf("chat:read"), moderated = emptyList(), visited = visited)
-        assertEquals((1..EventSubPlan.MAX_TITLE_CHANNELS).map { it.toString() }, updates.map { it.condition["broadcaster_user_id"] })
+        assertEquals((1..EventSubPlan.MAX_WITHOUT_SCOPE).map { it.toString() }, updates.map { it.condition["broadcaster_user_id"] })
         assertTrue(updates.all { it.type == "channel.update" })
+    }
+
+    /** Two phones with Chatter have to fit into the ten Twitch allows without a scope. */
+    @Test
+    fun hearingOfRaidsTakesThePlaceOfOneTitle() {
+        val visited = (1..30).map { it.toString() }
+        val subs = EventSubPlan.subscriptions("me", scopes = setOf("chat:read"), moderated = emptyList(), visited = visited, raidsFrom = "1")
+        assertEquals(EventSubSubscription("channel.raid", "1", mapOf("from_broadcaster_user_id" to "1")), subs.first())
+        assertEquals(listOf("1", "2", "3", "4"), subs.drop(1).map { it.condition["broadcaster_user_id"] })
+        assertEquals(EventSubPlan.MAX_WITHOUT_SCOPE, subs.size)
+    }
+
+    /** Twitch takes 300 per connection, which a mod of many channels reaches. */
+    @Test
+    fun aModOfManyChannelsStillHearsOfTheRaid() {
+        val moderated = (1..100).map { it.toString() }
+        val subs = EventSubPlan.subscriptions("me", scopes = null, moderated = moderated, visited = listOf("7"), raidsFrom = "7")
+        assertTrue(subs.indexOfFirst { it.type == "channel.raid" } < 300)
     }
 
     @Test

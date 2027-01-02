@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,6 +69,7 @@ import me.lesh.chatter.channels.ChannelInfo
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.ChatRestriction
 import me.lesh.chatter.chat.Penalty
+import me.lesh.chatter.chat.Raid
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.irc.ConnectionState
@@ -100,6 +102,8 @@ import me.lesh.chatter.ui.chat.screenOnWhileChatMoves
 import me.lesh.chatter.ui.chat.showingDeletedIn
 import me.lesh.chatter.ui.pill.MessagePillHost
 import me.lesh.chatter.ui.pill.PillTone
+import me.lesh.chatter.ui.pill.RaidOffer
+import me.lesh.chatter.ui.pill.RaidPill
 import me.lesh.chatter.ui.pill.showPill
 import me.lesh.chatter.ui.search.SearchHint
 import java.io.File
@@ -604,6 +608,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 slidingIn = { arriving() || abs(page - pagerState.currentPage) == 1 },
                                 // The page, not the channel: a wrapping pager may show the channel twice.
                                 snackbar = snackbar.takeIf { page == pagerState.currentPage },
+                                ownPill = { RaidOfferPill(vm, channel, channels, info) },
                             )
                         }
                     }
@@ -624,6 +629,33 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
     ChatSheets(vm, sheets, chatStyle, loader, guest, partnerMarks) {
         ChatInput(vm, guest, connection, restriction, penalty, loader, activity, sheets, pictures, inThread = true)
     }
+}
+
+/** Offers to go along with a raid from [channel]; [channels] are the ones in the list. */
+@Composable
+private fun RaidOfferPill(vm: MainViewModel, channel: String, channels: List<String>, info: Map<String, ChannelInfo>) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Empty while the app is away, or a raid long over would flash up on coming back.
+    val raid by produceState<Raid?>(null, channel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                vm.raidOfferedIn(channel).collect { value = it }
+            } finally {
+                value = null
+            }
+        }
+    }
+    RaidPill(
+        offer = raid?.let {
+            RaidOffer(
+                from = info[channel]?.displayName ?: channel,
+                target = info[it.target]?.displayName ?: it.targetName,
+                targetInList = it.target in channels,
+            )
+        },
+        onGoAlong = { raid?.let(vm::goAlong) },
+        onClose = { raid?.let(vm::closeRaidOffer) },
+    )
 }
 
 /**

@@ -1,0 +1,1 @@
+minor: Go along when the channel you are reading raids another one: a button over the chat opens the other chat
