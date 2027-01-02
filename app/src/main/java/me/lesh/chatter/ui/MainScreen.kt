@@ -525,6 +525,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 partners = partnerMarks,
                                 readMark = vm.readMark(channel),
                                 onSeen = if (inSight) { mark -> vm.onSeen(channel, mark) } else null,
+                                lineFoundFor = vm.lineFoundFor(channel),
+                                onLineFound = { vm.onLineFound(channel, it) },
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
                                 sentHere = vm.sentHere[channel]?.takeIf { channel == active },

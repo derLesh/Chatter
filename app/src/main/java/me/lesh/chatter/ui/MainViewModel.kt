@@ -714,6 +714,16 @@ class MainViewModel(
     /** Where the unread line of [page] goes; null for a page never left. */
     fun readMark(page: String): ReadMark? = readMarks[page]
 
+    /** Kept here, as the chat is built anew when the phone turns or the settings close. */
+    private val foundLines = HashMap<String, ReadMark>()
+
+    fun lineFoundFor(page: String): ReadMark? = foundLines[page]
+
+    /** The user has been at the unread line of [page] that [mark] set, or went on to the newest message. */
+    fun onLineFound(page: String, mark: ReadMark) {
+        foundLines[page] = mark
+    }
+
     /** The user is leaving [page], for another page or app. */
     private fun leave(page: String) {
         seen[page]?.let { readMarks[page] = it }
