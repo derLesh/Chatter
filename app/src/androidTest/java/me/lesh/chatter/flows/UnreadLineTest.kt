@@ -51,13 +51,16 @@ class UnreadLineTest {
         runBlocking { app.container.channels.add(CHANNEL) }
         open(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         arrive("before")
+        assertSeen("before")
     }
 
     @After
     fun closeTheChat() {
         device.unfreezeRotation()
-        activity()?.closeWindow()
+        activityOrLeftOne()?.closeWindow()
         runBlocking { app.container.channels.remove(CHANNEL) }
+        // Or the next test, which adds the channel again, could still find these messages.
+        assertTrue("The channel is still open", waitFor { messages().isEmpty() })
     }
 
     @Test
@@ -67,12 +70,15 @@ class UnreadLineTest {
         assertNull("A line although the user never left", readUpTo())
     }
 
-    /** Notifications and live alerts go by this. */
+    /** Most notifications go by the app's own window, live alerts by any window. */
     @Test
     fun turningThePhoneKeepsChatterOnScreen() {
         var left = false
         val watching = CoroutineScope(Dispatchers.Unconfined)
-        watching.launch { app.container.chat.windows.anyVisible.collect { if (!it) left = true } }
+        val windows = app.container.chat.windows
+        listOf(windows.appVisible, windows.anyVisible).forEach { visible ->
+            watching.launch { visible.collect { if (!it) left = true } }
+        }
         turnThePhone()
         watching.cancel()
         assertFalse("Chatter counted as left for a moment", left)
@@ -84,8 +90,8 @@ class UnreadLineTest {
         arrive("while away")
         open(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         assertEquals("before", readUpTo())
-        // Until the newest message was on screen too, turning would leave the line where it is anyway.
-        SystemClock.sleep(SETTLED_MS)
+        // Until then, turning would leave the line where it is anyway.
+        assertSeen("while away")
         turnThePhone()
         assertEquals("The line moved", "before", readUpTo())
     }
@@ -120,6 +126,11 @@ class UnreadLineTest {
     private fun arrive(text: String) {
         app.container.chat.postNotice(CHANNEL, text)
         assertTrue("The message never arrived", waitFor { messages().any { it.text == text } })
+    }
+
+    private fun assertSeen(text: String) {
+        assertTrue("Not on screen: $text", device.wait(Until.hasObject(By.textContains(text)), TIMEOUT_MS))
+        // The chat reports it only after it was drawn.
         SystemClock.sleep(SETTLED_MS)
     }
 
