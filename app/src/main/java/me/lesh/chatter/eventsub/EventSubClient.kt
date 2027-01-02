@@ -93,6 +93,8 @@ class EventSubClient(
     /** Grows with each failed round, so a full budget is not asked about every half minute. */
     private var retryMs = FIRST_RETRY_MS
     private var reconnectJob: Job? = null
+    /** By [clock], when [reconnectJob] tries again. */
+    private var reconnectAt = 0L
     private var watchdogJob: Job? = null
     /** Subscribes for one session only: requests of an ended one must not use up the next one's ten seconds. */
     private var syncLoop: Job? = null
@@ -250,19 +252,31 @@ class EventSubClient(
     private fun startWatchdog(ws: WebSocket) {
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
-            while (isActive) {
-                val silence = clock() - lastActivity
-                if (silence >= silenceLimitMs) {
-                    AppLog.w(TAG, "Silent for ${silence / 1000} s, reconnecting")
-                    synchronized(lock) { if (socket === ws) scheduleReconnect() }
-                    break
-                }
-                delay(silenceLimitMs - silence)
-            }
+            while (isActive && !replacedIfSilent(ws)) delay(silenceLimitMs - (clock() - lastActivity))
         }
     }
 
-    private fun scheduleReconnect() {
+    private fun replacedIfSilent(ws: WebSocket, immediate: Boolean = false): Boolean = synchronized(lock) {
+        val silence = clock() - lastActivity
+        if (silence < silenceLimitMs) return false
+        if (socket === ws) {
+            AppLog.w(TAG, "Silent for ${silence / 1000} s, reconnecting")
+            scheduleReconnect(immediate)
+        }
+        return true
+    }
+
+    /**
+     * Does what the waits here would have done by now, had they not stood still while the phone slept:
+     * replaces a silent socket, or tries again. At once, as the phone may sleep again in a moment.
+     */
+    fun checkOverdue(): Unit = synchronized(lock) {
+        val ws = socket
+        if (ws != null) replacedIfSilent(ws, immediate = true)
+        else if (reconnectJob?.isActive == true && clock() >= reconnectAt) open(URL)
+    }
+
+    private fun scheduleReconnect(immediate: Boolean = false) {
         socket?.cancel()
         movingTo?.cancel()
         socket = null
@@ -271,9 +285,10 @@ class EventSubClient(
         watchdogJob?.cancel()
         stopSyncLoop()
         if (owner == null || wanted.isEmpty() || !networkUp || idle || reconnectJob?.isActive == true) return
-        val delayMs = (1000L shl attempt.coerceAtMost(6)).coerceAtMost(MAX_BACKOFF_MS) + Random.nextLong(0, 1000)
+        val delayMs = if (immediate) 0L else (1000L shl attempt.coerceAtMost(6)).coerceAtMost(MAX_BACKOFF_MS) + Random.nextLong(0, 1000)
         attempt++
         AppLog.i(TAG, "Trying again in ${delayMs / 1000} s (attempt $attempt)")
+        reconnectAt = clock() + delayMs
         reconnectJob = scope.launch {
             delay(delayMs)
             synchronized(lock) { if (socket == null && owner != null && wanted.isNotEmpty() && networkUp) open(URL) }

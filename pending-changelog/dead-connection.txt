@@ -1,1 +1,1 @@
-patch: Reconnect within a minute after the connection died unnoticed while you read the chat, instead of after up to six
+patch: Reconnect after the connection died unnoticed: in a minute while you read, in about 20 while the phone sleeps

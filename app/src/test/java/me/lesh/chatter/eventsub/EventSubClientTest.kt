@@ -61,12 +61,15 @@ class EventSubClientTest {
 
     private val apis = HashMap<String, FakeApi>()
 
+    /** How long the phone slept. The clock counts it, waits do not. */
+    private var asleep = 0L
+
     private fun TestScope.client() = EventSubClient(
         sockets,
         { owner -> apis.getOrPut(owner, ::FakeApi) },
         backgroundScope,
         // A phone started a second ago: its clock is nowhere near the time of day.
-        clock = { testScheduler.currentTime + 1_000 },
+        clock = { testScheduler.currentTime + 1_000 + asleep },
     )
 
     private fun sub(type: String, channel: String = "1") =
@@ -179,6 +182,58 @@ class EventSubClientTest {
         pass(1)
         assertTrue(first.cancelled)
         pass(2_000)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    @Test
+    fun aSocketThatDiedWhileThePhoneSleptIsReplacedAtOnce() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate")))
+        val first = sockets.opened.single()
+        first.receive(welcome("s1"))
+        pass(1_000)
+        asleep += 300_000
+        client.checkOverdue()
+        runCurrent()
+        assertFalse("the keepalive may still come", first.cancelled)
+        asleep += 14_000
+        client.checkOverdue()
+        runCurrent()
+        assertTrue(first.cancelled)
+        sockets.opened.last().receive(welcome("s2"))
+        runCurrent()
+        assertEquals(2, sockets.opened.size)
+        assertEquals(listOf("s1", "s2"), apis.getValue("me").subscribed.map { it.second })
+    }
+
+    @Test
+    fun anAttemptThatCameDueWhileThePhoneSleptIsMadeOnce() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate")))
+        sockets.opened.single().fail()
+        client.checkOverdue()
+        assertEquals("not due yet", 1, sockets.opened.size)
+        asleep += 2_000
+        client.checkOverdue()
+        client.checkOverdue()
+        pass(5_000)
+        assertEquals(2, sockets.opened.size)
+    }
+
+    @Test
+    fun afterASleepNoSocketOpensThatIsNotWanted() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate")))
+        sockets.opened.single().fail()
+        client.setNetwork(null)
+        asleep += 60 * 60_000
+        client.checkOverdue()
+        client.setNetwork(1)
+        assertEquals(2, sockets.opened.size)
+        client.update("me", emptyList())
+        asleep += 60 * 60_000
+        client.checkOverdue()
+        pass(60_000)
         assertEquals(2, sockets.opened.size)
     }
 
