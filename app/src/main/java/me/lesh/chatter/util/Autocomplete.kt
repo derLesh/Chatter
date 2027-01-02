@@ -81,6 +81,23 @@ object Autocomplete {
         return (before + insert + after.trimStart(' ')) to (before.length + insert.length)
     }
 
+    /**
+     * Deletes the selected text, whichever way it was selected. Without one the word before the
+     * cursor goes with the spaces after it, so what [insert] put in is gone in one step. Right after
+     * a line break only the break goes. Returns the new text and cursor position.
+     */
+    fun deleteWordBackward(text: String, selectionStart: Int, selectionEnd: Int): Pair<String, Int> {
+        val from = minOf(selectionStart, selectionEnd)
+        val to = maxOf(selectionStart, selectionEnd)
+        val line = text.substring(0, to).substringAfterLast('\n')
+        val start = when {
+            from != to -> from
+            line.isEmpty() -> (to - 1).coerceAtLeast(0)
+            else -> to - line.length + line.trimEnd().dropLastWhile { !it.isWhitespace() }.length
+        }
+        return text.removeRange(start, to) to start
+    }
+
     /** The emotes [typed] misses by one slip, for when [rankEmotes] finds none; shorter names first. */
     fun emotesOneLetterOff(typed: String, emotes: List<Emote>): List<Emote> =
         if (!canHoldTypo(typed)) emptyList() else emotes.filter { isOneLetterOff(typed, it.name) }.sortedWith(byLength)

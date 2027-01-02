@@ -98,6 +98,8 @@ const val CHAT_LIST_TAG = "chat"
  * for a Shared Chat copy, by [ChatItem.sharedId] too. [missedMentions] are the ones never on screen, by
  * [ChatItem.mentionKey]; a button goes through those in this chat, and another one through the
  * messages AutoMod holds until they are decided.
+ * [lineFoundFor] is the mark whose line the user already found, so the chip stays away when the chat
+ * comes back; [onLineFound] receives the next one.
  * [onCatchUp] offers a summary of a long stretch of new messages and receives them, oldest first.
  *
  * [glideWatch] is told how well the chat glides with [smoothScrolling]; pausing it is up to the caller.
@@ -111,7 +113,8 @@ const val CHAT_LIST_TAG = "chat"
  * While it is [slidingIn], the older rows follow over the next frames; see [OpeningRows].
  *
  * [status] shows a pill above the input while the connection comes back or the history loads;
- * between those it names the outside services in [unreachable].
+ * between those it names the outside services in [unreachable]. While there is no message,
+ * [emptyReason] says why in the middle.
  *
  * [jumpTo] is the id of a message to scroll to and flash; [onJumped] then says whether it was still
  * there, and the caller clears [jumpTo].
@@ -138,6 +141,8 @@ fun ChatList(
     partners: Map<String, ChannelMark> = emptyMap(),
     readMark: ReadMark? = null,
     onSeen: ((ReadMark) -> Unit)? = null,
+    lineFoundFor: ReadMark? = null,
+    onLineFound: (ReadMark) -> Unit = {},
     place: ReadingPlace? = null,
     onLeave: (ReadingPlace?) -> Unit = {},
     sentHere: String? = null,
@@ -147,6 +152,7 @@ fun ChatList(
     onCatchUp: ((List<ChatItem>) -> Unit)? = null,
     status: ChatStatus? = null,
     unreachable: List<String> = emptyList(),
+    emptyReason: EmptyChatReason? = null,
     jumpTo: String? = null,
     onJumped: (found: Boolean) -> Unit = {},
     bottomInset: () -> Dp = { 0.dp },
@@ -192,7 +198,9 @@ fun ChatList(
     // The chip helps find the line; once the line was on screen or the user scrolled to the bottom,
     // it is done.
     val currentMark by rememberUpdatedState(readMark)
-    var chipDoneFor by remember { mutableStateOf<ReadMark?>(null) }
+    var chipDoneFor by remember { mutableStateOf(lineFoundFor) }
+    val currentOnLineFound by rememberUpdatedState(onLineFound)
+    LaunchedEffect(chipDoneFor) { chipDoneFor?.let(currentOnLineFound) }
     val lineIndex = unseen?.let { items.size - 1 - it.first }
     val lineShown by remember(listState, lineIndex) {
         derivedStateOf { lineIndex != null && listState.layoutInfo.visibleItemsInfo.any { it.index == lineIndex } }
@@ -391,6 +399,7 @@ fun ChatList(
                 }
             }
         }
+        if (items.isEmpty()) EmptyChat(emptyReason, topInset, overlayInset)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -432,7 +441,9 @@ fun ChatList(
                 .padding(bottom = 12.dp),
         ) {
             snackbar?.let { MessagePillHost(it) }
-            StatusPill(chatStatusPill(status, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
+            // The empty chat says it itself, and for longer.
+            val saidInside = status == ChatStatus.HistoryFailed && items.isEmpty() && emptyReason == EmptyChatReason.LoadingFailed
+            StatusPill(chatStatusPill(status.takeUnless { saidInside }, unreachable), settleDelayMs = STATUS_PILL_DELAY_MS)
             ChatButtons(
                 // After a jump the list can stand at the bottom, where there is nowhere to go yet.
                 leftNewest = follow.leftNewest && listState.canScrollBackward,

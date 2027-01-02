@@ -302,9 +302,9 @@ class JumpedMessageTest {
         return Row(top, top + node.size.height, cutOff = node.boundsInWindow.height < node.size.height - 1)
     }
 
-    /** The number of the lowest message on screen. */
+    /** The number of the lowest message on screen. One built ahead for scrolling has a height too, but no place yet. */
     private fun bottomRow(): Int = nodes()
-        .filter { it.boundsInWindow.height > 0 }
+        .filter { it.layoutInfo.isPlaced && it.boundsInWindow.height > 0 }
         .flatMap { it.texts() }
         .mapNotNull { Regex("message (\\d+)\\.").find(it)?.groupValues?.get(1)?.toInt() }
         .max()

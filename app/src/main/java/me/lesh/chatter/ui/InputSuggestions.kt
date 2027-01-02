@@ -213,6 +213,8 @@ internal class InputSuggestions(
         refresh()
     }
 
+    fun deleteBackward() = onInputChange(words.deleteBackward(input))
+
     /** Where a command wants a person, by [login] as in [argumentSuggestions]. */
     fun insertMention(displayName: String, login: String) {
         val name = if (argumentHint?.namesSomeone == true) nameInCommand(displayName, login) else displayName
@@ -222,6 +224,8 @@ internal class InputSuggestions(
 
     /** Puts an emote or emoji into the message going with a picture. */
     fun insertIntoPicture(value: String) = onPictureTextChange(words.insert(picture.text, value))
+
+    fun deleteBackwardInPicture() = onPictureTextChange(words.deleteBackward(picture.text))
 
     /** The message going with a picture was typed in. It offers what the chat does but commands: it never is one. */
     fun onPictureTextChange(changed: TextFieldValue) {

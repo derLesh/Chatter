@@ -525,6 +525,8 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 partners = partnerMarks,
                                 readMark = vm.readMark(channel),
                                 onSeen = if (inSight) { mark -> vm.onSeen(channel, mark) } else null,
+                                lineFoundFor = vm.lineFoundFor(channel),
+                                onLineFound = { vm.onLineFound(channel, it) },
                                 place = vm.readingPlaces.of(channel),
                                 onLeave = { vm.readingPlaces.keep(channel, it) },
                                 sentHere = vm.sentHere[channel]?.takeIf { channel == active },
@@ -533,6 +535,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
                                 status = vm.chatStatuses.shownFor(channel),
+                                emptyReason = vm.emptyChatReasons.shownFor(channel),
                                 unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
                                 // Only the page in front: a wrapping pager may show the channel twice.
                                 jumpTo = jump?.takeIf { it.channel == channel && channel == active }?.id,
@@ -679,7 +682,17 @@ private fun ChatInput(
         // In the conversation the reply is the point; it closes with the sheet.
         onCancelReply = if (inThread) null else vm::cancelReply,
         emotePicker = { modifier, settled ->
-            ChannelEmotePicker(vm.pickerEmotes, vm.sendChannel, loader, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
+            ChannelEmotePicker(
+                vm.pickerEmotes,
+                vm.sendChannel,
+                loader,
+                modifier,
+                settled,
+                typed = { vm.input },
+                onPick = vm.autocomplete::insertEmote,
+                onPickEmoji = vm.autocomplete::insertEmoji,
+                onDeleteBackward = vm.autocomplete::deleteBackward,
+            )
         },
         onSend = vm::send,
         fieldKeyboard = vm.fieldKeyboard,

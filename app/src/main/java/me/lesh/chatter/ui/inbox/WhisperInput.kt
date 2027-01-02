@@ -68,8 +68,10 @@ internal fun WhisperInput(
                 imageLoader,
                 modifier,
                 settled,
+                typed = { draft.text },
                 onPick = { draft.insert(it.name) },
                 onPickEmoji = { draft.insert(it.value) },
+                onDeleteBackward = draft::deleteBackward,
             )
         },
         onSend = {

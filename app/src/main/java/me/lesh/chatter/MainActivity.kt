@@ -104,7 +104,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        vm.setUiVisible(false)
+        // When the phone turns, the next activity shows the same chat right away. Nobody has left it, so
+        // the "New" line stays where it is.
+        if (!isChangingConfigurations) vm.setUiVisible(false)
         // On every leave: it costs the start nothing here, and Android can forget it when the phone restarts.
         splashScreen.setSplashScreenTheme(splashTheme(vm.settings.value))
         super.onStop()

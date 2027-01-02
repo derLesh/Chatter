@@ -539,6 +539,7 @@ class AppContainer(
         notifier,
         scope,
         connected = irc.state.map { it == ConnectionState.Connected },
+        wakeUps = irc.pings,
     )
 
     /** What each account loads, and what goes with it; see [AccountLifecycle]. */

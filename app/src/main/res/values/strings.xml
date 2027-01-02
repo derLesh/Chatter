@@ -143,6 +143,9 @@
     <string name="unban_requests_answer_failed">Couldn\'t submit your response. The request is back in the list.</string>
     <string name="chat_history_loading">Loading recent messages…</string>
     <string name="chat_history_failed">Couldn\'t load recent messages</string>
+    <string name="chat_empty">No earlier messages to show</string>
+    <string name="chat_empty_loading_off">“Load earlier messages” is off</string>
+    <string name="chat_empty_hint">New messages appear here</string>
 
     <!-- Chat -->
     <string name="reply_to">↪ Replying to @%1$s: %2$s</string>
@@ -258,6 +261,8 @@
     <string name="emotes_bttv" translatable="false">BTTV</string>
     <string name="emotes_ffz" translatable="false">FFZ</string>
     <string name="emotes_other_channels">Other channels</string>
+    <string name="emotes_delete_last">Delete last emote or word</string>
+    <string name="emotes_delete_selected">Delete selected text</string>
     <string name="emotes_empty">No emotes here yet</string>
     <string name="emoji">Emoji</string>
     <string name="emoji_smileys">Smileys &amp; emotion</string>

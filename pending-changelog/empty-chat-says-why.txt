@@ -1,0 +1,1 @@
+minor: See why a chat is empty: nothing to load, loading failed, or "Load earlier messages" is off

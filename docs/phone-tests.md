@@ -95,6 +95,9 @@ bubble alone, as Android would delete the bubble and the text in it. Run it afte
 `CoveredChatTest` checks that a chat behind the settings, a picture shown full screen or a user card
 is not watched, so a mention that arrives there stays unread and gets its button once the chat is back.
 
+`UnreadLineTest` checks that the "New" line stays where it is when the phone turns, and still moves when
+the app is left right after. Run it after a change to what the windows do when they stop.
+
 `UnsentWhisperAnswerTest` checks that the notification of a whisper answer that was not sent stays when
 the inbox changes elsewhere, as its text is kept nowhere else. Run it after a change to how
 `ChatNotifier` updates whispers.
@@ -115,6 +118,12 @@ messages.
 carry it up to the middle and no further, also in a short chat, with the keyboard open and after the
 chat was left on the way. Run it after a change to how `ChatList` jumps or follows new
 messages, and after a Compose update.
+
+## Rows out of sight
+
+`RowsOutOfSightTest` counts the rows a chat keeps built while it is read further up and messages arrive
+below: about a screen of them, however many come. Run it after a change to how `ChatList` lays out its
+rows and after a Compose update.
 
 ## Lists with the newest on top
 
@@ -164,7 +173,7 @@ site. Run them after a change to `upload/PictureDrawing.kt` or `upload/PictureSh
 
 `InputMenuRoomTest` taps every entry of a mod's input menu with the height of an upright phone, one
 on its side and a small split screen, with and without a reply, at the usual and the largest font
-size. Run it after a change to the menu or to what lies around the message field.
+size, and those that stay while something is typed. Run it after a change to the menu or to what lies around the message field.
 
 ## Blocked people in a conversation
 

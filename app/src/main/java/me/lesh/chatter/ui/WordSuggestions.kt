@@ -147,6 +147,12 @@ internal class WordSuggestions(
         return TextFieldValue(text, TextRange(cursor)).keepingPicked(typed).withPicked(value, cursor - 1 - value.length)
     }
 
+    /** [typed] without the selected text, or without the emote or word before the cursor. */
+    fun deleteBackward(typed: TextFieldValue): TextFieldValue {
+        val (text, cursor) = Autocomplete.deleteWordBackward(typed.text, typed.selection.start, typed.selection.end)
+        return TextFieldValue(text, TextRange(cursor))
+    }
+
     /** Like [insert], for @[name]. */
     fun insertMention(typed: TextFieldValue, name: String): TextFieldValue {
         val (text, cursor) = typed.replacingSelection("@$name")
