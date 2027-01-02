@@ -533,6 +533,7 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                                 missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                                 onCatchUp = if (canCatchUp && channel == active) { missed -> vm.summarize(channel, missed) } else null,
                                 status = vm.chatStatuses.shownFor(channel),
+                                emptyReason = vm.emptyChatReasons.shownFor(channel),
                                 unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
                                 // Only the page in front: a wrapping pager may show the channel twice.
                                 jumpTo = jump?.takeIf { it.channel == channel && channel == active }?.id,
