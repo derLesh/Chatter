@@ -95,6 +95,9 @@ bubble alone, as Android would delete the bubble and the text in it. Run it afte
 `CoveredChatTest` checks that a chat behind the settings, a picture shown full screen or a user card
 is not watched, so a mention that arrives there stays unread and gets its button once the chat is back.
 
+`UnreadLineTest` checks that the "New" line stays where it is when the phone turns, and still moves when
+the app is left right after. Run it after a change to what the windows do when they stop.
+
 `UnsentWhisperAnswerTest` checks that the notification of a whisper answer that was not sent stays when
 the inbox changes elsewhere, as its text is kept nowhere else. Run it after a change to how
 `ChatNotifier` updates whispers.
