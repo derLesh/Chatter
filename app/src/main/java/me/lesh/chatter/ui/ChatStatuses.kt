@@ -42,10 +42,14 @@ class ChatStatuses(
         failed: Set<String>,
         groups: Map<String, ChannelGroup>,
     ): ChatStatus? {
-        val channels = if (ChannelGroup.isKey(page)) groups[page]?.channels.orEmpty() else listOf(page)
+        val channels = groups.channelsOn(page)
         // The history first: it comes over its own connection, and a jump waits for it.
         return ChatStatus.LoadingHistory.takeIf { channels.any(loading::contains) }
             ?: connection
             ?: ChatStatus.HistoryFailed.takeIf { channels.any(failed::contains) }
     }
 }
+
+/** The channels a page shows: its own, or those of a combined chat; none once that is gone. */
+internal fun Map<String, ChannelGroup>.channelsOn(page: String): List<String> =
+    if (ChannelGroup.isKey(page)) this[page]?.channels.orEmpty() else listOf(page)

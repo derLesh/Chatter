@@ -97,6 +97,30 @@ class MovingChatTouchTest {
     }
 
     @Test
+    fun aHoldOnALinkIsOneOnTheMessage() = inChat { chat ->
+        val row = newest - 6
+        chat.down(chat.linkOf(row))
+        val held = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() < held + HOLD_MS + 300) {
+            arrive(1, waitMs = 100)
+            chat.tremble()
+        }
+        chat.up()
+        assertEquals(listOf("Hold $row"), done)
+        chat.assertFollowing()
+    }
+
+    @Test
+    fun aScrollThatStartsOnALinkNeitherHoldsNorOpensIt() = inChat { chat ->
+        chat.down(chat.linkOf(newest - 6))
+        repeat(10) { chat.moveBy(40f) }
+        SystemClock.sleep(HOLD_MS + 300)
+        chat.up()
+        assertEquals(emptyList<String>(), done)
+        assertNull("Did not scroll", chat.find(newest))
+    }
+
+    @Test
     fun theChatGoesOnAfterACancelledTouch() = inChat { chat ->
         chat.down(chat.textOf(newest - 6))
         arrive(3)
@@ -290,6 +314,20 @@ class MovingChatTouchTest {
     }
 
     @Test
+    fun aLinkThatWasHeldIsNeitherSwipedNorScrolled() = inChat(swipeToReply = true) { chat ->
+        val row = newest - 6
+        val other = chat.textOf(row - 1)
+        chat.down(chat.linkOf(row))
+        SystemClock.sleep(HOLD_MS + 300)
+        repeat(10) { chat.moveBy(x = -chat.dp(8f)) }
+        repeat(5) { chat.moveBy(y = chat.dp(30f)) }
+        assertEquals(other, chat.textOf(row - 1))
+        chat.up()
+        assertEquals(listOf("Hold $row"), done)
+        chat.assertFollowing()
+    }
+
+    @Test
     fun aTapAndAHoldStillWorkWhereAMessageCanBeSwiped() = inChat(swipeToReply = true) { chat ->
         val row = newest - 6
         chat.down(chat.textOf(row))
@@ -339,6 +377,7 @@ class MovingChatTouchTest {
                                 style = rememberChatStyle(Settings(), emptyMap(), swipeToReply = swipeToReply),
                                 imageLoader = imageLoader,
                                 onGesture = { item, gesture -> done += "$gesture ${item.id}" },
+                                holdAnywhere = true,
                                 modifier = Modifier.fillMaxSize(),
                                 smoothScrolling = smooth,
                             )

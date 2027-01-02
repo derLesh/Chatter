@@ -179,7 +179,17 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     onSuggestion = vm.autocomplete::applySuggestion,
                     onCancelReply = vm::cancelReply,
                     emotePicker = { modifier, settled ->
-                        ChannelEmotePicker(vm.pickerEmotes, channel, loader, modifier, settled, vm.autocomplete::insertEmote, vm.autocomplete::insertEmoji)
+                        ChannelEmotePicker(
+                            vm.pickerEmotes,
+                            channel,
+                            loader,
+                            modifier,
+                            settled,
+                            typed = { vm.input },
+                            onPick = vm.autocomplete::insertEmote,
+                            onPickEmoji = vm.autocomplete::insertEmoji,
+                            onDeleteBackward = vm.autocomplete::deleteBackward,
+                        )
                     },
                     onSend = vm::send,
                     drawnEmotes = drawnTypedEmotes(settings, vm.pickerEmotes.version, vm.sendChannel, vm.autocomplete::emoteNamed),
@@ -235,6 +245,7 @@ fun BubbleScreen(vm: MainViewModel, channel: String?) {
                     onMentionsSeen = if (vm.chatCovered) null else vm::onMentionsSeen,
                     missedMentions = vm.missedMentions.collectAsStateWithLifecycle().value.takeIf { settings.missedMentionsButton }.orEmpty(),
                     status = vm.chatStatuses.shownFor(channel),
+                    emptyReason = vm.emptyChatReasons.shownFor(channel),
                     unreachable = vm.unreachable.collectAsStateWithLifecycle().value,
                     jumpTo = jump?.takeIf { it.channel == channel }?.id,
                     onJumped = { found ->

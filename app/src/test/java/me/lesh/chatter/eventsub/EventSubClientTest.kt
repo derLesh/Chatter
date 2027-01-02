@@ -2,6 +2,7 @@ package me.lesh.chatter.eventsub
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -24,6 +25,8 @@ class EventSubClientTest {
         val subscribed = mutableListOf<Pair<String, String>>()
         val attempts = mutableListOf<String>()
         val refuse = mutableSetOf<String>()
+        /** Types that would go over Twitch's budget. */
+        val noRoomFor = mutableSetOf<String>()
         /** What every request is answered with while set. */
         var answer: HttpException? = null
         /** Sessions whose requests never get an answer, like on a network that just died. */
@@ -38,11 +41,20 @@ class EventSubClientTest {
             whileAsking()
             answer?.let { throw it }
             if (type in refuse) throw HttpException(403, "")
+            if (type in noRoomFor) throw HttpException(429, "")
             subscribed += type to sessionId
             return "$type@$sessionId"
         }
 
-        override suspend fun unsubscribe(subscriptionId: String) = Unit
+        /** How long Twitch takes to end a subscription. */
+        var endingTakesMs = 0L
+
+        override suspend fun unsubscribe(subscriptionId: String) {
+            delay(endingTakesMs)
+            ended += subscriptionId
+        }
+
+        val ended = mutableListOf<String>()
 
         override suspend fun findSubscription(type: String, condition: Map<String, String>, sessionId: String) = null
     }
@@ -184,6 +196,47 @@ class EventSubClientTest {
         assertEquals(listOf("channel.moderate" to "s2"), apis.getValue("other").subscribed)
         client.update(null, emptyList())
         assertTrue(sockets.opened.last().closed)
+    }
+
+    /** Twitch refuses what goes over its budget, even for a moment. */
+    @Test
+    fun theOldChannelIsGivenUpBeforeTheNextOneIsAskedFor() = runTest {
+        val client = client()
+        client.update("me", listOf(sub("channel.moderate"), sub("channel.raid", "1")))
+        sockets.opened.single().receive(welcome("s1"))
+        runCurrent()
+        val api = apis.getValue("me")
+        api.endingTakesMs = 500
+
+        client.update("me", listOf(sub("channel.moderate"), sub("channel.raid", "2")))
+        pass(400)
+        assertEquals(1, api.attempts.count { it == "channel.raid" })
+        pass(200)
+        assertEquals(listOf("channel.raid@s1"), api.ended)
+        assertEquals(2, api.attempts.count { it == "channel.raid" })
+    }
+
+    /** The budget may be used up by the account's other phones. */
+    @Test
+    fun withoutRoomForRaidsTheRestIsHeardAllTheSame() = runTest {
+        val client = client()
+        val events = mutableListOf<EventSubDelivery>()
+        backgroundScope.launch { client.events.collect { events += it } }
+        client.update("me", listOf(sub("channel.raid"), sub("channel.moderate"), sub("channel.update")))
+        val api = apis.getValue("me")
+        api.noRoomFor += "channel.raid"
+        val socket = sockets.opened.single()
+        socket.receive(welcome("s1"))
+        runCurrent()
+        assertEquals(listOf("channel.moderate", "channel.update"), api.subscribed.map { it.first })
+
+        pass(120_000)
+        socket.receive(cleared("m1"))
+        runCurrent()
+        assertEquals(1, events.size)
+        assertEquals(1, sockets.opened.size)
+        assertEquals("only what is missing is asked for again", 1, api.attempts.count { it == "channel.moderate" })
+        assertTrue("${api.attempts}", api.attempts.count { it == "channel.raid" } in 2..4)
     }
 
     @Test

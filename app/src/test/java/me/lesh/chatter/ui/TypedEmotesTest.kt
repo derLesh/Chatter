@@ -148,6 +148,19 @@ class TypedEmotesTest {
         assertEquals("grown", emptyList<Pair<Int, Int>>(), afterwards("hi LuLs |"))
     }
 
+    @Test fun deletingBackwardLeavesTheOtherPickedEmotesPicked() {
+        settings.value = Settings(typedEmoteNames = TypedEmoteNames.Confirm)
+        val two = words.insert(words.insert(at("hi|"), "Kappa"), "Kappa")
+        fun deleted(from: TextFieldValue) = typing.changed(from, words.deleteBackward(from), "room")
+        val one = deleted(two)
+        assertEquals("hi Kappa |", one.marked)
+        assertEquals(listOf(3 to 8), drawn(one, pickedOnly = true))
+        val front = deleted(two.copy(selection = TextRange(9)))
+        assertEquals("hi |Kappa ", front.marked)
+        assertEquals("the one behind it moves up", listOf(3 to 8), drawn(front, pickedOnly = true))
+        assertEquals("hi |", deleted(one).marked)
+    }
+
     @Test fun drawnAreAllNamesButTheOneTheCursorIsIn() {
         fun drawn(marked: String) = drawn(at(marked), pickedOnly = false)
         assertEquals(listOf(0 to 5, 9 to 12), drawn("Kappa hi LUL |"))

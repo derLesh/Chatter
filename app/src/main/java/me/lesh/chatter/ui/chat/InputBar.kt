@@ -230,8 +230,8 @@ import kotlin.math.roundToInt
  * so, since Twitch does not announce when it is lifted and a message is the only way to find out.
  * Both count down by [clock], which a preview fixes so it draws alike every time.
  *
- * While the input is empty three dots in it open a menu over the chat, growing out of them. It
- * holds the user's last messages ([recentlySent]), of which a tap puts one back into the input
+ * Three dots in the input open a menu over the chat, growing out of them. It holds the user's last
+ * messages ([recentlySent]), of which a tap puts one back into the input
  * ([onReuseSent]); with [saved] the user's snippets and saved messages, which go there the same way;
  * with [onPickPicture] and [onTakePhoto] picking or taking a picture to send;
  * and given [chatModes], those of the channel the input sends to when the user moderates it, the
@@ -245,9 +245,12 @@ import kotlin.math.roundToInt
  * [menuOverChat] it pushes up what is above, for a place that would cut off what lies outside the
  * input.
  *
- * With [sendLater] the menu offers sending later, and the dots stay while typing for it. Once a
- * time is picked the field is outlined and Send plans the message instead of sending it. The
- * planned messages open as a panel from the menu; only failed ones show above the input.
+ * While something is typed the menu leaves out what would replace it: the last messages, the saved
+ * ones and the pictures. The dots go when nothing else is left.
+ *
+ * With [sendLater] the menu offers sending later. Once a time is picked the field is outlined and
+ * Send plans the message instead of sending it. The planned messages open as a panel from the menu;
+ * only failed ones show above the input.
  *
  * With [suggestionsOverChat] the suggestions take no room: they slide up above the input, over
  * the chat, so a chat that makes room for the input does not move while typing. A command's
@@ -396,7 +399,8 @@ internal fun InputBar(
     val typed = value.text.isNotEmpty() || attachedLength > 0
     val waiting = sendLater?.waiting.orEmpty()
     val leftBehind = sendLater?.leftBehind.orEmpty()
-    val offersMenu = !typed || sendLater != null
+    val offersModes = chatModes != null
+    val offersMenu = !typed || sendLater != null || offersModes || onSearch != null
     // Without a channel to write in, the planned messages can still be dropped.
     val menuUsable = enabled || waiting.isNotEmpty()
     val scope = rememberCoroutineScope()
@@ -413,7 +417,6 @@ internal fun InputBar(
         if (!enabled) panels.closeIfOpen(InputPanel.RecentlySent, InputPanel.Saved, InputPanel.ChatModes)
     }
     LaunchedEffect(sendChannel) { panels.close() }
-    val offersModes = chatModes != null
     LaunchedEffect(offersModes) {
         if (!offersModes) panels.closeIfOpen(InputPanel.ChatModes)
     }
@@ -584,16 +587,16 @@ internal fun InputBar(
                     onTakePhoto = onTakePhoto?.let { take -> { panels.fromMenu(take) } }.takeIf { !typed && enabled },
                     onRecentlySent = { panels.openRecentFromMenu(recentlySent) }.takeIf { !typed && enabled },
                     onSaved = { panels.openFromMenu(InputPanel.Saved) }.takeIf { saved != null && !typed && enabled },
-                    onChatModes = { panels.openFromMenu(InputPanel.ChatModes) }.takeIf { offersModes && !typed && enabled },
+                    onChatModes = { panels.openFromMenu(InputPanel.ChatModes) }.takeIf { offersModes && enabled },
                     onSendLater = { panels.fromMenu(chooseTime) }.takeIf { sendLater != null && enabled },
                     scheduled = waiting.size + leftBehind.size,
                     onScheduled = { panels.openFromMenu(InputPanel.Scheduled) },
                     modifier = Modifier.onGloballyPositioned { menuAnchor.menu = it },
-                    onModActivity = onModActivity?.let { open -> { panels.fromMenu(open) } }.takeIf { offersModes && !typed },
-                    onChatters = onChatters?.let { open -> { panels.fromMenu(open) } }.takeIf { offersModes && !typed },
-                    onUnbanRequests = onUnbanRequests?.let { open -> { panels.fromMenu(open) } }.takeIf { offersModes && !typed },
+                    onModActivity = onModActivity?.let { open -> { panels.fromMenu(open) } }.takeIf { offersModes },
+                    onChatters = onChatters?.let { open -> { panels.fromMenu(open) } }.takeIf { offersModes },
+                    onUnbanRequests = onUnbanRequests?.let { open -> { panels.fromMenu(open) } }.takeIf { offersModes },
                     unbanRequests = unbanRequests,
-                    onSearch = onSearch?.let { open -> { panels.fromMenu(open) } }.takeIf { !typed },
+                    onSearch = onSearch?.let { open -> { panels.fromMenu(open) } },
                     // On a phone on its side, not even a row fits between the tabs and the keyboard.
                     onCutOff = {
                         keyboard?.hide()

@@ -67,6 +67,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.res.painterResource
@@ -174,6 +175,8 @@ enum class MessageGesture { Tap, NameTap, Hold, Thread, Swipe, Allow, Deny }
  * One message. [onGesture] receives taps, holds and name taps; without it the row is display only,
  * as in the user card. [channel] shows the channel's picture in front, for mixed lists.
  * [onBadgeHold] receives a held badge; a tap on one still counts as a tap on the message.
+ * [holdAnywhere]: a hold on a link, an emote, a picture, a card or the reply line is one on the
+ * message too, instead of the tap they know; see [HoldAnywhere].
  * [selectable]: the row sits in a SelectionContainer, so a hold on a link selects text instead of
  * opening it; a tap still opens it.
  */
@@ -187,6 +190,7 @@ fun MessageRow(
     channel: ChannelMark? = null,
     onBadgeHold: ((Badge) -> Unit)? = null,
     selectable: Boolean = false,
+    holdAnywhere: Boolean = false,
 ) {
     val currentItem by rememberUpdatedState(item)
     val currentGesture by rememberUpdatedState(onGesture)
@@ -204,12 +208,14 @@ fun MessageRow(
     val labels = style.gestureLabels
     val tapLabel = labels?.tapOn(item, style.deletedMessages)
     val currentBadgeHold by rememberUpdatedState(onBadgeHold)
-    val badgeGestures = remember(tapLabel, labels?.hideBadge) {
+    val holds = if (!holdAnywhere) null else remember { HoldAnywhere { currentGesture?.invoke(currentItem, MessageGesture.Hold) } }
+    val badgeGestures = remember(tapLabel, labels?.hideBadge, holds) {
         BadgeGestures(
             onTap = { currentGesture?.invoke(currentItem, MessageGesture.Tap) },
             onHold = { badge -> currentBadgeHold?.invoke(badge) },
             tapLabel = tapLabel,
             holdLabel = labels?.hideBadge,
+            exemptFrom = holds,
         )
     }
     val measured = pendingAspects(built)
@@ -254,6 +260,7 @@ fun MessageRow(
                     hapticFeedbackEnabled = style.haptics,
                 ),
             )
+            .holdAnywhere(holds, LocalHapticFeedback.current.takeIf { style.haptics })
             .then(spokenState?.let { state -> Modifier.semantics(mergeDescendants = true) { stateDescription = state } } ?: Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp)
             // Modulated per draw instead of Modifier.alpha, which renders each dimmed row into an
@@ -379,7 +386,7 @@ fun MessageRow(
         }
         style.postCard?.takeIf { bodyShown }?.let { card -> built.posts.forEach { PostCard(it, card, attachmentStyle, imageLoader, item.channel, item.sourceRoomId) } }
         if (hold?.open == true && onGesture != null) {
-            AutoModButtons { allow -> onGesture(item, if (allow) MessageGesture.Allow else MessageGesture.Deny) }
+            AutoModButtons(Modifier.exemptFrom(holds)) { allow -> onGesture(item, if (allow) MessageGesture.Allow else MessageGesture.Deny) }
         }
     }
 }
@@ -787,7 +794,13 @@ private fun Modifier.siteIcons(icons: SiteIconPictures?, layout: TextLayoutHolde
     }
 
 /** What a badge in a line does when touched; kept stable so the inline content is not rebuilt. */
-private class BadgeGestures(val onTap: () -> Unit, val onHold: (Badge) -> Unit, val tapLabel: String?, val holdLabel: String?)
+private class BadgeGestures(
+    val onTap: () -> Unit,
+    val onHold: (Badge) -> Unit,
+    val tapLabel: String?,
+    val holdLabel: String?,
+    val exemptFrom: HoldAnywhere?,
+)
 
 private fun inlineFor(
     data: InlineData,
@@ -818,7 +831,7 @@ private fun inlineFor(
             contentDescription = data.badge.title,
             loader = loader,
             modifier = Modifier.fillMaxSize().badgeBackground(data.badge.background).then(
-                if (badgeGestures == null) Modifier else Modifier.combinedClickable(
+                if (badgeGestures == null) Modifier else Modifier.exemptFrom(badgeGestures.exemptFrom).combinedClickable(
                     onClickLabel = badgeGestures.tapLabel,
                     onLongClickLabel = badgeGestures.holdLabel,
                     onClick = badgeGestures.onTap,

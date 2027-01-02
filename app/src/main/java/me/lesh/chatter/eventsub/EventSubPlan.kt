@@ -10,13 +10,15 @@ object EventSubPlan {
     /**
      * [moderated] are the ids of the joined channels where [userId] is mod or broadcaster, most
      * important first; [visited] those of the joined channels the user had on screen lately, newest
-     * first. Null [scopes] are an account stored before scopes were kept; Twitch decides.
+     * first; [raidsFrom] is the one whose raids matter. Null [scopes] are an account stored before
+     * scopes were kept; Twitch decides.
      */
     fun subscriptions(
         userId: String,
         scopes: Set<String>?,
         moderated: List<String>,
         visited: List<String> = emptyList(),
+        raidsFrom: String? = null,
     ): List<EventSubSubscription> {
         fun allows(scope: String) = TwitchScopes.allows(scopes, scope)
         val autoMod = allows(AUTOMOD_SCOPE)
@@ -24,10 +26,11 @@ object EventSubPlan {
         val suspicious = allows(SUSPICIOUS_SCOPE)
         val unbanRequests = allows(UNBAN_REQUESTS_SCOPE)
         return buildList {
-            // First, so the limit per socket never leaves them out.
+            // These two first, so the limit per socket never leaves them out.
             if (allows(WHISPERS_SCOPE) || allows(WHISPERS_MANAGE_SCOPE)) {
                 add(EventSubSubscription(WHISPER_TYPE, "1", mapOf("user_id" to userId)))
             }
+            if (raidsFrom != null) add(EventSubSubscription(RAID_TYPE, "1", mapOf("from_broadcaster_user_id" to raidsFrom)))
             for (channelId in moderated) {
                 val asMod = mapOf("broadcaster_user_id" to channelId, "moderator_user_id" to userId)
                 if (autoMod) {
@@ -54,9 +57,8 @@ object EventSubPlan {
                     add(EventSubSubscription("channel.chat.user_message_update", "1", asUser))
                 }
             }
-            // Needs no scope, so Twitch counts it against a small budget per account, which a second
-            // phone with Chatter shares.
-            for (channelId in visited.take(MAX_TITLE_CHANNELS)) {
+            // What the raid leaves of the budget.
+            for (channelId in visited.take(if (raidsFrom == null) MAX_WITHOUT_SCOPE else MAX_WITHOUT_SCOPE - 1)) {
                 add(EventSubSubscription("channel.update", "2", mapOf("broadcaster_user_id" to channelId)))
             }
         }
@@ -64,6 +66,8 @@ object EventSubPlan {
 
     /** Whispers the user receives; IRC carries them too, see [me.lesh.chatter.chat.WhisperCopies]. */
     const val WHISPER_TYPE = "user.whisper.message"
+
+    const val RAID_TYPE = "channel.raid"
 
     const val AUTOMOD_SCOPE = "moderator:manage:automod"
 
@@ -80,16 +84,24 @@ object EventSubPlan {
     /** How many of the channels looked at hear of the user's held messages. */
     const val MAX_VISITED = 20
 
-    /** Twitch allows ten subscriptions that need no scope; this leaves room for another phone. */
-    const val MAX_TITLE_CHANNELS = 5
+    /**
+     * How many subscriptions may need no scope: raids and title changes. Twitch allows an account ten
+     * over all its phones; this leaves room for another one.
+     */
+    const val MAX_WITHOUT_SCOPE = 5
 
     /** Whether a token with [scopes] may subscribe to `channel.moderate`, which names the mod behind each action. */
     fun readsModeration(scopes: Set<String>?): Boolean = MOD_LOG_SCOPES.all { TwitchScopes.allows(scopes, it) }
 
     /** `channel.moderate` reports every kind of action, so Twitch wants a scope to read each. */
     private val MOD_LOG_SCOPES = listOf(
-        "moderator:manage:banned_users", "moderator:manage:chat_messages", "moderator:manage:chat_settings",
-        "moderator:manage:blocked_terms", "moderator:manage:unban_requests", "moderator:manage:warnings",
-        "moderator:read:moderators", "moderator:read:vips",
+        "moderator:manage:banned_users",
+        "moderator:manage:chat_messages",
+        "moderator:manage:chat_settings",
+        "moderator:manage:blocked_terms",
+        "moderator:manage:unban_requests",
+        "moderator:manage:warnings",
+        "moderator:read:moderators",
+        "moderator:read:vips",
     )
 }

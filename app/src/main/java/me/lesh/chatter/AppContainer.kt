@@ -431,6 +431,7 @@ class AppContainer(
         chat::priority,
         // Only a disconnect sets it: a lost connection that is being retried still counts as open.
         chatOpen = irc.state.map { it != ConnectionState.Disconnected }.distinctUntilChanged(),
+        page = chat.activePage,
         scope,
     )
 

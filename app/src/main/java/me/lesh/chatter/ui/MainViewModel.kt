@@ -48,6 +48,7 @@ import me.lesh.chatter.chat.GapFilled
 import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.ModerationUndo
 import me.lesh.chatter.chat.PinnedMessage
+import me.lesh.chatter.chat.Raid
 import me.lesh.chatter.chat.RoomState
 import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.ScheduledMessage
@@ -548,6 +549,13 @@ class MainViewModel(
         tell = ::tell,
     )
 
+    /** The raid to offer in [channel]'s chat; see [me.lesh.chatter.chat.Raids]. */
+    fun raidOfferedIn(channel: String): Flow<Raid?> = c.chat.raids.offeredIn(channel)
+
+    fun goAlong(raid: Raid) = channelActions.goAlong(raid, onWent = { c.chat.raids.settle(raid) })
+
+    fun closeRaidOffer(raid: Raid) = c.chat.raids.settle(raid)
+
     internal val followedChannelOffers by lazy {
         FollowedChannelOffers(
             c.auth.state,
@@ -763,6 +771,8 @@ class MainViewModel(
     }
 
     val chatStatuses = ChatStatuses(c.chat.connectionStatus, c.chat.historyLoading, historyFailed, groups)
+    val emptyChatReasons =
+        EmptyChatReasons(c.chat.connectionStatus, c.chat.confirmedJoins, c.chat.historyLoading, c.chat.historyAnswered, settings, groups)
 
     init {
         viewModelScope.launch { c.chat.gapsFilled.collect(::markGap) }

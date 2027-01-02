@@ -37,6 +37,13 @@
     <string name="chat_ban">%1$s has been banned.</string>
     <string name="channel_new_title">New title: %1$s</string>
     <string name="channel_new_category">New category: %1$s</string>
+    <string name="chat_raid">%1$s raided %2$s.</string>
+    <string name="raid_offer">%1$s is raiding %2$s</string>
+    <!-- Where the pill has no room for both channels. -->
+    <string name="raid_offer_short">Raid to %1$s</string>
+    <!-- Read by screen readers instead of "Open" on the button of a raid. -->
+    <string name="raid_offer_open">Open %1$s</string>
+    <string name="raid_offer_close">Hide raid</string>
     <string name="own_held_allowed">A mod approved your held message.</string>
     <string name="own_held_denied">A mod rejected your held message. Nobody else saw it.</string>
     <string name="mod_ban">%1$s banned %2$s.</string>
@@ -143,6 +150,9 @@
     <string name="unban_requests_answer_failed">Couldn\'t submit your response. The request is back in the list.</string>
     <string name="chat_history_loading">Loading recent messages…</string>
     <string name="chat_history_failed">Couldn\'t load recent messages</string>
+    <string name="chat_empty">No earlier messages to show</string>
+    <string name="chat_empty_loading_off">“Load earlier messages” is off</string>
+    <string name="chat_empty_hint">New messages appear here</string>
 
     <!-- Chat -->
     <string name="reply_to">↪ Replying to @%1$s: %2$s</string>
@@ -258,6 +268,8 @@
     <string name="emotes_bttv" translatable="false">BTTV</string>
     <string name="emotes_ffz" translatable="false">FFZ</string>
     <string name="emotes_other_channels">Other channels</string>
+    <string name="emotes_delete_last">Delete last emote or word</string>
+    <string name="emotes_delete_selected">Delete selected text</string>
     <string name="emotes_empty">No emotes here yet</string>
     <string name="emoji">Emoji</string>
     <string name="emoji_smileys">Smileys &amp; emotion</string>
@@ -722,6 +734,8 @@
     <string name="settings_keep_screen_on_hint">Up to 10 minutes after the last message or touch</string>
     <string name="settings_keep_screen_on_when_quiet">Also when the chat is quiet</string>
     <string name="settings_keep_screen_on_when_quiet_hint">Stays on even if nothing happens. Uses more battery.</string>
+    <string name="settings_dim_until_touched">Dim until you touch it</string>
+    <string name="settings_dim_until_touched_hint">The chat gets darker after a minute without a touch</string>
     <string name="provider_twitch" translatable="false">Twitch</string>
     <string name="provider_seventv" translatable="false">7TV</string>
     <string name="provider_bttv" translatable="false">BetterTTV</string>
@@ -1539,6 +1553,7 @@
     <string name="settings_suggestions">Quick access</string>
     <string name="search_also_time">Time, clock</string>
     <string name="search_also_screen">Battery, screen timeout, sleep</string>
+    <string name="search_also_dim">Brightness, darker, night, OLED</string>
     <string name="search_also_block">Block, unblock, ignore</string>
     <string name="search_also_highlight">Highlight words, keywords</string>
     <string name="search_also_data">Data plan, mobile data, when using mobile data</string>

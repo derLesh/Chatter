@@ -88,6 +88,9 @@ into them, five a second, while it scrolls up, switches tabs, opens the settings
 phone and leaves the app. Run it after a change to how `ChatList` follows new messages and after a
 Compose update too. It needs a phone set to English.
 
+`RaidOfferTest` raids from one made-up channel to another and goes along from the pill, to a new
+channel and to one that is open. Run it after a change to that pill or to how a channel is added.
+
 `AnsweredWithBubbleTest` checks that writing on another device leaves the notification of a channel with a
 bubble alone, as Android would delete the bubble and the text in it. Run it after a change to how
 `ChatNotifier` clears mentions.
@@ -138,6 +141,10 @@ link reach the message under the finger, a swipe answers it, a flick up stays up
 follows again once the finger lifts at the bottom. Run it after a change to how `ChatList` follows new messages or takes
 touches, and after a Compose update.
 
+`HoldAnywhereTest` holds and taps each part of a message, from its name to a link card: a hold opens
+the message's card, a tap does what the part does, and badges, Allow and Deny keep their own. Run it
+after a change to what can be touched in `MessageRow`, and after a Compose update.
+
 ## Pictures after an outage
 
 `PicturesAfterOutageTest` keeps a message on screen whose emote, badge, image, post and site icon
@@ -173,7 +180,7 @@ site. Run them after a change to `upload/PictureDrawing.kt` or `upload/PictureSh
 
 `InputMenuRoomTest` taps every entry of a mod's input menu with the height of an upright phone, one
 on its side and a small split screen, with and without a reply, at the usual and the largest font
-size. Run it after a change to the menu or to what lies around the message field.
+size, and those that stay while something is typed. Run it after a change to the menu or to what lies around the message field.
 
 ## Blocked people in a conversation
 

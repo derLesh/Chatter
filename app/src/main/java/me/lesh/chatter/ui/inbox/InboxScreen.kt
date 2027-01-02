@@ -78,7 +78,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -107,6 +106,7 @@ import me.lesh.chatter.chat.chatterName
 import me.lesh.chatter.chat.excerptAround
 import me.lesh.chatter.chat.isDefaultPicture
 import me.lesh.chatter.chat.searchWhispers
+import me.lesh.chatter.ui.EmptyText
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.LocalScreenLeaving
 import me.lesh.chatter.ui.LocalTimeZone
@@ -1134,19 +1134,6 @@ internal fun EmptyTab(title: String, hint: String, picture: @Composable () -> Un
         modifier = Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, bottom = 64.dp),
     ) {
         picture()
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 24.dp).semantics { heading() },
-        )
-        Text(
-            hint,
-            // Balanced lines, rather than a full first line and a stub.
-            style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Paragraph),
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(max = 300.dp).padding(top = 8.dp),
-        )
+        EmptyText(title, hint, Modifier.padding(top = 24.dp))
     }
 }

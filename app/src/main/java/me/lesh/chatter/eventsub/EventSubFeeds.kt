@@ -7,10 +7,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.launch
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.channels.ChannelGroup
 import me.lesh.chatter.chat.ChatWindows
 import me.lesh.chatter.chat.Rooms
 
@@ -30,6 +32,8 @@ class EventSubFeeds(
      * whisper subscription would otherwise keep a socket open with the chat closed.
      */
     private val chatOpen: Flow<Boolean>,
+    /** What the app's own window shows, a channel or a combined chat's key; kept while the app is in the background. */
+    private val page: Flow<String?>,
     private val scope: CoroutineScope,
 ) {
     /** With the token, so logging in to the same account again asks for what was refused before. */
@@ -50,7 +54,14 @@ class EventSubFeeds(
         val visited = windows.watched.scan(emptyList<String>()) { recent, shown ->
             (shown.toList() + (recent - shown)).take(EventSubPlan.MAX_VISITED)
         }
-        combine(login, rooms.moderated, visited, rooms.ready, chatOpen) { account, moderated, recent, joined, open ->
+        // None for a combined chat: each of its channels would need a subscription. Unlike [visited]
+        // it changes with every page, so it waits until the user stays on one.
+        val raidsFrom = page.map { shown -> shown?.takeUnless(ChannelGroup::isKey) }
+            .distinctUntilChanged()
+            .debounce(RAID_SETTLE_MS)
+            .onStart { emit(null) }
+        val lookedAt = combine(visited, raidsFrom, ::Pair)
+        combine(login, rooms.moderated, lookedAt, rooms.ready, chatOpen) { account, moderated, (recent, raiding), joined, open ->
             account?.let {
                 if (!open) return@let it.userId to emptyList()
                 it.userId to EventSubPlan.subscriptions(
@@ -58,6 +69,7 @@ class EventSubFeeds(
                     scopes = it.scopes,
                     moderated = moderated.sortedBy(priority).mapNotNull(rooms::id),
                     visited = recent.filter { ch -> ch in joined }.mapNotNull(rooms::id),
+                    raidsFrom = raiding?.takeIf { ch -> ch in joined }?.let(rooms::id),
                 )
             }
         }
@@ -69,5 +81,6 @@ class EventSubFeeds(
 
     private companion object {
         const val SETTLE_MS = 1_000L
+        const val RAID_SETTLE_MS = 3_000L
     }
 }

@@ -37,6 +37,13 @@
     <string name="chat_ban">%1$s wurde gebannt.</string>
     <string name="channel_new_title">Neuer Titel: %1$s</string>
     <string name="channel_new_category">Neue Kategorie: %1$s</string>
+    <string name="chat_raid">%1$s hat %2$s geraidet.</string>
+    <string name="raid_offer">%1$s raidet %2$s</string>
+    <!-- Where the pill has no room for both channels. -->
+    <string name="raid_offer_short">Raid zu %1$s</string>
+    <!-- Read by screen readers instead of "Öffnen" on the button of a raid. -->
+    <string name="raid_offer_open">%1$s öffnen</string>
+    <string name="raid_offer_close">Raid ausblenden</string>
     <string name="own_held_allowed">Ein Mod hat deine zurückgehaltene Nachricht freigegeben.</string>
     <string name="own_held_denied">Ein Mod hat deine zurückgehaltene Nachricht abgelehnt. Niemand sonst hat sie gesehen.</string>
     <string name="mod_ban">%1$s hat %2$s gebannt.</string>
@@ -143,6 +150,9 @@
     <string name="unban_requests_answer_failed">Die Antwort konnte nicht gesendet werden. Die Anfrage ist wieder in der Liste.</string>
     <string name="chat_history_loading">Letzte Nachrichten werden geladen …</string>
     <string name="chat_history_failed">Die letzten Nachrichten konnten nicht geladen werden</string>
+    <string name="chat_empty">Keine früheren Nachrichten zum Anzeigen</string>
+    <string name="chat_empty_loading_off">„Frühere Nachrichten laden“ ist ausgeschaltet</string>
+    <string name="chat_empty_hint">Neue Nachrichten erscheinen hier</string>
 
     <!-- Chat -->
     <string name="reply_to">↪ Antwort an @%1$s: %2$s</string>
@@ -256,6 +266,8 @@
     <string name="video">Video</string>
     <string name="emotes_recent">Zuletzt</string>
     <string name="emotes_other_channels">Andere Kanäle</string>
+    <string name="emotes_delete_last">Letztes Emote oder Wort löschen</string>
+    <string name="emotes_delete_selected">Markierten Text löschen</string>
     <string name="emotes_empty">Hier gibt es noch keine Emotes</string>
     <string name="emoji">Emoji</string>
     <string name="emoji_smileys">Smileys &amp; Emotionen</string>
@@ -720,6 +732,8 @@
     <string name="settings_keep_screen_on_hint">Bis 10 Minuten nach der letzten Nachricht oder Berührung</string>
     <string name="settings_keep_screen_on_when_quiet">Auch bei ruhigem Chat</string>
     <string name="settings_keep_screen_on_when_quiet_hint">Bleibt an, auch wenn nichts passiert. Braucht mehr Akku.</string>
+    <string name="settings_dim_until_touched">Ohne Berührung abdunkeln</string>
+    <string name="settings_dim_until_touched_hint">Nach einer Minute wird der Chat dunkler</string>
     <string name="settings_deleted_messages">Gelöschte Nachrichten</string>
     <string name="deleted_messages_struck_through">Durchgestrichen</string>
     <string name="deleted_messages_grayed_out">Ausgegraut</string>
@@ -1513,6 +1527,7 @@
     <string name="settings_suggestions">Schnellzugriff</string>
     <string name="search_also_time">Uhrzeit, Zeitangaben</string>
     <string name="search_also_screen">Akku, Bildschirm bleibt an, Standby</string>
+    <string name="search_also_dim">Helligkeit, dunkler, dimmen, Nacht, OLED</string>
     <string name="search_also_block">Sperren, blocken, entblocken</string>
     <string name="search_also_highlight">Wörter hervorheben, Stichwörter</string>
     <string name="search_also_data">Datenvolumen, mobile Daten, bei mobiler Datenverbindung</string>

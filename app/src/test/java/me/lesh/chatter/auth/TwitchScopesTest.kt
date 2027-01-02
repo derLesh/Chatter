@@ -27,6 +27,13 @@ class TwitchScopesTest {
         assertEquals(emptySet<String>(), TwitchScopes.missing(TwitchScopes.ALL.toSet()))
     }
 
+    /** Or dropping a scope from the list would send everybody to log in again. */
+    @Test
+    fun aLoginWithMoreThanChatterAsksForIsMissingNothing() {
+        val granted = TwitchScopes.ALL.toSet() + setOf("channel:manage:polls", "bits:read")
+        assertEquals(emptySet<String>(), TwitchScopes.missing(granted))
+    }
+
     /** Accounts from before scopes were stored may try; Twitch decides. */
     @Test
     fun anAccountWithUnknownScopesIsLetTry() {

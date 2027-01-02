@@ -9,6 +9,7 @@ import me.lesh.chatter.auth.Account
 import me.lesh.chatter.auth.TwitchScopes
 import me.lesh.chatter.channels.ChannelRepository
 import me.lesh.chatter.channels.displayName
+import me.lesh.chatter.chat.Raid
 import me.lesh.chatter.net.HelixChannelSearch
 import me.lesh.chatter.ui.channels.ChannelSearch
 
@@ -34,15 +35,31 @@ internal class ChannelActions(
 
     /** [found] as in [ChannelRepository.add]. */
     fun add(name: String, found: HelixChannelSearch? = null) {
-        scope.launch {
-            when (val added = channels.add(name, found)) {
-                ChannelRepository.Added.NotAChannel -> tell(UiMessage(R.string.error_invalid_channel))
-                ChannelRepository.Added.NoRoom -> tell(UiMessage(R.string.list_full))
-                is ChannelRepository.Added.Channel -> {
-                    open(added.login)
-                    channels.refreshLive()
-                }
+        scope.launch { addAndOpen(name, found) }
+    }
+
+    /** Whether there is a chat to show now; if not, the user was told why. */
+    private suspend fun addAndOpen(name: String, found: HelixChannelSearch? = null): Boolean {
+        when (val added = channels.add(name, found)) {
+            ChannelRepository.Added.NotAChannel -> tell(UiMessage(R.string.error_invalid_channel))
+            ChannelRepository.Added.NoRoom -> tell(UiMessage(R.string.list_full))
+            is ChannelRepository.Added.Channel -> {
+                open(added.login)
+                scope.launch { channels.refreshLive() }
+                return true
             }
+        }
+        return false
+    }
+
+    /**
+     * Opens the chat [raid] went to, adding the channel if it is not in the list. [onWent] is left
+     * out when there was no room, so the raid is still on offer after making some.
+     */
+    fun goAlong(raid: Raid, onWent: () -> Unit) {
+        scope.launch {
+            if (raid.target in channels.channels.value) open(raid.target) else if (!addAndOpen(raid.target)) return@launch
+            onWent()
         }
     }
 

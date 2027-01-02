@@ -1,9 +1,11 @@
 package me.lesh.chatter.auth
 
 /**
- * The scopes Chatter asks for, all at login. That includes what only planned features need: a token
- * cannot gain scopes, so each one added later sends every user to log in again. Left out is what
- * reaches past the chat, like the stream key, the email address or the videos.
+ * The scopes Chatter asks for, all at login. Only what it uses: Twitch may suspend the API access of
+ * an app that asks for more. A token cannot gain scopes, so each one added later sends every user to
+ * log in again; best add several in one release.
+ *
+ * The website's token login has a copy of this list, `lib/twitch-scopes.ts` in Chatter-Web.
  */
 object TwitchScopes {
     val ALL = listOf(
@@ -49,17 +51,6 @@ object TwitchScopes {
         "user:read:chat",
         // The channels the user moderates, suggested first when adding a channel.
         "user:read:moderated_channels",
-
-        // Not used yet. Sending chat over Helix, and the user's subs.
-        "user:write:chat", "user:read:subscriptions",
-        // Not used yet. More moderation: AutoMod settings and how long someone follows.
-        "moderator:manage:automod_settings", "moderator:read:followers",
-        // Not used yet. The user's own channel: snoozing ads, polls, predictions, rewards, subs,
-        // bits, hype trains, goals and charity.
-        "channel:moderate", "channel:manage:ads",
-        "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions",
-        "channel:read:subscriptions", "bits:read", "channel:read:hype_train", "channel:read:goals",
-        "channel:read:charity",
     )
 
     /**
