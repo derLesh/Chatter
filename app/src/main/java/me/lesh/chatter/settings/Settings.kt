@@ -237,6 +237,8 @@ data class Settings(
     val keepScreenOn: Boolean = false,
     /** With [keepScreenOn]: also after 10 minutes without a message or touch. */
     val keepScreenOnWhenQuiet: Boolean = false,
+    /** With [keepScreenOn]: darken the chat after a minute without a touch, until the next one. */
+    val dimUntilTouched: Boolean = false,
     /** Give the app icon a season's look on its days, and the own one back afterwards. */
     val seasonalAppIcons: Boolean = true,
     /** A notification when a channel goes live; which channels is chosen per channel. */

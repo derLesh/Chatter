@@ -118,6 +118,14 @@ internal fun AppearancePage(settings: Settings, vm: SettingsViewModel, open: (Se
                     R.string.settings_keep_screen_on_when_quiet_hint,
                 )
             }
+            item(R.string.settings_dim_until_touched) {
+                SwitchItem(
+                    R.string.settings_dim_until_touched,
+                    settings.dimUntilTouched,
+                    vm::setDimUntilTouched,
+                    R.string.settings_dim_until_touched_hint,
+                )
+            }
         }
     }
 }

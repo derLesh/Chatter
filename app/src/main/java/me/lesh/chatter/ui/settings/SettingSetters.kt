@@ -31,6 +31,7 @@ internal fun SettingsViewModel.setChannelTabs(v: Boolean) = save { setChannelTab
 internal fun SettingsViewModel.setHaptics(v: Boolean) = save { setHaptics(v) }
 internal fun SettingsViewModel.setKeepScreenOn(v: Boolean) = save { setKeepScreenOn(v) }
 internal fun SettingsViewModel.setKeepScreenOnWhenQuiet(v: Boolean) = save { setKeepScreenOnWhenQuiet(v) }
+internal fun SettingsViewModel.setDimUntilTouched(v: Boolean) = save { setDimUntilTouched(v) }
 internal fun SettingsViewModel.setSeasonalAppIcons(v: Boolean) = save { setSeasonalAppIcons(v) }
 internal fun SettingsViewModel.setBubbles(v: Boolean) = save { setBubbles(v) }
 internal fun SettingsViewModel.setCloseWithApp(v: Boolean) = save { setCloseWithApp(v) }

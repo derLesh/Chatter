@@ -156,6 +156,7 @@ internal val SEARCH_INDEX: List<SearchEntry> by lazy {
         val screen = SearchPlace(SettingsPage.Appearance, R.string.settings_group_screen)
         add(SearchEntry(R.string.settings_keep_screen_on, screen, R.string.settings_keep_screen_on_hint, also = listOf(R.string.search_also_screen)))
         add(SearchEntry(R.string.settings_keep_screen_on_when_quiet, screen, R.string.settings_keep_screen_on_when_quiet_hint, shownWhen = ShownWhen(R.string.settings_keep_screen_on) { s, _ -> s.keepScreenOn }))
+        add(SearchEntry(R.string.settings_dim_until_touched, screen, R.string.settings_dim_until_touched_hint, also = listOf(R.string.search_also_dim), shownWhen = ShownWhen(R.string.settings_keep_screen_on) { s, _ -> s.keepScreenOn }))
         val inChat = SearchPlace(SettingsPage.Messages, R.string.settings_group_in_chat)
         add(SearchEntry(R.string.settings_smooth_scrolling, inChat, R.string.settings_smooth_scrolling_hint))
         add(SearchEntry(R.string.settings_deleted_messages, inChat, also = DELETED_MESSAGES.map { it.second }))
