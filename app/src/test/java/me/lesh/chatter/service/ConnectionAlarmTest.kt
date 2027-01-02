@@ -1,11 +1,19 @@
 package me.lesh.chatter.service
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import me.lesh.chatter.irc.ConnectionState
 import me.lesh.chatter.irc.IrcConnection
 import me.lesh.chatter.testing.FakeWebSockets
@@ -15,6 +23,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A phone in deep sleep: real time runs on, waits in the app stand still, and only an alarm or a message wakes it. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -35,6 +46,11 @@ class ConnectionAlarmTest {
         alarm = ConnectionAlarm(irc.state, irc.pings, irc::checkOverdue) { wait -> ringsAt = wait?.let { realTime + it } }
         service = backgroundScope.launch { alarm.keepAhead() }
         runCurrent()
+    }
+
+    private fun endService() {
+        alarm.end()
+        service.cancel()
     }
 
     private fun TestScope.connect() {
@@ -123,9 +139,60 @@ class ConnectionAlarmTest {
         runCurrent()
         assertNull(ringsAt)
         connect()
-        service.cancel()
+        endService()
         runCurrent()
         assertNull(ringsAt)
+    }
+
+    /** Coroutines end after the service, when the next one may run already. */
+    @Test
+    fun aServiceThatEndedLeavesTheAlarmOfTheNextOneAlone() = runTest {
+        start()
+        connect()
+        endService()
+        val ofTheNext = realTime + 1
+        ringsAt = ofTheNext
+        runCurrent()
+        assertEquals(ofTheNext, ringsAt)
+        backgroundScope.launch { alarm.rang() }
+        runCurrent()
+        assertEquals(ofTheNext, ringsAt)
+    }
+
+    @Test
+    fun anAlarmRingingWhileTheServiceEndsSetsNoneAgain() = runTest {
+        start()
+        connect()
+        endService()
+        backgroundScope.launch { alarm.rang() }
+        runCurrent()
+        assertNull(ringsAt)
+    }
+
+    /** With real threads: the alarm rings on one, the network goes on the other. */
+    @Test
+    fun theNetworkGoingWhileTheAlarmRingsLeavesNoneSet() = runBlocking {
+        val state = MutableStateFlow(ConnectionState.Connected)
+        val isSet = MutableStateFlow<Boolean?>(null)
+        val networkGoes = AtomicBoolean()
+        val takenAway = CountDownLatch(1)
+        val alarm = ConnectionAlarm(state, emptyFlow(), {}) { wait ->
+            if (wait == null) takenAway.countDown()
+            if (wait != null && networkGoes.compareAndSet(true, false)) {
+                state.value = ConnectionState.WaitingForNetwork
+                takenAway.await(200, TimeUnit.MILLISECONDS)
+            }
+            isSet.value = wait != null
+        }
+        val service = launch(Dispatchers.Default) { alarm.keepAhead() }
+        withTimeout(10_000) { isSet.first { it == true } }
+        networkGoes.set(true)
+        val rang = launch(Dispatchers.IO) { alarm.rang() }
+        takenAway.await(10, TimeUnit.SECONDS)
+        withTimeoutOrNull(1_000) { isSet.first { it == false } }
+        rang.cancelAndJoin()
+        assertEquals(false, isSet.value)
+        service.cancelAndJoin()
     }
 
     @Test

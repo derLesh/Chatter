@@ -41,6 +41,8 @@ class ChatService : Service() {
     /** False when Android did not let the service start. */
     private var listening = false
 
+    private var connectionAlarm: ConnectionAlarmReceiver? = null
+
     private val notificationLock = Any()
 
     /** Guarded by [notificationLock]. */
@@ -108,9 +110,8 @@ class ChatService : Service() {
                 if (owner != null) container.notifier.keepWhisperShortcuts(owner, conversations)
             }
         }
-        scope.launch(Dispatchers.Default) {
-            wakeForLostConnection(this@ChatService, container.irc.state, container.irc.pings, container::checkOverdueConnections)
-        }
+        connectionAlarm = ConnectionAlarmReceiver(this, scope, container.irc.state, container.irc.pings, container::checkOverdueConnections)
+            .also { it.start() }
         // Runs while someone is logged in with at least one channel. Logging out keeps the
         // channels, so the login is watched as well. A guest gets no mentions or whispers and needs
         // no service, except in the profiling builds, which measure a night in the background as one.
@@ -183,6 +184,7 @@ class ChatService : Service() {
         // Stopped on purpose: later process ends cost no mentions. A service that could not start
         // was not, so the next restart of the phone tries again.
         if (listening) container.backgroundHealth.setListening(false)
+        connectionAlarm?.stop()
         scope.cancel()
         // An update on its way on another thread would leave a notification nothing takes away.
         synchronized(notificationLock) { stopped = true }

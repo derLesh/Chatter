@@ -2,13 +2,14 @@ package me.lesh.chatter.service
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,27 +32,35 @@ internal class ConnectionAlarm(
     /** Rings in this many milliseconds, replacing the alarm before; null takes it away. */
     private val set: (waitMs: Long?) -> Unit,
 ) {
-    /** Until cancelled. */
+    private val lock = Any()
+
+    /** Guarded by [lock]. */
+    private var ended = false
+
+    /** Until cancelled, which leaves the alarm to [end]. */
     suspend fun keepAhead() {
-        try {
-            state.collectLatest {
-                if (!isWorthWaking(it)) {
-                    set(null)
-                } else {
-                    set(WAIT_MS)
-                    pings.collect { set(WAIT_MS) }
-                }
-            }
-        } finally {
-            set(null)
+        state.collectLatest {
+            moveBack()
+            if (isWorthWaking(it)) pings.collect { moveBack() }
         }
+    }
+
+    /** Takes the alarm away for good. What still runs then cannot touch the one of the next service. */
+    fun end() = synchronized(lock) {
+        ended = true
+        set(null)
+    }
+
+    /** By the state of this moment: [keepAhead] and [rang] run on different threads. */
+    private fun moveBack() = synchronized(lock) {
+        if (!ended) set(if (isWorthWaking(state.value)) WAIT_MS else null)
     }
 
     /** Returns once the phone may sleep again. */
     suspend fun rang() {
         if (!isWorthWaking(state.value)) return
         // Trying again may not change the state, and then nobody else sets it.
-        set(WAIT_MS)
+        moveBack()
         checkOverdue()
         if (state.value == ConnectionState.Connected) return
         if (state.awaitConnected(LONGEST_CONNECT_MS)) delay(CATCH_UP_MS)
@@ -76,46 +85,49 @@ internal class ConnectionAlarm(
     }
 }
 
-/** Runs a [ConnectionAlarm] until cancelled. */
-internal suspend fun wakeForLostConnection(
-    context: Context,
+/**
+ * Keeps a [ConnectionAlarm] while the service runs. Not in the manifest, so the alarm never starts
+ * a Chatter that was closed.
+ */
+internal class ConnectionAlarmReceiver(
+    private val service: Service,
+    private val scope: CoroutineScope,
     state: StateFlow<ConnectionState>,
     pings: Flow<Unit>,
     checkOverdue: () -> Unit,
-): Unit = coroutineScope {
-    val alarms = context.getSystemService(AlarmManager::class.java)
-    val ring = PendingIntent.getBroadcast(
-        context,
+) : BroadcastReceiver() {
+    private val alarms = service.getSystemService(AlarmManager::class.java)
+    private val ring = PendingIntent.getBroadcast(
+        service,
         0,
-        Intent(ACTION_CHECK_CONNECTION).setPackage(context.packageName),
+        Intent(ACTION_CHECK_CONNECTION).setPackage(service.packageName),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
-    val alarm = ConnectionAlarm(state, pings, checkOverdue) { waitMs ->
+    private val alarm = ConnectionAlarm(state, pings, checkOverdue) { waitMs ->
         if (waitMs == null) alarms.cancel(ring)
         else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + waitMs, ring)
     }
-    // Registered here and not in the manifest, so the alarm never starts a Chatter that was closed.
-    val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            AppLog.i("ConnectionAlarm", "Woken, as Twitch's PING stayed away")
-            // Android keeps the phone awake until this is finished.
-            val pending = goAsync()
-            // Undispatched, so it reaches the finally even when the service stops right now.
-            launch(start = CoroutineStart.UNDISPATCHED) {
-                try {
-                    alarm.rang()
-                } finally {
-                    pending.finish()
-                }
-            }
-        }
+
+    fun start() {
+        service.registerReceiver(this, IntentFilter(ACTION_CHECK_CONNECTION), Context.RECEIVER_NOT_EXPORTED)
+        scope.launch(Dispatchers.Default) { alarm.keepAhead() }
     }
-    context.registerReceiver(receiver, IntentFilter(ACTION_CHECK_CONNECTION), Context.RECEIVER_NOT_EXPORTED)
-    try {
-        alarm.keepAhead()
-    } finally {
-        context.unregisterReceiver(receiver)
+
+    /** From onDestroy itself: after it Android removes the receiver, and doing so again would crash. */
+    fun stop() {
+        service.unregisterReceiver(this)
+        alarm.end()
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        AppLog.i("ConnectionAlarm", "Woken, as Twitch's PING stayed away")
+        // Android keeps the phone awake until this is finished.
+        val pending = goAsync()
+        // On completion, as a finally is not reached when the service ends before this starts.
+        scope.launch(Dispatchers.Default) { alarm.rang() }.invokeOnCompletion { pending.finish() }
+    }
+
+    private companion object {
+        const val ACTION_CHECK_CONNECTION = "me.lesh.chatter.CHECK_CONNECTION"
     }
 }
-
-private const val ACTION_CHECK_CONNECTION = "me.lesh.chatter.CHECK_CONNECTION"
