@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,7 +65,7 @@ class EmotePickerTabsTest {
                     LocalDensity provides Density(sized),
                 ) {
                     EmotePicker(
-                        emptyList(), emptyMap(), emptyList(), emptyList(), images, {}, {}, {},
+                        emptyList(), emptyMap(), emptyList(), emptyList(), images, { TextFieldValue() }, {}, {}, {}, {},
                         Modifier.requiredWidth(look.widthDp.dp).height(300.dp),
                     )
                 }

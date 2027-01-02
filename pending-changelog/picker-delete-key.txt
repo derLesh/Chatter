@@ -1,0 +1,1 @@
+minor: Take back the last emote or word with a key in the emote picker

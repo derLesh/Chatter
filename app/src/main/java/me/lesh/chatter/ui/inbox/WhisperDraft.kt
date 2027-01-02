@@ -121,6 +121,8 @@ internal class WhisperDraft(
     /** Puts an emote or emoji in at the cursor. */
     fun insert(value: String) = onTextChange(words.insert(text, value))
 
+    fun deleteBackward() = onTextChange(words.deleteBackward(text))
+
     /** Puts [sent] into the input to send it again, with the cursor at its end. */
     fun reuse(sent: String) = onTextChange(TextFieldValue(sent, TextRange(sent.length)))
 

@@ -308,8 +308,10 @@ private fun SendPicture(vm: MainViewModel) {
                                     emoteLoader,
                                     modifier,
                                     settled,
+                                    typed = { sender.text },
                                     onPick = { vm.autocomplete.insertIntoPicture(it.name) },
                                     onPickEmoji = { vm.autocomplete.insertIntoPicture(it.value) },
+                                    onDeleteBackward = vm.autocomplete::deleteBackwardInPicture,
                                 )
                             },
                             onSend = { vm.autocomplete.finishPictureText(); sender.send() },

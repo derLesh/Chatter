@@ -36,8 +36,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
@@ -72,6 +74,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
@@ -146,7 +149,8 @@ internal class PickerTab(
  * Emotes in tabs, tapped or swiped: recently used, then one per provider with channel
  * emotes first, then emoji in their groups. Twitch emotes are grouped by channel, Twitch's own
  * last, and emoji by group, each with a column to jump between them; [owners] names the channels.
- * Below the emotes, [onReload] loads them again.
+ * Below the emotes, [onReload] loads them again. A key over their corner takes back what was
+ * [typed] last.
  *
  * It opens in place of the keyboard, below the input (see [InputBar]), so the message stays in
  * sight while picking. The tabs besides the first are built once it has [settled] there.
@@ -158,8 +162,11 @@ fun EmotePicker(
     emoji: List<Emoji>,
     recent: List<String>,
     imageLoader: ImageLoader,
+    /** Read only by the delete key, so a pick composes nothing else again. */
+    typed: () -> TextFieldValue,
     onPick: (Emote) -> Unit,
     onPickEmoji: (Emoji) -> Unit,
+    onDeleteBackward: () -> Unit,
     onReload: suspend () -> Unit,
     modifier: Modifier = Modifier,
     settled: () -> Boolean = { true },
@@ -226,16 +233,47 @@ fun EmotePicker(
                 )
             }
         }
-        HorizontalPager(
-            pager,
-            Modifier.weight(1f),
-            beyondViewportPageCount = pagesKept,
-            verticalAlignment = Alignment.Top,
-        ) { page ->
-            val inSight = remember(page) { derivedStateOf { pager.showsPage(page) } }
-            val grid = if (page == 0) recentGrid else rememberLazyGridState()
-            PickerPage(tabs[page], grid, reloading, reload, imageLoader, inSight, onPick, onPickEmoji)
+        Box(Modifier.weight(1f)) {
+            HorizontalPager(
+                pager,
+                Modifier.fillMaxSize(),
+                beyondViewportPageCount = pagesKept,
+                verticalAlignment = Alignment.Top,
+            ) { page ->
+                val inSight = remember(page) { derivedStateOf { pager.showsPage(page) } }
+                val grid = if (page == 0) recentGrid else rememberLazyGridState()
+                PickerPage(tabs[page], grid, reloading, reload, imageLoader, inSight, onPick, onPickEmoji)
+            }
+            DeleteKey(typed, onDeleteBackward, Modifier.align(Alignment.BottomEnd).padding(DELETE_KEY_MARGIN))
         }
+    }
+}
+
+private val DELETE_KEY_SIZE = 48.dp
+private val DELETE_KEY_MARGIN = 8.dp
+
+/**
+ * Always there, and gray with nothing to delete: if it appeared with the first pick, a second tap
+ * on an emote in this corner would hit it.
+ */
+@Composable
+private fun DeleteKey(typed: () -> TextFieldValue, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    val selection = typed().selection
+    FilledIconButton(
+        onClick = onDelete,
+        enabled = selection.max > 0,
+        // Opaque when disabled too, as emotes scroll behind it.
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+        modifier = modifier.size(DELETE_KEY_SIZE),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_backspace),
+            contentDescription = stringResource(if (selection.collapsed) R.string.emotes_delete_last else R.string.emotes_delete_selected),
+        )
     }
 }
 
@@ -395,7 +433,8 @@ private fun PickerGrid(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(52.dp),
         state = state,
-        contentPadding = PaddingValues(8.dp),
+        // At its end the grid scrolls clear of the delete key.
+        contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = DELETE_KEY_SIZE + DELETE_KEY_MARGIN * 2),
         modifier = modifier,
     ) {
         tab.sections.forEach { section ->
