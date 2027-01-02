@@ -33,6 +33,13 @@ class CommunityGifts {
         return key in announced && !gift.recipient.equals(login, ignoreCase = true) && !item.channel.equals(login, ignoreCase = true)
     }
 
+    /** For a [channel] that was closed: opened again, its history may lack the first line. */
+    fun forget(channel: String) {
+        announced.removeAll { it.first == channel }
+    }
+
+    fun clear() = announced.clear()
+
     private companion object {
         /** The lines of a gift arrive within moments, so this only has to outlast the gifts of all channels at once. */
         const val REMEMBERED = 200

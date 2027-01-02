@@ -934,6 +934,7 @@ class ChatRepository(
         removed.forEach { ch ->
             irc.part(ch)
             buffers.close(ch)
+            incoming.forgetGifts(ch)
             chatterRegistry.remove(ch)
             rooms.forget(ch)
             sharedChats.forget(ch)

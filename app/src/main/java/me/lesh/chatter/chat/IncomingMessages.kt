@@ -275,7 +275,10 @@ class IncomingMessages(
         uncounted.clear()
         refusedHere.clear()
         mentionedShared.clear()
+        gifts.clear()
     }
+
+    fun forgetGifts(channel: String) = gifts.forget(channel)
 
     /**
      * For every message as it arrives, also one that has to wait for its channel's emotes before
@@ -383,6 +386,10 @@ class IncomingMessages(
      * followed thread. Null for history that is simply old. [current] is the snapshot the items were built with.
      */
     fun addHistory(channel: String, items: List<ChatItem>, missedFrom: Long?, current: ChatSnapshot): List<ChatItem> {
+        // The last names of a gift can arrive live before the history brings its first line.
+        if (current.filters.giftsInOneLine && items.any { it.communityGift != null }) {
+            buffers.removeAll(channel) { gifts.isCovered(it, current.login) }
+        }
         if (missedFrom == null) return buffers.merge(channel, items).onEach(::countIfTurnedUp)
         val fresh = buffers.merge(channel, items.map { if (it.timestamp >= missedFrom) followThread(it, current) else it })
         val watched = windows.isWatching(channel)

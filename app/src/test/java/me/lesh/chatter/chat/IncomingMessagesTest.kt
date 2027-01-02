@@ -171,6 +171,23 @@ class IncomingMessagesTest {
     }
 
     @Test
+    fun namesThatCameBeforeTheHistoryBroughtTheirGiftGoAgain() = runTest(dispatcher) {
+        buffers.open("forsen")
+        filters = filters.copy(giftsInOneLine = true)
+        incoming.handle(gift("mine", "lukas", at = 2_000))
+        incoming.handle(gift("b", "other", at = 2_001))
+        unreadAfterPublish()
+        assertEquals("no line says yet who gifts", listOf("mine", "b"), buffers.messages("forsen").value.map { it.id })
+
+        val current = ChatSnapshot(self, accounts[self], filters)
+        val whole = builder.build(gift("whole", recipient = null), self, null, filters.mentions, historical = true)!!
+        assertFalse(incoming.leavesOut(whole, current))
+        incoming.addHistory("forsen", listOf(whole), missedFrom = null, current)
+        unreadAfterPublish()
+        assertEquals(listOf("whole", "mine"), buffers.messages("forsen").value.map { it.id })
+    }
+
+    @Test
     fun aGiftShowsEveryNameUnlessAskedOtherwise() = runTest(dispatcher) {
         buffers.open("forsen")
         incoming.handle(gift("whole", recipient = null))

@@ -42,6 +42,15 @@ class CommunityGiftsTest {
     }
 
     @Test
+    fun aClosedChannelStartsAnew() {
+        covered("7", recipient = null)
+        covered("7", recipient = null, channel = "xqc")
+        gifts.forget("forsen")
+        assertFalse("its history may lack the first line", covered("7", "someone"))
+        assertTrue(covered("7", "someone", channel = "xqc"))
+    }
+
+    @Test
     fun giftsOfBusyChannelsAtOnceAreAllRemembered() {
         (1..100).forEach { covered("$it", recipient = null) }
         assertEquals(100, (1..100).count { covered("$it", "someone") })
