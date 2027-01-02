@@ -718,6 +718,8 @@
     <string name="settings_keep_screen_on_hint">Up to 10 minutes after the last message or touch</string>
     <string name="settings_keep_screen_on_when_quiet">Also when the chat is quiet</string>
     <string name="settings_keep_screen_on_when_quiet_hint">Stays on even if nothing happens. Uses more battery.</string>
+    <string name="settings_dim_until_touched">Dim until you touch it</string>
+    <string name="settings_dim_until_touched_hint">The chat gets darker after a minute without a touch</string>
     <string name="provider_twitch" translatable="false">Twitch</string>
     <string name="provider_seventv" translatable="false">7TV</string>
     <string name="provider_bttv" translatable="false">BetterTTV</string>
@@ -1535,6 +1537,7 @@
     <string name="settings_suggestions">Quick access</string>
     <string name="search_also_time">Time, clock</string>
     <string name="search_also_screen">Battery, screen timeout, sleep</string>
+    <string name="search_also_dim">Brightness, darker, night, OLED</string>
     <string name="search_also_block">Block, unblock, ignore</string>
     <string name="search_also_highlight">Highlight words, keywords</string>
     <string name="search_also_data">Data plan, mobile data, when using mobile data</string>

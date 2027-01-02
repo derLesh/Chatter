@@ -716,6 +716,8 @@
     <string name="settings_keep_screen_on_hint">Bis 10 Minuten nach der letzten Nachricht oder Berührung</string>
     <string name="settings_keep_screen_on_when_quiet">Auch bei ruhigem Chat</string>
     <string name="settings_keep_screen_on_when_quiet_hint">Bleibt an, auch wenn nichts passiert. Braucht mehr Akku.</string>
+    <string name="settings_dim_until_touched">Ohne Berührung abdunkeln</string>
+    <string name="settings_dim_until_touched_hint">Nach einer Minute wird der Chat dunkler</string>
     <string name="settings_deleted_messages">Gelöschte Nachrichten</string>
     <string name="deleted_messages_struck_through">Durchgestrichen</string>
     <string name="deleted_messages_grayed_out">Ausgegraut</string>
@@ -1509,6 +1511,7 @@
     <string name="settings_suggestions">Schnellzugriff</string>
     <string name="search_also_time">Uhrzeit, Zeitangaben</string>
     <string name="search_also_screen">Akku, Bildschirm bleibt an, Standby</string>
+    <string name="search_also_dim">Helligkeit, dunkler, dimmen, Nacht, OLED</string>
     <string name="search_also_block">Sperren, blocken, entblocken</string>
     <string name="search_also_highlight">Wörter hervorheben, Stichwörter</string>
     <string name="search_also_data">Datenvolumen, mobile Daten, bei mobiler Datenverbindung</string>

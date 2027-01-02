@@ -82,6 +82,7 @@ import me.lesh.chatter.ui.channels.readingEntries
 import me.lesh.chatter.ui.chat.ChannelMark
 import me.lesh.chatter.ui.chat.ChatActivity
 import me.lesh.chatter.ui.chat.ChatList
+import me.lesh.chatter.ui.chat.DimUntilTouched
 import me.lesh.chatter.ui.chat.GuestBar
 import me.lesh.chatter.ui.chat.InputBar
 import me.lesh.chatter.ui.chat.KeptPicturesHint
@@ -610,6 +611,10 @@ fun MainScreen(vm: MainViewModel, onInbox: () -> Unit, onSettings: () -> Unit, o
                 sendChannels = activeGroup?.channels.orEmpty(), channelInfo = info,
             )
         }
+    }
+
+    if (settings.keepScreenOn && settings.dimUntilTouched && shownChat != null) {
+        DimUntilTouched(activity.touches, writing = { vm.input.text.isNotEmpty() })
     }
 
     ChatSheets(vm, sheets, chatStyle, loader, guest, partnerMarks) {

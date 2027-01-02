@@ -1,0 +1,1 @@
+minor: Let the chat get darker until you touch it while the screen is kept on, under Settings → Appearance

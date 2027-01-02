@@ -94,6 +94,7 @@ internal object StoredSettings {
         haptics = p[HAPTICS] ?: true,
         keepScreenOn = p[KEEP_SCREEN_ON] ?: false,
         keepScreenOnWhenQuiet = p[KEEP_SCREEN_ON_WHEN_QUIET] ?: false,
+        dimUntilTouched = p[DIM_UNTIL_TOUCHED] ?: false,
         seasonalAppIcons = p[SEASONAL_APP_ICONS] ?: true,
         bubbles = p[BUBBLES] ?: false,
         closeWithApp = p[CLOSE_WITH_APP] ?: false,
@@ -188,6 +189,7 @@ internal object StoredSettings {
         p[HAPTICS] = s.haptics
         p[KEEP_SCREEN_ON] = s.keepScreenOn
         p[KEEP_SCREEN_ON_WHEN_QUIET] = s.keepScreenOnWhenQuiet
+        p[DIM_UNTIL_TOUCHED] = s.dimUntilTouched
         p[SEASONAL_APP_ICONS] = s.seasonalAppIcons
         p[BUBBLES] = s.bubbles
         p[CLOSE_WITH_APP] = s.closeWithApp
@@ -328,6 +330,7 @@ internal object StoredSettings {
     val HAPTICS = booleanPreferencesKey("haptics")
     val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
     val KEEP_SCREEN_ON_WHEN_QUIET = booleanPreferencesKey("keep_screen_on_when_quiet")
+    val DIM_UNTIL_TOUCHED = booleanPreferencesKey("dim_until_touched")
     val SEASONAL_APP_ICONS = booleanPreferencesKey("seasonal_app_icons")
     val BUBBLES = booleanPreferencesKey("chat_bubbles")
     val CLOSE_WITH_APP = booleanPreferencesKey("close_with_app")

@@ -202,6 +202,7 @@ class SettingsRepository(
     suspend fun setHaptics(v: Boolean) = edit { it[HAPTICS] = v }
     suspend fun setKeepScreenOn(v: Boolean) = edit { it[KEEP_SCREEN_ON] = v }
     suspend fun setKeepScreenOnWhenQuiet(v: Boolean) = edit { it[KEEP_SCREEN_ON_WHEN_QUIET] = v }
+    suspend fun setDimUntilTouched(v: Boolean) = edit { it[DIM_UNTIL_TOUCHED] = v }
     suspend fun setSeasonalAppIcons(v: Boolean) = edit { it[SEASONAL_APP_ICONS] = v }
     suspend fun setBubbles(v: Boolean) = edit { it[BUBBLES] = v }
     suspend fun setCloseWithApp(v: Boolean) = edit { it[CLOSE_WITH_APP] = v }
