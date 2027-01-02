@@ -32,7 +32,7 @@ class RaidOfferTest {
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
     private val app = ApplicationProvider.getApplicationContext<ChatterApp>()
     private val chat = app.container.chat
-    private val pill = By.text(app.getString(R.string.raid_offer, RAIDING, TARGET_NAME))
+    private val pill = By.desc(app.getString(R.string.raid_offer, RAIDING, TARGET_NAME))
 
     @Before
     fun openTheChat() {
