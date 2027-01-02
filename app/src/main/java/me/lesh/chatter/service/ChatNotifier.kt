@@ -58,8 +58,8 @@ import me.lesh.chatter.util.EXTRA_INBOX_TAB
 import me.lesh.chatter.util.EXTRA_LIVE_CHANNEL
 import me.lesh.chatter.util.EXTRA_MESSAGE
 import me.lesh.chatter.util.EXTRA_WHISPER
-import me.lesh.chatter.util.EXTRA_WHISPER_LOGIN
 import me.lesh.chatter.util.EXTRA_WHISPERS_UP_TO
+import me.lesh.chatter.util.EXTRA_WHISPER_LOGIN
 import me.lesh.chatter.util.EXTRA_WHISPER_USER_ID
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
 import me.lesh.chatter.util.appLaunchIntent
