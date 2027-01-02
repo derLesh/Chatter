@@ -160,6 +160,9 @@ object CommandParser {
         }
     }
 
+    /** [nickname] as someone types it into a command: with single spaces and no "@" in front. */
+    fun plainNickname(nickname: String): String = nickname.trim().replace(SPACES, " ").removePrefix("@")
+
     /**
      * The nickname that stands in [input] where its command wants a username; null without one. Of
      * "Anna" and "Anna Maria" the longer one that fits. [nicknames] are by login, and one that is
@@ -171,7 +174,7 @@ object CommandParser {
         if (command?.arguments?.firstOrNull()?.namesSomeone != true) return null
         val typed = words.drop(1).joinToString(" ").removePrefix("@") + " "
         val fitting = nicknames
-            .map { (login, nickname) -> login to nickname.trim().replace(SPACES, " ").removePrefix("@") }
+            .map { (login, nickname) -> login to plainNickname(nickname) }
             .filter { (login, name) ->
                 name.isNotEmpty() && !name.equals(login, ignoreCase = true) && typed.startsWith("$name ", ignoreCase = true)
             }

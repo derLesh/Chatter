@@ -1,1 +1,1 @@
-patch: Keep commands like /timeout from hitting a stranger when you type a nickname, and suggest people by nickname
+patch: Keep commands and new whispers from reaching a stranger when you type a nickname, and suggest people by nickname
