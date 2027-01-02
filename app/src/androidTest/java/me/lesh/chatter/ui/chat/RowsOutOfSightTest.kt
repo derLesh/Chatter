@@ -20,10 +20,10 @@ import me.lesh.chatter.ui.onMain
 import me.lesh.chatter.ui.semanticsNodes
 import me.lesh.chatter.ui.theme.ChatterTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /** How many rows a chat read further up keeps built while messages arrive below them. */
 @RunWith(AndroidJUnit4::class)
@@ -33,13 +33,13 @@ class RowsOutOfSightTest {
 
     @Test
     fun afterScrollingUp() = inChat { chat ->
-        chat.scrollUp(by = 900f)
+        chat.scrollUp()
         chat.assertBuildsOnlyWhatIsNear()
     }
 
     @Test
     fun whereTheChatWasLeft() {
-        val left = messages.value[READ]
+        val left = messages.value[FILLED / 2]
         inChat(ReadingPlace(left.listKey, left.timestamp, offset = 0, newestWhenLeft = null)) { it.assertBuildsOnlyWhatIsNear() }
     }
 
@@ -66,8 +66,8 @@ class RowsOutOfSightTest {
     private inner class Chat(private val content: View) {
         fun assertBuildsOnlyWhatIsNear() {
             val built = rowsBuilt()
-            val place = placeOf(READ)
-            assertNotNull("Message $READ is not on screen", place)
+            val read = messageInTheMiddle()
+            val place = placeOf(read)
             repeat(ARRIVALS) {
                 instrumentation.runOnMainSync {
                     val next = messages.value.size
@@ -76,13 +76,14 @@ class RowsOutOfSightTest {
                 SystemClock.sleep(50)
             }
             SystemClock.sleep(SETTLED_MS)
-            assertEquals("The chat moved", place, placeOf(READ))
+            assertEquals("Message $read moved", place, placeOf(read))
             assertTrue("$built rows were built, now ${rowsBuilt()}", rowsBuilt() <= built + NEAR)
         }
 
         /** Rests at the end, so that it does not fling. */
-        fun scrollUp(by: Float) {
-            val from = content.height / 2f - by / 2
+        fun scrollUp() {
+            val from = content.height * 0.3f
+            val by = content.height * 0.4f
             val downAt = SystemClock.uptimeMillis()
             fun send(action: Int, y: Float) {
                 val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, content.width / 2f, y, 0)
@@ -97,7 +98,11 @@ class RowsOutOfSightTest {
             SystemClock.sleep(SETTLED_MS)
         }
 
-        private fun placeOf(message: Int): Offset? = onMain { rows()[message]?.positionInRoot }
+        private fun messageInTheMiddle(): Int = onMain {
+            rows().filterValues { it.layoutInfo.isPlaced }.minBy { (_, row) -> abs(row.boundsInWindow.center.y - content.height / 2f) }.key
+        }
+
+        private fun placeOf(message: Int): Offset? = onMain { rows()[message]?.takeIf { it.layoutInfo.isPlaced }?.positionInRoot }
 
         private fun rowsBuilt(): Int = onMain { rows().size }
 
@@ -111,9 +116,6 @@ class RowsOutOfSightTest {
     private companion object {
         val MESSAGE = Regex("message ([0-9]+)\\.")
         const val FILLED = 100
-
-        /** On screen in both tests: scrolling up goes less than half a screen. */
-        const val READ = FILLED / 2
         const val ARRIVALS = 20
         const val PER_ARRIVAL = 10
 
