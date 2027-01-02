@@ -471,6 +471,7 @@
         <item quantity="other">%1$s cannot be reached</item>
     </plurals>
     <string name="error_rate_limited">You\'re sending messages too quickly.</string>
+    <string name="error_nickname_in_command">Commands need the username: %1$s</string>
     <string name="error_unsupported_command">Unknown command: /%1$s</string>
     <string name="list_full">This list is full. Remove an entry first.</string>
     <string name="error_invalid_channel">That is not a valid channel.</string>

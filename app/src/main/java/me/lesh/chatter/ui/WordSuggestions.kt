@@ -97,19 +97,20 @@ internal class WordSuggestions(
     private suspend fun names(channel: String?, typed: String, limit: Int = 30): List<String> =
         if (!settings.value.userSuggestions) emptyList() else Autocomplete.rankUsers(typed, namesIn(channel), limit)
 
-    /** Like [names], for those of [chatters] whose name or login matches [typed]. */
-    fun people(typed: String, chatters: List<KnownChatter>, limit: Int): List<KnownChatter> =
+    /** Like [names], for those of [chatters] whose name, login or nickname matches [typed]. [nicknames] are by login. */
+    fun people(typed: String, chatters: List<KnownChatter>, nicknames: Map<String, String>, limit: Int): List<KnownChatter> =
         if (!settings.value.userSuggestions) emptyList()
-        else Autocomplete.rankUsers(typed, chatters, limit) { listOf(it.displayName, it.login) }
+        else Autocomplete.rankUsers(typed, chatters, limit) { listOfNotNull(it.displayName, it.login, nicknames[it.login]) }
 
     /** [typed] with the word at the cursor replaced by [s]; null if there is no word to replace. */
     fun apply(typed: TextFieldValue, s: Suggestion): TextFieldValue? {
         val cursor = typed.selection.start
         // An argument can be offered between two words, before anything of it is typed.
-        val word = Autocomplete.currentWord(typed.text, cursor)
+        val atCursor = Autocomplete.currentWord(typed.text, cursor)
             ?: Autocomplete.Word(cursor, cursor, "").takeIf { s is Suggestion.ArgumentSuggestion }
             ?: wordIn(typed)
             ?: return null
+        val word = if (s is Suggestion.ArgumentSuggestion) atCursor.copy(start = startOfWords(typed.text, atCursor.start, s.words)) else atCursor
         val value = when (s) {
             is Suggestion.EmoteSuggestion -> s.emote.name.also { rememberEmote(it) }
             // An "@" the user typed stays either way.
@@ -125,6 +126,17 @@ internal class WordSuggestions(
         val (text, newCursor) = Autocomplete.replace(typed.text, word, value, space)
         val applied = TextFieldValue(text, TextRange(newCursor)).keepingPicked(typed)
         return if (s is Suggestion.EmoteSuggestion) applied.withPicked(value, word.start) else applied
+    }
+
+    /** Where the last [count] words begin, the one starting at [lastStart] included. */
+    private fun startOfWords(text: String, lastStart: Int, count: Int): Int {
+        fun isSpace(at: Int) = text[at] == ' ' || text[at] == '\u3000'
+        var start = lastStart
+        repeat(count - 1) {
+            while (start > 0 && isSpace(start - 1)) start--
+            while (start > 0 && !isSpace(start - 1)) start--
+        }
+        return start
     }
 
     /** [typed] with an emote or emoji from the picker put in at the cursor or for the selected text. */

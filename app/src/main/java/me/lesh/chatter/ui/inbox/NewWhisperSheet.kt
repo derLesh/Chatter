@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.R
+import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.KnownChatter
 import me.lesh.chatter.chat.WhisperConversation
 import me.lesh.chatter.net.HelixUser
@@ -75,14 +76,15 @@ internal fun NewWhisperSheet(
     // Twitch's answer for the typed name; until it comes, "no such user" would be a guess.
     var lookup by remember { mutableStateOf<Lookup?>(null) }
     val typed = query.trim().removePrefix("@")
-    val known = remember(conversations, chatters) { knownCandidates(conversations, chatters) }
+    val known = remember(conversations, chatters, nicknames) { knownCandidates(conversations, chatters, nicknames) }
     val found = lookup?.takeIf { it.login.equals(typed, ignoreCase = true) }
     // Off the main thread: busy channels make thousands of people to go through per keystroke.
     val candidates by produceState(emptyList<WhisperCandidate>(), known, typed, nicknames, found) {
         value = withContext(Dispatchers.Default) { rankCandidates(known, typed, nicknames, found?.user) }
     }
-    val exact = candidates.firstOrNull { it.login.equals(typed, ignoreCase = true) || it.displayName.equals(typed, ignoreCase = true) }
-    val unknown = found != null && found.answered && found.user == null
+    val exact = candidateNamed(typed, known, candidates, nicknames)
+    val isNickname = ownersOf(typed, nicknames).isNotEmpty()
+    val unknown = !isNickname && found != null && found.answered && found.user == null
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { chatters = knownChatters() }
@@ -101,7 +103,7 @@ internal fun NewWhisperSheet(
 
     // A name Twitch does not know would only fail on sending; one it could not check gets the chance.
     val start = { exact ?: WhisperCandidate(typed.lowercase(), null, typed, null) }
-    val canStart = exact != null || isLogin(typed) && !unknown
+    val canStart = exact != null || !isNickname && isLogin(typed) && !unknown
 
     FormSheet(
         title = stringResource(R.string.new_whisper),
@@ -164,13 +166,44 @@ private fun CandidateRow(
 /** Twitch's answer for [login]: [user] is null if there is no such account or Twitch did not [answered]. */
 private data class Lookup(val login: String, val user: HelixUser?, val answered: Boolean)
 
-/** The people whispered with, most recent first, then everyone seen in the open channels. */
-internal fun knownCandidates(conversations: List<WhisperConversation>, chatters: List<KnownChatter>): List<WhisperCandidate> =
+/** The people whispered with, most recent first, then everyone seen in the open channels, then the others with a nickname. */
+internal fun knownCandidates(
+    conversations: List<WhisperConversation>,
+    chatters: List<KnownChatter>,
+    nicknames: Map<String, String>,
+): List<WhisperCandidate> =
     (
         conversations.map { WhisperCandidate(it.login, it.userId, it.displayName, it.color) } +
-            chatters.map { WhisperCandidate(it.login, null, it.displayName, it.color) }
+            chatters.map { WhisperCandidate(it.login, null, it.displayName, it.color) } +
+            nicknames.keys.map { WhisperCandidate(it, null, it, null) }
         )
         .distinctBy { it.login }
+
+/**
+ * Whom [typed] names in full. A nickname means its owner, not the stranger Twitch finds under it,
+ * unless someone in [known] has that name; null if several people have the nickname.
+ */
+internal fun candidateNamed(
+    typed: String,
+    known: List<WhisperCandidate>,
+    candidates: List<WhisperCandidate>,
+    nicknames: Map<String, String>,
+): WhisperCandidate? {
+    fun isNamed(person: WhisperCandidate) = person.login.equals(typed, ignoreCase = true) || person.displayName.equals(typed, ignoreCase = true)
+    val owners = ownersOf(typed, nicknames)
+    if (owners.isEmpty() || known.any(::isNamed)) return candidates.firstOrNull(::isNamed)
+    val owner = owners.singleOrNull() ?: return null
+    return known.firstOrNull { it.login == owner } ?: WhisperCandidate(owner, null, owner, null)
+}
+
+/** The logins of the people with the nickname [typed], except someone whose username it is anyway. */
+private fun ownersOf(typed: String, nicknames: Map<String, String>): Set<String> {
+    val name = CommandParser.plainNickname(typed)
+    if (name.isEmpty()) return emptySet()
+    return nicknames.filter { (login, nickname) ->
+        !login.equals(name, ignoreCase = true) && CommandParser.plainNickname(nickname).equals(name, ignoreCase = true)
+    }.keys
+}
 
 /**
  * [known] matching [typed] by display name, login or nickname: those starting with it first, the

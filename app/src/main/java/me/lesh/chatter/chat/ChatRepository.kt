@@ -104,12 +104,16 @@ enum class TwitchAnswer {
     None,
 }
 
-enum class SendResult {
+sealed interface SendResult {
     /** A message went out, which is no promise that it arrives; see [TwitchAnswer]. A command worked. */
-    Ok,
-    Empty, NotConnected, RateLimited,
+    data object Ok : SendResult
+    data object Empty : SendResult
+    data object NotConnected : SendResult
+    data object RateLimited : SendResult
     /** A command did not work (unknown, wrong usage or refused); the chat says why. */
-    CommandError,
+    data object CommandError : SendResult
+    /** A command was not run, as it names the people with these [logins] by the user's nickname for them. */
+    data class NicknameInCommand(val logins: List<String>) : SendResult
 }
 
 /**
@@ -151,6 +155,8 @@ class ChatRepository(
     private val storedWhispers: () -> List<InboxWhisper> = { emptyList() },
     /** Returns once [settings] holds what is stored: by default the history is on. */
     private val awaitSettings: suspend () -> Unit = {},
+    /** The user's nicknames for others, by lowercase login. */
+    nicknames: suspend () -> Map<String, String> = { emptyMap() },
     /** The phone's time of day. */
     private val now: () -> Long = System::currentTimeMillis,
     /** Injected for tests. */
@@ -303,8 +309,10 @@ class ChatRepository(
         buffers = buffers,
         modLog = modLog,
         penalized = penalized,
+        chatters = chatterRegistry,
         execute = commands::execute,
         settings = settings,
+        nicknames = nicknames,
         account = { auth.account },
         say = ::system,
         pinChanged = { pins.refresh(it) },

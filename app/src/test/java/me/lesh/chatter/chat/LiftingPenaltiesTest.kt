@@ -76,6 +76,7 @@ class LiftingPenaltiesTest {
             buffers = buffers,
             modLog = ModLog(buffers, { _, _ -> null }),
             penalized = penalized,
+            chatters = chatters,
             execute = { command, channelId, account, isBanned ->
                 val before = asked().size
                 try {
@@ -86,6 +87,7 @@ class LiftingPenaltiesTest {
                 }
             },
             settings = settings,
+            nicknames = { emptyMap() },
             account = { mod },
             say = { _, _, _ -> },
             pinChanged = {},

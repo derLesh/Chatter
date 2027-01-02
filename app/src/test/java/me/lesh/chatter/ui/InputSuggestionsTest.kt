@@ -44,6 +44,7 @@ class InputSuggestionsTest {
         emotes: List<String> = emptyList(),
         role: ChatRole = ChatRole.Broadcaster,
         people: List<KnownChatter> = emptyList(),
+        nicknames: Map<String, String> = emptyMap(),
         chatters: suspend (String) -> List<String>,
     ) = InputSuggestions(
         scope,
@@ -57,6 +58,7 @@ class InputSuggestionsTest {
             rememberEmote = {},
         ),
         chattersIn = { people },
+        nicknames = { nicknames },
         botCommands = BotCommands(bots, BotListFiles(File("unused")), scope, botsOn = { emptySet() }),
         twitchCommands = TwitchCommands { "Description" },
         roleIn = { role },
@@ -110,6 +112,62 @@ class InputSuggestionsTest {
         assertEquals(ChatCommand.Timeout("daniel_two", 600, null), CommandParser.parse(composer.input.text + "10m"))
         input.applySuggestion(offeredFor(input, "/ban @dan").first())
         assertEquals("/ban @daniel ", composer.input.text)
+    }
+
+    @Test fun aCommandFindsPeopleByNicknameAndWritesTheirUsername() {
+        val people = sharedName + KnownChatter("xx_4nn4_xx", "xX_4nn4_Xx", null)
+        val nicknames = mapOf("xx_4nn4_xx" to "Anna", "daniel" to "Anna Maria", "gone" to "Annika", "forsen" to "forsen")
+        val input = suggestions(people = people, nicknames = nicknames) { emptyList() }
+
+        val offered = offeredFor(input, "/timeout @ann")
+        assertEquals(listOf("@daniel", "@xX_4nn4_Xx", "@gone"), offered.map { it.value })
+        assertEquals(listOf("@Anna Maria (daniel)", "@Anna (xX_4nn4_Xx)", "@Annika (gone)"), offered.map { it.shown })
+        assertEquals(listOf("Anna (xX_4nn4_Xx)"), offeredFor(input, "/w 4nn4").map { it.shown })
+        assertEquals(
+            "someone not in the chat only once they are looked for",
+            listOf("Anna Maria (daniel)", "다니엘 (daniel_two)", "Forsen", "Anna (xX_4nn4_Xx)"),
+            offeredFor(input, "/ban ").map { it.shown },
+        )
+
+        input.applySuggestion(offeredFor(input, "/timeout Anna").first { it.shown.startsWith("Anna (") })
+        assertEquals("/timeout xX_4nn4_Xx ", composer.input.text)
+
+        val off = suggestions(Settings(userSuggestions = false), people = people, nicknames = nicknames) { emptyList() }
+        assertEquals(emptyList<String>(), offeredFor(off, "/ban Anna").map { it.value })
+    }
+
+    @Test fun aNicknameOfSeveralWordsIsReplacedWhole() {
+        val nicknames = mapOf("daniel" to "Anna Maria", "forsen" to "The  old one")
+        val input = suggestions(people = sharedName, nicknames = nicknames) { emptyList() }
+        fun picked(text: String): String {
+            input.applySuggestion(offeredFor(input, text).single { it.value.removePrefix("@") == "daniel" })
+            return composer.input.text
+        }
+        val onSomeone = TwitchCommands.ALL.filter { it.arguments.firstOrNull()?.namesSomeone == true }.map { it.name }
+        for (command in onSomeone) for (typed in listOf("Anna ", "Anna M", "anna  maria")) {
+            assertEquals("/$command $typed", "/$command daniel ", picked("/$command $typed"))
+        }
+        assertEquals("/mod @daniel ", picked("/mod @Anna M"))
+        assertEquals("／mod　daniel ", picked("／mod　Anna　M"))
+        assertEquals(listOf("Forsen"), offeredFor(input, "/mod the old o").map { it.value })
+
+        input.onInputChange(TextFieldValue("/timeout Anna M 600 spam", TextRange(15)))
+        scope.runCurrent()
+        input.applySuggestion(input.suggestions.first())
+        assertEquals("/timeout daniel 600 spam", composer.input.text)
+    }
+
+    @Test fun aCommandForOnePersonOffersNobodyAfterThem() {
+        val input = suggestions(people = sharedName, nicknames = mapOf("daniel" to "Anna Maria")) { emptyList() }
+        for (command in listOf("mod", "unban", "raid", "block")) {
+            assertEquals(command, emptyList<String>(), offeredFor(input, "/$command someone ").map { it.value })
+            assertEquals(command, emptyList<String>(), offeredFor(input, "/$command someone M").map { it.value })
+        }
+    }
+
+    @Test fun aNicknameWithAnAtSignIsFoundAndShownLikeTheOthers() {
+        val input = suggestions(people = sharedName, nicknames = mapOf("forsen" to "@Anna", "daniel" to "Hanna")) { emptyList() }
+        assertEquals(listOf("@Anna (Forsen)", "@Hanna (daniel)"), offeredFor(input, "/ban @ann").map { it.shown })
     }
 
     @Test fun aMentionPutIntoACommandNamesTheLogin() {

@@ -54,6 +54,9 @@ sealed interface ChatCommand {
     data class Unknown(val name: String) : ChatCommand
 }
 
+/** A [name] the user gave the people with these [logins]. */
+data class TypedNickname(val name: String, val logins: List<String>)
+
 object CommandParser {
     /** Twitch's longest timeout, two weeks, in seconds. */
     const val MAX_TIMEOUT_SECONDS = 1_209_600
@@ -161,6 +164,28 @@ object CommandParser {
             "block", "unblock" -> user?.let { ChatCommand.Block(it, block = name == "block") } ?: usage()
             else -> ChatCommand.Unknown(name)
         }
+    }
+
+    /** [nickname] as someone types it into a command: with single spaces and no "@" in front. */
+    fun plainNickname(nickname: String): String = nickname.trim().replace(SPACES, " ").removePrefix("@")
+
+    /**
+     * The nickname that stands in [input] where its command wants a username; null without one. Of
+     * "Anna" and "Anna Maria" the longer one that fits. [nicknames] are by login, and one that is
+     * only its owner's username in other capitals does no harm.
+     */
+    fun nicknameIn(input: String, nicknames: Map<String, String>): TypedNickname? {
+        val words = plain(input.trim()).split(SPACES)
+        val command = words.first().takeIf { it.startsWith('/') }?.let { TwitchCommands.named(it.substring(1)) }
+        if (command?.arguments?.firstOrNull()?.namesSomeone != true) return null
+        val typed = words.drop(1).joinToString(" ").removePrefix("@") + " "
+        val fitting = nicknames
+            .map { (login, nickname) -> login to plainNickname(nickname) }
+            .filter { (login, name) ->
+                name.isNotEmpty() && !name.equals(login, ignoreCase = true) && typed.startsWith("$name ", ignoreCase = true)
+            }
+        val longest = fitting.maxByOrNull { (_, name) -> name.length }?.second ?: return null
+        return TypedNickname(longest, fitting.filter { (_, name) -> name.equals(longest, ignoreCase = true) }.map { (login, _) -> login })
     }
 
     /**

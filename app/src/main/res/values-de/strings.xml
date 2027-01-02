@@ -469,6 +469,7 @@
         <item quantity="other">%1$s sind nicht erreichbar</item>
     </plurals>
     <string name="error_rate_limited">Du sendest Nachrichten zu schnell.</string>
+    <string name="error_nickname_in_command">Befehle brauchen den Nutzernamen: %1$s</string>
     <string name="error_unsupported_command">Unbekannter Befehl: /%1$s</string>
     <string name="list_full">Diese Liste ist voll. Entferne zuerst einen Eintrag.</string>
     <string name="error_invalid_channel">Das ist kein gültiger Kanal.</string>

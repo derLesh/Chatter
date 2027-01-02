@@ -41,7 +41,9 @@ class TwitchCommands(private val describe: (Int) -> String) {
     fun hint(typed: TypedArguments, role: ChatRole): ArgumentHint? {
         val command = named(typed.command.removePrefix("/"))?.takeIf { it.access.allows(role) } ?: return null
         if (command.arguments.isEmpty()) return null
-        return BotUsage.hint(listOf(command.arguments), describe(command.about), typed)
+        val hint = BotUsage.hint(listOf(command.arguments), describe(command.about), typed) ?: return null
+        // Twitch acts on the first one only, so a second name would leave a wrong first one standing.
+        return if (typed.before.isEmpty()) hint else hint.copy(namesSomeone = false)
     }
 
     companion object {

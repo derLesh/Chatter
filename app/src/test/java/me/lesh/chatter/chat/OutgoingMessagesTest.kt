@@ -20,8 +20,10 @@ import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.stats.TalkedTo
 import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.testing.FakeTwitchLogin
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Messages going out: as which account, how fast, how often, and what happens without an answer. */
@@ -89,6 +91,8 @@ class OutgoingMessagesTest {
     private val connection = Connection()
     private var active: Account? = Account("lukas", "1", "token-1", refreshToken = null, expiresAt = Long.MAX_VALUE)
 
+    private val nicknames = NicknameRepository(MemoryStore(), scope.backgroundScope)
+
     private val outgoing: OutgoingMessages = run {
         val twitch = FakeTwitchLogin()
         val context = ContextWrapper(null)
@@ -102,8 +106,10 @@ class OutgoingMessagesTest {
             buffers = buffers,
             modLog = ModLog(buffers, { _, _ -> null }),
             penalized = PenalizedChatters(),
+            chatters = chatters,
             execute = CommandExecutor(context, twitch.helix, twitch.auth, WhisperSender(context, twitch.helix, twitch.auth), blocked)::execute,
             settings = settings,
+            nicknames = nicknames::stored,
             account = { active },
             say = { _, _, _ -> },
             pinChanged = {},
@@ -240,6 +246,50 @@ class OutgoingMessagesTest {
             listOf("0 forsen \u0001ACTION waves\u0001", "0 xqc \u0001ACTION waves\u0001", "0 nymn ／(^o^)＼ hi"),
             connection.sent,
         )
+    }
+
+    /** Whose nickname kept [command] from running; null if it got to the executor. */
+    private suspend fun heldFor(command: String): List<String>? = try {
+        (send("forsen", command) as SendResult.NicknameInCommand).logins
+    } catch (_: NullPointerException) {
+        // Without a phone there is no text for its answer.
+        null
+    }
+
+    @Test
+    fun aNicknameInACommandHitsNobody() = scope.runTest {
+        nicknames.set("xx_4nn4_xx", "Anna")
+        val onSomeone = listOf(
+            "w", "whisper", "ban", "unban", "timeout", "untimeout", "warn", "monitor", "unmonitor", "restrict",
+            "unrestrict", "shoutout", "mod", "unmod", "vip", "unvip", "raid", "block", "unblock",
+        )
+        for (command in onSomeone) assertEquals(command, listOf("xx_4nn4_xx"), heldFor("/$command @anna 600 spam"))
+        assertEquals(listOf("xx_4nn4_xx"), heldFor("／ban　Anna　spam"))
+        assertNull(heldFor("/ban xx_4nn4_xx"))
+        assertNull(heldFor("/ban annabelle Anna"))
+        assertNull("about no person", heldFor("/marker Anna"))
+    }
+
+    @Test
+    fun aNicknameThatIsAUsernameInThisChatMeansThatPerson() = scope.runTest {
+        nicknames.set("xx_4nn4_xx", "Anna")
+        nicknames.set("forsen", "Forsen")
+        chatters.remember("xqc", "anna", "Anna", null)
+        assertEquals("seen in another chat", listOf("xx_4nn4_xx"), heldFor("/ban Anna"))
+        chatters.remember("forsen", "anna", "Anna", null)
+        assertNull(heldFor("/ban Anna"))
+        assertNull("their own username", heldFor("/ban Forsen"))
+    }
+
+    @Test
+    fun aNicknameOfSeveralWordsIsFoundWhole() = scope.runTest {
+        nicknames.set("xx_4nn4_xx", "Anna")
+        nicknames.set("maria_2", "Anna  Maria")
+        nicknames.set("maria_3", "anna maria")
+        chatters.remember("forsen", "anna", "Anna", null)
+        assertEquals(listOf("maria_2", "maria_3"), heldFor("/timeout Anna Maria 600"))
+        assertNull(heldFor("/timeout Anna 600"))
+        assertNull(heldFor("/ban Anna Marias friend"))
     }
 
     @Test

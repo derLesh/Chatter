@@ -15,9 +15,11 @@ import me.lesh.chatter.chat.BotCommands
 import me.lesh.chatter.chat.BotSuggestion
 import me.lesh.chatter.chat.BotUsage
 import me.lesh.chatter.chat.ChatRole
+import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.KnownChatter
 import me.lesh.chatter.chat.TwitchCommand
 import me.lesh.chatter.chat.TwitchCommands
+import me.lesh.chatter.chat.TypedArguments
 import me.lesh.chatter.chat.chatterName
 import me.lesh.chatter.chat.nameInCommand
 import me.lesh.chatter.emotes.Emoji
@@ -33,9 +35,10 @@ sealed interface Suggestion {
     data class BotCommandSuggestion(val command: BotSuggestion) : Suggestion
     /**
      * A word for a command's argument, like one of its choices or a login. [shown] also says whom a
-     * login means when their name is in another script.
+     * login means when they have a nickname or their name is in another script. It replaces the last
+     * [words] typed up to the cursor: a nickname can have several.
      */
-    data class ArgumentSuggestion(val value: String, val shown: String = value) : Suggestion
+    data class ArgumentSuggestion(val value: String, val shown: String = value, val words: Int = 1) : Suggestion
     /** [shortcode] is the one that matched what was typed. */
     data class EmojiSuggestion(val emoji: Emoji, val shortcode: String) : Suggestion
 }
@@ -50,6 +53,8 @@ internal class InputSuggestions(
     private val picture: PictureSender,
     private val words: WordSuggestions,
     private val chattersIn: suspend (channel: String) -> List<KnownChatter>,
+    /** By lowercase login. */
+    private val nicknames: () -> Map<String, String>,
     private val botCommands: BotCommands,
     private val twitchCommands: TwitchCommands,
     private val roleIn: (String) -> ChatRole,
@@ -94,7 +99,7 @@ internal class InputSuggestions(
         suggestionJob = scope.launch {
             suspend fun show(hint: ArgumentHint?) {
                 val ranked = withContext(worker) {
-                    val forArgument = if (hint == null || arguments == null) emptyList() else argumentSuggestions(channel, hint, arguments.current)
+                    val forArgument = if (hint == null || arguments == null) emptyList() else argumentSuggestions(channel, hint, arguments)
                     if (forArgument.isNotEmpty() || word == null) forArgument else rank(channel, word, inCommand(typed.text))
                 }
                 // Only for the input and channel they were made for.
@@ -120,17 +125,54 @@ internal class InputSuggestions(
     /**
      * The argument's choices, names where it wants someone, then the named parameters. Offered
      * before anything is typed; an "@" the user typed stays. Someone is written by login: Twitch and
-     * the bots find nobody by a name in another script, which several people can share.
+     * the bots find nobody by a nickname or a name in another script, which several people can share.
      */
-    private suspend fun argumentSuggestions(channel: String, hint: ArgumentHint, typed: String): List<Suggestion> {
-        val at = if (typed.startsWith("@")) "@" else ""
-        val people = if (!hint.namesSomeone) emptyList() else words.people(typed, chattersIn(channel), limit = 15).map {
-            Suggestion.ArgumentSuggestion(at + nameInCommand(it.displayName, it.login), at + chatterName(it.displayName, it.login, NameStyle.OtherScripts))
-        }
+    private suspend fun argumentSuggestions(channel: String, hint: ArgumentHint, typed: TypedArguments): List<Suggestion> {
+        val nicknames = nicknames().mapValues { (_, nickname) -> CommandParser.plainNickname(nickname) }
+        val people = if (!hint.namesSomeone) emptyList() else peopleFor(channel, listOf(typed.current), nicknames)
         // A chatter can be called like a choice, and the chip row takes each one once.
-        return (hint.choices.map { Suggestion.ArgumentSuggestion(it) } + people + hint.parameters.map { Suggestion.ArgumentSuggestion(it) })
+        return (byLongNickname(channel, hint, typed, nicknames) + hint.choices.map { Suggestion.ArgumentSuggestion(it) } + people + hint.parameters.map { Suggestion.ArgumentSuggestion(it) })
             .distinctBy { it.value.lowercase() }
     }
+
+    /**
+     * People whose nickname of several words is being typed, like "Anna M" for "Anna Maria". Each word
+     * counts as an argument, so picking one only for the last word would leave "Anna" as the person.
+     */
+    private suspend fun byLongNickname(
+        channel: String,
+        hint: ArgumentHint,
+        typed: TypedArguments,
+        nicknames: Map<String, String>,
+    ): List<Suggestion.ArgumentSuggestion> {
+        val starts = typed.before.indices.filter { start -> hint.forms.any { it.arguments.getOrNull(start)?.namesSomeone == true } }
+        return starts.flatMap { start ->
+            val name = typed.before.drop(start) + typed.current
+            val begun = name.joinToString(" ").removePrefix("@")
+            peopleFor(channel, name, nicknames.filterValues { it.startsWith(begun, ignoreCase = true) })
+        }
+    }
+
+    /**
+     * Those the [name] typed so far fits. Once there is something of it, also people with a nickname
+     * who are not in the chat, as for /unban or /w. [nicknames] are by login.
+     */
+    private suspend fun peopleFor(channel: String, name: List<String>, nicknames: Map<String, String>): List<Suggestion.ArgumentSuggestion> {
+        val typed = name.joinToString(" ")
+        val at = if (typed.startsWith("@")) "@" else ""
+        val here = chattersIn(channel)
+        val elsewhere = if (typed == at) emptySet() else nicknames.keys - here.mapTo(HashSet()) { it.login }
+        return words.people(typed, here + elsewhere.map { KnownChatter(it, it, null) }, nicknames, limit = 15).map {
+            Suggestion.ArgumentSuggestion(at + nameInCommand(it.displayName, it.login), at + nameToPick(it, nicknames[it.login]), name.size)
+        }
+    }
+
+    private fun nameToPick(person: KnownChatter, nickname: String?): String =
+        if (nickname.isNullOrEmpty() || nickname.equals(person.login, ignoreCase = true)) {
+            chatterName(person.displayName, person.login, NameStyle.OtherScripts)
+        } else {
+            "$nickname (${nameInCommand(person.displayName, person.login)})"
+        }
 
     private suspend fun rank(channel: String, word: Autocomplete.Word, inCommand: Boolean): List<Suggestion> {
         if (word.finished) return words.rank(channel, word)
