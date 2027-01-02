@@ -101,6 +101,29 @@ class MentionInboxTest {
     }
 
     @Test
+    fun mentionsReadInTheirNotificationStayInTheInboxOfThatAccountOnly() = runTest {
+        val account = MutableStateFlow("1")
+        val store = MemoryStore()
+        val inbox = MentionInboxRepository(store, account, backgroundScope) { MutableStateFlow(false) }
+        inbox.add(mention("m"), read = false, account = "1")
+        inbox.add(mention("elsewhere").copy(channel = "xqc"), read = false, account = "1")
+        inbox.add(mention("other account"), read = false, account = "2")
+
+        account.value = "2"
+        inbox.markChannelRead("forsen", account = "1")
+        runCurrent()
+        assertEquals(1, inbox.unreadCount.value)
+        account.value = "1"
+        runCurrent()
+        assertEquals(mapOf("m" to true, "elsewhere" to false), inbox.mentions.value.associate { it.id to it.read })
+
+        inbox.saveNow().join()
+        val again = MentionInboxRepository(store, account, backgroundScope) { MutableStateFlow(false) }
+        runCurrent()
+        assertEquals("saved before the process may end", 1, again.unreadCount.value)
+    }
+
+    @Test
     fun aMentionFromTheBackgroundIsWrittenSoonOnceTheAppIsOpened() = runTest {
         val store = CountingStore()
         val inFront = MutableStateFlow(false)

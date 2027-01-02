@@ -32,6 +32,9 @@ const val INBOX_TAB_SAVED = 2
 const val EXTRA_WHISPER = "whisper"
 const val EXTRA_WHISPER_USER_ID = "whisper_user_id"
 
+/** When the newest whisper in the notification was written, in epoch milliseconds. */
+const val EXTRA_WHISPERS_UP_TO = "whispers_up_to"
+
 /**
  * In every reply action: the user id of the account the notification was for. The answer is sent as
  * that account or not at all, never as whichever account is active by then.

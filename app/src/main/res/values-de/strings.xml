@@ -10,6 +10,7 @@
     </plurals>
     <string name="notif_disconnect">Trennen</string>
     <string name="notif_reply">Antworten</string>
+    <string name="notif_mark_read">Als gelesen markieren</string>
     <string name="notif_reply_failed">Deine Antwort konnte nicht gesendet werden</string>
     <string name="notif_reply_other_account">Nicht gesendet: Chatter nutzt inzwischen ein anderes Konto</string>
     <string name="notif_whisper_public">Neue Flüsternachricht</string>

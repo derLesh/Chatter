@@ -1,0 +1,1 @@
+minor: Mark mentions and whispers as read right in their notification

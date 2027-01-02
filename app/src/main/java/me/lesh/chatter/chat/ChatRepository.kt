@@ -624,6 +624,11 @@ class ChatRepository(
         scope.launch(worker) { buffers.clearUnread(channel) }
     }
 
+    /** The mentions [account] got in [channel] were read outside the chat, so its other new messages stay unread. */
+    fun clearUnreadMentions(channel: String, account: String) = scope.launch(worker) {
+        if (account == unreadOwner) _unreadMentions.update { it - channel }
+    }
+
     /** The latest messages of one user in a channel, oldest first, for the user card. */
     suspend fun messagesFrom(channel: String, login: String, limit: Int = 30): List<ChatItem> =
         buffers.from(channel, login, limit)

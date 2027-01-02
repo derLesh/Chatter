@@ -26,6 +26,7 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -57,6 +58,7 @@ import me.lesh.chatter.util.EXTRA_INBOX_TAB
 import me.lesh.chatter.util.EXTRA_LIVE_CHANNEL
 import me.lesh.chatter.util.EXTRA_MESSAGE
 import me.lesh.chatter.util.EXTRA_WHISPER
+import me.lesh.chatter.util.EXTRA_WHISPERS_UP_TO
 import me.lesh.chatter.util.EXTRA_WHISPER_LOGIN
 import me.lesh.chatter.util.EXTRA_WHISPER_USER_ID
 import me.lesh.chatter.util.INBOX_TAB_WHISPERS
@@ -454,6 +456,12 @@ class ChatNotifier(
             .setLocusId(LocusIdCompat(shortcutId))
             .setContentIntent(openChannelIntent(context, channel, jumpTo))
             .addAction(mentionReplyAction(channel, account))
+            .apply {
+                // A guest has no inbox.
+                if (account != null) addAction(
+                    markReadAction(contentUri("mentions-read", channel)) { putExtra(EXTRA_CHANNEL, channel).putExtra(EXTRA_ACCOUNT, account) },
+                )
+            }
             .setOnlyAlertOnce(!alert)
             .apply { if (settings.value.bubbles) setBubbleMetadata(bubbleMetadata(channel, icon, jumpTo)) }
             .build()
@@ -466,9 +474,8 @@ class ChatNotifier(
      * it the bubble. [unlessBubble] is for a bubble that is not running: Android ended it, holds
      * the text written there, and would delete it with the bubble.
      */
-    fun clear(channel: String, unlessBubble: Boolean = false) {
+    fun clear(channel: String, unlessBubble: Boolean = false): Job =
         scope.launch(worker) { if (!unlessBubble || !hasBubble(channel)) clearNow(channel) }
-    }
 
     private fun hasBubble(channel: String): Boolean = runCatching {
         context.getSystemService(ActivityManager::class.java).appTasks.any { task ->
@@ -597,6 +604,18 @@ class ChatNotifier(
         runCatching { ShortcutManagerCompat.removeDynamicShortcuts(context, gone) }
         published -= gone.toSet()
         gone.forEach(whisperShortcutLooks::remove)
+    }
+
+    /**
+     * Removes the notification of the whispers [owner] got from [partner], unless one came that is
+     * not read yet: that one's own update is on its way or already up. The shortcut stays until the
+     * next [refreshWhispers], which needs the login to be read and would take the others down before.
+     */
+    suspend fun clearWhispersWith(owner: String, partner: WhisperPartner) = whisperLock.withLock {
+        if (whisperNotificationLines(whispersWith(owner, partner)).isNotEmpty()) return@withLock
+        shownWhispers()
+            .filter { shown -> shown.notification.extras.let { it.getString(EXTRA_WHISPER_OWNER) == owner && partner.isShownIn(it) } }
+            .forEach { manager.cancel(it.tag, WHISPER_NOTIFICATION_ID) }
     }
 
     /** See [whisperShortcuts]. */
@@ -799,6 +818,12 @@ class ChatNotifier(
             .setShortcutId(shortcutId)
             .setLocusId(LocusIdCompat(shortcutId))
             .addAction(whisperReplyAction(login, userId, owner))
+            .addAction(
+                markReadAction(contentUri("whispers-read", login)) {
+                    putExtra(EXTRA_WHISPER, login).putExtra(EXTRA_WHISPER_USER_ID, userId).putExtra(EXTRA_ACCOUNT, owner)
+                    putExtra(EXTRA_WHISPERS_UP_TO, lines.maxOfOrNull { it.timestamp } ?: 0)
+                },
+            )
             // As for mentions: only a new whisper sounds, not the user's answer or a refresh.
             .setOnlyAlertOnce(!alert)
             .addExtras(extras)
@@ -898,6 +923,21 @@ class ChatNotifier(
             .setShowsUserInterface(false)
             // It writes as the user, so a locked phone asks to unlock first.
             .setAuthenticationRequired(true)
+            .build()
+    }
+
+    /** [target] keeps the buttons of two notifications apart, for the same reason as [replyUri]. */
+    private fun markReadAction(target: Uri, whose: Intent.() -> Unit): NotificationCompat.Action {
+        val intent = Intent(context, MarkReadReceiver::class.java).setData(target).apply(whose)
+        val pending = PendingIntent.getBroadcast(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Action.Builder(R.drawable.ic_done_all, context.getString(R.string.notif_mark_read), pending)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .setShowsUserInterface(false)
             .build()
     }
 

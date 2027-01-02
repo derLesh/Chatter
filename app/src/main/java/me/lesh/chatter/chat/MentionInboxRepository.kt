@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -209,9 +210,7 @@ class MentionInboxRepository(
     }
 
     /** Writes what changed now, for moments the process may end. */
-    fun saveNow() {
-        scope.launch { save() }
-    }
+    fun saveNow(): Job = scope.launch { save() }
 
     /** Never changes an inbox it cannot read; see [decodeStored]. */
     private suspend fun update(arrival: Boolean = false, transform: (List<InboxMention>) -> List<InboxMention>) {

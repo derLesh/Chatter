@@ -102,6 +102,7 @@ import me.lesh.chatter.chat.UserPictures
 import me.lesh.chatter.chat.WhisperFiles
 import me.lesh.chatter.chat.WhisperInboxRepository
 import me.lesh.chatter.chat.WhisperOutbox
+import me.lesh.chatter.chat.WhisperPartner
 import me.lesh.chatter.chat.WhisperResult
 import me.lesh.chatter.chat.WhisperSender
 import me.lesh.chatter.chat.XPostSource
@@ -918,6 +919,25 @@ class AppContainer(
     }
 
     private fun whisperNotSent(why: Int) = WhisperResult(sent = false, message = context.getString(why))
+
+    /**
+     * What was read in a notification, by [account]. The broadcast may have started the process, which
+     * can end again right after it, so this returns once it is saved.
+     */
+    suspend fun mentionsReadInNotification(account: String, channel: String) {
+        val bubbleOpen = withContext(Dispatchers.Main) { bubbleDrafts.isOpen(channel) }
+        notifier.clear(channel, unlessBubble = !bubbleOpen).join()
+        chat.clearUnreadMentions(channel, account).join()
+        inbox.markChannelRead(channel, account)
+        inbox.saveNow().join()
+    }
+
+    /** Like [mentionsReadInNotification], for the whispers [account] got from [partner], the newest shown at [upTo]. */
+    suspend fun whispersReadInNotification(account: String, partner: WhisperPartner, upTo: Long) {
+        whisperInbox.markReadWith(account, partner, upTo)
+        notifier.clearWhispersWith(account, partner)
+        whisperInbox.saveNow().join()
+    }
 
     /** Like [connect], but leaves the connection closed when the user closed it. */
     fun connectUnlessClosedByUser() = connector.connectUnlessClosedByUser()
