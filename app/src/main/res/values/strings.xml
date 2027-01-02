@@ -297,7 +297,7 @@
     <string name="undo_ban_failed">%1$s is still banned</string>
     <string name="undo_timeout_failed">%1$s is still timed out</string>
     <string name="undo_banned_since">Not lifted: %1$s has since been banned</string>
-    <string name="undo_timed_out_since">Not lifted: %1$s has since been timed out again</string>
+    <string name="undo_timed_out_since">Not lifted: %1$s has since been timed out</string>
     <string name="rename_channel">Rename</string>
     <string name="rename_channel_hint">Give the channel a nickname</string>
     <string name="channel_settings_stream">Stream</string>

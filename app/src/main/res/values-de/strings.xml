@@ -295,7 +295,7 @@
     <string name="undo_ban_failed">%1$s ist weiter gebannt</string>
     <string name="undo_timeout_failed">Der Timeout für %1$s ist weiterhin aktiv</string>
     <string name="undo_banned_since">Nicht aufgehoben: %1$s wurde inzwischen gebannt</string>
-    <string name="undo_timed_out_since">Nicht aufgehoben: %1$s hat inzwischen einen neuen Timeout</string>
+    <string name="undo_timed_out_since">Nicht aufgehoben: %1$s hat inzwischen einen Timeout bekommen</string>
     <string name="rename_channel">Umbenennen</string>
     <string name="rename_channel_hint">Gib dem Kanal einen Spitznamen</string>
     <string name="channel_settings_stream">Stream</string>
