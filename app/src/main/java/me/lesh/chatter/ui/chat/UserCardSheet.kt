@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -46,7 +45,6 @@ import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,7 +80,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -91,7 +88,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -115,6 +111,7 @@ import me.lesh.chatter.R
 import me.lesh.chatter.badges.Badge
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.LowTrust
+import me.lesh.chatter.chat.MessageBuilder
 import me.lesh.chatter.chat.Penalty
 import me.lesh.chatter.chat.Suspicion
 import me.lesh.chatter.net.HelixUser
@@ -230,13 +227,12 @@ fun UserCardSheet(
         if (user == null) user = loading.await()
     }
 
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val isUserMessage = item.login != null
     val textReplaced = style.deletedMessages.lookOf(item) == DeletedMessages.TextReplaced
     val canReply = !guest && onReply != null && style.deletedMessages.canAnswer(item)
     // Only a message Twitch confirmed and posted has the id to pin or delete it by.
-    val confirmed = !item.id.startsWith("local-") && !item.deleted && item.autoMod == null
+    val confirmed = !item.id.startsWith(MessageBuilder.OWN_ID_PREFIX) && !item.deleted && item.autoMod == null
     val pinIcon = ImageVector.vectorResource(R.drawable.ic_push_pin)
     val saveIcon = ImageVector.vectorResource(if (saved == true) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border)
     val copyIcon = ImageVector.vectorResource(R.drawable.ic_content_copy)
@@ -261,10 +257,18 @@ fun UserCardSheet(
             if (!buttonsFirst) tapped()
             val reply = ButtonAction(R.string.action_reply, Icons.AutoMirrored.Filled.Send) { onReply?.invoke(); onDismiss() }
                 .takeIf { canReply }
-            val copy = ButtonAction(R.string.action_copy, copyIcon) {
-                clipboard.setText(AnnotatedString(item.text.ifEmpty { item.systemText.orEmpty() }))
+            fun copyAndClose(text: String) {
+                context.copyText(text)
                 onDismiss()
-            }.takeIf { !textReplaced }
+            }
+            val copyMessage = { copyAndClose(item.text.ifEmpty { item.systemText.orEmpty() }) }
+            val links = remember(item) { linksToCopy(item.segments) }
+            val copy = ButtonAction(
+                R.string.action_copy,
+                copyIcon,
+                choices = copyChoices(links, copyMessage, ::copyAndClose, onShareLink = { shareLink(context, it); onDismiss() }),
+                onClick = copyMessage,
+            ).takeIf { !textReplaced }
             val mention = ButtonAction(R.string.action_mention, Icons.Default.Person) { onMention?.invoke(); onDismiss() }
                 .takeIf { isUserMessage && !guest && onMention != null }
             // They swap places, Mention stays in the middle.
@@ -313,7 +317,6 @@ fun UserCardSheet(
             // with the harsh actions in a group of their own.
             val uriHandler = LocalUriHandler.current
             val openIcon = ImageVector.vectorResource(R.drawable.ic_open_in_new)
-            val reportIcon = ImageVector.vectorResource(R.drawable.ic_report_flag)
             val menu = listOf(
                 listOfNotNull(
                     ButtonAction(R.string.action_whisper, Icons.Default.MailOutline) {
@@ -325,17 +328,7 @@ fun UserCardSheet(
                         ButtonAction(R.string.action_open_on_twitch, openIcon) { uriHandler.openUri("https://www.twitch.tv/$login") }
                     },
                 ),
-                if (item.isOwn) emptyList() else listOfNotNull(
-                    // Blocking needs the profile's Twitch id; reporting works without it.
-                    user?.let { user ->
-                        ButtonAction(
-                            label = if (blocked) R.string.action_unblock else R.string.action_block,
-                            icon = if (blocked) Icons.Default.Check else Icons.Default.Clear,
-                            danger = !blocked,
-                        ) { onBlock(user, !blocked); onDismiss() }
-                    },
-                    ButtonAction(R.string.action_report, reportIcon, danger = true) { reporting = true },
-                ),
+                if (item.isOwn) emptyList() else blockAndReport(user, blocked, { user, block -> onBlock(user, block); onDismiss() }) { reporting = true },
             ).filter { it.isNotEmpty() }
             Header(
                 item.login, item.displayName, item.color, item.badges, user, style, imageLoader, menu,
@@ -462,16 +455,11 @@ fun UserCardSheet(
 }
 
 /**
- * What a mod can do to the author, below the [message] it is about: the timeout lengths under a
- * heading of their own, one tap each, and a + for a length and reason of one's own; then deleting
- * the message and banning, the ban in the error colours. Ban is a split button: the large part bans
- * at once, the pen beside it asks for a reason first. The heading sits close to the lengths and
- * apart from the rest, so they read as the timeout's. While the author is timed out or banned,
- * [penalty], the heading says so and [onLiftPenalty] takes the lengths' place; a banned author has
- * no Ban button. Below them, with [onLowTrust], whether the author is monitored or restricted,
- * [lowTrust], null where that is not known.
+ * What a mod can do to the author of [message]. Ban bans at once, the pen beside it asks for a reason
+ * first. The heading sits close to the timeout lengths and apart from the rest, so it reads as
+ * theirs. While the author is timed out or banned, [penalty], [onLiftPenalty] takes the lengths'
+ * place. [lowTrust], monitored or restricted, is null where that is not known.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ModeratePage(
     message: @Composable () -> Unit,
@@ -485,16 +473,17 @@ internal fun ModeratePage(
     penalty: Penalty? = null,
     onLiftPenalty: () -> Unit = {},
     lowTrust: LowTrust? = null,
-    onLowTrust: ((LowTrust) -> Unit)? = null,
+    onLowTrust: (LowTrust) -> Unit,
 ) {
-    val timedOutUntil = (penalty as? Penalty.TimedOut)?.until ?: 0L
+    val timeout = penalty as? Penalty.TimedOut
+    val secondsTimedOut = { timeout?.secondsLeft(System.currentTimeMillis()) ?: 0L }
     // Ticks like the input's countdown, and the lengths come back once the timeout ran out.
-    val timeoutLeft by produceState(secondsUntil(timedOutUntil), timedOutUntil) {
+    val timeoutLeft by produceState(secondsTimedOut(), timeout) {
         // Another mod can time them out while the card is open.
-        value = secondsUntil(timedOutUntil)
+        value = secondsTimedOut()
         while (value > 0) {
             delay(250)
-            value = secondsUntil(timedOutUntil)
+            value = secondsTimedOut()
         }
     }
     val banned = penalty == Penalty.Banned
@@ -585,7 +574,7 @@ internal fun ModeratePage(
                 }
             }
         }
-        if (onLowTrust != null) LowTrustChoice(lowTrust, onLowTrust)
+        LowTrustChoice(lowTrust, onLowTrust)
     }
 }
 
@@ -660,9 +649,6 @@ private fun SuspicionRow(suspicion: Suspicion) {
     }
 }
 
-private fun secondsUntil(epochMillis: Long): Long =
-    ((epochMillis - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
-
 private enum class CardTab(val label: Int, val icon: Int) {
     Message(R.string.user_card_tab_message, R.drawable.ic_chat),
     History(R.string.user_card_tab_history, R.drawable.ic_history),
@@ -700,6 +686,20 @@ internal fun AvatarDialog(user: HelixUser?, name: String, imageLoader: ImageLoad
         )
     }
 }
+
+@Composable
+internal fun blockAndReport(user: HelixUser?, blocked: Boolean, onBlock: (HelixUser, Boolean) -> Unit, onReport: () -> Unit): List<ButtonAction> =
+    listOfNotNull(
+        // Blocking needs the profile's Twitch id; reporting works without it.
+        user?.let {
+            ButtonAction(
+                label = if (blocked) R.string.action_unblock else R.string.action_block,
+                icon = if (blocked) Icons.Default.Check else Icons.Default.Clear,
+                danger = !blocked,
+            ) { onBlock(user, !blocked) }
+        },
+        ButtonAction(R.string.action_report, ImageVector.vectorResource(R.drawable.ic_report_flag), danger = true, onClick = onReport),
+    )
 
 @Composable
 private fun SheetHandle(color: Color, modifier: Modifier = Modifier) {
@@ -896,7 +896,6 @@ internal fun NoteRow(note: String, onClick: () -> Unit) {
 }
 
 /** The ⋮ button on the banner and its menu, in groups. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MoreMenu(groups: List<List<ButtonAction>>, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
@@ -943,5 +942,5 @@ private val PIN_LENGTHS = listOf(
     R.string.pin_until_stream_ends to null,
 )
 
-private fun formatDate(instant: Instant): String =
+internal fun formatDate(instant: Instant): String =
     instant.atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))

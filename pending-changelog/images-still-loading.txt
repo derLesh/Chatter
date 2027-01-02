@@ -1,0 +1,1 @@
+patch: Keep every image you pick or take while others are still loading; Send waits until all are ready

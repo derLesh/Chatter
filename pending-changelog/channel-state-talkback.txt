@@ -1,0 +1,1 @@
+patch: Hear in TalkBack which channel tabs are live and which chat in the channel list is open

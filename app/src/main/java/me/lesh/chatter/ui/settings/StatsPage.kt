@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -48,7 +51,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -109,7 +114,7 @@ internal fun StatsPage(vm: StatsViewModel, openRecap: (year: Int) -> Unit, onCha
                 ActivityGrid(stats, today)
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val longest = remember(thisYear.sentPerDay) { thisYear.longestStreak()?.days ?: 0 }
+                    val longest = remember(stats.activeDays, today) { stats.longestStreakThisYear(today) }
                     Text(
                         stringResource(R.string.settings_stats_longest_streak) + " · " +
                             pluralStringResource(R.plurals.stats_days, longest, longest),
@@ -132,21 +137,14 @@ internal fun StatsPage(vm: StatsViewModel, openRecap: (year: Int) -> Unit, onCha
         }
     }
     SettingsGroup(R.string.settings_stats_group_channels, scrollToNewTiles = false) {
-        if (busiest.isEmpty()) {
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_stats_no_channels)) },
-                    colors = transparentItem(),
-                )
-            }
-        }
+        if (busiest.isEmpty()) item { EmptyItem(R.string.settings_stats_no_channels) }
         val most = busiest.firstOrNull()?.second ?: 1L
         busiest.forEach { (login, count) ->
             item {
                 ListItem(
                     leadingContent = { ChannelAvatar(info[login], vm.imageLoader, 36.dp, showLive = false) },
                     headlineContent = { Text(info[login]?.displayName ?: login, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { ShareBar(count.toFloat() / most) },
+                    supportingContent = { ShareBar(count.toFloat() / most, Modifier.padding(top = 6.dp)) },
                     trailingContent = { Text(formatNumber(count), fontWeight = FontWeight.Medium) },
                     colors = transparentItem(),
                 )
@@ -163,10 +161,7 @@ internal fun StatsPage(vm: StatsViewModel, openRecap: (year: Int) -> Unit, onCha
         item {
             val emotes = remember(thisYear.emotes) { thisYear.topEmotes(EMOTES_SHOWN) }
             if (emotes.isEmpty()) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_stats_no_emotes)) },
-                    colors = transparentItem(),
-                )
+                EmptyItem(R.string.settings_stats_no_emotes)
             } else {
                 EmoteGrid(emotes.map { (name, count) -> Triple(name, count.url, count.atLeast) }, vm.imageLoader)
             }
@@ -175,14 +170,7 @@ internal fun StatsPage(vm: StatsViewModel, openRecap: (year: Int) -> Unit, onCha
     // What staying joined costs while the app is closed, per channel, so the user can decide
     // whether to keep a very busy one overnight.
     SettingsGroup(R.string.settings_stats_group_background, scrollToNewTiles = false) {
-        if (week.isEmpty()) {
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_stats_background_none)) },
-                    colors = transparentItem(),
-                )
-            }
-        }
+        if (week.isEmpty()) item { EmptyItem(R.string.settings_stats_background_none) }
         week.take(BACKGROUND_CHANNELS_SHOWN).forEach { (login, count) ->
             item {
                 val busy = login in outliers
@@ -269,7 +257,7 @@ private fun RecapCard(year: Int, onClick: () -> Unit) {
  * group, slight ones between tiles.
  */
 @Composable
-private fun StatGrid(tiles: List<Pair<Int, String>>) {
+internal fun StatGrid(tiles: List<Pair<Int, String>>) {
     val rows = tiles.chunked(2)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         rows.forEachIndexed { r, row ->
@@ -298,12 +286,19 @@ private fun StatGrid(tiles: List<Pair<Int, String>>) {
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(4.dp))
-                            Text(
-                                value,
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                            )
+                            val style = MaterialTheme.typography.headlineMedium
+                            // As high for a number that had to shrink, so the tiles of a row stay level.
+                            val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
+                            Box(Modifier.heightIn(min = lineHeight), contentAlignment = Alignment.CenterStart) {
+                                Text(
+                                    value,
+                                    style = style.copy(lineHeight = TextUnit.Unspecified),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize),
+                                )
+                            }
                         }
                     }
                 }
@@ -420,7 +415,6 @@ private fun HourChart(hours: List<Long>) {
     }
 }
 
-/** How a channel's count compares with the busiest one's. */
 /** The [people] of one list, most first, with their pictures where known; [empty] while there are none. */
 @Composable
 private fun PeopleGroup(
@@ -433,40 +427,19 @@ private fun PeopleGroup(
 ) {
     val dark = isAppInDarkTheme()
     SettingsGroup(title, hint, scrollToNewTiles = false) {
-        if (people.isEmpty()) {
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(empty)) },
-                    colors = transparentItem(),
-                )
-            }
-        }
+        if (people.isEmpty()) item { EmptyItem(empty) }
         val most = people.firstOrNull()?.second?.atLeast?.coerceAtLeast(1L) ?: 1L
         people.forEach { (login, person) ->
             item {
                 ListItem(
                     leadingContent = { PersonAvatar(person.name, readableNameColor(null, login, dark), pictures[login], imageLoader, size = 36.dp) },
                     headlineContent = { Text(person.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { ShareBar(person.atLeast.toFloat() / most) },
+                    supportingContent = { ShareBar(person.atLeast.toFloat() / most, Modifier.padding(top = 6.dp)) },
                     trailingContent = { Text(formatNumber(person.atLeast), fontWeight = FontWeight.Medium) },
                     colors = transparentItem(),
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ShareBar(share: Float) {
-    Box(
-        Modifier
-            .padding(top = 6.dp)
-            .fillMaxWidth()
-            .height(6.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-    ) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(share.coerceIn(0.03f, 1f)).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
     }
 }
 
@@ -506,9 +479,6 @@ private fun StatRow(label: Int, value: String) {
         colors = transparentItem(),
     )
 }
-
-private val OUTER_CORNER = 24.dp
-private val INNER_CORNER = 4.dp
 
 /** Twenty weeks fill a phone's width with squares still big enough to tell apart. */
 private const val ACTIVITY_WEEKS = 20

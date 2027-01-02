@@ -26,7 +26,7 @@ import java.io.IOException
 class BotCommandsTest {
     private inline fun <reified T> read(json: String): T = AppJson.decodeFromJsonElement(AppJson.parseToJsonElement(json))
 
-    // ---- Reading the lists -------------------------------------------------------
+    // Reading the lists
 
     @Test
     fun supibotLeavesOutItsRestrictedCommands() {
@@ -302,7 +302,7 @@ class BotCommandsTest {
         assertEquals(500, description.length)
     }
 
-    // ---- What is suggested -------------------------------------------------------
+    // What is suggested
 
     @Test
     fun aCommandStartsWithASign() {
@@ -353,7 +353,7 @@ class BotCommandsTest {
         assertEquals(listOf(BotSuggestion(Bot.Fossabot, "!Discord", "new")), BotCommands.rank("!dis", bots))
     }
 
-    // ---- How often the bots are asked --------------------------------------------
+    // How often the bots are asked
 
     /** Counts what is asked for, and answers from [channels] and [everywhere]. */
     private class FakeLists : BotLists {
@@ -543,7 +543,7 @@ class BotCommandsTest {
         assertEquals(listOf("Supibot in forsen", "Fossabot in forsen", "Supibot"), phone.lists.asked)
     }
 
-    // ---- Arguments -------------------------------------------------------------------
+    // Arguments
 
     @Test
     fun aCommandTypedByAnAliasShowsItsArguments() = runTest {
@@ -559,7 +559,7 @@ class BotCommandsTest {
     fun aCommandsOwnNameCountsMoreThanAnotherBotsAlias() {
         val greet = BotCommands.Offered(Bot.Fossabot, "", listOf(BotCommand("!greet", listOf("!hello"))))
         val hello = BotCommands.Offered(Bot.Nightbot, "", listOf(BotCommand("!hello")))
-        assertEquals(Bot.Nightbot, BotCommands.find("!hello", listOf(greet, hello))?.bot)
+        assertEquals(Bot.Nightbot, BotCommands.findCommand("!hello", listOf(greet, hello))?.first?.bot)
     }
 
     /** The hint comes at once from what is known, and the help, which can take seconds, after. */

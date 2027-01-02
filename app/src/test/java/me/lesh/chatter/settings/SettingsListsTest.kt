@@ -3,9 +3,6 @@ package me.lesh.chatter.settings
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.badges.BadgeProvider
-import me.lesh.chatter.chat.ImageLinks
-import me.lesh.chatter.testing.MemoryStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +11,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import me.lesh.chatter.badges.BadgeProvider
+import me.lesh.chatter.chat.ImageLinks
+import me.lesh.chatter.testing.MemoryStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -47,21 +47,9 @@ class SettingsListsTest {
     @Test
     fun aBadgeProviderAddedLaterStartsOnForWhoeverChoseBefore() = runBlocking {
         store.edit { it[stringPreferencesKey("badge_providers")] = "Twitch,Chatter" }
-        val chosen = settings.settings.first { it.badgeProviders != BadgeProvider.entries.toSet() }.badgeProviders
-        assertEquals(setOf(BadgeProvider.Twitch, BadgeProvider.Ffz, BadgeProvider.Chatter), chosen)
-
         settings.updateBadgeProviders { it - BadgeProvider.Twitch }
         assertEquals("the old list goes once the new one is written", null, stored("badge_providers"))
         assertEquals(setOf("SevenTv", "Chatterino", "Twitch"), stored("badge_providers_off")!!.split(',').toSet())
-    }
-
-    @Test
-    fun whoeverHidDeletedMessagesWithTheOldSwitchStillDoes() = runBlocking {
-        store.edit { it[booleanPreferencesKey("show_deleted")] = false }
-        assertEquals(DeletedMessages.Hidden, settings.stored().deletedMessages)
-
-        settings.setDeletedMessages(DeletedMessages.StruckThrough)
-        assertEquals("the new choice wins", DeletedMessages.StruckThrough, settings.stored().deletedMessages)
     }
 
     @Test

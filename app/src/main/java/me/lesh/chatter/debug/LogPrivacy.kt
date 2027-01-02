@@ -28,8 +28,8 @@ internal object LogPrivacy {
         CleaningRule(HTTP_BODY, needs = { "HTTP " in it }) { it.groupValues[1] },
         CleaningRule(URL, needs = { "://" in it }) { "${it.groupValues[1]}/…" },
         CleaningRule(EMAIL, needs = { '@' in it }) { HIDDEN },
-        CleaningRule(IPV6_CANDIDATE, needs = { it.count(':') >= 2 }) { if (isIpv6(it.value)) HIDDEN else it.value },
-        CleaningRule(IPV4, needs = { it.count('.') >= 3 }) { HIDDEN },
+        CleaningRule(IPV6_CANDIDATE, needs = { it.count { c -> c == ':' } >= 2 }) { if (isIpv6(it.value)) HIDDEN else it.value },
+        CleaningRule(IPV4, needs = { it.count { c -> c == '.' } >= 3 }) { HIDDEN },
     )
 
     fun clean(text: String): String = cleanWithoutSecrets(CrashLog.hideSecrets(text))
@@ -51,12 +51,6 @@ internal object LogPrivacy {
         val groups = halves.flatMap { half -> if (half.isEmpty()) emptyList() else half.split(':') }
         if (groups.any { !HEX_GROUP.matches(it) }) return false
         return if (halves.size == 2) groups.size in 1..7 else groups.size in 4..8
-    }
-
-    private fun String.count(char: Char): Int {
-        var count = 0
-        for (c in this) if (c == char) count++
-        return count
     }
 }
 

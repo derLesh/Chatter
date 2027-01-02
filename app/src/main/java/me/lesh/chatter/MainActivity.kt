@@ -24,16 +24,19 @@ import me.lesh.chatter.auth.LinkedToken
 import me.lesh.chatter.settings.EmoteSize
 import me.lesh.chatter.settings.ThemeMode
 import me.lesh.chatter.ui.AppRoot
+import me.lesh.chatter.ui.ChatCover
 import me.lesh.chatter.ui.DevLink
 import me.lesh.chatter.ui.LinkedLoginSheet
 import me.lesh.chatter.ui.LocalTimeZone
+import me.lesh.chatter.ui.LocalToday
 import me.lesh.chatter.ui.MainViewModel
 import me.lesh.chatter.ui.chat.ImageViewerHost
 import me.lesh.chatter.ui.chat.LinkGuard
-import me.lesh.chatter.ui.chat.LocalEmoteAdding
 import me.lesh.chatter.ui.chat.LocalPosts
+import me.lesh.chatter.ui.chat.LocalSevenTvEdits
 import me.lesh.chatter.ui.chat.TapWatchHost
 import me.lesh.chatter.ui.rememberPhoneTimeZone
+import me.lesh.chatter.ui.rememberToday
 import me.lesh.chatter.ui.theme.ChatterTheme
 import me.lesh.chatter.ui.theme.splashTheme
 import me.lesh.chatter.util.EXTRA_CHANNEL
@@ -48,6 +51,9 @@ import me.lesh.chatter.util.EXTRA_PROFILING_LARGE_EMOTES
 import me.lesh.chatter.util.EXTRA_PROFILING_PURE_BLACK
 import me.lesh.chatter.util.EXTRA_PROFILING_SMOOTH_SCROLLING
 import me.lesh.chatter.util.EXTRA_WHISPER_LOGIN
+
+/** The extras that ask for a chat, a whisper or an inbox tab. */
+private val REQUESTS = listOf(EXTRA_CHANNEL, EXTRA_LIVE_CHANNEL, EXTRA_WHISPER_LOGIN, EXTRA_INBOX_TAB)
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels(
@@ -70,8 +76,14 @@ class MainActivity : ComponentActivity() {
             val settings by vm.settings.collectAsStateWithLifecycle()
             ChatterTheme(settings.themeMode, settings.dynamicColor, settings.pureBlack) {
                 LinkGuard(settings) {
-                    ImageViewerHost(vm.imageLoader) {
-                        CompositionLocalProvider(LocalPosts provides vm.posts, LocalEmoteAdding provides vm.sevenTv.adding, LocalTimeZone provides rememberPhoneTimeZone()) {
+                    ImageViewerHost(vm.imageLoader, onShowing = { vm.setChatCovered(ChatCover.Picture, it) }) {
+                        val zone = rememberPhoneTimeZone()
+                        CompositionLocalProvider(
+                            LocalPosts provides vm.posts,
+                            LocalSevenTvEdits provides vm.sevenTv,
+                            LocalTimeZone provides zone,
+                            LocalToday provides rememberToday(zone),
+                        ) {
                             TapWatchHost { AppRoot(vm) }
                         }
                     }
@@ -130,7 +142,10 @@ class MainActivity : ComponentActivity() {
                 // A sharing app can put a broken parcelable in the extra; ignore that share.
                 emptyList()
             }
-            shared.takeIf { it.isNotEmpty() }?.let(vm.pictureInput::openShared)
+            if (shared.isNotEmpty()) {
+                vm.formDrafts.makeWay()
+                vm.pictureInput.openShared(shared)
+            }
         }
         if (!fromRecents) openRequested(intent)
         // Any app can start this activity, so only the debug build follows these links.
@@ -146,9 +161,10 @@ class MainActivity : ComponentActivity() {
     private fun openRequested(intent: Intent) {
         val channel = intent.getStringExtra(EXTRA_CHANNEL)
         val message = intent.getStringExtra(EXTRA_MESSAGE)
+        if (REQUESTS.any(intent::hasExtra)) vm.formDrafts.makeWay()
         // What a notification asks for would open behind the look back at the year, and a chat behind
         // the settings, the inbox and the pictures being sent too.
-        if (channel != null || intent.hasExtra(EXTRA_LIVE_CHANNEL)) vm.uncoverChat()
+        if (channel != null || intent.hasExtra(EXTRA_LIVE_CHANNEL)) vm.uncoverChat(channel ?: intent.getStringExtra(EXTRA_LIVE_CHANNEL))
         if (intent.hasExtra(EXTRA_WHISPER_LOGIN)) vm.closeRecap()
         when {
             channel != null && message != null -> vm.openMessage(channel, message)

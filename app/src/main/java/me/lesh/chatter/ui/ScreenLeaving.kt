@@ -1,6 +1,7 @@
 package me.lesh.chatter.ui
 
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
  * True while the screen it is read in slides or is dragged away. Messages and undo offers come from
@@ -8,3 +9,6 @@ import androidx.compose.runtime.compositionLocalOf
  * shown only as it disappears, so it lets them be.
  */
 val LocalScreenLeaving = compositionLocalOf { false }
+
+/** Whether the screen it is read in still slides or is dragged in. */
+val LocalScreenArriving = staticCompositionLocalOf { { false } }

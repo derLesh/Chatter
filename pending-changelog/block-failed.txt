@@ -1,1 +1,1 @@
-patch: Say that blocking failed when Twitch can't be reached instead of that the user doesn't exist
+patch: Say so when Twitch can't be reached to block someone, instead of "No results" or that the user doesn't exist

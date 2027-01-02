@@ -77,7 +77,7 @@ class SevenTvAnswersTest {
         assertEquals(listOf("ACTIVE", "PERSONAL", "HALLOWEEN"), sets.map { it.id })
         assertEquals("Halloween", sets[2].name)
         assertEquals("NORMAL", sets[2].kind)
-        assertEquals(SevenTvSetEmote("EMOTE", "OMEGALUL"), sets[0].emotes.items.single())
+        assertEquals(SevenTvSetEmote("EMOTE"), sets[0].emotes.items.single())
         assertEquals(emptyList<SevenTvSetEmote>(), sets[1].emotes.items)
     }
 

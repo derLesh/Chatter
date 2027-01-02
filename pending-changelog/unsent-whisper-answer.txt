@@ -1,0 +1,1 @@
+patch: Keep a whisper answer that could not be sent in its notification when another whisper arrives

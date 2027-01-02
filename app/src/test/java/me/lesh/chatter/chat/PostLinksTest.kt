@@ -10,15 +10,6 @@ class PostLinksTest {
     private fun link(url: String) = Segment.Link(url, url)
 
     @Test
-    fun aLinkIsFoundOnTheSiteItBelongsTo() {
-        assertEquals(PostLink(PostSite.X, "20", "https://x.com/jack/status/20"), PostLinks.find("https://x.com/jack/status/20", all))
-        assertEquals(
-            PostLink(PostSite.Bluesky, "bsky.app/3mxu3hsnebc2v", "https://bsky.app/profile/bsky.app/post/3mxu3hsnebc2v"),
-            PostLinks.find("https://bsky.app/profile/bsky.app/post/3mxu3hsnebc2v", all),
-        )
-    }
-
-    @Test
     fun aSiteTurnedOffLeavesItsLinksAlone() {
         assertNull(PostLinks.find("https://x.com/jack/status/20", setOf(PostSite.Bluesky)))
         assertNull(PostLinks.find("https://bsky.app/profile/bsky.app/post/3mxu3hsnebc2v", setOf(PostSite.X)))

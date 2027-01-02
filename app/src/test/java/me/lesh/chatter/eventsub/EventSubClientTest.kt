@@ -4,12 +4,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.lesh.chatter.net.EventSubApi
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.testing.FakeWebSockets
+import me.lesh.chatter.testing.pass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,7 +20,7 @@ class EventSubClientTest {
     private val sockets = FakeWebSockets()
 
     /** Plays Helix: remembers who subscribed what, and refuses what [refuse] names. */
-    private inner class FakeApi(val owner: String) : EventSubApi {
+    private class FakeApi : EventSubApi {
         val subscribed = mutableListOf<Pair<String, String>>()
         val attempts = mutableListOf<String>()
         val refuse = mutableSetOf<String>()
@@ -51,16 +51,11 @@ class EventSubClientTest {
 
     private fun TestScope.client() = EventSubClient(
         sockets,
-        { owner -> apis.getOrPut(owner) { FakeApi(owner) } },
+        { owner -> apis.getOrPut(owner, ::FakeApi) },
         backgroundScope,
         // A phone started a second ago: its clock is nowhere near the time of day.
         clock = { testScheduler.currentTime + 1_000 },
     )
-
-    private fun TestScope.pass(millis: Long) {
-        advanceTimeBy(millis)
-        runCurrent()
-    }
 
     private fun sub(type: String, channel: String = "1") =
         EventSubSubscription(type, "2", mapOf("broadcaster_user_id" to channel, "moderator_user_id" to "me"))
@@ -70,6 +65,9 @@ class EventSubClientTest {
            "payload":{"session":{"id":"$session","keepalive_timeout_seconds":$keepalive}}}"""
 
     private fun keepalive(id: String) = """{"metadata":{"message_id":"$id","message_type":"session_keepalive"},"payload":{}}"""
+
+    private fun revoked(subscription: String) =
+        """{"metadata":{"message_id":"r-$subscription","message_type":"revocation"},"payload":{"subscription":{"id":"$subscription"}}}"""
 
     private fun cleared(messageId: String) =
         """{"metadata":{"message_id":"$messageId","message_type":"notification","message_timestamp":"2026-11-03T20:00:00Z",
@@ -121,6 +119,42 @@ class EventSubClientTest {
     }
 
     @Test
+    fun aGapIsReportedOnceAllItsSubscriptionsHaveHadTheirTurnAgain() = runTest {
+        val client = client()
+        val events = mutableListOf<EventSubDelivery>()
+        backgroundScope.launch { client.events.collect { events += it } }
+        runCurrent()
+        client.update("me", listOf(sub("channel.moderate"), sub("automod.message.hold")))
+        val first = sockets.opened.single()
+        first.receive(welcome("s1"))
+        runCurrent()
+        client.update("me", listOf(sub("channel.moderate"), sub("automod.message.hold"), sub("channel.moderate", "2")))
+        runCurrent()
+        assertEquals("nothing was missed yet", emptyList<EventSubDelivery>(), events)
+
+        first.fail()
+        pass(2_000)
+        assertEquals("not subscribed yet", emptyList<EventSubDelivery>(), events)
+        sockets.opened.last().receive(welcome("s2"))
+        runCurrent()
+        assertEquals(listOf(EventSubDelivery("me", EventSubEvent.GapEnded)), events)
+    }
+
+    @Test
+    fun aSessionOfAnotherAccountIsNoGap() = runTest {
+        val client = client()
+        val events = mutableListOf<EventSubDelivery>()
+        backgroundScope.launch { client.events.collect { events += it } }
+        runCurrent()
+        for (owner in listOf("me", "other", "me")) {
+            client.update(owner, listOf(sub("channel.moderate")))
+            sockets.opened.last().receive(welcome("of-$owner-${sockets.opened.size}"))
+            runCurrent()
+        }
+        assertEquals(emptyList<EventSubDelivery>(), events)
+    }
+
+    @Test
     fun anOverdueKeepaliveReplacesTheSocket() = runTest {
         val client = client()
         client.update("me", listOf(sub("channel.moderate")))
@@ -153,19 +187,20 @@ class EventSubClientTest {
     }
 
     @Test
-    fun aRefusedSubscriptionIsNotAskedForAgain() = runTest {
+    fun aRefusedSubscriptionIsAskedForOncePerSession() = runTest {
         val client = client()
         client.update("me", listOf(sub("automod.message.hold"), sub("channel.moderate")))
         apis.getValue("me").refuse += "automod.message.hold"
         val first = sockets.opened.single()
         first.receive(welcome("s1"))
-        runCurrent()
-        first.listener.onFailure(first, RuntimeException("gone"), null)
+        pass(4 * 60_000)
+        assertEquals(1, apis.getValue("me").attempts.count { it == "automod.message.hold" })
+        first.fail()
         pass(2_000)
         sockets.opened.last().receive(welcome("s2"))
         runCurrent()
         assertEquals(listOf("channel.moderate" to "s1", "channel.moderate" to "s2"), apis.getValue("me").subscribed)
-        assertEquals(1, apis.getValue("me").attempts.count { it == "automod.message.hold" })
+        assertEquals(2, apis.getValue("me").attempts.count { it == "automod.message.hold" })
     }
 
     @Test
@@ -176,7 +211,7 @@ class EventSubClientTest {
         val first = sockets.opened.single()
         first.receive(welcome("s1"))
         runCurrent()
-        first.listener.onFailure(first, RuntimeException("gone"), null)
+        first.fail()
         pass(2_000)
         sockets.opened.last().receive(welcome("s2"))
         runCurrent()
@@ -255,12 +290,10 @@ class EventSubClientTest {
         client.setNetwork(WIFI)
         client.update("me", listOf(sub("channel.moderate")))
         repeat(5) {
-            val socket = sockets.opened.last()
-            socket.listener.onFailure(socket, RuntimeException("no route"), null)
+            sockets.opened.last().fail()
             pass(70_000)
         }
-        val failed = sockets.opened.last()
-        failed.listener.onFailure(failed, RuntimeException("no route"), null)
+        sockets.opened.last().fail()
         val before = sockets.opened.size
         client.setNetwork(MOBILE)
         assertEquals(before + 1, sockets.opened.size)
@@ -338,10 +371,29 @@ class EventSubClientTest {
         assertEquals(listOf("channel.moderate" to "s1"), api.subscribed)
     }
 
+    /** Logging in again revokes the old login once the new one is in use. */
+    @Test
+    fun whatEndsWithTheOldLoginIsAskedForWithTheNewOne() = runTest {
+        val client = client()
+        client.switchOwner("me", "old")
+        client.update("me", listOf(sub("channel.moderate")))
+        val api = apis.getValue("me")
+        sockets.opened.single().receive(welcome("s1"))
+        runCurrent()
+        client.switchOwner("me", "new")
+        sockets.opened.single().receive(revoked("channel.moderate@s1"))
+        runCurrent()
+        assertEquals(2, api.subscribed.size)
+
+        sockets.opened.single().receive(revoked("channel.moderate@s1"))
+        pass(4 * 60_000)
+        assertEquals("the new login may not either", 2, api.subscribed.size)
+    }
+
     @Test
     fun aRoundThatWorkedStartsTheNextWaitOver() = runTest {
         val client = client()
-        val api = FakeApi("me").also { apis["me"] = it }
+        val api = FakeApi().also { apis["me"] = it }
         client.update("me", listOf(sub("channel.moderate")))
         api.answer = HttpException(503, "")
         sockets.opened.single().receive(welcome("s1", keepalive = 600))

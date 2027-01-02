@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.inbox
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,11 +57,13 @@ import me.lesh.chatter.chat.SavedMessage
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.Snippet
 import me.lesh.chatter.settings.TimestampFormat
+import me.lesh.chatter.ui.Form
 import me.lesh.chatter.ui.FormSheet
 import me.lesh.chatter.ui.chat.ChatStyle
 import me.lesh.chatter.ui.chat.MessageRow
 import me.lesh.chatter.ui.chat.over
 import me.lesh.chatter.ui.chat.withoutAttachments
+import me.lesh.chatter.ui.rememberFormDraft
 
 /** What a saved message's menu can do with it. */
 internal class SavedMessageActions(
@@ -193,21 +192,6 @@ private fun TileIcon(icon: ImageVector) {
     )
 }
 
-/** Tiles in one block, like the inbox's days: strong outer corners and slight ones between. */
-@OptIn(ExperimentalFoundationApi::class)
-private fun <T> LazyListScope.tiles(entries: List<T>, key: (T) -> String, row: @Composable (T) -> Unit) {
-    itemsIndexed(entries, key = { _, entry -> key(entry) }, contentType = { _, _ -> "tile" }) { i, entry ->
-        val top = if (i == 0) OUTER_CORNER else INNER_CORNER
-        val bottom = if (i == entries.lastIndex) OUTER_CORNER else INNER_CORNER
-        Box(
-            Modifier
-                .animateItem()
-                .padding(bottom = if (i == entries.lastIndex) 0.dp else 2.dp)
-                .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)),
-        ) { row(entry) }
-    }
-}
-
 /** Where and when it was said over the message; a tap opens what can be done with it, as the dots say. */
 @Composable
 private fun SavedMessageTile(
@@ -273,7 +257,7 @@ private fun SavedMessageTile(
                 onClick = { close(actions.onKeepAsSnippet) },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.saved_remove)) },
+                text = { Text(stringResource(R.string.remove)) },
                 leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
                 onClick = { close(actions.onRemove) },
             )
@@ -290,15 +274,15 @@ internal fun SnippetSheet(
     onDismiss: () -> Unit,
 ) {
     val initial = snippet?.text.orEmpty()
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
-    }
+    val draft = rememberFormDraft(Form.Snippet, snippet?.id.orEmpty())
+    var text by draft.field("text", TextFieldValue(initial, TextRange(initial.length)), TextFieldValue.Saver)
     val focus = remember { FocusRequester() }
     FormSheet(
         title = stringResource(if (snippet == null) R.string.snippet_new else R.string.snippet_edit),
         confirmLabel = stringResource(R.string.save),
         onConfirm = { onSave(text.text) },
         onDismiss = onDismiss,
+        draft = draft,
         confirmEnabled = text.text.isNotBlank(),
         focusOnOpen = focus,
         titleAction = if (snippet == null) null else (

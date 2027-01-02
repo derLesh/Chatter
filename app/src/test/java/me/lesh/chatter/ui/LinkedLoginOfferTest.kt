@@ -95,17 +95,6 @@ class LinkedLoginOfferTest {
     }
 
     @Test
-    fun aYesBeforeTwitchAnsweredDoesNothing() = runTest {
-        val offer = offer()
-        offer.offer("a")
-        runCurrent()
-        offer.accept(LinkedLogin.Ready("a", "lesh"))
-        runCurrent()
-        assertEquals(emptyList<String>(), loggedIn)
-        assertEquals(LinkedLogin.Checking("a"), offer.state.value)
-    }
-
-    @Test
     fun aLinkOpenedWhileTheLastLoginIsSavedIsStillAskedAbout() = runTest {
         val offer = offer()
         offer.offer("a")

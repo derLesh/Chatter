@@ -16,6 +16,9 @@ import me.lesh.chatter.auth.AuthState
 fun LoginEndedSheet(vm: MainViewModel) {
     val auth by vm.authState.collectAsStateWithLifecycle()
     val endedLogins by vm.endedLogins.collectAsStateWithLifecycle()
+    val loggingIn by vm.loginPageOpen.collectAsStateWithLifecycle()
+    val requestedLogin by vm.requestedLogin.collectAsStateWithLifecycle()
+    if (loggingIn || requestedLogin != null) return
     val active = (auth as? AuthState.LoggedIn)?.account ?: return
     val ended = endedLogins.firstOrNull { !it.seen } ?: return
 
@@ -24,7 +27,7 @@ fun LoginEndedSheet(vm: MainViewModel) {
         LoginEndedSheet(
             ended = ended.name,
             active = active.name,
-            onLogIn = vm::logInAgain,
+            onLogIn = { vm.logInEnded(ended) },
             onDismiss = { vm.markEndedSeen(ended.userId) },
         )
     }

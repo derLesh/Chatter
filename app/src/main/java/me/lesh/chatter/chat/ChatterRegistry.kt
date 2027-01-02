@@ -59,6 +59,18 @@ class ChatterRegistry {
             ?: present[channel]?.get(key)?.let { Chatter(it, null) }
     }
 
+    /**
+     * The login of the one chatter known in this channel who shows [name], which is the only name most
+     * people see of someone who writes it in another script. Null if several share it. Looks at all of
+     * them, so it is for names that are no login.
+     */
+    fun loginShownAs(channel: String, name: String): String? {
+        val recent = perChannel[channel].orEmpty()
+        val logins = recent.entries.asSequence().filter { it.value.displayName.equals(name, ignoreCase = true) }.map { it.key } +
+            present[channel].orEmpty().entries.asSequence().filter { it.key !in recent && it.value.equals(name, ignoreCase = true) }.map { it.key }
+        return logins.take(2).toList().singleOrNull()
+    }
+
     /** [login]'s chat color, from any open channel they wrote in. */
     fun colorOf(login: String): Int? {
         val key = login.lowercase()
@@ -68,16 +80,12 @@ class ChatterRegistry {
     /**
      * Names for autocomplete: recent chatters first, then everyone else Twitch lists. Each once, as
      * the suggestions are told apart by name: Twitch lets several accounts use the same display name
-     * in Japanese, Korean or Chinese.
+     * in Japanese, Korean or Chinese. [without] has lowercase logins to leave out.
      */
-    fun names(channel: String): List<String> {
-        val recent = perChannel[channel]?.values?.map { it.displayName }?.reversed().orEmpty()
-        val seen = perChannel[channel]?.keys.orEmpty()
-        val rest = presentByName[channel]?.filter { it.key !in seen }?.map { it.value }.orEmpty()
-        return (recent + rest).distinctBy { it.lowercase() }
-    }
+    fun names(channel: String, without: Set<String> = emptySet()): List<String> =
+        people(channel).filter { it.login !in without }.map { it.displayName }.distinctBy { it.lowercase() }
 
-    /** Like [names], with each one's login, to start a whisper with them. */
+    /** Recent chatters first, then everyone else Twitch lists, to start a whisper with them. */
     fun people(channel: String): List<KnownChatter> {
         val recent = perChannel[channel]?.entries?.map { (login, chatter) -> KnownChatter(login, chatter.displayName, chatter.color) }
             ?.reversed().orEmpty()

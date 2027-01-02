@@ -121,6 +121,23 @@ class MessageBuilderTest {
         assertEquals(listOf(0xFF00FF00.toInt(), null, null, null), mentioned.map { it.color })
     }
 
+    /** Several people can share a name in Japanese, Korean or Chinese, and none of them gets the other's color. */
+    @Test
+    fun aMentionByTheNameShownBelongsToTheOnlyOneWhoHasIt() {
+        val chatters = ChatterRegistry().apply {
+            remember("chan", "daniel", "다니엘", 0xFF00FF00.toInt())
+            remember("chan", "sakura_one", "さくら", null)
+            setPresent("chan", mapOf("daniel" to "다니엘", "sakura_two" to "さくら", "lurker" to "ルカ"))
+            remember("other", "elsewhere", "하루", null)
+        }
+        val builder = MessageBuilder(emotes, { _, _, _ -> emptyList() }, chatters)
+        val mentioned = builder.build(privmsg("@다니엘, @さくら @ルカ @하루 @다니"), "lukas", "1", mentions)!!
+            .segments.filterIsInstance<Segment.Mention>()
+        assertEquals(listOf("daniel", null, "lurker", null, null), mentioned.map { it.login })
+        assertEquals(0xFF00FF00.toInt(), mentioned.first().color)
+        assertEquals("@다니엘,", mentioned.first().name)
+    }
+
     @Test
     fun mentionsOfUsersFromTheTwitchChatterList() {
         val chatters = ChatterRegistry().apply {
@@ -465,6 +482,20 @@ class MessageBuilderTest {
         assertEquals(null, build(notice("msg-id=viewermilestone;msg-param-category=other;msg-param-value=5")).watchStreak)
         assertEquals(null, build(notice("msg-id=resub;msg-param-value=5")).watchStreak)
     }
+    /** The tags as Twitch sent them, from Chatterino's `mod-streak-no-msg.json`; shortened. */
+    @Test
+    fun aModsAnniversarySaysWhoseItIs() {
+        fun anniversary(says: String) = build(
+            IrcMessage.parse(
+                "@badges=moderator/1;system-msg=$says;login=somemod;id=a;user-id=7;msg-param-months=18;" +
+                    "display-name=SomeMod;msg-id=modiversary :tmi.twitch.tv USERNOTICE #forsen",
+            )!!,
+        ).systemText
+        val whole = "SomeMod has been a moderator for 18 months!"
+        assertEquals(whole, anniversary("has\\sbeen\\sa\\smoderator\\sfor\\s18\\smonths!"))
+        assertEquals("once Twitch names them", whole, anniversary("SomeMod\\shas\\sbeen\\sa\\smoderator\\sfor\\s18\\smonths!"))
+    }
+
     @Test
     fun sharedChatBadgesRebuildOnlyWhenTheirTablesChange() {
         var badgeVersion = 0L
@@ -543,6 +574,48 @@ class MessageBuilderTest {
     fun ownEchoCarriesItsTwitchBadgesForTheSearch() {
         val item = builder.buildOwn("chan", "hi", mapOf("badges" to "moderator/1,subscriber/12"), "lukas", "42", "1", null)
         assertEquals("moderator/1,subscriber/12", item.badgesTag)
+    }
+
+    @Test
+    fun aLinkEndsBeforeThePunctuationAroundIt() {
+        fun links(text: String) = build(privmsg(text)).segments.filterIsInstance<Segment.Link>().map { it.url }
+        val clip = "https://clips.twitch.tv/BlushingBoldTofu"
+        for (end in listOf(",", ".", "!", "?", ")", "\"", ":", ";", "...", "?!", "),")) assertEquals("with $end", listOf(clip), links("watch $clip$end now"))
+        for (around in listOf("($clip)", "\"$clip\"", "[$clip].", "<$clip>")) assertEquals(around, listOf(clip), links("this one $around is good"))
+        assertEquals(listOf("https://example.com"), links("look at example.com, it is good"))
+        // What belongs to the address stays.
+        for (whole in listOf(
+            "https://en.wikipedia.org/wiki/Kappa_(folklore)",
+            "https://example.com/?q=a.b,c",
+            "https://example.com/a/",
+        )) assertEquals(listOf(whole), links("see $whole there"))
+        assertEquals(listOf("https://en.wikipedia.org/wiki/Kappa_(folklore)"), links("(see https://en.wikipedia.org/wiki/Kappa_(folklore))."))
+        for (none in listOf("e.g., this", "wow...", "(1.5)", "...", ".", "(", "\"'", "hi.)")) assertEquals(none, emptyList<String>(), links(none))
+    }
+
+    @Test
+    fun thePunctuationAroundALinkIsStillShown() {
+        val text = "this one (https://youtu.be/dQw4w9WgXcQ), then example.com!"
+        val item = build(privmsg(text))
+        assertEquals(text, item.text)
+        assertEquals(
+            text,
+            item.segments.joinToString("") {
+                when (it) {
+                    is Segment.Text -> it.text
+                    is Segment.Link -> it.text
+                    else -> error("$it")
+                }
+            },
+        )
+    }
+
+    /** One picture and one video, as people paste them into a sentence. */
+    @Test
+    fun aLinkInASentenceGetsItsPictureOrCard() {
+        val links = build(privmsg("https://i.imgur.com/abcdefg.png, lol (https://youtu.be/dQw4w9WgXcQ)")).segments.filterIsInstance<Segment.Link>().map { it.url }
+        assertEquals("https://i.imgur.com/abcdefg.png", ImageLinks.imageUrl(links[0], ImageLinks.DEFAULT_HOSTS))
+        assertEquals("dQw4w9WgXcQ", PostLinks.find(links[1], setOf(PostSite.YouTube))?.key)
     }
 
     @Test

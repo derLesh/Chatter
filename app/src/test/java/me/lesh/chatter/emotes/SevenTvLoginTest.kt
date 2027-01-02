@@ -19,10 +19,8 @@ import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.SevenTvApi
 import me.lesh.chatter.net.SevenTvLoginStart
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.answer
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,8 +69,7 @@ class SevenTvLoginTest {
             }
             else -> """{"data":{"users":{"userByConnection":{"id":"OWNER","style":{"activeEmoteSetId":"SET"}}}}}"""
         }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("")
-            .body(answer.toResponseBody()).build()
+        chain.answer(answer)
     }.build()
 
     private fun TestScope.editor() = SevenTvEditing(

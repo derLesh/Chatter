@@ -35,7 +35,6 @@ internal class SettingsViewModel(
     private val prepareModel: suspend () -> Unit,
     /** Looks for an update, unless that happened lately. */
     val checkForUpdate: suspend () -> Unit,
-    /** App and device details for bug reports. */
     val device: DeviceInfo,
     /** Says what was refused, such as a word for a list that is full. */
     val tell: suspend (UiMessage) -> Unit,

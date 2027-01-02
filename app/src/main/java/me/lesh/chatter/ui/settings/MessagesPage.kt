@@ -1,13 +1,10 @@
 package me.lesh.chatter.ui.settings
 
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
@@ -18,9 +15,9 @@ import me.lesh.chatter.settings.TapAction
 import me.lesh.chatter.ui.SettingsSubPage
 import kotlin.math.roundToInt
 
-/** Message types, history and what happens when tapping a message or name. */
+/** Message types, history and what tapping or swiping a message does. */
 @Composable
-internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (SettingsSubPage) -> Unit) {
+internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, guest: Boolean, open: (SettingsSubPage) -> Unit) {
     val smoothScrollingPaused by vm.smoothScrollingPaused.collectAsStateWithLifecycle()
     SettingsGroup(R.string.settings_group_in_chat) {
         item(R.string.settings_smooth_scrolling) {
@@ -52,25 +49,27 @@ internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (Sett
             }
         }
         item(R.string.settings_special_messages) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_special_messages)) },
-                supportingContent = {
-                    // Examples say what the page holds; a count alone did not.
-                    val on = settings.specialMessages.size
-                    val state = if (on == 0) stringResource(R.string.settings_off)
-                    else stringResource(R.string.settings_special_messages_on, on, SpecialMessage.entries.size)
-                    Text("${stringResource(R.string.settings_special_messages_examples)} · $state")
-                },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.SpecialMessages) },
-            )
+            // Examples say what the page holds; a count alone did not.
+            val on = settings.specialMessages.size
+            val state = if (on == 0) stringResource(R.string.settings_off)
+            else stringResource(R.string.settings_count_on, on, SpecialMessage.entries.size)
+            NavItem(R.string.settings_special_messages, "${stringResource(R.string.settings_special_messages_examples)} · $state") {
+                open(SettingsSubPage.SpecialMessages)
+            }
         }
         item(R.string.settings_gifts_in_one_line) {
             SwitchItem(R.string.settings_gifts_in_one_line, settings.giftsInOneLine, vm::setGiftsInOneLine, R.string.settings_gifts_in_one_line_hint)
         }
         item(R.string.settings_whispers_in_chat) {
             SwitchItem(R.string.settings_whispers_in_chat, settings.whispersInChat, vm::setWhispersInChat)
+        }
+        item(R.string.settings_missed_mentions_button) {
+            SwitchItem(
+                R.string.settings_missed_mentions_button,
+                settings.missedMentionsButton,
+                vm::setMissedMentionsButton,
+                R.string.settings_missed_mentions_button_hint,
+            )
         }
     }
     SettingsGroup(R.string.settings_group_history) {
@@ -89,8 +88,18 @@ internal fun MessagesPage(settings: Settings, vm: SettingsViewModel, open: (Sett
         item(R.string.settings_load_history) { SwitchItem(R.string.settings_load_history, settings.loadHistory, vm::setLoadHistory, R.string.settings_load_history_hint) }
     }
     SettingsGroup(R.string.settings_group_controls, note = R.string.settings_tap_hint) {
-        item(R.string.settings_message_tap) { TapActionPicker(R.string.settings_message_tap, settings.messageTap, vm::setMessageTap) }
+        item(R.string.settings_message_tap) {
+            TapActionPicker(
+                R.string.settings_message_tap,
+                settings.tapOnMessage(guest),
+                vm::setMessageTap,
+                if (settings.swipeReplies && !guest) TapAction.entries - TapAction.Reply else TapAction.entries,
+            )
+        }
         item(R.string.settings_name_tap) { TapActionPicker(R.string.settings_name_tap, settings.nameTap, vm::setNameTap) }
+        item(R.string.settings_swipe_to_reply) {
+            SwitchItem(R.string.settings_swipe_to_reply, settings.swipeToReply, vm::setSwipeToReply, R.string.settings_swipe_to_reply_hint)
+        }
         item(R.string.settings_haptics) {
             SwitchItem(R.string.settings_haptics, settings.haptics, vm::setHaptics, R.string.settings_haptics_hint)
         }
@@ -125,11 +134,11 @@ internal val DELETED_MESSAGES = listOf(
 
 /** What a tap on a message or its name does. */
 @Composable
-private fun TapActionPicker(title: Int, selected: TapAction, onSelect: (TapAction) -> Unit) {
+private fun TapActionPicker(title: Int, selected: TapAction, onSelect: (TapAction) -> Unit, options: List<TapAction> = TapAction.entries) {
     ChoiceItem(
         title = title,
         value = selected,
-        options = TapAction.entries,
+        options = options,
         label = { action ->
             stringResource(
                 when (action) {

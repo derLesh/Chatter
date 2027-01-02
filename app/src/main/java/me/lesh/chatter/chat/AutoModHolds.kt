@@ -25,6 +25,19 @@ data class AutoModHold(
     val undecided: Boolean get() = state == State.Pending || state == State.Deciding
 }
 
+/** At most this many undecided messages stay on top of a full chat, which has at least 100 lines. */
+internal const val MAX_HOLDS_KEPT = 50
+
+/**
+ * Which line of a full chat, oldest first, goes next: the oldest, but messages AutoMod holds stay
+ * until they are decided, up to [MAX_HOLDS_KEPT] of them. In a chat that moved on they are all on top,
+ * so this looks at no other lines, however long the chat is.
+ */
+internal inline fun <T> List<T>.nextToTrim(item: (T) -> ChatItem): Int {
+    for (i in 0..minOf(MAX_HOLDS_KEPT, lastIndex)) if (!item(this[i]).awaitsDecision) return i
+    return 0
+}
+
 /**
  * The messages AutoMod holds in each channel the user moderates, as lines in that chat with
  * buttons to let them in or deny them. Twitch announces each decision, whoever made it, and the

@@ -1,0 +1,2 @@
+minor: Go through the mentions you missed in a chat with the @ button, which you can turn off under Messages
+patch: Keep mentions unread that arrive while a user card, an image or another page covers their chat

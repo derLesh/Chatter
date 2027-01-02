@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
-import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import me.lesh.chatter.R
+import android.provider.Settings as AndroidSettings
 
 /** Whether Android lets Chatter show notifications at all. */
 fun notificationsAllowed(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -87,6 +87,39 @@ fun NotificationIntroScreen(onDone: () -> Unit) {
         if (!granted && noDialog) openNotificationSettings(context)
         onDone()
     }
+    IntroScreen(
+        icon = Icons.Default.Notifications,
+        title = R.string.notification_intro_title,
+        text = R.string.notification_intro_text,
+        allowLabel = R.string.notification_intro_allow,
+        onAllow = {
+            askedAt = SystemClock.elapsedRealtime()
+            reasonBefore = activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        },
+        laterLabel = R.string.notification_intro_later,
+        onLater = onDone,
+        settingsHint = R.string.notification_intro_settings_hint,
+    ) {
+        IntroPoint(Icons.Default.Star, R.string.notification_intro_mentions)
+        IntroPoint(Icons.Default.Email, R.string.notification_intro_whispers)
+        IntroPoint(Icons.Default.Refresh, R.string.notification_intro_connection)
+    }
+}
+
+/** A question asked once on a screen of its own: what it is about in [points], and a yes or no. */
+@Composable
+internal fun IntroScreen(
+    icon: ImageVector,
+    title: Int,
+    text: Int,
+    allowLabel: Int,
+    onAllow: () -> Unit,
+    laterLabel: Int,
+    onLater: () -> Unit,
+    settingsHint: Int,
+    points: @Composable () -> Unit,
+) {
     // A Surface, not a background: the text takes its color from it.
     Surface(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -101,21 +134,12 @@ fun NotificationIntroScreen(onDone: () -> Unit) {
                     .padding(horizontal = 28.dp, vertical = 32.dp),
             ) {
                 Spacer(Modifier.height(0.dp))
-                IntroExplanation()
+                IntroExplanation(icon, title, text, points)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 28.dp)) {
-                    Button(
-                        onClick = {
-                            askedAt = SystemClock.elapsedRealtime()
-                            reasonBefore = activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
-                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.notification_intro_allow)) }
-                    TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.notification_intro_later))
-                    }
+                    Button(onClick = onAllow, modifier = Modifier.fillMaxWidth()) { Text(stringResource(allowLabel)) }
+                    TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth()) { Text(stringResource(laterLabel)) }
                     Text(
-                        stringResource(R.string.notification_intro_settings_hint),
+                        stringResource(settingsHint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -128,7 +152,7 @@ fun NotificationIntroScreen(onDone: () -> Unit) {
 }
 
 @Composable
-private fun IntroExplanation() {
+private fun IntroExplanation(icon: ImageVector, title: Int, text: Int, points: @Composable () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             contentAlignment = Alignment.Center,
@@ -136,33 +160,24 @@ private fun IntroExplanation() {
                 .size(88.dp)
                 .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
         ) {
-            Icon(
-                Icons.Default.Notifications,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(44.dp),
-            )
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(44.dp))
         }
         Spacer(Modifier.height(24.dp))
         Text(
-            stringResource(R.string.notification_intro_title),
+            stringResource(title),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            stringResource(R.string.notification_intro_text),
+            stringResource(text),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(28.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-            IntroPoint(Icons.Default.Star, R.string.notification_intro_mentions)
-            IntroPoint(Icons.Default.Email, R.string.notification_intro_whispers)
-            IntroPoint(Icons.Default.Refresh, R.string.notification_intro_connection)
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) { points() }
     }
 }
 

@@ -1,0 +1,1 @@
+patch: Keep questions, lists and switches from an earlier picture or recap away from the next one

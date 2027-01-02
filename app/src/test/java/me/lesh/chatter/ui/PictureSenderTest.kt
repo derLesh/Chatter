@@ -11,6 +11,7 @@ import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.SendResult
+import me.lesh.chatter.net.AnswerLostException
 import me.lesh.chatter.net.AppJson
 import me.lesh.chatter.net.HttpException
 import me.lesh.chatter.upload.CustomUploader
@@ -56,7 +57,7 @@ class PictureSenderTest {
             whileRemembering()
         }
 
-        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, account: String?): SendResult {
+        override suspend fun send(channel: String, text: String, replyTo: ChatItem?, sendId: String, account: String?): SendResult {
             sentAs += account
             answered += replyTo?.id
             return CompletableDeferred<SendResult>().also { sends.addLast("$channel: $text" to it) }.await()
@@ -78,9 +79,9 @@ class PictureSenderTest {
     private val outbox = ControlledOutbox()
     private val sentTo = mutableListOf<String>()
     private val answersSent = mutableListOf<String?>()
-    private val sender = PictureSender(scope, outbox) { channel, replyTo ->
-        sentTo += channel
-        answersSent += replyTo?.id
+    private val sender = PictureSender(scope, outbox) { message ->
+        sentTo += message.channel
+        answersSent += message.replyTo?.id
     }
     private val question = ChatItem(
         id = "q1",
@@ -92,9 +93,28 @@ class PictureSenderTest {
         text = "who is winning?",
     )
 
+    internal fun captioned(text: String): PictureSender {
+        openAndType(text)
+        return sender
+    }
+
     private fun openAndType(text: String = "look at this") {
         sender.open(listOf(picture), "forsen", kappa)
         sender.text = TextFieldValue(text)
+    }
+
+    private fun messageOf(typed: String): String {
+        openAndType(typed)
+        return sender.messageWith(listOf("https://kappa.lol/a"))
+    }
+
+    @Test
+    fun aTextThatStartsLikeACommandGoesOutAsAMessage() {
+        assertEquals("https://kappa.lol/a /ban troll", messageOf("/ban troll"))
+        assertEquals("https://kappa.lol/a /shrug", messageOf("/shrug"))
+        assertEquals("try /ban https://kappa.lol/a", messageOf("try /ban"))
+        assertEquals("/me waves https://kappa.lol/a", messageOf("/me waves"))
+        assertEquals("/me https://kappa.lol/a", messageOf("/me"))
     }
 
     @Test
@@ -116,6 +136,16 @@ class PictureSenderTest {
         assertFalse(sender.isOpen)
         assertEquals(listOf("forsen"), sentTo)
         assertEquals(listOf(picture), outbox.discarded)
+    }
+
+    @Test
+    fun anUploadThatMayHaveGoneThroughIsNotCalledUnconnected() {
+        openAndType()
+        sender.send()
+        scope.runCurrent()
+        outbox.uploads.removeFirst().completeExceptionally(AnswerLostException(IOException("timeout")))
+        scope.runCurrent()
+        assertEquals(PictureStep.UploadFailed(UploadFailure.NotConfirmed), sender.step)
     }
 
     @Test
@@ -278,7 +308,7 @@ class PictureSenderTest {
         sender.text = TextFieldValue("hi")
         val saved = sender.save()
 
-        val again = PictureSender(scope, ControlledOutbox()) { _, _ -> }
+        val again = PictureSender(scope, ControlledOutbox()) { }
         again.restore(saved!!) { id -> catbox.takeIf { it.id == id } }
         scope.runCurrent()
         assertEquals(file, again.pictures.single().picture.file)
@@ -293,7 +323,7 @@ class PictureSenderTest {
     fun changesLostInTheEditorAreToldOnTheWayBack() {
         val file = File.createTempFile("picture", ".png").apply { deleteOnExit() }
         sender.open(listOf(Picture(file, "image/png")), "xqc", catbox)
-        val again = PictureSender(scope, ControlledOutbox()) { _, _ -> }
+        val again = PictureSender(scope, ControlledOutbox()) { }
         again.restore(sender.save()!!) { catbox }
         assertNull(again.notice)
         again.restore(sender.save(editUnsaved = true)!!) { catbox }
@@ -349,7 +379,7 @@ class PictureSenderTest {
             encrypt = { it },
             decrypt = { Decrypted.Plain(it) },
         )
-        return PictureSender(scope, outbox) { _, _ -> }.apply {
+        return PictureSender(scope, outbox) { }.apply {
             restore(AppJson.encodeToString(SavedPictures(listOf(SavedPicture(file.path, "image/png", link)), 0, "hi", "xqc", site))) {
                 store.stored().targetOrDefault(it, default)
             }
@@ -420,6 +450,7 @@ class PictureSenderTest {
         assertEquals(long.link.length + 1, sender.attachedLength)
 
         sender.text = TextFieldValue("short")
+        assertEquals(PictureStep.Ready, sender.step)
         sender.send()
         scope.runCurrent()
         assertTrue(outbox.uploads.isEmpty())
@@ -492,7 +523,7 @@ class PictureSenderTest {
                 return outbox.upload(picture, target, onProgress)
             }
         }
-        val sender = PictureSender(scope, slow) { _, _ -> }
+        val sender = PictureSender(scope, slow) { }
         sender.open(listOf(picture), "forsen", kappa)
         sender.send()
         scope.runCurrent()
@@ -505,20 +536,6 @@ class PictureSenderTest {
         scope.runCurrent()
         assertEquals(PictureStep.Ready, sender.step)
         assertFalse(sender.isBusy)
-    }
-
-    @Test
-    fun shortenedTextClearsTheWordThatItIsTooLong() {
-        sender.open(listOf(picture), "forsen", kappa)
-        sender.text = TextFieldValue("a".repeat(450))
-        sender.send()
-        scope.runCurrent()
-        outbox.uploads.removeFirst().complete(UploadedPicture("https://img.example/" + "x".repeat(60), null))
-        scope.runCurrent()
-        assertEquals(PictureStep.TooLong, sender.step)
-
-        sender.text = TextFieldValue("short")
-        assertEquals(PictureStep.Ready, sender.step)
     }
 
     /** "link1 link2" has no space before the first link. */
@@ -542,7 +559,7 @@ class PictureSenderTest {
         sender.show(1)
         val saved = sender.save()
 
-        val again = PictureSender(scope, ControlledOutbox()) { _, _ -> }
+        val again = PictureSender(scope, ControlledOutbox()) { }
         again.restore(saved!!) { catbox }
         scope.runCurrent()
         assertEquals(files, again.pictures.map { it.picture.file })

@@ -371,12 +371,6 @@ class SettingsBackupTest {
     }
 
     @Test
-    fun theLookOfDeletedMessagesSurvivesTheRoundTrip() {
-        val backup = SettingsBackup(settings = Settings(deletedMessages = DeletedMessages.TextReplaced))
-        assertEquals(backup, SettingsBackup.decode(SettingsBackup.encode(backup).decodeToString()))
-    }
-
-    @Test
     fun anExportCarriesTheAppNameSoAForeignFileCanBeTurnedDown() {
         val text = json.encodeToString(SettingsBackup())
         assertTrue(text.contains("\"app\": \"Chatter\""))

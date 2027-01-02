@@ -1,0 +1,2 @@
+patch: Show your own message of several lines the way others see it, in one line with its emotes and links
+patch: Suggest emotes and names after a line break too

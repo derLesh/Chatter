@@ -50,7 +50,6 @@ fun maxLumaOnLight(background: Color): Float {
     return minOf(MAX_LUMA_ON_LIGHT, (background.luminance() + 0.05f) / MIN_CONTRAST_ON_LIGHT - 0.05f).coerceAtLeast(0f)
 }
 
-/** True if [color] is readable on this background as it is. */
 private fun readable(color: Color, dark: Boolean, maxLuma: Float): Boolean =
     if (dark) color.luminance() >= MIN_LUMA_ON_DARK else color.luminance() <= maxLuma
 
@@ -126,7 +125,7 @@ private const val STEPS = 12
 private const val LOOP_STEP = 1f / 12f
 private const val LOOP_COUNT = 11
 
-// ---- Color spaces ----------------------------------------------------------------------------
+// Color spaces
 
 /** [hue (0..360), saturation, lightness] */
 internal fun Color.toHsl(): FloatArray {

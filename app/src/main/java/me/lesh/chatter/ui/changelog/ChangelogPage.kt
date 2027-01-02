@@ -32,7 +32,6 @@ import me.lesh.chatter.changelog.Highlight
 import me.lesh.chatter.changelog.Level
 import me.lesh.chatter.changelog.Release
 
-/** Level labels for readers of the changelog. */
 private val LEVEL_LABELS = mapOf(
     Level.Major to R.string.changelog_major,
     Level.Minor to R.string.changelog_minor,
@@ -82,7 +81,6 @@ fun ReleaseCard(release: Release, isCurrent: Boolean = false) {
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                // Marks the running version.
                 if (isCurrent) {
                     Spacer(Modifier.width(8.dp))
                     Surface(

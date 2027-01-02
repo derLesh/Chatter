@@ -2,6 +2,8 @@ package me.lesh.chatter.service
 
 import me.lesh.chatter.chat.InboxWhisper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WhisperNotificationLinesTest {
@@ -42,5 +44,23 @@ class WhisperNotificationLinesTest {
     fun keepsOnlyTheNewestLines() {
         val lines = whisperNotificationLines(conversation(*Array(10) { theirs("w$it") }), max = 3)
         assertEquals(listOf("w7", "w8", "w9"), texts(lines))
+    }
+
+    @Test
+    fun aFailedAnswerToAReadConversationStaysWhenTheInboxChanges() {
+        assertTrue(whisperNotificationStays(hasLines = false, hadLines = false, failsNow = true, hasFailures = true))
+        assertTrue(whisperNotificationStays(hasLines = false, hadLines = false, failsNow = false, hasFailures = true))
+    }
+
+    @Test
+    fun readingTheWhispersTakesTheNotificationAway() {
+        assertFalse(whisperNotificationStays(hasLines = false, hadLines = true, failsNow = false, hasFailures = false))
+        assertFalse(whisperNotificationStays(hasLines = false, hadLines = true, failsNow = false, hasFailures = true))
+    }
+
+    @Test
+    fun anAnswerThatWentOutAfterAllTakesItsNotificationAway() {
+        assertFalse(whisperNotificationStays(hasLines = false, hadLines = false, failsNow = true, hasFailures = false))
+        assertFalse(whisperNotificationStays(hasLines = false, hadLines = false, failsNow = false, hasFailures = false))
     }
 }

@@ -9,8 +9,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -40,10 +42,30 @@ class SettingsRepository(
     private suspend fun edit(change: suspend StoredSettings.(MutablePreferences) -> Unit) =
         store.edit { StoredSettings.change(it) }
 
-    val settings: StateFlow<Settings> = storedSettings.stateIn(scope, SharingStarted.Eagerly, Settings())
+    private val current = MutableStateFlow(Settings())
+    val settings: StateFlow<Settings> = current
+    private val read = CompletableDeferred<Unit>()
 
-    /** The settings as stored, where [settings] would still hold the defaults right after the start. */
-    suspend fun stored(): Settings = storedSettings.first()
+    init {
+        scope.launch {
+            storedSettings.collect {
+                current.value = it
+                read.complete(Unit)
+            }
+        }.invokeOnCompletion { e ->
+            // Nobody may wait for ever for a file that cannot be read.
+            if (e != null) read.completeExceptionally(e)
+        }
+    }
+
+    /**
+     * The settings as stored, where [settings] would still hold the defaults right after the start.
+     * [settings] is past them too once this returns, so whatever asks an outside service waits here.
+     */
+    suspend fun stored(): Settings {
+        read.await()
+        return storedSettings.first()
+    }
 
     /** As stored from the first value on, unlike [settings], where the default would change the launcher icon at every start. */
     val seasonalAppIcons: Flow<Boolean> = storedSettings.map { it.seasonalAppIcons }.distinctUntilChanged()
@@ -57,6 +79,7 @@ class SettingsRepository(
     suspend fun setTimestamps(v: TimestampFormat) = edit { it[TIMESTAMP_FORMAT] = v.name }
     suspend fun setNameStyle(v: NameStyle) = edit { it[NAME_STYLE] = v.name }
     suspend fun setMessageTap(v: TapAction) = edit { it[MESSAGE_TAP] = v.name }
+    suspend fun setSwipeToReply(v: Boolean) = edit { it[SWIPE_TO_REPLY] = v }
     suspend fun setNameTap(v: TapAction) = edit { it[NAME_TAP] = v.name }
     suspend fun setCopyFirst(v: Boolean) = edit { it[COPY_FIRST] = v }
     suspend fun setUserCardButtonsFirst(v: Boolean) = edit { it[USER_CARD_BUTTONS_FIRST] = v }
@@ -64,6 +87,7 @@ class SettingsRepository(
     suspend fun setAssistantActions(v: Boolean) = edit { it[ASSISTANT_ACTIONS] = v }
     suspend fun setColorfulCategories(v: Boolean) = edit { it[COLORFUL_CATEGORIES] = v }
     suspend fun setSendRepeats(v: Boolean) = edit { it[SEND_REPEATS] = v }
+    suspend fun setNewestAfterSending(v: Boolean) = edit { it[NEWEST_AFTER_SENDING] = v }
     suspend fun setMessageLimit(v: Int) = edit { it[LIMIT] = v }
     // List settings are changed from the stored value inside one edit, so quick successive changes
     // cannot undo each other. Stored comma-separated, as they always were.
@@ -115,13 +139,15 @@ class SettingsRepository(
     suspend fun setEmoteSuggestions(v: Boolean) = edit { it[EMOTE_SUGGESTIONS] = v }
     suspend fun setTypedEmoteNames(v: TypedEmoteNames) = edit { it[TYPED_EMOTE_NAMES] = v.name }
     suspend fun setUserSuggestions(v: Boolean) = edit { it[USER_SUGGESTIONS] = v }
+    suspend fun setForgiveTypos(v: Boolean) = edit { it[FORGIVE_TYPOS] = v }
     suspend fun setBotCommands(bot: Bot, on: Boolean) = edit { p ->
-        val off = botCommandsOff(p[BOT_COMMANDS_OFF])
+        val off = named<Bot>(p[BOT_COMMANDS_OFF])
         p[BOT_COMMANDS_OFF] = (if (on) off - bot else off + bot).joinToString(",") { it.name }
     }
     suspend fun setMentionWithAt(v: Boolean) = edit { it[MENTION_WITH_AT] = v }
     suspend fun setBuildStripe(v: Boolean) = edit { it[BUILD_STRIPE] = v }
     suspend fun setAlwaysCountCharacters(v: Boolean) = edit { it[ALWAYS_COUNT_CHARACTERS] = v }
+    suspend fun setChatAboveReply(v: Boolean) = edit { it[CHAT_ABOVE_REPLY] = v }
     suspend fun setReadOnly(v: Boolean) = edit { it[READ_ONLY] = v }
     suspend fun setDeletedMessages(v: DeletedMessages) = edit { it[DELETED_MESSAGES] = v.name }
     suspend fun setShowDeletedWhereMod(v: Boolean) = edit { it[SHOW_DELETED_WHERE_MOD] = v }
@@ -146,7 +172,7 @@ class SettingsRepository(
     suspend fun updateImageHosts(change: (List<String>) -> List<String>): Boolean =
         updateList(StoredSettings.IMAGE_HOSTS, StoredSettings::hosts, MAX_IMAGE_HOSTS, change)
     suspend fun setPostSite(site: PostSite, on: Boolean) = edit { p ->
-        val sites = postSites(p[POST_SITES])
+        val sites = named<PostSite>(p[POST_SITES])
         p[POST_SITES] = (if (on) sites + site else sites - site).joinToString(",") { it.name }
     }
     suspend fun setBlurNsfwPosts(v: Boolean) = edit { it[BLUR_NSFW_POSTS] = v }
@@ -155,7 +181,7 @@ class SettingsRepository(
     suspend fun setFullLinks(v: Boolean) = edit { it[FULL_LINKS] = v }
     suspend fun setSiteIcons(v: Boolean) = edit { it[SITE_ICONS] = v }
     suspend fun setSiteIconSource(source: SiteIconSource, on: Boolean) = edit { p ->
-        val off = siteIconSourcesOff(p[SITE_ICON_SOURCES_OFF])
+        val off = named<SiteIconSource>(p[SITE_ICON_SOURCES_OFF])
         p[SITE_ICON_SOURCES_OFF] = (if (on) off - source else off + source).joinToString(",") { it.name }
     }
     /** Moves [source] by [by] places in the order the icon services are asked in. */
@@ -169,6 +195,7 @@ class SettingsRepository(
     suspend fun setUserCardAttachments(v: Boolean) = edit { it[USER_CARD_ATTACHMENTS] = v }
     suspend fun setWhispersInChat(v: Boolean) = edit { it[WHISPERS_IN_CHAT] = v }
     suspend fun setGiftsInOneLine(v: Boolean) = edit { it[GIFTS_IN_ONE_LINE] = v }
+    suspend fun setMissedMentionsButton(v: Boolean) = edit { it[MISSED_MENTIONS_BUTTON] = v }
     suspend fun setMobileData(v: MobileData) = edit { it[MOBILE_DATA] = v.name }
     suspend fun setCarouselChannels(v: Boolean) = edit { it[CAROUSEL_CHANNELS] = v }
     suspend fun setChannelOrder(v: ChannelOrder) = edit { it[CHANNEL_ORDER] = v.name }
@@ -179,6 +206,7 @@ class SettingsRepository(
     suspend fun setBubbles(v: Boolean) = edit { it[BUBBLES] = v }
     suspend fun setCloseWithApp(v: Boolean) = edit { it[CLOSE_WITH_APP] = v }
     suspend fun setLiveNotifications(v: Boolean) = edit { it[LIVE_NOTIFICATIONS] = v }
+    suspend fun setReadWhenWritingElsewhere(v: Boolean) = edit { it[READ_WHEN_WRITING_ELSEWHERE] = v }
     suspend fun setSenderAvatars(v: Boolean) = edit { it[SENDER_AVATARS] = v }
     suspend fun setSpecialMessage(kind: SpecialMessage, on: Boolean) = edit { p ->
         val off = specialMessagesOff(p)
@@ -191,7 +219,7 @@ class SettingsRepository(
     suspend fun updateEmoteProviders(change: (Set<EmoteProvider>) -> Set<EmoteProvider>) =
         edit { p -> p[EMOTE_PROVIDERS] = change(emoteProviders(p[EMOTE_PROVIDERS])).joinToString(",") { it.name } }
     suspend fun setGlobalEmotes(provider: EmoteProvider, on: Boolean) = edit { p ->
-        val off = emoteProviderNames(p[GLOBAL_EMOTES_OFF].orEmpty())
+        val off = named<EmoteProvider>(p[GLOBAL_EMOTES_OFF])
         p[GLOBAL_EMOTES_OFF] = (if (on) off - provider else off + provider).joinToString(",") { it.name }
     }
 
@@ -296,17 +324,27 @@ class SettingsRepository(
     suspend fun pendingAppIcon(): String? = store.data.first()[PENDING_APP_ICON]
     suspend fun setPendingAppIcon(name: String?) = edit { if (name == null) it.remove(PENDING_APP_ICON) else it[PENDING_APP_ICON] = name }
 
-    /** Writes every setting, for restoring a backup. */
-    suspend fun replaceAll(s: Settings) = edit { writeAll(it, s) }
+    /**
+     * Writes every setting, for restoring a backup. The number of uploads to keep only goes up: the
+     * next upload would drop the older ones with their deletion links, which no backup brings back.
+     */
+    suspend fun replaceAll(s: Settings) = edit { p ->
+        writeAll(p, s.copy(recentUploadsKept = maxOf(s.recentUploadsKept, read(p).recentUploadsKept)))
+    }
 
     /**
      * Names of the most recently used emotes, newest first. Not part of [settings]: they change with
      * every emote used, and every screen reading the settings would be drawn again.
      */
     val recentEmotes: StateFlow<List<String>> = store.data
-        .map { p -> p[RECENT_EMOTES].orEmpty().split(' ').filter { it.isNotEmpty() } }
+        .map(::recentEmotesIn)
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The names as stored, where [recentEmotes] would still be empty right after the start. */
+    suspend fun storedRecentEmotes(): List<String> = recentEmotesIn(store.data.first())
+
+    private fun recentEmotesIn(p: Preferences): List<String> = p[RECENT_EMOTES].orEmpty().split(' ').filter { it.isNotEmpty() }
 
     suspend fun setRecentEmotes(names: List<String>) = edit { it[RECENT_EMOTES] = names.joinToString(" ") }
 

@@ -74,7 +74,6 @@ enum class LineSpacing(val factor: Float) { Compact(1.2f), Normal(1.45f), Roomy(
 /** How a chatter's name is shown; see [me.lesh.chatter.chat.chatterName]. */
 enum class NameStyle { DisplayName, Login, OtherScripts, Both }
 
-/** How tall emotes are drawn in a message. */
 enum class EmoteSize { Normal, Large }
 
 /** What tapping a message or its name does. Holding always opens the user card. */
@@ -125,9 +124,7 @@ data class Settings(
     val dynamicColor: Boolean = true,
     /** Black instead of dark grey behind the chat, for OLED screens. Dark theme only. */
     val pureBlack: Boolean = false,
-    /** Different background on every other message. */
     val alternateBackground: Boolean = false,
-    /** A thin line under every message. */
     val messageDividers: Boolean = false,
     /** Mention highlight: [HIGHLIGHT_DEFAULT] (red), [HIGHLIGHT_ACCENT] (theme color) or an ARGB color. */
     val highlightColor: Int = HIGHLIGHT_DEFAULT,
@@ -153,11 +150,12 @@ data class Settings(
     val channelTabs: Boolean = true,
     /** No send bar: for reading a chat without writing in it, like a streamer watching their own. */
     val readOnly: Boolean = false,
-    /** Suggest emotes while typing. */
     val emoteSuggestions: Boolean = true,
     val typedEmoteNames: TypedEmoteNames = TypedEmoteNames.Off,
     /** Suggest recent chatters after an "@". */
     val userSuggestions: Boolean = true,
+    /** Suggest emotes and names one letter off when nothing matches. */
+    val forgiveTypos: Boolean = false,
     /** The bots whose commands are suggested while one is typed, like "!discord". */
     @SerialName("botCommandsOff") @Serializable(OffList.Bots::class)
     val botCommands: Set<Bot> = Bot.entries.toSet(),
@@ -167,6 +165,8 @@ data class Settings(
     val buildStripe: Boolean = true,
     /** Characters left shown in the input from the first one typed, not only near Twitch's limit. */
     val alwaysCountCharacters: Boolean = false,
+    /** The chat makes room for the message being answered too, which otherwise lies over its newest lines. */
+    val chatAboveReply: Boolean = false,
     val deletedMessages: DeletedMessages = DeletedMessages.StruckThrough,
     /** Under [DeletedMessages.Hidden], strike them through in channels the user moderates instead. */
     val showDeletedWhereMod: Boolean = false,
@@ -192,7 +192,6 @@ data class Settings(
     val blurNsfwPosts: Boolean = true,
     /** What the cards of each site show; read through [postCard]. */
     val postCards: Map<PostSite, PostCardSettings> = PostCardSettings.DEFAULTS,
-    /** Write links in full instead of shortening them. */
     val fullLinks: Boolean = false,
     /** Draw the site's icon in front of a link; see [me.lesh.chatter.chat.SiteIcons]. */
     val siteIcons: Boolean = false,
@@ -213,6 +212,8 @@ data class Settings(
     val whispersInChat: Boolean = true,
     /** Leaves out the line for each person who got a sub from a gift of many. */
     val giftsInOneLine: Boolean = false,
+    /** The @ button in the chat that goes through the mentions never on screen. */
+    val missedMentionsButton: Boolean = true,
     /** Pictures, GIFs and post cards in the messages of the user card; off leaves them links. */
     val userCardAttachments: Boolean = true,
     /** Leave out linked images, animation and sharp emotes on metered networks. */
@@ -220,7 +221,6 @@ data class Settings(
     /** Swiping past the last channel wraps around to the first. */
     val carouselChannels: Boolean = false,
     val channelOrder: ChannelOrder = ChannelOrder.Own,
-    /** Badge providers shown in front of names. */
     @SerialName("badgeProvidersOff") @Serializable(OffList.Badges::class)
     val badgeProviders: Set<BadgeProvider> = BadgeProvider.entries.toSet(),
     /** Emote providers shown; the others stay text. */
@@ -245,6 +245,8 @@ data class Settings(
     val bubbles: Boolean = false,
     /** Swiping Chatter out of the recent apps ends the connection, and with it mentions. */
     val closeWithApp: Boolean = false,
+    /** A message the user writes on another device makes that channel's mentions read here. */
+    val readWhenWritingElsewhere: Boolean = false,
     /** The sender's Twitch avatar in notifications. */
     val senderAvatars: Boolean = true,
     /** Which special messages are shown the way Twitch shows them; see [SpecialMessage]. */
@@ -252,9 +254,12 @@ data class Settings(
     val specialMessages: Set<SpecialMessage> = SpecialMessage.entries.toSet(),
     /** How user-picked name colors are adjusted for readability. */
     val nameColors: NameColorPalette = NameColorPalette.HslLuma,
-    /** Tap on a message. */
     val messageTap: TapAction = TapAction.Reply,
-    /** Tap on the name in front of a message. */
+    /**
+     * Pull a message aside to answer it. Swiping then no longer switches channels and a tap no longer
+     * answers; see [swipeReplies] and [tapOnMessage].
+     */
+    val swipeToReply: Boolean = false,
     val nameTap: TapAction = TapAction.UserCard,
     /**
      * Copy instead of Reply as the first action on the user card, for people who reply by tapping.
@@ -276,9 +281,18 @@ data class Settings(
     val colorfulCategories: Boolean = false,
     /** Send the same line again within 30 seconds, which Twitch would refuse; see `RepeatedMessages`. */
     val sendRepeats: Boolean = false,
+    /** Also after a jump to a message, or with the chat scrolled up. */
+    val newestAfterSending: Boolean = false,
 ) {
     /** The emote providers whose lists are loaded: none while emotes are off. */
     val emoteProvidersOn: Set<EmoteProvider> get() = if (emotesEnabled) emoteProviders else emptySet()
+
+    /** Whether swiping answers a message: not while the user only reads, when it switches channels. */
+    val swipeReplies: Boolean get() = swipeToReply && !readOnly
+
+    /** [messageTap], except that a stray tap must not answer where swiping does. */
+    fun tapOnMessage(guest: Boolean): TapAction =
+        if (messageTap == TapAction.Reply && swipeReplies && !guest) TapAction.Nothing else messageTap
 
     /**
      * Whether every chat has a row for deleted messages, whatever it shows of them. If not,

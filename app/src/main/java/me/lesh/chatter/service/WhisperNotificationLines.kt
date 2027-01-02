@@ -13,4 +13,12 @@ internal fun whisperNotificationLines(whispers: List<InboxWhisper>, max: Int = M
     return whispers.take(minOf(oldestUnread + 1, max)).asReversed()
 }
 
+/**
+ * Whether a person's notification stays up. Reading their whispers takes it away, with the failed
+ * answers below them. One that had no whispers left tells only of failed answers, which nothing
+ * else keeps, so a change elsewhere in the inbox must not end it.
+ */
+internal fun whisperNotificationStays(hasLines: Boolean, hadLines: Boolean, failsNow: Boolean, hasFailures: Boolean): Boolean =
+    hasLines || (hasFailures && (failsNow || !hadLines))
+
 private const val MAX_WHISPER_LINES = 6

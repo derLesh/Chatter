@@ -12,7 +12,6 @@ import kotlinx.coroutines.withContext
 import me.lesh.chatter.auth.Account
 import me.lesh.chatter.eventsub.EventSubPlan
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.stats.UsedEmote
 import me.lesh.chatter.util.RateLimiter
 
 /**
@@ -29,7 +28,6 @@ internal class OutgoingMessages(
     private val modLog: ModLog,
     private val penalized: PenalizedChatters,
     private val commands: CommandExecutor,
-    private val stats: ChatStats,
     private val settings: StateFlow<Settings>,
     /** The active account; a message goes out as the account it was written as or not at all. */
     private val account: () -> Account?,
@@ -45,7 +43,8 @@ internal class OutgoingMessages(
      */
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    // --- state touched only on `worker` ---
+    // State touched only on `worker`
+
     /** Per channel, the last line as it went out and when; see [RepeatedMessages]. */
     private val lastSent = HashMap<String, Pair<String, Long>>()
     private val rateLimiter = RateLimiter(30_000)
@@ -67,16 +66,19 @@ internal class OutgoingMessages(
         onSent: (Deferred<TwitchAnswer>) -> Unit = {},
     ): SendResult =
         withContext(worker) {
-            val text = input.trim()
-            if (text.isEmpty()) return@withContext SendResult.Empty
+            val typed = input.trim()
+            if (typed.isEmpty()) return@withContext SendResult.Empty
             // A guest connection is read-only, and every command needs a login.
             val sender = account()?.takeIf { it.userId == asAccount } ?: return@withContext SendResult.NotConnected
-            CommandParser.parse(text)?.let { command ->
+            CommandParser.parse(typed)?.let { command ->
                 val asked = System.currentTimeMillis()
                 val outcome = commands.execute(command, rooms.id(channel), sender)
                 report(channel, command, outcome, asked)
                 return@withContext if (outcome.worked) SendResult.Ok else SendResult.CommandError
             }
+
+            // IRC has no line breaks: everybody else reads a space for each, and so does the user.
+            val text = typed.replace(LINE_BREAK, " ")
 
             // Twitch ignores a viewer's second message within a second in one channel, e.g. two planned
             // messages due at once, so each send waits for the next free second there. The worker is one
@@ -100,7 +102,7 @@ internal class OutgoingMessages(
                 return@withContext SendResult.RateLimited
             }
 
-            val replyParent = replyTo?.takeIf { it.canReply && !it.id.startsWith("local-") }
+            val replyParent = replyTo?.takeIf { it.canReply && !it.id.startsWith(MessageBuilder.OWN_ID_PREFIX) }
             if (!irc.sendMessage(sender.login, channel, wire(outgoing), replyParent?.id)) return@withContext SendResult.NotConnected
             // Only what went out counts towards Twitch's limit.
             rateLimiter.record(now)
@@ -120,12 +122,6 @@ internal class OutgoingMessages(
             )
             onSent(incoming.sent(echo))
             awaitConfirmation(echo)
-            // The echo's segments are built by now, on this worker, for the chat to draw.
-            val emotes = echo.segments.filterIsInstance<Segment.EmoteSeg>()
-                .flatMap { listOf(it.emote) + it.overlays }
-                .distinctBy { it.name }
-                .map { UsedEmote(it.name, it.url) }
-            stats.countSent(channel, emotes, Addressees.of(echo, sender.login))
             SendResult.Ok
         }
 
@@ -169,26 +165,19 @@ internal class OutgoingMessages(
     private fun report(channel: String, command: ChatCommand, outcome: CommandOutcome, asked: Long) {
         if (outcome.worked) remember(channel, command)
         fun say() = say(channel, outcome.text, outcome.link)
-        val reported: () -> Boolean = when (command) {
-            is ChatCommand.Timeout -> { -> modLog.saidSince(channel, command.user, timeout = true, since = asked) }
-            is ChatCommand.Ban -> { -> modLog.saidSince(channel, command.user, timeout = false, since = asked) }
-            ChatCommand.Clear -> { -> modLog.saidSince(channel, null, timeout = false, since = asked) }
-            // IRC never tells of an unban or a warning, so without the scopes for EventSub the line
-            // comes at once.
-            is ChatCommand.Unban -> if (EventSubPlan.readsModeration(account()?.scopes)) {
-                { modLog.liftedSince(channel, command.user, since = asked) }
-            } else return say()
-            is ChatCommand.Warn -> if (EventSubPlan.readsModeration(account()?.scopes)) {
-                { modLog.warnedSince(channel, command.user, since = asked) }
-            } else return say()
-            // Struck through without a name, the message does not say the user deleted it. Without
-            // the scopes for EventSub nothing will name them, so the line comes at once.
-            is ChatCommand.Delete -> if (EventSubPlan.readsModeration(account()?.scopes)) {
-                { buffers.findLast(channel) { it.id == command.messageId }?.deletedBy != null }
-            } else return say()
+        if (!outcome.worked) return say()
+        val reported: () -> Boolean = when {
+            command is ChatCommand.Timeout -> { -> modLog.saidSince(channel, command.user, timeout = true, since = asked) }
+            command is ChatCommand.Ban -> { -> modLog.saidSince(channel, command.user, timeout = false, since = asked) }
+            command == ChatCommand.Clear -> { -> modLog.saidSince(channel, null, timeout = false, since = asked) }
+            // Only EventSub tells of an unban or a warning and names who deleted a message, so
+            // without its scopes the line comes at once.
+            !EventSubPlan.readsModeration(account()?.scopes) -> return say()
+            command is ChatCommand.Unban -> { -> modLog.liftedSince(channel, command.user, since = asked) }
+            command is ChatCommand.Warn -> { -> modLog.warnedSince(channel, command.user, since = asked) }
+            command is ChatCommand.Delete -> { -> buffers.findLast(channel) { it.id == command.messageId }?.deletedBy != null }
             else -> return say()
         }
-        if (!outcome.worked) return say()
         scope.launch(worker) {
             delay(CONFIRMATION_FALLBACK_MS)
             if (!reported()) say()
@@ -209,6 +198,8 @@ internal class OutgoingMessages(
     }
 
     companion object {
+        private val LINE_BREAK = Regex("\\r\\n|[\\r\\n]")
+
         /** IRC and EventSub report a command within a second; this leaves room for a slow network. */
         private const val CONFIRMATION_FALLBACK_MS = 5_000L
 

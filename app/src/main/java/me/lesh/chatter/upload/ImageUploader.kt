@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.lesh.chatter.debug.AppLog
 import me.lesh.chatter.debug.LogNote
+import me.lesh.chatter.net.SentOnce.once
 import me.lesh.chatter.net.fetch
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -161,17 +162,11 @@ class ImageUploader(
         return bounds.outWidth > 0 && bounds.outHeight > 0
     }
 
-    private fun read(input: InputStream): ByteArray = input.use { source ->
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        while (true) {
-            val read = source.read(buffer)
-            if (read < 0) break
-            // Stops one buffer past the limit, without reading all of a huge file.
-            if (out.size() + read > MAX_BYTES) throw PictureTooLargeException()
-            out.write(buffer, 0, read)
-        }
-        out.toByteArray()
+    private fun read(input: InputStream): ByteArray {
+        // One byte past the limit shows that there is more, without reading all of a huge file.
+        val bytes = input.use { it.readNBytes(MAX_BYTES + 1) }
+        if (bytes.size > MAX_BYTES) throw PictureTooLargeException()
+        return bytes
     }
 
     /**
@@ -238,6 +233,10 @@ class ImageUploader(
         val request = Request.Builder().url(host.url).post(body).apply {
             host.headers.forEach { (name, value) -> header(name, value) }
             if (target.isCustom) tag(LogNote::class.java, LogNote("a picture", ownSite = true))
+            once()
+            // Some sites end a quiet connection after five seconds, OkHttp checks it only after ten: the
+            // next picture would fail on it.
+            header("Connection", "close")
         }
         val answer = http.fetch(request.build())
         val link = UploadAnswer.link(answer, host.linkKey) ?: throw NoLinkException()

@@ -11,13 +11,10 @@ import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.debug.AppLog
 
@@ -39,7 +36,7 @@ class ModelFailure(val trouble: ModelTrouble, cause: Throwable? = null) : Except
  * ML Kit is started and the client made on first use, since ML Kit reports usage to Google from
  * then on; with the setting off neither happens.
  */
-class OnDeviceModel(private val context: Context) {
+class OnDeviceModel(private val context: Context, wanted: () -> Boolean) {
     // The manifest removes ML Kit's provider, which would start it with every app start. Apart from
     // the client, because a second start throws and the client is made again after a failure.
     private val mlKit by lazy { MlKit.initialize(context) }
@@ -47,21 +44,13 @@ class OnDeviceModel(private val context: Context) {
         mlKit
         Generation.getClient()
     }
-    private val downloading = Mutex()
 
     private val _state = MutableStateFlow(ModelState.Unknown)
     val state: StateFlow<ModelState> = _state
+    private val preparation = ModelPreparation(_state, wanted, ::check, ::download)
 
     /** Asks AICore again, and fetches the model if the phone can run it but does not have it. */
-    suspend fun prepare() {
-        _state.value = check()
-        // One started before this process, which AICore tells it nothing about.
-        while (_state.value == ModelState.Downloading) {
-            delay(DOWNLOAD_CHECK_MS)
-            _state.value = check()
-        }
-        if (_state.value == ModelState.Downloadable) download()
-    }
+    suspend fun prepare() = preparation.run()
 
     private suspend fun check(): ModelState = try {
         when (model.checkStatus()) {
@@ -78,8 +67,7 @@ class OnDeviceModel(private val context: Context) {
         ModelState.Unsupported
     }
 
-    private suspend fun download(): Unit = downloading.withLock {
-        if (_state.value == ModelState.Ready) return
+    private suspend fun download() {
         _state.value = ModelState.Downloading
         try {
             model.download().collect { status ->
@@ -189,10 +177,6 @@ class OnDeviceModel(private val context: Context) {
             }
         }
     } catch (e: CancellationException) {
-        throw e
-    } catch (e: ModelFailure) {
-        throw e
-    } catch (e: TooLarge) {
         throw e
     } catch (e: Exception) {
         // AICore missing or gone since the check; ML Kit does not always wrap that.

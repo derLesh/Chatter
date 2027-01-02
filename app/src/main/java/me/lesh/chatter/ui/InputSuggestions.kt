@@ -15,10 +15,14 @@ import me.lesh.chatter.chat.BotCommands
 import me.lesh.chatter.chat.BotSuggestion
 import me.lesh.chatter.chat.BotUsage
 import me.lesh.chatter.chat.ChatRole
+import me.lesh.chatter.chat.KnownChatter
 import me.lesh.chatter.chat.TwitchCommand
 import me.lesh.chatter.chat.TwitchCommands
+import me.lesh.chatter.chat.chatterName
+import me.lesh.chatter.chat.nameInCommand
 import me.lesh.chatter.emotes.Emoji
 import me.lesh.chatter.emotes.Emote
+import me.lesh.chatter.settings.NameStyle
 import me.lesh.chatter.util.Autocomplete
 
 sealed interface Suggestion {
@@ -27,8 +31,11 @@ sealed interface Suggestion {
     /** One of Twitch's commands, like /ban. */
     data class CommandSuggestion(val command: TwitchCommand) : Suggestion
     data class BotCommandSuggestion(val command: BotSuggestion) : Suggestion
-    /** A word for a bot command's argument, like one of its choices or a name. */
-    data class ArgumentSuggestion(val value: String) : Suggestion
+    /**
+     * A word for a command's argument, like one of its choices or a login. [shown] also says whom a
+     * login means when their name is in another script.
+     */
+    data class ArgumentSuggestion(val value: String, val shown: String = value) : Suggestion
     /** [shortcode] is the one that matched what was typed. */
     data class EmojiSuggestion(val emoji: Emoji, val shortcode: String) : Suggestion
 }
@@ -42,6 +49,7 @@ internal class InputSuggestions(
     private val composer: Composer,
     private val picture: PictureSender,
     private val words: WordSuggestions,
+    private val chattersIn: suspend (channel: String) -> List<KnownChatter>,
     private val botCommands: BotCommands,
     private val twitchCommands: TwitchCommands,
     private val roleIn: (String) -> ChatRole,
@@ -87,7 +95,7 @@ internal class InputSuggestions(
             suspend fun show(hint: ArgumentHint?) {
                 val ranked = withContext(worker) {
                     val forArgument = if (hint == null || arguments == null) emptyList() else argumentSuggestions(channel, hint, arguments.current)
-                    if (forArgument.isNotEmpty() || word == null) forArgument else rank(channel, word)
+                    if (forArgument.isNotEmpty() || word == null) forArgument else rank(channel, word, inCommand(typed.text))
                 }
                 // Only for the input and channel they were made for.
                 if (input != typed || sendChannel != channel) return
@@ -111,26 +119,41 @@ internal class InputSuggestions(
 
     /**
      * The argument's choices, names where it wants someone, then the named parameters. Offered
-     * before anything is typed; an "@" the user typed stays.
+     * before anything is typed; an "@" the user typed stays. Someone is written by login: Twitch and
+     * the bots find nobody by a name in another script, which several people can share.
      */
     private suspend fun argumentSuggestions(channel: String, hint: ArgumentHint, typed: String): List<Suggestion> {
         val at = if (typed.startsWith("@")) "@" else ""
-        val names = if (!hint.namesSomeone) emptyList() else words.names(channel, typed, limit = 15).map { at + it }
+        val people = if (!hint.namesSomeone) emptyList() else words.people(typed, chattersIn(channel), limit = 15).map {
+            Suggestion.ArgumentSuggestion(at + nameInCommand(it.displayName, it.login), at + chatterName(it.displayName, it.login, NameStyle.OtherScripts))
+        }
         // A chatter can be called like a choice, and the chip row takes each one once.
-        return (hint.choices + names + hint.parameters).distinctBy { it.lowercase() }.map { Suggestion.ArgumentSuggestion(it) }
+        return (hint.choices.map { Suggestion.ArgumentSuggestion(it) } + people + hint.parameters.map { Suggestion.ArgumentSuggestion(it) })
+            .distinctBy { it.value.lowercase() }
     }
 
-    private suspend fun rank(channel: String, word: Autocomplete.Word): List<Suggestion> {
+    private suspend fun rank(channel: String, word: Autocomplete.Word, inCommand: Boolean): List<Suggestion> {
         if (word.finished) return words.rank(channel, word)
         // A sign can also start a Twitch smiley like ">(", so without a command the emotes get it.
         if (word.start == 0 && BotCommands.startsLikeCommand(word.text)) {
             val commands = botCommands.suggest(channel, word.text)
             if (commands.isNotEmpty()) return commands.map { Suggestion.BotCommandSuggestion(it) }
         }
-        if (word.start == 0 && word.text.startsWith("/")) {
-            return twitchCommands.suggest(word.text, roleIn(channel)).map { Suggestion.CommandSuggestion(it) }
+        if (word.start == 0) {
+            val commands = twitchCommands.suggest(word.text, roleIn(channel))
+            if (commands.isNotEmpty() || word.text.startsWith("/")) return commands.map { Suggestion.CommandSuggestion(it) }
         }
-        return words.rank(channel, word)
+        return words.rank(channel, word, inCommand)
+    }
+
+    /**
+     * Whether [text] goes to Twitch or a bot as a command, known here or not: any of them may act on
+     * the person named in it. "<3" starts like one too, but has no letter.
+     */
+    private fun inCommand(text: String): Boolean {
+        val sent = text.trimStart()
+        val first = sent.substringBefore(' ')
+        return Autocomplete.isCommand(sent) || (BotCommands.startsLikeCommand(first) && first.any { it.isLetter() })
     }
 
     fun applySuggestion(s: Suggestion) {
@@ -148,7 +171,9 @@ internal class InputSuggestions(
         refresh()
     }
 
-    fun insertMention(name: String) {
+    /** Where a command wants a person, by [login] as in [argumentSuggestions]. */
+    fun insertMention(displayName: String, login: String) {
+        val name = if (argumentHint?.namesSomeone == true) nameInCommand(displayName, login) else displayName
         composer.input = words.insertMention(input, name)
         refresh()
     }
@@ -168,7 +193,7 @@ internal class InputSuggestions(
             return
         }
         pictureSuggestionJob = scope.launch {
-            val ranked = withContext(worker) { words.rank(channel, word) }
+            val ranked = withContext(worker) { words.rank(channel, word, inCommand(value.text)) }
             if (picture.text == value && picture.channel == channel) picture.suggestions = ranked
         }
     }

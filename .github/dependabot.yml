@@ -1,6 +1,6 @@
 # Workflow actions are pinned to commits, not tags: tags can be moved, and the release job hands
-# actions the upload key and Play credentials. Dependabot keeps the pins current by opening pull
-# requests with the release notes, to be reviewed before merging.
+# one the Play credentials. Dependabot keeps the pins current by opening pull requests with the
+# release notes, to be reviewed before merging.
 #
 # Libraries and Gradle plugins in gradle/libs.versions.toml are updated the same way. CI tests every
 # pull request; dependabot-checksums.yml adds the checksums a new version needs.
@@ -45,9 +45,7 @@ updates:
       interval: weekly
     # A dependency goes into the first group it matches.
     groups:
-      # The BOM and its libraries are released and tested together. Material 3 is pinned to a 1.5
-      # alpha for the grouped Expressive menus; this offers newer alphas, and 1.5.0 once it is out,
-      # which is when to move to stable.
+      # The BOM and its libraries are released and tested together.
       compose:
         patterns: ["androidx.compose*"]
       # The Kotlin compiler and its compose and serialization plugins share one version.

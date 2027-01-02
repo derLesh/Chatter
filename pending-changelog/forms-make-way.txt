@@ -1,0 +1,1 @@
+patch: See the message of a notification you tap instead of the form you had open; what you entered is kept

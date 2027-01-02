@@ -16,7 +16,6 @@
     <ID>UnnecessaryNotNullOperator:BlueskyPostsTest.kt:BlueskyPostsTest$post.media!!</ID>
     <ID>UnnecessaryNotNullOperator:MessageBuilderTest.kt:MessageBuilderTest$deep.reply!!</ID>
     <ID>UnnecessaryNotNullOperator:XPostsTest.kt:XPostsTest$tweet.media!!</ID>
-    <ID>UnusedParameter:Base64.kt:Base64$flags: Int</ID>
     <ID>UnusedPrivateFunction:FakeTwitchLogin.kt:FakeKeystore.Registration$private fun readResolve: Any</ID>
     <ID>UnusedPrivateProperty:CatchUpTest.kt:CatchUpTest.Filter$val</ID>
     <ID>UnusedPrivateProperty:FakeTwitchLogin.kt:FakeTwitchLogin$val</ID>

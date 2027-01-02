@@ -92,6 +92,15 @@ class CrashLogTest {
     }
 
     @Test
+    fun theLoginsCodeAndVerifierAreHidden() {
+        assertEquals(
+            "http://localhost/?code=[hidden]&state=x code_verifier=[hidden]",
+            CrashLog.hideSecrets("http://localhost/?code=${secrets[0]}&state=x code_verifier=${secrets[1]}"),
+        )
+        assertEquals("exit code=1", CrashLog.hideSecrets("exit code=1"))
+    }
+
+    @Test
     fun theLatestCrashIsTheOneOffered() {
         val log = log()
         assertNull("nothing has crashed yet", log.latest())
@@ -143,7 +152,7 @@ class CrashLogTest {
 
     @Test
     fun theLogTailKeepsTheNewestLines() {
-        val entries = (1L..1_000L).map { AppLog.Entry(it, 0L, AppLog.Level.Info, "Chat", "main", "line $it", "line $it") }
+        val entries = (1L..1_000L).map { AppLog.Entry(it, 0L, AppLog.Level.Info, "Chat", "main", "line $it".padStart(500), "line $it".padStart(500)) }
         val tail = CrashLog.logTail(entries)
         assertTrue(tail.size in 1..200)
         assertTrue(tail.last().endsWith("line 1000"))

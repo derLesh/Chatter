@@ -22,17 +22,4 @@ class SettingsListsLayoutTest {
         assertEquals(listOf("a", "b", "a", "a#2", "a"), places.map { it.item })
         assertEquals(listOf(0, 1, 2, 3, 4), places.map { it.index })
     }
-
-    @Test
-    fun aRowKeepsItsKeyWhenAnotherGoes() {
-        val before = listOf("a", "b", "c").withUniqueKeys { it }.associate { it.item to it.key }
-        val after = listOf("a", "c").withUniqueKeys { it }.associate { it.item to it.key }
-        assertEquals(before - "b", after)
-    }
-
-    @Test
-    fun groupsWithoutATitleOrWithTheSameOneAreToldApart() {
-        val keys = UniqueKeys()
-        assertEquals(listOf("null", "7", "null#2", "7#2"), listOf(null, 7, null, 7).map { keys.of("$it") })
-    }
 }

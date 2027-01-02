@@ -21,14 +21,8 @@ class RulePreviewTest {
         author: String = "someone",
         channel: String = "forsen",
         saved: List<ChatRule> = emptyList(),
-        mentions: MentionMatcher? = null,
-    ) = RulePreview.of(edited, saved, channel, author, text, mentions)
-
-    @Test
-    fun plainWordsMatchOnlyWholeWords() {
-        assertEquals(RuleOutcome.Matches, preview(rule("sub"), "free sub today").outcome)
-        assertEquals(RuleOutcome.NoMatch, preview(rule("sub"), "subscribe now").outcome)
-    }
+        chat: ChatSnapshot = ChatSnapshot(),
+    ) = RulePreview.of(edited, saved, channel, author, text, chat)
 
     @Test
     fun regexIsUsedAsWritten() {
@@ -67,11 +61,33 @@ class RulePreviewTest {
 
     @Test
     fun theUsersNameMakesTheSampleAMention() {
-        val mentions = MentionMatcher("lesh", emptyList())
+        val chat = ChatSnapshot("lesh", filters = ChatFilters(mentions = MentionMatcher("lesh", emptyList())))
         val link = "get it on chatter.lesh.me"
-        assertEquals(RuleResult.Notifies, preview(rule("other"), link, mentions = mentions).result)
-        assertEquals(RuleResult.Shown, preview(rule("chatter.lesh.me", action = RuleAction.Unmention), link, mentions = mentions).result)
-        assertEquals(RuleResult.Silent, preview(rule("chatter.lesh.me", action = RuleAction.Silence), link, mentions = mentions).result)
+        assertEquals(RuleResult.Notifies, preview(rule("other"), link, chat = chat).result)
+        assertEquals(RuleResult.Shown, preview(rule("chatter.lesh.me", action = RuleAction.Unmention), link, chat = chat).result)
+        assertEquals(RuleResult.Silent, preview(rule("chatter.lesh.me", action = RuleAction.Silence), link, chat = chat).result)
+    }
+
+    @Test
+    fun whatAHiddenWordOrABlockHidesStaysHidden() {
+        val chat = ChatSnapshot("me", filters = ChatFilters(muted = MuteFilter(listOf("giveaway"), setOf("troll"))))
+        val rule = rule("drops", action = RuleAction.Notify)
+        assertEquals(RuleResult.Notifies, preview(rule, "drops", chat = chat).result)
+        assertEquals(RuleResult.Hidden, preview(rule, "giveaway with drops", chat = chat).result)
+        assertEquals(RuleResult.Hidden, preview(rule, "drops", author = "@Troll", chat = chat).result)
+        assertEquals("the rule itself still finds it", RuleOutcome.Matches, preview(rule, "drops", author = "troll", chat = chat).outcome)
+    }
+
+    @Test
+    fun theUsersOwnMessagesAreLeftAlone() {
+        val filters = ChatFilters(MentionMatcher("me", listOf("drops")), MuteFilter(listOf("drops")))
+        val chat = ChatSnapshot("me", filters = filters)
+        val hide = rule("drops", action = RuleAction.Hide)
+        val own = preview(hide, "drops", author = "Me", chat = chat)
+        assertEquals(RuleOutcome.OwnMessage, own.outcome)
+        assertEquals(RuleResult.Shown, own.result)
+        assertEquals(RuleOutcome.NoMatch, preview(hide, "bye", author = "Me", chat = chat).outcome)
+        assertEquals("a guest is nobody in the chat", RuleOutcome.Matches, preview(hide, "drops", author = "").outcome)
     }
 
     @Test

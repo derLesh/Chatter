@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-/** The stats page's background figures, computed from what [StatsRepository] stores. */
+/** The stats page's streaks and background figures, computed from what [StatsRepository] stores. */
 class StatsTest {
     private val today = LocalDate.of(2026, 9, 29)
 
@@ -22,6 +22,24 @@ class StatsTest {
             "2026-09-25" to Traffic(open = 1, background = 2),
         ),
     )
+
+    /** Active on every day from September 22 to [last]. */
+    private fun activeUntil(last: LocalDate) = Stats(
+        activeDays = generateSequence(LocalDate.of(2026, 9, 22)) { it.plusDays(1) }.takeWhile { it <= last }.map { it.toString() }.toSet(),
+    )
+
+    @Test
+    fun aStreakGoesOnOverNewYear() {
+        val newYear = LocalDate.of(2027, 1, 1)
+        assertEquals(102, activeUntil(newYear).longestStreakThisYear(newYear))
+        assertEquals("nothing sent yet today", 101, activeUntil(newYear.minusDays(1)).longestStreakThisYear(newYear))
+        assertEquals("broken since", 102, activeUntil(newYear).longestStreakThisYear(newYear.plusDays(30)))
+    }
+
+    @Test
+    fun aStreakThatEndedLastYearIsNotThisYears() {
+        assertEquals(0, activeUntil(LocalDate.of(2026, 12, 30)).longestStreakThisYear(LocalDate.of(2027, 1, 1)))
+    }
 
     @Test
     fun backgroundMessagesAddUpPerChannelOverTheDaysAsked() {

@@ -60,9 +60,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import me.lesh.chatter.R
 import me.lesh.chatter.chat.Post
@@ -78,6 +77,8 @@ import me.lesh.chatter.settings.PostPictureSize
 import me.lesh.chatter.settings.PostTextLines
 import me.lesh.chatter.settings.Settings
 import me.lesh.chatter.settings.postCard
+import me.lesh.chatter.ui.SevenTvEdits
+import me.lesh.chatter.util.durationText
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,62 +87,17 @@ import kotlin.math.roundToInt
 /** Where post cards get their posts. Without one, as in the settings preview, links stay links. */
 val LocalPosts = staticCompositionLocalOf<PostRepository?> { null }
 
-/** Adds a 7TV emote from its card to the emotes of the channel it was linked in. */
-interface EmoteAdding {
-    /** Changes whenever what the buttons show may have changed, so the buttons on screen ask again. */
-    val revision: Flow<Any>
-
-    /** [sourceRoomId]: the Shared Chat partner the link was written in; its emotes are meant then. */
-    suspend fun button(channel: String, sourceRoomId: String?, emoteId: String): EmoteButton
-
-    /** Adds it, or asks for the 7TV login first. Returns once 7TV has answered. */
-    suspend fun add(channel: String, sourceRoomId: String?, emoteId: String, name: String)
-}
-
 /** Without one, as in a bubble or the settings preview, emote cards have no add button. */
-val LocalEmoteAdding = staticCompositionLocalOf<EmoteAdding?> { null }
+val LocalSevenTvEdits = staticCompositionLocalOf<SevenTvEdits?> { null }
 
 /** Which links become post cards, and how each site's cards look, from the settings. */
 @Immutable
-data class PostCardStyle(
-    val sites: Set<PostSite> = emptySet(),
-    val looks: Map<PostSite, PostCardLook> = emptyMap(),
-) {
-    fun look(site: PostSite): PostCardLook = looks[site] ?: PostCardLook()
-}
+data class PostCardStyle(val sites: Set<PostSite>, val cards: Map<PostSite, PostCardSettings>, val blurNsfw: Boolean)
 
-/** Which parts of a post the cards of one site show, and how. */
-@Immutable
-data class PostCardLook(
-    val avatar: Boolean = true,
-    val date: Boolean = true,
-    val media: Boolean = true,
-    val counts: Boolean = true,
-    /** 0 hides the text; [Int.MAX_VALUE] shows all of it. */
-    val textLines: Int = PostTextLines.DEFAULT,
-    val pictureHeight: Dp = pictureHeight(PostPictureSize.Medium),
-    val thumbnailWidth: Dp = thumbnailWidth(PostPictureSize.Medium),
-    val blurNsfw: Boolean = true,
-    /** The picture on the left and the text beside it. */
-    val compact: Boolean = false,
-)
+fun postCardStyle(settings: Settings) =
+    PostCardStyle(settings.postSites, PostSite.entries.associateWith(settings::postCard), settings.blurNsfwPosts)
 
-fun postCardStyle(settings: Settings) = PostCardStyle(
-    sites = settings.postSites,
-    looks = PostSite.entries.associateWith { postCardLook(settings.postCard(it), settings.blurNsfwPosts) },
-)
-
-private fun postCardLook(card: PostCardSettings, blurNsfw: Boolean) = PostCardLook(
-    avatar = card.avatar,
-    date = card.date,
-    media = card.media,
-    counts = card.counts,
-    textLines = if (card.textLines >= PostTextLines.ALL) Int.MAX_VALUE else card.textLines,
-    pictureHeight = pictureHeight(card.pictureSize),
-    thumbnailWidth = thumbnailWidth(card.pictureSize),
-    blurNsfw = blurNsfw,
-    compact = card.compact,
-)
+private val PostCardSettings.maxLines get() = if (textLines >= PostTextLines.ALL) Int.MAX_VALUE else textLines
 
 fun pictureHeight(size: PostPictureSize): Dp = when (size) {
     PostPictureSize.Small -> 100.dp
@@ -215,18 +171,25 @@ private const val NSFW_SHORT = "NSFW"
 private const val LIVE = "LIVE"
 
 /**
- * A post in place of its link. Tapping opens the post. Shows the link while the post loads, and for
- * good if it cannot be read.
+ * A post in place of its link. Tapping opens the post. Shows the link while the post loads or its site
+ * cannot be reached, and for good if there is no such post.
  */
 @Composable
 internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loader: ImageLoader, channel: String, sourceRoomId: String?) {
     val repository = LocalPosts.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Starts from the cache, so a card scrolled back into view does not shrink to a link for a frame.
     // One due to be asked again stays on screen until the answer comes, and if none does.
     // Keyed, as the state would otherwise keep the post of the link that stood here before.
     val fetched by key(link) {
         produceState(repository?.known(link), repository) {
-            if (repository != null && !repository.isFresh(link)) value = repository.post(link) ?: value
+            if (repository == null) return@produceState
+            value = repository.postOnceMade(link) ?: value
+            val waits = PictureWaits()
+            while (value == null && repository.mayComeLater(link)) {
+                waits.next(lifecycle)
+                value = repository.postOnceMade(link)
+            }
         }
     }
     val post = fetched
@@ -239,15 +202,15 @@ internal fun PostCard(link: PostLink, card: PostCardStyle, style: ChatStyle, loa
         return
     }
     val uriHandler = LocalUriHandler.current
-    val adding = LocalEmoteAdding.current
+    val edits = LocalSevenTvEdits.current
     val emote = post.emote
-    val action: (@Composable () -> Unit)? = if (emote != null && adding != null && channel.isNotEmpty()) {
-        { EmoteAddButton(channel, sourceRoomId, emote, post.name, adding, style) }
+    val action: (@Composable () -> Unit)? = if (emote != null && edits != null && channel.isNotEmpty()) {
+        { EmoteAddButton(channel, sourceRoomId, emote, post.name, edits, style) }
     } else {
         null
     }
     PostCardContent(post, link.site, card, style, open = { uriHandler.openUri(link.url) }, action = action) { url, description, modifier ->
-        AsyncImage(url, description, loader, modifier, contentScale = ContentScale.Crop)
+        RetriedImage(url, description, loader, modifier, contentScale = ContentScale.Crop)
     }
 }
 
@@ -262,7 +225,7 @@ internal fun PostCardContent(
     action: (@Composable () -> Unit)? = null,
     picture: PostPicture,
 ) {
-    val card = cards.look(site)
+    val card = cards.cards.getValue(site)
     post.emote?.let { emote ->
         EmoteCardContent(post.name, emote, site, style, open, action, picture)
         return
@@ -271,8 +234,9 @@ internal fun PostCardContent(
         ProfileCardContent(post, site, card, style, open, picture)
         return
     }
+    val blurred = post.nsfw && cards.blurNsfw
     if (card.compact) {
-        CompactCardContent(post, site, card, style, open, picture)
+        CompactCardContent(post, site, card, blurred, style, open, picture)
         return
     }
     val secondarySize = (style.fontSize - 2).sp
@@ -305,13 +269,13 @@ internal fun PostCardContent(
                 text = post.text,
                 fontSize = style.fontSize.sp,
                 lineHeight = style.lineHeight,
-                maxLines = card.textLines,
+                maxLines = card.maxLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         post.media?.takeIf { card.media }?.let { media ->
             val aspect = (media.aspectRatio ?: PICTURE_DEFAULT_ASPECT).coerceIn(PICTURE_MIN_ASPECT, PICTURE_MAX_ASPECT)
-            PostMediaBox(media, post.nsfw && card.blurNsfw, open, picture, Modifier.fillMaxWidth().heightByAspect(aspect, card.pictureHeight))
+            PostMediaBox(media, blurred, open, picture, Modifier.fillMaxWidth().heightByAspect(aspect, pictureHeight(card.pictureSize)))
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -332,7 +296,7 @@ internal fun PostCardContent(
  * the stream's title, and its numbers. Live, the picture gets Twitch's red ring and mark.
  */
 @Composable
-private fun ProfileCardContent(post: Post, site: PostSite, card: PostCardLook, style: ChatStyle, open: () -> Unit, picture: PostPicture) {
+private fun ProfileCardContent(post: Post, site: PostSite, card: PostCardSettings, style: ChatStyle, open: () -> Unit, picture: PostPicture) {
     val secondarySize = (style.fontSize - 2).sp
     // The chat's line height would spread three short lines far apart beside the picture.
     val textLineHeight = (style.fontSize * COMPACT_LINE_HEIGHT).sp
@@ -376,7 +340,7 @@ private fun ProfileCardContent(post: Post, site: PostSite, card: PostCardLook, s
                     text = post.text,
                     fontSize = style.fontSize.sp,
                     lineHeight = textLineHeight,
-                    maxLines = if (card.compact) minOf(card.textLines, COMPACT_TEXT_LINES) else card.textLines,
+                    maxLines = if (card.compact) minOf(card.textLines, COMPACT_TEXT_LINES) else card.maxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -430,7 +394,7 @@ private fun EmoteCardContent(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SiteLogo(site, style, size = (style.fontSize - 2).dp)
                 Text(
-                    text = if (emote.creator.isEmpty()) stringResource(R.string.post_emote) else stringResource(R.string.post_emote_by, emote.creator),
+                    text = if (emote.creator.isEmpty()) stringResource(R.string.post_emote) else stringResource(R.string.emote_by, emote.creator),
                     color = style.secondaryText,
                     fontSize = secondarySize,
                     lineHeight = ((style.fontSize - 2) * COMPACT_LINE_HEIGHT).sp,
@@ -448,11 +412,11 @@ private fun EmoteCardContent(
  * editors; a check once the channel has the emote.
  */
 @Composable
-private fun EmoteAddButton(channel: String, sourceRoomId: String?, emote: PostEmote, name: String, adding: EmoteAdding, style: ChatStyle) {
-    val revision by adding.revision.collectAsState(Unit)
+private fun EmoteAddButton(channel: String, sourceRoomId: String?, emote: PostEmote, name: String, edits: SevenTvEdits, style: ChatStyle) {
+    val revision by edits.revision.collectAsState(Unit)
     // Kept while asked again, so the button does not blink away after every add.
     var button by remember(channel, emote.id) { mutableStateOf(EmoteButton.Hidden) }
-    LaunchedEffect(channel, sourceRoomId, emote.id, revision) { button = adding.button(channel, sourceRoomId, emote.id) }
+    LaunchedEffect(channel, sourceRoomId, emote.id, revision) { button = edits.button(channel, sourceRoomId, emote.id) }
     var busy by remember(channel, emote.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     when {
@@ -468,7 +432,7 @@ private fun EmoteAddButton(channel: String, sourceRoomId: String?, emote: PostEm
                 busy = true
                 scope.launch {
                     try {
-                        adding.add(channel, sourceRoomId, emote.id, name)
+                        edits.addLinked(channel, sourceRoomId, emote.id, name)
                     } finally {
                         busy = false
                     }
@@ -486,7 +450,15 @@ private fun EmoteAddButton(channel: String, sourceRoomId: String?, emote: PostEm
  * text comes first, since a video's title or a post's words say more than who made them.
  */
 @Composable
-private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, style: ChatStyle, open: () -> Unit, picture: PostPicture) {
+private fun CompactCardContent(
+    post: Post,
+    site: PostSite,
+    card: PostCardSettings,
+    blurred: Boolean,
+    style: ChatStyle,
+    open: () -> Unit,
+    picture: PostPicture,
+) {
     val secondarySize = (style.fontSize - 2).sp
     // The chat's line height would make two lines of text taller than the picture beside them.
     val textLineHeight = (style.fontSize * COMPACT_LINE_HEIGHT).sp
@@ -500,10 +472,10 @@ private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, s
         media?.let {
             PostMediaBox(
                 it,
-                post.nsfw && card.blurNsfw,
+                blurred,
                 open,
                 picture,
-                Modifier.width(card.thumbnailWidth).aspectRatio(COMPACT_PICTURE_ASPECT),
+                Modifier.width(thumbnailWidth(card.pictureSize)).aspectRatio(COMPACT_PICTURE_ASPECT),
                 compact = true,
             )
         }
@@ -513,7 +485,7 @@ private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, s
             verticalArrangement = if (text) Arrangement.SpaceBetween else Arrangement.Bottom,
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = if (media != null) card.thumbnailWidth / COMPACT_PICTURE_ASPECT else 0.dp),
+                .heightIn(min = if (media != null) thumbnailWidth(card.pictureSize) / COMPACT_PICTURE_ASPECT else 0.dp),
         ) {
             if (text) {
                 Text(
@@ -544,7 +516,7 @@ private fun CompactCardContent(post: Post, site: PostSite, card: PostCardLook, s
 @Composable
 private fun AuthorLine(
     post: Post,
-    card: PostCardLook,
+    card: PostCardSettings,
     style: ChatStyle,
     picture: PostPicture,
     fontSize: TextUnit,
@@ -566,7 +538,7 @@ private fun AuthorLine(
 }
 
 @Composable
-private fun ViewsLine(post: Post, card: PostCardLook, style: ChatStyle, fontSize: TextUnit, lineHeight: TextUnit) {
+private fun ViewsLine(post: Post, card: PostCardSettings, style: ChatStyle, fontSize: TextUnit, lineHeight: TextUnit) {
     val counts = if (card.counts) counts(post) else ""
     val posted = rememberPostedDate(post)?.takeIf { card.date }
     Text(
@@ -662,22 +634,19 @@ private fun PostMediaBox(
             hidden -> Overlay(if (compact) NSFW_SHORT else stringResource(R.string.post_nsfw))
             // The length in the corner already says it is a video.
             media.video && compact && media.lengthSeconds > 0 -> Unit
-            media.video && compact -> Icon(
-                Icons.Default.PlayArrow,
-                contentDescription = stringResource(R.string.post_video),
-                tint = Color.White,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(3.dp).size(16.dp),
-            )
             media.video -> Icon(
                 Icons.Default.PlayArrow,
-                contentDescription = stringResource(R.string.post_video),
+                contentDescription = stringResource(R.string.video),
                 tint = Color.White,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(6.dp).size(28.dp),
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    .padding(if (compact) 3.dp else 6.dp)
+                    .size(if (compact) 16.dp else 28.dp),
             )
         }
         val corner = when {
             media.more > 0 -> "+${media.more}"
-            media.lengthSeconds > 0 -> remember(media.lengthSeconds) { videoLength(media.lengthSeconds) }
+            media.lengthSeconds > 0 -> remember(media.lengthSeconds) { durationText(media.lengthSeconds.toLong()) }
             else -> null
         }
         corner?.let { Overlay(it, Modifier.align(Alignment.BottomEnd).padding(if (compact) 4.dp else 6.dp), small = compact) }
@@ -723,14 +692,6 @@ private fun labelName(label: PostLabel): Int = when (label) {
     PostLabel.Upload -> R.string.post_label_upload
 }
 
-/** "3:33" or "1:02:03", as YouTube writes it. */
-internal fun videoLength(seconds: Int): String {
-    val hours = seconds / 3600
-    val minutes = seconds / 60 % 60
-    val rest = seconds % 60
-    return if (hours > 0) "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, rest) else "%d:%02d".format(Locale.ROOT, minutes, rest)
-}
-
 /**
  * "12K replies · 3K reposts · 40K likes · 2M views", leaving out what nobody did. A channel has
  * "12K viewers · 1.2M followers · Just Chatting" instead.
@@ -743,7 +704,7 @@ private fun counts(post: Post): String {
         count(R.plurals.post_reposts, post.reposts, compact),
         count(R.plurals.post_likes, post.likes, compact),
         count(R.plurals.post_viewers, post.viewers, compact),
-        count(R.plurals.post_followers, post.followers, compact),
+        count(R.plurals.followers, post.followers, compact),
         count(R.plurals.post_views, post.views, compact),
         post.category.ifEmpty { null },
     ).joinToString(" · ")

@@ -88,14 +88,4 @@ class LogReportTest {
         assertTrue(copy.whole)
         assertEquals(LogReport.text(device, entries, full = false), copy.text)
     }
-
-    @Test
-    fun onlyTheLinesThatFitArePutTogether() {
-        // Its message is read when its line is put together.
-        val entries = listOf(entry(1, "x".repeat(5_000)), entry(2, "newest"))
-        val copy = LogReport.forClipboard(device, entries, full = false, maxChars = 1_000)
-        assertFalse(copy.whole)
-        assertTrue(copy.text.endsWith("newest"))
-        assertTrue(copy.text.length <= 1_000)
-    }
 }

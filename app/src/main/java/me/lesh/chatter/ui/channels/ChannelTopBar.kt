@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,8 +48,9 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -74,7 +74,6 @@ import me.lesh.chatter.ui.theme.barColor
  * buttons for the inbox and settings. [pages] are channels and combined chats;
  * [active] is one of them.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelTopBar(
     pages: List<String>,
@@ -105,6 +104,7 @@ fun ChannelTopBar(
     /** A channel's menu opened; the place to find out early whether its page will have a Settings tab. */
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
     /** Null for a guest, who has no inbox. */
     onInbox: (() -> Unit)?,
     inboxUnread: Int,
@@ -178,6 +178,7 @@ fun ChannelTopBar(
                     onMove = onMove,
                     onMenuOpen = onMenuOpen,
                     onOpenChannel = { expanded = false; onOpenChannel(it) },
+                    reading = reading,
                 )
             }
         },
@@ -273,6 +274,7 @@ private fun ChannelDropdown(
     onMove: ((String, Int) -> Unit)?,
     onMenuOpen: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
+    reading: (String) -> List<ReadingEntry>,
 ) {
     // The window's width, not the screen's: they differ in split screen and on foldables.
     val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - DROPDOWN_MARGIN * 2
@@ -313,22 +315,9 @@ private fun ChannelDropdown(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (group != null) {
-                            val live = group.channels.count { info[it]?.isLive == true }
-                            if (live > 0) Text(
-                                text = pluralStringResource(R.plurals.combined_chat_live, live, live),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LiveRed,
-                                maxLines = 1,
-                            )
-                        } else if (i?.isLive == true) Text(
-                            text = listOf(stringResource(R.string.status_live, formatViewers(i.viewers)), i.game)
-                                .filter { it.isNotEmpty() }.joinToString(" \u00B7 "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = LiveRed,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        pageStatus(group, i, info)?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = LiveRed, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 },
                 trailingIcon = {
@@ -358,6 +347,13 @@ private fun ChannelDropdown(
                                     leadingIcon = { Icon(Icons.Default.Info, null) },
                                     onClick = { menu = false; onOpenChannel(page) },
                                 )
+                                reading(page).forEach { entry ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(entry.label)) },
+                                        leadingIcon = { Icon(painterResource(entry.icon), null) },
+                                        onClick = { menu = false; onDismiss(); entry.onClick() },
+                                    )
+                                }
                                 if (onMove != null && index > 0) DropdownMenuItem(
                                     text = { Text(stringResource(R.string.move_up)) },
                                     leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, null) },
@@ -378,7 +374,7 @@ private fun ChannelDropdown(
                                     onClick = { menu = false; onRename(page) },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.remove_channel)) },
+                                    text = { Text(stringResource(R.string.remove)) },
                                     leadingIcon = { Icon(Icons.Default.Delete, null) },
                                     onClick = { menu = false; onRemove(page) },
                                 )
@@ -387,6 +383,8 @@ private fun ChannelDropdown(
                     }
                 },
                 onClick = { onSelect(page) },
+                // Only on the open one: a false makes a screen reader say "not selected" on all the others.
+                modifier = if (page == active) Modifier.semantics { selected = true } else Modifier,
             )
         }
         if (pages.isNotEmpty()) HorizontalDivider()

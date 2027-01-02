@@ -1,5 +1,6 @@
 package me.lesh.chatter.chat
 
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -19,7 +20,7 @@ data class ChatPartner(val id: String, val login: String, val displayName: Strin
  *
  * Touched on the chat worker; the UI reads [sessions] and [partners].
  */
-class SharedChats {
+class SharedChats(private val now: () -> Long = SystemClock::elapsedRealtime) {
     private val _sessions = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     /** Partner ids of every channel currently sharing its chat. */
     val sessions: StateFlow<Map<String, List<String>>> = _sessions
@@ -30,6 +31,11 @@ class SharedChats {
 
     /** Ids already looked up, so a busy partner is not looked up per message. */
     private val asked = HashSet<String>()
+
+    private class Failure(val at: Long, val waitMs: Long)
+
+    /** The last failed lookup per id. */
+    private val failures = HashMap<String, Failure>()
 
     /**
      * A live message in [channel] (id [roomId]), written in [sourceRoomId]. True for the message
@@ -60,14 +66,20 @@ class SharedChats {
 
     /** Those of [ids] not looked up yet; they count as looked up from now on. */
     fun unknown(ids: Collection<String>): List<String> =
-        ids.filter { it !in _partners.value && asked.add(it) }
+        ids.filter { it !in _partners.value && !waits(it) && asked.add(it) }
+
+    private fun waits(id: String): Boolean = failures[id]?.let { now() - it.at < it.waitMs } == true
 
     fun described(partners: List<ChatPartner>) {
+        partners.forEach { failures.remove(it.id) }
         if (partners.isNotEmpty()) _partners.update { it + partners.associateBy(ChatPartner::id) }
     }
 
-    /** A failed lookup is retried with the next message that needs it. */
+    /** A failed lookup is retried with a later message that needs it, after a wait that doubles each time. */
     fun failed(ids: Collection<String>) {
+        ids.forEach { id ->
+            failures[id] = Failure(now(), failures[id]?.let { minOf(it.waitMs * 2, LONGEST_WAIT_MS) } ?: FIRST_WAIT_MS)
+        }
         asked.removeAll(ids.toSet())
     }
 
@@ -77,5 +89,10 @@ class SharedChats {
     /** Clears the sessions, e.g. after logout. Partners stay; they do not depend on the login. */
     fun clear() {
         _sessions.value = emptyMap()
+    }
+
+    private companion object {
+        const val FIRST_WAIT_MS = 30_000L
+        const val LONGEST_WAIT_MS = 5 * 60_000L
     }
 }

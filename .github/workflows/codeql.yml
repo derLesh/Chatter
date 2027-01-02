@@ -1,6 +1,4 @@
-# Code scanning with CodeQL, in place of GitHub's default setup. That one built every variant with
-# `assemble`, R8 and ART profiles included, for 15 minutes a push, and cached 2.4 GB per commit,
-# which pushed CI's caches out of the repository's 10 GB.
+# Code scanning with CodeQL, in place of GitHub's default setup; docs/ci-and-release.md says why.
 #
 # This compiles only the debug variant: it holds all of src/main and src/debug/DevLogin.kt, while
 # the release-only source (src/withoutDevLogin/DevLogin.kt) is an empty stub. On master pushes,

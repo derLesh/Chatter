@@ -1,1 +1,1 @@
-patch: Keep getting held messages and mod actions while a chat is very busy
+patch: Keep getting held messages and mod actions in a busy chat, after a lost connection and once you are a mod again

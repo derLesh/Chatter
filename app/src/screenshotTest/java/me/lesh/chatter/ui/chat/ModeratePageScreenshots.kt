@@ -96,7 +96,7 @@ fun ModeratePageSmallLargeText() = Moderate(dark = false, item = tappedLong)
 fun ModeratePageNarrowLargestText() = Moderate(dark = false)
 
 /** Half a second over 8:12, so the countdown reads 8:13 if rendering starts within that half second. */
-private fun timedOut() = Penalty.TimedOut(System.currentTimeMillis() + 492_500)
+private fun timedOut() = System.currentTimeMillis().let { Penalty.TimedOut(from = it, until = it + 492_500) }
 
 @PreviewTest
 @Preview(widthDp = 400)

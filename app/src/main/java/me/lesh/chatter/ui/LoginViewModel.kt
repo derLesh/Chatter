@@ -1,13 +1,17 @@
 package me.lesh.chatter.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import coil3.ImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import me.lesh.chatter.auth.AuthRepository
 import me.lesh.chatter.auth.TokenOwner
+import me.lesh.chatter.auth.TwitchLoginPage
 
 /** Logging in, on the login screen and for another account from the settings. */
 internal class LoginViewModel(
@@ -19,24 +23,34 @@ internal class LoginViewModel(
     val sessionExpired = auth.sessionExpired
     val imageLoader: ImageLoader get() = images()
 
-    fun loginUrl(): String = auth.authorizeUrl()
+    fun loginPage(): TwitchLoginPage = auth.loginPage()
 
-    /** Twitch's login page for another account; it has to ask who logs in. */
-    fun addAccountUrl(): String = auth.authorizeUrl(forceVerify = true)
+    fun addAccountPage(returning: String? = null): TwitchLoginPage = opening(auth.addAccountPage(returning))
 
-    /**
-     * Twitch's login page to log the active account in again, for a login that lacks scopes. The
-     * old token is revoked once the new one is in.
-     */
-    fun reauthorizeUrl(): String = auth.authorizeUrl(forceVerify = true)
+    fun reauthorizePage(): TwitchLoginPage = opening(auth.reauthorizePage())
 
-    private val _finishedPage = MutableStateFlow<String?>(null)
+    fun logInAgainPage(userId: String): TwitchLoginPage = opening(auth.logInAgainPage(userId))
 
-    /** The address of the last login page that logged somebody in. */
-    val finishedPage: StateFlow<String?> = _finishedPage
+    private fun opening(page: TwitchLoginPage) = page.also {
+        if (it.signedOut) lastingScope.launch { auth.saveWebSessionOwner() }
+    }
 
-    suspend fun handleRedirect(url: String, authorizeUrl: String): Result<Unit>? =
-        auth.handleRedirect(url, authorizeUrl).also { if (it?.isSuccess == true) _finishedPage.value = authorizeUrl }
+    private val _answer = MutableStateFlow<LoginAnswer?>(null)
+
+    /** Twitch's answer to the last login page, until [answerSeen]. Here, as the screen goes when the phone turns. */
+    val answer: StateFlow<LoginAnswer?> = _answer
+
+    /** Logs in with the redirect of [page]. Once per page: its code works only once. */
+    fun handleRedirect(url: String, page: TwitchLoginPage) {
+        if (_answer.value?.page == page) return
+        _answer.value = LoginAnswer(page, result = null)
+        viewModelScope.launch { _answer.value = auth.handleRedirect(url, page)?.let { LoginAnswer(page, it) } }
+    }
+
+    /** The screen closed the answered page and said what went wrong. */
+    fun answerSeen(seen: LoginAnswer) {
+        _answer.compareAndSet(seen, null)
+    }
 
     /** See [AuthRepository.addPastedToken]. */
     suspend fun logInWithPastedToken(text: String): Result<Unit>? = auth.addPastedToken(text)
@@ -49,6 +63,17 @@ internal class LoginViewModel(
         lastingScope.launchOnMain { auth.continueAsGuest() }
     }
 }
+
+/** What became of the login page [page]; [result] is null while Twitch is still asked about it. */
+internal class LoginAnswer(val page: TwitchLoginPage, val result: Result<Unit>?)
+
+/** Keeps a login page while the phone turns or Android ends the app; see [TwitchLoginPage]. */
+internal val LoginPageSaver = listSaver<TwitchLoginPage?, Any?>(
+    save = { page -> page?.let { listOf(it.url, it.verifier, it.signedOut, it.onlyFor, it.returning) }.orEmpty() },
+    restore = { saved ->
+        TwitchLoginPage(saved[0] as String, saved[1] as String, saved[2] as Boolean, saved[3] as String?, saved[4] as String?)
+    },
+)
 
 @Composable
 internal fun loginViewModel(): LoginViewModel = screenViewModel { c -> LoginViewModel(c.auth, { c.imageLoader }, c.scope) }

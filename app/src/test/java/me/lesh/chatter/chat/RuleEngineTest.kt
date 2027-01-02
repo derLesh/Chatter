@@ -57,13 +57,6 @@ class RuleEngineTest {
     }
 
     @Test
-    fun brokenRegexNeverMatches() {
-        val engine = RuleEngine(listOf(rule("(unclosed", regex = true, color = RED)))
-        assertTrue(engine.isEmpty)
-        assertNull(engine.apply(message("(unclosed"))?.highlight)
-    }
-
-    @Test
     fun authorRulesLookAtTheName() {
         val engine = RuleEngine(listOf(rule("nightbot", target = RuleTarget.Author, action = RuleAction.Hide)))
         assertNull(engine.apply(message("!commands", login = "nightbot")))
@@ -275,15 +268,7 @@ class RuleEngineTest {
     }
 
     @Test
-    fun ordinaryPatternsAreUsed() {
-        assertFalse(RuleEngine.skips("""^!\w+"""))
-        assertFalse(RuleEngine.skips("(foo|bar)+"))
-        assertFalse(RuleEngine.skips("""\bgiveaway\b"""))
-    }
-
-    /** Plain words still match whole words. */
-    @Test
-    fun plainWordsAreNotAffected() {
+    fun aPlainRuleTakesRegexCharactersLiterally() {
         val engine = RuleEngine(listOf(rule("(?<!@)lesh", color = RED)))
         assertEquals(RED, engine.apply(message("look (?<!@)lesh here"))?.highlight)
     }

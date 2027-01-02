@@ -1,14 +1,13 @@
 package me.lesh.chatter.testing
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import me.lesh.chatter.auth.AuthRepository
+import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.net.HelixApi
 import okhttp3.Interceptor
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.Key
@@ -31,20 +30,21 @@ class FakeTwitchLogin(private val scopes: Set<String> = emptySet(), private val 
     /** Every request, in order, the login's own included. */
     val requests: MutableList<Request> = Collections.synchronizedList(mutableListOf())
 
+    /** The ids of users whose login Twitch has ended, as after a password change. */
+    val ended: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
     val http: OkHttpClient = OkHttpClient.Builder().addInterceptor(
         Interceptor { chain ->
             val request = chain.request()
             requests += request
-            val body = if (request.url.encodedPath == "/oauth2/validate") {
+            if (request.url.encodedPath == "/oauth2/validate") {
                 val id = request.header("Authorization").orEmpty().substringAfter("token-")
-                """{"login":"${login(id)}","user_id":"$id","scopes":[${scopes.joinToString { "\"$it\"" }}]}"""
+                // https://dev.twitch.tv/docs/authentication/validate-tokens: 401 for a token that is no longer valid.
+                if (id in ended) chain.answer("", 401)
+                else chain.answer("""{"login":"${login(id)}","user_id":"$id","scopes":[${scopes.joinToString { "\"$it\"" }}]}""")
             } else {
-                answer(request)
+                answer(request)?.let { chain.answer(it) } ?: chain.answer("", 404)
             }
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(if (body == null) 404 else 200).message("")
-                .body(body.orEmpty().toResponseBody("application/json".toMediaType()))
-                .build()
         },
     ).build()
 
@@ -53,8 +53,8 @@ class FakeTwitchLogin(private val scopes: Set<String> = emptySet(), private val 
 
     init {
         FakeKeystore.install()
-        auth = AuthRepository(MemoryStore(), http)
-        helix = HelixApi(http) { auth.freshToken() }
+        auth = AuthRepository(MemoryStore(), http, clearWebSession = {})
+        helix = HelixApi(http, renew = auth::renewed) { auth.freshToken() }
         auth.helix = helix
     }
 
@@ -65,6 +65,15 @@ class FakeTwitchLogin(private val scopes: Set<String> = emptySet(), private val 
 
     fun token(userId: String) = "token-$userId"
 }
+
+/** The login on top of [http], with tokens a test can read in [store]: the token with "enc:" in front. */
+internal fun readableAuth(http: OkHttpClient, store: DataStore<Preferences> = MemoryStore()) = AuthRepository(
+    store,
+    http,
+    encrypt = { "enc:$it" },
+    decrypt = { Decrypted.Plain(it.removePrefix("enc:")) },
+    clearWebSession = {},
+)
 
 /** Stands in for the Android Keystore, which the JVM has none of. */
 internal object FakeKeystore {

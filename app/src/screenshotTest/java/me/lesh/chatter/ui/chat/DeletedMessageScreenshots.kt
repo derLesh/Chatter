@@ -1,13 +1,8 @@
 package me.lesh.chatter.ui.chat
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.MessageBody
@@ -15,8 +10,6 @@ import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.DeletedMessages
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.settings.ThemeMode
-import me.lesh.chatter.ui.theme.ChatterTheme
 
 /*
  * Deleted messages in each look, between messages that stay: from the history first, then live, and
@@ -58,18 +51,9 @@ private fun messages(look: DeletedMessages) = listOf(true, false).flatMap { hist
 } + message("$look-named", "PixelPal", 0xFF2E8B57, Segment.Text("buy followers at example.com"), deleted = true, deletedBy = "ModMarie")
 
 @Composable
-private fun DeletedMessageLooks(dark: Boolean) {
-    ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
-        val context = LocalContext.current
-        val imageLoader = remember { ImageLoader(context) }
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Column {
-                (DeletedMessages.entries - DeletedMessages.Hidden).forEach { look ->
-                    val style = rememberChatStyle(Settings(deletedMessages = look), nicknames = emptyMap())
-                    messages(look).forEach { MessageRow(it, style, imageLoader, onGesture = { _, _ -> }) }
-                }
-            }
-        }
+private fun DeletedMessageLooks(dark: Boolean) = Column {
+    (DeletedMessages.entries - DeletedMessages.Hidden).forEach { look ->
+        ScreenshotMessages(messages(look), Settings(deletedMessages = look), dark)
     }
 }
 

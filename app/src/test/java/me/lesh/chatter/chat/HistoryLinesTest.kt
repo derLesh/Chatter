@@ -1,6 +1,5 @@
 package me.lesh.chatter.chat
 
-import me.lesh.chatter.emotes.Emote
 import me.lesh.chatter.irc.IrcMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,10 +12,7 @@ import org.junit.Test
  */
 class HistoryLinesTest {
     private val builder = MessageBuilder(
-        object : EmoteSource {
-            override fun lookup(channelId: String?, word: String): Emote? = null
-            override fun lookupOwnTwitch(channelId: String?, word: String): Emote? = null
-        },
+        NoEmotes,
         { _, _, _ -> emptyList() },
     )
 

@@ -1,0 +1,1 @@
+patch: Hide the message field while there is no channel, instead of saying "Not connected"

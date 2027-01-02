@@ -12,12 +12,9 @@ import kotlinx.coroutines.yield
 import me.lesh.chatter.BuildConfig
 import me.lesh.chatter.net.HelixApi
 import me.lesh.chatter.testing.MemoryStore
+import me.lesh.chatter.testing.answer
 import okhttp3.FormBody
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,11 +47,6 @@ class AuthRepositoryTest {
                 revoked += (0 until form.size).first { form.name(it) == "token" }.let(form::value)
                 200 to ""
             }
-            "/oauth2/revoke" -> {
-                val form = request.body as FormBody
-                revoked += (0 until form.size).first { form.name(it) == "token" }.let(form::value)
-                200 to ""
-            }
             "/oauth2/token" -> refreshAnswer to """{"access_token":"lesh-renewed","expires_in":14400}"""
             "/helix/users" -> {
                 val users = request.url.queryParameterValues("id").filterNotNull().map { it.removePrefix("id-") }.joinToString(",") {
@@ -64,8 +56,7 @@ class AuthRepositoryTest {
             }
             else -> 200 to """{"data":[]}"""
         }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
-            .body(body.toResponseBody("application/json".toMediaType())).build()
+        chain.answer(body, code)
     }.build()
 
     private fun repository() = AuthRepository(

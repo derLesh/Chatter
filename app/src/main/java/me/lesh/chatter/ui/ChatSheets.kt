@@ -1,14 +1,13 @@
 package me.lesh.chatter.ui
 
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,10 +50,10 @@ class ChatSheetState {
     var showAdd by mutableStateOf(false)
     var renameTarget by mutableStateOf<String?>(null)
 
-    /** Null while no dialog is open; the key of the combined chat being edited, or "" for a new one. */
+    /** Null while the sheet is closed; the key of the combined chat being edited, or "" for a new one. */
     var combineTarget by mutableStateOf<String?>(null)
 
-    /** The channel a new combined chat was started from, pre-ticked in the dialog. */
+    /** The channel a new combined chat was started from, pre-ticked in the sheet. */
     var combineWith by mutableStateOf<String?>(null)
     var nicknameTarget by mutableStateOf<NicknameTarget?>(null)
 
@@ -92,7 +91,7 @@ class ChatSheetState {
         threadOf = null
     }
 
-    /** Opens the dialog for a new combined chat, with [channel] ticked if there is one. */
+    /** Opens the sheet for a new combined chat, with [channel] ticked if there is one. */
     fun startCombined(channel: String?) {
         combineWith = channel
         combineTarget = ""
@@ -138,9 +137,8 @@ internal fun rememberChatSheetState(): ChatSheetState {
 }
 
 /**
- * The sheets and dialogs of the chat screen: user card, conversation, whisper, nickname, note, hiding a badge, emote card
- * and picker, catch-up summary, adding, combining and renaming channels, and the channel settings. [threadInput] is the input inside the
- * conversation sheet.
+ * The sheets the chat screen has open, as [sheets] says, and the catch-up summary. [threadInput] is
+ * the input inside the conversation sheet.
  */
 @Composable
 fun ChatSheets(
@@ -150,10 +148,8 @@ fun ChatSheets(
     loader: ImageLoader,
     guest: Boolean,
     partnerMarks: Map<String, ChannelMark>,
-    snackbar: SnackbarHostState,
     threadInput: @Composable () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val modChannels by vm.modChannels.collectAsStateWithLifecycle()
     val suspiciousChatters by vm.suspiciousChatters.collectAsStateWithLifecycle()
@@ -163,6 +159,13 @@ fun ChatSheets(
     val notes by vm.notes.collectAsStateWithLifecycle()
     val savedMessages by vm.savedMessages.collectAsStateWithLifecycle()
 
+    val cardOpen = sheets.actionItem != null
+    DisposableEffect(cardOpen) {
+        vm.setChatCovered(ChatCover.UserCard, cardOpen)
+        // Not uncovered here: turning the phone disposes this too, and the card is still open after
+        // it. A card that went with the chat is reported closed once the chat is back.
+        onDispose { }
+    }
     sheets.actionItem?.let { item ->
         UserCardSheet(
             // As the account active now: the message may be from before a switch.
@@ -203,8 +206,10 @@ fun ChatSheets(
         )
     }
     vm.catchUp?.let { CatchUpSheet(it, onDismiss = vm::closeCatchUp) }
+    // The sheet may have gone without being closed, as when another screen covered the chat.
+    LaunchedEffect(Unit) { if (sheets.threadOf == null) vm.leaveConversation() }
     sheets.threadOf?.let { opened ->
-        val answerLabels = rememberAnswerGestureLabels(canAnswer = !guest && !settings.readOnly)
+        val answerLabels = rememberAnswerGestureLabels(canAnswer = !guest && !settings.readOnly, swiping = style.swipeToReply)
         // After an answer is sent, the next one goes to the last answered message, in the same
         // conversation.
         var target by remember(opened) { mutableStateOf(opened) }
@@ -222,7 +227,7 @@ fun ChatSheets(
             onAnswer = { if (vm.startReply(it)) target = it },
             onDismiss = {
                 sheets.threadOf = null
-                vm.cancelReply()
+                vm.closeConversation()
             },
             input = threadInput,
         )
@@ -257,10 +262,10 @@ fun ChatSheets(
             emotes = tap.seg.all,
             channel = tap.channel,
             imageLoader = loader,
-            onInsert = { vm.autocomplete.insertEmote(it) },
+            onInsert = if (guest || settings.readOnly) null else vm.autocomplete::insertEmote,
             onHide = vm::hideEmote,
             onDismiss = { sheets.emoteCard = null },
-            editing = vm.sevenTv.editing,
+            editing = vm.sevenTv,
         )
     }
     if (sheets.showAdd) {

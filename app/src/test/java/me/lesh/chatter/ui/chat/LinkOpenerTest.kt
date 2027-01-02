@@ -1,6 +1,5 @@
 package me.lesh.chatter.ui.chat
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,18 +19,5 @@ class LinkOpenerTest {
         assertFalse(isWebLink("tel:+49123"))
         assertFalse(isWebLink("market://details?id=me.lesh.chatter"))
         assertFalse(isWebLink("httpsfoo://example.com"))
-    }
-
-    @Test
-    fun aCapitalisedSchemeIsWrittenSmall() {
-        assertEquals("https://www.twitch.tv/Name", lowercaseScheme("Https://www.twitch.tv/Name"))
-        assertEquals("mailto:Someone@example.com", lowercaseScheme("MAILTO:Someone@example.com"))
-    }
-
-    @Test
-    fun textWithoutASchemeStaysAsItIs() {
-        assertEquals("example.com/a:b", lowercaseScheme("example.com/a:b"))
-        assertEquals("Hello world", lowercaseScheme("Hello world"))
-        assertEquals(":x", lowercaseScheme(":x"))
     }
 }

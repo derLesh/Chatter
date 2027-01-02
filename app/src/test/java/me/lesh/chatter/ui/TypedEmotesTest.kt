@@ -30,6 +30,17 @@ class TypedEmotesTest {
     private val TextFieldValue.marked get() = text.replaceRange(selection.start, selection.start, "|")
     private fun changed(before: String, after: String) = typing.changed(at(before), at(after), "room").marked
 
+    @Test fun whatIsPickedReplacesTheSelectedText() {
+        // Selected backwards too, as when dragging to the left.
+        for (selection in listOf(TextRange(6, 10), TextRange(10, 6))) {
+            assertEquals("hello Kappa |", words.insert(TextFieldValue("hello wrld", selection), "Kappa").marked)
+            assertEquals("hello @Alice |", words.insertMention(TextFieldValue("hello wrld", selection), "Alice").marked)
+        }
+        assertEquals("a Kappa |b", words.insert(TextFieldValue("a wrld b", TextRange(2, 6)), "Kappa").marked)
+        assertEquals("Kappa |", words.insert(TextFieldValue("everything", TextRange(0, 10)), "Kappa").marked)
+        assertEquals("nothing selected", "hello wrld Kappa |", words.insert(at("hello wrld|"), "Kappa").marked)
+    }
+
     @Test fun aSpaceAfterTheNameTurnsIt() {
         assertEquals("hi Kappa |", changed("hi kappa|", "hi kappa |"))
         assertEquals("the keyboard completed the word", "PausersHype |", changed("Paus|", "Pausershype |"))
@@ -97,6 +108,15 @@ class TypedEmotesTest {
         assertNull(words.wordIn(at("/ban lul |")))
         settings.value = Settings()
         assertNull(words.wordIn(typed))
+    }
+
+    @Test fun aNameWithATypoIsNeverTurned() = runTest {
+        for (choice in TypedEmoteNames.entries) {
+            settings.value = Settings(typedEmoteNames = choice, forgiveTypos = true)
+            assertEquals("pausershyp |", changed("pausershyp|", "pausershyp |"))
+            assertEquals("pausershyp", typing.finished(at("pausershyp|"), "room").text)
+            words.wordIn(at("pausershyp |"))?.let { assertEquals(emptyList<Suggestion>(), words.rank("room", it)) }
+        }
     }
 
     @Test fun confirmOffersNamesWithoutTheSuggestionsToo() = runTest {

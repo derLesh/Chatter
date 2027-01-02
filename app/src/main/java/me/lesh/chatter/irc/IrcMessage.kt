@@ -34,10 +34,6 @@ class IrcMessage private constructor(
     val trailing: String?
         get() = if (params.size >= 2) params.last() else null
 
-    /** The prefix, `nick!user@host` or a server name. */
-    val prefix: String?
-        get() = if (prefixStart < 0) null else line.substring(prefixStart, prefixEnd)
-
     /** Sender login, from the prefix `nick!user@host`. */
     val nick: String?
         get() {
@@ -101,7 +97,7 @@ class IrcMessage private constructor(
     override fun toString(): String = "IrcMessage($command $params)"
 
     companion object {
-        /** More digits than a Long holds; Twitch's numbers are timestamps and counts. */
+        /** Always fits a Long; Twitch's numbers are timestamps and counts. */
         private const val MAX_DIGITS = 18
         private val NO_TAGS = IntArray(0)
 
@@ -117,7 +113,7 @@ class IrcMessage private constructor(
             var tagsEnd = 0
             if (text[pos] == '@') {
                 val space = text.indexOfWithin(' ', pos, end)
-                if (space == -1 || space >= end) return null
+                if (space >= end) return null
                 tagsStart = pos + 1
                 tagsEnd = space
                 pos = space + 1
@@ -128,7 +124,7 @@ class IrcMessage private constructor(
             var prefixEnd = -1
             if (pos < end && text[pos] == ':') {
                 val space = text.indexOfWithin(' ', pos, end)
-                if (space == -1 || space >= end) return null
+                if (space >= end) return null
                 prefixStart = pos + 1
                 prefixEnd = space
                 pos = space + 1

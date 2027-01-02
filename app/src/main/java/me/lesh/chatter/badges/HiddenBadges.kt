@@ -4,14 +4,15 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import me.lesh.chatter.net.AppJson
-import me.lesh.chatter.net.decodeStored
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
+import me.lesh.chatter.net.AppJson
+import me.lesh.chatter.net.decodeStored
 
 /**
  * A kind of badge the user hid in every channel, matched by provider and [Badge.set]. The other
@@ -23,11 +24,8 @@ data class HiddenBadge(
     val set: String,
     /** The title of the badge it was hidden from, for the list in the settings. */
     val title: String,
-    /** Its picture, for the same list. */
     val url: String? = null,
-    /** Its picture for light themes; see [Badge.urlOnLight]. */
     val urlOnLight: String? = null,
-    /** The colour behind its picture; see [Badge.background]. */
     val background: Int? = null,
 ) {
     val kind: String get() = Badge.kindOf(provider, set)
@@ -35,9 +33,12 @@ data class HiddenBadge(
 
 /** Hidden kinds of badges, kept next to the settings so they move to a new phone with them. */
 class HiddenBadgeRepository(private val store: DataStore<Preferences>, scope: CoroutineScope) {
-    val hidden: StateFlow<List<HiddenBadge>> = store.data
-        .map { p -> decode(p[HIDDEN_BADGES]).orEmpty() }
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val storedBadges = store.data.map { p -> decode(p[HIDDEN_BADGES]).orEmpty() }
+
+    val hidden: StateFlow<List<HiddenBadge>> = storedBadges.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The hidden kinds as stored, where [hidden] would still be empty right after the start. */
+    suspend fun stored(): List<HiddenBadge> = storedBadges.first()
 
     /** [Badge.kind] of every hidden kind, for a lookup per badge while chat lines are drawn. */
     val hiddenKinds: StateFlow<Set<String>> = hidden

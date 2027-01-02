@@ -4,7 +4,6 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.util.LruCache
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -74,6 +73,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -163,9 +165,10 @@ private val LINK_SIGN_GAP = 6.dp
 
 /**
  * How a message was touched; the screen decides what each does. [Thread] is a tap on the reply
- * line; [Allow] and [Deny] are the buttons under a message AutoMod holds.
+ * line; [Swipe] pulled the message aside and let go; [Allow] and [Deny] are the buttons under a
+ * message AutoMod holds.
  */
-enum class MessageGesture { Tap, NameTap, Hold, Thread, Allow, Deny }
+enum class MessageGesture { Tap, NameTap, Hold, Thread, Swipe, Allow, Deny }
 
 /**
  * One message. [onGesture] receives taps, holds and name taps; without it the row is display only,
@@ -174,7 +177,6 @@ enum class MessageGesture { Tap, NameTap, Hold, Thread, Allow, Deny }
  * [selectable]: the row sits in a SelectionContainer, so a hold on a link selects text instead of
  * opening it; a tap still opens it.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageRow(
     item: ChatItem,
@@ -225,14 +227,21 @@ fun MessageRow(
     val firstMessage = item.isFirstMessage && SpecialMessage.FirstMessage in style.specialMessages
     val background = style.rowBackground(item)
     val deletedLook = style.deletedMessages.lookOf(item)
+    val spokenState = style.deletedMessages.spokenState(item)?.let { stringResource(it) }
     val hold = item.autoMod
     // Allowed, it arrives in the chat on its own, so its held copy keeps only the mark.
     val bodyShown = hold?.state != AutoModHold.State.Allowed
     // Pictures and posts show as their link until they have loaded.
     val attachmentStyle = remember(rowStyle, deletedLook) { rowStyle.withLinksFor(deletedLook) }
 
+    val swipe = if (onGesture == null || !style.swipeToReply || !style.deletedMessages.canAnswer(item)) Modifier
+    else {
+        val reply = remember { { currentGesture?.invoke(currentItem, MessageGesture.Swipe); Unit } }
+        Modifier.swipeToReply(style.haptics, near = style.secondaryText, far = style.accent, onReply = reply)
+    }
+
     Column(
-        Modifier
+        swipe
             .fillMaxWidth()
             .background(background)
             .then(style.dividerColor?.let { color -> Modifier.drawBehind { drawDivider(color) } } ?: Modifier)
@@ -245,6 +254,7 @@ fun MessageRow(
                     hapticFeedbackEnabled = style.haptics,
                 ),
             )
+            .then(spokenState?.let { state -> Modifier.semantics(mergeDescendants = true) { stateDescription = state } } ?: Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp)
             // Modulated per draw instead of Modifier.alpha, which renders each dimmed row into an
             // offscreen layer: tens of thousands of saveLayers while scrolling dimmed history. Text
@@ -261,40 +271,8 @@ fun MessageRow(
             },
     ) {
         hold?.let { AutoModMark(it, style, rowStyle) }
-        item.suspicion?.let { suspicion ->
-            val labelSize = (style.fontSize - 2).sp
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    ImageVector.vectorResource(R.drawable.ic_visibility),
-                    contentDescription = null,
-                    tint = rowStyle.warning,
-                    modifier = Modifier.size(with(LocalDensity.current) { labelSize.toDp() }),
-                )
-                Text(
-                    text = suspicionMark(suspicion),
-                    color = rowStyle.warning,
-                    fontSize = labelSize,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-        if (firstMessage) {
-            val labelSize = (style.fontSize - 2).sp
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    ImageVector.vectorResource(R.drawable.ic_waving_hand),
-                    contentDescription = null,
-                    tint = rowStyle.accent,
-                    modifier = Modifier.size(with(LocalDensity.current) { labelSize.toDp() }),
-                )
-                Text(
-                    text = stringResource(R.string.first_message),
-                    color = rowStyle.accent,
-                    fontSize = labelSize,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
+        item.suspicion?.let { LineMark(R.drawable.ic_visibility, suspicionMark(it), rowStyle.warning, style) }
+        if (firstMessage) LineMark(R.drawable.ic_waving_hand, stringResource(R.string.first_message), rowStyle.accent, style)
         if (item.rewardId != null && SpecialMessage.Reward in style.specialMessages) {
             Text(
                 text = style.rewardNames[item.rewardId]?.let { stringResource(R.string.reward_redeemed_named, it) }
@@ -314,7 +292,8 @@ fun MessageRow(
         // With the text replaced, only the author is left of it.
         item.reply?.takeIf { deletedLook != DeletedMessages.TextReplaced }?.let { reply ->
             // The quote is inserted where the string puts it, whatever order a language uses.
-            val template = stringResource(R.string.reply_to, style.nameOf(reply.parentLogin, reply.parentDisplayName), QUOTE_MARK)
+            val template = if (style.answersBlocked(reply)) stringResource(R.string.reply_to_blocked)
+            else stringResource(R.string.reply_to, style.nameOf(reply.parentLogin, reply.parentDisplayName), QUOTE_MARK)
             val quote = remember(template, item, rowStyle) { buildQuote(template, item.quote, reply.parentBody, rowStyle, item.channel) }
             val quoteMeasured = pendingAspects(quote)
             val quoteContent = remember(quote, imageLoader, quoteMeasured, style.smallEmotes, style.emoteFrameRate) {
@@ -323,7 +302,7 @@ fun MessageRow(
                 }
             }
             Text(
-                text = quote.text,
+                text = if (style.hidesQuoteOf(item)) AnnotatedString(template.replace(QUOTE_MARK, style.deletedText)) else quote.text,
                 inlineContent = quoteContent,
                 color = style.secondaryText,
                 fontSize = (style.fontSize - 2).sp,
@@ -370,17 +349,21 @@ fun MessageRow(
                 lineHeightStyle = LINES_FIT_EMOTES,
             )
             val bodyText = remember(built, style.lineSpacing, emoteEm) { built.bodyText(style.lineSpacing, emoteEm) }
-            if (paint == null) {
-                Text(
-                    text = bodyText,
-                    inlineContent = inlineContent,
-                    style = bodyStyle,
-                    onTextLayout = { textLayout.result = it },
-                    modifier = lineModifier,
-                )
-            } else {
-                PaintedLine(built, bodyText, paint, inlineContent, rowStyle, bodyStyle, imageLoader, lineModifier, onTextLayout = { textLayout.result = it })
+            val line = @Composable {
+                if (paint == null) {
+                    Text(
+                        text = bodyText,
+                        inlineContent = inlineContent,
+                        style = bodyStyle,
+                        onTextLayout = { textLayout.result = it },
+                        modifier = lineModifier,
+                    )
+                } else {
+                    PaintedLine(built, bodyText, paint, inlineContent, rowStyle, bodyStyle, imageLoader, lineModifier, onTextLayout = { textLayout.result = it })
+                }
             }
+            val links = remember(built, selectable) { if (selectable) built.text.plainLinks() else emptyList() }
+            if (links.isEmpty()) line() else LinkStops(links, textLayout, uriHandler::openUri, text = line)
         }
         if ((built.images.isNotEmpty() || built.gifs.isNotEmpty()) && bodyShown) {
             // Side by side while they fit; two pictures in a message usually belong together.
@@ -405,7 +388,9 @@ fun MessageRow(
  * A message's text alone, with its emotes, for a place that draws its own frame around it, such as
  * a whisper's bubble. Emotes keep the size they have in the chat, whatever [textStyle]'s size.
  * With [onLinkTap], a short tap on a link calls it instead of opening the link, and a hold passes
- * through to whatever holds the text: a Compose link takes the whole touch.
+ * through to whatever holds the text: a Compose link takes the whole touch. [linkStops]: TalkBack
+ * and the Tab key reach those links too. [author] is said in front of the text, for a place that
+ * shows who wrote it by other means.
  */
 @Composable
 fun MessageText(
@@ -416,6 +401,8 @@ fun MessageText(
     color: Color,
     modifier: Modifier = Modifier,
     onLinkTap: ((url: String) -> Unit)? = null,
+    linkStops: Boolean = true,
+    author: String? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val plainLinks = onLinkTap != null
@@ -433,19 +420,30 @@ fun MessageText(
     val textLayout = remember { TextLayoutHolder() }
     val currentOnLinkTap by rememberUpdatedState(onLinkTap)
     // Only text with a link listens for taps; most has none.
-    val hasLinks = plainLinks && remember(text) { text.hasStringAnnotations(URL_TAG, 0, text.length) }
-    Text(
-        text = text,
-        inlineContent = inlineContent,
-        color = color,
-        style = textStyle.copy(lineHeightStyle = LINES_FIT_EMOTES),
-        onTextLayout = {
-            textLayout.result = it
-            onTextLayout?.invoke(it)
-        },
-        modifier = if (!hasLinks) modifier else modifier.openLinksOnTap(text, textLayout) { currentOnLinkTap?.invoke(it) },
-    )
+    val links = remember(text, plainLinks) { if (plainLinks) text.plainLinks() else emptyList() }
+    val openLink = { url: String -> currentOnLinkTap?.invoke(url); Unit }
+    val line = @Composable { lineModifier: Modifier ->
+        Text(
+            text = text,
+            inlineContent = inlineContent,
+            color = color,
+            style = textStyle.copy(lineHeightStyle = LINES_FIT_EMOTES),
+            onTextLayout = {
+                textLayout.result = it
+                onTextLayout?.invoke(it)
+            },
+            modifier = if (author == null) lineModifier else lineModifier.saidBy(author, text.text),
+        )
+    }
+    if (links.isEmpty()) line(modifier)
+    // Wrapped without stops too: a text that moves into or out of the wrapper starts over, its emotes included.
+    else LinkStops(if (linkStops) links else emptyList(), textLayout, openLink, modifier) {
+        line(Modifier.openLinksOnTap(text, textLayout, openLink))
+    }
 }
+
+/** Lets a screen reader say [text] as the chat writes a message, "[author]: [text]". */
+internal fun Modifier.saidBy(author: String, text: String): Modifier = semantics { contentDescription = "$author: $text" }
 
 /**
  * Each line is as tall as the line spacing asks, and a line with an emote as tall as its emote.
@@ -578,9 +576,6 @@ private fun PaintedLine(
     )
 }
 
-/** The last layout of a line, read only when it is touched, so keeping it recomposes nothing. */
-private class TextLayoutHolder(var result: TextLayoutResult? = null)
-
 /**
  * Opens the link under a short tap on a line built to be selected, whose links are only styled
  * text with their URL under [URL_TAG]. The touch is never consumed, so a hold still reaches the
@@ -604,11 +599,13 @@ private fun Modifier.openLinksOnTap(text: AnnotatedString, layout: TextLayoutHol
 /**
  * A linked image or GIF shown in place of its URL. Tapping shows it full screen in [LocalImageViewer],
  * or opens the link where there is none. The link, written as [title] if there is one, stands in
- * with a spinner while a slow image loads, and in red after an error sign when it fails to load.
+ * with a spinner while a slow image loads, and in red after an error sign when it failed to load.
  * [alone]: the only picture in the message, which may use more width.
  */
 @Composable
 private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alone: Boolean, title: String? = null) {
+    val retry = remember(url) { PictureRetry() }
+    // Stays while the picture is asked for again, so the row does not change its height each time.
     var failed by remember(url) { mutableStateOf(false) }
     var loaded by remember(url) { mutableStateOf(false) }
     var slow by remember(url) { mutableStateOf(false) }
@@ -616,10 +613,7 @@ private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alon
         delay(IMAGE_LOADING_HINT_DELAY_MS)
         slow = true
     }
-    if (failed) {
-        FailedLink(url, title, style)
-        return
-    }
+    retry.AskAgain()
     val uriHandler = LocalUriHandler.current
     val viewer = LocalImageViewer.current
     val origin = remember(url) { ImageOrigin() }
@@ -628,25 +622,34 @@ private fun LinkedImage(url: String, style: ChatStyle, loader: ImageLoader, alon
     val maxWidth = if (alone) IMAGE_MAX_WIDTH else IMAGE_SHARED_MAX_WIDTH
     // Until it has loaded the image takes no room, so only the link drawn over it shows.
     Box {
-        AsyncImage(
-            model = url,
-            contentDescription = title?.removeSurrounding("[", "]") ?: stringResource(R.string.linked_image),
-            imageLoader = loader,
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.TopStart,
-            onSuccess = {
-                origin.image = it.result.image
-                loaded = true
-            },
-            onError = { failed = true },
-            modifier = Modifier
-                .sizeIn(maxWidth = maxWidth, maxHeight = if (alone) IMAGE_MAX_HEIGHT else IMAGE_SHARED_MAX_HEIGHT)
-                .onPlaced { origin.coordinates = it }
-                .graphicsLayer { alpha = if (viewer?.covers(origin) == true) 0f else 1f }
-                .clip(RoundedCornerShape(LINKED_IMAGE_CORNER))
-                .clickable { viewer?.show(url, title, origin) ?: uriHandler.openUri(url) },
-        )
-        if (slow && !loaded) LoadingLink(url, title, style, maxWidth)
+        if (retry.error == null) {
+            AsyncImage(
+                model = url,
+                contentDescription = title?.removeSurrounding("[", "]") ?: stringResource(R.string.linked_image),
+                imageLoader = loader,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.TopStart,
+                onSuccess = {
+                    origin.image = it.result.image
+                    loaded = true
+                },
+                onError = {
+                    failed = true
+                    retry.error = it.result.throwable
+                },
+                modifier = Modifier
+                    .sizeIn(maxWidth = maxWidth, maxHeight = if (alone) IMAGE_MAX_HEIGHT else IMAGE_SHARED_MAX_HEIGHT)
+                    .onPlaced { origin.coordinates = it }
+                    .graphicsLayer { alpha = if (viewer?.covers(origin) == true) 0f else 1f }
+                    .clip(RoundedCornerShape(LINKED_IMAGE_CORNER))
+                    .clickable { viewer?.show(url, title, origin) ?: uriHandler.openUri(url) },
+            )
+        }
+        when {
+            loaded -> Unit
+            failed -> FailedLink(url, title, style)
+            slow -> LoadingLink(url, title, style, maxWidth)
+        }
     }
 }
 
@@ -723,18 +726,25 @@ private fun rememberSiteIcon(urls: List<String>, loader: ImageLoader, glyphColor
             ImageRequest.Builder(context).data(url).apply { glyphColor?.let { transformations(DarkGlyphs.Lighten(it)) } }.build()
         }
     }
-    val painter = rememberAsyncImagePainter(
-        model = request,
-        imageLoader = loader,
-        // Only an answer counts; without a connection the icon is asked for again later.
-        onError = { error ->
-            val url = error.result.request.data as? String
-            if (error.result.throwable is HttpException && url != null && url == asking.value) {
-                missingSiteIcons.put(url, Unit)
-                asking.value = urls.getOrNull(urls.indexOf(url) + 1)
-            }
-        },
-    )
+    val retry = remember(asking.value) { PictureRetry() }
+    retry.AskAgain()
+    val painter = key(retry.timesAskedAgain) {
+        rememberAsyncImagePainter(
+            model = request,
+            imageLoader = loader,
+            // Only an answer counts; without a connection the icon is asked for again later.
+            onError = { error ->
+                val url = error.result.request.data as? String
+                val failure = error.result.throwable
+                if (failure !is HttpException || failure.response.code == PictureWaits.NO_NETWORK) {
+                    retry.error = failure
+                } else if (url != null && url == asking.value) {
+                    missingSiteIcons.put(url, Unit)
+                    asking.value = urls.getOrNull(urls.indexOf(url) + 1)
+                }
+            },
+        )
+    }
     return remember(painter, missing) { SiteIconPicture(painter, missing) }
 }
 
@@ -779,7 +789,6 @@ private fun Modifier.siteIcons(icons: SiteIconPictures?, layout: TextLayoutHolde
 /** What a badge in a line does when touched; kept stable so the inline content is not rebuilt. */
 private class BadgeGestures(val onTap: () -> Unit, val onHold: (Badge) -> Unit, val tapLabel: String?, val holdLabel: String?)
 
-@OptIn(ExperimentalFoundationApi::class)
 private fun inlineFor(
     data: InlineData,
     loader: ImageLoader,
@@ -794,20 +803,20 @@ private fun inlineFor(
     is InlineData.ChannelData -> InlineTextContent(
         Placeholder(BADGE_EM.em, BADGE_EM.em, PlaceholderVerticalAlign.Center),
     ) {
-        AsyncImage(
+        RetriedImage(
             model = data.mark.avatarUrl,
             contentDescription = data.mark.name,
-            imageLoader = loader,
+            loader = loader,
             modifier = Modifier.fillMaxSize().clip(CircleShape),
         )
     }
     is InlineData.BadgeData -> InlineTextContent(
         Placeholder(BADGE_EM.em, BADGE_EM.em, PlaceholderVerticalAlign.Center),
     ) {
-        AsyncImage(
+        RetriedImage(
             model = badgePicture(data.badge.url, data.badge.urlOnLight),
             contentDescription = data.badge.title,
-            imageLoader = loader,
+            loader = loader,
             modifier = Modifier.fillMaxSize().badgeBackground(data.badge.background).then(
                 if (badgeGestures == null) Modifier else Modifier.combinedClickable(
                     onClickLabel = badgeGestures.tapLabel,

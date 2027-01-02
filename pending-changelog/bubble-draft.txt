@@ -1,0 +1,1 @@
+patch: Keep what you were writing in a chat bubble when you open its channel in Chatter

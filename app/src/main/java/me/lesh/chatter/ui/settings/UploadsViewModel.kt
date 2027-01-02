@@ -35,11 +35,11 @@ internal class UploadsViewModel(
 ) : ViewModel() {
     val imageLoader: ImageLoader get() = images()
 
-    /** The upload sites, the user's own ones and the keys given to the preset ones. */
     val setup: StateFlow<UploaderSetup> = uploaders.setup
 
-    /** The last pictures uploaded, newest first. */
     val recent: StateFlow<List<RecentUpload>> = history.uploads
+
+    val deleting: StateFlow<Set<String>> = history.deleting
 
     fun preview(upload: RecentUpload): File = history.preview(upload)
 
@@ -76,9 +76,11 @@ internal class UploadsViewModel(
     fun delete(upload: RecentUpload) {
         val inBrowser = upload.deletion?.inBrowser ?: return
         lastingScope.launchOnMain {
-            val deleted = inBrowser || history.decryptedDeletion(upload.id)
-                ?.let { runCatchingCancellable { deleteFromSite(it) }.getOrDefault(false) } == true
-            if (deleted) history.remove(upload.id) else tell(UiMessage(R.string.upload_delete_failed))
+            history.deleteOnce(upload.id) {
+                val deleted = inBrowser || history.decryptedDeletion(upload.id)
+                    ?.let { runCatchingCancellable { deleteFromSite(it) }.getOrDefault(false) } == true
+                if (deleted) history.remove(upload.id) else tell(UiMessage(R.string.upload_delete_failed))
+            }
         }
     }
 

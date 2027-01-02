@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.lesh.chatter.R
+import me.lesh.chatter.channels.BlockListState
 import me.lesh.chatter.chat.ChatRule
 import me.lesh.chatter.chat.RuleAction
 import me.lesh.chatter.chat.RuleEngine
@@ -68,16 +69,17 @@ internal fun WordLists(settings: Settings, open: (SettingsSubPage) -> Unit) {
 @Composable
 internal fun FiltersPage(settings: Settings, vm: SettingsViewModel, filters: FiltersViewModel, open: (SettingsSubPage) -> Unit) {
     val blocked by filters.blockedUsers.collectAsStateWithLifecycle()
+    val blockList by filters.blockListState.collectAsStateWithLifecycle()
     val rules by filters.rules.collectAsStateWithLifecycle()
     WordLists(settings, open)
-    RulesAndBlockedUsers(rules.size, blocked.size, open)
+    RulesAndBlockedUsers(rules.size, blocked.size, blockList, open)
     SettingsGroup(R.string.settings_group_mentions) {
         item(R.string.settings_highlight_color) { HighlightColorPicker(settings.highlightColor, vm::setHighlightColor) }
     }
 }
 
 @Composable
-internal fun RulesAndBlockedUsers(ruleCount: Int, blockedCount: Int, open: (SettingsSubPage) -> Unit) {
+internal fun RulesAndBlockedUsers(ruleCount: Int, blockedCount: Int, blockList: BlockListState, open: (SettingsSubPage) -> Unit) {
     SettingsGroup(R.string.settings_group_filters) {
         item(R.string.settings_rules) {
             CountedListItem(
@@ -89,20 +91,18 @@ internal fun RulesAndBlockedUsers(ruleCount: Int, blockedCount: Int, open: (Sett
             )
         }
         item(R.string.settings_blocked_users) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_blocked_users)) },
-                supportingContent = {
-                    Text(
-                        if (blockedCount == 0) stringResource(R.string.settings_blocked_none)
-                        else pluralStringResource(R.plurals.settings_blocked_count, blockedCount, blockedCount),
-                    )
-                },
-                trailingContent = { NavChevron() },
-                colors = transparentItem(),
-                modifier = Modifier.tileClickable { open(SettingsSubPage.BlockedUsers) },
-            )
+            val summary = if (blockedCount == 0 || blockList != BlockListState.Known) stringResource(withoutBlocked(blockList))
+            else pluralStringResource(R.plurals.settings_blocked_count, blockedCount, blockedCount)
+            NavItem(R.string.settings_blocked_users, summary) { open(SettingsSubPage.BlockedUsers) }
         }
     }
+}
+
+/** What stands in place of the blocked users, or above those blocked before the list was there. */
+private fun withoutBlocked(blockList: BlockListState): Int = when (blockList) {
+    BlockListState.Loading -> R.string.settings_blocked_loading
+    BlockListState.Missing -> R.string.settings_blocked_missing
+    BlockListState.Known -> R.string.settings_blocked_none
 }
 
 /**
@@ -111,6 +111,7 @@ internal fun RulesAndBlockedUsers(ruleCount: Int, blockedCount: Int, open: (Sett
 @Composable
 internal fun BlockedUsersPage(vm: FiltersViewModel) {
     val blocked by vm.blockedUsers.collectAsStateWithLifecycle()
+    val blockList by vm.blockListState.collectAsStateWithLifecycle()
     var unblockTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var showBlock by rememberSaveable { mutableStateOf(false) }
 
@@ -119,12 +120,8 @@ internal fun BlockedUsersPage(vm: FiltersViewModel) {
             // On top, so it is in reach without scrolling past everyone already blocked.
             // Blocking from the chat needs no trip here, so the row says how.
             tile("add") { AddItem(R.string.block_user_title, R.string.settings_report_user_summary) { showBlock = true } }
-            if (blocked.isEmpty()) tile("none") {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_blocked_none)) },
-                    supportingContent = { Text(stringResource(R.string.settings_blocked_hint)) },
-                    colors = transparentItem(),
-                )
+            if (blocked.isEmpty() || blockList != BlockListState.Known) tile("none") {
+                EmptyItem(withoutBlocked(blockList), R.string.settings_blocked_hint)
             }
             tiles("user", blocked, key = { it.userId }) { user ->
                 BlockedUserItem(user, onUnblock = { unblockTargetId = user.userId })
@@ -141,7 +138,7 @@ internal fun BlockedUsersPage(vm: FiltersViewModel) {
     }
     if (showBlock) {
         BlockUserSheet(
-            search = vm.searchChannels,
+            search = vm::search,
             alreadyBlocked = blocked.mapTo(HashSet()) { it.userLogin.lowercase() },
             imageLoader = vm.imageLoader,
             onBlock = vm.person::blockByLogin,
@@ -175,13 +172,7 @@ internal fun RulesPage(vm: FiltersViewModel, edit: (ChatRule?) -> Unit) {
     val rules by vm.rules.collectAsStateWithLifecycle()
     SettingsLazyList {
         group {
-            if (rules.isEmpty()) tile("none") {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.rules_empty)) },
-                    supportingContent = { Text(stringResource(R.string.rules_empty_hint)) },
-                    colors = transparentItem(),
-                )
-            }
+            if (rules.isEmpty()) tile("none") { EmptyItem(R.string.rules_empty, R.string.rules_empty_hint) }
             tiles("rule", rules, key = { it.id }) { rule ->
                 RuleItem(rule, onEnabled = { vm.setRuleEnabled(rule, it) }, onDelete = { vm.deleteRule(rule) }, onClick = { edit(rule) })
             }

@@ -2,11 +2,9 @@ package me.lesh.chatter.net
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.decodeFromJsonElement
+import me.lesh.chatter.testing.answer
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -38,13 +36,7 @@ class ChatterApiTest {
         val sent = mutableListOf<Request>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             sent += chain.request()
-            Response.Builder()
-                .request(chain.request())
-                .protocol(Protocol.HTTP_1_1)
-                .code(200)
-                .message("OK")
-                .body("""{"supporters":["7"]}""".toResponseBody())
-                .build()
+            chain.answer("""{"supporters":["7"]}""")
         }.build()
 
         assertEquals(listOf("7"), ChatterApi(http).supporters().supporters)

@@ -35,6 +35,7 @@ internal fun SettingsViewModel.setSeasonalAppIcons(v: Boolean) = save { setSeaso
 internal fun SettingsViewModel.setBubbles(v: Boolean) = save { setBubbles(v) }
 internal fun SettingsViewModel.setCloseWithApp(v: Boolean) = save { setCloseWithApp(v) }
 internal fun SettingsViewModel.setLiveNotifications(v: Boolean) = save { setLiveNotifications(v) }
+internal fun SettingsViewModel.setReadWhenWritingElsewhere(v: Boolean) = save { setReadWhenWritingElsewhere(v) }
 internal fun SettingsViewModel.setSenderAvatars(v: Boolean) = save { setSenderAvatars(v) }
 
 internal fun SettingsViewModel.setBadgeProvider(provider: BadgeProvider, enabled: Boolean) {
@@ -50,6 +51,7 @@ internal fun SettingsViewModel.setGlobalEmotes(provider: EmoteProvider, on: Bool
 internal fun SettingsViewModel.setTimestamps(v: TimestampFormat) = save { setTimestamps(v) }
 internal fun SettingsViewModel.setNameStyle(v: NameStyle) = save { setNameStyle(v) }
 internal fun SettingsViewModel.setMessageTap(v: TapAction) = save { setMessageTap(v) }
+internal fun SettingsViewModel.setSwipeToReply(v: Boolean) = save { setSwipeToReply(v) }
 internal fun SettingsViewModel.setNameTap(v: TapAction) = save { setNameTap(v) }
 internal fun SettingsViewModel.setCopyFirst(v: Boolean) = save { setCopyFirst(v) }
 internal fun SettingsViewModel.setUserCardButtonsFirst(v: Boolean) = save { setUserCardButtonsFirst(v) }
@@ -57,6 +59,7 @@ internal fun SettingsViewModel.setCatchUpSummary(v: Boolean) = save { setCatchUp
 internal fun SettingsViewModel.setAssistantActions(v: Boolean) = save { setAssistantActions(v) }
 internal fun SettingsViewModel.setColorfulCategories(v: Boolean) = save { setColorfulCategories(v) }
 internal fun SettingsViewModel.setSendRepeats(v: Boolean) = save { setSendRepeats(v) }
+internal fun SettingsViewModel.setNewestAfterSending(v: Boolean) = save { setNewestAfterSending(v) }
 internal fun SettingsViewModel.setDeletedMessages(v: DeletedMessages) = save { setDeletedMessages(v) }
 internal fun SettingsViewModel.setShowDeletedWhereMod(v: Boolean) = save { setShowDeletedWhereMod(v) }
 internal fun SettingsViewModel.setEmoteSuggestions(v: Boolean) = save { setEmoteSuggestions(v) }
@@ -65,8 +68,10 @@ internal fun SettingsViewModel.setMentionWithAt(v: Boolean) = save { setMentionW
 
 internal fun SettingsViewModel.setBuildStripe(v: Boolean) = save { setBuildStripe(v) }
 internal fun SettingsViewModel.setAlwaysCountCharacters(v: Boolean) = save { setAlwaysCountCharacters(v) }
+internal fun SettingsViewModel.setChatAboveReply(v: Boolean) = save { setChatAboveReply(v) }
 internal fun SettingsViewModel.setReadOnly(v: Boolean) = save { setReadOnly(v) }
 internal fun SettingsViewModel.setUserSuggestions(v: Boolean) = save { setUserSuggestions(v) }
+internal fun SettingsViewModel.setForgiveTypos(v: Boolean) = save { setForgiveTypos(v) }
 internal fun SettingsViewModel.setBotCommands(bot: Bot, on: Boolean) = save { setBotCommands(bot, on) }
 
 internal fun SettingsViewModel.setFontSize(v: Float) = save { setFontSize(v) }
@@ -125,6 +130,7 @@ internal fun SettingsViewModel.moveSiteIconSource(source: SiteIconSource, by: In
 internal fun SettingsViewModel.setUserCardAttachments(v: Boolean) = save { setUserCardAttachments(v) }
 internal fun SettingsViewModel.setWhispersInChat(v: Boolean) = save { setWhispersInChat(v) }
 internal fun SettingsViewModel.setGiftsInOneLine(v: Boolean) = save { setGiftsInOneLine(v) }
+internal fun SettingsViewModel.setMissedMentionsButton(v: Boolean) = save { setMissedMentionsButton(v) }
 
 /** Turns whatever was pasted into bare hosts. */
 internal fun SettingsViewModel.addImageHost(input: String) {
@@ -158,7 +164,6 @@ internal fun SettingsViewModel.editImageHost(old: String, input: String) {
     }
 }
 
-/** Back to the default hosts. */
 internal fun SettingsViewModel.resetImageHosts() = save { updateImageHosts { ImageLinks.DEFAULT_HOSTS } }
 
 internal fun SettingsViewModel.setCarouselChannels(v: Boolean) = save { setCarouselChannels(v) }

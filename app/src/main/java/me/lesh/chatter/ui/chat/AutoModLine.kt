@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -24,17 +25,22 @@ import me.lesh.chatter.eventsub.HoldReason
 /** The mark over a message AutoMod holds: why, while it is open; who decided, once it is not. */
 @Composable
 internal fun AutoModMark(hold: AutoModHold, style: ChatStyle, rowStyle: ChatStyle) {
+    LineMark(R.drawable.ic_shield, autoModText(hold), if (hold.undecided) rowStyle.warning else style.secondaryText, style)
+}
+
+/** A line over a message that says what is special about it. */
+@Composable
+internal fun LineMark(icon: Int, text: String, color: Color, style: ChatStyle) {
     val labelSize = (style.fontSize - 2).sp
-    val color = if (hold.undecided) rowStyle.warning else style.secondaryText
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Icon(
-            ImageVector.vectorResource(R.drawable.ic_shield),
+            ImageVector.vectorResource(icon),
             contentDescription = null,
             tint = color,
             modifier = Modifier.size(with(LocalDensity.current) { labelSize.toDp() }),
         )
         Text(
-            text = autoModText(hold),
+            text = text,
             color = color,
             fontSize = labelSize,
             fontWeight = FontWeight.Medium,

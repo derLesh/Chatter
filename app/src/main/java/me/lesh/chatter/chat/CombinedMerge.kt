@@ -9,6 +9,8 @@ package me.lesh.chatter.chat
  * every channel of the session under different ids; only the shared id links them. It is shown once,
  * as the copy from the channel it was written in if that channel is part of the combined chat.
  *
+ * Messages AutoMod holds stay on top of the list, as [nextToTrim] leaves them in a channel.
+ *
  * It merges from the newest message back, so it can stop once the list is full.
  */
 internal fun newestMerged(buffers: List<List<ChatItem>>, showingDeleted: List<String>, limit: Int): List<ChatItem> {
@@ -24,9 +26,12 @@ internal fun newestMerged(buffers: List<List<ChatItem>>, showingDeleted: List<St
     val newestFirst = ArrayList<ChatItem>()
     val seen = HashSet<String>()
     val merge = BackwardMerge(buffers)
+    var holdsLeft = buffers.sumOf { buffer -> buffer.count { it.awaitsDecision && isShown(it) } }
     while (newestFirst.size < limit) {
         val item = merge.next() ?: break
         if (!isShown(item)) continue
+        val full = newestFirst.size + minOf(holdsLeft, MAX_HOLDS_KEPT) >= limit
+        if (item.awaitsDecision) holdsLeft-- else if (full) continue
         val shared = item.sharedId
         if (shared != null && item.sourceRoomId != null && shared in writtenHere) continue
         if (seen.add(shared ?: item.id)) newestFirst += item

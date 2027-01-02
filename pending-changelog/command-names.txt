@@ -1,0 +1,1 @@
+patch: Let commands like /timeout work with suggested names in Japanese, Korean or Chinese

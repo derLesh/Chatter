@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import me.lesh.chatter.AppContainer
 import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.auth.AuthState
+import me.lesh.chatter.chat.CommandParser
 import me.lesh.chatter.chat.SendLimits
 import me.lesh.chatter.chat.TwitchAnswer
 import me.lesh.chatter.util.appLaunchIntent
@@ -158,7 +159,7 @@ abstract class ChatterFunctions : AppFunctionService() {
         if (text.isEmpty()) throw AppFunctionInvalidArgumentException("message is empty")
         if (text.length > SendLimits.MAX_LENGTH) throw AppFunctionInvalidArgumentException("message is longer than ${SendLimits.MAX_LENGTH} characters")
         // A command could ban, mod or raid; that is not something to do on a spoken request.
-        if (text.startsWith("/")) throw AppFunctionInvalidArgumentException("commands are not allowed")
+        if (CommandParser.plain(text).startsWith("/")) throw AppFunctionInvalidArgumentException("commands are not allowed")
         val login = knownChannel(channel)
         val c = container
         if (c.settings.settings.value.readOnly) throw AppFunctionDeniedException("Chatter is set to only read chats")

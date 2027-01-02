@@ -1,13 +1,7 @@
 package me.lesh.chatter.ui.chat
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import coil3.ImageLoader
 import com.android.tools.screenshot.PreviewTest
 import me.lesh.chatter.badges.NamePaint
 import me.lesh.chatter.chat.ChatItem
@@ -15,8 +9,6 @@ import me.lesh.chatter.chat.MessageBody
 import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.settings.ThemeMode
-import me.lesh.chatter.ui.theme.ChatterTheme
 
 /* Names with a 7TV paint, from made-up chatters. */
 
@@ -65,18 +57,7 @@ private val MESSAGES = listOf(
 )
 
 @Composable
-private fun PaintedNames(dark: Boolean) {
-    ChatterTheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
-        val context = LocalContext.current
-        val imageLoader = remember { ImageLoader(context) }
-        val style = rememberChatStyle(Settings(), nicknames = emptyMap())
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Column {
-                MESSAGES.forEach { MessageRow(it, style, imageLoader, onGesture = { _, _ -> }) }
-            }
-        }
-    }
-}
+private fun PaintedNames(dark: Boolean) = ScreenshotMessages(MESSAGES, Settings(), dark)
 
 @PreviewTest
 @Preview(widthDp = 400)

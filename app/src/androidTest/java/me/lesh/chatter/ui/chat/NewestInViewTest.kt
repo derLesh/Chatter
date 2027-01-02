@@ -1,43 +1,34 @@
 package me.lesh.chatter.ui.chat
 
-import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
-import me.lesh.chatter.ChatterApp
 import me.lesh.chatter.MainActivity
 import me.lesh.chatter.chat.ChatItem
 import me.lesh.chatter.chat.InboxWhisper
-import me.lesh.chatter.chat.MessageBody
-import me.lesh.chatter.chat.MessageKind
 import me.lesh.chatter.chat.ReplyInfo
-import me.lesh.chatter.chat.Segment
 import me.lesh.chatter.settings.Settings
-import me.lesh.chatter.ui.inbox.WhisperChat
+import me.lesh.chatter.ui.closeWindow
+import me.lesh.chatter.ui.inbox.PlainWhisperChat
+import me.lesh.chatter.ui.onMain
+import me.lesh.chatter.ui.openWindow
+import me.lesh.chatter.ui.semanticsNodes
 import me.lesh.chatter.ui.theme.ChatterTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,22 +56,14 @@ class NewestInViewTest(private val list: ShownList) {
 
     @Before
     fun open() {
-        val app = ApplicationProvider.getApplicationContext<ChatterApp>()
-        // The login screen moves all the time, and a test waits for the screen to come to rest.
-        runBlocking {
-            app.container.settings.setOnboardingSeen(true)
-            app.container.auth.continueAsGuest()
-        }
-        activity = instrumentation.startActivitySync(
-            Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ) as MainActivity
+        activity = openWindow()
         val imageLoader = ImageLoader(activity)
         instrumentation.runOnMainSync {
             activity.setContent {
                 ChatterTheme {
                     when (list) {
                         ShownList.Sheet -> Sheet(imageLoader)
-                        ShownList.Whispers -> Whispers(imageLoader)
+                        ShownList.Whispers -> Whispers()
                     }
                 }
             }
@@ -105,38 +88,20 @@ class NewestInViewTest(private val list: ShownList) {
     )
 
     @Composable
-    private fun Whispers(imageLoader: ImageLoader) {
+    private fun Whispers() {
         val shown by messages.collectAsState()
-        WhisperChat(
-            name = "Chatter",
-            ownName = "Me",
-            nameColor = Color.Red,
-            pictureUrl = null,
-            imageLoader = imageLoader,
+        PlainWhisperChat(
             messages = shown.asReversed().map {
                 // A whisper keeps its id when Twitch accepts it.
                 InboxWhisper(it.listKey, "chatter", displayName = "Chatter", text = it.text, timestamp = it.timestamp, outgoing = it.isOwn)
             },
-            unsent = emptyList(),
-            drawn = emptyMap(),
-            style = rememberChatStyle(Settings(), emptyMap()),
-            snackbar = remember { SnackbarHostState() },
-            jumpTo = null,
-            onJumped = {},
-            onBack = {},
-            onOpenUser = {},
-            onDelete = {},
-            onRetry = {},
-            onDeleteUnsent = {},
-        ) { Spacer(Modifier.height(80.dp)) }
+            input = { Spacer(Modifier.height(80.dp)) },
+        )
     }
 
     @After
     fun close() {
-        instrumentation.runOnMainSync { activity.finish() }
-        // The benchmark runner waits 45 seconds for an activity that is still closing.
-        val closedBy = SystemClock.uptimeMillis() + CLOSED_MS
-        while (!activity.isDestroyed && SystemClock.uptimeMillis() < closedBy) SystemClock.sleep(50)
+        activity.closeWindow()
     }
 
     @Test
@@ -271,36 +236,15 @@ class NewestInViewTest(private val list: ShownList) {
 
     private fun windows(): List<View> = WindowInspector.getGlobalWindowViews()
 
-    private fun find(number: Int): Rect? {
-        var found: Rect? = null
-        instrumentation.runOnMainSync {
-            found = windows().last().composeRoot()?.semanticsOwner
-                ?.getAllSemanticsNodes(mergingEnabled = false)
-                ?.firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("answer $number.") } == true }
-                ?.boundsInWindow
-                ?.takeIf { it.height > 0 }
-        }
-        return found
+    private fun find(number: Int): Rect? = onMain {
+        windows().last().semanticsNodes()
+            .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains("answer $number.") } == true }
+            ?.boundsInWindow
+            ?.takeIf { it.height > 0 }
     }
 
-    private fun View.composeRoot(): RootForTest? = when (this) {
-        is RootForTest -> this
-        is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).composeRoot() }
-        else -> null
-    }
-
-    private fun answer(number: Int, own: Boolean = false) = ChatItem(
-        id = "$number",
-        channel = "channel",
-        kind = MessageKind.Chat,
-        timestamp = 1_790_000_000_000L + number * 1_000L,
-        login = "chatter",
-        displayName = "Chatter",
-        text = "answer $number.",
-        body = MessageBody.of(listOf(Segment.Text("answer $number.")), emptyList()),
-        isOwn = own,
-        reply = ReplyInfo(ROOT, "chatter", "Chatter", "question", threadId = ROOT),
-    )
+    private fun answer(number: Int, own: Boolean = false) = chatMessage(number, "answer $number.")
+        .copy(isOwn = own, reply = ReplyInfo(ROOT, "chatter", "Chatter", "question", threadId = ROOT))
 
     companion object {
         @JvmStatic
@@ -313,6 +257,5 @@ class NewestInViewTest(private val list: ShownList) {
         private const val SETTLED_MS = 500L
         private const val FRAME_MS = 16L
         private const val NUDGE_PX = 12f
-        private const val CLOSED_MS = 12_000L
     }
 }

@@ -1,0 +1,1 @@
+patch: Keep a text from going to another channel when its own is taken out of a combined chat

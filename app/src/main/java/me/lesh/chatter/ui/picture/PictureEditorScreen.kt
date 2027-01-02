@@ -52,7 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,7 +121,8 @@ internal fun PictureEditorScreen(editor: PictureEditor, open: OpenPicture, savin
     val painter = remember(open) { open.marks() }
     // While a finger draws, the controls make way for what is under them.
     var touching by remember { mutableStateOf(false) }
-    var askingToDiscard by rememberSaveable { mutableStateOf(false) }
+    // Not saved: once Android ended the app the picture is gone, and the next one was never asked about.
+    var askingToDiscard by retain { mutableStateOf(false) }
 
     // On its side a phone has no height to spare: the options then sit beside the tools.
     val flat = with(density) { screen.height < FLAT_BELOW.toPx() && screen.width >= FLAT_FROM.toPx() }
@@ -263,7 +264,7 @@ private fun TopBar(editor: PictureEditor, saving: Boolean, onClose: () -> Unit, 
         // While typing, Done is the way on, and what was typed can be undone after it.
         if (editor.typing == null) {
             IconButton(onClick = onClose, enabled = !saving) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.picture_close), tint = Color.White)
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = Color.White)
             }
         }
         Spacer(Modifier.weight(1f))

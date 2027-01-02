@@ -2,8 +2,10 @@ package me.lesh.chatter.auth
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.KeyStoreException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -17,7 +19,14 @@ class KeyedCipherTest {
         @Volatile var created = 0
         @Volatile var broken = false
 
-        val cipher = KeyedCipher(CipherKey(find = ::find, create = ::create))
+        var cipher = newCipher()
+            private set
+
+        fun restartApp() {
+            cipher = newCipher()
+        }
+
+        private fun newCipher() = KeyedCipher(CipherKey(find = ::find, create = ::create))
 
         private fun find(): SecretKey? {
             check(!broken) { "Keystore not ready" }
@@ -53,10 +62,10 @@ class KeyedCipherTest {
             }
         }
         start.countDown()
-        val read = secrets.map { keystore.cipher.decrypt(it.get(10, TimeUnit.SECONDS)) }
+        val read = secrets.map { keystore.cipher.open(it.get(10, TimeUnit.SECONDS)) }
         pool.shutdown()
         assertEquals(1, keystore.created)
-        assertEquals(List(threads) { "token $it" }, read)
+        assertEquals(List(threads) { Decrypted.Plain("token $it") }, read)
     }
 
     @Test
@@ -68,7 +77,21 @@ class KeyedCipherTest {
         assertNull(keystore.key)
         assertEquals(1, keystore.created)
         keystore.key = key
-        assertEquals("token", keystore.cipher.decrypt(secret))
+        assertEquals(Decrypted.Plain("token"), keystore.cipher.open(secret))
+    }
+
+    /** Android reports a failed lookup as a missing key, and a new one would replace it. */
+    @Test
+    fun aKeyThatWasThereIsNeverReplaced() {
+        val secret = keystore.cipher.encrypt("token")
+        keystore.restartApp()
+        assertEquals(Decrypted.Plain("token"), keystore.cipher.open(secret))
+        val key = keystore.key
+        keystore.key = null
+        assertThrows(KeyStoreException::class.java) { keystore.cipher.encrypt("a renewed login") }
+        assertEquals(1, keystore.created)
+        keystore.key = key
+        assertEquals(Decrypted.Plain("token"), keystore.cipher.open(secret))
     }
 
     @Test
@@ -77,13 +100,14 @@ class KeyedCipherTest {
         keystore.broken = true
         assertEquals(Decrypted.Unavailable, keystore.cipher.open(secret))
         keystore.broken = false
-        assertEquals("token", keystore.cipher.decrypt(secret))
+        assertEquals(Decrypted.Plain("token"), keystore.cipher.open(secret))
     }
 
     @Test
     fun whatAnotherKeyEncryptedOrIsNoTokenIsLost() {
         val secret = keystore.cipher.encrypt("token")
         keystore.key = null
+        keystore.restartApp()
         keystore.cipher.encrypt("a new login")
         assertEquals(Decrypted.Lost, keystore.cipher.open(secret))
         assertEquals(Decrypted.Lost, keystore.cipher.open("not base64!"))

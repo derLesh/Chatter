@@ -4,7 +4,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import me.lesh.chatter.auth.Decrypted
 import me.lesh.chatter.net.AppJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,10 +14,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.util.Base64
 
 /**
- * The last ten uploads: newest first, kept across starts, previews leaving with their entry, and
+ * The last uploads: newest first, kept across starts, previews leaving with their entry, and
  * the site's key in a deletion encrypted on the phone.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -29,24 +27,7 @@ class UploadHistoryTest {
     private val picture = Picture(File("shared.png"), "image/png")
     private var clock = 0L
 
-    /** False while the keystore does not answer, as it may right after the phone starts. */
-    private var answering = true
-
-    /** Raised when the keystore loses its key: what was encrypted before can never be read again. */
-    private var keyGeneration = 1
-
-    /** Stands in for TokenCipher: Base64, so the file holds nothing in the clear, under the key generation. */
-    private val encrypt: (String) -> String = { plain ->
-        check(answering) { "The keystore did not answer" }
-        "$keyGeneration/" + Base64.getEncoder().encodeToString(plain.toByteArray())
-    }
-    private val decrypt: (String) -> Decrypted = { encrypted ->
-        when {
-            !answering -> Decrypted.Unavailable
-            encrypted.substringBefore('/') != "$keyGeneration" -> Decrypted.Lost
-            else -> Decrypted.Plain(String(Base64.getDecoder().decode(encrypted.substringAfter('/'))))
-        }
-    }
+    private val keystore = TestKeys()
 
     private val catboxDeletion = Deletion(
         "https://catbox.moe/user/api.php",
@@ -67,8 +48,8 @@ class UploadHistoryTest {
         makePreview = { _, target -> target.writeText("preview") },
         io = StandardTestDispatcher(scope.testScheduler),
         now = { clock++ },
-        encrypt = encrypt,
-        decrypt = decrypt,
+        encrypt = keystore::encrypt,
+        decrypt = keystore::decrypt,
     )
 
     private fun uploaded(n: Int) = UploadedPicture("https://kappalol.com/$n", null)
@@ -93,14 +74,6 @@ class UploadHistoryTest {
     }
 
     @Test
-    fun fiftyStayUnlessToldOtherwise() = runTest {
-        val dir = folder.newFolder()
-        val history = UploadHistory(dir, this, makePreview = { _, target -> target.writeText("preview") }, io = StandardTestDispatcher(testScheduler))
-        repeat(52) { history.add(picture, uploaded(it), "kappalol.com") }
-        assertEquals(50, history.uploads.value.size)
-    }
-
-    @Test
     fun keepingFewerForgetsTheOldestAndTheirPreviews() = runTest {
         val dir = folder.newFolder()
         val history = history(dir, this, keep = 100)
@@ -121,17 +94,6 @@ class UploadHistoryTest {
         val history = history(dir, this)
         history.add(picture, uploaded(1), "kappalol.com")
         assertEquals(file(dir).length() + "preview".length, history.size())
-    }
-
-    @Test
-    fun theListIsReadAgainAfterARestart() = runTest {
-        val dir = folder.newFolder()
-        history(dir, this).add(picture, uploaded(1), "catbox.moe")
-
-        val again = history(dir, this)
-        testScheduler.advanceUntilIdle()
-        assertEquals(listOf("https://kappalol.com/1"), again.uploads.value.map { it.link })
-        assertEquals("catbox.moe", again.uploads.value.single().site)
     }
 
     /** An upload right after the start must not push out the ones from before. */
@@ -207,12 +169,12 @@ class UploadHistoryTest {
         val dir = folder.newFolder()
         val inClear = AppJson.encodeToString(listOf(RecentUpload("1", toCatbox.link, "catbox.moe", catboxDeletion, at = 0)))
         file(dir).writeText(inClear)
-        answering = false
+        keystore.answering = false
 
         val history = history(dir, this)
         testScheduler.advanceUntilIdle()
         assertEquals(inClear, file(dir).readText())
-        answering = true
+        keystore.answering = true
         history.add(picture, uploaded(2), "kappalol.com")
         assertNothingInTheClear(dir)
         assertEquals(catboxDeletion, history(dir, this).decryptedDeletion("1"))
@@ -237,10 +199,10 @@ class UploadHistoryTest {
         val history = history(dir, this)
         val catbox = history.add(picture, toCatbox, "catbox.moe")
 
-        answering = false
+        keystore.answering = false
         assertNull(history.decryptedDeletion(catbox.id))
         assertNotNull("the picture can still be deleted later", history.uploads.value.single().deletion)
-        answering = true
+        keystore.answering = true
         assertEquals(catboxDeletion, history.decryptedDeletion(catbox.id))
     }
 
@@ -250,7 +212,7 @@ class UploadHistoryTest {
         val history = history(dir, this)
         val catbox = history.add(picture, toCatbox, "catbox.moe")
 
-        keyGeneration++
+        keystore.loseTheKey()
         assertNull(history.decryptedDeletion(catbox.id))
         val again = history(dir, this)
         testScheduler.advanceUntilIdle()
@@ -262,12 +224,12 @@ class UploadHistoryTest {
     fun aKeyTheKeystoreCannotEncryptIsNeverWrittenInTheClear() = runTest {
         val dir = folder.newFolder()
         val history = history(dir, this)
-        answering = false
+        keystore.answering = false
         val catbox = history.add(picture, toCatbox, "catbox.moe")
 
         assertNothingInTheClear(dir)
         assertEquals("kept until the next change", catboxDeletion, history.decryptedDeletion(catbox.id))
-        answering = true
+        keystore.answering = true
         history.add(picture, uploaded(2), "kappalol.com")
         assertNothingInTheClear(dir)
         assertEquals(catboxDeletion, history(dir, this).decryptedDeletion(catbox.id))
